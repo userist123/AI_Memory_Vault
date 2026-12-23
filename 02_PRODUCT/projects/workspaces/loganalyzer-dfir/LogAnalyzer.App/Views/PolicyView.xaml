@@ -235,7 +235,7 @@
             <TabItem Header="Istoric ciclu de viață" local:SimpleLevel.HideInSimple="True" Style="{StaticResource InspectorTabItemStyle}">
                 <DataGrid Margin="8" ItemsSource="{Binding History}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Ora (UTC)" Binding="{Binding AtUtc, StringFormat='yyyy-MM-dd HH:mm:ss'}" Width="140" MinWidth="140"/>
+                        <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime AtUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="AtUtc" Width="140" MinWidth="140"/>
                         <DataGridTextColumn Header="Din" Binding="{Binding From}" Width="90" MinWidth="90"/>
                         <DataGridTextColumn Header="În" Binding="{Binding To}" Width="90" MinWidth="90"/>
                         <DataGridTextColumn Header="Cine" Binding="{Binding Operator}" Width="1.5*" MinWidth="60"/>

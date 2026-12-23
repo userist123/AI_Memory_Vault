@@ -1,3 +1,4 @@
+using LogAnalyzer.UI.Services;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -61,7 +62,7 @@ namespace LogAnalyzer.UI.ViewModels
                 TimelineNotesLine = $"Marcaje: {_notes.Bookmarks.Count} · note: {_notes.Annotations.Count} · vederi salvate: {_notes.Views.Count}";
         }
 
-        private const string DateHelp = "Data se scrie aaaa-ll-zz sau aaaa-ll-zz hh:mm (UTC), de exemplu 2026-11-07 10:30.";
+        private static string DateHelp => $"Data se scrie aaaa-ll-zz sau aaaa-ll-zz hh:mm ({TableClock.Instance.Name}), de exemplu 2026-11-07 10:30.";
 
         /// <summary>
         /// The spec the controls describe now. Strict (saving a view): null with a message when a date cannot be read. Lenient (showing the grid):
@@ -80,21 +81,49 @@ namespace LogAnalyzer.UI.ViewModels
             return new TimelineViewSpec(TimelineFilter.Trim(), SelectedTimelineSource is { } s && s != AllSources ? [s] : null, from, to, TimelineOnlyBookmarked);
         }
 
-        /// <summary>UTC, bounds included. A date without a time means the start of that day for „de la” and its end for „până la”.</summary>
-        private static bool TryUtc(string text, bool endOfDay, out DateTimeOffset? value)
+        /// <summary>
+        /// Bounds included, read on the clock of the tables and kept in UTC. A date without a time means the start of that day for „de la” and its end for
+        /// „până la”. An offset may follow the hour, for the hour that exists twice.
+        /// </summary>
+        internal static bool TryUtc(string text, bool endOfDay, out DateTimeOffset? value)
         {
             value = null;
             if (string.IsNullOrWhiteSpace(text)) return true;
-            var styles = DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal;
-            if (DateTime.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, styles, out var day))
-            { value = new DateTimeOffset(endOfDay ? day.AddDays(1).AddTicks(-1) : day, TimeSpan.Zero); return true; }
-            if (DateTime.TryParseExact(text.Trim(), ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"], CultureInfo.InvariantCulture, styles, out var d))
+            var trimmed = text.Trim();
+            if (DateTimeOffset.TryParseExact(trimmed, ["yyyy-MM-dd HH:mm (zzz)", "yyyy-MM-dd HH:mm:ss (zzz)"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var exact))
+            {
+                value = (endOfDay && exact.Second == 0 ? exact.AddMinutes(1).AddTicks(-1) : exact).ToUniversalTime();
+                return true;
+            }
+            if (DateTime.TryParseExact(trimmed, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+            { value = TableClock.Instance.FromWall(endOfDay ? day.AddDays(1).AddTicks(-1) : day, endOfDay); return true; }
+            if (DateTime.TryParseExact(trimmed, ["yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
             {
                 // „până la 10:30” includes the whole minute 10:30
-                value = new DateTimeOffset(endOfDay && d.Second == 0 && text.Trim().Length <= 16 ? d.AddMinutes(1).AddTicks(-1) : d, TimeSpan.Zero);
+                value = TableClock.Instance.FromWall(endOfDay && d.Second == 0 && trimmed.Length <= 16 ? d.AddMinutes(1).AddTicks(-1) : d, endOfDay);
                 return true;
             }
             return false;
+        }
+
+        private static string BoundText(DateTimeOffset? utc) => utc is { } t ? TableClock.Instance.Format(t, "yyyy-MM-dd HH:mm:ss") : "";
+
+        /// <summary>
+        /// Changes the clock of the tables. A bound already typed keeps the moment it meant: it is written again on the new clock. A text that is no date stays.
+        /// </summary>
+        internal void ChangeTableClock(ClockChoice choice)
+        {
+            if (choice == TableClock.Instance.Choice) return;
+            bool okFrom = TryUtc(TimelineFromText, false, out var from), okTo = TryUtc(TimelineToText, true, out var to);
+            TableClock.Instance.Choice = choice;
+            var before = _suppressFill;
+            _suppressFill = true;
+            try
+            {
+                if (okFrom && from is not null) TimelineFromText = BoundText(from);
+                if (okTo && to is not null) TimelineToText = BoundText(to);
+            }
+            finally { _suppressFill = before; }
         }
 
         private bool _suppressFill;
@@ -143,8 +172,8 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 TimelineFilter = v.Text;
                 SelectedTimelineSource = v.Sources is { Count: > 0 } src && TimelineSources.Contains(src[0]) ? src[0] : AllSources;
-                TimelineFromText = v.FromUtc?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "";
-                TimelineToText = v.ToUtc?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "";
+                TimelineFromText = BoundText(v.FromUtc);
+                TimelineToText = BoundText(v.ToUtc);
                 TimelineOnlyBookmarked = v.OnlyBookmarked;
             }
             finally { _suppressFill = false; }

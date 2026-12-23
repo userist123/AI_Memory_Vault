@@ -36,6 +36,8 @@ namespace LogAnalyzer.UI.ViewModels
         private void OpenStartPage()
         {
             Display.Changed += () => OnPropertyChanged(nameof(TextScaleFactor));
+            Display.Changed += () => Investigation.ChangeTableClock(Display.Current.Clock);
+            Investigation.ChangeTableClock(Display.Current.Clock);
             SelectedTabIndex = StartPages.Resolve(Display.Current, CanStartOn);
             _startPageOpened = true;
         }

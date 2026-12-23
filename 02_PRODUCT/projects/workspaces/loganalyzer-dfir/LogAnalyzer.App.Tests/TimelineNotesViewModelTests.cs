@@ -63,7 +63,7 @@ public sealed class TimelineNotesViewModelTests : IDisposable
         Assert.Single(vm.Timeline);                              // the bookmark filter is not silently dropped with the bad date
 
         vm.TimelineFromText = ""; vm.TimelineOnlyBookmarked = false;
-        vm.TimelineToText = r.Timeline[0].Time.Utc!.Value.ToString("yyyy-MM-dd HH:mm");
+        vm.TimelineToText = TableClock.Instance.Format(r.Timeline[0].Time.Utc!.Value, "yyyy-MM-dd HH:mm");   // typed on the clock of the tables
         vm.ApplyTimelineFilterCommand.Execute(null);
         Assert.Single(vm.Timeline);                              // „până la hh:mm” includes that whole minute
     }

@@ -126,9 +126,9 @@ public sealed class EventPagesTimeTests : IDisposable
     public void The_grids_label_utc_and_sort_by_the_time_itself()
     {
         var events = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "EventExplorerView.xaml"));
-        Assert.Contains("Marcaj de timp (UTC)", events);
+        Assert.Contains("{conv:ClockHeader 'Marcaj de timp'}", events);
         Assert.Contains("SortMemberPath=\"TimeCreated\"", events);
-        Assert.Contains("EventTimeConverter.Instance", events);
+        Assert.Contains("{conv:TableTime TimeCreated}", events);
         var timeline = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "IncidentTimelineView.xaml"));
         Assert.DoesNotContain("HH:mm:ss}", timeline);
         Assert.Contains("ConverterParameter=UTC", timeline);

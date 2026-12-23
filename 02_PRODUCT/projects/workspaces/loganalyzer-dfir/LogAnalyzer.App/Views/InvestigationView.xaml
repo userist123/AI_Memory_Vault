@@ -402,7 +402,7 @@
                             <DataGridTextColumn Header="Clasificare" Binding="{Binding Classification, Converter={x:Static local:ClassificationWordingConverter.Instance}}" Width="110" MinWidth="110"/>
                             <DataGridTextColumn Header="Stare" Binding="{Binding Status, Converter={x:Static local:StandardStateLabelConverter.Instance}}" Width="130" MinWidth="130"/>
                             <DataGridTextColumn Header="Verificare" Binding="{Binding Verification.State, Converter={x:Static local:StandardStateLabelConverter.Instance}}" Width="120" MinWidth="120"/>
-                            <DataGridTextColumn Header="Prima (UTC)" Binding="{Binding FirstSeenUtc, StringFormat='yyyy-MM-dd HH:mm'}" Width="120" MinWidth="120"/>
+                            <DataGridTextColumn Header="{local:ClockHeader Prima}" Binding="{local:TableTime FirstSeenUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="FirstSeenUtc" Width="120" MinWidth="120"/>
                             <DataGridTextColumn Header="Tehnic: regulă" Binding="{Binding RuleId}" Width="170" MinWidth="170"/>
                             <DataGridTextColumn Header="Tehnic: titlu" Binding="{Binding Title}" Width="2*" MinWidth="130"/>
                             <DataGridTextColumn Header="Tehnic: detalii" Binding="{Binding Description}" Width="3*" MinWidth="140"/>
@@ -698,7 +698,7 @@
                             <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
                             <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="320"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                             <DataGridTextColumn Header="Tehnic: regulă" Binding="{Binding RuleId}" Width="200" MinWidth="200"/>
-                            <DataGridTextColumn Header="Prima (UTC)" Binding="{Binding FirstSeenUtc, StringFormat='yyyy-MM-dd HH:mm'}" Width="120" MinWidth="120"/>
+                            <DataGridTextColumn Header="{local:ClockHeader Prima}" Binding="{local:TableTime FirstSeenUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="FirstSeenUtc" Width="120" MinWidth="120"/>
                             <DataGridTextColumn Header="Cine (din dovezi)" Binding="{Binding User}" Width="*" MinWidth="160"/>
                             <DataGridTextColumn Header="Tehnic: titlu" Binding="{Binding Title}" Width="3*" MinWidth="130"/>
                         </DataGrid.Columns>
@@ -734,10 +734,10 @@
                     <!-- master plan 6.9: source, interval, bookmarks, saved views and their comparison; notes on the chosen event -->
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <ComboBox ItemsSource="{Binding TimelineSources}" SelectedItem="{Binding SelectedTimelineSource}" MinWidth="150" Margin="0,0,6,0" AutomationProperties.Name="Sursa evenimentelor"/>
-                        <TextBlock Text="de la" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{StaticResource TextSecondaryBrush}"/>
-                        <TextBox Text="{Binding TimelineFromText, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="0,0,4,0" AutomationProperties.Name="De la (UTC, aaaa-ll-zz hh:mm)"/>
-                        <TextBlock Text="până la" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{StaticResource TextSecondaryBrush}"/>
-                        <TextBox Text="{Binding TimelineToText, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="0,0,6,0" AutomationProperties.Name="Până la (UTC, aaaa-ll-zz hh:mm)"/>
+                        <TextBlock Text="{local:ClockHeader 'de la'}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBox Text="{Binding TimelineFromText, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="0,0,4,0" AutomationProperties.Name="{local:ClockHeader 'De la'}" AutomationProperties.HelpText="aaaa-ll-zz hh:mm"/>
+                        <TextBlock Text="{local:ClockHeader 'până la'}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBox Text="{Binding TimelineToText, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="0,0,6,0" AutomationProperties.Name="{local:ClockHeader 'Până la'}" AutomationProperties.HelpText="aaaa-ll-zz hh:mm"/>
                         <Button Content="Aplică" Command="{Binding ApplyTimelineFilterCommand}" Padding="10,4" Margin="0,0,8,0" AutomationProperties.Name="Aplică filtrul cronologiei"/>
                         <CheckBox Content="Doar marcate" IsChecked="{Binding TimelineOnlyBookmarked}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     </WrapPanel>
@@ -777,7 +777,7 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="&#xE734;" Binding="{Binding Converter={x:Static local:BookmarkMarkConverter.Instance}}" Width="34" MinWidth="34"><DataGridTextColumn.HeaderTemplate><DataTemplate><TextBlock Text="{Binding}" FontFamily="{StaticResource IconFontFamily}" ToolTip="Marcat" AutomationProperties.HelpText="Marcaj"/></DataTemplate></DataGridTextColumn.HeaderTemplate><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource IconFontFamily}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                            <DataGridTextColumn Header="Ora (UTC)" Binding="{Binding Time.Utc, StringFormat='yyyy-MM-dd HH:mm:ss'}" Width="140" MinWidth="140"/>
+                            <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime Time.Utc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="Time.Utc" Width="140" MinWidth="140"/>
                             <DataGridTextColumn Header="Sursă" Binding="{Binding Source}" Width="1.3*" MinWidth="70"/>
                             <DataGridTextColumn Header="ID" Binding="{Binding EventId}" Width="55" MinWidth="55"/>
                             <DataGridTextColumn Header="Proces" Binding="{Binding Process}" Width="*" MinWidth="70"/>
@@ -815,7 +815,7 @@
                                 <DataGridTextColumn Header="Sens" Binding="{Binding Direction}" Width="60" MinWidth="60"/>
                                 <DataGridTextColumn Header="Relație" Binding="{Binding Relation}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Cu" Binding="{Binding OtherLabel}" Width="2*" MinWidth="40"/>
-                                <DataGridTextColumn Header="Ora (UTC)" Binding="{Binding TimeUtc}" Width="150" MinWidth="150"/>
+                                <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime TimeUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimeUtc" Width="150" MinWidth="150"/>
                                 <DataGridTextColumn Header="Clasificare" Binding="{Binding Classification}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Încredere" Binding="{Binding Confidence}" Width="100" MinWidth="100"/>
                                 <DataGridTextColumn Header="Probă / derivare" Binding="{Binding Support}" Width="2*" MinWidth="150"/>
@@ -873,7 +873,7 @@
                             <DataGridTextColumn Header="Tehnic: regulă" Binding="{Binding RuleId}" Width="170" MinWidth="170"/>
                             <DataGridTextColumn Header="Canal" Binding="{Binding AirGap.Channel}" Width="150" MinWidth="150"/>
                             <DataGridTextColumn Header="Autorizat?" Binding="{Binding AirGap.Authorized, Converter={x:Static local:AirGapAuthorizedConverter.Instance}}" Width="100" MinWidth="100"/>
-                            <DataGridTextColumn Header="Când (UTC)" Binding="{Binding AirGap.WhenUtc, StringFormat='yyyy-MM-dd HH:mm'}" Width="115" MinWidth="115"/>
+                            <DataGridTextColumn Header="{local:ClockHeader Când}" Binding="{local:TableTime AirGap.WhenUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="AirGap.WhenUtc" Width="115" MinWidth="115"/>
                             <DataGridTextColumn Header="Cine" Binding="{Binding AirGap.Who}" Width="*" MinWidth="60"/>
                             <DataGridTextColumn Header="Obiect" Binding="{Binding AirGap.ObjectName}" Width="*" MinWidth="70"/>
                             <DataGridTextColumn Header="Clasificare (caz / registru)" Binding="{Binding AirGap.CaseClassification}" Width="*" MinWidth="240"/>
@@ -1052,7 +1052,7 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Rulare" Binding="{Binding RunId}" Width="190" MinWidth="190"/>
-                            <DataGridTextColumn Header="Încheiată (UTC)" Binding="{Binding FinishedUtc, StringFormat='yyyy-MM-dd HH:mm:ss'}" Width="140" MinWidth="140"/>
+                            <DataGridTextColumn Header="{local:ClockHeader Încheiată}" Binding="{local:TableTime FinishedUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="FinishedUtc" Width="140" MinWidth="140"/>
                             <DataGridTextColumn Header="Versiune" Binding="{Binding ApplicationVersion}" Width="90" MinWidth="90"/>
                             <DataGridTextColumn Header="Probe" Binding="{Binding Inputs}" Width="70" MinWidth="70"/>
                             <DataGridTextColumn Header="Constatări" Binding="{Binding Findings}" Width="100" MinWidth="100"/>

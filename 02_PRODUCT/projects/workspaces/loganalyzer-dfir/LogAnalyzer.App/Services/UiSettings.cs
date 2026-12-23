@@ -29,6 +29,8 @@ namespace LogAnalyzer.UI.Services
         public StartPage StartPage { get; init; } = StartPage.Home;
         /// <summary>The last page that was open; written only while „ultima pagină folosită” is chosen.</summary>
         public int? LastTab { get; init; }
+        /// <summary>„Ora din tabele”; a file written before this choice existed means the Romanian clock.</summary>
+        public ClockChoice Clock { get; init; } = ClockChoice.Romania;
 
         /// <summary>1, 1.15 or 1.3: what the content of the pages is multiplied by.</summary>
         public double ScaleFactor => (Scales.Contains(TextScale) ? TextScale : NormalScale) / 100.0;
@@ -50,12 +52,19 @@ namespace LogAnalyzer.UI.Services
                     if (tab.ValueKind != JsonValueKind.Number || !tab.TryGetInt32(out var t) || ModuleCatalog.Pages.All(p => p.Tab != t)) return null;
                     last = t;
                 }
-                return new UiSettings { TextScale = size, StartPage = start, LastTab = last };
+                var clock = ClockChoice.Romania;
+                if (root.TryGetProperty("clock", out var zone))
+                {
+                    var name = zone.ValueKind == JsonValueKind.String ? zone.GetString() : null;
+                    if (name == nameof(ClockChoice.Utc)) clock = ClockChoice.Utc;
+                    else if (name != nameof(ClockChoice.Romania)) return null;
+                }
+                return new UiSettings { TextScale = size, StartPage = start, LastTab = last, Clock = clock };
             }
             catch (JsonException) { return null; }
         }
 
-        internal string ToJson() => JsonSerializer.Serialize(new { textScale = TextScale, startPage = StartPage.ToString(), lastTab = LastTab });
+        internal string ToJson() => JsonSerializer.Serialize(new { textScale = TextScale, startPage = StartPage.ToString(), lastTab = LastTab, clock = Clock.ToString() });
 
         /// <summary>Exact names only: <see cref="Enum.TryParse{T}(string, out T)"/> would also take a number that is no page.</summary>
         private static readonly Dictionary<string, StartPage> Names = Enum.GetValues<StartPage>().ToDictionary(p => p.ToString(), StringComparer.Ordinal);

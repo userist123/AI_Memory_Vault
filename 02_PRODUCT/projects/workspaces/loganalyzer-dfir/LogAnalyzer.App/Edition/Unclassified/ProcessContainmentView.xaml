@@ -104,7 +104,7 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Incident" Binding="{Binding IncidentId}" Width="Auto" MinWidth="90"/>
                             <DataGridTextColumn Header="Stare" Binding="{Binding StateDisplay}" Width="Auto" MinWidth="70"/>
-                            <DataGridTextColumn Header="Creat (UTC)" Binding="{Binding CreatedUtc, StringFormat='yyyy-MM-dd HH:mm'}" Width="Auto" MinWidth="110"/>
+                            <DataGridTextColumn Header="{local:ClockHeader Creat}" Binding="{local:TableTime CreatedUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="CreatedUtc" Width="Auto" MinWidth="110"/>
                             <DataGridTextColumn Header="Program" Binding="{Binding ProgramPath}" Width="*" MinWidth="80"/>
                         </DataGrid.Columns>
                     </DataGrid>

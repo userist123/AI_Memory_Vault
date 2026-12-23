@@ -288,7 +288,7 @@
                                 <DataGridTextColumn Header="Ce este" Binding="{Binding Device.KindText}" Width="1.3*" MinWidth="130"/>
                                 <DataGridTextColumn Header="Serie" Binding="{Binding Device.Serial}" Width="*" MinWidth="120"/>
                                 <DataGridTextColumn Header="Stare" Binding="{Binding Device.ConnectedText}" Width="110" MinWidth="110"/>
-                                <DataGridTextColumn Header="Ultima conectare" Binding="{Binding Device.LastConnectedUtc, StringFormat='yyyy-MM-dd HH:mm'}" Width="150" MinWidth="150"/>
+                                <DataGridTextColumn Header="{views:ClockHeader 'Ultima conectare'}" Binding="{views:TableTime Device.LastConnectedUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="Device.LastConnectedUtc" Width="150" MinWidth="150"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </DockPanel>
@@ -396,7 +396,7 @@
                                 <DataGridTextColumn Header="Versiune" Binding="{Binding Version}" Width="90" MinWidth="90"/>
                                 <DataGridTextColumn Header="Verdict" Binding="{Binding Verdict}" Width="90" MinWidth="90"/>
                                 <DataGridCheckBoxColumn Header="Instalat" Binding="{Binding Installed}" Width="90" MinWidth="90"/>
-                                <DataGridTextColumn Header="Importat (UTC)" Binding="{Binding ImportedUtc}" Width="150" MinWidth="150"/>
+                                <DataGridTextColumn Header="{views:ClockHeader Importat}" Binding="{views:TableTime ImportedUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="ImportedUtc" Width="150" MinWidth="150"/>
                                 <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="3*" MinWidth="70"/>
                                 <DataGridTextColumn Header="SHA-256" Binding="{Binding Sha256}" Width="2*" MinWidth="80"/>
                             </DataGrid.Columns>

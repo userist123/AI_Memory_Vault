@@ -34,7 +34,7 @@ public sealed class StandalonePageTests
         Assert.Equal(typeof(string), typeof(MainViewModel).GetProperty(list + "Text")?.PropertyType);
         // the columns are properties of the row
         foreach (var column in page.Descendants().Where(e => e.Name.LocalName == "DataGridTextColumn"))
-            Assert.NotNull(typeof(StandaloneSamFinding).GetProperty(Attr(column, "Binding").Replace("{Binding ", "").Split(',', '}')[0]));
+            Assert.NotNull(typeof(StandaloneSamFinding).GetProperty(Attr(column, "Binding").Replace("{Binding ", "").Replace("{conv:TableTime ", "").Split(',', '}')[0]));
     }
 
     [Fact]
