@@ -18,7 +18,7 @@ public sealed class PolicyWayTests : IDisposable
     private sealed class Denied : ISettingProvider
     {
         public bool Handles(SettingRef s) => true;
-        public SettingValue Read(SettingRef s) => throw new UnauthorizedAccessException("Access to the path is denied.");
+        public SettingValue Read(SettingRef s) => throw new UnauthorizedAccessException();   // the English text .NET has for it
         public string? CannotWrite(SettingRef s) => null;
         public void Write(SettingRef s, string value) => throw new NotSupportedException();
         public void Delete(SettingRef s) => throw new NotSupportedException();
@@ -86,7 +86,7 @@ public sealed class PolicyWayTests : IDisposable
         var row = Assert.Single(plan.Controls);
         Assert.Equal(("Necitită", "niciuna"), (row.StateText, row.ActionText));
         Assert.DoesNotContain("Exception", row.Reason);
-        Assert.DoesNotContain("Access to", row.Reason);
+        Assert.DoesNotContain("unauthorized", row.Reason, StringComparison.OrdinalIgnoreCase);
 
         var next = PolicyNextStep.For(true, bench.Store.Get(p), _who, false, true, 0, true, null, plan.Unreadable, plan.Controls.Count);
         Assert.Contains("0 din 1 setare citită", next.Text);
