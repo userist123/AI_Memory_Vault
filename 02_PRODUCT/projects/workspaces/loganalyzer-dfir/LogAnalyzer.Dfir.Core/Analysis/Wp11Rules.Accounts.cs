@@ -165,7 +165,8 @@ public static partial class Wp11Rules
 
             var own = MayBeWindowsOwn(name, F(cr, "TargetDomainName"), cr.Host);
 
-            var lifecycle = c.Events.Where(e => Ev(e, "Security", 4722, 4724, 4738) && SameAccount(name, sid, F(e, "TargetUserName"), F(e, "TargetSid"))).ToList();
+            // what came before the creation is of an earlier account with this name
+            var lifecycle = c.Events.Where(e => Ev(e, "Security", 4722, 4724, 4738) && !(T(e) < createdAt) && SameAccount(name, sid, F(e, "TargetUserName"), F(e, "TargetSid"))).ToList();
             var lifeText = string.Join(", ", lifecycle.GroupBy(e => e.EventId).OrderBy(g => g.Key).Select(g => $"{g.Count()} × {g.Key}"));
             var myGroups = groupAdds.Where(e => { var m = Member(e); return SameAccount(name, sid, m.Name, m.Sid); }).Select(e => F(e, "TargetUserName")).Distinct().ToList();
             var uses = logons.Where(e => (createdAt is null || T(e) is null || T(e) >= createdAt) &&
@@ -210,13 +211,14 @@ public static partial class Wp11Rules
             // created and made administrator by Windows while it was being installed, used only locally: Low (lab WS02: labadmin Medium)
             bool atSetup = CreatedAtSetup(c, cr, F(cr, "SubjectUserName")) && remoteUses.Count == 0;
             if (atSetup) sev = Severity.Low;
+            var grants = privAdds.Where(e => !(T(e) < createdAt) && Member(e) is var m && SameAccount(name, sid, m.Name, m.Sid)).Take(2).ToList();
             var types = uses.Where(u => u.EventId == "4624").GroupBy(u => F(u, "LogonType")).Select(g => $"tip {g.Key}: {g.Count()}").ToList();
             o.Add(new Finding
             {
                 FindingId = c.NextId(), RuleId = "ACCOUNT-CREATED-THEN-USED", Title = $"Cont creat și folosit ulterior: {name}" + (privileged ? " (și adăugat într-un grup privilegiat)" : ""),
                 Severity = sev, Category = "Persistence", Classification = sidMatched ? Classification.Correlated : Classification.Candidate,
                 Confidence = sidMatched ? Confidence.High : Confidence.Medium, MitreTechniqueId = "T1078",
-                FirstSeenUtc = createdAt, LastSeenUtc = T(uses[^1]), User = name, Ip = remoteUses.Count > 0 ? F(remoteUses[0], "IpAddress") : "",
+                FirstSeenUtc = createdAt, LastSeenUtc = grants.Append(uses[^1]).Max(T), User = name, Ip = remoteUses.Count > 0 ? F(remoteUses[0], "IpAddress") : "",
                 PlainWhat = (atSetup ? $"Contul {PlainPhrases.Q(name)}, creat de Windows la instalare, a fost folosit apoi pentru a intra pe calculator ({PlainPhrases.Times(uses.Count)}), doar de pe calculator"
                     : $"Contul {PlainPhrases.Q(name)}, creat în acest caz, a fost folosit după aceea pentru a intra pe calculator ({PlainPhrases.Times(uses.Count)})") +
                             (remoteUses.Count > 0 ? $", inclusiv de la distanță, de la adresa {F(remoteUses[0], "IpAddress")}" : "") +
@@ -230,7 +232,7 @@ public static partial class Wp11Rules
                               (atSetup && privileged ? $" Creat de {by} printre primele {SetupRecordLimit} înregistrări ale jurnalului Security, care nu a fost golit (instalarea Windows), folosit doar local, de aceea gravitatea este scăzută." : ""),
                 ClassificationReason = sidMatched ? "Același SID în 4720 și într-un 4624 ulterior; gravitate ridicată doar pentru cont privilegiat folosit de la distanță." : "Același nume în 4720 și într-un 4624/4648 ulterior; SID indisponibil, deci gravitatea este cel mult medie.",
                 SemanticType = SemanticType.Observation,
-                SupportingEvidence = [Ref(cr, "4720 cont creat"), .. uses.Take(8).Select(u => Ref(u, $"{u.EventId} folosire")), .. privAdds.Where(e => { var m = Member(e); return SameAccount(name, sid, m.Name, m.Sid); }).Take(2).Select(e => Ref(e, "grup privilegiat"))],
+                SupportingEvidence = [Ref(cr, "4720 cont creat"), .. uses.Take(8).Select(u => Ref(u, $"{u.EventId} folosire")), .. grants.Select(e => Ref(e, "grup privilegiat"))],
                 AlternativeExplanations = ["Utilizator nou legitim care s-a autentificat; folosirea unui cont nou este normală.", "Contul poate fi un cont de serviciu creat pentru o aplicație."],
             });
         }

@@ -21,6 +21,7 @@ public static partial class Wp11Rules
     {
         var c = new Ctx(events, existing, nextId, profile, data ?? Wp11Data.Default, options ?? new Wp11Options());
         var found = new List<Finding>();
+        if (c.Stations.Several) return OfStations(c, found);
         Smb(c, found);
         SmbAuth(c, found);
         Accounts(c, found);
@@ -36,10 +37,56 @@ public static partial class Wp11Rules
         return found;
     }
 
+    /// <summary>
+    /// The same in a case with the records of several computers (review R16B, 1). An account, a domain name or an attack on the domain is looked at over all of them; what a rule says about
+    /// „acest calculator” is about one: each computer is read with its own records and with those that do not name theirs. A finding made only of such records comes out for each of them and is
+    /// said once.
+    /// </summary>
+    private static List<Finding> OfStations(Ctx c, List<Finding> found)
+    {
+        Accounts(c, found);
+        RdpSessions(c, found);   // says the computer of each session
+        found = c.Stations.Place(found, c.Events);
+        var before = c.Existing.Concat(found).ToList();
+        var here = new List<Finding>();
+        var from = c.Events.Select(RecordStations.Of).ToList();   // read once: a log with the forwarded events of a network names many computers
+        var written = from.Distinct(StringComparer.Ordinal).ToList();
+        foreach (var name in c.Stations.Names)
+        {
+            var others = written.Where(h => c.Stations.Apart(h, name)).ToHashSet(StringComparer.Ordinal);
+            var own = new Ctx(c.Events.Where((_, i) => !others.Contains(from[i])).ToList(), before.Where(f => !c.Stations.Apart(f.Host, name)).ToList(), c.NextId, c.Profile, c.Data, c.Options);
+            var of = new List<Finding>();
+            Smb(own, of);
+            SmbAuth(own, of);
+            RdpInternal(own, of);
+            WinRm(own, of);
+            PsExec(own, of);
+            Ssh(own, of);
+            Agents(own, of);
+            Vss(own, of);
+            Discovery(own, of);
+            DefenderHistory(own, of);
+            WindowsSearchGatherOnly(own, of);
+            here.AddRange(of);
+        }
+        here = c.Stations.Place(here, c.Events);
+        var cited = here.Select(f => f.SupportingEvidence.Select(r => (r.EvidenceId, r.Locator)).ToHashSet()).ToList();
+        bool SaidByAnother(int i) => here[i].Host.Length == 0 && cited[i].Count > 0 && Enumerable.Range(0, here.Count).Any(k =>
+            k != i && here[k].RuleId == here[i].RuleId && cited[i].IsSubsetOf(cited[k]) && (cited[k].Count > cited[i].Count || k < i));
+        found.AddRange(here.Where((_, i) => !SaidByAnother(i)));
+        var after = new List<Finding>();   // as in Run: what the rules above say about a stopped agent or a deleted copy does not lean on these
+        Dns(c, after);
+        Tools(c, after);         // one finding for a tool; it compares the computers itself and does not give a record without a name to one of them
+        AdAttacks(c, after);
+        found.AddRange(c.Stations.Place(after, c.Events));
+        return found;
+    }
+
     /// <summary>What the themes read: the run's timeline, the findings already produced (corroboration only), the profile, the data lists and the thresholds.</summary>
     internal sealed class Ctx(IReadOnlyList<TimelineEvent> events, IReadOnlyList<Finding> existing, Func<string> nextId, ProcedureProfile? profile, Wp11Data data, Wp11Options options)
     {
         public IReadOnlyList<TimelineEvent> Events { get; } = events;
+        public RecordStations Stations { get; } = new(events);
         public IReadOnlyList<Finding> Existing { get; } = existing;
         public Func<string> NextId { get; } = nextId;
         public ProcedureProfile? Profile { get; } = profile;
@@ -48,6 +95,9 @@ public static partial class Wp11Rules
     }
 
     // ---- helpers shared by the themes ----
+
+    /// <summary>The computer of these records, or "" when they are of several (the tickets of an account can be written by two domain controllers).</summary>
+    internal static string OneHost(IEnumerable<TimelineEvent> of) => of.Select(e => e.Host).Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToList() is [var one] ? one : "";
 
     internal static string F(TimelineEvent e, string key) => e.Fields.TryGetValue(key, out var v) ? v : "";
 

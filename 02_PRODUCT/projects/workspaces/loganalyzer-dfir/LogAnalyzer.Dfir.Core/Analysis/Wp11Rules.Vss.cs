@@ -48,6 +48,8 @@ public static partial class Wp11Rules
             bool anyDelete = hits.Any(h => h.Pattern.Kind != "resize");   // "inhibit" (wbadmin/bcdedit, T1490) weighs like a delete
             bool vssOnly = hits.All(h => h.Pattern.Tool is "vssadmin" or "wmic" or "diskshadow" or "wmi-cim");
             var near = sysEvents.Where(e => first is { } f && T(e) is { } t && t >= f - c.Options.ImpactWindow && t <= (last ?? f) + c.Options.ImpactWindow).ToList();
+            // the effects of a command follow it at once; the records of other hours are told in the text, they are not of this finding
+            var effects = near.Where(e => T(e) >= first && T(e) <= last + TimeSpan.FromMinutes(10)).OrderBy(T).Take(8).ToList();
             var impact = (first is null ? [] : c.Existing.Concat(o).Where(f => IsImpactFinding(f, lists) && (f.FirstSeenUtc ?? f.LastSeenUtc) is { } ft && (ft - first.Value).Duration() <= c.Options.ImpactWindow)).ToList();
             var sev = !anyDelete ? Severity.Low : impact.Count > 0 ? Severity.High : Severity.Medium;
             bool processStart = hits.Any(h => h.ProcessStart);
@@ -69,14 +71,14 @@ public static partial class Wp11Rules
                 Title = anyDelete ? vssOnly ? "Comandă de ștergere a copiilor de umbră (VSS) înregistrată" : "Comandă de ștergere a copiilor de rezervă sau de dezactivare a recuperării sistemului înregistrată" : "Comandă de reducere a spațiului copiilor de umbră (VSS) înregistrată",
                 Severity = sev, Category = "Impact", Classification = impact.Count > 0 ? Classification.Correlated : Classification.Direct,
                 Confidence = impact.Count > 0 ? Confidence.High : Confidence.Medium, MitreTechniqueId = "T1490",
-                FirstSeenUtc = first, LastSeenUtc = last, User = F(ordered[0].Event, "SubjectUserName", "User"), Process = ordered[0].Event.Process,
+                FirstSeenUtc = first, LastSeenUtc = effects.Count > 0 && T(effects[^1]) > last ? T(effects[^1]) : last, User = F(ordered[0].Event, "SubjectUserName", "User"), Process = ordered[0].Event.Process,
                 Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "comandă", "comenzi")} ({string.Join(", ", hits.Select(h => $"{h.Pattern.Tool} {h.Pattern.Kind}").Distinct())}): {Join(hits.Select(h => h.Command.ReplaceLineEndings(" ").Length > 160 ? h.Command.ReplaceLineEndings(" ")[..160] + "…" : h.Command.ReplaceLineEndings(" ")), 3)}. " +
                               "Înregistrarea arată că a fost lansată comanda; nu arată că ștergerea a reușit sau ce copii existau." + scriptNote +
                               (near.Count > 0 ? $" Evenimente de sistem VSS/volsnap în ±{c.Options.ImpactWindow.TotalHours:0} h: {Join(near.Select(e => $"{e.Provider} {e.EventId}"), 6)} (volsnap 33 = cea mai veche copie ștearsă pentru limita de spațiu; 8193/8194 = erori VSS)." : "") +
                               (impact.Count > 0 ? $" Dovezi de impact deja în caz: {Join(impact.Select(f => f.Title), 3)}." : ""),
                 ClassificationReason = impact.Count > 0 ? "Comandă de ștergere a copiilor de umbră și, în ±24 h, o constatare de impact existentă (nu un detector nou)." : "Linie de comandă de ștergere a copiilor de umbră în 4688 / Sysmon 1 / PowerShell 4104.",
                 SemanticType = processStart ? SemanticType.Execution : SemanticType.Observation,
-                SupportingEvidence = ordered.Take(12).Select(h => Ref(h.Event, $"{h.Event.EventId} {h.Pattern.Tool} {h.Pattern.Kind}")).Concat(near.Take(8).Select(e => Ref(e, $"{e.Provider} {e.EventId}"))).ToList(),
+                SupportingEvidence = ordered.Take(12).Select(h => Ref(h.Event, $"{h.Event.EventId} {h.Pattern.Tool} {h.Pattern.Kind}")).Concat(effects.Select(e => Ref(e, $"{e.Provider} {e.EventId}"))).ToList(),
                 RelatedFindingIds = impact.Select(f => f.FindingId).ToList(),
                 AlternativeExplanations = ["Administratorii șterg sau redimensionează copiile de umbră pentru a elibera spațiu sau înainte de o reconfigurare.", "Software de backup poate folosi aceste comenzi.",
                     .. (devScript ? new[] { "Script de dezvoltare/compilare sau de test (calea scriptului este într-un folder de dezvoltare), care conține doar textul comenzii." } : [])],
