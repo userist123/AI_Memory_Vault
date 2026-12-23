@@ -8,21 +8,6 @@
         - the selected row is a pale cobalt tint with ink text and a cobalt rail, not the solid Windows-accent block (it clashed with the theme
           and hid the text colour of a status column: a red "neconectat" turned white on blue).
     -->
-    <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
-        <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
-        <Setter Property="RowBackground" Value="{StaticResource Surface2Brush}"/>
-        <Setter Property="AlternatingRowBackground" Value="{StaticResource Surface2Brush}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-        <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource BorderBrush}"/>
-        <Setter Property="VerticalGridLinesBrush" Value="Transparent"/>
-        <Setter Property="HeadersVisibility" Value="Column"/>
-        <Setter Property="MinRowHeight" Value="30"/>
-        <Setter Property="FontSize" Value="13"/>
-        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-    </Style>
-
     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
         <Setter Property="Background" Value="{StaticResource Surface1Brush}"/>
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
@@ -46,6 +31,24 @@
                 <Setter Property="BorderBrush" Value="{StaticResource PrimaryAccentBrush}"/>
             </Trigger>
         </Style.Triggers>
+    </Style>
+
+    <!-- after the row style: it names it -->
+    <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+        <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
+        <!-- the Fluent table style names a row style of its own, which silently replaced the one above on every table without a RowStyle: the selected row could not be seen -->
+        <Setter Property="RowStyle" Value="{StaticResource {x:Type DataGridRow}}"/>
+        <Setter Property="RowBackground" Value="{StaticResource Surface2Brush}"/>
+        <Setter Property="AlternatingRowBackground" Value="{StaticResource Surface2Brush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="VerticalGridLinesBrush" Value="Transparent"/>
+        <Setter Property="HeadersVisibility" Value="Column"/>
+        <Setter Property="MinRowHeight" Value="30"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
     </Style>
 
     <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
