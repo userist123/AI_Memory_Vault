@@ -19,6 +19,8 @@ namespace LogAnalyzer.Dfir.Devices;
 public static class CapabilityUse
 {
     public const string EventSource = "Cameră și microfon";
+    /// <summary>A field that only the rows of the history kept by Windows 11 (CapabilityAccessManager.db) have: they do not come from the registry.</summary>
+    public const string HistoryField = "Capability";
     public const string UserKey = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
     public const string MachineKey = @"Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore";
     /// <summary>Most program keys read for one device in one hive; the rest are reported as a gap.</summary>

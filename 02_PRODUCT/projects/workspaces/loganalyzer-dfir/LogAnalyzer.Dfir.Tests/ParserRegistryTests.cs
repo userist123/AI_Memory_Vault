@@ -31,7 +31,7 @@ public sealed class ParserRegistryTests : IDisposable
     public void Every_registered_parser_describes_itself_completely()
     {
         var all = WindowsParsers.Registry.Descriptors;
-        Assert.Equal(41, all.Count);   // + PcaLaunchParser (Windows 11 program lists, 2026-12-22); + BitLockerVolumesParser (planner #14 E8, 2026-11-21); + AuditPolicyCsvParser and LocalAccountsParser (planner #12 B3, 2026-11-20); + PowerShellTranscriptParser (PowerShell_transcript*.txt, transcripts task 2026-11-18); + RustDeskLogParser (RustDesk rustdesk_r*.log, remote-tool task 2026-11-16); + I30Parser (NTFS $I30 INDX, ntfs-i30 task 2026-11-13); + MftParser (NTFS $MFT, ntfs-mft task 2026-11-13); + FirewallLogParser (pfirewall.log, owner directive 2026-10-16); + ShellBagsParser and RecycleBinInfoParser (E7); + SetupApiLogParser (research P2.3); + CustomJumpListParser (P3.1); + VolatilityJsonParser (master plan 6.6); + ZeekLogParser (master plan 6.5); + DefenderDetectionHistoryParser (research gaps 2026-11-09, point 3); + NotepadTabStateParser (research gaps 2026-11-09, point 6); + WindowsSearchIndexParser (research gaps 2026-11-09, point 7); + WindowsSearchGatherParser (Windows-gather.db, same research point); + AnyDeskConnectionTraceParser, AnyDeskTraceParser, TeamViewerConnectionsParser (research gaps 2026-11-09, section C.4: session logs of remote tools); + TeamViewerLogfileParser (TeamViewer<NN>_Logfile.log, incoming sessions)
+        Assert.Equal(44, all.Count);   // + ScreensParser (screens of the SYSTEM hive), CapabilityHistoryParser (camera and microphone history of Windows 11) and PhoneLinkParser (linked phones), 2026-12-23; + PcaLaunchParser (Windows 11 program lists, 2026-12-22); + BitLockerVolumesParser (planner #14 E8, 2026-11-21); + AuditPolicyCsvParser and LocalAccountsParser (planner #12 B3, 2026-11-20); + PowerShellTranscriptParser (PowerShell_transcript*.txt, transcripts task 2026-11-18); + RustDeskLogParser (RustDesk rustdesk_r*.log, remote-tool task 2026-11-16); + I30Parser (NTFS $I30 INDX, ntfs-i30 task 2026-11-13); + MftParser (NTFS $MFT, ntfs-mft task 2026-11-13); + FirewallLogParser (pfirewall.log, owner directive 2026-10-16); + ShellBagsParser and RecycleBinInfoParser (E7); + SetupApiLogParser (research P2.3); + CustomJumpListParser (P3.1); + VolatilityJsonParser (master plan 6.6); + ZeekLogParser (master plan 6.5); + DefenderDetectionHistoryParser (research gaps 2026-11-09, point 3); + NotepadTabStateParser (research gaps 2026-11-09, point 6); + WindowsSearchIndexParser (research gaps 2026-11-09, point 7); + WindowsSearchGatherParser (Windows-gather.db, same research point); + AnyDeskConnectionTraceParser, AnyDeskTraceParser, TeamViewerConnectionsParser (research gaps 2026-11-09, section C.4: session logs of remote tools); + TeamViewerLogfileParser (TeamViewer<NN>_Logfile.log, incoming sessions)
         Assert.Equal(all.Count, all.Select(d => d.ParserId).Distinct().Count());
         Assert.All(all, d =>
         {
@@ -70,6 +70,7 @@ public sealed class ParserRegistryTests : IDisposable
     [InlineData("software_hive", "SOFTWARE.hiv", "SoftwareHiveParser")]
     [InlineData("system_hive", "SYSTEM", "ServicesParser")]
     [InlineData("system_hive", "SYSTEM", "UsbDevicesParser")]
+    [InlineData("system_hive", "SYSTEM", "ScreensParser")]
     [InlineData("chromium_history", "History", "BrowserHistoryParser")]
     [InlineData("lnk", "SETUP.EXE.lnk", "LnkParser")]
     public void Candidates_follow_the_declared_type(string type, string stored, string expected)
@@ -110,14 +111,14 @@ public sealed class ParserRegistryTests : IDisposable
         var r = new InvestigationPipeline().Run(ws, CollectionProfile.Quick, collect: false);
 
         // One SYSTEM hive feeds two parsers, each with its own result.
-        Assert.Equal(["ServicesParser", "SystemHiveExecutionParser", "UsbDevicesParser"], r.Parsing.Where(p => p.EvidenceId == ev.EvidenceId).Select(p => p.Parser).Order().ToArray());
-        Assert.All(r.Parsing.Where(p => p.EvidenceId == ev.EvidenceId), p => Assert.Equal("VALIDATED", p.ParserStatus));
+        Assert.Equal(["ScreensParser", "ServicesParser", "SystemHiveExecutionParser", "UsbDevicesParser"], r.Parsing.Where(p => p.EvidenceId == ev.EvidenceId).Select(p => p.Parser).Order().ToArray());
+        Assert.All(r.Parsing.Where(p => p.EvidenceId == ev.EvidenceId), p => Assert.Equal(p.Parser == "ScreensParser" ? "TESTED" : "VALIDATED", p.ParserStatus));   // screens: synthetic hives only
         var skipped = Assert.Single(r.Parsing, p => p.EvidenceId == other.EvidenceId);
         Assert.Equal(EvidenceStatus.SkippedByDesign, skipped.Status);
         Assert.Contains("operator_notes", skipped.Error);
 
         var inventory = JsonDocument.Parse(File.ReadAllText(Path.Combine(ws.Root, "Analysis", "parsers.json"))).RootElement;
-        Assert.Equal(41, inventory.GetArrayLength());   // + PcaLaunchParser; + BitLockerVolumesParser (planner #14 E8); + AuditPolicyCsvParser, LocalAccountsParser, + PowerShellTranscriptParser, RustDeskLogParser, I30Parser, MftParser, FirewallLogParser, ShellBagsParser, RecycleBinInfoParser, SetupApiLogParser, CustomJumpListParser, VolatilityJsonParser, ZeekLogParser, DefenderDetectionHistoryParser, NotepadTabStateParser, WindowsSearchIndexParser, WindowsSearchGatherParser, AnyDeskConnectionTraceParser, AnyDeskTraceParser, TeamViewerConnectionsParser, TeamViewerLogfileParser
+        Assert.Equal(44, inventory.GetArrayLength());   // + ScreensParser, CapabilityHistoryParser, PhoneLinkParser; + PcaLaunchParser; + BitLockerVolumesParser (planner #14 E8); + AuditPolicyCsvParser, LocalAccountsParser, + PowerShellTranscriptParser, RustDeskLogParser, I30Parser, MftParser, FirewallLogParser, ShellBagsParser, RecycleBinInfoParser, SetupApiLogParser, CustomJumpListParser, VolatilityJsonParser, ZeekLogParser, DefenderDetectionHistoryParser, NotepadTabStateParser, WindowsSearchIndexParser, WindowsSearchGatherParser, AnyDeskConnectionTraceParser, AnyDeskTraceParser, TeamViewerConnectionsParser, TeamViewerLogfileParser
         Assert.Contains(inventory.EnumerateArray(), d => d.GetProperty("ParserId").GetString() == "AmcacheParser");
     }
 }

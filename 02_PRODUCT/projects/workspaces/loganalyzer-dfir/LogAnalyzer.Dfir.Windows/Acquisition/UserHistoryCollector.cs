@@ -22,9 +22,9 @@ namespace LogAnalyzer.Dfir.Windows.Acquisition;
 /// The browser caps default to <see cref="MaxBrowserDbBytes"/>. Standard profile and above: the current user's files are readable without elevation, the others need
 /// administrator rights and their refusal is reported, never hidden.
 /// </summary>
-public sealed class UserHistoryCollector : ICollector
+public sealed partial class UserHistoryCollector : ICollector
 {
-    public string Name => "UserHistoryCollector";
+    public string Name { get; internal init; } = "UserHistoryCollector";
     public string Version => "1.0";
     public bool RequiresElevation => false;
     public CollectionProfile Profiles => CollectionProfile.StandardAndUp;

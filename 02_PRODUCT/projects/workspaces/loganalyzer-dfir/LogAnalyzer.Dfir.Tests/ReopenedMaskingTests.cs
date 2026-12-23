@@ -94,7 +94,7 @@ public sealed class ReopenedMaskingTests(ITestOutputHelper output) : IDisposable
         ("cont care primește", "popescu.v"), ("cont care cere", "ionescu.d"), ("cont care șterge jurnalul", "tudorache"), ("cont nou", "georgescu"), ("domeniu", "MINISTERUL"), ("stația de unde se intră", "LAPTOP-CASA7"),
         ("clientul sesiunii la distanță", "TABLETA-ACASA3"), ("serverul cerut", "NAS-SEDIU"), ("adresă", "203.0.113.77"), ("adresă IPv6", "2001:db8:85a3::7334"), ("SID", "1111111111-2222222222"), ("e-mail", "ana.pop@"),
         ("MAC", "aa:bb:cc:dd:ee:01"), ("serie de dispozitiv", "SN77AB1234"), ("serie de volum", "1A2B-3C4D"),
-        ("stația unei scurtături", "PC-ARHIVA9"), ("profilul care a montat un volum", "dumitrache"), ("profilul care a tastat o comandă", "stoenescu"), ("discul unui volum", "SN55CD6677"), ("un disc scos din registru", "0019E06B4521A2C1"),
+        ("stația unei scurtături", "PC-ARHIVA9"), ("profilul care a montat un volum", "dumitrache"), ("profilul care a tastat o comandă", "stoenescu"), ("discul unui volum", "SN55CD6677"), ("seria unui ecran", "DEMO 0001"), ("un disc scos din registru", "0019E06B4521A2C1"),
     ];
 
     /// <param name="Said">The sentence of a row of another source than the event logs, as its reader writes it; the channel is then the source.</param>
@@ -147,6 +147,7 @@ public sealed class ReopenedMaskingTests(ITestOutputHelper output) : IDisposable
         new("MountPoints2", 0, "", 12, F(("Account", "dumitrache"), ("VolumeGuid", "{0A1B2C3D-0000-4000-8000-000000000002}")), "Profilul „dumitrache” a montat volumul {0A1B2C3D-0000-4000-8000-000000000002} (MountPoints2)"),
         new("RunMRU", 0, "", 13, F(("Account", "stoenescu"), ("Command", "cmd")), "Comandă tastată sau lipită în fereastra Run (Win+R) de profilul „stoenescu” (poziția 1): cmd"),
         new("MountedVolume", 0, "", 14, F(("VolumeGuid", "{0A1B2C3D-0000-4000-8000-000000000003}"), ("Serial", "SN55CD6677")), "Volumul {0A1B2C3D-0000-4000-8000-000000000003} pe disc SN55CD6677 (MountedDevices)"),
+        new("Ecrane", 0, "", 16, F(("MonitorId", "DEL41A4"), ("Serial", "DEMO 0001")), "Ecranul „DELL U2419H” (producător DEL, cod de produs 41A4, seria „DEMO 0001”, fabricat în 2019), notat de Windows: ultima conectare 2026-11-20 08:25 UTC."),
         new("USB", 0, "", 15, F(("Vendor", "Marca"), ("Serial", "0019E06B4521A2C1")), "USB Marca Stick (0019E06B4521A2C1): cunoscut doar din MountedDevices; cheia din Enum\\USBSTOR nu mai există"),
     ];
 
