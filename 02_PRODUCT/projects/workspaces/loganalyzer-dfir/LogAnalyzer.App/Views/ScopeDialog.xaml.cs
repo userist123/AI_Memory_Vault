@@ -16,10 +16,13 @@ namespace LogAnalyzer.UI.Views
         /// <summary>The scope the operator confirmed; null if the dialog was closed without confirming.</summary>
         public CaseScope? Result { get; private set; }
 
+        /// <summary>What was typed before „Mai târziu”: kept in memory for this run of the program, so it is not typed twice.</summary>
+        private static ScopeForm? _draft;
+
         public ScopeDialog(CaseScope? current, bool afterEmergency = false)
         {
             InitializeComponent();
-            _form = ScopeForm.FromScope(current);
+            _form = _draft ?? ScopeForm.FromScope(current);
             if (string.IsNullOrWhiteSpace(_form.Systems)) _form.Systems = Environment.MachineName;   // default: the station being checked
             if (afterEmergency)
                 Intro.Text = "Izolarea a pornit pe scopul provizoriu. Completați acum scopul cazului: de ce, pentru ce perioadă, pe ce sisteme, cine aprobă. Până la confirmare, rapoartele și exporturile poartă mențiunea „scop provizoriu, neconfirmat”.";
@@ -34,11 +37,24 @@ namespace LogAnalyzer.UI.Views
         // Non-blocking: the operator may confirm a past period (an audit of an earlier interval); the pipeline also records it in the case audit.
         private void ShowPeriodWarning() => PeriodWarningText.Text = ScopeForm.PeriodEndsBeforeWarning(ToPicker.SelectedDate, DateTime.UtcNow) ?? "";
 
-        private void Confirm_Click(object sender, RoutedEventArgs e)
+        private void ReadFields()
         {
             _form.Purpose = PurposeBox.Text; _form.Approver = ApproverBox.Text; _form.Systems = SystemsBox.Text; _form.Notes = NotesBox.Text; _form.AuthorizingAct = ActBox.Text; _form.Marking = MarkingBox.Text;
             _form.PeriodFrom = FromPicker.SelectedDate; _form.PeriodTo = ToPicker.SelectedDate;
             _form.LegalBasisIndex = LegalBox.SelectedIndex; _form.NetworkIndex = NetworkBox.SelectedIndex; _form.ClassificationIndex = ClassBox.SelectedIndex;
+        }
+
+        /// <summary>„Mai târziu”, Esc and the close button keep what was typed.</summary>
+        protected override void OnClosed(EventArgs e)
+        {
+            if (Result is null) { ReadFields(); _draft = _form; }
+            else _draft = null;
+            base.OnClosed(e);
+        }
+
+        private void Confirm_Click(object sender, RoutedEventArgs e)
+        {
+            ReadFields();
             if (!_form.TryBuild(out var scope, out var missing))
             {
                 // in Romanian, as the wizard says them (lab VM 2026-11-06: the dialog showed the internal key „period.to”)

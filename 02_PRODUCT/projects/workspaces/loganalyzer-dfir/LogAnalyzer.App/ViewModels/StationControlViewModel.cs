@@ -143,7 +143,7 @@ namespace LogAnalyzer.UI.ViewModels
                 new FlowStep("period", "Ce perioadă?", "Alegeți perioada pe care o verificați.", ValidatePeriod),
                 new FlowStep("procedures", "Ce proceduri?", "Acestea sunt procedurile după care se judecă stația. O secțiune nedefinită nu poate da CONFORM."),
             ]);
-            PeriodOptions = Enum.GetValues<ControlPeriodChoice>().Select(c => new PeriodOption(c, ControlPeriods.Label(c))).ToList();
+            PeriodOptions = new(Enum.GetValues<ControlPeriodChoice>().Select(c => new PeriodOption(c, ControlPeriods.Label(c))));
             StationLine = StationText(ExpertStationDescription(LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName)));
             StationLineSimple = StationText(PlainStationDescription(LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName)));
             LoadPreviousControls();
@@ -153,7 +153,19 @@ namespace LogAnalyzer.UI.ViewModels
             LogAnalyzer.UI.Services.AuthApp.SessionChanged += RefreshTrustRight;
         }
 
-        public IReadOnlyList<PeriodOption> PeriodOptions { get; }
+        public ObservableCollection<PeriodOption> PeriodOptions { get; }
+
+        /// <summary>„De la ultimul control” is offered by that name only when there was one; otherwise the option says what it really checks (T1-18).</summary>
+        internal static string SinceLastLabel(bool hadControl) => hadControl ? ControlPeriods.Label(ControlPeriodChoice.SinceLastControl)
+            : $"Ultimele {ControlPeriods.DefaultDays} de zile (nu există un control anterior)";
+
+        private void RefreshPeriodOptions(bool hadControl)
+        {
+            var label = SinceLastLabel(hadControl);
+            if (PeriodOptions is null || PeriodOptions[0].Label == label) return;
+            PeriodOptions[0] = new(ControlPeriodChoice.SinceLastControl, label);
+            OnPropertyChanged(nameof(PeriodChoice));   // the replaced row is selected again
+        }
 
         /// <summary>One sentence under the optional anchor question: why the code matters, and that it may stay empty.</summary>
         public const string AnchorWhy = "Scrieți codul de ancorare de pe el: așa se verifică dacă jurnalul stației a rămas același. Puteți lăsa gol, de exemplu la primul control.";
@@ -295,10 +307,12 @@ namespace LogAnalyzer.UI.ViewModels
                 var list = ControlArchive.List(LogAnalyzer.UI.Services.LiveCase.Root, out var problems, out var olderUsed);
                 foreach (var p in list) PreviousControls.Add(p);
                 LogAnalyzer.UI.Services.CollectAllState.Instance.HasEarlierControls = list.Count > 0;   // the empty-page offer is hidden by the same list
-                PreviousNote = PreviousNoteText(list.Count, ControlPeriodStart.LastFinished(AuditLogPath(), DateTimeOffset.UtcNow), list.Count > 0 ? list[0].CollectedUtc : null, problems.Count)
+                var lastFinished = ControlPeriodStart.LastFinished(AuditLogPath(), DateTimeOffset.UtcNow);
+                RefreshPeriodOptions(list.Count > 0 || lastFinished is not null);
+                PreviousNote = PreviousNoteText(list.Count, lastFinished, list.Count > 0 ? list[0].CollectedUtc : null, problems.Count)
                     + (olderUsed.Count > 0 ? " " + string.Join(" ", olderUsed) : "");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { PreviousNote = "Controalele anterioare nu au putut fi citite: " + ex.Message; }
+            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException)) { PreviousNote = "Controalele anterioare nu au putut fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
         }
 
         /// <summary>
@@ -415,8 +429,12 @@ namespace LogAnalyzer.UI.ViewModels
             if (_flow.Completed) { if (StartNewControl()) RaiseFlow(); return; }
             bool wasLast = _flow.IsLastStep;
             // The case scope (why, period, systems, approver, act) is asked once, at the start; the report step does not ask again when it is complete.
-            if (_flow.StepIndex == 0 && !LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart() && LogAnalyzer.UI.Services.LiveCase.ScopePrompt is not null)
-                Status = "Scopul cazului nu a fost completat; veți fi întrebat din nou la salvarea raportului.";
+            if (_flow.StepIndex == 0)
+            {
+                bool asked = !LogAnalyzer.UI.Services.LiveCase.ScopeConfirmed;
+                if (!LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart()) { if (LogAnalyzer.UI.Services.LiveCase.ScopePrompt is not null) Status = "Scopul cazului nu a fost completat; veți fi întrebat din nou la salvarea raportului."; }
+                else if (asked) OfferScopePeriod(LogAnalyzer.UI.Services.LiveCase.CurrentScope, DateTimeOffset.UtcNow);
+            }
             if (!_flow.Next()) { RaiseFlow(); return; }
             SetFlowHint();
             if (_flow.StepIndex == 3) LoadProfileSections();   // read again before the run: a passing lock may be gone
@@ -425,12 +443,41 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 await Run();
                 BuildResult();
+                if (_report is null) ReopenAfterFailure();
                 RaiseFlow();
             }
         }
 
+        /// <summary>The period just typed in the scope window is offered at step 3 instead of being asked again; a period that already ended cannot be
+        /// said as „days back from today” and is not carried over.</summary>
+        internal void OfferScopePeriod(LogAnalyzer.Dfir.Model.CaseScope? scope, DateTimeOffset nowUtc)
+        {
+            if (scope?.PeriodFromUtc is not { } from || scope.PeriodToUtc is not { } to || to < nowUtc) return;
+            var days = (int)Math.Ceiling((nowUtc - from).TotalDays);
+            if (days is < 1 or > ControlPeriods.MaxDays) return;
+            CustomDays = days;
+            PeriodChoice = ControlPeriodChoice.Custom;
+        }
+
         [RelayCommand] private void FlowBack() { _flow.Back(); SetFlowHint(); RaiseFlow(); }
-        [RelayCommand] private void FlowStop() { _flow.Stop(); RaiseFlow(); Status = "Controlul a fost oprit. Ce ați ales rămâne; apăsați „Înainte” ca să continuați."; }
+        [RelayCommand]
+        private void FlowStop()
+        {
+            // a running collection cannot be interrupted, and a finished control has nothing to stop: neither is said as "stopped"
+            if (IsBusy) { Status = "Colectarea în curs nu poate fi oprită; așteptați să se termine."; return; }
+            if (_flow.Completed) { Status = "Controlul s-a încheiat; nu este nimic de oprit."; return; }
+            _flow.Stop(); RaiseFlow();
+            Status = $"Controlul a fost oprit. Ce ați ales rămâne; apăsați „{FlowNextText}” ca să continuați.";
+        }
+
+        /// <summary>A run that failed is not "Gata": the flow goes back to its last step, where „Pornește controlul” starts it again.</summary>
+        private void ReopenAfterFailure()
+        {
+            if (!_flow.Completed) return;
+            _flow.Restart();
+            while (!_flow.IsLastStep && _flow.Next()) { }
+            RaiseFlow();
+        }
         [RelayCommand] private void FlowRestart() { if (!StartNewControl()) return; SetFlowHint(); RaiseFlow(); }
 
         /// <summary>"Compară cu controlul anterior": a difference against the selected (or the most recent) saved control.</summary>
@@ -537,12 +584,15 @@ namespace LogAnalyzer.UI.ViewModels
                     // D04 and the transfer register: the officer-signed media register in force (re-verified; compared with the last install in the sealed audit)
                     // owner decision 2026-10-16: with the register switched off (MediaRegisterFeature) it is not read; D04 is "Nu se aplică" and the transfer
                     // register does not require it (as for a case without a signed register)
-                    facts.SignedMedia = LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled
+                    StationFactCollector.Try(facts, "Registrul semnat al mediilor de stocare", () => facts.SignedMedia = LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled
                         ? LogAnalyzer.UI.Services.MediaRegisterFlows.Active(LogAnalyzer.Dfir.Registers.SignedMediaRegisterStore.Shared, auditPath)
-                        : null;
-                    (facts.MediaCapacityTolerance, var toleranceWarning) = LogAnalyzer.Dfir.Registers.MediaMatchSettings.Load();   // B7: station setting, default 0.02, 0..0.10
-                    facts.MediaCapacityToleranceWarning = toleranceWarning ?? "";
-                    if (auditPath is not null)
+                        : null);
+                    StationFactCollector.Try(facts, "Setarea de potrivire a mediilor", () =>
+                    {
+                        (facts.MediaCapacityTolerance, var toleranceWarning) = LogAnalyzer.Dfir.Registers.MediaMatchSettings.Load();   // B7: station setting, default 0.02, 0..0.10
+                        facts.MediaCapacityToleranceWarning = toleranceWarning ?? "";
+                    });
+                    if (auditPath is not null) StationFactCollector.Try(facts, "Jurnalul de audit al aplicației (ancoră, ceas, activitatea proprie)", () =>
                     {
                         // A11: the previous anchor code, checked before this control appends anything (an append never changes earlier entries anyway).
                         PrepareAnchorFacts(facts, auditPath, previousAnchor, previousFromStation);
@@ -571,7 +621,7 @@ namespace LogAnalyzer.UI.ViewModels
                         try { LogAnalyzer.Dfir.Case.ClockMemory.RecordSeen(auditPath, facts.CollectedUtc, "raport de control stație"); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                         // The warning (and with it the confidence of timed findings) follows the chain at every report, not only the start.
                         try { LogAnalyzer.Dfir.Case.ClockMemory.Reevaluate(auditPath, facts.CollectedUtc, StationFactCollector.ReadInstallDate()); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-                    }
+                    });
                     var report = ControlEvaluator.Evaluate(facts);
                     UnreadControlInputs.Apply(report);
                     return report;
@@ -583,7 +633,10 @@ namespace LogAnalyzer.UI.ViewModels
                     LogAnalyzer.Dfir.Auth.OperationAudit.ControlFinishedDetail(_report.Facts.Host, _report.Facts.IsAdministrator, _report.Checks.Count,
                         _report.Count(ControlStatus.Neconform), _report.Count(ControlStatus.DeVerificat), _report.Count(ControlStatus.Nedeterminat), runId));
                 _controlFinishAudited = auditedFinish;
-                var anchorProblem = AfterControlAnchor();
+                string? anchorProblem;
+                // the control is already judged: a failure of the anchor must not throw its results away
+                try { anchorProblem = AfterControlAnchor(); }
+                catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException)) { anchorProblem = "codul de ancorare nu a fost emis: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
                 FillChecks();
                 Users.Clear();
                 foreach (var u in _report.Users) Users.Add(u);
@@ -610,7 +663,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 DiscardControl();
                 var audited = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlFailed, $"error={ex.GetType().Name}; message={ex.Message}");
-                Status = "Eroare la colectare: " + ex.Message + (audited ? " Eroarea a fost trecută în jurnalul de audit." : " ATENȚIE: eroarea NU a putut fi trecută în jurnalul de audit.");
+                Status = FailedRunMessage(ex, audited);
             }
             catch (Exception ex)
             {
@@ -618,11 +671,15 @@ namespace LogAnalyzer.UI.ViewModels
                 System.Diagnostics.Trace.TraceError($"Controlul stației a eșuat: {ex}");
                 DiscardControl();
                 var audited = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlFailed, $"error={ex.GetType().Name}; message={ex.Message}");
-                Status = $"Controlul s-a oprit din cauza unei erori neașteptate ({ex.GetType().Name}: {ex.Message}). " +
-                         (audited ? "Eroarea a fost trecută în jurnalul de audit; repetați controlul." : "ATENȚIE: eroarea NU a putut fi trecută în jurnalul de audit (vezi avertismentul de sus); repetați controlul.");
+                Status = FailedRunMessage(ex, audited);
             }
             finally { IsBusy = false; LogAnalyzer.Dfir.Auth.CollectorExec.CurrentRunId = ""; }
         }
+
+        /// <summary>What a failed run says: Romanian, and only the button that is on the screen then.</summary>
+        internal static string FailedRunMessage(Exception ex, bool audited) =>
+            $"Controlul nu s-a încheiat: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')}. Apăsați „Pornește controlul” ca să îl repetați." +
+            (audited ? " Eroarea a fost trecută în jurnalul de audit." : " ATENȚIE: eroarea NU a putut fi trecută în jurnalul de audit (vezi avertismentul de sus).");
 
         /// <summary>„Informații clasificate”: one row per classified file, unjustified exits first (owner request 2026-10-15: one tab, sorted by severity).</summary>
         public ObservableCollection<LogAnalyzer.Dfir.Analysis.ClassifiedFileReport> ClassifiedFiles { get; } = new();
@@ -775,14 +832,21 @@ namespace LogAnalyzer.UI.ViewModels
             if (Result is null) BuildResult();
             // section 3e is always against the same previous control the measures (3d) were carried from, whatever period was chosen
             var comparison = ReportComparison(_report, _previousAtRun);
-            string pdf, sha;
+            string json, pdf, sha;
             try
             {
-                (_, pdf) = SaveReportFiles(_report, ws, Inspector, Notes, BuildHeader(_report, headerProfile), Result, ManualItems.Select(m => m.ToResult()).ToList(), CorrectiveActionItems.ToList(), comparison);
+                (json, pdf) = SaveReportFiles(_report, ws, Inspector, Notes, BuildHeader(_report, headerProfile), Result, ManualItems.Select(m => m.ToResult()).ToList(), CorrectiveActionItems.ToList(), comparison);
                 using var fs = File.OpenRead(pdf);
                 sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Raportul NU a fost salvat: " + ex.Message; return null; }
+            catch (ControlReportNotRegisteredException ex)
+            {
+                Status = $"Raportul a fost salvat ({ex.Pdf}), dar NU a fost înregistrat în caz: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex.InnerException!).TrimEnd('.')}. " +
+                         "Nu îl folosiți; închideți programul care ține fișierele cazului și apăsați din nou „Raport pentru proces-verbal (PDF)”.";
+                LoadPreviousControls();
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Raportul NU a fost salvat: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return null; }
             LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ReportGenerated, LogAnalyzer.Dfir.Auth.OperationAudit.ReportGeneratedDetail(Path.GetFileName(pdf), sha));
             _lastReportPdf = pdf;
             _typedUnsaved = false;   // every answer, note and number on the screen is in this report
@@ -794,6 +858,7 @@ namespace LogAnalyzer.UI.ViewModels
             var version = System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(pdf), @"_\d{8}_(\d+)$") is { Success: true } m ? m.Groups[1].Value : "";
             SavedReportInfo = (version.Length == 0 ? "Raportul a fost salvat." : $"Raportul a fost salvat din nou (versiunea {version}). Acesta este ultimul; fișierele anterioare rămân neschimbate în caz.") + Environment.NewLine +
                               $"Unde: {pdf}{Environment.NewLine}" +
+                              $"Datele controlului: {json}{Environment.NewLine}" +
                               $"Amprenta fișierului (SHA-256): {sha}{Environment.NewLine}" +
                               $"{signLine}{Environment.NewLine}" +
                               "Ce urmează: ofițerul de securitate semnează raportul cu certificatul calificat de pe card („Semnează ca ofițer de securitate”); tipăriți raportul, treceți amprenta și codul de ancorare în procesul-verbal. Dacă cineva modifică fișierul, amprenta nu se mai potrivește. " +
@@ -804,6 +869,13 @@ namespace LogAnalyzer.UI.ViewModels
             Status = "Raport salvat în caz.";
             LoadPreviousControls();
             return pdf;
+        }
+
+        [RelayCommand]
+        private void OpenSavedReport()
+        {
+            if (_lastReportPdf is { } pdf) { OpenFile(pdf); return; }
+            Status = "Raportul afișat nu mai corespunde cu ce este pe ecran: apăsați „Raport pentru proces-verbal (PDF)” ca să îl salvați din nou.";
         }
 
         [RelayCommand]

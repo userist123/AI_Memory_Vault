@@ -62,7 +62,15 @@ public static class ControlArchive
         Directory.EnumerateFiles(folder, "control_report*.json")
             .Select(path => (path, version: Path.GetFileNameWithoutExtension(path) is var n && n == "control_report" ? 1
                                   : n.StartsWith("control_report_", StringComparison.Ordinal) && int.TryParse(n["control_report_".Length..], out var v) ? v : 0))
-            .Where(x => x.version > 0).OrderByDescending(x => x.version).Select(x => x.path).ToList();
+            .Where(x => x.version > 0 && !Unregistered(x.path)).OrderByDescending(x => x.version).Select(x => x.path).ToList();
+
+    /// <summary>A version whose save stopped before its registration ended: its note is still there and it has no manifest.</summary>
+    private static bool Unregistered(string json)
+    {
+        var folder = Path.GetDirectoryName(json)!;
+        var suffix = Path.GetFileNameWithoutExtension(json)["control_report".Length..];
+        return File.Exists(Path.Combine(folder, ControlReportPdf.PendingName(suffix))) && !File.Exists(Path.Combine(folder, $"report_manifest{suffix}.json"));
+    }
 
     /// <summary>Previous controls of a case, newest first. Unreadable folders are skipped (and listed in <paramref name="problems"/>), never guessed.</summary>
     public static IReadOnlyList<PreviousControl> List(string caseRoot, out IReadOnlyList<string> problems) => List(caseRoot, out problems, out _);
@@ -77,7 +85,9 @@ public static class ControlArchive
             {
                 // the latest saved version of this control carries its latest measures (ControlReportPdf.SaveToCase numbers them); a damaged one is never "the latest"
                 var versions = Versions(folder);
-                if (versions.Count == 0) { bad.Add($"{Path.GetFileName(folder)}: fără control_report.json"); continue; }
+                var left = Directory.EnumerateFiles(folder, "control_report*.json").Where(Unregistered).Select(Path.GetFileName).ToList();
+                if (left.Count > 0) older.Add($"{Path.GetFileName(folder)}: {string.Join(", ", left)} nu a fost înregistrat complet în caz și nu este folosit.");
+                if (versions.Count == 0) { if (left.Count == 0) bad.Add($"{Path.GetFileName(folder)}: fără control_report.json"); continue; }
                 var damaged = new List<string>();
                 foreach (var json in versions)
                 {
@@ -177,7 +187,7 @@ public static class ProfileSummary
     {
         var undefined = sections.Where(s => !s.Defined).Select(s => s.Section).ToList();
         return undefined.Count == 0 ? "Profilul de proceduri este complet definit."
-             : $"Secțiuni nedefinite în profilul de proceduri ({undefined.Count} din {sections.Count}): {string.Join(", ", undefined)}. Verificările care depind de ele nu pot da CONFORM.";
+             : $"Secțiuni nedefinite în profilul de proceduri ({undefined.Count} din {sections.Count}): {string.Join(", ", undefined)}. Verificările care depind de ele nu pot da CONFORM. Se completează pe pagina „Profil de proceduri”, din meniu.";
     }
 }
 

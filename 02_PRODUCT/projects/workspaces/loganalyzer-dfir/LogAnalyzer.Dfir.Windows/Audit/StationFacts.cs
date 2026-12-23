@@ -270,15 +270,18 @@ public static class StationFactCollector
             IsAdministrator = new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator),
             Posture = posture,
         };
-        var install = LogAnalyzer.Dfir.Windows.Acquisition.AppInstallTraces.ReadInstall();
-        facts.AppInstalledUtc = install.Utc; facts.AppInstallBasis = install.Basis; facts.AppInstallViolations.AddRange(install.Violations);
-        facts.AppInstallToVerify.AddRange(install.ToVerify); facts.AppInstallChainFirstUtc = install.ChainFirstUtc;
+        Try(facts, "Data instalării aplicației", () =>
+        {
+            var install = LogAnalyzer.Dfir.Windows.Acquisition.AppInstallTraces.ReadInstall();
+            facts.AppInstalledUtc = install.Utc; facts.AppInstallBasis = install.Basis; facts.AppInstallViolations.AddRange(install.Violations);
+            facts.AppInstallToVerify.AddRange(install.ToVerify); facts.AppInstallChainFirstUtc = install.ChainFirstUtc;
+        });
         if (approvedSoftware is not null)
             Try(facts, "Programe aprobate (amprente SHA-256)", () => facts.SoftwareIntegrity = ApprovedSoftwareHasher.Collect(approvedSoftware, ct));
         Try(facts, "Conturi locale", () => facts.Accounts.AddRange(ReadAccounts()));
         Try(facts, "Politica de parole", () => facts.PasswordPolicy = LocalPasswordPolicy.Query());
-        facts.AuditPolicy = AuditPolicy.Query() is { } ap ? new Dictionary<string, AuditSetting>(ap) : null;
-        if (facts.AuditPolicy is null)
+        Try(facts, "Politica de audit", () => facts.AuditPolicy = AuditPolicy.Query() is { } ap ? new Dictionary<string, AuditSetting>(ap) : null);
+        if (facts.AuditPolicy is null && !facts.Gaps.Any(g => g.Artifact == "Politica de audit"))
             facts.Gaps.Add(new EvidenceGap("Politica de audit", EvidenceStatus.NotAvailable, "nu poate fi citită fără drepturi de administrator",
                 "Nu se poate spune ce activitate înregistrează stația", "auditpol /get /category:* (administrator)", "Cu drepturi de administrator"));
         Try(facts, "Setări de securitate", () => ReadSettings(facts));
@@ -295,7 +298,7 @@ public static class StationFactCollector
             Try(facts, "Controlerul de domeniu (verificare activă)", () => facts.DomainController = dcProbe.Probe(domain, ct));
         if (classifiedFolders is not null)
         {
-            facts.FolderAudits = ReadFolderAudits(classifiedFolders);
+            Try(facts, "Regulile de audit ale folderelor clasificate", () => facts.FolderAudits = ReadFolderAudits(classifiedFolders));
             facts.Transfers = transfers;
             Try(facts, "Volume (nume de dispozitiv și litere)", () => facts.VolumeMap = ClassifiedFactCollector.VolumeMap());
         }
@@ -340,10 +343,13 @@ public static class StationFactCollector
         Func<int, IReadOnlyDictionary<string, string>, bool>? classified = null;
         if (classifiedFolders is not null)
         {
-            var removable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var v in facts.Volumes ?? []) if (v.Kind == VolumeKind.Amovibil && v.Drive.Length >= 2) removable.Add(v.Drive[..2].ToUpperInvariant());
-            classified = ClassifiedFactCollector.ClassifiedEventFilter(classifiedFolders,
-                (facts.FolderAudits ?? []).SelectMany(x => new[] { x.LinkTarget, x.ShortPath }).Where(x => x.Length > 0), removable, facts.VolumeMap);
+            Try(facts, "Filtrul evenimentelor din folderele clasificate", () =>
+            {
+                var removable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var v in facts.Volumes ?? []) if (v.Kind == VolumeKind.Amovibil && v.Drive.Length >= 2) removable.Add(v.Drive[..2].ToUpperInvariant());
+                classified = ClassifiedFactCollector.ClassifiedEventFilter(classifiedFolders,
+                    (facts.FolderAudits ?? []).SelectMany(x => new[] { x.LinkTarget, x.ShortPath }).Where(x => x.Length > 0), removable, facts.VolumeMap);
+            });
         }
         foreach (var (channel, ids) in Queries)
         {
@@ -364,14 +370,25 @@ public static class StationFactCollector
     /// Runs one source. A source that cannot be read, or whose content cannot be parsed (a malformed registry value, a truncated blob), becomes a
     /// gap and the checks that depend on it NEDETERMINATE; it never aborts the whole control run.
     /// </summary>
-    internal static void Try(StationFacts f, string what, Action a)
+    public static void Try(StationFacts f, string what, Action a)
     {
         try { a(); }
-        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Security.SecurityException or IOException or System.Runtime.InteropServices.COMException or InvalidOperationException
-                                      or ArgumentException or FormatException or IndexOutOfRangeException or OverflowException)
-        {
-            f.Gaps.Add(new EvidenceGap(what, EvidenceStatus.Failed, ex.Message, "Verificările care depind de această sursă sunt NEDETERMINATE", "Rulare ca administrator", "Posibil"));
-        }
+        catch (Exception ex) when (IsSourceFailure(ex)) { Failed(f, what, ex); }
+    }
+
+    /// <summary>Whatever a source throws stays with that source (a stopped WMI service, a refused registry branch, a missing component): only a
+    /// cancellation and an exhausted memory end the control.</summary>
+    internal static bool IsSourceFailure(Exception ex) => ex is not (OperationCanceledException or OutOfMemoryException);
+
+    private static void Failed(StationFacts f, string what, Exception ex) =>
+        f.Gaps.Add(new EvidenceGap(what, EvidenceStatus.Failed, LogAnalyzer.Dfir.Language.ErrorText.Of(ex), "Verificările care depind de această sursă sunt NEDETERMINATE", "Rulare ca administrator", "Posibil"));
+
+    /// <summary>One registry value of the security settings. A refused branch leaves only its own setting unread (no key: the check is NEDETERMINAT),
+    /// never the settings read after it.</summary>
+    internal static void Setting(StationFacts f, string setting, string what, Func<string?> read, Func<string?, string>? map = null)
+    {
+        try { var v = read(); f.Settings[setting] = map is null ? v ?? "" : map(v); }
+        catch (Exception ex) when (IsSourceFailure(ex)) { Failed(f, "Registru: " + what, ex); }
     }
 
     // ---- accounts ---------------------------------------------------------------------------------------------
@@ -430,23 +447,24 @@ public static class StationFactCollector
 
     private static void ReadSettings(StationFacts f)
     {
-        string? Reg(string key, string name) => Registry.GetValue(@"HKEY_LOCAL_MACHINE\" + key, name, null)?.ToString();
         var s = f.Settings;
-        s["UAC.EnableLUA"] = Reg(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA") ?? "";
-        s["UAC.ConsentPromptBehaviorAdmin"] = Reg(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin") ?? "";
-        s["UAC.PromptOnSecureDesktop"] = Reg(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "PromptOnSecureDesktop") ?? "";
-        s["Winlogon.AutoAdminLogon"] = Reg(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "AutoAdminLogon") ?? "";
+        void Value(string setting, string key, string name, Func<string?, string>? map = null) =>
+            Setting(f, setting, key + "\\" + name, () => Registry.GetValue(@"HKEY_LOCAL_MACHINE\" + key, name, null)?.ToString(), map);
+        Value("UAC.EnableLUA", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA");
+        Value("UAC.ConsentPromptBehaviorAdmin", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin");
+        Value("UAC.PromptOnSecureDesktop", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "PromptOnSecureDesktop");
+        Value("Winlogon.AutoAdminLogon", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "AutoAdminLogon");
         // Only the presence of a stored autologon password is recorded, never its value.
-        s["Winlogon.DefaultPasswordPresent"] = Reg(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "DefaultPassword") is { Length: > 0 } ? "da" : "nu";
-        s["Winlogon.DefaultUserName"] = Reg(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "DefaultUserName") ?? "";
-        s["RDP.fDenyTSConnections"] = Reg(@"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections") ?? "";
+        Value("Winlogon.DefaultPasswordPresent", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "DefaultPassword", v => v is { Length: > 0 } ? "da" : "nu");
+        Value("Winlogon.DefaultUserName", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "DefaultUserName");
+        Value("RDP.fDenyTSConnections", @"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections");
         ReadPolicyOverrides(s, Hklm);
-        s["SMB1.Server"] = Reg(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1") ?? "";
-        s["SMB1.ClientDriverStart"] = Reg(@"SYSTEM\CurrentControlSet\Services\mrxsmb10", "Start") ?? "";
-        s["USBSTOR.Start"] = Reg(@"SYSTEM\CurrentControlSet\Services\USBSTOR", "Start") ?? "";
-        s["RemovableStorage.DenyAll"] = Reg(@"SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices", "Deny_All") ?? "";
-        s["WDigest.UseLogonCredential"] = Reg(@"SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest", "UseLogonCredential") ?? "";
-        s["LSA.RunAsPPL"] = Reg(@"SYSTEM\CurrentControlSet\Control\Lsa", "RunAsPPL") ?? "";
+        Value("SMB1.Server", @"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1");
+        Value("SMB1.ClientDriverStart", @"SYSTEM\CurrentControlSet\Services\mrxsmb10", "Start");
+        Value("USBSTOR.Start", @"SYSTEM\CurrentControlSet\Services\USBSTOR", "Start");
+        Value("RemovableStorage.DenyAll", @"SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices", "Deny_All");
+        Value("WDigest.UseLogonCredential", @"SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest", "UseLogonCredential");
+        Value("LSA.RunAsPPL", @"SYSTEM\CurrentControlSet\Control\Lsa", "RunAsPPL");
 
         try
         {
@@ -454,7 +472,7 @@ public static class StationFactCollector
             s["SecurityLog.MaxSizeMB"] = (cfg.MaximumSizeInBytes / 1024 / 1024).ToString();
             s["SecurityLog.Mode"] = cfg.LogMode.ToString();
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or EventLogException) { s["SecurityLog.MaxSizeMB"] = ""; }
+        catch (Exception ex) when (IsSourceFailure(ex)) { s["SecurityLog.MaxSizeMB"] = ""; }
 
         try
         {
@@ -463,7 +481,7 @@ public static class StationFactCollector
             s["Firewall.Private"] = ((bool)fw.FirewallEnabled[2]) ? "activ" : "inactiv";
             s["Firewall.Public"] = ((bool)fw.FirewallEnabled[4]) ? "activ" : "inactiv";
         }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or NotImplementedException or NotSupportedException) { }   // a COM call that the published app cannot bind (lab VM 2026-11-07, AD) must not stop the collection
+        catch (Exception ex) when (IsSourceFailure(ex)) { Failed(f, "Starea paravanului de protecție", ex); }   // a COM call that the published app cannot bind (lab VM 2026-11-07, AD) must not stop the collection
 
         try
         {
@@ -484,7 +502,12 @@ public static class StationFactCollector
                         foreach (var v in arr.Where(v => !v.StartsWith("N/A", StringComparison.OrdinalIgnoreCase)))
                             f.DefenderExclusions.Add($"{prop}: {v}");
         }
-        catch (ManagementException) { s["Defender.AntivirusEnabled"] = ""; }
+        catch (Exception ex) when (IsSourceFailure(ex))
+        {
+            // the status may have been read before the exclusions failed: what was read stays
+            if (!s.ContainsKey("Defender.AntivirusEnabled")) s["Defender.AntivirusEnabled"] = "";
+            Failed(f, "Microsoft Defender (stare și excluderi)", ex);
+        }
 
         try
         {
@@ -494,7 +517,7 @@ public static class StationFactCollector
         }
         // "Invalid namespace": the BitLocker feature is not installed (optional on Windows Server), so no volume can be encrypted: a fact, not a failed read
         catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.InvalidNamespace) { s[BitLockerNotInstalledKey] = "1"; }
-        catch (ManagementException ex) { s["BitLocker.SystemDrive.Error"] = ex.Message; }
+        catch (Exception ex) when (IsSourceFailure(ex)) { s["BitLocker.SystemDrive.Error"] = LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
     }
 
     /// <summary>
@@ -573,8 +596,7 @@ public static class StationFactCollector
     private static void Guard(Action a)
     {
         try { a(); }
-        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Security.SecurityException or IOException
-                                      or System.Runtime.InteropServices.COMException or InvalidOperationException or NetworkInformationException or EventLogException) { }
+        catch (Exception ex) when (IsSourceFailure(ex)) { }
     }
 
     /// <summary>
@@ -1138,9 +1160,9 @@ public static class StationFactCollector
             f.Volumes = list;
         }
         catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.InvalidNamespace) { f.Settings[BitLockerNotInstalledKey] = "1"; }
-        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        catch (Exception ex) when (IsSourceFailure(ex))
         {
-            f.Settings["BitLocker.Volumes.Error"] = ex.Message;
+            f.Settings["BitLocker.Volumes.Error"] = LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
         }
 
         static int? Int(object? o) => o is null ? null : Convert.ToInt32(o, System.Globalization.CultureInfo.InvariantCulture);
@@ -1357,10 +1379,11 @@ public static class StationFactCollector
         {
             f.Coverage.Add(new ChannelCoverage(channel, null, 0, false, "jurnalul nu există pe această stație"));
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or EventLogException)
+        catch (Exception ex) when (IsSourceFailure(ex))
         {
-            f.Coverage.Add(new ChannelCoverage(channel, oldest, count, false, ex.Message));
-            f.Gaps.Add(new EvidenceGap($"Jurnal {channel}", EvidenceStatus.NotAvailable, ex is UnauthorizedAccessException ? "acces refuzat (necesită administrator)" : ex.Message,
+            var why = ex is UnauthorizedAccessException ? "acces refuzat (necesită administrator)" : LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
+            f.Coverage.Add(new ChannelCoverage(channel, oldest, count, false, why));
+            f.Gaps.Add(new EvidenceGap($"Jurnal {channel}", EvidenceStatus.NotAvailable, why,
                 "Activitatea înregistrată în acest jurnal nu este evaluată", "Export wevtutil ca administrator", "Cu drepturi de administrator"));
         }
     }

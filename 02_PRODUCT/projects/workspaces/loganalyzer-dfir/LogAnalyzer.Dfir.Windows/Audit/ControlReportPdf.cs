@@ -625,9 +625,11 @@ public static class ControlReportPdf
         {
             Write(r, pdfTemp, inspector, notes, Investigation.InvestigationReportPdf.ReadVerification(ws.Root), LogAnalyzer.Dfir.Case.ReportSeal.For(ws), header, result, manual, ws.Info.Scope.AuthorizingAct, pre, actions, comparison, VersionNote(version, earlier));
             File.WriteAllText(jsonTemp, content);
+            // until the version is registered and has its manifest it carries this note; ControlArchive leaves such a version out (R12B M4)
+            File.WriteAllText(Path.Combine(dir, PendingName(suffix)), "Acest raport nu a fost înregistrat complet în caz; nu îl folosiți.");
             File.Move(pdfTemp, pdf);
             try { File.Move(jsonTemp, json); }
-            catch { File.Delete(pdf); throw; }
+            catch { File.Delete(pdf); File.Delete(Path.Combine(dir, PendingName(suffix))); throw; }
         }
         finally
         {
@@ -635,6 +637,8 @@ public static class ControlReportPdf
                 try { File.Delete(temp); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // never hides the failure of the save itself
         }
+        try
+        {
         ws.RegisterStored(json, "live:" + r.Facts.Host, "control", "control_report", TemporalType.CurrentSnapshot, "StationFactCollector", DfirInfo.ApplicationVersion);
         ws.RegisterStored(pdf, "live:" + r.Facts.Host, "control", "control_report_pdf", TemporalType.Derived, "ControlReportPdf", DfirInfo.ApplicationVersion);
         // WP3b: the report files are also outputs in the custody chain, listed with the chain heads in a manifest next to them.
@@ -643,8 +647,13 @@ public static class ControlReportPdf
         ws.RecordOutput(relPdf, "ControlReportPdf", DfirInfo.ApplicationVersion);
         ws.WriteManifest(Path.Combine(Path.GetDirectoryName(relJson)!, $"report_manifest{suffix}.json"), [relJson, relPdf], "ControlReportPdf", DfirInfo.ApplicationVersion);
         ws.Audit("control.report", $"{r.Facts.Host} {r.Checks.Count} checks, NECONFORM {r.Count(ControlStatus.Neconform)}, {pdf}");
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException)) { throw new ControlReportNotRegisteredException(pdf, ex); }
+        File.Delete(Path.Combine(dir, PendingName(suffix)));
         return (json, pdf);
     }
+
+    internal static string PendingName(string suffix) => $"neinregistrat{suffix}.txt";
 
     public static string StatusText(ControlStatus s) => s switch
     {
@@ -662,4 +671,10 @@ public static class ControlReportPdf
             c.Item().AlignCenter().Text(n.ToString()).Bold().FontSize(14).FontColor(Colors.White);
             c.Item().AlignCenter().Text(label).Bold().FontSize(7.5f).FontColor(Colors.White);
         });
+}
+
+/// <summary>The report files are in the case, but registering them (evidence index, custody, manifest or audit) failed.</summary>
+public sealed class ControlReportNotRegisteredException(string pdf, Exception inner) : IOException(inner.Message, inner)
+{
+    public string Pdf { get; } = pdf;
 }

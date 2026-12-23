@@ -81,6 +81,8 @@
                     <TextBlock Text="{Binding ProfileLine}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                     <ItemsControl ItemsSource="{Binding ProfileSections}" Margin="0,4,0,6">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <!-- the undefined sections are named once, in the line above -->
+                        <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Style.Triggers><DataTrigger Binding="{Binding Defined}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,14,2"/></DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <WrapPanel>
@@ -113,6 +115,12 @@
                 </DockPanel>
             </StackPanel>
         </Border>
+
+        <!-- T1-21: „Cine a lucrat și când” and „Raport pentru proces-verbal” on Acasă open this page; without a finished control it says why they are not here -->
+        <TextBlock Text="„Cine a lucrat și când” și „Raport pentru proces-verbal” se obțin dintr-un control încheiat. Încă nu este niciunul pe ecran: parcurgeți pașii de mai sus și apăsați „Pornește controlul”."
+                   TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12">
+            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasResult}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+        </TextBlock>
 
         <!-- WP18 S4: the single result screen (five answers); never SAFE -->
         <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
@@ -317,8 +325,14 @@
                     </StackPanel>
                 </Border>
                 <Border Visibility="{Binding HasSavedReport, Converter={StaticResource BoolToVis}}" Background="{StaticResource CanvasBrush}" CornerRadius="6" Padding="10" Margin="0,6,0,0">
-                    <TextBox Text="{Binding SavedReportInfo, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" MinHeight="0"
-                             Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Confirmarea salvării raportului: loc, amprentă și pașii următori"/>
+                    <StackPanel>
+                        <TextBox Text="{Binding SavedReportInfo, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" MinHeight="0"
+                                 Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Confirmarea salvării raportului: loc, amprentă și pașii următori"/>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Content="Deschide raportul" Command="{Binding OpenSavedReportCommand}" Margin="0,0,8,0"/>
+                            <Button Content="Deschide folderul" Command="{Binding OpenCaseFolderCommand}"/>
+                        </WrapPanel>
+                    </StackPanel>
                 </Border>
                 <Expander Header="Diferențe față de controlul anterior" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0">
                     <DataGrid AutomationProperties.Name="Diferențe față de controlul anterior" ItemsSource="{Binding ComparisonChanges}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="220">
