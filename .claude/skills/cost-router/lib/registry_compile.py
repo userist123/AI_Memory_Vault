@@ -13,7 +13,8 @@ Sources (fixed roots, nothing else is scanned). Trust split:
     <skills_dir>/*/route.meta.json   user-scope skills not shipped here (dirs whose name contains `.bak-` are skipped)
 Sidecars are never frontmatter: the consultant validator needs an exact frontmatter key set.
 
-Output: <S>/registry.json, deterministic (sorted keys, stable order), <= MAX_BYTES, and <S>/registry.hashes.json with
+Output: <S>/registry.json, deterministic (sorted keys, stable order), the shipped entries <= MAX_BYTES and the user-scope
+ones <= UNTRUSTED_ROOM on top of them (a longer shipped list takes nothing from them), and <S>/registry.hashes.json with
 the sha256 of every sidecar and of every artifact (SKILL.md / agent .md). A duplicate id is an error (two byte-identical copies of the
 same sidecar, e.g. the registry_src one and the installed one, count as one). An unknown key anywhere is an error.
 
@@ -37,7 +38,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 SCHEMA = 1
-MAX_BYTES = 16384
+MAX_BYTES = 16384  # the shipped entries
+UNTRUSTED_ROOM = 8192  # what the user-scope entries may add
 UNTRUSTED_META_MAX = 4096  # bytes: a user-scope sidecar larger than this is skipped, never read
 UNTRUSTED_MAX_ENTRIES = 32
 UNTRUSTED_PRIORITY_CAP = 10
@@ -282,7 +284,7 @@ HASHES_NAME = "registry.hashes.json"
 
 
 def compact(e: dict) -> dict:
-    """The selection view that goes into registry.json (16 KB budget). Dropped on purpose: summary, run_in (subagent_type present means subagent), domain, tools, uses, not_for,
+    """The selection view that goes into registry.json (small on purpose). Dropped on purpose: summary, run_in (subagent_type present means subagent), domain, tools, uses, not_for,
     effort, escalates_to, cost (validated at compile time, read from the sidecar when needed) and the sha256 of every
     sidecar/artifact (those live in registry.hashes.json, checked by --verify). Authority lists only the non-default
     fields; privacy only when local_only. An untrusted (user-scope) entry carries `untrusted` and no acceptance text.
@@ -510,9 +512,9 @@ def compile_full(s_dir: Path, skills_dir: Path | None = None, agents_dir: Path |
             art = d / "SKILL.md"
             clamped["artifact_sha256"] = _sha(art, lf=True) if art.is_file() else None
             found[d.name] = clamped
-            if len(_encode(found)) > max_bytes:
+            if len(_encode(found)) - size > UNTRUSTED_ROOM:
                 del found[d.name]
-                raise RegistryError(f"{label}: would exceed the registry cap")
+                raise RegistryError(f"{label}: no room left for user-scope sidecars ({UNTRUSTED_ROOM} bytes)")
             n_untrusted += 1
         except (RegistryError, OSError, UnicodeError) as exc:
             skipped.append(f"skipped {label}: {_clean(exc)}")

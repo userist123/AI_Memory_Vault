@@ -703,8 +703,34 @@ def test_registry_with_user_skills_present_fits_the_cap(tree):
     s_dir, skills, agents = tree
     for n in ("a", "b", "c"):
         _hostile(skills, "user-" + n, triggers={"ro": [], "en": [f"phrase {n} one", f"phrase {n} two"]})
-    _, data = rc.compile_registry(s_dir, skills, agents)
-    assert len(data) <= 16384
+    reg, data = rc.compile_registry(s_dir, skills, agents)
+    assert {"user-a", "user-b", "user-c"} <= {e["id"] for e in reg["entries"]}
+    assert len(data) <= 16384 + 8192  # the shipped entries, and the room the user's own have on top of them
+
+
+def test_a_long_shipped_list_takes_no_room_from_the_skills_of_the_user(tree):
+    s_dir, skills, agents = tree
+    shipped = len(rc.compile_registry(s_dir, skills, agents)[1])
+    _hostile(skills, "user-a", triggers={"ro": [], "en": ["phrase one"]})
+    report = []
+    reg, data = rc.compile_registry(s_dir, skills, agents, report=report, max_bytes=shipped)  # not a byte left
+    assert "user-a" in {e["id"] for e in reg["entries"]} and not report and len(data) > shipped
+    with pytest.raises(rc.RegistryError, match="cap"):  # the shipped entries themselves still have to fit
+        rc.compile_registry(s_dir, skills, agents, max_bytes=shipped - 1)
+
+
+def test_the_skills_of_the_user_stay_within_their_own_room(tree):
+    s_dir, skills, agents = tree
+    shipped = len(rc.compile_registry(s_dir, skills, agents)[1])
+    for n in range(rc.UNTRUSTED_MAX_ENTRIES):
+        _hostile(skills, f"user-{n:02d}", triggers={"ro": [], "en": [f"{k:02d} {'x' * 30} {n:02d}" for k in range(24)]})
+    report = []
+    reg, data = rc.compile_registry(s_dir, skills, agents, report=report)
+    kept = [e["id"] for e in reg["entries"] if e.get("untrusted")]
+    assert kept and len(kept) + len(report) == rc.UNTRUSTED_MAX_ENTRIES
+    assert all("no room left" in line for line in report), report
+    assert shipped < len(data) <= shipped + rc.UNTRUSTED_ROOM
+    assert rc.MAX_BYTES + rc.UNTRUSTED_ROOM <= sp.MAX_REGISTRY_BYTES  # what the prompt hook reads
 
 
 def test_install_survives_hostile_and_malformed_user_sidecars_and_verify_reports_them(tmp_path):

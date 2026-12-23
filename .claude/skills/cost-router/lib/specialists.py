@@ -34,7 +34,7 @@ from operator import itemgetter
 from pathlib import Path
 
 REGISTRY = Path(__file__).resolve().parent.parent / "registry.json"
-MAX_REGISTRY_BYTES = 64 * 1024  # a larger file is not the compiler's output (cap 16 KB): ignore it
+MAX_REGISTRY_BYTES = 64 * 1024  # a larger file is not the compiler's output (24 KB at most): ignore it
 UNTRUSTED_PRIORITY_CAP = 10
 POLICY_CLASSES = ("explore", "summarize", "implement", "review", "design", "frontier")
 ID_RE = re.compile(r"^[a-z0-9-]{1,40}$")

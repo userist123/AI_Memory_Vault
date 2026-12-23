@@ -356,8 +356,8 @@ Small metadata, never frontmatter: `route.meta.json` per skill (shipped under `r
 to the skills) and `roles/<id>.json` per agent. `lib/registry_compile.py` (stdlib, run by `install.py`; a hook only
 compiles the shipped sidecars in memory when `registry.json` is missing, corrupt or stale, and writes nothing)
 validates schema v1 (unknown key, duplicate id, a trigger that looks like a regex, tools or model that disagree with the
-agent file: all errors; `*.bak-*` dirs skipped) and writes `registry.json` (<= 16 KB, deterministic) plus
-`registry.hashes.json` (sha256 of every sidecar and artifact; `--verify` checks both).
+agent file: all errors; `*.bak-*` dirs skipped) and writes `registry.json` (deterministic; the shipped entries <= 16 KB,
+user-scope ones <= 8 KB more) plus `registry.hashes.json` (sha256 of every sidecar and artifact; `--verify` checks both).
 
 Matching data of a shipped sidecar besides `triggers`, at most 12 phrases each: `stems` (at least 6 letters, may go on
 with a short ending: "legislati" covers "legislatia"), `except` (phrases inside which a trigger does not count) and
