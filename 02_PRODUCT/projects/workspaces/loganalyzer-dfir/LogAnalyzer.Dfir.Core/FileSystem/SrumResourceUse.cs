@@ -180,7 +180,7 @@ public sealed class SrumResourceUse
     /// The name for the reader, and the path when the text is one. A service host is written „!!svchost.exe!date!checksum![group] [service]”: the name and the group say something, the date and the checksum
     /// of the file do not. A Store application is written with the name of its package, which is left as it is.
     /// </summary>
-    internal static (string Name, string Path) ProgramOf(string written)
+    public static (string Name, string Path) ProgramOf(string written)
     {
         var s = written.Trim();
         if (s.StartsWith("!!", StringComparison.Ordinal))
@@ -210,7 +210,7 @@ public sealed class SrumResourceUse
                 "Orele și volumele acelor înregistrări lipsesc din totalurile pe zi", Alternative, "Nu");
         if (_badCounters > 0)
             Gap($"{RoText.Count(_badCounters, "contor este negativ sau lipsește", "contoare sunt negative sau lipsesc")} din înregistrări și nu {(_badCounters == 1 ? "a fost adunat" : "au fost adunate")}",
-                "La programele lor volumul scris în cronologie este cel puțin cel real, nu cel exact", "O copie SRUDB.dat dintr-o copie de umbră din aceeași perioadă", "Posibil");
+                "La programele lor volumul real poate fi mai mare decât cel scris în cronologie", "O copie SRUDB.dat dintr-o copie de umbră din aceeași perioadă", "Posibil");
         if (_days.Count > 0 && !_anyBytes)
             Gap("niciun contor de octeți din bază nu este mai mare decât 0 (așa arată, de exemplu, o bază SRUM de pe Windows Server 2019 sau 2022)",
                 "Cât a citit și a scris fiecare program pe disc nu se poate lua din SRUM; nu înseamnă că programele nu au citit sau nu au scris nimic", "Jurnalul USN și $MFT pentru fișierele schimbate", "Nu");

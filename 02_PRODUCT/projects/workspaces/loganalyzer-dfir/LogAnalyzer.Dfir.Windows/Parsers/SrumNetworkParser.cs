@@ -30,7 +30,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
             "O bază fără tabela Network Data Usage (de exemplu cea de pe Windows Server 2025) este raportată ca lacună cu motiv, nu ca eșec.",
         ],
         Status = ParserMaturity.Validated,
-        Validation = "CorpusRegressionTests (srum), InvestigationTests pe corpusul VendorAgent; însumarea pe zile: SrumResourceUseTests, pe date sintetice",
+        Validation = "CorpusRegressionTests (srum), InvestigationTests pe corpusul VendorAgent; tabela Application Resource Usage: numai însumarea, pe date sintetice (SrumResourceUseTests)",
     };
 
     public sealed record SrumNetRow(DateTime TimestampUtc, int AppId, string App, int UserId, string User, long InterfaceLuid, long BytesSent, long BytesRecvd);
@@ -268,6 +268,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
         foreach (var row in network)
         {
             var app = string.IsNullOrEmpty(row.App) ? $"(unresolved AppId {row.AppId})" : row.App;
+            var program = SrumResourceUse.ProgramOf(app).Name;   // „!!svchost.exe!2054/02/06:15:19:25!…” is not a path: its end is not a name
             sink.Add(new TimelineEvent
             {
                 Time = Timestamp.FromUtc(row.TimestampUtc, row.TimestampUtc.ToString("o"), "SRUM OLE date (interval end)"),
@@ -275,9 +276,9 @@ public sealed class SrumNetworkParser : EvidenceParserBase
                 EvidenceId = item.EvidenceId,
                 Provider = "SRUM Network Data Usage",
                 User = row.User,
-                Process = WinPath.GetFileName(app),
+                Process = program,
                 Path = app,
-                Summary = $"SRUM: {WinPath.GetFileName(app)} a trimis {LogAnalyzer.Dfir.Language.RoText.Number(row.BytesSent)} B și a primit {LogAnalyzer.Dfir.Language.RoText.Number(row.BytesRecvd)} B în intervalul încheiat la această oră",
+                Summary = $"SRUM: {program} a trimis {LogAnalyzer.Dfir.Language.RoText.Number(row.BytesSent)} B și a primit {LogAnalyzer.Dfir.Language.RoText.Number(row.BytesRecvd)} B în intervalul încheiat la această oră",
                 TimeSemantics = "SRUM interval end (~1h aggregate)",
                 TemporalType = TemporalType.Historical,
                 Classification = Classification.Direct,

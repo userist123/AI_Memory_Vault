@@ -290,6 +290,19 @@ public sealed class SrumResourceUseTests
     }
 
     [Fact]
+    public void A_run_shown_only_by_the_counters_is_supported_by_its_row()
+    {
+        using var lab = new VerificationLab();
+        lab.Evidence("srum", "srum");
+        lab.Event(SrumResourceUse.EventSource, "srum", "r1", VerificationLab.T0, path: Path, semantics: SrumResourceUse.WorkedTime);
+        lab.Add("F-1", "EXEC-DISGUISED-NAME", SemanticType.Execution, null, null, lab.Ref("srum", "r1"));
+        lab.WriteAll();
+        var v = Assert.Single(lab.Verify().Findings);
+        Assert.Equal(StandardState.Supported, v.Verdict);
+        Assert.Contains("cere cel puțin două", v.Reason);        // one kind of source: never more than supported
+    }
+
+    [Fact]
     public void The_new_table_is_named_wherever_a_source_is_named()
     {
         Assert.Equal("Procesorul și discul folosite de programe (SRUM)", TimelineSourceNames.Title(SrumResourceUse.EventSource));

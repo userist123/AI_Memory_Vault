@@ -141,13 +141,13 @@ public sealed class Wp14DisguisedNameTests
     {
         Assert.Contains("nu apare că a rulat", Assert.Single(Run(Row("Amcache", Invoice))).PlainWhat);
         var f = Assert.Single(Run([Row("Amcache", Invoice), .. Enumerable.Range(1, 15).Select(d => InCounters(16 - d))]));
-        Assert.StartsWith("Fișierul „factura.pdf.exe” a rulat în 15 zile, între 2026-12-01 și 2026-12-15 (UTC), după contoarele SRUM ale Windows, care nu spun ora pornirii. Numele se termină în", f.PlainWhat);
+        Assert.StartsWith("Fișierul „factura.pdf.exe” a rulat în 15 zile, între 2026-12-01 și 2026-12-15 (UTC), conform contoarelor SRUM ale Windows, care nu spun ora pornirii. Numele se termină în", f.PlainWhat);
         Assert.Equal((Severity.High, Confidence.Medium, SemanticType.Execution, "S-1-5-21-1-2-3-1001"), (f.Severity, f.Confidence, f.SemanticType, f.User));
         // an end of an hour is not the time of the run: no other rule may take it as one
         Assert.Equal((null, null), (f.FirstSeenUtc, f.LastSeenUtc));
         Assert.Equal(["SRUM resurse", "SRUM resurse", "Amcache"], f.SupportingEvidence.Select(r => r.Description));
         Assert.Contains("nicio altă sursă de execuție", f.ClassificationReason);
-        Assert.Contains("a rulat în ziua de 2026-12-07 (UTC), după contoarele SRUM", Assert.Single(Run(InCounters(7))).PlainWhat);
+        Assert.Contains("a rulat în ziua de 2026-12-07 (UTC), conform contoarelor SRUM", Assert.Single(Run(InCounters(7))).PlainWhat);
     }
 
     [Theory]
