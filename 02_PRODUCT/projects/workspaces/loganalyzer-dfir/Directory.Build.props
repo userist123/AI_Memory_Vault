@@ -19,13 +19,15 @@
   </PropertyGroup>
 
   <!--
-    No delivered program carries a path of the machine that built it: a library compiled with debug information holds the full path of its .pdb, on a
-    developer's machine with the name of the account in it. The publish profile turns that off only for the application project, which has the file of the
-    profile; the libraries see just its name. eng/Test-PackageLinks.ps1 refuses a package in which the path remains.
+    No delivered program carries a path of the machine that built it, on a developer's machine with the name of the account in it: neither the full path of
+    the .pdb, which a library compiled with debug information holds, nor the path of a source file, which the compiler writes wherever the called method
+    asks for the file of its caller (QuestPDF does). The publish profile speaks only for the application project, which has the file of the profile; the
+    libraries see just its name. eng/Test-PackageLinks.ps1 refuses a package in which the path remains.
   -->
   <PropertyGroup Condition="'$(PublishProfile)' != ''">
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
   </PropertyGroup>
 
   <!--
