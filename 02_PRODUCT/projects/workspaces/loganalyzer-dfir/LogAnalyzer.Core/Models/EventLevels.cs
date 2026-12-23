@@ -29,7 +29,7 @@ namespace LogAnalyzer.Core.Models
             "critical" or "critic" or "kritisch" => Critical,
             "error" or "eroare" or "fehler" => Error,
             "warning" or "avertisment" or "avertizare" or "warnung" => Warning,
-            "information" or "informational" or "info" or "informativ" or "informații" or "informaţii" or "informationen" => Information,
+            "information" or "informational" or "info" or "informativ" or "informații" or "informaţii" or "informationen" or "logalways" or "0" => Information,   // EvtxECmd writes level 0 as „LogAlways”
             "verbose" or "detaliat" or "ausführlich" => Verbose,
             _ => name,
         };

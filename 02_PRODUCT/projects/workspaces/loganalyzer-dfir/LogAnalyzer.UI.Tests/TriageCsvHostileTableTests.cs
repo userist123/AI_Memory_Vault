@@ -89,6 +89,15 @@ public class TriageCsvHostileTableTests
         Assert.Equal(plain.PotentialCriticality, row.PotentialCriticality);
     }
 
+    [Theory]
+    [InlineData("LogAlways")]
+    [InlineData("0")]
+    public async Task Level_zero_is_information_as_for_an_evtx(string level)
+    {
+        var (rows, _) = await Read($"TimeCreated,EventId,Level,Provider,Computer,Payload\n2026-04-13 10:00:00,1,{level},p,LAB-PC,\n");
+        Assert.Equal("Information", Assert.Single(rows).Level);
+    }
+
     [Fact]
     public async Task The_administrators_file_of_our_collector_says_administrator()
     {
