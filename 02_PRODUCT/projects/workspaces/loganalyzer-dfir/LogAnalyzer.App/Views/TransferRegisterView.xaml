@@ -55,6 +55,9 @@
                     </TextBlock>
                     <Button Content="Înregistrează transferul" Command="{Binding RegisterCommand}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
                     <TextBlock Text="{Binding RegisterRefusal}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" Margin="0,6,0,0"/>
+                    <TextBlock Text="{Binding RegisterDone}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding RegisterDone}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
                     <!-- validation messages next to the form, in both levels (they used to sit bottom-right, away from the button that raises them) -->
                     <ItemsControl ItemsSource="{Binding Problems}" AutomationProperties.Name="Probleme găsite în registrul de transferuri" Margin="0,6,0,0" MaxHeight="96" Focusable="False">
                         <ItemsControl.Template><ControlTemplate><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></ControlTemplate></ItemsControl.Template>
@@ -146,7 +149,7 @@
                             <TextBox Text="{Binding Person, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Persoana"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Martor (regula celor patru ochi) *" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                            <TextBlock Text="Martor (regula celor patru ochi) *" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
                             <ComboBox IsEditable="True" Text="{Binding Witness, UpdateSourceTrigger=PropertyChanged}" ItemsSource="{Binding KnownWitnesses}" AutomationProperties.Name="Martorul"/>
                         </StackPanel>
                     </Grid>

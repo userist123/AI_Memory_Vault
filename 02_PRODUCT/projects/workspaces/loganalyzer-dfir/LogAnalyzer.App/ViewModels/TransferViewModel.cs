@@ -70,7 +70,10 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Why the last press of „Înregistrează transferul” recorded nothing (shown beside the button).</summary>
         [ObservableProperty] private string _registerRefusal = "";
 
-        private void Refuse(string why) => Status = RegisterRefusal = why;
+        /// <summary>The transfer just recorded, said beside the button too: <see cref="Status"/> is at the top of the form, out of sight (T15-3).</summary>
+        [ObservableProperty] private string _registerDone = "";
+
+        private void Refuse(string why) { RegisterDone = ""; Status = RegisterRefusal = why; }
 
         /// <summary>One clock and one calendar for the transfers: Romania's (F3), never the clock of the computer.</summary>
         internal static DateTime RomaniaTime(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, LogAnalyzer.Dfir.Language.StationClock.Romania).DateTime;
@@ -313,6 +316,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void RegisterTransferFor(UnregisteredConnection? item)
         {
             if (item is null) return;
+            RegisterDone = "";
             var d = item.Check.Device;
             SelectedMedium = Media.FirstOrDefault(m => m.Device.InstanceId == d.InstanceId);
             MediumType = d.Kind == DeviceKind.MemoryCard ? "Card de memorie" : UsbMediumLabel;
@@ -342,6 +346,7 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task Hash(IReadOnlyList<string> paths)
         {
             IsBusy = true;
+            RegisterDone = "";   // the next transfer is being prepared
             Status = "Se calculează amprentele SHA-256…";
             try
             {
@@ -358,7 +363,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void Register()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.Registers, out var licenseRefusal)) { Refuse(licenseRefusal); return; }
-            RegisterRefusal = "";
+            RegisterRefusal = RegisterDone = "";
             if (_unreadable.Length > 0) Reload();   // the lock may have been released since
             if (_unreadable.Length > 0) { Refuse("Transferul NU a fost înregistrat. " + _unreadable); return; }
             if (Files.Count == 0) { Refuse("Ca să înregistrați transferul, alegeți întâi fișierele (amprentele lor intră în registru)."); return; }
@@ -416,6 +421,7 @@ namespace LogAnalyzer.UI.ViewModels
             // only what concerns this transfer (the last row of the register that was written), not what is missing in older ones
             var ofThis = issues.Where(i => i.Line == _register.Rows.FindIndex(r => r.RegistrationNumber == row.RegistrationNumber) + 1).Select(i => i.Message).ToList();
             Status = $"Transferul {row.RegistrationNumber} a fost înregistrat. {channel.Message}" + (ofThis.Count > 0 ? " Atenție: " + string.Join("; ", ofThis) + "." : "");
+            RegisterDone = Status;
         }
 
         /// <summary>The sentence of a transfer the register does not take; null when it takes it (warnings only).</summary>
@@ -437,7 +443,7 @@ namespace LogAnalyzer.UI.ViewModels
                 ("Sursă", r.Source), ("Stația sursă", r.SourceStation), ("Destinație", r.Destination), ("Stația destinație", r.DestinationStation),
                 ("Persoana", r.Person), ("Funcția", r.PersonFunction), ("Martor", r.Witness), ("Aprobat de", r.Approver),
                 ("Tipul mediului", r.MediumType), ("Seria mediului", r.MediumSerial), ("Număr de evidență", r.MediumRegistration),
-                ("Număr de copii", r.Copies.Length > 0 ? r.Copies : "1"), ("Fișiere", Shortened(r.Content)), ("Observații", r.Notes),
+                ("Număr de copii", r.Copies.Length > 0 ? r.Copies : "1"), ("Fișiere", Shortened(r.Content)), ("Observații", Cut(r.Notes.Trim(), 120)),
             };
             var warning = TransferRegister.NeedsApproval(r.Classification, r.Direction) && r.Approver.Trim().Length == 0 ? "\n\nAtenție: " + TransferRegister.ApprovalMissing + "." : "";
             return "Se scrie în registru (o înregistrare nu se mai poate șterge):\n\n" +
@@ -447,8 +453,12 @@ namespace LogAnalyzer.UI.ViewModels
         private static string Shortened(string content)
         {
             var names = content.Split("; ", StringSplitOptions.RemoveEmptyEntries);
-            return names.Length <= 8 ? content : $"{string.Join("; ", names.Take(8))} și încă {LogAnalyzer.Dfir.Language.RoText.Count(names.Length - 8, "fișier", "fișiere")}";
+            var shown = string.Join("; ", names.Take(3).Select(n => Cut(n, 60)));
+            return names.Length <= 3 ? shown : $"{shown} și încă {LogAnalyzer.Dfir.Language.RoText.Count(names.Length - 3, "fișier", "fișiere")}";
         }
+
+        /// <summary>The question must stay on a screen of 708 pixels with „Da” and „Nu” (T15-2); the register gets the whole text.</summary>
+        private static string Cut(string text, int length) => text.Length <= length ? text : text[..(length - 1)].TrimEnd() + "…";
 
         /// <summary>Said beside the button while „Mai multe detalii” is closed: the details that will be written without being seen.</summary>
         public string AlsoWritten => Hidden(ApprovalNeeded ? "" : Approver, Copies, PersonFunction, SourceStation, DestinationStation, Notes);
