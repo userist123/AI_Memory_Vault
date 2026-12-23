@@ -154,7 +154,8 @@ public static class InvestigationReportPdfShort
 
     private static string LowerFirst(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];
 
-    public static IReadOnlyList<string> CardLines(FindingGroup g, TimeZoneInfo zone, Func<Finding, string> plain, IReadOnlyDictionary<string, string>? numberOfTitle = null)
+    /// <param name="rejected">The reviewer rejected it: nothing more is asked for about it.</param>
+    public static IReadOnlyList<string> CardLines(FindingGroup g, TimeZoneInfo zone, Func<Finding, string> plain, IReadOnlyDictionary<string, string>? numberOfTitle = null, bool rejected = false)
     {
         var f = SecretMask.Of(g.Lead);
         var lines = new List<string>
@@ -173,7 +174,7 @@ public static class InvestigationReportPdfShort
         if (InvestigationReportText.SpecificLimitations(f).Specific.Select(PlainOrEmpty).FirstOrDefault(x => x.Length > 0 && !SameWords(x, innocent)) is { } limit) lines.Add("Limită: " + limit);
         var others = g.Members.Skip(1).ToList();
         foreach (var m in others.Take(MembersTold)) lines.Add($"La fel: {plain(m)} ({m.FindingId})");
-        lines.Add("Ce faceți: " + MeasureFor(g.Lead, numberOfTitle));
+        if (!rejected) lines.Add("Ce faceți: " + MeasureFor(g.Lead, numberOfTitle));
         lines.Add($"Constatarea: {f.FindingId} · gravitate {RoLabels.Severity(f.Severity).ToLowerInvariant()}" +
                   (others.Count > MembersTold ? $" · încă {RoText.Count(others.Count - MembersTold, "constatare", "constatări")} de același fel: {string.Join(", ", others.Skip(MembersTold).Select(m => m.FindingId))}" : ""));
         return lines;
@@ -201,9 +202,16 @@ public static class InvestigationReportPdfShort
     }
 
     /// <summary>A finding that is not to be corrected (informative, harmless or contradicted), on one line with its number, and what contradicts it.</summary>
-    public static IReadOnlyList<string> RestLines(FindingGroup g, Func<Finding, string> plain)
+    /// <param name="rejected">What the reviewer rejected: such a finding is told with the decision, not with its severity, and is never one of those given only by number.</param>
+    public static IReadOnlyList<string> RestLines(FindingGroup g, Func<Finding, string> plain, IReadOnlyDictionary<string, LogAnalyzer.Dfir.Case.FindingReview>? rejected = null)
     {
         var lines = new List<string>();
+        if (rejected is not null && g.Members.Any(m => rejected.ContainsKey(m.FindingId)))
+        {
+            lines.AddRange(g.Members.Where(m => rejected.ContainsKey(m.FindingId)).Select(m => $"• {plain(m)} ({ClosureSection.RejectedWords(rejected[m.FindingId])}; {m.FindingId})"));
+            if (g.Members.Where(m => !rejected.ContainsKey(m.FindingId)).ToList() is { Count: > 0 } others) lines.AddRange(RestLines(new FindingGroup(others[0], others), plain));
+            return lines;
+        }
         foreach (var m in g.Members.Take(MembersTold + 1))
             lines.Add($"• {plain(m)} ({RoLabels.Severity(m.Severity).ToLowerInvariant()}, {StateLabels.Romanian(m.Status).ToLowerInvariant()}; {m.FindingId})");
         if (g.Members.Count > MembersTold + 1)

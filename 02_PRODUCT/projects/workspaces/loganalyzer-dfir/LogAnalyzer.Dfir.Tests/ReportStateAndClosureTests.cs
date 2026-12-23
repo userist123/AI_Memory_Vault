@@ -256,6 +256,114 @@ public sealed class ReportStateAndClosureTests : IDisposable
 
     private string PageOne(InvestigationResult r) => Print(r, ReportAudience.Management).Split('\n').Single(l => l.StartsWith("Închiderea cazului: ", StringComparison.Ordinal)).TrimEnd();
 
+    // ---- T17-2: a finding that the reviewer rejected was still told as grave, and its investigation was still asked for ----
+
+    /// <summary>Two grave findings of one person, each with its own advice; the decision, when there is one, is about the first.</summary>
+    private InvestigationResult TwoGrave(FindingDecision? decision, out CaseWorkflow wf)
+    {
+        static Finding Grave(string id, Severity severity, string did, string step, int hour) => new()
+        {
+            FindingId = id, RuleId = "R-" + id, Title = "constatarea " + id, Severity = severity, Description = "d", User = "ana.pop", PlainWhat = did, RecommendedNextSteps = [step],
+            FirstSeenUtc = new DateTimeOffset(2026, 12, 21, hour, 0, 0, TimeSpan.Zero), LastSeenUtc = new DateTimeOffset(2026, 12, 21, hour, 0, 0, TimeSpan.Zero),
+        };
+        var r = new InvestigationResult { Case = NewCase(), State = OperationState.Completed, StateReason = "Analiza s-a încheiat." };
+        r.Findings.AddRange([Grave("F-0001", Severity.Critical, "a oprit antivirusul", "Izolați stația de rețea.", 8), Grave("F-0002", Severity.High, "a conectat un stick", "Întrebați persoana despre stick.", 9)]);
+        wf = Team(r.Case, (Investigator, CaseRole.Investigator), (Reviewer, CaseRole.Reviewer), (Approver, CaseRole.Approver));
+        if (decision is { } d) Ok(wf.ReviewFinding(d == FindingDecision.Waived ? Approver : Reviewer, r.Findings[0], d, "oprirea era planificată"));
+        return r;
+    }
+
+    private static ReportSummary Told(InvestigationResult r) => InvestigationReportText.Summarize(r, ReportIntegrity.Check(r));
+
+    [Fact]
+    public void A_grave_finding_that_the_reviewer_rejected_is_told_apart_with_the_decision_and_nothing_is_asked_about_it()
+    {
+        var r = TwoGrave(FindingDecision.FalsePositive, out _);
+        var s = Told(r);
+        Assert.StartsWith("Există o constatare de severitate ridicată sau critică: ", s.Verdict);
+        Assert.Contains(" Încă una este respinsă de revizor ca fals pozitiv. ", s.Verdict);
+        Assert.Equal((0, 0, 1), (s.CriticalConfirmed, s.CriticalIndicative, s.HighConfirmed + s.HighIndicative));
+        Assert.DoesNotContain(s.Serious, l => l.Contains("F-0001", StringComparison.Ordinal));
+        Assert.Contains(s.Serious, l => l.Contains("F-0002", StringComparison.Ordinal));
+        Assert.EndsWith($"(respinsă de revizor ca fals pozitiv: {Reviewer}; F-0001)", Assert.Single(s.Rejected));
+        Assert.DoesNotContain(s.NextSteps, l => l.Contains("Izolați stația", StringComparison.Ordinal));
+        Assert.Contains(s.NextSteps, l => l.StartsWith("Întrebați persoana despre stick.", StringComparison.Ordinal));
+
+        var story = Assert.Single(InvestigationReportText.PeopleStories(r.Findings, TimeZoneInfo.Utc, null, ClosureSection.Rejected(r.Case, r.Findings)));
+        Assert.Equal(1, story.Serious);
+        Assert.EndsWith($" — respinsă de revizor ca fals pozitiv: {Reviewer}", story.Lines.Single(l => l.FindingId == "F-0001").Sentence);
+        Assert.EndsWith(" (ridicată)", story.Lines.Single(l => l.FindingId == "F-0002").Sentence);
+    }
+
+    [Theory]
+    [InlineData(ReportAudience.Everything)]
+    [InlineData(ReportAudience.Management)]
+    [InlineData(ReportAudience.Legal)]
+    [InlineData(ReportAudience.Audit)]
+    [InlineData(ReportAudience.ItSecurity)]
+    [InlineData(ReportAudience.IncidentResponse)]
+    [InlineData(ReportAudience.Forensic)]
+    public void Every_kind_of_report_says_the_decision_and_leaves_out_the_advice(ReportAudience audience)
+    {
+        var printed = Print(TwoGrave(FindingDecision.FalsePositive, out _), audience);
+        Assert.Contains("Există o constatare de severitate ridicată sau critică", printed);
+        Assert.Contains(InvestigationReportText.RejectedHeading, printed);
+        Assert.Contains($"respinsă de revizor ca fals pozitiv: {Reviewer}; F-0001", printed);
+        Assert.Contains("Întrebați persoana despre stick.", printed);
+        Assert.DoesNotContain("Izolați stația", printed);
+        Assert.DoesNotMatch(@"\(critică[^)\n]*F-0001\)", printed);
+
+        // a finding without a decision, or a confirmed one, stays as it was
+        foreach (var decision in new FindingDecision?[] { null, FindingDecision.Confirmed })
+        {
+            printed = Print(TwoGrave(decision, out _), audience);
+            Assert.Contains("Există 2 constatări de severitate ridicată sau critică", printed);
+            Assert.Contains("Izolați stația", printed);
+            Assert.DoesNotContain("respinsă de revizor", printed);
+            Assert.DoesNotContain(InvestigationReportText.RejectedHeading, printed);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(FindingDecision.Confirmed)]
+    [InlineData(FindingDecision.NeedsMoreEvidence)]
+    [InlineData(FindingDecision.Waived)]
+    public void A_finding_that_was_not_rejected_is_told_as_grave(FindingDecision? decision)
+    {
+        var s = Told(TwoGrave(decision, out _));
+        Assert.StartsWith("Există 2 constatări de severitate ridicată sau critică: ", s.Verdict);
+        Assert.DoesNotContain("respins", s.Verdict);
+        Assert.Empty(s.Rejected);
+        Assert.Equal(["F-0001", "F-0002"], s.NamedFindings);
+        Assert.Contains(s.NextSteps, l => l.StartsWith("Izolați stația de rețea.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void When_every_grave_finding_is_rejected_none_is_told_as_grave_and_a_cut_log_rejects_nothing()
+    {
+        var r = TwoGrave(FindingDecision.FalsePositive, out var wf);
+        Ok(wf.ReviewFinding(Reviewer, r.Findings[1], FindingDecision.FalsePositive, "stick-ul este al unității"));
+        var s = Told(r);
+        Assert.StartsWith("Nu s-a stabilit o compromitere: 2 constatări, niciuna de severitate ridicată sau critică în afară de 2 respinse de revizor ca fals pozitive.", s.Verdict);
+        Assert.Equal(2, s.Rejected.Count);
+        Assert.Empty(s.NamedFindings);
+        foreach (var audience in Enum.GetValues<ReportAudience>())
+        {
+            var printed = Print(r, audience);
+            Assert.DoesNotContain("Izolați stația", printed);
+            Assert.DoesNotContain("Întrebați persoana", printed);
+            Assert.DoesNotContain(InvestigationReportText.MistakesNone, printed);   // something was found, and it was looked at
+        }
+        Assert.DoesNotContain(Reviewer, Print(r, masker: new PiiMasker()), StringComparison.OrdinalIgnoreCase);
+
+        // the log of the stages was cut: its decisions cannot be relied on, so nothing is taken off the first page
+        var lines = File.ReadAllLines(wf.LogPath);
+        File.SetAttributes(wf.LogPath, FileAttributes.Normal);
+        File.WriteAllLines(wf.LogPath, lines[..^1]);
+        Assert.StartsWith("Există 2 constatări de severitate ridicată sau critică: ", Told(r).Verdict);
+    }
+
     [Fact]
     public void A_case_whose_stages_were_never_started_has_no_section_about_its_closing()
     {
