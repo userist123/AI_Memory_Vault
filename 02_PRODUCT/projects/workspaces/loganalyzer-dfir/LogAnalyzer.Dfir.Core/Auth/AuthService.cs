@@ -336,8 +336,14 @@ public sealed partial class AuthService
     public void AuditOperation(AuthSession? session, string ev, string detail)
     {
         var who = session?.Account ?? OperatorIdentity.Who;
-        Audit(ev, who, who, "ok", "", detail.ReplaceLineEndings(" "), Short(session?.CardThumbprint), session?.CardReader ?? "");
+        Audit(ev, who, who, OperationResult(ev, detail), "", detail.ReplaceLineEndings(" "), Short(session?.CardThumbprint), session?.CardReader ?? "");
     }
+
+    /// <summary>An operation the caller reports as failed or refused is not written as „ok” (tester T1, 22.12.2026).</summary>
+    internal static string OperationResult(string ev, string detail) =>
+        ev == OperationAudit.ControlFailed || detail.Contains("; phase=failed;", StringComparison.Ordinal) ? "failed"
+        : ev == OperationAudit.MediaRegisterRefused || ev == "licence.refused" ? "refused"
+        : "ok";
 
     // ───────────────────────── first run / recovery ─────────────────────────
 
