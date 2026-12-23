@@ -365,7 +365,7 @@ public sealed class EvtxMotorTests : IDisposable
         }
         var parser = new EvtxParser((_, _) => motor = new FakeMotor(Frames()), _ => throw new InvalidOperationException("Windows nu trebuia pornit"), _ => throw new InvalidOperationException());
         var (result, _) = Parse(parser, Log(), ct: stop.Token);
-        Assert.Contains("Cancelled by user", result.Error);
+        Assert.Contains("Oprit de utilizator", result.Error);
         Assert.Empty(result.Gaps);
         Assert.True(motor!.Closed);
     }

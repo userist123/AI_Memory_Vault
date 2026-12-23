@@ -369,6 +369,13 @@ public sealed class InvestigationPipeline
     internal static bool HasRuleFiles(string root) =>
         new[] { "ioc", "yara", "sigma" }.Select(d => Path.Combine(root, d)).Any(d => Directory.Exists(d) && Directory.EnumerateFiles(d).Any());
 
+    /// <summary>The general gap of a file that was read in part or not at all; null when nothing is missing, or when the parser already said what is (a gap of its own and no error).</summary>
+    internal static EvidenceGap? UnsaidGap(ParseResult pr, string file) =>
+        pr.Status is EvidenceStatus.Failed or EvidenceStatus.Partial && (pr.Error.Length > 0 || pr.Gaps.All(g => g.IsNote))
+            ? new EvidenceGap(file, pr.Status, pr.Error.Length > 0 ? pr.Error : $"{LogAnalyzer.Dfir.Language.RoText.Count(pr.MalformedRecords, "înregistrare", "înregistrări")} corupte",
+                "Evenimente lipsă din cronologie", "Alt parser / copie a probei", "Posibil")
+            : null;
+
     /// <summary>
     /// The custody line of one parser over one evidence item. The timeline is written after all of them, so no hash is recorded here (its own output line has
     /// it): hashing it per parser read the previous run's whole file again for every item, and recorded that old file.
@@ -673,9 +680,7 @@ public sealed class InvestigationPipeline
                 r.Parsing.Add(pr);
                 RecordParsed(ws, ev.EvidenceId, parser.Descriptor.ParserId, parser.Descriptor.Version, $"{LogAnalyzer.Dfir.Language.RoText.Count(pr.Records, "înregistrare", "înregistrări")}, stare {LogAnalyzer.Dfir.Language.RoLabels.Source(pr.Status)} ({pr.Status.ToSpec()})");
                 r.Gaps.AddRange(pr.Gaps);
-                if (pr.Status is EvidenceStatus.Failed or EvidenceStatus.Partial)
-                    r.Gaps.Add(new EvidenceGap(Path.GetFileName(ev.StoredPath), pr.Status, pr.Error.Length > 0 ? pr.Error : $"{LogAnalyzer.Dfir.Language.RoText.Count(pr.MalformedRecords, "înregistrare", "înregistrări")} corupte",
-                        "Evenimente lipsă din cronologie", "Alt parser / copie a probei", "Posibil"));
+                if (UnsaidGap(pr, Path.GetFileName(ev.StoredPath)) is { } unsaid) r.Gaps.Add(unsaid);
             }
         }
         r.Timeline.AddRange(sink.Events.OrderBy(e => e.Time.Utc ?? DateTimeOffset.MaxValue));
@@ -712,6 +717,8 @@ public sealed class InvestigationPipeline
         r.FactsRemovableLetters.AddRange(airGapFacts?.RemovableLetters ?? []);
         var wp14 = Wp14Analysis.Run(ws, r.Timeline, () => $"F-{++wp14No:D4}", mediaRegister, usersRegister, procedureProfile, systemZone, facts: airGapFacts);
         found.AddRange(wp14.Findings);
+        // a command that copies or packs files onto a removable medium („au plecat date?”), from the command lines, the transcripts and the typed history
+        found.AddRange(Wp14Rules.CopyOut(r.Timeline, () => $"F-{++wp14No:D4}", new Wp14Input { Scope = ws.Info.Scope, Profile = procedureProfile, Facts = airGapFacts }));
         progress?.Report("Constatări din configurație, conturi, BitLocker, actualizări și starea live");
         // Planner #11 A5: configuration findings (UAC, SMB1, WDigest, LSA, Defender, RDP/NLA) read from the STORED SOFTWARE / SYSTEM hives, so the evidence is a hashed copy in the case
         int cfgNo = LiveStateAnalyzer.MaxFindingNo(found);
@@ -815,6 +822,9 @@ public sealed class InvestigationPipeline
             if (lowered > 0) ws.Audit("finding.severity_calibrated", $"{lowered} constatări din locații în care utilizatorii pot scrie coborâte cu un nivel: fișier semnat valid, verificat pe stație, probe colectate pe stație");
             found = calibrated;
         }
+        // the chains, now that the rules for removable media have spoken: an incident begins with the program started from the stick, not with its child
+        int chainNo = LiveStateAnalyzer.MaxFindingNo(found);
+        found = Correlation.Relink(found, () => $"F-{++chainNo:D4}");
         progress?.Report("Legarea constatărilor de probe");
         var (kept, rejected) = ProvenanceBinder.BindFindings(found, ws.LoadEvidence().ToDictionary(e => e.EvidenceId, StringComparer.Ordinal), r.Timeline);
         LogAnalyzer.Dfir.Case.ClockMemory.Refresh();
@@ -828,6 +838,8 @@ public sealed class InvestigationPipeline
             // the saved register when the caller passes none, as the media rules do (Wp14Analysis): the app passed none, so no person was ever named
             PersonOf = (usersRegister ?? LogAnalyzer.Dfir.Registers.RegisterStore.Load<LogAnalyzer.Dfir.Registers.UsersRegister>().Register) is { } ur ? ur.PersonOf : null, Zone = CaseClock.Zone,
             AccountOfSid = LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(r.Timeline) }).ToList();
+        // the catalogue says what is usually missing; what this case has (parent process, command line, account, runs) is not said to be missing
+        MissingEvidenceCheck.Correct(kept, r.Timeline);
         r.Findings.AddRange(kept);
         foreach (var dup in kept.GroupBy(x => x.FindingId, StringComparer.Ordinal).Where(x => x.Count() > 1))
         {

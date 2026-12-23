@@ -266,7 +266,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
                 User = row.User,
                 Process = WinPath.GetFileName(app),
                 Path = app,
-                Summary = $"SRUM: {WinPath.GetFileName(app)} sent {row.BytesSent:N0} B / received {row.BytesRecvd:N0} B in the interval ending at this time",
+                Summary = $"SRUM: {WinPath.GetFileName(app)} a trimis {row.BytesSent:N0} B și a primit {row.BytesRecvd:N0} B în intervalul încheiat la această oră",
                 TimeSemantics = "SRUM interval end (~1h aggregate)",
                 TemporalType = TemporalType.Historical,
                 Classification = Classification.Direct,

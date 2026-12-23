@@ -146,6 +146,8 @@ public static class ArtifactKinds
         "RecycleBin" => "Coșul de reciclare",
         "ShimCache" => "ShimCache",
         "BAM" => "BAM",
+        "PCA" => "PCA",
+        "Cameră și microfon" => "Cameră și microfon",
         "Prefetch" or "prefetch" => "Prefetch",
         "Amcache" or "amcache" => "Amcache",
         "SRUM" => "SRUM",

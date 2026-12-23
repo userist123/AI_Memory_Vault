@@ -20,6 +20,8 @@ public sealed record ReportSummary(
     public IReadOnlyList<string> NamedFindings { get; init; } = [];
     /// <summary>"And N more grave findings" when the list is capped; empty otherwise.</summary>
     public string SeriousMore { get; init; } = "";
+    /// <summary>„Au plecat date?”: the commands that copy or pack files onto a removable medium, and what they do not prove; empty when the case has none.</summary>
+    public IReadOnlyList<string> DataLeft { get; init; } = [];
 }
 
 /// <summary>
@@ -625,7 +627,39 @@ public static class InvestigationReportText
         if (steps.Count == 0) steps.Add("Nicio acțiune urgentă; păstrați cazul și lanțul de custodie.");
 
         return new ReportSummary(RoText.FixSentences(verdict), serious, notChecked, meaning, steps, CanProveText, CannotProveText,
-            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more };
+            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more, DataLeft = DataLeft(all, zone) };
+    }
+
+    public const string DataLeftHeading = "Au plecat date?";
+
+    /// <summary>The answer to „au plecat date?” that the commands of the case give: when, onto what, and that the command does not show its result. Findings about a drive the case does not know are not told here.</summary>
+    public static IReadOnlyList<string> DataLeft(IEnumerable<Finding> findings, TimeZoneInfo zone)
+    {
+        var copies = findings.Where(f => f.RuleId == Wp14Rules.CopyOutRule && f.Severity > Severity.Info && f.Verification.State is not (StandardState.Contradicted or StandardState.Rejected))
+            .OrderByDescending(f => f.Confidence).ThenBy(f => f.FirstSeenUtc ?? DateTimeOffset.MaxValue).ToList();
+        if (copies.Count == 0) return [];
+        static string Lower(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];
+        var lines = copies.Take(3).Select(f => $"{(f.Confidence == Confidence.High ? "Posibil" : "Posibil, dar nesigur")}: {Lower(SecretMask.Apply(f.Title))}, {(f.FirstSeenUtc is { } t ? "la " + At(t, zone) : "la o oră care nu este înregistrată")} ({f.FindingId}).").ToList();
+        if (copies.Count > 3) lines.Add($"Încă {RoText.CountFem(copies.Count - 3, "constatare de acest fel", "constatări de acest fel")}, în secțiunile de mai jos.");
+        lines.Add("Probele arată comanda, nu rezultatul ei: ce a ajuns pe suport se vede doar pe suport.");
+        return lines;
+    }
+
+    /// <summary>The line under the title of the report: the investigator named in the case and, apart from him, the account that made this document.</summary>
+    public static string CaseLine(LogAnalyzer.Dfir.Model.CaseInfo info, string station, string printedBy)
+    {
+        var who = info.Investigator.Trim();
+        return $"Caz {info.CaseId} · {station} · investigatorul cazului: {(who.Length > 0 ? who : "nespecificat")}" + (printedBy.Trim().Length > 0 ? $" · raport întocmit de: {printedBy.Trim()}" : "");
+    }
+
+    /// <summary>ATT&amp;CK numbers printed in the report: the ones replaced since, and the notice MITRE asks for; empty when no number is printed.</summary>
+    public static IReadOnlyList<string> AttackNotes(IEnumerable<string> techniques)
+    {
+        var ids = techniques.SelectMany(t => t.Split([' ', ',', ';', '/'], StringSplitOptions.RemoveEmptyEntries)).Where(t => t.Length >= 5 && t[0] == 'T' && char.IsAsciiDigit(t[1])).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (ids.Count == 0) return [];
+        var note = AttackNumbers.Note(ids);
+        const string mitre = "© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.";
+        return note.Length > 0 ? [note, mitre] : [mitre];
     }
 
     // ---- Headline counters ----

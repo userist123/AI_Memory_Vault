@@ -24,7 +24,7 @@ public static class GapWording
         SourceAbsence absence = SourceAbsence.Unstated)
     {
         bool whole = status is EvidenceStatus.NotAvailable or EvidenceStatus.Failed;
-        var reason = string.Join("; ", errors.Take(8));
+        var reason = string.Join("; ", errors.Take(8)) + (errors.Count > 8 ? $"; și încă {errors.Count - 8}" : "");
         var shown = whole ? status : EvidenceStatus.Partial;
         if (absence == SourceAbsence.Missing)
             return new EvidenceGap(source, shown, reason, "Sursa lipsește, deși ar trebui să existe după configurația stației; poate fi ștearsă", "Import manual al probei (de exemplu dintr-o copie de rezervă)", "Necunoscut");

@@ -14,7 +14,9 @@ namespace LogAnalyzer.Core.Services
                 ("T1190", "Exploit Public-Facing App"),
                 ("T1566", "Phishing"),
                 ("T1078", "Valid Accounts"),
-                ("T1133", "External Remote Services")
+                ("T1133", "External Remote Services"),
+                ("T1091", "Replication Through Removable Media"),
+                ("T1200", "Hardware Additions")
             }),
             ("TA0002", "Execution", new List<(string, string)>
             {
@@ -77,13 +79,15 @@ namespace LogAnalyzer.Core.Services
                 ("T1071", "Application Layer Protocol"),
                 ("T1573", "Encrypted Channel"),
                 ("T1105", "Ingress Tool Transfer"),
-                ("T1095", "Non-Application Layer Protocol")
+                ("T1095", "Non-Application Layer Protocol"),
+                ("T1219", "Remote Access Tools")
             }),
             ("TA0010", "Exfiltration", new List<(string, string)>
             {
                 ("T1041", "Exfiltration Over C2"),
                 ("T1048", "Exfiltration Over Alternative Protocol"),
-                ("T1567", "Exfiltration Over Web Service")
+                ("T1567", "Exfiltration Over Web Service"),
+                ("T1052", "Exfiltration Over Physical Medium")
             }),
             ("TA0040", "Impact", new List<(string, string)>
             {
