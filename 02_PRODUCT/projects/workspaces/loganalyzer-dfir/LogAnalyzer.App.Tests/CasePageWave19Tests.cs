@@ -135,7 +135,7 @@ public sealed class CasePageWave19Tests
     /// <summary>The names, the paths and the SIDs of the two tables were cut in the middle of a letter. A cell takes two lines, ends in „…” and has its whole text in the tooltip.</summary>
     [Theory]
     [InlineData("Identități", "Identitățile din caz", "Cont", "Nume în timp", "SID")]
-    [InlineData("Activitatea utilizatorului", "Activitatea utilizatorului", "Relevanță", "Sursă", "Cale", "Ce înseamnă ora", "Utilizator / SID", "Detalii")]
+    [InlineData("Activitatea utilizatorului", "Activitatea utilizatorului", "Relevanță", "Sursă", "Cale", "Ora", "Ce înseamnă ora", "Utilizator / SID", "Detalii")]
     public void A_long_text_takes_two_lines_and_is_whole_in_its_tooltip(string section, string table, params string[] columns)
     {
         var grid = Section(section).Descendants().Single(e => e.Name.LocalName == "DataGrid" && Of(e, "AutomationProperties.Name") == table);
@@ -146,6 +146,34 @@ public sealed class CasePageWave19Tests
             Assert.Equal("{StaticResource TwoLineCellTextStyle}", Of(column, "ElementStyle"));
             Assert.True(double.Parse(Of(column, "MinWidth")!, CultureInfo.InvariantCulture) >= 110, header);
         }
+    }
+
+    // ---- T14, row 25
+
+    /// <summary>„EXEC-FROM-REMOVABLE”, „transcrierea PowerShe”: nine columns had no style, so the text ended in the middle of a letter. The rows have three lines already.</summary>
+    [Fact]
+    public void No_cell_of_the_air_gap_table_is_cut_in_the_middle_of_a_letter()
+    {
+        var grid = Section("Integritate air-gap").Descendants().Single(e => e.Name.LocalName == "DataGrid");
+        Assert.Equal("{StaticResource TipCellStyle}", Of(grid, "CellStyle"));      // the whole text is in the tooltip of the cell
+        var columns = grid.Descendants().Where(e => e.Name.LocalName == "DataGridTextColumn").ToList();
+        Assert.Equal(15, columns.Count);
+        Assert.All(columns, c => Assert.Equal(Of(c, "Header") == "Severitate" ? "{StaticResource SeverityCellStyle}" : "{StaticResource ThreeLineTextStyle}", Of(c, "ElementStyle")));
+    }
+
+    // ---- T14-5
+
+    /// <summary>The map left out four of the 71 events of the case and said „0” for a source that has two: both numbers come from the class that counts all of them.</summary>
+    [Fact]
+    public void The_map_of_the_coverage_says_every_event_and_has_room_for_it()
+    {
+        var code = Source("ViewModels", "InvestigationViewModel.Coverage.cs");
+        Assert.Contains("c.EventsLine(_result.Timeline.Count, MaxCoverageSources)", code);
+        Assert.Contains("c.Rows.Take(MaxCoverageSources)", code);
+        Assert.Contains("c.TotalText(r), cells)", code);
+        var number = Section("Acoperire în timp").Descendants().Single(e => Of(e, "Text") == "{Binding Totals}");
+        Assert.True(double.Parse(Of(number, "Width")!, CultureInfo.InvariantCulture) >= 180, "„0 în perioadă, 2 în afara ei” needs about 160");
+        Assert.Equal(("CharacterEllipsis", "{Binding Totals}"), (Of(number, "TextTrimming"), Of(number, "ToolTip")));
     }
 
     // ---- T12-15

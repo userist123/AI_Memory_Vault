@@ -9,6 +9,8 @@ public sealed class CoverageTimelineRow
     public string Source { get; init; } = "";
     public int[] PerDay { get; init; } = [];
     public int Total => PerDay.Sum();
+    /// <summary>Events of the source with an hour, on days that are not on the map: it has them, they are only not counted in <see cref="Total"/> (T14-5).</summary>
+    public int OffMap { get; init; }
     public DateTimeOffset? FirstUtc { get; init; }
     public DateTimeOffset? LastUtc { get; init; }
     /// <summary>Runs of empty days strictly between the first and the last day with events (start day index, length).</summary>
@@ -30,6 +32,22 @@ public sealed class CoverageTimeline
     public List<CoverageTimelineRow> Rows { get; } = [];
     public int WithoutTime { get; init; }
     public bool Truncated { get; init; }
+    public int OffMap => Rows.Sum(r => r.OffMap);
+
+    /// <summary>The number at a source. „0” would say that the source has nothing, so what is off the map is said beside it.</summary>
+    public string TotalText(CoverageTimelineRow r) => r.OffMap == 0 ? RoText.Number(r.Total)
+        : $"{RoText.Number(r.Total)} în {(Truncated ? "zilele arătate" : "perioadă")}, {RoText.Number(r.OffMap)} în afara {(Truncated ? "lor" : "ei")}";
+
+    /// <summary>Where every event of the timeline is: on the map, on other days, without an hour, at a source that is not listed. The numbers add up to <paramref name="all"/> (T14-5).</summary>
+    public string EventsLine(int all, int listedSources)
+    {
+        int unlisted = Rows.Skip(listedSources).Sum(r => r.Total), shown = Rows.Sum(r => r.Total) - unlisted;
+        string Events(int n) => RoText.Count(n, "eveniment", "evenimente");
+        return $"pe hartă: {Events(shown)} din {RoText.Number(all)}" +
+            (unlisted > 0 ? $"; {Events(unlisted)} {(unlisted == 1 ? "este" : "sunt")} la sursele care nu încap pe hartă" : "") +
+            (OffMap > 0 ? $"; {Events(OffMap)} {(OffMap == 1 ? "este" : "sunt")} în afara {(Truncated ? "zilelor arătate" : "perioadei cazului")}" : "") +
+            (WithoutTime > 0 ? $"; {Events(WithoutTime)} fără oră UTC {(WithoutTime == 1 ? "nu apare" : "nu apar")} pe hartă" : "");
+    }
 
     public DateOnly Day(int i) => FirstDay.AddDays(i);
 
@@ -63,7 +81,7 @@ public sealed class CoverageTimeline
                 int i = DateOnly.FromDateTime(e.Time.Utc!.Value.UtcDateTime).DayNumber - first.DayNumber;
                 if (i >= 0 && i < days) per[i]++;
             }
-            var row = new CoverageTimelineRow { Source = g.Key, PerDay = per, FirstUtc = g.Min(e => e.Time.Utc), LastUtc = g.Max(e => e.Time.Utc) };
+            var row = new CoverageTimelineRow { Source = g.Key, PerDay = per, OffMap = g.Count() - per.Sum(), FirstUtc = g.Min(e => e.Time.Utc), LastUtc = g.Max(e => e.Time.Utc) };
             int firstActive = Array.FindIndex(per, x => x > 0), lastActive = Array.FindLastIndex(per, x => x > 0);
             for (int i = firstActive + 1; WritesDaily(g.Key) && firstActive >= 0 && i < lastActive; i++)
             {

@@ -86,6 +86,29 @@ public sealed class CoverageTimelineTests
         Assert.Equal((5, 4), Assert.Single(row.Gaps));            // days 5..8; day 3 alone is under the 2-day minimum; days 0-1 and 10-12 are edges
     }
 
+    /// <summary>T14-5: „Scurtăturile (LNK) 0” for a source with two events before the period, and four events of 71 that the page did not count anywhere.</summary>
+    [Fact]
+    public void Events_outside_the_period_of_the_case_are_said_and_the_numbers_add_up()
+    {
+        List<TimelineEvent> t = [E("LNK", 0), E("LNK", 1), E("USB", 2), E("USB", 9), E("EventLog:Security", 9), E("EventLog:Security", 10), E("Prefetch", 14),
+            new TimelineEvent { Time = Timestamp.Unknown("??"), Source = "MountedVolume", EvidenceId = "EV-1", Summary = "fără oră" }];
+        var c = CoverageTimeline.Build(t, D0.AddDays(8), D0.AddDays(11));
+        string Of(string source) => c.TotalText(c.Rows.Single(r => r.Source == source));
+        Assert.Equal(("0 în perioadă, 2 în afara ei", "1 în perioadă, 1 în afara ei", "2", "0 în perioadă, 1 în afara ei"), (Of("LNK"), Of("USB"), Of("EventLog:Security"), Of("Prefetch")));
+        Assert.Equal("pe hartă: 3 evenimente din 8; 4 evenimente sunt în afara perioadei cazului; 1 eveniment fără oră UTC nu apare pe hartă", c.EventsLine(t.Count, 40));
+        Assert.Equal(t.Count, c.Rows.Sum(r => r.Total) + c.OffMap + c.WithoutTime);
+
+        // more sources than the map has room for: their events are said too
+        var rest = c.Rows.Skip(2).Sum(r => r.Total);
+        Assert.Contains($"; {RoText.Count(rest, "eveniment", "evenimente")} {(rest == 1 ? "este" : "sunt")} la sursele care nu încap pe hartă", c.EventsLine(t.Count, 2));
+        Assert.Contains($"pe hartă: {RoText.Count(3 - rest, "eveniment", "evenimente")} din 8", c.EventsLine(t.Count, 2));
+
+        // without a period the days are those of the events: nothing is outside
+        var whole = CoverageTimeline.Build(t);
+        Assert.Equal(0, whole.OffMap);
+        Assert.Equal("pe hartă: 7 evenimente din 8; 1 eveniment fără oră UTC nu apare pe hartă", whole.EventsLine(t.Count, 40));
+    }
+
     [Fact]
     public void A_source_that_writes_only_when_something_happens_has_no_gaps()
     {
@@ -103,5 +126,8 @@ public sealed class CoverageTimelineTests
         Assert.True(c.Truncated);
         Assert.Equal(CoverageTimeline.MaxDays, c.Days);
         Assert.Equal(1, c.Rows[0].Total);
+        // the older event is of the case, only not of the days that are shown
+        Assert.Equal("1 în zilele arătate, 1 în afara lor", c.TotalText(c.Rows[0]));
+        Assert.Equal("pe hartă: 1 eveniment din 2; 1 eveniment este în afara zilelor arătate", c.EventsLine(2, 40));
     }
 }
