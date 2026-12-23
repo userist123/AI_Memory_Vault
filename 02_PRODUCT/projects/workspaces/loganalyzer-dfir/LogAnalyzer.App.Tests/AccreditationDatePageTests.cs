@@ -156,4 +156,24 @@ public sealed class AccreditationDatePageTests
         Assert.Contains(page.Descendants(), e => e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == "{Binding ValidUntilNote}");
         Assert.All(new[] { "AsksDate", "ValidUntil", "ValidUntilNote", "ValidUntilNeedsCare" }, p => Assert.NotNull(typeof(ManualCheckItem).GetProperty(p)));
     }
+
+    /// <summary>
+    /// After „Control nou” the date typed again was judged on the day of the old control, until the new one ended (R29, 1.2): a date that has passed since then was told as valid.
+    /// </summary>
+    [Fact]
+    public void After_a_new_control_the_date_is_judged_on_today_and_not_on_the_day_of_the_old_one()
+    {
+        using var b = new ControlBench();
+        var old = DateTimeOffset.UtcNow.AddDays(-30);
+        b.Set("_report", new ControlReport { Facts = new StationFacts { Host = "LAB-PC", CollectedUtc = old, PeriodStartUtc = old.AddDays(-30) } });
+        typeof(StationControlViewModel).GetMethod("RebuildCorrectiveActions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(b.Vm, null);
+        Assert.Equal(AccreditationDate.DayOf(old), Q(b).ControlDay);
+
+        b.Vm.FlowRestartCommand.Execute(null);
+        Assert.False(b.HasControl);
+        Assert.All(b.Vm.ManualItems, m => Assert.Null(m.ControlDay));
+        Q(b).IsYes = true;
+        Q(b).ValidUntil = Text(AccreditationDate.DayOf(old).AddDays(1));   // valid on the day of the old control, not today
+        Assert.True(Q(b).ValidUntilNeedsCare);
+    }
 }
