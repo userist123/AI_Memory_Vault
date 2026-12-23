@@ -368,9 +368,11 @@ public sealed class InvestigationPipeline
     public InvestigationResult Run(CaseWorkspace ws, CollectionProfile profile, bool collect, IProgress<string>? progress = null, CancellationToken ct = default, ProcedureProfile? procedureProfile = null,
         MediaRegister? mediaRegister = null, UsersRegister? usersRegister = null, string systemZone = "", LogAnalyzer.Dfir.HashSets.HashSetLibrary? hashSets = null)
     {
+        // before anything is written: the state file of a closed case stays the one of its last analysis
+        if (ws.IsReadOnly) throw new InvalidOperationException("Cazul este deschis doar pentru citire: " + ws.ReadOnlyReason);
         var r = new InvestigationResult { Case = ws, State = OperationState.Running, StateReason = "Analiza rulează." };
         var times = progress is null ? null : new PhaseTimes(progress);
-        try { var done = RunCore(r, ws, profile, collect, times, ct, procedureProfile, mediaRegister, usersRegister, systemZone, hashSets); times?.Finish(); return done; }
+        try { MarkStarted(ws); var done = RunCore(r, ws, profile, collect, times, ct, procedureProfile, mediaRegister, usersRegister, systemZone, hashSets); times?.Finish(); return done; }
         catch (OperationCanceledException) { MarkEnded(r, ws, OperationState.Cancelled, "Oprit de operator; rezultatele parțiale nu sunt complete."); throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { MarkEnded(r, ws, OperationState.Failed, ErrorText.Of(ex)); throw; }
         // memory that ran out outside the reading of a file (there it is a gap of that file): the run is recorded as failed too, once the timeline is let go
@@ -561,7 +563,7 @@ public sealed class InvestigationPipeline
 
     /// <summary>The steps whose output a reopened case reads: with a failed gap under this name, the file is not the result of the last run.</summary>
     internal const string PolicyStep = "Cronologia politicilor", IdentityStep = "Identități și sesiuni", AntiForensicsStep = "Urme de ascundere", DeletionsStep = "Fișierele șterse",
-                          VerificationStep = "Verificarea constatărilor";
+                          VerificationStep = "Verificarea constatărilor", GraphStep = "Graful de probe";
 
     /// <summary>A run with a step that did not end is not a complete one. The reason names the steps, so a case opened later says it too.</summary>
     internal static (OperationState State, string Reason) LimitBySteps(OperationState state, string reason, IReadOnlyList<string> notEnded) =>
@@ -579,16 +581,44 @@ public sealed class InvestigationPipeline
         }
     }
 
+    /// <summary>
+    /// The state an analysis leaves when nothing of it ends: a program that is closed or a computer that stops writes nothing more, and the case would keep the „Completed” of the analysis before
+    /// (2026-12-23). <see cref="MarkEnded"/> replaces it. Read back by <see cref="CaseLoader"/>.
+    /// </summary>
+    internal static void MarkStarted(CaseWorkspace ws)
+    {
+        var now = DateTimeOffset.UtcNow;
+        WriteState(ws, OperationState.Running, $"Analiza a început la {CaseClock.At(now, CaseClock.Of(ws.Info).Zone)} și nu s-a încheiat: programul a fost închis sau calculatorul s-a oprit.", now);
+    }
+
+    private static void WriteState(CaseWorkspace ws, OperationState state, string reason, DateTimeOffset at)
+    {
+        var path = Path.Combine(ws.Root, "Analysis", "run_state.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        for (int attempt = 0; ; attempt++)
+            try
+            {
+                // whole and on the disk before it takes the place of the old one: this is the file that is read after a power cut
+                using (var fs = new FileStream(path + ".tmp", FileMode.Create, FileAccess.Write, FileShare.Read))
+                {
+                    JsonSerializer.Serialize(fs, new RunState(ws.Info.CaseId, state, reason, at), new JsonSerializerOptions { WriteIndented = true });
+                    fs.Flush(flushToDisk: true);
+                }
+                File.Move(path + ".tmp", path, overwrite: true);
+                break;
+            }
+            // an antivirus that still reads the file: an end that is not written would be read as an analysis that was cut off
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 5) { Thread.Sleep(100); }
+        ws.RecordOutput("Analysis/run_state.json", Producer, DfirInfo.ApplicationVersion);
+    }
+
     private static void MarkEnded(InvestigationResult r, CaseWorkspace ws, OperationState state, string reason)
     {
         r.State = state;
         r.StateReason = reason;
         try
         {
-            var dir = Path.Combine(ws.Root, "Analysis");
-            Directory.CreateDirectory(dir);
-            File.WriteAllText(Path.Combine(dir, "run_state.json"), JsonSerializer.Serialize(new RunState(ws.Info.CaseId, state, reason, DateTimeOffset.UtcNow), new JsonSerializerOptions { WriteIndented = true }));
-            ws.RecordOutput("Analysis/run_state.json", Producer, DfirInfo.ApplicationVersion);
+            WriteState(ws, state, reason, DateTimeOffset.UtcNow);
             ws.Audit("investigation." + state.ToSpec().ToLowerInvariant(), reason);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the original failure is what the caller must see */ }
@@ -1026,13 +1056,14 @@ public sealed class InvestigationPipeline
         File.WriteAllText(Path.Combine(analysisDir, "parsing.json"), JsonSerializer.Serialize(r.Parsing, new JsonSerializerOptions { WriteIndented = true }));
         ws.RecordOutput("Analysis/parsing.json", Producer, DfirInfo.ApplicationVersion, evidenceIds);
         progress?.Report("Graf de probe");
-        Optional(r, ws, "Graful de probe", "Legăturile dintre probe nu au fost construite", () =>
+        Optional(r, ws, GraphStep, "Legăturile dintre probe nu au fost construite", () =>
         {
-            r.Graph = EvidenceGraph.Build(r.Timeline, r.Findings, stations.CaseStation);
-            var (graphJson, graphSha) = r.Graph.Snapshot(ws.Info.CaseId);
+            var graph = EvidenceGraph.Build(r.Timeline, r.Findings, stations.CaseStation);
+            var (graphJson, graphSha) = graph.Snapshot(ws.Info.CaseId);
             File.WriteAllText(Path.Combine(analysisDir, "graph.json"), graphJson);
             ws.RecordOutput("Analysis/graph.json", "EvidenceGraph", "1.0", evidenceIds);
-            ws.RecordTransformation("CASE", "EvidenceGraph", "1.0", "Analysis/graph.json", $"{r.Graph.Entities.Count} entități, {r.Graph.Relationships.Count} relații, SHA-256 {graphSha}");
+            ws.RecordTransformation("CASE", "EvidenceGraph", "1.0", "Analysis/graph.json", $"{graph.Entities.Count} entități, {graph.Relationships.Count} relații, SHA-256 {graphSha}");
+            r.Graph = graph;   // last: a step that did not end leaves no result that its gap says was not made
         }, "Analysis/graph.json");
         // Detection: rules shipped with the application plus the case's own Rules folder (ioc / yara / sigma).
         progress?.Report("Detecție (IOC, Sigma, YARA)");
@@ -1081,7 +1112,7 @@ public sealed class InvestigationPipeline
             r.RulesNotCheckable = [.. engine.NotCheckable.Select(u => unreadFiles ? u with { Missing = u.Missing.Replace("(lipsește din caz)", "(nu este printre jurnalele citite)", StringComparison.Ordinal) } : u)];
             if (r.RulesNotCheckable.Count > 0)
                 r.Gaps.Add(new EvidenceGap("Reguli de detecție fără ce verifica", EvidenceStatus.Partial,
-                    $"{r.RulesNotCheckable.Count} din {r.RulesUsed.Count} reguli încărcate nu au avut ce verifica: {UncheckedRules.Describe(r.RulesNotCheckable)}",
+                    $"{r.RulesNotCheckable.Count} din {RoText.Count(r.RulesUsed.Count, "regulă încărcată", "reguli încărcate")} nu {(r.RulesNotCheckable.Count == 1 ? "a" : "au")} avut ce verifica: {UncheckedRules.Describe(r.RulesNotCheckable)}",
                     "Lipsa unei potriviri de la aceste reguli nu spune nimic despre stație", "Jurnalele sau fișierele care lipsesc din caz sau nu au fost citite", "Numai dacă au fost păstrate"));
         });
         File.WriteAllText(Path.Combine(analysisDir, "detections.json"), JsonSerializer.Serialize(r.Detections, new JsonSerializerOptions { WriteIndented = true }));
@@ -1129,27 +1160,29 @@ public sealed class InvestigationPipeline
         progress?.Report("Identități și sesiuni");
         Optional(r, ws, IdentityStep, "Identitățile și sesiunile nu au fost reconstruite", () =>
         {
-            r.Identity = LogAnalyzer.Dfir.Identity.IdentityReconstruction.Build(r.Timeline);
-            LogAnalyzer.Dfir.Identity.IdentityReport.Write(Path.Combine(analysisDir, "identity.json"), r.Identity);
+            var identity = LogAnalyzer.Dfir.Identity.IdentityReconstruction.Build(r.Timeline);
+            LogAnalyzer.Dfir.Identity.IdentityReport.Write(Path.Combine(analysisDir, "identity.json"), identity);
             ws.RecordOutput(LogAnalyzer.Dfir.Identity.IdentityReport.RelPath, "IdentityReconstruction", LogAnalyzer.Dfir.Identity.IdentityReconstruction.Version, evidenceIds);
             ws.RecordTransformation("CASE", "IdentityReconstruction", LogAnalyzer.Dfir.Identity.IdentityReconstruction.Version, LogAnalyzer.Dfir.Identity.IdentityReport.RelPath,
-                $"{r.Identity.Identities.Count} identități, {r.Identity.Sessions.Count} sesiuni, {r.Identity.DirectoryChanges.Count} modificări de director, {r.Identity.DuplicatesDropped} duplicate eliminate");
+                $"{identity.Identities.Count} identități, {identity.Sessions.Count} sesiuni, {identity.DirectoryChanges.Count} modificări de director, {identity.DuplicatesDropped} duplicate eliminate");
             // the account's path (account → session → host → process → resource), by exact host + logon id and ProcessGuid only
-            r.IdentityGraph = LogAnalyzer.Dfir.Identity.IdentityGraph.Build(r.Identity, r.Timeline);
-            LogAnalyzer.Dfir.Identity.IdentityGraphReport.Write(Path.Combine(analysisDir, "identity_graph.json"), r.IdentityGraph);
+            var paths = LogAnalyzer.Dfir.Identity.IdentityGraph.Build(identity, r.Timeline);
+            LogAnalyzer.Dfir.Identity.IdentityGraphReport.Write(Path.Combine(analysisDir, "identity_graph.json"), paths);
             ws.RecordOutput(LogAnalyzer.Dfir.Identity.IdentityGraphReport.RelPath, "IdentityGraph", LogAnalyzer.Dfir.Identity.IdentityGraph.Version, evidenceIds);
             ws.RecordTransformation("CASE", "IdentityGraph", LogAnalyzer.Dfir.Identity.IdentityGraph.Version, LogAnalyzer.Dfir.Identity.IdentityGraphReport.RelPath,
-                $"{r.IdentityGraph.ProcessesLinked} procese și {r.IdentityGraph.ResourcesLinked} resurse legate de sesiuni");
+                $"{paths.ProcessesLinked} procese și {paths.ResourcesLinked} resurse legate de sesiuni");
+            (r.Identity, r.IdentityGraph) = (identity, paths);
         }, LogAnalyzer.Dfir.Identity.IdentityReport.RelPath, LogAnalyzer.Dfir.Identity.IdentityGraphReport.RelPath);
         Optional(r, ws, AntiForensicsStep, "Verificările de ascundere a urmelor nu au fost făcute", () =>
         {
-            r.AntiForensics.AddRange(LogAnalyzer.Dfir.Analysis.AntiForensics.Evaluate(r.Timeline, r.Gaps, maintenance,
+            var checks = LogAnalyzer.Dfir.Analysis.AntiForensics.Evaluate(r.Timeline, r.Gaps, maintenance,
                 found.Where(x => x.Severity >= Severity.High && x.RuleId != "LOG-TAMPER" && (x.FirstSeenUtc ?? x.LastSeenUtc) is not null).Select(x => (x.FirstSeenUtc ?? x.LastSeenUtc)!.Value).ToList(),
-                r.Parsing.Count(p => p.Parser == "EvtxParser" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty)));
-            File.WriteAllText(Path.Combine(analysisDir, "anti_forensics.json"), JsonSerializer.Serialize(r.AntiForensics, new JsonSerializerOptions { WriteIndented = true }));
+                r.Parsing.Count(p => p.Parser == "EvtxParser" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty)).ToList();
+            File.WriteAllText(Path.Combine(analysisDir, "anti_forensics.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
             ws.RecordOutput("Analysis/anti_forensics.json", "AntiForensics", "1.0", evidenceIds);
             ws.RecordTransformation("CASE", "AntiForensics", "1.0", "Analysis/anti_forensics.json",
-                $"{r.AntiForensics.Count(c => c.Result == AntiForensicResult.Detected)} detectate, {r.AntiForensics.Count(c => c.Result == AntiForensicResult.Undetermined)} nedeterminate (verificări de ascundere a urmelor)");
+                $"{checks.Count(c => c.Result == AntiForensicResult.Detected)} detectate, {checks.Count(c => c.Result == AntiForensicResult.Undetermined)} nedeterminate (verificări de ascundere a urmelor)");
+            r.AntiForensics.AddRange(checks);
         }, "Analysis/anti_forensics.json");
         if (r.PolicyTimeline is { } policyTimeline)
         {

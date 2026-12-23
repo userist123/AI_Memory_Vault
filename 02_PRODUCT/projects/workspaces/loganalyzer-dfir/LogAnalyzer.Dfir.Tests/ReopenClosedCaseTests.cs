@@ -83,4 +83,91 @@ public sealed class ReopenClosedCaseTests : IDisposable
         Assert.Contains("doar pentru citire", new CaseWorkflow(opened.Workspace).Move("ana", CaseStage.Investigation, "motiv").Reason);
         Assert.True(opened.Workspace.IsReadOnly);
     }
+
+    private static string FlowLog(CaseWorkspace ws) => Path.Combine(ws.Root, "Logs", CaseWorkflow.FileName);
+
+    private static string Plain(string line)
+    {
+        var o = System.Text.Json.Nodes.JsonNode.Parse(line)!.AsObject();
+        foreach (var k in new[] { "seq", "prevHash", "hash" }) o.Remove(k);
+        return o.ToJsonString();
+    }
+
+    [Theory]
+    [InlineData("own hash")]
+    [InlineData("no hash")]
+    [InlineData("whole log without hashes")]
+    [InlineData("own hash after a log without hashes")]
+    public void A_reopening_written_by_hand_in_the_workflow_log_leaves_the_case_closed(string how)
+    {
+        var ws = Closed();
+        var forged = new WorkflowEvent(DateTimeOffset.UtcNow, "ioana", "stage", CaseWorkflow.Label(CaseStage.Closed), nameof(CaseStage.Investigation), "probă nouă");
+        var plain = Plain(System.Text.Json.JsonSerializer.Serialize(forged, LogAnalyzer.Dfir.IO.Json.Options).ReplaceLineEndings(" "));
+        if (how == "own hash") new HashChain(FlowLog(ws)).Append(forged);
+        else if (how == "no hash") File.AppendAllText(FlowLog(ws), plain + "\n");
+        else
+        {
+            var stripped = File.ReadAllLines(FlowLog(ws)).Where(l => l.Length > 0).Select(Plain).ToList();
+            File.WriteAllLines(FlowLog(ws), how == "whole log without hashes" ? [.. stripped, plain] : stripped);
+            if (how != "whole log without hashes") new HashChain(FlowLog(ws)).Append(forged);
+        }
+        Assert.Equal(CaseStage.Investigation, new CaseWorkflow(ws).Load().Stage);   // the log alone says that the case is open again
+
+        var opened = CaseLoader.Open(ws.Root).Case!;
+        Assert.Equal((CaseLifecycle.Sealed, true), (opened.Lifecycle, opened.ReadOnly));
+        Assert.True(opened.Workspace.IsReadOnly);
+        Assert.Contains("doar pentru citire", new CaseWorkflow(opened.Workspace).AddNote("ana", "o notă").Reason);
+        // nobody is sent to a step that is refused
+        Assert.False(opened.Workspace.IsReadOnlyBecauseClosed);
+        Assert.Contains("nu poate fi redeschis: ", Assert.Single(opened.ReadOnlyReasons));
+    }
+
+    [Fact]
+    public void A_closing_cut_out_of_the_audit_chain_leaves_the_case_closed_and_its_approver_still_reopens_it()
+    {
+        var ws = Closed();
+        var lines = File.ReadAllLines(ws.AuditChainPath).ToList();
+        int at = lines.FindIndex(l => l.Contains("\"action\":\"case.closed\"", StringComparison.Ordinal));
+        File.WriteAllLines(ws.AuditChainPath, lines.Take(at));
+        var opened = CaseLoader.Open(ws.Root).Case!;
+        Assert.Equal((CaseLifecycle.Sealed, true, true), (opened.Lifecycle, opened.ReadOnly, opened.Workspace.IsReadOnlyBecauseClosed));
+        Assert.True(new CaseWorkflow(opened.Workspace).Move("ioana", CaseStage.Investigation, "probă nouă").Ok);
+        Assert.False(opened.Workspace.IsReadOnly);
+    }
+
+    [Fact]
+    public void A_closed_case_says_who_closed_it_and_when_in_one_sentence()
+    {
+        var ws = Closed();
+        var at = File.ReadLines(ws.AuditChainPath).Select(l => System.Text.Json.JsonDocument.Parse(l).RootElement).Last(e => e.GetProperty("action").GetString() == "case.closed")
+            .GetProperty("timestampUtc").GetDateTimeOffset();
+        var opened = CaseLoader.Open(ws.Root).Case!;
+        Assert.Equal($"cazul a fost închis de ioana la {LogAnalyzer.Dfir.Language.CaseClock.At(at, LogAnalyzer.Dfir.Language.CaseClock.Of(ws.Info).Zone)}; în el nu se mai scrie nimic",
+            Assert.Single(opened.ReadOnlyReasons));
+        Assert.Equal(opened.ReadOnlyReasons[0], opened.Workspace.ReadOnlyReason);
+    }
+
+    [Theory]
+    [InlineData("outside", "nu a fost închis din „Flux de lucru”")]
+    [InlineData("deleted", "jurnalul fluxului de lucru lipsește sau a fost modificat")]
+    [InlineData("edited", "jurnalul fluxului de lucru lipsește sau a fost modificat")]
+    public void The_way_through_the_workflow_is_offered_only_when_the_workflow_can_take_it(string how, string why)
+    {
+        CaseWorkspace ws;
+        if (how == "outside")
+        {
+            ws = InvestigationPipeline.NewCase(Path.Combine(_root, "cases"), "caz vechi", TestScopes.Valid());
+            CaseClosure.Close(ws, "ana");
+        }
+        else
+        {
+            ws = Closed();
+            if (how == "deleted") File.Delete(FlowLog(ws));
+            else File.WriteAllText(FlowLog(ws), File.ReadAllText(FlowLog(ws)).Replace("ioana", "mihai", StringComparison.Ordinal));
+        }
+        var opened = CaseLoader.Open(ws.Root).Case!;
+        Assert.Equal((CaseLifecycle.Sealed, true, false), (opened.Lifecycle, opened.ReadOnly, opened.Workspace.IsReadOnlyBecauseClosed));
+        Assert.EndsWith("; în el nu se mai scrie nimic și nu poate fi redeschis: " + why, Assert.Single(opened.ReadOnlyReasons));
+        Assert.False(new CaseWorkflow(opened.Workspace).Move("ioana", CaseStage.Investigation, "probă nouă").Ok);
+    }
 }

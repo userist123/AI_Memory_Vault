@@ -70,7 +70,8 @@ public sealed class SavedDeletions
         static bool Whole(FileRow? f) => f is { Key: not null, Path: not null, Account: not null, Program: not null } && Enum.IsDefined(f.Source);
         bool whole = s is { Files: not null, FromBin: not null, Commands: not null, Read: not null, Missing: not null } && s.Files.All(Whole) && s.FromBin.All(Whole)
             && s.Commands.All(c => c is { Key: not null, Program: not null, Source: not null, Destination: not null, Account: not null, Channel: not null } && Enum.IsDefined(c.Kind))
-            && s.Read.All(x => x is not null) && s.Missing.All(m => m is { Source: not null, Shows: not null });
+            && s.Read.All(x => x is not null) && s.Missing.All(m => m is { Source: not null, Shows: not null })
+            && s is { Other: >= 0, Unplaced: >= 0, Restored: >= 0, Lost: >= 0 };   // „-3 înregistrări” is not an answer
         return whole ? s : throw new InvalidDataException("deletions.json are o intrare incompletă");
     }
 

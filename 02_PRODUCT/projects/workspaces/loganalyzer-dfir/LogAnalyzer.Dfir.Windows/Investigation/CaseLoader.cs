@@ -66,11 +66,18 @@ public static class CaseLoader
         bool activityRestored = false;
         string? activityProblem = null;
         var analysis = Path.Combine(full, "Analysis");
+        RegisteredAnalysisFiles files = null!;
+        // every file of the analysis that a case can do without is read only as the analysis wrote it; an open that was asked to skip the re-check does not ask the custody either
+        bool Ours(string name) => !recheck || files.IsOurs(name);
         try
         {
             info = Json.Read<CaseInfo>(caseJson);
             if (SchemaVersions.Major(info.SchemaVersion) is < 1 or > 1)
                 return Refuse($"case.json: versiunea de caz '{info.SchemaVersion}' nu este cunoscută (această aplicație citește 1.x); cazul nu a fost deschis.");
+
+            files = RegisteredAnalysisFiles.Of(full);
+            var runPath = Path.Combine(analysis, "run_state.json");
+            if (File.Exists(runPath) && Ours("run_state.json")) run = JsonSerializer.Deserialize<RunState>(File.ReadAllText(runPath));
 
             var manifest = SchemaManifest.Read(analysis);
             var findingsPath = Path.Combine(analysis, "findings.json");
@@ -80,7 +87,9 @@ public static class CaseLoader
                 if (SchemaVersions.Major(ff.SchemaVersion) < 2) notes.Add($"findings.json este în formatul vechi {ff.SchemaVersion}: câmpurile contractului de constatare lipsesc și au valori implicite (NOT_ASSESSED).");
                 if (ff.Collection is { ValueKind: JsonValueKind.Array } c) collection = JsonSerializer.Deserialize<List<CollectionRow>>(c.GetRawText()) ?? [];
             }
-            else notes.Add("Analysis/findings.json lipsește: analiza nu a fost rulată pentru acest caz sau fișierul a fost șters; nu există constatări de arătat.");
+            else notes.Add(run is null || CameToEnd(run.State)
+                ? "Analysis/findings.json lipsește: analiza nu a fost rulată pentru acest caz sau fișierul a fost șters; nu există constatări de arătat."
+                : "Analysis/findings.json lipsește: ultima analiză nu a ajuns la constatări; nu există constatări de arătat.");
 
             var timelinePath = Path.Combine(analysis, "timeline.csv");
             if (File.Exists(timelinePath))
@@ -88,7 +97,11 @@ public static class CaseLoader
                 SchemaVersions.Accept(manifest.VersionOf("timeline.csv"), "timeline.csv");
                 timeline = TimelineCsv.Read(timelinePath);
                 // optional file: a malformed, oversized or unreadable one makes only the user-activity view unevaluable, it never refuses the case
-                try { activity = LogAnalyzer.Dfir.Analysis.UserActivityContext.Read(Path.Combine(analysis, "user_activity.json")); }
+                try
+                {
+                    if (Ours("user_activity.json")) activity = LogAnalyzer.Dfir.Analysis.UserActivityContext.Read(Path.Combine(analysis, "user_activity.json"));
+                    else activityProblem = LogAnalyzer.Dfir.Analysis.UserActivityContext.UnevaluableBecause("user_activity.json nu este cel scris de analiza acestui caz și nu a fost citit.");
+                }
                 catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
                 {
                     activityProblem = LogAnalyzer.Dfir.Analysis.UserActivityContext.UnevaluableBecause($"user_activity.json nu a putut fi citit ({Why(ex)})");
@@ -102,11 +115,10 @@ public static class CaseLoader
             if (File.Exists(parsingPath)) parsing = JsonSerializer.Deserialize<List<ParseResult>>(File.ReadAllText(parsingPath)) ?? [];
             else if (ff is not null) notes.Add("Analysis/parsing.json lipsește: starea parserelor nu este cunoscută.");
 
-            verification = VerificationReport.Read(Path.Combine(analysis, VerificationReport.FileName));
-            if (verification is null && ff is not null) notes.Add("Analysis/verification.json lipsește: verificarea automată este nedeterminată pentru acest caz.");
-
-            var runPath = Path.Combine(analysis, "run_state.json");
-            if (File.Exists(runPath)) run = JsonSerializer.Deserialize<RunState>(File.ReadAllText(runPath));
+            if (Ours(VerificationReport.FileName)) verification = VerificationReport.Read(Path.Combine(analysis, VerificationReport.FileName));
+            if (verification is null && ff is not null)
+                notes.Add(Ours(VerificationReport.FileName) ? "Analysis/verification.json lipsește: verificarea automată este nedeterminată pentru acest caz."
+                    : "Verificarea automată este nedeterminată pentru acest caz: fișierul ei nu este cel scris de analiză.");
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException or FormatException)
         {
@@ -122,10 +134,10 @@ public static class CaseLoader
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return Refuse("cazul nu poate fi deschis: " + Why(ex)); }
         var rechecked = recheck ? ws.Recheck(ct) : null;
 
-        var (lifecycle, reasons) = Classify(ws);
+        var (lifecycle, reasons, canReopen) = Classify(ws);
         if (reasons.Count > 0)
         {
-            ws.MarkReadOnly(string.Join("; ", reasons), closedOnly: lifecycle == CaseLifecycle.Sealed && reasons.Count == 1);
+            ws.MarkReadOnly(string.Join("; ", reasons), closedOnly: canReopen);
             ws.Audit("case.opened_readonly", $"{CaseLifecycleNames.Spec(lifecycle)}: {string.Join("; ", reasons)}");
         }
 
@@ -135,19 +147,43 @@ public static class CaseLoader
             result.Findings.AddRange(ff.Findings.Select(LogAnalyzer.Dfir.Privacy.SecretMask.Of));   // a case of an older version has the passwords in its file
             result.Gaps.AddRange(ff.Gaps);
             result.FindingsJson = Path.Combine(analysis, "findings.json");
+            if (Ours("pe_triage.json"))
             try { result.PeTriage.AddRange(LogAnalyzer.Dfir.Detection.PeTriageFile.Read(Path.Combine(analysis, "pe_triage.json"))); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/pe_triage.json nu a putut fi citit: " + Why(ex)); }
-            RestoreDetections(analysis, result, notes);
+            // each is asked, so each one that is not read is named
+            bool blindOurs = Ours("rules_not_checked.json");
+            if (Ours("detections.json") & Ours("rules.json")) RestoreDetections(analysis, result, notes, blindOurs);
+            else notes.Add(result.DetectionsNotKept = "Detecțiile din acest caz nu au fost citite, fișierele lor nu sunt cele scrise de analiză: nu se știe dacă au existat potriviri.");
             // a step that did not end at the last run: a file under its name is not its result
             bool Ended(string step) => !ff.Gaps.Any(g => g.Artifact == step && g.Status == EvidenceStatus.Failed);
-            if (Ended(InvestigationPipeline.AntiForensicsStep)) RestoreAntiForensics(analysis, result, notes);
+            if (Ended(InvestigationPipeline.AntiForensicsStep))
+            {
+                if (Ours("anti_forensics.json")) RestoreAntiForensics(analysis, result, notes);
+                else notes.Add(result.AntiForensicsNotKept = "Verificările de ascundere a urmelor din acest caz nu au fost citite, fișierul lor nu este cel scris de analiză: nu se știe ce au găsit.");
+            }
             else notes.Add(result.AntiForensicsNotKept = "Verificările de ascundere a urmelor nu s-au încheiat la ultima analiză: nu se știe ce ar fi găsit. Rulați din nou analiza.");
-            if (Ended(InvestigationPipeline.PolicyStep)) RestorePolicyTimeline(analysis, result, notes);
+            if (Ended(InvestigationPipeline.PolicyStep))
+            {
+                if (Ours("policy_timeline.json")) RestorePolicyTimeline(analysis, result, notes);
+                else notes.Add(result.PolicyTimelineNotKept = "Cronologia politicilor din acest caz nu a fost citită, fișierul ei nu este cel scris de analiză: nu se știe ce a arătat la analiză.");
+            }
             else notes.Add(result.PolicyTimelineNotKept = "Cronologia politicilor nu s-a încheiat la ultima analiză: nu se știe ce ar fi arătat. Rulați din nou analiza.");
+            if (Ended(InvestigationPipeline.GraphStep) && Ours("graph.json"))
+            try
+            {
+                result.Graph = LogAnalyzer.Dfir.Graph.SavedGraph.Read(Path.Combine(analysis, "graph.json"));
+                if (result.Graph is null) notes.Add("Analysis/graph.json lipsește: legăturile dintre probe nu pot fi arătate.");
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                notes.Add($"Analysis/graph.json nu a putut fi citit, legăturile dintre probe nu pot fi arătate: {Why(ex)}");
+            }
             if (Ended(InvestigationPipeline.IdentityStep))
             {
+            if (Ours("identity.json"))
             try { result.Identity = LogAnalyzer.Dfir.Identity.IdentityReport.Read(Path.Combine(analysis, "identity.json")); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/identity.json nu a putut fi citit: " + Why(ex)); }
+            if (Ours("identity_graph.json"))
             try { result.IdentityGraph = LogAnalyzer.Dfir.Identity.IdentityGraphReport.Read(Path.Combine(analysis, "identity_graph.json")); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/identity_graph.json nu a putut fi citit: " + Why(ex)); }
             }
@@ -174,7 +210,11 @@ public static class CaseLoader
             if (timeline.Any(e => LogAnalyzer.Dfir.Analysis.UserActivityAnalysis.IsSource(e.Source)))
                 notes.Add("Activitatea utilizatorului: " + why);
         }
-        if (ff is not null && !ff.Gaps.Any(g => g.Artifact == InvestigationPipeline.DeletionsStep && g.Status == EvidenceStatus.Failed)) RestoreDeletedFiles(analysis, result, notes);
+        if (ff is not null && !ff.Gaps.Any(g => g.Artifact == InvestigationPipeline.DeletionsStep && g.Status == EvidenceStatus.Failed))
+        {
+            if (Ours("deletions.json")) RestoreDeletedFiles(analysis, result, notes);
+            else notes.Add(DeletionsAgain + ".");
+        }
         if (File.Exists(Path.Combine(analysis, "timeline.csv"))) result.TimelineCsv = Path.Combine(analysis, "timeline.csv");
         result.Verification = verification;
         if (verification is not null)
@@ -183,14 +223,39 @@ public static class CaseLoader
             foreach (var f in result.Findings)
                 if (verdicts.TryGetValue(f.FindingId, out var v)) f.Verification = v;
         }
-        // The state is the one the run recorded; a case with no findings.json has not been analysed, whatever else is in the folder.
-        result.State = ff is null ? OperationState.NotStarted : run?.State ?? OperationState.NotStarted;
-        result.StateReason = ff is null ? "Analiza nu a fost rulată pentru acest caz." : run?.Reason ?? "run_state.json lipsește: starea analizei este necunoscută.";
-        if (ff is not null && run is null) notes.Add("Analysis/run_state.json lipsește: starea analizei este nedeterminată.");
+        (result.State, result.StateReason) = StateOf(run, ff is not null, Ours("run_state.json"));
+        if (ff is not null && run is null && Ours("run_state.json")) notes.Add("Analysis/run_state.json lipsește: starea analizei este nedeterminată.");
+        // an analysis that did not end leaves the findings of the one before it: they are said to be of that one
+        if (ff is not null && run is not null && !CameToEnd(run.State) && files.FindingsAreOlder(run.State == OperationState.Running))
+        {
+            result.StateReason = $"{result.StateReason} {OlderFindings}";
+            notes.Add($"Ultima analiză nu a ajuns la constatări. {OlderFindings}");
+        }
 
+        notes.AddRange(files.Notes());
+        // a case cannot be shown without these three: they are read, and it is said when nothing shows that the analysis wrote them
+        if (recheck && new[] { "findings.json", "timeline.csv", "parsing.json" }.Where(files.IsUnknown).ToList() is { Count: > 0 } unknown)
+            notes.Add($"{string.Join(", ", unknown.Select(n => "Analysis/" + n))}: custodia nu arată că {(unknown.Count == 1 ? "este scris" : "sunt scrise")} de analiza acestui caz.");
         var loaded = Describe(result, ws, lifecycle, reasons, notes);
         recent?.Record(ws.Root, ws.Info.Name, lifecycle);
         return new CaseLoadResult(loaded, null);
+    }
+
+    private const string OlderFindings = "Constatările arătate sunt ale analizei dinainte.";
+
+    private static bool CameToEnd(OperationState s) => s is OperationState.Completed or OperationState.Partial;
+
+    /// <summary>
+    /// The state the last analysis recorded. One that only began (<see cref="InvestigationPipeline.MarkStarted"/>) is not under way in a case opened from its folder: nothing wrote its end, so it is
+    /// said as one that failed. Without findings.json no analysis can be said to have ended.
+    /// </summary>
+    private static (OperationState State, string Reason) StateOf(RunState? run, bool findings, bool ours)
+    {
+        if (run is null)
+            return (OperationState.NotStarted, !ours ? "Starea analizei este necunoscută: run_state.json nu este cel scris de analiza acestui caz și nu a fost citit."
+                : findings ? "run_state.json lipsește: starea analizei este necunoscută." : "Analiza nu a fost rulată pentru acest caz.");
+        if (!findings && CameToEnd(run.State)) return (OperationState.Failed, "Constatările ultimei analize nu mai sunt în caz (Analysis/findings.json lipsește): rulați din nou analiza.");
+        return (run.State == OperationState.Running ? OperationState.Failed : run.State, run.Reason ?? "");
     }
 
     /// <summary>The cause in the reader's language: the JSON reader's own message is English and names positions no operator can use.</summary>
@@ -229,10 +294,12 @@ public static class CaseLoader
         }
     }
 
+    private const string DeletionsAgain = "Răspunsul la „Ce s-a șters și de cine?” este refăcut din cronologie, care nu păstrează toate conturile și comenzile";
+
     /// <summary>deletions.json: with it, the reopened case still says which account deleted what. Without it the answer is read from the timeline, which says itself what it no longer keeps.</summary>
     private static void RestoreDeletedFiles(string analysis, InvestigationResult result, List<string> notes)
     {
-        const string again = "Răspunsul la „Ce s-a șters și de cine?” este refăcut din cronologie, care nu păstrează toate conturile și comenzile";
+        const string again = DeletionsAgain;
         try
         {
             if (SavedDeletions.ReadFile(Path.Combine(analysis, Path.GetFileName(SavedDeletions.RelPath))) is not { } kept) return;
@@ -322,7 +389,7 @@ public static class CaseLoader
 
     /// <summary>detections.json, rules.json and rules_not_checked.json. The content is data: a malformed file is a note and a sentence in the report,
     /// never a refusal, and never "no match".</summary>
-    private static void RestoreDetections(string analysis, InvestigationResult result, List<string> notes)
+    private static void RestoreDetections(string analysis, InvestigationResult result, List<string> notes, bool uncheckedOurs)
     {
         var detections = Path.Combine(analysis, "detections.json");
         var rules = Path.Combine(analysis, "rules.json");
@@ -348,7 +415,7 @@ public static class CaseLoader
             return;
         }
         var unchecked_ = Path.Combine(analysis, "rules_not_checked.json");
-        if (File.Exists(unchecked_))
+        if (uncheckedOurs && File.Exists(unchecked_))
             try { result.RulesNotCheckable = ReadSaved<LogAnalyzer.Dfir.Detection.UncheckedRule>(unchecked_, u => u is { RuleId: not null, Title: not null, Missing: not null }); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
             {
@@ -378,11 +445,19 @@ public static class CaseLoader
     private static CaseLoadResult Refuse(string reason) => new(null, reason);
 
     /// <summary>The lifecycle of an opened case and the reasons it is read-only. An active case with a sound re-check has no reasons.</summary>
-    private static (CaseLifecycle, List<string>) Classify(CaseWorkspace ws)
+    private static (CaseLifecycle Life, List<string> Reasons, bool CanReopen) Classify(CaseWorkspace ws)
     {
         var reasons = new List<string>();
         var life = CaseLifecycle.Active;
-        if (IsClosed(ws)) { life = CaseLifecycle.Sealed; reasons.Add("cazul a fost închis (sigilat) de un operator; ancora de închidere este în lanțul de audit"); }
+        bool canReopen = false;
+        var (closing, flow) = (LastClosing(ws), WorkflowOf(ws));
+        if (IsClosed(ws, closing, flow))
+        {
+            life = CaseLifecycle.Sealed;
+            var whyNot = WhyNotReopened(closing, flow);
+            canReopen = whyNot is null;
+            reasons.Add(ClosedSentence(ws, closing, flow) + (whyNot is null ? "" : $" și nu poate fi redeschis: {whyNot}"));
+        }
         var evidence = ws.LoadEvidence();
         if (evidence.Count > 0 && evidence.All(e => e.State is EvidenceState.Archived or EvidenceState.Disposed))
         {
@@ -402,28 +477,82 @@ public static class CaseLoader
                 reasons.Add("reverificarea integrității a eșuat: " + rc.Summary);
             }
         }
-        return (life, reasons);
+        return (life, reasons, canReopen && reasons.Count == 1);   // any other reason keeps the case read-only for the approver too
     }
 
-    /// <summary>True when the audit chain holds a <c>case.closed</c> entry (written by <see cref="CaseClosure.Close"/>) and the approver did not reopen the case since.</summary>
-    internal static bool IsClosed(CaseWorkspace ws)
+    /// <summary>One sentence for a closed case, with the operator and the time when a log holds them.</summary>
+    private static string ClosedSentence(CaseWorkspace ws, Closing? closing, CaseWorkflowState? flow)
     {
-        if (!HasClosedEntry(ws)) return false;
-        try { return new CaseWorkflow(ws).Load() is not { Reopened: > 0, Stage: not CaseStage.Closed, Chain.Status: not ChainStatus.Broken }; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return true; }   // a workflow that cannot be read reopens nothing
+        var step = flow?.History.LastOrDefault(e => e.Kind == "stage" && e.Value == nameof(CaseStage.Closed));
+        var (by, at) = closing is not null ? (closing.By, closing.At) : (step?.Actor ?? "", step?.TimestampUtc);
+        return "cazul a fost închis" + (by.Length > 0 ? $" de {by}" : "") + (at is null ? "" : $" la {CaseClock.At(at, CaseClock.Of(ws.Info).Zone)}") + "; în el nu se mai scrie nimic";
     }
+
+    /// <summary>Null when <see cref="CaseWorkflow.Move"/> lets the approver reopen the closed case; else why it refuses.</summary>
+    private static string? WhyNotReopened(Closing? closing, CaseWorkflowState? flow) =>
+        flow is null ? "jurnalul fluxului de lucru nu poate fi citit"
+        : flow.Chain is not null && !Intact(flow) ? "jurnalul fluxului de lucru lipsește sau a fost modificat"
+        : flow is { Reopened: > 0, Stage: not CaseStage.Closed } && closing is not { Reopened: true } ? "fluxul de lucru arată o redeschidere pe care jurnalul de audit nu o are"
+        : flow.Stage != CaseStage.Closed && closing is { Reopened: true } ? "redeschiderea scrisă în jurnalul de audit nu poate fi confirmată"
+        : flow.Stage != CaseStage.Closed ? "nu a fost închis din „Flux de lucru”"
+        : !flow.Holders(CaseRole.Approver).Any() ? "nu are un aprobator"
+        : null;
+
+    /// <summary>True when the case was closed and was not reopened since.</summary>
+    internal static bool IsClosed(CaseWorkspace ws) => IsClosed(ws, LastClosing(ws), WorkflowOf(ws));
+
+    /// <summary>
+    /// Closed: the audit chain holds a <c>case.closed</c> (<see cref="CaseClosure.Close"/>) or the workflow log ends in Closed. Reopened: the audit chain, valid, holds after its last closing the step
+    /// of the approver back to Investigation, and the workflow log, valid too, says the same. One line added to the workflow log reopened a closed case (2026-12-23): anything less than both is closed.
+    /// </summary>
+    private static bool IsClosed(CaseWorkspace ws, Closing? closing, CaseWorkflowState? flow)
+    {
+        if (closing is null) return flow is { Stage: CaseStage.Closed };
+        return !(closing.Reopened && flow is { Reopened: > 0, Stage: not CaseStage.Closed } && Intact(flow) && ws.VerifyChains().Audit.Status == ChainStatus.Valid);
+    }
+
+    /// <summary>Every line of the workflow log is in its chain: the log was chained from its first version, so a line without a hash is one that somebody wrote there.</summary>
+    private static bool Intact(CaseWorkflowState flow) => flow.Chain is { Status: ChainStatus.Valid, LegacyLines: 0 };
+
+    /// <summary>The last closing in the audit chain: who and when (empty when the line does not say it) and whether a reopening follows it.</summary>
+    private sealed record Closing(string By, DateTimeOffset? At, bool Reopened);
+
+    private static readonly string Reopening = $"{CaseWorkflow.Label(CaseStage.Closed)} {CaseStage.Investigation}";
 
     /// <summary>Read from the chain file, not from the plain log.</summary>
-    private static bool HasClosedEntry(CaseWorkspace ws)
+    private static Closing? LastClosing(CaseWorkspace ws)
     {
+        Closing? last = null;
         try
         {
-            if (!File.Exists(ws.AuditChainPath)) return false;
-            foreach (var line in File.ReadLines(ws.AuditChainPath))
-                if (line.Contains("\"action\":\"case.closed\"", StringComparison.Ordinal)) return true;
+            if (!File.Exists(ws.AuditChainPath)) return null;
+            foreach (var line in SharedRead.Lines(ws.AuditChainPath))
+            {
+                bool closes = line.Contains("\"action\":\"case.closed\"", StringComparison.Ordinal);
+                if (!closes && (last is null || !line.Contains("\"action\":\"workflow.stage\"", StringComparison.Ordinal))) continue;
+                string detail = "", who = "";
+                DateTimeOffset? at = null;
+                try
+                {
+                    using var d = JsonDocument.Parse(line);
+                    string Text(string name) => d.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+                    (detail, who) = (Text("detail"), Text("who"));
+                    if (DateTimeOffset.TryParse(Text("timestampUtc"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var t)) at = t;
+                }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }   // a closing that cannot be read is still a closing
+                if (closes) last = new Closing(detail.StartsWith("by=", StringComparison.Ordinal) ? detail[3..] : who, at, false);
+                else if (detail == Reopening || detail.StartsWith(Reopening + " ", StringComparison.Ordinal)) last = last! with { Reopened = true };
+            }
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-        return false;
+        return last;
+    }
+
+    /// <summary>Null when the workflow log cannot be read: it then reopens nothing.</summary>
+    private static CaseWorkflowState? WorkflowOf(CaseWorkspace ws)
+    {
+        try { return new CaseWorkflow(ws).Load(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 }

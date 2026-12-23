@@ -73,6 +73,10 @@ public sealed class SavedDeletionsTests : IDisposable
     [InlineData("{\"schema_version\":\"1.0\",\"files\":[null]}")]
     [InlineData("{\"schema_version\":\"1.0\",\"files\":[{\"row\":0,\"key\":\"x\",\"path\":null,\"source\":\"AUDIT\",\"account\":\"\",\"program\":\"\",\"confirmed\":true,\"toBin\":false}]}")]
     [InlineData("{\"schema_version\":\"1.0\",\"files\":[{\"row\":0,\"key\":\"x\",\"path\":\"a\",\"source\":77,\"account\":\"\",\"program\":\"\",\"confirmed\":true,\"toBin\":false}]}")]
+    [InlineData("{\"schema_version\":\"1.0\",\"other\":-3}")]
+    [InlineData("{\"schema_version\":\"1.0\",\"unplaced\":-1}")]
+    [InlineData("{\"schema_version\":\"1.0\",\"restored\":-1}")]
+    [InlineData("{\"schema_version\":\"1.0\",\"lost\":-1}")]
     public void A_damaged_answer_is_refused_never_read_as_nothing_deleted(string text)
     {
         var path = Path.Combine(_dir, "deletions.json");

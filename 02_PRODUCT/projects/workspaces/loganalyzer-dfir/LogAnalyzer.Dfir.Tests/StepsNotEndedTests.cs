@@ -86,4 +86,32 @@ public sealed class StepsNotEndedTests : IDisposable
         Assert.Contains("fără pașii: A; B", reason);
         Assert.Equal((OperationState.Partial, "surse necitite. Pași neîncheiați: A."), InvestigationPipeline.LimitBySteps(OperationState.Partial, "surse necitite.", ["A"]));
     }
+
+    [Fact]
+    public void A_step_whose_file_is_not_written_leaves_no_result_that_its_gap_says_was_not_made()
+    {
+        var ws = Case();
+        Assert.NotEmpty(Run(ws).AntiForensics);
+        foreach (var f in new[] { "anti_forensics.json", "identity.json", "graph.json" })
+        {
+            File.Delete(Analysis(ws, f));
+            Directory.CreateDirectory(Analysis(ws, f));
+        }
+        var r = Run(ws);
+        Assert.Equal(["Graful de probe", "Identități și sesiuni", "Urme de ascundere"], r.StepsNotEnded.Order(StringComparer.Ordinal));
+        Assert.Contains(r.Gaps, g => g.Artifact == "Urme de ascundere" && g.Impact == "Verificările de ascundere a urmelor nu au fost făcute");
+        Assert.Empty(r.AntiForensics);
+        Assert.Null(r.Identity);
+        Assert.Null(r.IdentityGraph);
+        Assert.Null(r.Graph);
+    }
+
+    [Fact]
+    public void The_rules_without_anything_to_check_are_counted_in_plain_Romanian()
+    {
+        var r = Run(Case());
+        Assert.True(r.RulesUsed.Count >= 20 && r.RulesNotCheckable!.Count > 1, $"{r.RulesNotCheckable!.Count} / {r.RulesUsed.Count}");
+        var gap = Assert.Single(r.Gaps, g => g.Artifact == "Reguli de detecție fără ce verifica");
+        Assert.StartsWith($"{r.RulesNotCheckable.Count} din {LogAnalyzer.Dfir.Language.RoText.Count(r.RulesUsed.Count, "regulă încărcată", "reguli încărcate")} nu au avut ce verifica: ", gap.Reason);
+    }
 }
