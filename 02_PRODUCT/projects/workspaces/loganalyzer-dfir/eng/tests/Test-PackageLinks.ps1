@@ -104,6 +104,22 @@ try {
     [IO.File]::WriteAllText((Join-Path $without 'cheie-publica.txt'), ($key -f 'PUBLIC') + "`nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE$more`n")      # $body begins as a private key does
     Assert-Exit 0 'a program that only knows the header of a key, and a public key' $without
 
+    # The path of the folder where the program was built: a library with debug information holds the full path of its .pdb, with the name of the account in it.
+    $built = Join-Path $workspace 'LogAnalyzer.Core/obj/Release/net10.0/LogAnalyzer.Core.pdb'
+    foreach ($case in @(
+            @{ Name = 'LogAnalyzer.Retea.exe'; Text = 'MZ' + "`0" * 9MB + 'RSDS' + $built + "`0"; What = 'the path of the build folder deep inside a program' }
+            @{ Name = 'x.dll'; Text = 'MZ' + $built; Encoding = 'Unicode'; What = 'the same path written as UTF-16' }
+            @{ Name = 'Data/setari.json'; Text = '{"a": "' + $built.Replace('\', '\\') + '"}'; What = 'the same path inside a JSON file' })) {
+        $with = New-Package "path$(($i++))" 'x'
+        $path = Join-Path $with $case.Name
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+        [IO.File]::WriteAllText($path, $case.Text, $(if ($case.Encoding) { [Text.Encoding]::Unicode } else { [Text.Encoding]::Latin1 }))
+        Assert-Exit 1 $case.What $with
+    }
+    $elsewhere = New-Package 'nopath' 'x'
+    [IO.File]::WriteAllText((Join-Path $elsewhere 'x.dll'), 'MZ C:\Users\Public C:\Users\user\AppData\Local D:\a\_work\1\s\src\wpf\wpfgfx.pdb LogAnalyzer.Core.pdb', [Text.Encoding]::Latin1)
+    Assert-Exit 0 'folders every Windows has, paths of the makers of the libraries, a name without its folder' $elsewhere
+
     # The packaging step as the workflow has it, on a package that keeps its own SHA256SUMS: what the check refuses never becomes an artifact.
     $lines = [IO.File]::ReadAllLines((Join-Path $workspace '../../../../.github/workflows/loganalyzer-dfir-build.yml'))
     $at = [Array]::FindIndex($lines, [Predicate[string]] { param($l) $l.Trim() -ceq '- name: Zip the package and its SHA-256' })

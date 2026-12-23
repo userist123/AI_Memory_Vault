@@ -434,6 +434,10 @@ jobs:
             $wanted = @(Get-ChildItem "LogAnalyzer.Dfir.Core/Rules/$kind" -File).Count
             if ($wanted -eq 0 -or $shipped -ne $wanted) { Write-Host "::error::Rules/$($kind): $shipped fișiere în $out, $wanted în surse"; exit 1 }
           }
+          # The program runs its collection script only when it is byte for byte the one it was built with; „Insula” must not have the script.
+          $built = if ($env:EDITION -ne 'LogAnalyzer.Standalone') { (Get-FileHash LogAnalyzer.Response/Scripts/AuditCollector.ps1).Hash }
+          $found = if (Test-Path "$out/Scripts/AuditCollector.ps1") { (Get-FileHash "$out/Scripts/AuditCollector.ps1").Hash }
+          if ($found -ne $built) { Write-Host "::error::Scripts/AuditCollector.ps1 din $out nu este cel așteptat: SHA-256 '$found', așteptat '$built'"; exit 1 }
           if (Test-Path "$out/license.lic") { Write-Host "::error::license.lic nu trebuie livrat în pachet"; exit 1 }
           # Security audit #5: native libraries next to the exe (no self-extraction) and their SHA-256 manifest, checked at startup.
           if (-not (Test-Path "$out/native-libraries.sha256")) { Write-Host "::error::native-libraries.sha256 lipsește din $out"; exit 1 }
