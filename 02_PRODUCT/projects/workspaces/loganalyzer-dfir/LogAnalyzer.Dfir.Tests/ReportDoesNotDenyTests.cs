@@ -112,7 +112,7 @@ public sealed class ReportDoesNotDenyTests(DemoFixture demo) : IClassFixture<Dem
     public void The_deleted_trace_is_named_and_a_result_is_not_said_twice()
     {
         var deleted = Assert.Single(demo.Result.AntiForensics, a => a.Id == "AF06").Reason;
-        Assert.Matches(@"^1 fișier \.pf șters: \S+\.pf \(jurnal USN\)", deleted);
+        Assert.Matches(@"^1 fișier \.pf șters \(jurnal USN\): SITUATIE_LUNARA\.PDF\.EXE-\w+\.pf, ", deleted);
         Assert.DoesNotContain("Nedeterminat:", demo.PdfText);
         Assert.DoesNotContain("copie cu reg save", demo.PdfText);
         Assert.DoesNotContain("(vezi A11)", demo.PdfText);

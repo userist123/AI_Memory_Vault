@@ -249,7 +249,7 @@ public static class AntiForensics
                 static string At(DateTimeOffset? t) => t is { } x ? LogAnalyzer.Dfir.Language.CaseClock.AtSeconds(x) : "la o oră necunoscută";
                 // only what says something: no "0 recreated", no "largest group of 1"
                 var names = pfDeleted.Select(e => F(e, "FileName")).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                parts.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(pfDeleted.Count, "fișier .pf șters", "fișiere .pf șterse")}: {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" și încă {names.Count - 5}" : "")} (jurnal USN)" +
+                parts.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(pfDeleted.Count, "fișier .pf șters", "fișiere .pf șterse")} (jurnal USN): {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" și încă {names.Count - 5}" : "")}" +
                           (pfDeleted.Count == 1 ? ", " + At(pfDeleted[0].Time.Utc) : "") +
                           (recreated > 0 ? $", din care {recreated} {(recreated == 1 ? "recreat" : "recreate")} ulterior cu același nume" : "") +
                           (burst.Count() > 1 ? $"; cel mai mare grup: {burst.Count()} în aceeași secundă, {At(burst.Key)}" : "") +
