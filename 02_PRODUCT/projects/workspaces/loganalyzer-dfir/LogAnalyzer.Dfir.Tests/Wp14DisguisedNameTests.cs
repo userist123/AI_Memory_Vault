@@ -150,6 +150,15 @@ public sealed class Wp14DisguisedNameTests
         Assert.Contains("a rulat în ziua de 2026-12-07 (UTC), conform contoarelor SRUM", Assert.Single(Run(InCounters(7))).PlainWhat);
     }
 
+    [Fact]
+    public void A_hidden_mark_in_the_name_is_seen_in_the_counters_too()
+    {
+        var f = Assert.Single(Run(Row("Amcache", "C:\\a\\poza\u202Egpj.exe"), InCounters(7, "\\Device\\HarddiskVolume3\\a\\poza\u202Egpj.exe")));
+        Assert.Contains("a rulat în ziua de 2026-12-07 (UTC), conform contoarelor SRUM", f.PlainWhat);
+        Assert.Contains("U+202E", f.PlainWhat);
+        Assert.DoesNotContain('\u202E', f.Title + f.PlainWhat + f.Description + f.File + f.Process);
+    }
+
     [Theory]
     [InlineData("BAM")]
     [InlineData("Prefetch")]

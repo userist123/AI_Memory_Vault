@@ -190,9 +190,9 @@ public sealed class SrumResourceUse
             return (name.Length > 0 ? name : RemoteToolLogText.Sane(s, MaxNameChars), "");
         }
         if (!s.Contains('\\')) return (RemoteToolLogText.Sane(s, MaxNameChars), "");
-        // the name is taken from the path as written: the cleaned path may end with the note about the characters that were removed
-        var path = RemoteToolLogText.Sane(s, MaxPathChars);
-        return (RemoteToolLogText.Sane(WinPath.GetFileName(s), MaxNameChars) is { Length: > 0 } file ? file : path, path);
+        // the path stays as it was written, like that of BAM or Amcache (the CSV, HTML and PDF writers clean every text): a rule has to see a hidden mark (U+202E) where it stands in the name. One that is too long is cut
+        var clean = RemoteToolLogText.Sane(s, MaxPathChars);
+        return (RemoteToolLogText.Sane(WinPath.GetFileName(s), MaxNameChars) is { Length: > 0 } file ? file : clean, s.Length > MaxPathChars ? clean : s);
     }
 
     private void AddGaps(ParseResult result)

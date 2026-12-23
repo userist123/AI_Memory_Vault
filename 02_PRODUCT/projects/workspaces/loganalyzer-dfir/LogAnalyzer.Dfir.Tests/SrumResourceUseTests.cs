@@ -203,12 +203,13 @@ public sealed class SrumResourceUseTests
         {
             Assert.InRange(e.Summary.Length, 1, 1_500);
             Assert.InRange(e.Path.Length, 0, 1_200);
-            foreach (var text in new[] { e.Summary, e.Process, e.Path, e.User })
+            foreach (var text in new[] { e.Summary, e.Process, e.User })
             {
                 Assert.DoesNotContain(text, c => char.IsControl(c));
                 Assert.DoesNotContain('\u202E', text);
             }
         }
+        Assert.Equal(names[4], rows.Single(e => e.Fields["AppId"] == "4").Path);     // as written, like the paths of the other sources
     }
 
     // ---- how many ----
