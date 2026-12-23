@@ -168,7 +168,7 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly Func<(DeviceJournal? Journal, string Problem)>? _takeOwnership;
         private Timer? _lockTimer;
         private DateTimeOffset _lockHeldSince;
-        private bool _eventsAvailable;
+        private bool _eventsAvailable, _eventsTurnedOff;
         public static readonly TimeSpan LockRetry = TimeSpan.FromSeconds(30);
         /// <summary>The reason of the gap sealed for a time in which monitor.lock kept this copy of the application from watching.</summary>
         public const string LockHeldGap = "fișierul monitor.lock era ținut de alt program sau de altă copie a aplicației, iar această copie nu a urmărit dispozitivele";
@@ -455,7 +455,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// administrator); empty otherwise. The manifest and the elevation are not touched: the operator restarts the application as administrator.
         /// </summary>
         [ObservableProperty] private string _sealingBanner = "";
-        partial void OnSealingBannerChanged(string value) => OnPropertyChanged(nameof(SealingBlocked));
+        partial void OnSealingBannerChanged(string value) { OnPropertyChanged(nameof(SealingBlocked)); OnPropertyChanged(nameof(RecordingText)); }
         public bool SealingBlocked => SealingBanner.Length > 0;
         /// <summary>Red banner while the device list cannot be read: since when, why, and that a device connected now is not recorded; empty while it is read.</summary>
         [ObservableProperty] private string _readingBanner = "";
@@ -576,9 +576,11 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>Events available: a safety reading every 30 s; not available: the list is read every 2 s and compared.</summary>
-        public void SetEventsAvailable(bool available)
+        /// <param name="turnedOff">„Oprește supravegherea” was pressed: the events are not missing, and the monitor records as before.</param>
+        public void SetEventsAvailable(bool available, bool turnedOff = false)
         {
             _eventsAvailable = available;
+            _eventsTurnedOff = turnedOff && !available;
             if (!_started || !_owner) return;
             StartTimer();
             ShowReadings();
@@ -598,9 +600,20 @@ namespace LogAnalyzer.UI.ViewModels
             if (_started)
                 Mode = _readings.Failing ? ""
                     : _eventsAvailable ? "Monitorul este pornit: conectările și deconectările apar singure, în câteva secunde (evenimente Windows)."
+                    : _eventsTurnedOff ? "Monitorul este pornit și fără supravegherea pe loc: lista dispozitivelor se citește la 2 secunde și se compară."
                     : "Monitorul este pornit: evenimentele Windows nu sunt disponibile, așa că lista dispozitivelor se citește la 2 secunde și se compară.";
             UpdateSummary();
+            OnPropertyChanged(nameof(RecordingText));
         }
+
+        /// <summary>One sentence for the top of the page: whether a device connected now is recorded. It depends on the monitor alone, never on „Oprește supravegherea”.</summary>
+        public string RecordingText =>
+            !_owner || _failedToStart.Length > 0 ? "O conectare făcută acum nu se înregistrează de această fereastră: monitorul nu rulează aici."
+            : _stopped ? "O conectare făcută acum nu se înregistrează: monitorul este oprit."
+            : !_started ? "Monitorul de dispozitive pornește acum."
+            : _readings.Failing ? "O conectare făcută acum nu se înregistrează: lista dispozitivelor nu poate fi citită."
+            : SealingBlocked ? "O conectare făcută acum se vede aici, dar nu intră în jurnalul sigilat: monitorul nu îl poate scrie."
+            : "O conectare făcută acum se înregistrează: monitorul merge" + (_eventsAvailable ? "." : " și citește lista dispozitivelor la 2 secunde.");
 
         /// <summary>A moment inside a sentence of the page: in the clock of the tables, which is named, with the date only when it is not today's.</summary>
         internal static string ClockText(DateTimeOffset t, DateTimeOffset now)

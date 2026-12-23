@@ -73,6 +73,7 @@ namespace LogAnalyzer.UI.ViewModels
                 {
                     _monitor = DeviceMonitorViewModel.CreateOrNotStarted(DeviceMonitorViewModel.CreateForStation, LogAnalyzer.UI.Services.AuthApp.TryRecordTyped);
                     _monitor.Alert += OnMonitorAlert;
+                    _monitor.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DeviceMonitorViewModel.RecordingText)) ShowLive(); };
                 }
                 return _monitor;
             }
@@ -177,6 +178,7 @@ namespace LogAnalyzer.UI.ViewModels
             _ = RefreshThenInspectAsync();
             StartLive();
             _ = Monitor.StartAsync(_watcher?.PnpEventsActive == true);
+            ShowLive();   // also when the monitor does not run here, and so has nothing more to announce
         }
 
         // ---- inspection of an inserted stick (research 2026-10-12, item 4): read-only, root + one level --------------------------------
@@ -307,22 +309,35 @@ namespace LogAnalyzer.UI.ViewModels
             if (_watcher is not null) return;
             _watcher = new DeviceWatcher();
             _watcher.Changed += c => Application.Current?.Dispatcher.BeginInvoke(() => OnChange(c));
-            _watcher.Failed += m => Application.Current?.Dispatcher.BeginInvoke(() => { LiveStatus = m; _monitor?.ReportLoss(m); });   // a lost event source is a sealed gap + a rescan
+            _watcher.Failed += m => Application.Current?.Dispatcher.BeginInvoke(() => { _liveFailed = m; ShowLive(); _monitor?.ReportLoss(m); });   // a lost event source is a sealed gap + a rescan
             // the device monitor reads the device list again on every Plug and Play event, whatever the class of the device
             _watcher.PnpChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => _monitor?.OnPnpEvent());
             _watcher.Start();
-            _monitor?.SetEventsAvailable(_watcher.PnpEventsActive);
+            _liveFailed = "";
             IsLive = true;
-            LiveStatus = "Supraveghere în timp real pornită: orice dispozitiv conectat sau scos apare mai jos în câteva secunde.";
+            _monitor?.SetEventsAvailable(_watcher.PnpEventsActive);
+            ShowLive();
         }
+
+        /// <summary>What the watcher said when it failed ("" = it works or is off).</summary>
+        private string _liveFailed = "";
+
+        private void ShowLive() => LiveStatus = LiveLine(IsLive, _liveFailed, _monitor?.RecordingText ?? "");
+
+        /// <summary>The line under the title of the page: what „Oprește supravegherea” stops, and in one sentence whether a device connected now is recorded (<see cref="DeviceMonitorViewModel.RecordingText"/>).</summary>
+        internal static string LiveLine(bool live, string failed, string recording) =>
+            ((!live ? "Supravegherea pe loc este oprită: fila „Acum” nu se mai completează și un stick introdus nu se mai verifică singur."
+              : failed.Length > 0 ? failed.TrimEnd('.') + "."
+              : "Supravegherea pe loc este pornită: conectările apar în fila „Acum” în câteva secunde, iar un stick introdus se verifică singur.") + " " + recording).TrimEnd();
 
         private void StopLive()
         {
             _watcher?.Dispose();
             _watcher = null;
-            _monitor?.SetEventsAvailable(false);   // without the events the monitor reads the device list every 2 seconds
+            _liveFailed = "";
             IsLive = false;
-            LiveStatus = "Supravegherea în timp real este oprită. Apăsați „Pornește supravegherea” ca să vedeți conectările pe loc.";
+            _monitor?.SetEventsAvailable(false, turnedOff: true);   // without the events the monitor reads the device list every 2 seconds
+            ShowLive();
         }
 
         private readonly List<DeviceChange> _pending = new();

@@ -2,13 +2,16 @@ using System;
 
 namespace LogAnalyzer.UI.ViewModels
 {
-    /// <summary>The state of live monitoring as the sidebar says it: what really runs, not the network mode of the application.</summary>
+    /// <summary>
+    /// The state of page 11 as the sidebar says it: what really runs, not the network mode of the application. It names the Windows logs, because „supravegherea” of the page „Monitor
+    /// dispozitive” is another one: with the same words the two seemed to contradict each other.
+    /// </summary>
     public partial class MainViewModel
     {
         private string _liveCoverageNote = string.Empty;
 
         internal static string LiveBadge(bool active, bool partial) =>
-            !active ? "Monitorizare în timp real: oprită" : partial ? "Monitorizare în timp real: activă parțial" : "Monitorizare în timp real: activă";
+            "Urmărirea jurnalelor Windows: " + (!active ? "oprită" : partial ? "activă parțial" : "activă");
 
         public string LiveMonitoringBadge => LiveBadge(IsLiveMonitoringActive, _liveCoverageNote.Length > 0);
 

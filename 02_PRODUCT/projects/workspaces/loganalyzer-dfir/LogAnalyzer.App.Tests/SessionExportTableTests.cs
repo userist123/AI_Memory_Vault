@@ -156,7 +156,7 @@ public sealed class SessionExportTableTests : IDisposable
         var none = LiveEventLogWatcherService.StartStatus(1, [("Security", "acces refuzat")]);
         Assert.Contains("NU este activă", none);
         Assert.DoesNotContain("ACTIVĂ", none);
-        Assert.Equal("Monitorizare în timp real: oprită", MainViewModel.LiveBadge(false, false));
+        Assert.Equal("Urmărirea jurnalelor Windows: oprită", MainViewModel.LiveBadge(false, false));
     }
 
     [Fact]
