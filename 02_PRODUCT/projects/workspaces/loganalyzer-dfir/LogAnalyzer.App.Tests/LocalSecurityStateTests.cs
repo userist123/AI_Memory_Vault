@@ -300,7 +300,8 @@ public sealed class LocalSecurityStateTests : IDisposable
 
         // another single member is not the interactive user: Medium
         var (rows2, _, _) = Pipeline(Csv("Success", "Success and Failure", "Success and Failure"), Snap([Ana], [BuiltIn, Member("Bogdan", "S-1-5-21-1-2-3-1005")]));
-        Assert.Equal(Severity.Medium, Assert.Single(Judge(rows2).Findings).Severity);
+        var one = Assert.Single(Judge(rows2).Findings);
+        Assert.Equal((Severity.Medium, @"Contul WS-ALFA-07\Bogdan este în grupul Administratori (Administrators), pe lângă contul Administrator încorporat (RID 500)"), (one.Severity, one.Title));
 
         // a domain account that is the interactive user
         var (rows3, _, _) = Pipeline(Csv("Success", "Success and Failure", "Success and Failure"), Snap([Ana], [BuiltIn, Member("ana.pop", DomSid + "-1104", "user", "domain")], domain: true, interactive: @"CORP\ana.pop"));
@@ -311,6 +312,9 @@ public sealed class LocalSecurityStateTests : IDisposable
         var f4 = Assert.Single(Judge(rows4).Findings);
         Assert.Contains("Helpdesk", f4.Description);
         Assert.DoesNotContain("Domain Admins (", f4.Description);
+        Assert.Equal(@"Grupul CORP\Helpdesk este în grupul Administratori (Administrators), pe lângă contul Administrator încorporat (RID 500) și grupul Domain Admins", f4.Title);
+        var (rows5, _, _) = Pipeline(Csv("Success", "Success and Failure", "Success and Failure"), Snap([Ana], [BuiltIn, AnaMember, Member("Bogdan", "S-1-5-21-1-2-3-1005")]));
+        Assert.StartsWith("2 conturi sau grupuri sunt în grupul Administratori (Administrators), pe lângă ", Assert.Single(Judge(rows5).Findings).Title);
     }
 
     [Fact]

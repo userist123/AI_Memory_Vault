@@ -29,7 +29,8 @@ public static partial class Wp14Rules
             if (others.Count == 0) bursts.RemoveAt(i);
             else bursts[i] = new NtfsTimestomp.Burst(bursts[i].Folder, others);
         }
-        single = [.. apart.OrderBy(h => h.Path, StringComparer.Ordinal), .. single];
+        // what the change journal confirms is told before anything else (first run on a Windows 11 desktop: the only confirmed file of 361 was left out by the cap)
+        single = [.. single.Where(h => h.Level == NtfsTimestomp.Level.High), .. apart.OrderBy(h => h.Path, StringComparer.Ordinal), .. single.Where(h => h.Level != NtfsTimestomp.Level.High)];
         foreach (var h in single.Take(TimestompFindingCap)) o.Add(TimestompFinding(c, h));
         foreach (var b in bursts) o.Add(TimestompBurstFinding(c, b));
         hits = single;
@@ -42,7 +43,8 @@ public static partial class Wp14Rules
             FindingId = c.NextId(), RuleId = TimestompRuleId, Title = "Încă fișiere cu orele de creare care par schimbate",
             PlainWhat = $"Mai {(rest.Count == 1 ? "este un fișier" : "sunt " + LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "fișier", "fișiere"))} cu orele de creare mai vechi decât momentul în care Windows {(rest.Count == 1 ? "l-a creat; nu este detaliat" : "le-a creat; nu sunt detaliate")} aici",
             Severity = Severity.Low, Category = "Defense Evasion", Classification = Classification.Candidate, Confidence = Confidence.Low, MitreTechniqueId = "T1070.006",
-            Description = $"Pe lângă cele {TimestompFindingCap} constatări de mai sus mai sunt {LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "fișier", "fișiere")} cu același tipar ({high} confirmate de jurnalul USN, {medium} doar din $MFT, {low} doar din $MFT cu nume scurt, posibil tunelare). " +
+            Description = $"Pe lângă cele {LogAnalyzer.Dfir.Language.RoText.Count(TimestompFindingCap, "constatare", "constatări")} de mai sus mai {(rest.Count == 1 ? "este un fișier" : "sunt " + LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "fișier", "fișiere"))} cu același tipar " +
+                          $"(confirmate de jurnalul USN: {high}; doar din $MFT: {medium}; doar din $MFT și cu nume scurt, posibil tunelare: {low}). " +
                           "Au fost numărate, nu detaliate: plafonul constatărilor este " + TimestompFindingCap + ". Ele sunt în aceleași evenimente $MFT și USN.",
             SupportingEvidence = rest.Take(20).Select(h => Ref(h.Mft, "înregistrare $MFT cu orele $SI mai vechi decât $FILE_NAME")).ToList(),
             SemanticType = SemanticType.Observation,
@@ -54,14 +56,16 @@ public static partial class Wp14Rules
 
     /// <summary>
     /// The members of a burst that the burst does not explain: a program or script among files that are mostly something else; a file with a trace that it
-    /// ran; a file another finding already names.
+    /// ran; a file another finding already names. A kit that brought as many programs as make a burst by themselves is explained by it, which tells their number
+    /// (first run on a Windows 11 desktop: 50 findings with the same words about the programs of one installed kit).
     /// </summary>
     internal static List<NtfsTimestomp.Hit> BurstOutliers(IReadOnlyList<NtfsTimestomp.Hit> hits, IReadOnlyList<TimelineEvent> events, IReadOnlyList<Finding> found)
     {
         static bool IsProgram(string path) => ProgramExtensions.Any(x => path.EndsWith(x, StringComparison.OrdinalIgnoreCase));
         // the last folder and the name: sources write the volume differently (a letter, a volume id, nothing)
         static string Tail(string path) => string.Join('\\', path.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries).TakeLast(2));
-        bool fewPrograms = hits.Count(h => IsProgram(h.Path)) * 4 < hits.Count;
+        int programCount = hits.Count(h => IsProgram(h.Path));
+        bool fewPrograms = programCount < NtfsTimestomp.BurstMinFiles && programCount * 4 < hits.Count;
         var programs = hits.Where(h => IsProgram(h.Path)).Select(h => Tail(h.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var ran = programs.Count == 0 ? [] : events
             .Where(e => e.Source is "Prefetch" or "BAM" or "UserAssist" || e.EventId is "4688" || e.EventId == "1" && e.Provider.Contains("Sysmon", StringComparison.OrdinalIgnoreCase))

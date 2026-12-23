@@ -439,7 +439,7 @@ public static class RuleContracts
         R("AIRGAP-APP-INSTALL-UNCONFIRMED", W14, SemanticType.Inference, "Pe o stație izolată, data instalării aplicației nu este confirmată de toate urmele: fișiere sau intrări Amcache mai vechi decât primul rând al jurnalului de audit, ori urme Windows lipsă (DE VERIFICAT).",
             ["Ora unui fișier sau a unei intrări Amcache arată că programul era pe disc, nu că a rulat; o copiere din timp a aplicației o explică."],
             ["sursă lipsă: procesul-verbal de instalare a aplicației, de ce lipsește: nu este o sursă Windows, cum se pornește: se cere documentul de instalare și configurare a stației."],
-            ["Comparați data calculată și data primului rând al jurnalului cu procesul-verbal de instalare.", ConfigurationSteps.Gate + "porniți Prefetch pe stație (EnablePrefetcher), ca rularea aplicației să lase urme Windows."]),
+            ["Comparați data calculată și data primului rând al jurnalului cu procesul-verbal de instalare.", ConfigurationSteps.Gate + "dacă Prefetch este oprit pe stație (EnablePrefetcher), porniți-l, ca rularea aplicației să lase urme Windows."]),
         R("FIREWALL-LOG-PATH-REJECTED", W14, SemanticType.Configuration, "Calea jurnalului firewall-ului din registru este de rețea, de dispozitiv sau pe o unitate nelocală; aplicația nu o citește.",
             ["Setarea arată unde scrie firewall-ul jurnalul, nu dacă a scris ceva acolo."],
             ["sursă lipsă: jurnalul firewall-ului acelor profiluri, de ce lipsește: calea nu este pe un disc local fix și nu este urmată, cum se pornește: administratorul mută jurnalul pe un disc local (Proprietăți firewall → Jurnalizare)."],

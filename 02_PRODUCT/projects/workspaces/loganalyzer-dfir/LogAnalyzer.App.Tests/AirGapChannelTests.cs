@@ -212,7 +212,8 @@ public class AirGapChannelTests
     {
         var facts = new AirGapFacts { CollectedUtc = P0, Print = new() { OperationalLogEnabled = false, Printers = [new() { Name = "Imprimanta de rețea", Port = "IP_10.0.0.9", IsNetwork = true }, new() { Name = "Locală", Port = "USB001" }] } };
         var f = Go([], facts);
-        Assert.Contains("oprit", One(f, "AIRGAP-PRINT-UNLOGGED").Description);
+        Assert.Contains("sunt instalate 2 imprimante, dar jurnalul PrintService/Operational este oprit", One(f, "AIRGAP-PRINT-UNLOGGED").Description);
+        Assert.Contains("este instalată o imprimantă, dar", One(Go([], new AirGapFacts { CollectedUtc = P0, Print = new() { OperationalLogEnabled = false, Printers = [new() { Name = "Locală", Port = "USB001" }] } }), "AIRGAP-PRINT-UNLOGGED").Description);
         Assert.Contains("IP_10.0.0.9", One(f, "AIRGAP-PRINT-NETWORK-PRINTER").Description);
         var ok = Go([], new AirGapFacts { CollectedUtc = P0, Print = new() { OperationalLogEnabled = true, Printers = [new() { Name = "Locală", Port = "USB001" }] } });
         None(ok, "AIRGAP-PRINT-UNLOGGED"); None(ok, "AIRGAP-PRINT-NETWORK-PRINTER");

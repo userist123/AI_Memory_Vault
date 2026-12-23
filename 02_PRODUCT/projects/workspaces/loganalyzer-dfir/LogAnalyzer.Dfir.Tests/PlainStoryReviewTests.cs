@@ -188,6 +188,11 @@ public sealed class PlainStoryReviewTests
     [InlineData("Mai multe lucruri grave", "mai multe lucruri grave")]
     public void Finding11_only_the_fixed_openings_lose_their_capital(string clause, string expected) => Assert.Equal(expected, PlainStory.LowerFirst(clause));
 
+    /// <summary>„Pe 23 decembrie 2026, la ora 16:10, Registrul Windows…”: a sentence added to the table brings its first word to the list. „Windows” keeps its capital.</summary>
+    [Fact]
+    public void Every_sentence_of_the_table_loses_its_capital_after_the_date() =>
+        Assert.All(PlainRuleSentences.All.Where(s => !s.StartsWith("Windows ", StringComparison.Ordinal)), s => Assert.False(char.IsUpper(PlainStory.LowerFirst(s.Replace("{o}", " „x”"))[0]), s));
+
     [Fact]
     public void Finding11_the_fallback_does_not_lowercase_a_proper_noun()
     {

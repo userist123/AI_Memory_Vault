@@ -136,6 +136,17 @@ public class Y8SentenceTests
         Assert.Equal(@"\Program Files\Kit\3.exe", Assert.Single(Wp14Rules.BurstOutliers(hits, [], [other])).Path);
     }
 
+    /// <summary>First run on a Windows 11 desktop: 50 findings with the same words about the programs of one installed kit, each a „medie”.</summary>
+    [Fact]
+    public void The_programs_of_a_kit_are_explained_by_its_burst_and_only_the_one_that_ran_leaves()
+    {
+        var hits = Enumerable.Range(0, 300).Select(i => Hit($@"\Kit\c\{i}.h")).Concat(Enumerable.Range(0, 20).Select(i => Hit($@"\Kit\c\{i}.exe"))).ToList();
+        Assert.Empty(Wp14Rules.BurstOutliers(hits, [], []));
+        var ran = new TimelineEvent { Time = Timestamp.FromUtc(T.UtcDateTime, "t", "test"), Source = "Prefetch", EventId = "", EvidenceId = "EV", Summary = "s", Path = @"\VOLUME{1}\KIT\C\7.EXE" };
+        Assert.Equal(@"\Kit\c\7.exe", Assert.Single(Wp14Rules.BurstOutliers(hits, [ran], [])).Path);
+        Assert.Equal(19, Wp14Rules.BurstOutliers([.. hits.Take(319)], [], []).Count);      // fewer programs than a burst: each is told
+    }
+
     [Fact]
     public void Scripts_told_with_the_same_words_are_one_line_with_their_number_and_codes()
     {

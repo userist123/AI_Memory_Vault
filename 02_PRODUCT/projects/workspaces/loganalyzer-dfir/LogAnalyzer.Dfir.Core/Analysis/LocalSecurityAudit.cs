@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Integrity;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using MV = LogAnalyzer.Dfir.Presentation.ManualVerification;
 
@@ -141,7 +142,8 @@ public static class LocalSecurityAudit
             FindingId = nextId(), RuleId = RuleExtraAdmins, Severity = onlyInteractive ? Severity.Low : Severity.Medium, Confidence = Confidence.High,
             Classification = Classification.Direct, Category = Category, Host = host, SemanticType = SemanticType.Configuration,
             Title = onlyInteractive ? $"Contul utilizatorului curent este membru al grupului Administrators: {F(first, "Member")}"
-                                    : $"{extra.Count} conturi sau grupuri în afara {expected} sunt în grupul Administratori (Administrators)",
+                  : extra.Count == 1 ? $"{(F(first, "Kind") == "group" ? "Grupul" : "Contul")} {F(first, "Member")} este în grupul Administratori (Administrators), pe lângă {expected}"
+                                     : $"{RoText.Count(extra.Count, "cont sau grup", "conturi sau grupuri")} sunt în grupul Administratori (Administrators), pe lângă {expected}",
             Description = $"Grupul local Administrators (SID {AdminSid}) conține, pe lângă {expected}: {shown}. Verificați dacă fiecare cont are nevoie de drepturi de administrator.",
             PlainWhat = onlyInteractive ? "Contul cu care este folosit PC-ul are drepturi de administrator" : "Windows are conturi cu drepturi de administrator în afara celor așteptate",
             FirstSeenUtc = first.Time.Utc, LastSeenUtc = first.Time.Utc, SupportingEvidence = evidence,

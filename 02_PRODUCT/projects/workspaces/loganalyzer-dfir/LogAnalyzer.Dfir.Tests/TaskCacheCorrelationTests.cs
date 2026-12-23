@@ -36,6 +36,17 @@ public sealed class TaskCacheCorrelationTests(ITestOutputHelper output)
 
     private static List<Finding> Rule(string id, params TimelineEvent[] ev) => Correlation.Run(ev).Where(f => f.RuleId == id).ToList();
 
+    /// <summary>First run on a Windows 11 desktop: „… rulează …\\Updater.exe ; autor ; momentul înregistrării în cache …”.</summary>
+    [Fact]
+    public void What_a_task_does_not_say_is_told_and_leaves_no_empty_place()
+    {
+        var cache = Cache(@"\Lab\A", Writable);
+        cache.Fields["Author"] = cache.Fields["CacheRegisteredUtc"] = "";
+        Assert.Equal($@"\Lab\A rulează {Writable}; autor nescris; momentul înregistrării în cache necunoscut.", Assert.Single(Rule("PERSIST-TASK-CONFIG", cache)).Description);
+        Assert.StartsWith($@"\Lab\A rulează {Writable} /u; autor Fabrikam; ", Assert.Single(Rule("PERSIST-TASK-CONFIG", Cache(@"\Lab\A", Writable, arguments: "/u"))).Description);
+        Assert.Equal($@"\Lab\A rulează {Writable} ca un cont nescris; declanșatori: niciunul; autor nescris.", Assert.Single(Rule("PERSIST-TASK-CONFIG", Xml(@"\Lab\A", Writable))).Description);
+    }
+
     // ------------------------------------------------------------------ PERSIST-TASK-NO-SD
 
     [Fact]

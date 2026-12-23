@@ -101,6 +101,15 @@ public sealed class LiveFindingGroupingTests : IDisposable
         Assert.Contains(f.Limitations, l => l.Contains("LIVE-TASK-USERPATH") && l.Contains("F-0200"));
     }
 
+    /// <summary>The stored definition comes from the registry cache and the task has no arguments: „… rulează PROGRAM; autor …”.</summary>
+    [Fact]
+    public void Task_without_arguments_in_the_registry_cache_is_the_same_finding()
+    {
+        var live = Live("F-0200", "LIVE-TASK-USERPATH", "x: Update", Exe, @"Tasks[\Vendor\Update]");
+        Assert.Single(LiveFindingMerger.Merge([Stored("F-0010", "PERSIST-TASK-CONFIG", "y: Update", Exe, $@"Vendor\Update rulează {Exe}; autor nescris; momentul înregistrării în cache necunoscut."), live]).Findings);
+        Assert.Equal(2, LiveFindingMerger.Merge([Stored("F-0010", "PERSIST-TASK-CONFIG", "y: Update", Exe, $@"Vendor\Update rulează {Exe} /alt; autor nescris"), live]).Findings.Count);
+    }
+
     [Fact]
     public void Task_named_differently_is_merged_by_unique_leaf_and_same_program_only()
     {

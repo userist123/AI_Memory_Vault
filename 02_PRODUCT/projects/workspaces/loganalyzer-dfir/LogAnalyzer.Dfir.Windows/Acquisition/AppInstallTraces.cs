@@ -66,7 +66,7 @@ public static class AppInstallTraces
             foreach (var t in f.Runs) traces.Add(new AppTrace($"Prefetch {f.FileName} (rulare)", t, AppTraceKind.WindowsRun));
         }
         if (!installedSeen && prefetchEnabled && otherPrefetchFiles > 0)
-            notes.Add($"lipsește urma Prefetch a aplicației deși Prefetch este activ — posibilă ștergere (nu există niciun fișier .pf pentru {installedName}, deși alte {otherPrefetchFiles} programe au)");
+            notes.Add($"lipsește urma Prefetch a aplicației deși Prefetch este activ — posibilă ștergere (nu există niciun fișier .pf pentru {installedName}, deși pentru alte programe sunt {LogAnalyzer.Dfir.Language.RoText.Count(otherPrefetchFiles, "fișier", "fișiere")})");
         return (traces, notes);
     }
 

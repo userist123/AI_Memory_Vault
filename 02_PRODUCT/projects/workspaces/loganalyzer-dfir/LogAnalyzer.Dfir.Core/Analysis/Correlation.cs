@@ -195,14 +195,18 @@ public static class Correlation
         return false;
     }
 
-    /// <summary>
-    /// The script PowerShell generates from a CDXML module for every CIM cmdlet (Storage, NetAdapter, NetTCPIP...): it starts with the fixed prologue
-    /// and drives Microsoft.PowerShell.Cmdletization. Windows logs it as Warning by itself; only the Warning flag is discounted, never a keyword hit.
-    /// </summary>
     /// <summary>„OneDrive Standalone Update Task-S-1-5-21-…-1000” → „OneDrive Standalone Update Task” (a per-user task carries its user's SID in the name).</summary>
     internal static string TaskNameWithoutSid(string name) =>
         System.Text.RegularExpressions.Regex.Replace(name ?? "", @"-?S-1-5-21(?:-\d+){3,4}$", "", System.Text.RegularExpressions.RegexOptions.CultureInvariant).Trim();
 
+    /// <summary>The program of a scheduled task with its arguments, without the space that would stand for the arguments a task does not have.</summary>
+    private static string TaskCommand(TimelineEvent e) => $"{Wp11Rules.F(e, "Command")} {Wp11Rules.F(e, "Arguments")}".Trim();
+    private static string Or(string value, string whenEmpty) => value.Trim().Length > 0 ? value : whenEmpty;
+
+    /// <summary>
+    /// The script PowerShell generates from a CDXML module for every CIM cmdlet (Storage, NetAdapter, NetTCPIP...): it starts with the fixed prologue
+    /// and drives Microsoft.PowerShell.Cmdletization. Windows logs it as Warning by itself; only the Warning flag is discounted, never a keyword hit.
+    /// </summary>
     internal static bool IsGeneratedCimModule(string text)
     {
         var t = text.TrimStart();
@@ -733,9 +737,9 @@ public static class Correlation
                             (e.User.Length > 0 && !LogAnalyzer.Dfir.Language.AccountResolver.IsSid(e.User) && !PlainPhrases.IsStationAccount(e.User) ? $", care rulează sub contul {PlainPhrases.Q(PlainPhrases.ShortAccount(e.User))}" : "") +
                             $", care pornește singură programul {PlainPhrases.Q(PlainPhrases.Leaf(e.Path))}, dintr-un folder în care se poate scrie fără drepturi de administrator",
                 Description = fromCache
-                    ? $"{e.Task} rulează {F(e, "Command")} {F(e, "Arguments")}; autor {F(e, "Author")}; momentul înregistrării în cache {F(e, "CacheRegisteredUtc")}" +
+                    ? $"{e.Task} rulează {TaskCommand(e)}; autor {Or(F(e, "Author"), "nescris")}; momentul înregistrării în cache {Or(F(e, "CacheRegisteredUtc"), "necunoscut")}" +
                       (hidden ? "; intrarea din Tree nu are valoarea SD (activitatea nu apare în listările obișnuite)" : "") + "."
-                    : $"{e.Task} rulează {F(e, "Command")} {F(e, "Arguments")} ca {e.User}{(F(e, "RunLevel") is { Length: > 0 } level ? $" ({level})" : "")}; declanșatori: {F(e, "Triggers")}; autor {F(e, "Author")}.",
+                    : $"{e.Task} rulează {TaskCommand(e)} ca {Or(e.User, "un cont nescris")}{(F(e, "RunLevel") is { Length: > 0 } level ? $" ({level})" : "")}; declanșatori: {Or(F(e, "Triggers"), "niciunul")}; autor {Or(F(e, "Author"), "nescris")}.",
                 ClassificationReason = fromCache
                     ? "Definiția din cache-ul activităților planificate din registru (TaskCache) indică o cale în care conturi fără drepturi de administrator pot scrie; în caz nu există XML al aceleiași activități cu aceeași comandă. Arată configurația, nu o rulare."
                     : "Definiția activității planificate (XML din System32\\Tasks) indică o cale în care conturi fără drepturi de administrator pot scrie. Arată configurația, nu o rulare.",
@@ -1559,7 +1563,9 @@ public static class Correlation
             {
                 FindingId = Id(), RuleId = "EXEC-USERPATH",
                 SemanticType = rest.All(Ran) ? SemanticType.Execution : SemanticType.Presence,
-                Title = rest.All(Ran) ? $"{LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} au rulat din locații în care conturi fără drepturi de administrator pot scrie (fără alte semnale)"
+                Title = rest.Count == 1 ? (Ran(rest[0]) ? "Un program a rulat dintr-o locație în care conturi fără drepturi de administrator pot scrie (fără alte semnale)"
+                                                        : "Un program este prezent într-o locație în care conturi fără drepturi de administrator pot scrie, fără dovadă de execuție (fără alte semnale)")
+                      : rest.All(Ran) ? $"{LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} au rulat din locații în care conturi fără drepturi de administrator pot scrie (fără alte semnale)"
                       : rest.Any(Ran) ? $"{LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} au rulat sau sunt doar prezente în locații în care conturi fără drepturi de administrator pot scrie (fără alte semnale)"
                       : $"{LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "program", "programe")} prezente în locații în care conturi fără drepturi de administrator pot scrie, fără dovadă de execuție (fără alte semnale)",
                 Severity = Severity.Info, Category = "Execution", Classification = Classification.Candidate, Confidence = Confidence.Low,

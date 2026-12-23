@@ -317,7 +317,21 @@ public sealed partial class NtfsTimestompTests
         Assert.Equal(51, findings.Count);
         Assert.Equal(50, findings.Count(f => f.Severity == Severity.Medium));
         var low = Assert.Single(findings, f => f.Severity == Severity.Low);
-        Assert.Contains("10", low.Description);
+        Assert.StartsWith("Pe lângă cele 50 de constatări de mai sus mai sunt 10 fișiere cu același tipar (confirmate de jurnalul USN: 0; doar din $MFT: 10; doar din $MFT și cu nume scurt, posibil tunelare: 0).", low.Description);
         Assert.Equal(AntiForensicResult.Detected, Af08(events).Result);
+    }
+
+    /// <summary>First run on a Windows 11 desktop: the only file that the change journal confirmed was the last of 361 and was counted, not told.</summary>
+    [Fact]
+    public void What_the_change_journal_confirms_is_told_although_the_others_fill_the_cap()
+    {
+        var events = Enumerable.Range(0, 50).Select(i => MftEv(Id(1, 100 + i), $"f{i}.txt", Si2019, Fn2026, Chg2026)).ToList();
+        events.Add(MftEv(Id(1, 500), "zz.txt", Si2019, Fn2026, Chg2026));
+        events.AddRange(UsnStomp(Id(1, 500), "zz.txt"));
+
+        var findings = Rule(events);
+
+        Assert.EndsWith("zz.txt", Assert.Single(findings, f => f.Severity == Severity.High).File);
+        Assert.StartsWith("Pe lângă cele 50 de constatări de mai sus mai este un fișier cu același tipar (confirmate de jurnalul USN: 0; doar din $MFT: 1;", Assert.Single(findings, f => f.Severity == Severity.Low).Description);
     }
 }

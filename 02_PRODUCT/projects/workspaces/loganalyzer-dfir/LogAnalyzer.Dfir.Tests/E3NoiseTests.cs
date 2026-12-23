@@ -65,6 +65,9 @@ public sealed class E3NoiseTests : IDisposable
         var bulk = Assert.Single(all, f => f.RuleId == "EXEC-USERPATH");
         Assert.Contains("fără alte semnale", bulk.Title);
         Assert.Equal(Severity.Info, bulk.Severity);
+        string One(string source) => Assert.Single(Correlation.Run([Row(source, 0, "A.EXE", @"C:\ProgramData\Kit\a.exe", "h")]), f => f.RuleId == "EXEC-USERPATH").Title;
+        Assert.StartsWith("Un program este prezent într-o locație ", One("Amcache"));
+        Assert.StartsWith("Un program a rulat dintr-o locație ", One("BAM"));
     }
 
     // ---- Add-MpPreference history lines ----
