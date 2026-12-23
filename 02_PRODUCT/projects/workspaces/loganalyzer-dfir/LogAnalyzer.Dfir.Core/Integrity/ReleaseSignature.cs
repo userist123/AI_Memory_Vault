@@ -40,7 +40,7 @@ public static class ReleaseSignature
     /// <summary>Process exit code of a refusal (3 = native libraries, 4 = install folder).</summary>
     public const int ExitCode = 5;
 
-    public const string NotSignedBuildText = "build nesemnat: verificarea semnăturii nu este configurată";
+    public const string NotSignedBuildText = "versiune fără semnătură digitală: verificarea semnăturii nu este configurată";
     public const string NotConfiguredText = "verificarea semnăturii nu este configurată în acest build";
     public const string NotCheckedText = "semnătura programului nu a fost verificată: verificarea nu este configurată în acest build";
     public const string ChainNotInstalledText =

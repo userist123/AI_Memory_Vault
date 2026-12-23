@@ -308,7 +308,7 @@ public sealed partial class PowerShellTranscriptParser : EvidenceParserBase
             TimeZoneBasis = start.Basis, TimeUncertainty = start.Uncertainty,
             Source = EventSource, EvidenceId = item.EvidenceId, Provider = "PowerShell transcript", EventId = "Session",
             Host = machine, User = user, Process = proc, Pid = pid, Path = proc.Length > 0 ? RemoteToolLogText.Sane(Safe(ExePath, H("Host Application"))!.Groups["p"].Value, 260) : "",
-            Summary = $"Sesiune PowerShell transcrisă ({cmds.Count} comenzi), cont {(user.Length > 0 ? user : "necunoscut")}, gazdă {(machine.Length > 0 ? machine : "necunoscută")}" +
+            Summary = $"Sesiune PowerShell transcrisă ({LogAnalyzer.Dfir.Language.RoText.Count(cmds.Count, "comandă", "comenzi")}), cont {(user.Length > 0 ? user : "necunoscut")}, gazdă {(machine.Length > 0 ? machine : "necunoscută")}" +
                       (start.LocalText.Length > 0 ? $", ora locală {start.LocalText}" : ""),
             TemporalType = TemporalType.Historical, Classification = Classification.Direct, Confidence = s.Windows ? Confidence.High : Confidence.Medium,
             Locator = $"{RemoteToolLogText.Sane(file, 64)}:session={s.Index}", Fields = f,

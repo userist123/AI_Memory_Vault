@@ -116,7 +116,7 @@ public sealed class ReleaseSignatureTests
     {
         var d = Eval(expected, new(SignatureState.Unsigned));
         Assert.Equal(ReleaseSignatureVerdict.NotConfigured, d.Verdict);
-        Assert.Equal("build nesemnat: verificarea semnăturii nu este configurată", d.DisplayText);
+        Assert.Equal("versiune fără semnătură digitală: verificarea semnăturii nu este configurată", d.DisplayText);
         var signed = Eval(expected, Signed(Mine));
         Assert.DoesNotContain("nesemnat", signed.DisplayText);      // never "unsigned" for a signed file
         Assert.DoesNotContain("verificată la pornire", signed.DisplayText);
