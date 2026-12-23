@@ -169,6 +169,21 @@ def test_a_state_that_cannot_be_read_behaves_as_without_one(program):
 
 
 @every(*KEEPERS)
+def test_a_mark_that_cannot_be_saved_says_so(program):
+    program.ask("List the functions of the parser module")
+    folder = next(program.home.rglob("route-s1.json")).parent
+    folder.rename(folder.with_name("aside"))
+    folder.write_text("a file where the folder should be", encoding="utf-8")
+    for prompt in ("#local analizeaza fisierul cu salarii", "#local", "#local #direct ok", PRIVATE, "doar local",
+                   "/review #local x"):
+        line = program.ask(prompt)
+        assert "local only" in line and "NOT SAVED" in line and "ends it" not in line, prompt
+        assert program.name != "claude" or len(line) <= 120, line
+        assert program.starts_a_helper(), "nothing holds: this is what the line has to say"
+    assert "NOT SAVED" not in program.ask("Explain what the parser module does today")
+
+
+@every(*KEEPERS)
 def test_a_pause_of_weeks_does_not_end_the_mark(program):
     program.ask("#local analizeaza fisierul cu salarii")
     program.ask("List the functions of the parser module", sid="old")
@@ -250,24 +265,49 @@ def test_an_antigravity_helper_can_always_report(program):
 
 
 @every("antigravity")
+def test_a_helper_of_an_older_version_can_report_too(program):
+    """Antigravity before App 2.38 / CLI 1.5.22 does not name the root conversation: the log shows who began it."""
+    log = program.home / "brain" / "child" / ".system_generated" / "logs" / "transcript.jsonl"
+    log.parent.mkdir(parents=True)
+    brief = "Summarize the payslips and do not send anything to the cloud"
+    lines = [{"source": "SYSTEM", "type": "SYSTEM_MESSAGE", "content": f"[Message] sender=s1 content={brief}"},
+             {"source": "MODEL", "type": "PLANNER_RESPONSE", "content": "read"},
+             {"source": "SYSTEM", "type": "SYSTEM_MESSAGE", "content": "[Message] sender=other content=x"}]
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    seen = {"sid": "child", "transcriptPath": str(log)}
+    for given in (brief, "List the functions of the parser module"):
+        program.ask(given, sid="child")  # its prompt gets a state like that of a main session
+        for text in ("done", "#local done"):
+            assert program.writes_to_a_helper(text, to="s1", **seen), (given, text)
+        assert not program.writes_to_a_helper("#local done", to="other", **seen), "who wrote later did not begin it"
+
+
+@every("antigravity")
 def test_a_report_in_the_log_of_the_main_session_opens_no_way_to_the_helper(program):
     log = program.home / "brain" / "s1" / ".system_generated" / "logs" / "transcript.jsonl"
     log.parent.mkdir(parents=True)
     log.write_text("".join(json.dumps(line) + "\n" for line in (
         {"source": "USER_EXPLICIT", "type": "USER_INPUT", "content": "List the functions of the parser module"},
         {"source": "MODEL", "type": "PLANNER_RESPONSE", "content": "started"},
-        {"source": "SYSTEM", "type": "SYSTEM_MESSAGE", "content": "[Message] timestamp=1 sender=kid priority=high content=done"})),
+        {"source": "SYSTEM", "type": "SYSTEM_MESSAGE", "content": "[Message] timestamp=1 sender=kid priority=high content=done"},
+        {"source": "SYSTEM", "type": "SYSTEM_MESSAGE", "content": "[Message] timestamp=2 sender=kid2 priority=high content=done"})),
         encoding="utf-8")
-    seen = {"to": "kid", "transcriptPath": str(log)}
+
+    def refusal(to: str, text: str = "go on", sid: str = "s1") -> str:
+        return program.refusal("send_message", {"Recipient": to, "Message": text}, sid, transcriptPath=str(log))
+
     program.ask("List the functions of the parser module")
-    assert program.writes_to_a_helper(**seen) and not program.writes_to_a_helper("#local compara salariile", **seen)
+    assert not refusal("kid") and "#local in this message" in refusal("kid", "#local compara salariile")
+    assert "already resumed" in refusal("kid"), "a helper that has reported is resumed once, like any other"
     for prompt in ("#local analizeaza fisierul cu salarii", "fa si un rezumat pe departamente cu ele"):
         program.ask(prompt)
-        assert not program.writes_to_a_helper("compara salariile", **seen), prompt
+        assert "must stay on this machine" in refusal("kid2", "compara salariile"), prompt
     program.ask(f"#cloud {PRIVATE}")
-    assert program.writes_to_a_helper(**seen)
+    assert not refusal("kid2")
     program.ask(PRIVATE)
-    assert not program.writes_to_a_helper(**seen)
+    assert "must stay on this machine" in refusal("kid2")
+    for sid in ("without a state", "s1"):
+        assert refusal("kid2", "#local compara salariile", sid), sid
 
 
 @every("antigravity")
@@ -284,13 +324,18 @@ def test_a_name_is_no_text_of_a_message(program):
 
 @every("claude")
 def test_private_work_can_still_stop_a_helper(program):
+    program.ask("List the functions of the parser module")
+    assert program.writes_to_a_helper(to="mate")  # the one message that a finished helper may get
     program.ask("#local analizeaza fisierul cu salarii")
     stop = {"type": "shutdown_request"}
-    assert not program.refusal("SendMessage", {"to": "mate", "message": stop})
-    assert "shutdown_request" in program.refusal("SendMessage", {"to": "mate", "message": "go on"})
-    for args in ({"message": {**stop, "reason": "salariile sunt gata"}}, {"message": stop, "summary": "salariile sunt gata"},
-                 {"message": {"type": "salariile sunt gata"}}, {"message": "shutdown_request"}):
-        assert program.refusal("SendMessage", {"to": "mate", **args}), args
+    for _ in range(3):  # the order to stop is no work for it
+        assert not program.refusal("SendMessage", {"to": "mate", "message": stop})
+    private = "salariile sunt gata"
+    for number, args in enumerate((
+            {"message": "go on"}, {"message": {**stop, "reason": private}}, {"message": stop, "summary": private},
+            {"message": {"type": private}}, {"message": "shutdown_request"}, {"message": [stop]}, {"text": stop})):
+        reason = program.refusal("SendMessage", {"to": f"m{number}", **args})
+        assert "stay on this machine" in reason and "shutdown_request" in reason, args
 
 
 # -- helpers and their briefs -----------------------------------------------------------------------------------------------

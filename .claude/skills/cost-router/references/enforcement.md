@@ -92,9 +92,11 @@ This file describes what the hooks enforce; the hooks are the source of truth.
 - **Work that stays on this machine**: when the owner's prompt says so ("nu trimite nimic în cloud"; the readers are in
   `lib/privacy_signals.py`), the route gets no subagent, the route line reads `local only`, and the Agent hook refuses
   every agent, because each one runs on a cloud model; `hook_resume_guard.py` refuses messages to one, except a report (to
-  `main`, or from a subagent) and a bare `shutdown_request`. `#direct` does not lift this; `COST_ROUTER_ENFORCE=0` does. Private is
-  an order about where the work or its material is processed; what the code may contact, where a product keeps its users'
-  data, a release step ("do not push yet, keep it local") and a message that is not sent yet are ordinary work.
+  `main`, or from a subagent) and a bare `shutdown_request`, which is no resume. `#direct` does not lift this;
+  `COST_ROUTER_ENFORCE=0` does. The hooks know of it from the route state only: a prompt that cannot be saved there gets the
+  line `local only, NOT SAVED`, and a state that is lost or cannot be read ends the hold without a word. Private is an order
+  about where the work or its material is processed; what the code may contact, where a product keeps its users' data, a
+  release step ("do not push yet, keep it local") and a message that is not sent yet are ordinary work.
   Reading words is best effort, so there are two sure words. `#local` makes the work private; as the first or the last word
   of the first line it counts in every text (prompt, goal, brief, message) and for every router. Typed by the owner it holds
   for every prompt of the session (`local_mark` in the route state, `#local on` in the route line) until the owner types

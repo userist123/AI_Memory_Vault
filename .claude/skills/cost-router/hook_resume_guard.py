@@ -92,8 +92,6 @@ def keeps_it_here(data: dict, to: str, state: dict) -> str:
     given = data.get("tool_input")
     if isinstance(given, dict):
         given = {key: value for key, value in given.items() if key != "to"}  # a name is no text
-    if given == {"message": STOP}:  # carries no work, and ends the agent in the cloud
-        return ""
     if state.get("local_only") is True:
         why, end = "the owner wants this work to stay on this machine", ("; if that is a misreading or over, the owner"
                                                                       " writes #cloud as the first word of a prompt")
@@ -114,6 +112,8 @@ def decide(data: dict):
         return None
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     to = str(tool_input.get("to") or "")
+    if tool_input == {"to": tool_input.get("to"), "message": STOP}:  # it carries no work and ends the agent: no resume
+        return None
     sid = data.get("session_id")
     state = route_state.load(sid) or {}
     if private := keeps_it_here(data, to, state):

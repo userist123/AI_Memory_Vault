@@ -36,7 +36,7 @@ Start the program in the root of this repository and trust the folder when it as
 |---|---|---|
 | Claude Code | all skills, hooks, helper agents and tools | section 2 |
 | Codex | `AGENTS.md`, the tools, helper agents and hooks of `.codex/`; accept the hooks once with `/hooks` | section 2 |
-| Gemini CLI | `GEMINI.md`, `AGENTS.md`, the tools, helper agents and hooks of `.gemini/` | section 2 |
+| Gemini CLI | `GEMINI.md`, `AGENTS.md`, the tools and hooks of `.gemini/`; accept its helper agents once: start `gemini` without `-p` and choose "Acknowledge and Enable" | section 2 |
 | Antigravity | `AGENTS.md`, the tools and hooks of `.agents/` (see them with `/hooks`) | section 2 |
 | Another agent that reads `AGENTS.md` | the table of skills and the router command in that file | the block of section 3 |
 
@@ -143,7 +143,8 @@ folder instead of `<VAULT>`. In this repository `AGENTS.md` says the same, longe
 
 **Cât ține `#local`:** în Claude Code și Antigravity, toată sesiunea, până scrii `#cloud`. Codex și Gemini CLI nu țin minte nimic
 între mesaje: scrie-l la fiecare mesaj privat; acolo ruterul doar îi spune agentului și oprește numai ajutoarele al căror text
-poartă marcajul. Agentul cu care vorbești rulează și el în cloud: ce scrii sau deschizi în sesiune ajunge la el.
+poartă marcajul. Agentul cu care vorbești rulează și el în cloud: ce scrii sau deschizi în sesiune ajunge la el. Dacă linia
+ruterului spune `NOT SAVED` (disc plin, folder blocat), marcajul nu oprește nimic: nu porni ajutoare.
 
 An agent never writes `#cloud` itself; `#local` it may put in a goal, a brief or a message to a helper.
 
@@ -186,12 +187,14 @@ Do not:
 | the server starts and closes at once | `mcp` or `pyyaml` missing in that Python, or no `python` command | install them, or register the server with the full path of Python, as `install_skills.py` prints it |
 | `memory_search` asks for a secret | the one-time step was not done | `python <VAULT>/cognitive_core/recall_cli.py --init-secret` |
 | a new skill is not in the list | the session is older than the install | start the program again |
+| Gemini CLI: `Subagent 'explore' not found` | the owner has not accepted the helper agents yet, or one of their files changed; `gemini -p` never asks | start `gemini` without `-p` in this repository, choose "Acknowledge and Enable" |
 | no skills in the list, only in this repository | the list is off here for Codex and Gemini CLI | the table in `AGENTS.md`; look at the list from another folder |
 | `cost-router: REFUSED` or `CONFLICT` in the plan | another copy with that name, a link, or a file edited by hand or left by an older tool | show the owner the line; the command with `--force` printed under it is theirs to run |
 | every tool call is denied by `vault hook` | the guard cannot be started, or the call touches a protected file | read the reason; show it to the owner |
 | `not installed: source files do not match the release pin` | the clone has local changes or is between two releases | `git status`; install from a clean `main` |
 | Codex shows skill names without descriptions | its default | name the skill: `$designer-ui` |
 
-Tried on 2026-12-22 on Linux with Claude Code 2.1.354, Codex 0.179.0 and Gemini CLI 0.74.1. Antigravity is written from
+Tried on 2026-12-22 on Linux with Claude Code 2.1.354, Codex 0.179.0 and Gemini CLI 0.74.1; the five helper agents of
+`.codex/` and `.gemini/` started there, each on its model. Antigravity is written from
 its documentation (<https://antigravity.google/docs/skills>, <https://antigravity.google/docs/mcp>,
 <https://antigravity.google/docs/rules>), and nothing here was tried on Windows or macOS yet: check there with section 5.

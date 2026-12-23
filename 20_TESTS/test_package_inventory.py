@@ -196,7 +196,7 @@ def test_real_repo_string_imports_find_known_examples_and_memory_vault_shim(tmp_
     refs = data["string_import_refs"]
     assert any(r["file"] == ".github/workflows/r001-enforcement.yml" and r["kind"] == "python_c"
                and r["module"] == "memory_vault.memory" for r in refs)
-    assert any(r["file"] == ".claude/skills/cost-router/hook_agent_model.py" and r["kind"] == "py_run_module"
+    assert any(r["file"] == ".claude/skills/cost-router/lib/vault_router.py" and r["kind"] == "py_run_module"
                and r["module"] == "routing.route_cli" and r["unit"] == "packages/routing" for r in refs)
     mv = _unit(data, "packages/memory_vault")
     assert mv["shim_target_source"] == "path_expression"

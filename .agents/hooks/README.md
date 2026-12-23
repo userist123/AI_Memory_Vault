@@ -15,7 +15,7 @@ brief or a message to a helper that carries it there is refused, also with a mod
 Codex and Gemini CLI keep nothing between prompts: a mark counts for the prompt that carries it, `#local` always gets a line
 with `run_in=local`, and nothing but that line stops a helper whose brief lacks the mark. Antigravity holds a typed `#local`
 until the owner types `#cloud`, and a private wording for the short follow-ups; meanwhile it starts no helper and sends none a
-message (`COST_ROUTER_ENFORCE=0` lifts this).
+message (`COST_ROUTER_ENFORCE=0` lifts this). A line with `NOT SAVED` says that nothing holds, because the state could not be written.
 
 ## Antigravity: route once per prompt, short skill list
 
@@ -45,7 +45,8 @@ Read them with `cat`, `jq` or `git show`, and write documents about them with th
 - **Codex** runs project hooks only in a trusted project and after you accept them with `/hooks`, again after every edit of
   `.codex/hooks.json`. It does not ask again when `vault_hook.py` changes. Off: `/hooks`.
 - **Gemini CLI** reads `.gemini/settings.json` only when it is started in the repository root and the folder is trusted; it
-  warns when a hook is new or changed. Off for you: `/hooks disable-all`.
+  warns when a hook is new or changed. Off for you: `/hooks disable-all`. The helper agents of `.gemini/agents` start only after
+  you accept them once ("Acknowledge and Enable"; `gemini -p` never asks), and again after an edit of their files.
 - **Antigravity**: check with `/hooks` that the three events are listed. `COST_ROUTER_OFF=1` stops the routing, not the guard.
 
 Start Codex in the root on Windows; elsewhere its hooks find the root through git. The hooks take `python3`, then `python`.

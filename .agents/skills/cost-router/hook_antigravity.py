@@ -220,6 +220,8 @@ def handle_pre_invocation(payload: dict) -> dict | None:
     def tell(msg: str, saved: bool) -> dict | None:
         if saved and warning:
             _flag_warned(session_id)
+        if private and not saved:  # the other events know of it from the state only
+            msg = f"[cost-router:antigravity] local only, NOT SAVED: no hook stops a subagent, so start and message none. {USE_LOCAL}."
         return _inject(" ".join(filter(None, (msg, wish, warning)))) if saved or first else None
 
     ends = "#local holds: the owner's #cloud ends it" if "local_mark" in privacy else LIFTED
@@ -414,12 +416,11 @@ def _handle_send_message(payload: dict, tool_args: dict) -> dict | None:
     tpath = _transcript_path(payload)
     recipient = str(tool_args.get("Recipient") or tool_args.get("to") or "").strip()
 
+    # A helper's own message is not judged by privacy: it may be its report. Older versions of the program do not name the
+    # root conversation; there only a message to the one that began this conversation is known to be a report.
     to_parent = bool(tpath) and transcript_usage.is_parent_session(tpath, recipient)
-    # A helper's own message is not judged by privacy: it may be its report, and not every call shows who the parent is.
-    # The log alone does not tell a helper: one that has reported stands in the main session's log as a parent does in a
-    # helper's. The main session has a route state, a helper has none.
     state = route_state.load(session_id) or {}
-    if not (_is_helper(payload) or recipient.lower() == "main" or to_parent and not state):
+    if not (_is_helper(payload) or recipient.lower() == "main" or to_parent):
         private = bool(state.get("local_only"))
         message = {key: value for key, value in tool_args.items() if key not in ("Recipient", "to")}
         if private or any(map(privacy_signals.marked_local, route.texts(message))):
