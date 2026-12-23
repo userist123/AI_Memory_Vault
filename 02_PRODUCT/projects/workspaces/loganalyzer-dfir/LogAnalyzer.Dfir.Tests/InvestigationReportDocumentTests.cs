@@ -176,7 +176,7 @@ public sealed class InvestigationReportDocumentTests : IDisposable
         var (proposals, _) = VaultExport.FromCase("CASE-DOC", r.Case.LoadEvidence(), [F("F-0001", r)], [], [], @"LogAnalyzer 1.0.0 (LAB-PC\user)");
         Assert.NotEmpty(proposals);
         Assert.All(proposals, p => Assert.DoesNotContain(@"LAB-PC\\user", System.Text.Json.JsonSerializer.Serialize(p)));
-        Assert.Contains($"LogAnalyzer {LogAnalyzer.Dfir.Model.DfirInfo.ApplicationVersion} (operator)", System.Text.Json.JsonSerializer.Serialize(proposals[0]));
+        Assert.Contains("LogAnalyzer 1.0.0 (operator)", System.Text.Json.JsonSerializer.Serialize(proposals[0]));
     }
 }
 
