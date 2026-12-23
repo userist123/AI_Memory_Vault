@@ -233,7 +233,7 @@ public sealed class ReportSigningSettings
             var line = $"Raport semnat digital ({s.Signer}, cheia {s.KeyId}); semnătura: {Path.GetFileName(ReportSignature.SigPath(reportPath))}. Ea arată numai că fișierul nu a fost schimbat de la semnare; nu este o semnătură electronică calificată.";
             return ReportKeyProtection.IsLegacyBareKey(keyText) ? line + " " + ReportKeyProtection.LegacyBareKeyWarning : line;
         }
-        catch (ReportKeyNotOpenedException ex) { return Unsigned(ex.Message + "."); }
+        catch (ReportKeyNotOpenedException ex) { return Unsigned(ex.Message + ". Ca să fie semnat, salvați-l din nou."); }
         catch (Exception ex) when (ex is CryptographicException or FormatException or IOException or UnauthorizedAccessException)
         {
             return Unsigned("cheia de semnare nu a putut fi citită (" + ErrorText.Of(ex).TrimEnd('.') + ").");

@@ -230,7 +230,8 @@ public sealed class SigningKeyInSettingsTests : IDisposable
         if (File.Exists(AuthApp.Service.AuditPath)) File.Delete(AuthApp.Service.AuditPath);
         Directory.CreateDirectory(AuthApp.Service.AuditPath);   // the journal cannot be written any more
         var refused = await page.MakeSigningKeyAsync(Mine, Pw, Pw);
-        Assert.StartsWith("Nu s-a creat nicio cheie: jurnalul de audit nu poate fi scris", refused);
+        Assert.StartsWith("Nu s-a creat nicio cheie: jurnalul de audit nu poate fi scris (", refused);
+        Assert.EndsWith("). Anunțați administratorul, apoi încercați din nou.", refused);
         Assert.Empty(FilesOf(Mine));
         Assert.False(File.Exists(SettingsFile));
     }
@@ -328,7 +329,7 @@ public sealed class SigningKeyInSettingsTests : IDisposable
         Pdf(body: "saved again over the first");
         ReportSignature.AskToOpen = (_, _) => null;   // „Nu semna”
         var line = page.Investigation.SignReport(pdf, null);
-        Assert.Contains("NU este semnat digital: nu ați dat parola cheii de semnare.", line);
+        Assert.Contains("NU este semnat digital: nu ați dat parola cheii de semnare. Ca să fie semnat, salvați-l din nou.", line);
         Assert.Contains("a rămas raport.pdf.sig", line);
         Assert.DoesNotContain("a rămas", page.Investigation.SignReport(Pdf("altul.pdf"), null));
     }

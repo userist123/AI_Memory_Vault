@@ -71,7 +71,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (folder is null)
             {
                 var dlg = new OpenFolderDialog { Title = "Folderul în care se păstrează cheia de semnare" };
-                if (dlg.ShowDialog() != true) return None + "nu ați ales folderul în care se păstrează.";
+                if (dlg.ShowDialog() != true) return None + "nu ați ales folderul în care se păstrează. Apăsați din nou „Creează cheia” și alegeți unul.";
                 folder = dlg.FolderName;
             }
             if (KeyFolderProblem(folder) is { } notThere) return notThere;
@@ -82,7 +82,7 @@ namespace LogAnalyzer.UI.ViewModels
                 string[] files = [key.PrivatePath, key.PublicPath];
                 if (await Task.Run(() => ExportAudit.RunBundle("", "cheie-semnare-rapoarte", Path.GetDirectoryName(key.PrivatePath)!, [.. files.Select(f => Path.GetFileName(f))],
                         () => { key.Write(password); return files; })) is { } notAudited)
-                    return None + $"jurnalul de audit nu poate fi scris ({notAudited.Replace(ExportAudit.RefusedPrefix, "", StringComparison.Ordinal).TrimEnd('.')}).";
+                    return None + $"jurnalul de audit nu poate fi scris ({notAudited.Replace(ExportAudit.RefusedPrefix, "", StringComparison.Ordinal).TrimEnd('.')}). Anunțați administratorul, apoi încercați din nou.";
             }
             catch (Exception ex) when (IsKeyProblem(ex)) { return None + ErrorText.Of(ex) + " Alegeți alt folder sau încercați din nou."; }
             AuthApp.Record("report.signing_key_new", $"amprenta={key.KeyId}; protejată cu parolă; drepturi numai pentru proprietar={(key.OwnerOnly ? "da" : "nu")}");
