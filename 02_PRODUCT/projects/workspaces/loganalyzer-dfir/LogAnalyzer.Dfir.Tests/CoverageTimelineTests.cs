@@ -28,18 +28,29 @@ public sealed class CoverageTimelineTests
         Assert.Equal((3, 3), Assert.Single(sec.Gaps));
         var line = Assert.Single(c.GapLines());
         Assert.Contains("2026-11-04 și 2026-11-06", line);
-        Assert.Contains("POSIBILĂ (CANDIDATE)", line);
+        Assert.Contains("lacună posibilă", line);
+        Assert.DoesNotContain("CANDIDATE", line);
         Assert.Empty(c.Rows.Single(r => r.Source == "USB").Gaps);     // one day of activity: nothing before and after to compare with
     }
 
     [Fact]
     public void One_quiet_day_is_not_listed_and_the_edges_of_a_source_are_never_gaps()
     {
-        var t = new[] { E("System", 2), E("System", 4), E("System", 9) }.ToList();
+        var t = new[] { E("EventLog:System", 2), E("EventLog:System", 4), E("EventLog:System", 9) }.ToList();
         var c = CoverageTimeline.Build(t, D0, D0.AddDays(12));
         var row = Assert.Single(c.Rows);
         Assert.Equal(13, c.Days);
         Assert.Equal((5, 4), Assert.Single(row.Gaps));            // days 5..8; day 3 alone is under the 2-day minimum; days 0-1 and 10-12 are edges
+    }
+
+    [Fact]
+    public void A_source_that_writes_only_when_something_happens_has_no_gaps()
+    {
+        var t = new[] { E("USB", 0), E("USB", 7), E("Prefetch", 0), E("Prefetch", 9), E("EventLog:Microsoft-Windows-DriverFrameworks-UserMode/Operational", 0),
+                        E("EventLog:Microsoft-Windows-DriverFrameworks-UserMode/Operational", 7) }.ToList();
+        var c = CoverageTimeline.Build(t);
+        Assert.All(c.Rows, r => Assert.Empty(r.Gaps));
+        Assert.Empty(c.GapLines());
     }
 
     [Fact]

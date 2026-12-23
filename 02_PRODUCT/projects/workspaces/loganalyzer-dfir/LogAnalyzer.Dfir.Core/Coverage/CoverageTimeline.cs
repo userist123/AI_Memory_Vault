@@ -15,8 +15,9 @@ public sealed class CoverageTimelineRow
 }
 
 /// <summary>
-/// Master plan 6.4, coverage in time: for each source of the timeline, how many events fall on each day of the period, and where a source that
-/// was writing before and after has silent days. A silent day is a CANDIDATE gap, never proof of deletion: the station may have been off, the
+/// Master plan 6.4, coverage in time: for each source of the timeline, how many events fall on each day of the period, and where a log that
+/// writes every day (<see cref="WritesDaily"/>) has silent days between days it wrote. A source that writes only when something happens (USB,
+/// files, programs) has no gaps: a day without a stick is not a missing record. A silent day is a CANDIDATE gap, never proof of deletion: the station may have been off, the
 /// channel quiet, or the log rolled over (the first day of a source is often where retention cut it). Events without a UTC time are counted apart.
 /// </summary>
 public sealed class CoverageTimeline
@@ -30,6 +31,15 @@ public sealed class CoverageTimeline
     public bool Truncated { get; init; }
 
     public DateOnly Day(int i) => FirstDay.AddDays(i);
+
+    /// <summary>The legend of the map, for the page: what a filled cell, an empty cell and a listed gap mean.</summary>
+    public const string Legend = "Celulă colorată: în ziua aceea sursa are înregistrări în cronologie (cu cât e mai intensă, cu atât mai multe). " +
+        "Celulă goală: nicio înregistrare în ziua aceea. Lacunele posibile se caută numai în jurnalele Windows care scriu de obicei zilnic " +
+        "(Securitate, Sistem, Aplicație, Sysmon); celelalte surse scriu doar când se întâmplă ceva, iar o zi goală la ele nu înseamnă că lipsește ceva.";
+
+    private static bool WritesDaily(string source) =>
+        source.Equals("EventLog:Security", StringComparison.OrdinalIgnoreCase) || source.Equals("EventLog:System", StringComparison.OrdinalIgnoreCase) ||
+        source.Equals("EventLog:Application", StringComparison.OrdinalIgnoreCase) || source.Equals("EventLog:Microsoft-Windows-Sysmon/Operational", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gaps shorter than <paramref name="minGapDays"/> days are not listed (a quiet weekend is normal).</summary>
     public static CoverageTimeline Build(IReadOnlyList<TimelineEvent> timeline, DateTimeOffset? fromUtc = null, DateTimeOffset? toUtc = null, int minGapDays = 2)
@@ -54,7 +64,7 @@ public sealed class CoverageTimeline
             }
             var row = new CoverageTimelineRow { Source = g.Key, PerDay = per, FirstUtc = g.Min(e => e.Time.Utc), LastUtc = g.Max(e => e.Time.Utc) };
             int firstActive = Array.FindIndex(per, x => x > 0), lastActive = Array.FindLastIndex(per, x => x > 0);
-            for (int i = firstActive + 1; firstActive >= 0 && i < lastActive; i++)
+            for (int i = firstActive + 1; WritesDaily(g.Key) && firstActive >= 0 && i < lastActive; i++)
             {
                 if (per[i] > 0) continue;
                 int j = i;
@@ -70,6 +80,6 @@ public sealed class CoverageTimeline
     /// <summary>The candidate gaps in words, with the reasons that are not tampering.</summary>
     public IEnumerable<string> GapLines() =>
         Rows.SelectMany(r => r.Gaps.Select(g =>
-            $"{r.Source}: nicio înregistrare între {Day(g.Start):yyyy-MM-dd} și {Day(g.Start + g.Days - 1):yyyy-MM-dd} ({g.Days} zile), deși sursa scria înainte și după — " +
-            "lacună POSIBILĂ (CANDIDATE): stația oprită, canal fără activitate, jurnal golit sau suprascris; se confirmă cu alte surse."));
+            $"{r.Source}: nicio înregistrare între {Day(g.Start):yyyy-MM-dd} și {Day(g.Start + g.Days - 1):yyyy-MM-dd} ({g.Days} zile), deși jurnalul scrie de obicei zilnic și are înregistrări înainte și după — " +
+            "lacună posibilă: stația oprită, jurnal golit sau suprascris; se confirmă cu alte surse."));
 }
