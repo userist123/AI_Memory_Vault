@@ -47,9 +47,9 @@ Rezultatele arată ce a făcut un om pe stație, deci sunt date cu caracter pers
 | Când | Ce citește |
 |---|---|
 | Controlul stației | conturile, autentificările, sesiunile cu drepturi de administrator, programele pornite, dispozitivele conectate; numele documentelor tipărite și cine le-a tipărit, dacă Windows ține jurnalul de tipărire; scurtăturile spre fișiere deschise recent din folderele clasificate sau de pe suporturi amovibile |
-| Colectarea „Rapid” | jurnalele Windows, urmele programelor pornite, starea de acum a stației; din contul în care rulează programul, și numele capturilor de ecran salvate și ale arhivelor folosite |
-| Colectarea „Standard”; „Colectează tot” pe o stație de control | în plus: istoricul de navigare (Chrome, Edge, Brave, Firefox), comenzile scrise în PowerShell și transcrierile lui, jurnalele programelor de acces la distanță (AnyDesk, TeamViewer, RustDesk), fișierele deschise recent, numele fișierelor de pe discul sistemului (și ale unora șterse), indexul Windows Search, în care pot fi fragmente din conținutul fișierelor |
-| Colectarea „Complet”; „Colectează tot” pe o stație de sprijin | în plus: folderele deschise, documentele Office recente, ce s-a șters în Coșul de reciclare (fără conținut), filele nesalvate din Notepad, cu textul lor |
+| Colectarea „Rapid” | jurnalele Windows, urmele programelor pornite, starea de acum a stației; din contul în care rulează programul, și numele capturilor de ecran salvate și ale arhivelor folosite; dacă pe stație există `Windows.old`, și jurnalele și registrele utilizatorilor din instalarea veche (`NTUSER.DAT`: programe, documente și foldere deschise) |
+| Colectarea „Standard”; „Colectează tot” pe o stație de control | în plus: istoricul de navigare (Chrome, Edge, Brave, Firefox), comenzile scrise în PowerShell și transcrierile lui, jurnalele programelor de acces la distanță (AnyDesk, TeamViewer, RustDesk), fișierele deschise recent, numele fișierelor de pe discul sistemului (și ale unora șterse), indexul Windows Search, în care pot fi fragmente din conținutul fișierelor, ultima folosire a camerei și a microfonului (programul și ora, nu ce s-a filmat sau înregistrat) |
+| Colectarea „Complet”; „Colectează tot” pe o stație de sprijin | în plus, din fiecare cont: folderele deschise, documentele Office recente, ultima folosire a camerei și a microfonului; ce s-a șters în Coșul de reciclare (fără conținut), filele nesalvate din Notepad, cu textul lor |
 | „Monitor dispozitive” | ce s-a conectat și contul care lucra atunci la stație, cât timp programul rulează |
 
 Programul nu înregistrează tastele și nu face capturi de ecran. În afară de monitorul dispozitivelor, citește ce păstrează deja Windows și programele instalate: și fapte mai vechi decât controlul, și conturile altor persoane care au folosit stația.
@@ -132,7 +132,7 @@ Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul in
 
 **„Amenințări și detecții”.** Când o regulă Sigma își numește autorul, numele lui apare lângă potrivire („regula lui …”).
 
-**Parolele din comenzi.** Parolele recunoscute în comenzi se ascund; una scrisă altfel poate rămâne vizibilă. Citiți raportul înainte de a-l trimite. În locul unei parole ascunse apare „•••”; textul original rămâne neschimbat în probe (jurnalele și fișierele din care provine).
+**Parolele din comenzi.** Parolele recunoscute în comenzi se ascund; una scrisă altfel poate rămâne vizibilă. Citiți raportul înainte de a-l trimite. În locul unei parole ascunse apare „•••”; textul original rămâne neschimbat în probe (jurnalele și fișierele din care provine), deci și în arhiva cazului și în fișierul făcut cu „Exportă cronologia filtrată (CSV)”.
 
 **Notele analistului** se salvează în cazul deschis. Ele nu sunt tipărite în raportul de caz. Fără un caz deschis, nota nu se salvează și textul rămâne în casetă.
 
