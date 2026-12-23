@@ -308,6 +308,25 @@ Three reviews of the repairs of the round before, at `4154eacab`: A (security), 
 
 R20 are findings of the coordinating session and of the agent that read the build, not of a review.
 
+### Reviews R20 and the last two testers (2026-12-23) – findings fixed
+
+Two reviews of the round that repaired R19, at `7a301e614`: A (cases with two computers, closing codes, packages), B (search, alerts, control); both „fix first”. Two testers used the program on the screen, T16 in „Continent” and T17 in „Insula”.
+
+| # | Severity | Finding | Fix (commit) | Evidence |
+|---|---|---|---|---|
+| T16-1, T17-1 | critical | One turn of the mouse wheel over any text field closed the program without a message, and what was not saved was lost. It came with a repair of the round before (`8c17f5084`) and was never delivered. No test had turned a real wheel. | `b00052ecb` | `WheelListsTests` turns a real wheel over real fields; the customer run on Windows turns it over every field and list of every page, in the three editions. |
+| T16-2 | high | The rules read only the newest 20.000 events: an attack followed by many ordinary events gave no alert and a green level. | `d6212e634`, `e88b82557`, `ec157e5b0` | `SessionInPartsTests`: a session read in parts gives the alerts of the session in one piece. |
+| R20A-1 | high | One computer with a name longer than 15 letters, written whole by one source and cut by another, was taken for two, and the findings about its stick were lost. | `5e63f99ae` | `TwoStationsMediaTests`; the analysis and the verifier share one comparison of names (`StationNames`). |
+| R20B-1 | high | The search for a file deleted by an account answered „Nimic găsit”: two words were joined wherever they stood. | `639d5b0d6` | `SearchFormsTests`. |
+| R20A-2 | medium | The codes of the closing were chosen by time, so a custody line with the clock of another station gave the codes of another moment. | `5991e58ee` | `ReopenClosedCaseTests`: they follow the order of the chain. |
+| T17-2 | medium | A finding that the reviewer had rejected as a false positive was still told as grave in the report, in the result of the case and among the alerts. | `7fa6de629`, `cfb2bf08d`, `d0ea6cd40`, `ec157e5b0` | `ReportStateAndClosureTests`, `HomeSaysWhatIsPageTests`, `CaseWorkspaceTests`: it stays, told after the grave ones, with who rejected it. |
+| R20B-2 | medium | An answer of the search made while the rules were running said nothing about the alerts that came afterwards. | `e92d3b46f` | `AlertsAfterRestartTests`. |
+| R20B-3 | medium | For a change of the audit made by Windows, without a SID, the alert named an approved procedure that did not exist. | `fd0ced60b` | `EventRulesTests`. |
+| T16-3 | medium | The PDF of the session was silent about the signs of attack on the passwords of the domain. | `4a4912b05`, `cceb92b28` | `SessionExportTableTests`, `SessionReportDomainSignsTests`. |
+| R20B-4, T17-3 | low | A measure opened again by a new „NU” was still said to be closed, and the audit did not have the reopening. | `dd415d3f0` | `ControlReopenedMeasureTests`. |
+
+The other findings of low severity (R20B-5, T16-4, T16-5, T16-6, T17-4) are in the register, with commit and test.
+
 **Remaining risks of these repairs (R18, R19):** a link put in a case between its check and its use, and hard links, are not seen; two logs of a case forged together, with correct hashes, pass; a case closed in one window can still receive the end of a collection started in another; after „Oprește” the library that reads deleted keys goes on at low priority until it ends (worst measured: 29 seconds, 600 MB); an older version uninstalled before the new one is ever started leaves its logs readable in `_Pastrate`.
 
 ## Findings of 2026-10-12

@@ -89,7 +89,7 @@ La informații clasificate, legea cere o păstrare mai lungă a evidenței acces
 - **În timpul analizei:** pasul la care s-a ajuns, timpul scurs, jurnalul și „Oprește”. Nu există procent: aplicația nu poate măsura cât a mai rămas.
 - **După analiză:** rezumatul descris mai sus, cu „Raport de incident (PDF)”, „Pentru cine este raportul?”, „Vezi constatările”, „Deschide folderul cazului”, „Amprente pentru registrul de custodie” și „Investigație nouă”. Formularul se strânge într-un rând cu colectarea; „Arată formularul” îl deschide, „Înapoi la rezultat” îl închide. „Amprente pentru registrul de custodie” dă codurile de acum ale cazului și nu îl închide; cazul se închide din „Flux de lucru” ([mai jos](#inchiderea-si-redeschiderea-unui-caz)).
 - **Dacă analiza se oprește sau dă eroare:** pagina spune ce a rămas pe disc și ce aveți de făcut.
-- **Dacă un pas al analizei nu se încheie**, celelalte merg mai departe. Analiza apare cu starea „Parțial”, cu numele pasului, iar rezultatul lui de la o rulare mai veche nu se mai arată. Rulați din nou analiza.
+- **Dacă un pas al analizei nu se încheie**, celelalte merg mai departe. Analiza apare cu starea „Parțial”, cu numele pasului, iar rezultatul lui de la o rulare mai veche nu se mai arată. Faceți din nou analiza: secțiunea „Rulări și diferențe”, butonul „Reanalizează cazul deschis”.
 
 Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul incidentului, Constatări, Cine ce a făcut, Reguli potrivite), **Probele** (Colectări, Acoperire în timp, Surse lipsă sau incomplete, Executabile, Memorie (Volatility) și, numai în Arhipelag și Continent, Colectare de pe altă stație), **Analize** (Identități, Secvențe, Activitatea utilizatorului, Cronologie, Legături între evenimente, Ascunderea sau ștergerea urmelor, Cronologie politici, Integritate air-gap (semne că izolarea stației nu a fost respectată), Analiză AI unde există) și **Lucrul la caz** (Flux de lucru, Rulări și diferențe, Laborator de reguli, Semnătură, arhivă, partajare). La nivelul „Simplu” apar „Rezultatul” și „Colectări”; pentru restul (de exemplu „Surse lipsă sau incomplete”, „Cronologie”, „Ascunderea sau ștergerea urmelor”) bifați „Arată toate secțiunile”, sub listă. Lista se parcurge și cu săgețile.
 
@@ -137,6 +137,10 @@ Apoi faceți din nou analiza, cu fișierele bune. Rândul „Surse care nu au fo
 
 **„Cronologie”.** Clic dreapta → „Exportă cronologia filtrată (CSV)”. Dacă textul unui eveniment este prea lung sau prea greu de citit, raportul îl numără la „Texte necitite de reguli”; citiți-l în cronologie.
 
+### Decizia revizorului despre o constatare
+
+În „Flux de lucru”, revizorul alege una sau mai multe constatări, decizia și motivul, apoi apasă „Înregistrează decizia”. O constatare respinsă ca „fals pozitiv” nu se șterge și nu mai este numărată la cele grave: apare după ele, cu cine a respins-o, în rapoarte, în rezultatul cazului, pe „Acasă” și între alertele paginilor avansate. După o analiză nouă, decizia rămâne numai dacă sub același număr este aceeași constatare; altfel se dă din nou.
+
 ### Închiderea și redeschiderea unui caz
 
 În secțiunea „Flux de lucru” (la nivelul „Simplu” bifați întâi „Arată toate secțiunile”) cazul trece prin etapele „Nou”, „Triere”, „Investigație”, „Revizuire” și „Închis”: alegeți „Etapa următoare:” și apăsați „Mută cazul”. La „Participanți și roluri” treceți cine este investigator, revizor și aprobator.
@@ -161,7 +165,7 @@ Ca să fie închis din nou, cazul trece iar prin revizuire. **Nu se poate redesc
 | „Analiza registrului Windows” | chei din fișierele de registru încărcate sau din cazul deschis | 100 pe pagină; orele sunt în UTC, ora de referință internațională |
 | „Cronologia evenimentelor” | evenimentele în ordinea timpului | 100 pe pagină; rezumatul este al paginii |
 | „Amenințări și detecții” | alerte și testarea regulilor Sigma, YARA, IOC cu motorul real | testează pe cazul deschis; fără caz, pe jurnalele importate. Numai subsetul din laboratorul de reguli |
-| „Analiza riscului” | scor euristic | nu este o dovadă |
+| „Analiza riscului” | scor euristic; punctele din tabel dau scorul | nu este o dovadă. Când sunt încărcate peste 50.000 de evenimente, pagina spune lângă scor ce s-a citit, iar un nivel scăzut nu mai este verde |
 | „Firul atacului” | etape posibile, cu dată și oră UTC | corelare automată, nevalidată |
 | „Tehnici de atac (MITRE ATT&CK)” | alerte pe tehnică și tehnicile pentru care există o regulă | zero nu dovedește că tehnica nu a fost folosită |
 | „Conturi locale și USB” (în „Examinare”) și, în Arhipelag și Continent, „Active Directory” (în „Rețea și domeniu”) | evenimente și conturi din datele încărcate. Înainte de raport verificați câmpul „Marcaj (nivel) pe raport” | matricea de conformitate este orientativă, neatestată |
@@ -179,11 +183,11 @@ Ca să fie închis din nou, cazul trece iar prin revizuire. **Nu se poate redesc
 | „Izolare procese suspecte” (Arhipelag, Continent) | izolarea unui program prin Windows Firewall | cere drepturi de administrator |
 | „Investigație domeniu și e-mail” (Arhipelag, Continent) | inventar de domeniu în citire, analiza exporturilor de e-mail. Dacă nu s-a citit niciun jurnal al unui controler de domeniu, pagina și raportul o spun: lipsa evenimentelor nu înseamnă că utilizatorul nu a făcut nimic | cere modul de rețea; scripturile de e-mail le rulează administratorul de e-mail |
 
-**Rapoartele sesiunii** (PDF din „Firul atacului”, CSV, STIX, MISP) sunt rapoarte de lucru. Amprentele din ele sunt cele calculate la import și **nu sunt reverificate**. Raportul de caz din „Investigație completă (caz)” reverifică.
+**Rapoartele sesiunii** (PDF din „Firul atacului”, CSV, STIX, MISP) sunt rapoarte de lucru. Amprentele din ele sunt cele calculate la import și **nu sunt reverificate**. Raportul de caz din „Investigație completă (caz)” reverifică. PDF-ul spune și câte semne de atac asupra parolelor de domeniu (Kerberos) s-au găsit, cât de grave sunt și pe ce pagină se văd.
 
 **Tabelele de alerte, de evenimente și de chei de registru** și „Cronologia evenimentelor”: un clic selectează rândul, iar dublu clic sau Enter îl deschide. Clic dreapta arată meniul tabelului. În „Jurnale Windows (EVTX)”, filtrul „Nivel” alege rândurile după coloana „Nivel”: Critic, Eroare, Avertisment, Informativ. Nivelul „necunoscut” înseamnă că datele cazului nu păstrează nivelul evenimentului.
 
-**„Amenințări și detecții”.** Când o regulă Sigma își numește autorul, numele lui apare lângă potrivire („regula lui …”). Parolele greșite urmate de o intrare reușită a aceluiași cont sunt o singură alertă, „Ridicată”, cu ce aveți de făcut. Aceeași autentificare, adusă de două fișiere exportate, se numără o singură dată.
+**„Amenințări și detecții”.** Regulile citesc toate evenimentele încărcate; la un jurnal foarte mare durează, iar până se termină puteți lucra în alte pagini. Când o regulă Sigma își numește autorul, numele lui apare lângă potrivire („regula lui …”). Parolele greșite urmate de o intrare reușită a aceluiași cont sunt o singură alertă, „Ridicată”, cu ce aveți de făcut. Aceeași autentificare, adusă de două fișiere exportate, se numără o singură dată.
 
 **Parolele din comenzi.** Parolele recunoscute în comenzi se ascund; una scrisă altfel poate rămâne vizibilă. Citiți raportul înainte de a-l trimite. În locul unei parole ascunse apare „•••”; textul original rămâne neschimbat în probe (jurnalele și fișierele din care provine), deci și în arhiva cazului și în fișierul făcut cu „Exportă cronologia filtrată (CSV)”.
 

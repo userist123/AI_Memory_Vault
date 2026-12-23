@@ -18,7 +18,7 @@ Prima versiune destinată vânzării.
 - Listele PCA din Windows 11 (programe pornite din interfață) și ultima folosire a camerei și a microfonului.
 - Meniu pe clic dreapta în tabele, „Oprește importul”, pagina „Setări” cu pachetul pentru asistență și scurtăturile de la tastatură.
 - Nivelurile „Simplu” și „Expert”.
-- Măsurat de furnizor pe un Windows Server 2025 cu 4 procesoare: importul unui jurnal de 150.000 de evenimente (64 MB) a scăzut de la 49 de secunde la 7,1–7,7, în trei măsurători; motorul de citire a dat pe 128 de jurnale aceleași 74.250 de înregistrări ca Windows, caracter cu caracter; fereastra nu mai îngheață la căutare (înainte: 3,8 secunde); un jurnal Security cu 15.579 de înregistrări este citit de motor în 0,04 secunde, față de 0,79 cu cititorul Windows.
+- Măsurat de furnizor pe un Windows Server 2025 cu 4 procesoare: importul unui jurnal de 150.000 de evenimente (64 MB) a scăzut de la 49 de secunde la 7,1–8,0, în patru măsurători; motorul de citire a dat pe 128 de jurnale aceleași 74.250 de înregistrări ca Windows, caracter cu caracter; fereastra nu mai îngheață la căutare (înainte: 3,8 secunde); un jurnal Security cu 15.579 de înregistrări este citit de motor în 0,04 secunde, față de 0,79 cu cititorul Windows.
 
 ### Reparat
 - Rapoartele sesiunii nu mai afirmă integritate, caracter oficial sau liste complete când nu le au.
@@ -90,6 +90,9 @@ Pe domenii, după ce se vede în program.
 - „Nedetectat” despre ascunderea urmelor se spune numai când jurnalele acoperă perioada; altfel raportul spune „nedeterminat”.
 - Raportul unui caz închis spune cine l-a închis, cine a aprobat și ce s-a hotărât despre constatări.
 - O decizie nu mai trece, după o analiză nouă, la altă constatare cu același număr.
+- O constatare respinsă de revizor ca fals pozitiv nu mai este numărată la cele grave: apare după ele, cu cine a respins-o, în rapoarte, în rezultatul cazului, pe „Acasă” și între alerte.
+- Un calculator cu nume lung, pe care Windows îl scrie uneori scurtat la 15 litere, nu mai este luat drept două calculatoare.
+- La un caz nou, decizia aleasă pentru cel dinainte nu mai rămâne aleasă.
 - În „Flux de lucru”, răspunsul apare lângă butonul apăsat, iar un nume care nu este cont nu mai blochează închiderea.
 - Secțiunea „Legături între evenimente” se vede și într-un caz redeschis.
 - Cu jurnalele mai multor calculatoare în același caz, un stick este numit numai pentru ce s-a făcut pe calculatorul la care a fost conectat; la fel rețelele, sesiunile și documentele clasificate.
@@ -109,6 +112,7 @@ Pe domenii, după ce se vede în program.
 - Într-un caz închis al stației nu se mai scrie un control nou; programul spune ce aveți de făcut.
 - Un răspuns devenit „NU” redeschide măsura închisă de ofițer, iar „Nu se aplică” își cere propriul motiv.
 - „Control nou” citește din nou controalele dinainte, iar un raport deja salvat nu mai este cerut încă o dată.
+- Redeschiderea unei măsuri, făcută de un răspuns nou, este spusă pe pagină și trecută în jurnalul de audit.
 
 #### Registre
 - Aprobatorul, martorul, numărul de copii și clasificarea nu mai trec de la un transfer la următorul.
@@ -130,6 +134,9 @@ Pe domenii, după ce se vede în program.
 - Parolele greșite urmate de o intrare reușită sunt o singură alertă, gravă, cu ce aveți de făcut.
 - După repornirea programului, regulile se verifică din nou asupra datelor păstrate; până se termină, paginile nu dau număr de alerte.
 - Căutarea găsește și pluralul și alte forme ale cuvintelor din tabele, iar când nu găsește nimic spune care cuvânt are rezultate singur.
+- Alertele se fac din toate evenimentele încărcate, nu numai din cele mai noi 20.000. Când sunt încărcate peste 50.000, „Analiza riscului” spune lângă scor ce s-a citit, iar un nivel scăzut nu mai este verde. Punctele din tabel dau scorul.
+- Raportul sesiunii spune câte semne de atac asupra parolelor de domeniu (Kerberos) s-au găsit, cât de grave sunt și pe ce pagină se văd.
+- Un jurnal golit poartă același nume în alertă și în cronologie, iar o schimbare a auditului făcută de Windows nu mai este pusă pe seama procedurii unității.
 
 #### Ecrane
 - Severitatea are aceeași culoare, același semn și același cuvânt în toate tabelele. La monitorul de dispozitive și la conturi, roșul este păstrat pentru alarme.
