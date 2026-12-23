@@ -29,7 +29,11 @@ public class PolicyNextStepTests
         var n = PolicyNextStep.For(true, Rec(PolicyStatus.Tested), "pc\\ION", true, false, 0, true);
         Assert.Equal(PolicyStepKind.WaitForApprover, n.Kind);
         Assert.False(n.CanAct);
-        Assert.Contains("alt cont Windows", n.Text);
+        Assert.DoesNotContain("alt cont Windows", n.Text);
+        Assert.Contains("în același cont Windows", n.Text);
+        Assert.Contains("alt administrator al aplicației", n.Text);
+        Assert.Contains("numai cu card", n.Text);
+        Assert.Contains("nu mai poate aplica", n.Text);
     }
 
     [Fact]

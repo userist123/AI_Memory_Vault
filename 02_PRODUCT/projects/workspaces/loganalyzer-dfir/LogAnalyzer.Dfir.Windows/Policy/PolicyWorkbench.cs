@@ -130,6 +130,7 @@ public sealed class PolicyWorkbench
         return (plan, Store.MarkTested(p, Operator, plan.Controls.Count - plan.Unreadable, plan.Unreadable));
     }
 
+    public string? ApplyRefusal(PolicyDocument p) => Executor.ApplyRefusal(p, Store, Operator);
     public PolicyRecord Approve(PolicyDocument p, string reason) => Store.Approve(p, Operator, reason);
     public PolicyPlan Plan(PolicyDocument p) => Executor.Plan(p);
     public ExecutionRecord Apply(PolicyDocument p, PolicyPlan plan, string confirmedPlanSha256) => Executor.Apply(p, plan, Store, Operator, confirmedPlanSha256);

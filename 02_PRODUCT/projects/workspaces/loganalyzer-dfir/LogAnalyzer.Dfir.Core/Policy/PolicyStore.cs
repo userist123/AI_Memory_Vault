@@ -1,8 +1,14 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Policy;
 
-public sealed record PolicyTransition(PolicyStatus From, PolicyStatus To, string Operator, DateTimeOffset AtUtc, string Reason, string PolicySha256);
+public sealed record PolicyTransition(PolicyStatus From, PolicyStatus To, string Operator, DateTimeOffset AtUtc, string Reason, string PolicySha256)
+{
+    [JsonIgnore] public string FromText => PolicyWords.State(From);
+    [JsonIgnore] public string ToText => PolicyWords.State(To);
+}
 
 public sealed class PolicyRecord
 {
@@ -89,8 +95,8 @@ public sealed class PolicyStore
     {
         var r = Require(p, PolicyStatus.Validated);
         if (readErrors > 0 || controlsRead != p.Controls.Count)
-            throw new PolicyLifecycleException($"Rularea de probă a citit {controlsRead} din {p.Controls.Count} controale, cu {readErrors} erori: politica rămâne VALIDATED.");
-        return Move(r, p, PolicyStatus.Tested, op, $"rulare de probă: {controlsRead} controale citite fără erori");
+            throw new PolicyLifecycleException($"Rularea de probă: {controlsRead} din {RoText.Count(p.Controls.Count, "setare citită", "setări citite")}, {RoText.Count(readErrors, "eroare de citire", "erori de citire")}. Politica rămâne „Validată”; motivul fiecărei setări necitite este în tabelul „Plan”.");
+        return Move(r, p, PolicyStatus.Tested, op, $"rulare de probă: {RoText.Count(controlsRead, "setare citită", "setări citite")} fără erori");
     }
 
     public PolicyRecord Approve(PolicyDocument p, string approver, string reason)
@@ -145,7 +151,7 @@ public sealed class PolicyStore
         var r = Get(p) ?? throw new PolicyLifecycleException($"Politica {p.Id} {p.Version} nu este înregistrată: nu se aplică.");
         CheckHash(r, p);
         if (r.Status is not (PolicyStatus.Approved or PolicyStatus.Deployed or PolicyStatus.Verified))
-            throw new PolicyLifecycleException($"Politica este {r.Status.ToString().ToUpperInvariant()}: doar o politică APPROVED se poate aplica.");
+            throw new PolicyLifecycleException($"Politica este în starea „{PolicyWords.State(r.Status)}”: se poate aplica numai o politică aprobată.");
         return r;
     }
 
@@ -153,7 +159,7 @@ public sealed class PolicyStore
     {
         var r = Get(p) ?? throw new PolicyLifecycleException($"Politica {p.Id} {p.Version} nu este înregistrată.");
         CheckHash(r, p);
-        if (r.Status != expected) throw new PolicyLifecycleException($"Pasul cere starea {expected.ToString().ToUpperInvariant()}, politica este {r.Status.ToString().ToUpperInvariant()}.");
+        if (r.Status != expected) throw new PolicyLifecycleException($"Pasul cere starea „{PolicyWords.State(expected)}”, iar politica este în starea „{PolicyWords.State(r.Status)}”.");
         return r;
     }
 

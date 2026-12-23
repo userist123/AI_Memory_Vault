@@ -9,6 +9,8 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis"/>
         <local:PolicySettingOneLineConverter x:Key="SettingOneLine"/>
+        <local:PolicyPlanTitleConverter x:Key="PlanTitle"/>
+        <local:PolicyAssessedConverter x:Key="Assessed"/>
         <!-- the operator and the two file/folder buttons: one definition, shown in the toolbar (Expert) or under "Avansat" (Simplu); each use gets its own copy -->
         <WrapPanel x:Key="PolicyOpenTools" x:Shared="False" VerticalAlignment="Center">
             <TextBlock Text="Operator:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -31,7 +33,7 @@
             <TextBlock Style="{StaticResource PageLeadStyle}"
                        Text="Importați, aprobați și aplicați politici de securitate Windows, cu verificare după aplicare."/>
             <TextBlock
-                       Text="Stări: Ciornă → Validată → Testată → Aprobată → Aplicată → Verificată. Aprobarea se face din alt cont Windows (fără auto-aprobare); aplicarea doar după confirmarea planului exact; fiecare modificare este re-citită și jurnalizată.">
+                       Text="Stări: Ciornă → Validată → Testată → Aprobată → Aplicată → Verificată. Aprobarea o face alt administrator al aplicației, în același cont Windows (fără auto-aprobare); cine aprobă nu aplică; aplicarea doar după confirmarea planului exact; fiecare modificare este re-citită și jurnalizată.">
                 <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource PageLeadStyle}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
             </TextBlock>
             <Border Style="{StaticResource PageRuleStyle}"/>
@@ -131,8 +133,9 @@
                 <Button Content="3. Rulare de probă" Command="{Binding DryRunCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
                 <Button Content="4. Aprobă" Command="{Binding ApproveCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
                 <Button Content="Calculează planul" Command="{Binding ComputePlanCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                <Button Content="Aplică planul…" Command="{Binding ApplyPlanCommand}" Margin="0,0,6,0"/>
-                <Button Content="Rollback ultima execuție…" Command="{Binding RollbackLastCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                <Button Content="Aplică planul…" Command="{Binding ApplyPlanCommand}" IsEnabled="{Binding CanApply}" Margin="0,0,6,0"/>
+                <TextBlock Text="{Binding ApplyBlockedReason}" TextWrapping="Wrap" MaxWidth="420" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0" AutomationProperties.HelpText="De ce nu se poate aplica planul"/>
+                <Button Content="Anulează ultima aplicare…" Command="{Binding RollbackLastCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                 <Button Content="Folder probe" Command="{Binding OpenEvidenceFolderCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
                 <Button Content="Conformitate față de politică" Command="{Binding AssessAgainstPolicyCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                 <Button Content="Conformitate față de benchmark…" Command="{Binding AssessAgainstBenchmarkCommand}" Style="{StaticResource OutlineButtonStyle}"/>
@@ -186,14 +189,20 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Control" Binding="{Binding ControlId}" Width="90" MinWidth="90"/>
-                            <DataGridTextColumn Header="Titlu" Binding="{Binding Title}" Width="2*" MinWidth="70">
-                                <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTextColumn Header="Setare" Binding="{Binding Setting.Display}" Width="2*" MinWidth="70"/>
+                            <DataGridTemplateColumn Header="Titlu" SortMemberPath="Title" Width="3*" MinWidth="140">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel ToolTip="{Binding Setting.Display}">
+                                            <TextBlock Text="{Binding Converter={StaticResource PlanTitle}}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Setting.Display}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Curent" Binding="{Binding Current.Display}" Width="1.3*" MinWidth="70"/>
                             <DataGridTextColumn Header="Dorit" Binding="{Binding Desired}" Width="1.3*" MinWidth="70"/>
-                            <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="105" MinWidth="105"/>
-                            <DataGridTextColumn Header="Acțiune" Binding="{Binding Action}" Width="80" MinWidth="80"/>
+                            <DataGridTextColumn Header="Stare" Binding="{Binding StateText}" Width="105" MinWidth="105"/>
+                            <DataGridTextColumn Header="Acțiune" Binding="{Binding ActionText}" Width="80" MinWidth="80"/>
                             <DataGridTextColumn Header="Motiv / impact" Binding="{Binding Reason}" Width="3*" MinWidth="130">
                                 <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
@@ -206,9 +215,11 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Control" Binding="{Binding ControlId}" Width="90" MinWidth="90"/>
                         <DataGridTextColumn Header="Setare" Binding="{Binding Setting}" Width="3*" MinWidth="70"/>
-                        <DataGridTextColumn Header="Rezultat" Binding="{Binding Outcome}" Width="110" MinWidth="110"/>
+                        <DataGridTextColumn Header="Rezultat" Binding="{Binding OutcomeText}" Width="150" MinWidth="150">
+                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                         <DataGridTextColumn Header="Înainte" Binding="{Binding Before.Display}" Width="1.3*" MinWidth="80"/>
-                        <DataGridTextColumn Header="Acțiune" Binding="{Binding Action}" Width="1.2*" MinWidth="80"/>
+                        <DataGridTextColumn Header="Acțiune" Binding="{Binding ActionText}" Width="1.2*" MinWidth="80"/>
                         <DataGridTextColumn Header="După" Binding="{Binding After.Display}" Width="1.3*" MinWidth="60"/>
                         <DataGridTextColumn Header="Detalii" Binding="{Binding Detail}" Width="3*" MinWidth="80">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
@@ -221,7 +232,7 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Control benchmark" Binding="{Binding BenchmarkControl}" Width="160" MinWidth="160"/>
                         <DataGridTextColumn Header="Titlu" Binding="{Binding Title}" Width="2*" MinWidth="70"/>
-                        <DataGridTextColumn Header="Rezultat" Binding="{Binding Result}" Width="110" MinWidth="110"/>
+                        <DataGridTextColumn Header="Rezultat" Binding="{Binding Result, Converter={StaticResource Assessed}}" Width="110" MinWidth="110"/>
                         <DataGridTextColumn Header="Controale de politică" Binding="{Binding Observations.Count}" Width="190" MinWidth="190"/>
                         <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="4*" MinWidth="70">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
@@ -236,8 +247,8 @@
                 <DataGrid Margin="8" ItemsSource="{Binding History}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime AtUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="AtUtc" Width="140" MinWidth="140"/>
-                        <DataGridTextColumn Header="Din" Binding="{Binding From}" Width="90" MinWidth="90"/>
-                        <DataGridTextColumn Header="În" Binding="{Binding To}" Width="90" MinWidth="90"/>
+                        <DataGridTextColumn Header="Din" Binding="{Binding FromText}" Width="90" MinWidth="90"/>
+                        <DataGridTextColumn Header="În" Binding="{Binding ToText}" Width="90" MinWidth="90"/>
                         <DataGridTextColumn Header="Cine" Binding="{Binding Operator}" Width="1.5*" MinWidth="60"/>
                         <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="3*" MinWidth="70"/>
                     </DataGrid.Columns>

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Policy;
 
@@ -35,7 +36,11 @@ public enum ExecutionStatus { Verified, NotVerified, Failed, NothingApplied }
 
 public sealed record ControlPlan(
     string ControlId, string Title, SettingRef Setting, string Desired, string? DesiredValue, SettingValue? Current, string? ReadError,
-    ControlState State, PlannedAction Action, string Reason, string Severity, string Impact);
+    ControlState State, PlannedAction Action, string Reason, string Severity, string Impact)
+{
+    [JsonIgnore] public string StateText => PolicyWords.Control(State);
+    [JsonIgnore] public string ActionText => PolicyWords.Planned(Action);
+}
 
 /// <summary>CURRENT + DESIRED + DIFF + IMPACT for one policy on one station. Its SHA-256 is what the operator confirms.</summary>
 public sealed record PolicyPlan(
@@ -51,7 +56,11 @@ public sealed record PolicyPlan(
 }
 
 public sealed record ControlResult(
-    string ControlId, string Setting, ControlOutcome Outcome, SettingValue? Before, string Action, SettingValue? After, string Verification, string Detail);
+    string ControlId, string Setting, ControlOutcome Outcome, SettingValue? Before, string Action, SettingValue? After, string Verification, string Detail)
+{
+    [JsonIgnore] public string OutcomeText => PolicyWords.Outcome(Outcome);
+    [JsonIgnore] public string ActionText => PolicyWords.Action(Action);
+}
 
 /// <summary>The evidence of one execution (spec §13): operator, approval, policy id and hash, before, action, after, verification.</summary>
 public sealed record ExecutionRecord(
@@ -117,15 +126,15 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
             if (provider is null) error = $"niciun furnizor pentru tipul „{c.Setting.Type}”";
             else
                 try { current = provider.Read(c.Setting); }
-                catch (Exception ex) { error = $"{ex.GetType().Name}: {ex.Message}"; }
+                catch (Exception ex) { error = ErrorText.Of(ex).TrimEnd('.'); }
 
             ControlState state = current is null ? ControlState.Unreadable : Satisfies(c, current) ? ControlState.Compliant : ControlState.NonCompliant;
             (PlannedAction action, string reason) = state switch
             {
                 ControlState.Compliant => (PlannedAction.None, "conform"),
                 ControlState.Unreadable => (PlannedAction.None, "starea curentă nu poate fi citită: " + error),
-                _ when c.Remediation != "set" => (PlannedAction.Manual, $"remedierea politicii este „{c.Remediation}”"),
-                _ when c.Desired.RemediationValue is null => (PlannedAction.Manual, "desired_state nu numește o singură valoare"),
+                _ when c.Remediation != "set" => (PlannedAction.Manual, "politica cere ca setarea să fie făcută manual"),
+                _ when c.Desired.RemediationValue is null => (PlannedAction.Manual, "politica nu numește o singură valoare de scris"),
                 _ when provider!.CannotWrite(c.Setting) is { } why => (PlannedAction.Manual, why),
                 _ => (PlannedAction.Set, $"{current!.Display} → {c.Desired.RemediationValue}"),
             };
@@ -133,6 +142,35 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
         }
         var plan = new PolicyPlan(policy.Id, policy.Version, policy.Sha256, _station, DateTimeOffset.UtcNow, list);
         return plan with { Sha256 = plan.ComputeSha256() };
+    }
+
+    /// <summary>
+    /// Why this account may not apply the policy now, in words, or null. Read-only: the screen says it before the confirmation question;
+    /// <see cref="Apply"/> makes its own checks again.
+    /// </summary>
+    public string? ApplyRefusal(PolicyDocument policy, PolicyStore store, string operatorName)
+    {
+        try
+        {
+            if (!LogAnalyzer.Dfir.Auth.OperatorIdentity.MayChangeHost) return LogAnalyzer.Dfir.Auth.OperatorIdentity.HostChangeRefusedMessage;
+            operatorName = PolicyApprovals.ActingAccount(operatorName);
+            var ledger = PolicyApprovals.RequiredLedger();
+            var record = store.RequireApplicable(policy);
+            var approval = record.History.LastOrDefault(t => t.To == PolicyStatus.Approved && t.PolicySha256.Equals(policy.Sha256, StringComparison.OrdinalIgnoreCase));
+            if (approval is null) return "Nu există o aprobare înregistrată pentru acest text al politicii.";
+            var approvers = new List<string> { approval.Operator };
+            if (ledger is not null)
+            {
+                var sealedApprovals = ledger.Approvals(policy.Id, policy.Version, policy.Sha256);
+                if (!sealedApprovals.Any(a => string.Equals(a.Approver.Trim(), approval.Operator.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    return $"Aprobarea (de {approval.Operator}) nu apare în jurnalul de autentificare sigilat: aplicarea este blocată.";
+                approvers.AddRange(sealedApprovals.Select(a => a.Approver));
+            }
+            return approvers.Any(a => string.Equals(a.Trim(), operatorName.Trim(), StringComparison.OrdinalIgnoreCase))
+                ? $"Contul {operatorName.Trim()} a aprobat această politică, deci nu o poate și aplica. Aplicarea o face alt administrator."
+                : null;
+        }
+        catch (Exception ex) when (ex is PolicyLifecycleException or IOException or UnauthorizedAccessException) { return ErrorText.Of(ex); }
     }
 
     [LogAnalyzer.Dfir.Response.ControlledResponse("each written setting re-read through its provider, then the whole policy re-read")]
@@ -195,7 +233,7 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
             ControlResult r;
             SettingValue? before = null;
             try { before = provider.Read(c.Setting); }
-            catch (Exception ex) { r = new ControlResult(cp.ControlId, setting, ControlOutcome.Unreadable, null, "niciuna", null, "", $"citirea dinainte a eșuat, nu s-a scris nimic: {ex.Message}"); goto done; }
+            catch (Exception ex) { r = new ControlResult(cp.ControlId, setting, ControlOutcome.Unreadable, null, "niciuna", null, "", $"citirea dinainte a eșuat, nu s-a scris nimic: {ErrorText.Of(ex)}"); goto done; }
             if (before != cp.Current)
             {
                 r = new ControlResult(cp.ControlId, setting, ControlOutcome.Stale, before, "niciuna", null, "",
@@ -203,7 +241,7 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
                 goto done;
             }
             try { provider.Write(c.Setting, cp.DesiredValue!); }
-            catch (Exception ex) { r = new ControlResult(cp.ControlId, setting, ControlOutcome.Failed, before, action, null, "", $"scrierea a eșuat: {ex.GetType().Name}: {ex.Message}"); goto done; }
+            catch (Exception ex) { r = new ControlResult(cp.ControlId, setting, ControlOutcome.Failed, before, action, null, "", $"scrierea a eșuat: {ErrorText.Of(ex)}"); goto done; }
             try
             {
                 var after = provider.Read(c.Setting);
@@ -213,7 +251,7 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
             }
             catch (Exception ex)
             {
-                r = new ControlResult(cp.ControlId, setting, ControlOutcome.NotVerified, before, action, null, "reread", $"scris, dar re-citirea a eșuat: {ex.Message}");
+                r = new ControlResult(cp.ControlId, setting, ControlOutcome.NotVerified, before, action, null, "reread", $"scris, dar re-citirea a eșuat: {ErrorText.Of(ex)}");
             }
         done:
             results.Add(r);
@@ -244,7 +282,7 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
             catch (Exception ex) when (ex is not PolicyLifecycleException)
             {
                 throw new PolicyLifecycleException($"Execuția {execId} a schimbat stația, dar nu a putut fi consemnată în jurnalul de autentificare sigilat " +
-                    $"({ex.GetType().Name}): rollback-ul ei va fi refuzat. Verificați drepturile folderului de autentificare.");
+                    $"({ex.GetType().Name}): anularea ei va fi refuzată. Verificați drepturile folderului de autentificare.");
             }
         }
 
@@ -265,7 +303,7 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
     {
         LogAnalyzer.Dfir.Auth.OperatorIdentity.RequireHostChange();
         if (string.IsNullOrWhiteSpace(operatorName) && !LogAnalyzer.Dfir.Auth.OperatorIdentity.AuthenticationRequired)
-            throw new PolicyLifecycleException("Rollback-ul cere numele operatorului.");
+            throw new PolicyLifecycleException("Anularea aplicării cere numele operatorului.");
         operatorName = PolicyApprovals.ActingAccount(operatorName);   // the evidence names the signed-in account (review #2)
         var ledger = PolicyApprovals.RequiredLedger();
         var (source, sourceSha) = LoadWithHash(executionId);
@@ -275,15 +313,15 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
         {
             const string nothing = " Nu s-a schimbat nimic.";
             if (store is null)
-                throw new PolicyLifecycleException("Rollback-ul cere magazinul de politici pentru a verifica aprobarea." + nothing);
+                throw new PolicyLifecycleException("Anularea aplicării cere biblioteca de politici pentru a verifica aprobarea." + nothing);
             store.RequireApplicable(policy);               // still registered, same SHA-256, APPROVED / DEPLOYED / VERIFIED
             if (ledger.Approvals(policy.Id, policy.Version, policy.Sha256).Count == 0)
-                throw new PolicyLifecycleException("Politica nu are o aprobare valabilă în jurnalul de autentificare sigilat (lipsește sau a fost anulată la retragere): rollback-ul este blocat." + nothing);
+                throw new PolicyLifecycleException("Politica nu are o aprobare valabilă în jurnalul de autentificare sigilat (lipsește sau a fost anulată la retragere): anularea aplicării este blocată." + nothing);
             if (source.Kind != "apply" || source.RollbackOf is not null
                 || !ledger.WasApplied(policy.Id, policy.Version, policy.Sha256, source.ExecutionId, sourceSha, ValuesSha256(source), source.Operator)
                 || !string.Equals(source.ExecutionId, executionId, StringComparison.Ordinal))
                 throw new PolicyLifecycleException($"Execuția {executionId} nu corespunde unei aplicări consemnate în jurnalul de autentificare sigilat " +
-                    "(înregistrarea a fost modificată, inventată sau nu provine din această aplicație): rollback-ul este blocat." + nothing);
+                    "(înregistrarea a fost modificată, inventată sau nu provine din această aplicație): anularea aplicării este blocată." + nothing);
         }
         var byId = policy.Controls.ToDictionary(c => c.Id);
         var rbId = $"{DateTime.UtcNow:yyyyMMddTHHmmssZ}-{Guid.NewGuid().ToString("N")[..8]}";
@@ -309,15 +347,15 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
                     SettingValue? after = null;
                     string? rereadError = null;
                     try { after = provider.Read(c.Setting); }
-                    catch (Exception ex) { rereadError = ex.Message; }
+                    catch (Exception ex) { rereadError = ErrorText.Of(ex); }
                     r = after is null
                         ? new ControlResult(w.ControlId, w.Setting, ControlOutcome.RollbackNotVerified, now, rbAction, null, "reread", $"restaurat, dar re-citirea a eșuat: {rereadError}")
                         : after == before
                         ? new ControlResult(w.ControlId, w.Setting, ControlOutcome.RolledBack, now, rbAction, after, "reread", "starea dinainte a fost restaurată")
-                        : new ControlResult(w.ControlId, w.Setting, ControlOutcome.RollbackFailed, now, rbAction, after, "reread", $"după rollback valoarea este {after.Display}, nu {before.Display}");
+                        : new ControlResult(w.ControlId, w.Setting, ControlOutcome.RollbackFailed, now, rbAction, after, "reread", $"după anulare valoarea este {after.Display}, nu {before.Display}");
                 }
             }
-            catch (Exception ex) { r = new ControlResult(w.ControlId, w.Setting, ControlOutcome.RollbackFailed, null, "rollback", null, "", ex.Message); }
+            catch (Exception ex) { r = new ControlResult(w.ControlId, w.Setting, ControlOutcome.RollbackFailed, null, "rollback", null, "", ErrorText.Of(ex)); }
             results.Add(r);
             audit.Append(new PolicyAuditEntry(DateTimeOffset.UtcNow, rbId, "rollback", operatorName, source.Approver, policy.Id, policy.Version, policy.Sha256,
                 source.PlanSha256, _station, r.ControlId, r.Setting, r.Before?.Display, r.Action, r.After?.Display, r.Outcome.ToString(), r.Detail));
