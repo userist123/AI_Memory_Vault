@@ -189,6 +189,77 @@ public sealed class DeletionsTests(DemoFixture demo) : IClassFixture<DemoFixture
         Assert.DoesNotContain("Conecta", With(S("ion.popescu", 0, 120), S("ana.ionescu", 0, 120, host: "LAB-PC2")));
     }
 
+    /// <summary>The rows of a journal as „fsutil usn readjournal” writes them, read by the parser of the application.</summary>
+    private static TimelineEvent[] Journal(params (int Second, string Name, string Reason, string Id)[] rows)
+    {
+        var file = Path.Combine(Path.GetTempPath(), "v4_" + Guid.NewGuid().ToString("N") + ".csv");
+        try
+        {
+            File.WriteAllLines(file,
+            [
+                "USN Journal ID    : 0x01dc84b0d77fa447", "First USN         : 100", "Next USN          : 900", "",
+                "Usn,File name,File name length,Reason #,Reason,Time stamp,File attributes #,File attributes,File ID,Parent file ID,Source info #,Source info,Security ID,Major version,Minor version,Record length",
+                .. rows.Select((r, i) => $"{100 + i},\"{r.Name}\",{r.Name.Length * 2},0x00000000,\"{r.Reason}\",\"01-Oct-26 10:00:{r.Second:D2}\",0x00000020,\"Archive\",{r.Id},P1,0x00000000,\"*NONE*\",0,3,0,96"),
+            ]);
+            var sink = new ListSink();
+            new LogAnalyzer.Dfir.FileSystem.UsnJournalParser(TimeZoneInfo.Utc).Parse(new EvidenceItem { EvidenceId = "EV-000020", CaseId = "C", Source = "usn", SourceType = "usn_journal", StoredPath = file }, file, sink, default);
+            return [.. sink.Events];
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void A_file_deleted_on_the_desktop_is_told_by_the_name_it_had_before_the_bin()
+    {
+        var t = Journal((1, "contract.docx", "Rename: old name", "F1"), (1, "$RABC123.docx", "Rename: new name", "F1"), (1, "$RABC123.docx", "Rename: new name | Close", "F1"),
+            (9, "$RABC123.docx", "File delete | Close", "F1"), (9, "$RZZZ999.xlsx", "File delete | Close", "F2"));
+        Assert.StartsWith("USN: contract.docx → $RABC123.docx — șters (trimis în Coșul de reciclare)", t[0].Summary);
+        Assert.DoesNotContain("File delete", t[0].Summary);   // the words by which the verifier knows that a file is gone
+        var file = Path.Combine(Path.GetTempPath(), "v4_" + Guid.NewGuid().ToString("N") + ".csv");
+        try
+        {
+            TimelineCsv.Write(file, t);
+            foreach (var text in new[] { All(t), All([.. TimelineCsv.Read(file)]) })
+            {
+                Assert.Contains("A fost trimis în Coșul de reciclare un fișier: „contract.docx”, la 2026-10-01 10:00", text);
+                Assert.Contains("Din Coșul de reciclare au fost eliminate definitiv 2 fișiere: „contract.docx”, la 2026-10-01 10:00", text);
+                Assert.Contains("la 1 dintre ele numele de dinainte nu este în jurnal", text);
+                Assert.Contains("Jurnalul discului nu arată contul", text);
+            }
+        }
+        finally { File.Delete(file); }
+        // told by the bin itself, with the account: not a second time without it
+        Assert.DoesNotContain("Jurnalul discului nu arată contul", All([.. t.Take(1), Bin(1.0 / 60, Docs + "contract.docx")]));
+    }
+
+    [Fact]
+    public void A_file_taken_back_out_of_the_bin_is_not_told_as_deleted()
+    {
+        var text = All(Journal((1, "contract.docx", "Rename: old name", "F1"), (1, "$RABC123.docx", "Rename: new name | Close", "F1"), (9, "$RABC123.docx", "Rename: old name", "F1"), (9, "contract.docx", "Rename: new name | Close", "F1")));
+        Assert.StartsWith("Nu s-au găsit ștergeri de fișiere ale utilizatorilor", text);
+        Assert.Contains("Un fișier a fost scos înapoi din Coșul de reciclare", text);
+    }
+
+    [Fact]
+    public void A_deletion_whose_owner_is_not_known_is_never_told_as_one_of_Windows()
+    {
+        foreach (var text in new[] { All(Usn(1, "Contabilitate")), string.Join("\n", Brief(Usn(1, "Contabilitate"))) })
+        {
+            Assert.Contains("Jurnalul discului mai arată o ștergere de fișiere sau foldere al căror nume nu spune ale cui sunt", text);
+            Assert.DoesNotContain("ale Windows", text);
+        }
+        // on another drive than the one of Windows the place says it
+        Assert.Contains("„D:\\Proiecte\\plan.dat”", All(Usn(1, "plan.dat", path: @"D:\Proiecte\plan.dat")));
+    }
+
+    [Fact]
+    public void A_handle_given_again_to_another_file_does_not_tell_the_first_one_as_deleted()
+    {
+        var text = All(Audit(4663, 1, "0x44", Docs + "facturi.xlsx"), Audit(4656, 2, "0x44", Docs + "alt.tmp"), Audit(4660, 2, "0x44"));
+        Assert.DoesNotContain("a fost șters un fișier", text);
+        Assert.Contains("s-a folosit dreptul de ștergere pe un fișier: „D:\\Contabilitate\\facturi.xlsx”", text);
+    }
+
     [Fact]
     public void A_file_that_left_the_bin_for_good_is_said()
     {
@@ -246,6 +317,8 @@ public sealed class DeletionsTests(DemoFixture demo) : IClassFixture<DemoFixture
             Assert.InRange(lines.Count, 1, DeletionsText.BriefLines);
             Assert.All(lines, l => Assert.False(InvestigationReportPdfShort.IsTechnical(l), l));
         }
+        // whatever is left out, not the line that keeps the account apart from the person
+        Assert.Equal("Contul arată sub ce nume s-a lucrat, nu ce om era la tastatură.", Brief(t)[^1]);
     }
 
     // ---- the journal in words ----
@@ -273,6 +346,18 @@ public sealed class DeletionsTests(DemoFixture demo) : IClassFixture<DemoFixture
         var f = Assert.Single(DeletionFindings.Run(demo.Result.Timeline, () => $"F-{++n:D4}"));
         Assert.Contains("sincronizare-demo.zip", f.Title);
         Assert.NotNull(f.FirstSeenUtc);   // from the journal of the disk: the history has no hour
+    }
+
+    /// <summary>T8-21: the short report told a step as a riddle and spoke to the specialist about himself.</summary>
+    [Fact]
+    public void The_short_report_says_what_the_other_finding_shows()
+    {
+        var numbers = InvestigationReportPdfShort.NumbersOfTitles(demo.Result.Findings);
+        var steps = demo.Result.Findings.SelectMany(f => f.RecommendedNextSteps.Where(s => s.StartsWith("Verificați și constatarea „Ce a urmat după conectarea", StringComparison.Ordinal))
+            .Select(s => InvestigationReportPdfShort.MeasureFor(new Finding { FindingId = f.FindingId, RuleId = "TEST", Title = f.Title, Description = f.Description, RecommendedNextSteps = [s] }, numbers))).Distinct().ToList();
+        Assert.NotEmpty(steps);
+        Assert.All(steps, s => Assert.Matches(@"^Verificați și constatarea F-\d{4}: arată ce s-a pornit, s-a deschis și s-a descărcat pe stație de la 10 minute înainte până la 2 ore după conectarea suportului\.$", s));
+        Assert.DoesNotContain("Cereți", InvestigationReportPdfShort.SpecialistMeasure);
     }
 
     [Fact]

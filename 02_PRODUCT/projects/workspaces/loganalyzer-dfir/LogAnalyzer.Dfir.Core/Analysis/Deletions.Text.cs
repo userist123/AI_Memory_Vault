@@ -86,7 +86,8 @@ public static class DeletionsText
     {
         var told = findings.Where(f => f.RuleId == DeletionFindings.RuleId && f.Verification.State is not (StandardState.Contradicted or StandardState.Rejected)).ToList();
         var lines = new List<string>();
-        string Given(string account) => account.Length == 0 ? "înregistrarea nu arată contul" : From(Who(account, accountOfSid, brief));
+        string HourAndAccount(IEnumerable<DateTimeOffset?> times, string account) => account.Length > 0 ? $"{When(times, zone)}, {From(Who(account, accountOfSid, brief))}"
+            : times.All(t => t is null) ? "fără oră și fără cont în înregistrare" : $"{When(times, zone)}, fără cont în înregistrare";
         string Target(CopyCommand c) => $"„{(brief && c.Source.Contains('\\') ? WinPath.GetFileName(c.Source.TrimEnd('\\')) is { Length: > 0 } leaf ? leaf : "un folder" : DeletionFindings.Shown(c))}”";
         foreach (var g in d.Commands.GroupBy(c => PlainPhrases.ShortAccount(c.Account), StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Any(c => c.Sure)))
         {
@@ -96,11 +97,11 @@ public static class DeletionsText
             var id = told.FirstOrDefault(f => PlainPhrases.ShortAccount(f.User).Equals(g.Key, StringComparison.OrdinalIgnoreCase))?.FindingId;
             var where = brief ? id is null ? "" : $" ({id})" : $" ({string.Join(", ", g.Select(c => c.Channel).Distinct())}{Evidence(g.Select(c => c.Event))}{(id is null ? "" : $"; {id}")})";
             lines.Add($"{(targets.Count == 1 ? "Comandă de ștergere pentru" : $"{RoText.Count(targets.Count, "comandă", "comenzi")} de ștergere pentru")} {string.Join(", ", targets.Take(max))}{(targets.Count > max ? $" și încă {targets.Count - max}" : "")}, "
-                + $"{When(g.Select(c => c.At), zone)}, {Given(account)}{where}.{(brief ? "" : " Comanda arată cererea, nu rezultatul ei.")}");
+                + $"{HourAndAccount(g.Select(c => c.At), account)}{where}.{(brief ? "" : " Comanda arată cererea, nu rezultatul ei.")}");
         }
         if (d.Commands.Count == 0)
             foreach (var f in told)
-                lines.Add($"{RoText.Capitalize(brief ? "o comandă sau mai multe de ștergere a unor fișiere" : SecretMask.Apply(f.Title))}, {When([f.FirstSeenUtc, f.LastSeenUtc], zone)}, {Given(f.User)} ({f.FindingId}).");
+                lines.Add($"{RoText.Capitalize(brief ? "o comandă sau mai multe de ștergere a unor fișiere" : SecretMask.Apply(f.Title))}, {HourAndAccount([f.FirstSeenUtc, f.LastSeenUtc], f.User)} ({f.FindingId}).");
         return lines;
     }
 
@@ -117,17 +118,36 @@ public static class DeletionsText
         return who.Count == 0 ? "" : $" {(who.Count == 1 ? "Conectat" : "Conectați")} atunci la stație{(brief ? "" : ", după jurnalul Security")}: {string.Join(", ", who.Take(3).Select(w => $"„{w}”"))}{(who.Count > 3 ? $" și încă {who.Count - 3}" : "")}; aceasta nu arată cine a șters.";
     }
 
-    private static string Journal(DeletionReport d, TimeZoneInfo zone, IReadOnlyList<HostSession>? sessions, bool brief)
+    private static List<string> Journal(DeletionReport d, TimeZoneInfo zone, IReadOnlyList<HostSession>? sessions, bool brief)
     {
-        // documents and archives before shortcuts
-        var files = d.Files.Where(f => f.Source == DeletionSource.Journal).OrderBy(f => f.Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f.At ?? DateTimeOffset.MaxValue).ToList();
-        if (files.Count == 0) return "";
-        int n = files.Select(f => (f.Path, f.At)).Distinct().Count();
+        var o = new List<string>();
         var targets = d.Commands.Select(c => WinPath.GetFileName(c.Command.Source.TrimEnd('\\'))).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var both = files.Where(f => targets.Contains(f.Name)).Select(f => f.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        return $"{(n == 1 ? "A fost șters" : "Au fost șterse")} {Files(n)}: {Named(files, brief)}, {When(files.Select(f => f.At), zone)}{(brief ? "" : $" (jurnalul de modificări al discului{Evidence(files.Select(f => f.Event))})")}. "
-            + $"Jurnalul discului nu arată contul.{(both.Count == 0 || brief ? "" : $" {string.Join(", ", both.Take(2).Select(b => $"„{b}”"))} {(both.Count == 1 ? "este" : "sunt")} și în comanda de ștergere.")}{LoggedOn(files, sessions, brief)}";
+        foreach (bool bin in new[] { false, true })
+        {
+            // documents and archives before shortcuts
+            var files = d.Files.Where(f => f.Source == DeletionSource.Journal && f.ToBin == bin).OrderBy(f => f.Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f.At ?? DateTimeOffset.MaxValue).ToList();
+            if (files.Count == 0) continue;
+            int n = files.Select(f => (f.Path, f.At)).Distinct().Count();
+            var both = bin || brief ? [] : files.Where(f => targets.Contains(f.Name)).Select(f => f.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            o.Add($"{(n == 1 ? "A fost" : "Au fost")} {(bin ? (n == 1 ? "trimis" : "trimise") + " în Coșul de reciclare" : n == 1 ? "șters" : "șterse")} {Files(n)}: {Named(files, brief)}, {When(files.Select(f => f.At), zone)}{(brief ? "" : $" (jurnalul de modificări al discului{Evidence(files.Select(f => f.Event))})")}. "
+                + $"Jurnalul discului nu arată contul.{(both.Count == 0 ? "" : $" {string.Join(", ", both.Take(2).Select(b => $"„{b}”"))} {(both.Count == 1 ? "este" : "sunt")} și în comanda de ștergere.")}{LoggedOn(files, sessions, brief)}");
+        }
+        return o;
     }
+
+    /// <summary>What left the Recycle Bin for good, by the name it had before, when the journal still has it.</summary>
+    private static string FromBin(DeletionReport d, TimeZoneInfo zone, bool brief)
+    {
+        if (d.FromBin.Count == 0) return "";
+        var known = d.FromBin.Where(f => f.Path.Length > 0).ToList();
+        int n = d.FromBin.Count, unknown = n - known.Count;
+        var names = known.Count == 0 ? "" : ": " + Named(known, brief);
+        var rest = unknown == 0 ? "" : known.Count > 0 ? $"; la {unknown} dintre ele numele de dinainte nu este în jurnal" : n == 1 ? "; numele lui de dinainte nu este în jurnal" : "; numele lor de dinainte nu este în jurnal";
+        return $"Din Coșul de reciclare {(n == 1 ? "a fost eliminat definitiv un fișier" : $"au fost eliminate definitiv {Files(n)}")}{names}, {When(d.FromBin.Select(f => f.At), zone)}{(brief ? "" : $" (jurnalul de modificări al discului{Evidence(d.FromBin.Select(f => f.Event))})")}{rest}.";
+    }
+
+    private static string Unplaced(DeletionReport d) => d.Unplaced == 0 ? "" :
+        $"Jurnalul discului mai arată {RoText.CountFem(d.Unplaced, "ștergere", "ștergeri")} de fișiere sau foldere al căror nume nu spune ale cui sunt: {(d.Unplaced == 1 ? "este" : "sunt")} în cronologia cazului.";
 
     private static string Lost(DeletionReport d) => d.Lost == 0 ? "" :
         $"Cazul păstrează {RoText.CountFem(d.Lost, "înregistrare căreia îi lipsește", "înregistrări cărora le lipsește")} fișierul, contul sau comanda: ce {(d.Lost == 1 ? "arăta" : "arătau")} despre ștergeri se află numai analizând din nou cazul.";
@@ -150,25 +170,30 @@ public static class DeletionsText
         var groups = ByAccount(d);
         var commands = CommandLines(d, findings, zone, accountOfSid, brief);
         var journal = Journal(d, zone, sessions, brief);
-        var bin = d.FromBin == 0 ? "" : $"Din Coșul de reciclare {(d.FromBin == 1 ? "a fost eliminat definitiv un fișier" : $"au fost eliminate definitiv {Files(d.FromBin)}")}; numele de dinainte nu este în jurnalul discului.";
-        var other = d.Other == 0 ? "" : $"{(d.Other == 1 ? "O altă ștergere este de fișier" : $"Alte {RoText.Count(d.Other, "ștergere", "ștergeri")} sunt de fișiere")} ale Windows sau ale programelor (temporare, evidența programelor rulate, memoria browserului) ori înlocuite la salvare: sunt în cronologia cazului.";
-        if (d.Other == 1) other = "O altă ștergere este a unui fișier al Windows sau al unui program (temporar, evidența programelor rulate, memoria browserului) ori înlocuit la salvare: este în cronologia cazului.";
+        var bin = FromBin(d, zone, brief);
+        bool found = groups.Count + commands.Count + journal.Count + bin.Length > 0;
         var lines = new List<string>();
-        if (groups.Count + commands.Count + journal.Length + bin.Length == 0) lines.Add(None(d));
+        if (!found) lines.Add(None(d));
         else
         {
             int max = brief ? 2 : MaxGroups;
-            lines.AddRange(groups.Take(max).Select(g => Group(g, zone, accountOfSid, brief)));
-            if (groups.Count > max) lines.Add($"Încă {RoText.Count(groups.Skip(max).Sum(g => g.Count()), "înregistrare", "înregistrări")} de acest fel, {(brief ? "în raportul complet" : "în cronologia cazului")}.");
+            lines.AddRange(groups.Take(brief && groups.Count > max ? max - 1 : max).Select(g => Group(g, zone, accountOfSid, brief)));
+            if (groups.Count > max) lines.Add($"Încă {RoText.CountFem(groups.Skip(lines.Count).Sum(g => g.Count()), "înregistrare", "înregistrări")} de ștergere, {(brief ? "în raportul complet" : "în cronologia cazului")}.");
             lines.AddRange(brief ? commands.Take(1) : commands.Take(MaxGroups));
-            lines.AddRange(new[] { journal, bin }.Where(l => l.Length > 0));
+            lines.AddRange(journal);
+            if (bin.Length > 0) lines.Add(bin);
             if (!brief && Lost(d) is { Length: > 0 } lost) lines.Add(lost);
         }
-        if (other.Length > 0 && !brief) lines.Add(other);
+        if ((!brief || !found) && Unplaced(d) is { Length: > 0 } unplaced) lines.Add(unplaced);
+        if (!brief && d.Restored > 0) lines.Add($"{(d.Restored == 1 ? "Un fișier a fost scos" : $"{RoText.Count(d.Restored, "fișier", "fișiere")} au fost scoase")} înapoi din Coșul de reciclare: nu {(d.Restored == 1 ? "este socotit șters" : "sunt socotite șterse")}.");
+        if (!brief && d.Other == 1) lines.Add("O altă ștergere este a unui fișier al Windows sau al unui program (temporar, evidența programelor rulate, memoria browserului) ori înlocuit la salvare: este în cronologia cazului.");
+        else if (!brief && d.Other > 1) lines.Add($"Alte {RoText.CountFem(d.Other, "ștergere", "ștergeri")} sunt de fișiere ale Windows sau ale programelor (temporare, evidența programelor rulate, memoria browserului) ori înlocuite la salvare: sunt în cronologia cazului.");
         bool named = groups.Any(g => g.Key.Account.Length > 0) || d.Commands.Any(c => c.Account.Length > 0);
         if (Missing(d, brief) is { Length: > 0 } missing && (!brief || !named)) lines.Add(missing);
-        if (named) lines.Add("Contul arată sub ce nume s-a lucrat, nu ce om era la tastatură.");
-        return brief ? [.. lines.Take(BriefLines)] : lines;
+        if (!named) return brief ? [.. lines.Take(BriefLines)] : lines;
+        // the line that keeps the account apart from the person is never the one left out
+        const string caution = "Contul arată sub ce nume s-a lucrat, nu ce om era la tastatură.";
+        return brief ? [.. lines.Take(BriefLines - 1), caution] : [.. lines, caution];
     }
 
     /// <summary>The same answer in one line, for the page of the case.</summary>
@@ -181,7 +206,7 @@ public static class DeletionsText
         var told = findings.Where(f => f.RuleId == DeletionFindings.RuleId).Select(f => f.FindingId).ToList();
         int commands = d.Commands.Select(c => c.Command.Source).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         if (commands > 0 || told.Count > 0) parts.Add($"{(commands > 0 ? RoText.CountFem(commands, "comandă de ștergere", "comenzi de ștergere") : "comenzi de ștergere")}{(told.Count > 0 ? $" ({string.Join(", ", told.Take(3))}{(told.Count > 3 ? $" și încă {told.Count - 3}" : "")})" : "")}");
-        if (d.FromBin > 0) parts.Add($"{Files(d.FromBin)} eliminate definitiv din Coș");
-        return parts.Count == 0 ? $"{Heading} {None(d)}" : $"{Heading} Șterse: {string.Join("; ", parts)}.{(d.Lost > 0 ? " " + Lost(d) : "")}";
+        if (d.FromBin.Count > 0) parts.Add($"{Files(d.FromBin.Count)} {(d.FromBin.Count == 1 ? "eliminat" : "eliminate")} definitiv din Coș");
+        return parts.Count == 0 ? $"{Heading} {None(d)}{(d.Unplaced > 0 ? " " + Unplaced(d) : "")}" : $"{Heading} Șterse: {string.Join("; ", parts)}.{(d.Lost > 0 ? " " + Lost(d) : "")}";
     }
 }
