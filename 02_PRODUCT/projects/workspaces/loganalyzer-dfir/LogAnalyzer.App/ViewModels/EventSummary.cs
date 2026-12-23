@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
+using LogAnalyzer.Dfir.Analysis;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -52,6 +53,13 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var actor = EventFacts.Actor(e);
             var by = actor is { Length: > 0 } ? $", de contul {Value(actor)}" : "";
+            // Windows writes a cleared log with the provider „Eventlog”, exports also with „Security”: it is told first, whoever wrote it
+            if (EventRules.IsLogClear(e) || e.EventId == 1102 && EventFacts.From(e, "Security"))
+            {
+                var log = LogClearAssessment.ClearedChannel(e.EventId, e.XmlData) is { Length: > 0 } named ? named
+                    : EventFacts.Field(e, "Channel") ?? (ClearedLog.Match(e.Message ?? "") is { Success: true } m ? m.Groups[1].Value : null);
+                return log is null ? $"Un jurnal de evenimente a fost golit{by}" : $"Jurnalul „{Value(log)}” a fost golit{by}";
+            }
             if (EventFacts.Process(e) is { } p)
             {
                 var program = EventFacts.FileName(p.Image.Length > 0 ? p.Image : p.Command.Program);
@@ -107,10 +115,11 @@ namespace LogAnalyzer.UI.ViewModels
                 4698 => Task("Activitate planificată creată"),
                 4699 => Task("Activitate planificată ștearsă"),
                 4702 => Task("Activitate planificată modificată"),
-                1102 => $"Jurnalul „Security” a fost golit{by}",
                 _ => null,
             };
         }
+
+        private static readonly Regex ClearedLog = new(@"^\s*The (.{1,120}?) log file was cleared", RegexOptions.CultureInvariant);
 
         private static string Value(string text) => EventFacts.Shown(text, 160);
 
