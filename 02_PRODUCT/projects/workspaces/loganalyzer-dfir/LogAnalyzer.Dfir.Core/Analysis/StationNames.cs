@@ -3,9 +3,19 @@ using System.Text.RegularExpressions;
 
 namespace LogAnalyzer.Dfir.Analysis;
 
+/// <summary>The name of a computer, whole unless said otherwise.</summary>
+/// <param name="MayBeCut">Windows writes its whole name in the event logs; what asks it for the short one (a PowerShell transcript, the state collected by the application) gets it cut at 15 characters.</param>
+public readonly record struct StationName(string Text, bool MayBeCut = false)
+{
+    public int Length => Text.Length;
+    public static implicit operator StationName(string text) => new(text);
+    public override string ToString() => Text;
+}
+
 /// <summary>
 /// Which names of the case are of one computer. The analysis and the verifier both ask here, so that one never takes for two the computer that is one for the other (review R20A, 1).
-/// „PC01” and „PC01.lab.local” are one computer; so are a name cut at 15 characters and the whole one. Two names with different domains are two.
+/// „PC01” and „PC01.lab.local” are one computer; so are a name cut at 15 characters and the whole one. Two names with different domains are two, and so are a name of 15 characters and a longer
+/// one that begins with it when the event logs write both (review R21B, 3).
 /// </summary>
 public sealed class StationNames
 {
@@ -18,19 +28,28 @@ public sealed class StationNames
     private readonly Dictionary<string, string> _written = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The names with a domain by their first part, and those longer than 15 characters by their first 15.</summary>
     private readonly ILookup<string, string> _withDomain, _uncut;
-    /// <summary>When the first and the last record that names a computer is from, whatever log or file it is in; no time when one of them has none.</summary>
-    private readonly Dictionary<string, (DateTimeOffset First, DateTimeOffset Last)?> _named = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The names of exactly 15 characters that the event logs write beside a longer one that begins with them: each is whole there, and in other records it can be either of the two.</summary>
+    private readonly HashSet<string> _alsoWhole;
+    /// <summary>When the first and the last record that names a computer is from, whatever log or file it is in; no time when one of them has none. Apart, the records whose name can be of either.</summary>
+    private readonly Dictionary<string, (DateTimeOffset First, DateTimeOffset Last)?> _named = new(StringComparer.OrdinalIgnoreCase), _ofEither = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>A name → the later names of the same computer.</summary>
     private readonly Dictionary<string, HashSet<string>> _later = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (HashSet<string> All, HashSet<string> Last)> _followed = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="records">The computer each record names (cleaned, not empty) and its time.</param>
     /// <param name="others">Names written elsewhere than in a record: the station and the scope of the case.</param>
-    public StationNames(IEnumerable<(string Name, DateTimeOffset? At)> records, IEnumerable<string>? others = null)
+    public StationNames(IEnumerable<(StationName Name, DateTimeOffset? At)> records, IEnumerable<string>? others = null)
     {
-        foreach (var (name, time) in records)
-            if (_written.TryAdd(name, name)) _named[name] = time is { } first ? (first, first) : null;
-            else if (_named[name] is var (from, to)) _named[name] = time is { } at ? (at < from ? at : from, at > to ? at : to) : null;
+        var all = records.ToList();
+        var logged = all.Where(r => !r.Name.MayBeCut).Select(r => r.Name.Text).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _alsoWhole = logged.Where(w => Label(w).Length > ShortNameLength).Select(w => w[..ShortNameLength]).Where(logged.Contains).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, time) in all)
+        {
+            var (text, times) = (name.Text, OfEither(name) ? _ofEither : _named);
+            _written.TryAdd(text, text);
+            if (times.TryAdd(text, time is { } first ? (first, first) : null)) continue;
+            if (times[text] is var (from, to)) times[text] = time is { } at ? (at < from ? at : from, at > to ? at : to) : null;
+        }
         foreach (var name in others ?? []) _written.TryAdd(name, name);
         _withDomain = _written.Values.Where(w => w.Contains('.')).ToLookup(Label, StringComparer.OrdinalIgnoreCase);
         _uncut = _written.Values.Where(w => Label(w).Length > ShortNameLength).ToLookup(w => w[..ShortNameLength], StringComparer.OrdinalIgnoreCase);
@@ -48,28 +67,39 @@ public sealed class StationNames
 
     public static string Label(string name) => name.Split('.')[0];
 
-    /// <summary>The same name, or one of the two without its domain or cut at 15 characters.</summary>
-    public static bool MayBe(string a, string b)
+    /// <summary>The name can be of the computer with this whole name and of one with a longer name.</summary>
+    public bool OfEither(StationName name) => name.MayBeCut && _alsoWhole.Contains(name.Text);
+
+    /// <summary>The same name, or one of the two without its domain or cut at 15 characters, unless the event logs show that the short one is whole.</summary>
+    public bool MayBe(string a, string b) =>
+        Fits(a, b) && (Label(a).Equals(Label(b), StringComparison.OrdinalIgnoreCase) || !_alsoWhole.Contains(Label(a)) && !_alsoWhole.Contains(Label(b)));
+
+    /// <summary>The same name, or one of the two without its domain or cut at 15 characters. A name with a domain is never cut.</summary>
+    public static bool Fits(string a, string b)
     {
         if (a.Equals(b, StringComparison.OrdinalIgnoreCase)) return true;
         if (a.Contains('.') && b.Contains('.')) return false;
         string x = Label(a), y = Label(b);
-        return x.Equals(y, StringComparison.OrdinalIgnoreCase) || x.Length == ShortNameLength && y.StartsWith(x, StringComparison.OrdinalIgnoreCase)
-            || y.Length == ShortNameLength && x.StartsWith(y, StringComparison.OrdinalIgnoreCase);
+        return x.Equals(y, StringComparison.OrdinalIgnoreCase) || a.Length == ShortNameLength && y.StartsWith(a, StringComparison.OrdinalIgnoreCase)
+            || b.Length == ShortNameLength && x.StartsWith(b, StringComparison.OrdinalIgnoreCase);
     }
 
     private IEnumerable<string> LongerForms(string name) =>
-        name.Contains('.') ? [] : name.Length == ShortNameLength ? _withDomain[name].Concat(_uncut[name]) : _withDomain[name];
+        name.Contains('.') ? [] : name.Length == ShortNameLength && !_alsoWhole.Contains(name) ? _withDomain[name].Concat(_uncut[name]) : _withDomain[name];
 
     /// <summary>The whole form of a name, when the case writes only one.</summary>
     public string Whole(string name) => LongerForms(name).Distinct(StringComparer.OrdinalIgnoreCase).ToList() is { Count: 1 } one ? one[0] : name;
 
     /// <summary>The computer a name stands for: the last name of that computer, with the domain when some record writes it. Null when the name leads to several (the name of an image from which
     /// stations were made, a cut name that fits two whole ones).</summary>
-    public string? Of(string name) => Follow(name).Last is { Count: 1 } one ? one.First() : null;
+    public string? Of(StationName name) => LastOf(name) is { Count: 1 } one ? one.First() : null;
 
     /// <summary>The two names can be of one computer.</summary>
-    public bool CanBeOne(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase) || Follow(a).Last.Overlaps(Follow(b).Last);
+    public bool CanBeOne(StationName a, StationName b) => a.Text.Equals(b.Text, StringComparison.OrdinalIgnoreCase) || LastOf(a).Overlaps(LastOf(b));
+
+    /// <summary>The computers a name can be of, each by its last name.</summary>
+    private HashSet<string> LastOf(StationName name) =>
+        !OfEither(name) ? Follow(name.Text).Last : _uncut[name.Text].Append(name.Text).SelectMany(n => Follow(n).Last).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>All the names a name leads to, by its longer forms and by the later names, and the last of them.</summary>
     private (HashSet<string> All, HashSet<string> Last) Follow(string name)
@@ -85,6 +115,24 @@ public sealed class StationNames
             foreach (var x in next.Where(seen.Add)) queue.Enqueue(x);
         }
         return _followed[name] = (seen, last);
+    }
+
+    /// <summary>
+    /// Windows writes the change of its name itself (System 6011: the older name, the newer one). An older name that still writes later is of another computer, so it stays apart. Two names of at
+    /// most 15 characters may both be cut there: one that is of a computer of the case, or the beginning of the name of another, is the one the record itself is from, or not known.
+    /// </summary>
+    public void RenamedAt(DateTimeOffset at, string before, string after, string recordOf, IEnumerable<(StationName Name, DateTimeOffset? At)> records)
+    {
+        (before, after) = (Label(Clean(before)), Label(Clean(after)));
+        if (before.Length == 0 || after.Length == 0 || before.Equals(after, StringComparison.OrdinalIgnoreCase)) return;
+        if (before.Length <= ShortNameLength && after.Length <= ShortNameLength)
+        {
+            if (_alsoWhole.Contains(before) && !Fits(before, recordOf) || _alsoWhole.Contains(after) && !Fits(after, recordOf)) return;
+            (before, after) = (_alsoWhole.Contains(before) ? Label(recordOf) : before, _alsoWhole.Contains(after) ? Label(recordOf) : after);
+        }
+        var old = InRecords.Where(n => MayBe(n, before) && !MayBe(n, after)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // the older name in a record that may have the newer one cut does not say that the older computer still writes
+        if (!records.Any(r => r.At > at + TimeSpan.FromMinutes(10) && old.Contains(r.Name.Text) && !(r.Name.MayBeCut && Fits(r.Name.Text, after)))) Renamed(before, after);
     }
 
     /// <summary>One computer had the older name first: whatever is written with it, with or without a domain, is of the computer with the newer one.</summary>
@@ -126,11 +174,12 @@ public sealed class StationNames
         return names;
     }
 
-    /// <summary>Everything in the case that can be of the first computer is older than everything that can be of the second.</summary>
+    /// <summary>Everything in the case that can be of the first computer is older than everything that can be of the second; what can be of either of these two does not tell.</summary>
     public bool Ended(string old, string before)
     {
-        var last = _named.Where(n => MayBe(n.Key, old)).Select(n => n.Value).ToList();
-        var first = _named.Where(n => MayBe(n.Key, before)).Select(n => n.Value).ToList();
+        List<(DateTimeOffset First, DateTimeOffset Last)?> Times(string of, string other) =>
+            [.. _named.Where(n => MayBe(n.Key, of)).Concat(_ofEither.Where(n => Fits(n.Key, of) && !Fits(n.Key, other))).Select(n => n.Value)];
+        var (last, first) = (Times(old, before), Times(before, old));
         return last.Count > 0 && first.Count > 0 && last.All(t => t is not null) && first.All(t => t is not null) && last.Max(t => t!.Value.Last) < first.Min(t => t!.Value.First);
     }
 }

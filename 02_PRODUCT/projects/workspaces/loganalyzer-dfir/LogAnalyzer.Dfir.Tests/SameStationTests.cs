@@ -10,7 +10,7 @@ namespace LogAnalyzer.Dfir.Tests;
 /// </summary>
 public sealed class SameStationTests : IDisposable
 {
-    private readonly VerificationLab _lab = new();
+    private VerificationLab _lab = new();
     public void Dispose() => _lab.Dispose();
 
     private const string Program = @"C:\Users\ana\AppData\Local\x.exe";
@@ -60,12 +60,80 @@ public sealed class SameStationTests : IDisposable
     [InlineData("PC01.a.local", "PC01.b.local", StandardState.Supported, "stații cu nume diferite")]    // one short name in two domains
     [InlineData("PC01", "pc01", StandardState.Verified, "2 surse independente")]
     [InlineData("PC01", "PC01.lab.local", StandardState.Verified, "2 surse independente")]      // one computer, named with and without its domain
-    [InlineData("STATIE-CONTABIL", "statie-contabilitate.lab.local", StandardState.Verified, "2 surse independente")]   // the short name Windows cuts at 15 characters
+    [InlineData("STATIE-CONTABIL", "statie-contabilitate.lab.local", StandardState.Supported, "stații cu nume diferite")]   // an event log writes the whole name: the one of 15 characters is not cut
+    [InlineData(First, Tenth, StandardState.Supported, "stații cu nume diferite (PC-SECRETARIAT1, PC-SECRETARIAT10)")]
     public void Two_sources_confirm_each_other_only_on_one_station(string first, string second, StandardState expected, string says)
     {
         Import("sec", "evtx"); Import("sys", "evtx");
         Is(expected, Judge([Row("sec", Security, first), Row("sys", Sysmon, second)]), says);
     }
+
+    // two computers whose names differ only after the 15th character (review R21B, 3)
+    private const string First = "PC-SECRETARIAT1", Tenth = "PC-SECRETARIAT10";
+
+    [Theory]
+    [InlineData("statie-contabilitate.lab.local", "STATIE-CONTABIL")]
+    [InlineData(Tenth, First)]
+    public void A_name_that_another_source_cut_at_15_characters_is_of_the_station_whose_log_writes_it_whole(string whole, string cut)
+    {
+        Import("sec", "evtx"); Import("bam", "system_hive");
+        Is(StandardState.Verified, Judge([Row("sec", Security, whole), Row("bam", "BAM", cut)]), "2 surse independente");
+    }
+
+    [Theory]
+    [InlineData(First)]
+    [InlineData(Tenth)]
+    public void A_name_that_may_be_cut_confirms_neither_of_two_stations_that_it_fits(string cited)
+    {
+        Import("sec", "evtx"); Import("sys", "evtx"); Import("bam", "system_hive");
+        Row("sys", Sysmon, cited == First ? Tenth : First, path: @"C:\Windows\System32\cmd.exe");   // in the case, not cited
+        Is(StandardState.Supported, Judge([Row("sec", Security, cited), Row("bam", "BAM", First)]), "nu se știe de pe ce stație", "mai multe stații (PC-SECRETARIAT1, PC-SECRETARIAT10)");
+    }
+
+    [Theory]
+    [InlineData(First, true)]       // the station has this whole name
+    [InlineData(First, false)]
+    [InlineData(Tenth, true)]       // the case has its name cut: its own logs write it whole
+    [InlineData(Tenth, false)]
+    public void What_was_collected_on_one_of_two_stations_with_nearly_the_same_name_is_of_that_one(string station, bool itsOwnLog)
+    {
+        _lab.Dispose(); _lab = new(First);   // Windows gives the case at most 15 characters
+        _lab.Evidence("sec", Security); _lab.Evidence("bam", "system_hive"); Import("other", "evtx");
+        var other = station == First ? Tenth : First;
+        EvidenceRef own = Row("sec", Security, station), brought = Row("other", Security, other);
+        var v = Judge([itsOwnLog ? own : brought, Row("bam", "BAM", "")]);
+        if (itsOwnLog) Is(StandardState.Verified, v, "2 surse independente"); else Is(StandardState.Supported, v, "stații cu nume diferite (PC-SECRETARIAT1, PC-SECRETARIAT10)");
+    }
+
+    [Theory]
+    [InlineData(First, Tenth, true)]
+    [InlineData(First, Tenth, false)]
+    [InlineData(Tenth, First, true)]
+    [InlineData(Tenth, First, false)]
+    [InlineData(First, Tenth + ".lab.local", true)]
+    [InlineData(First, Tenth + ".lab.local", false)]
+    public void A_station_renamed_from_the_short_name_to_a_longer_one_or_back_is_one_station(string before, string after, bool byTheEventOfTheChange)
+    {
+        Import("sec", Security); Import("sys", "EventLog:System"); Import("bam", "system_hive");
+        Record("sec", 41, before, -600);
+        if (byTheEventOfTheChange) Changed("sys", before, after, -500); else Record("sec", 42, after, -500);
+        Is(StandardState.Verified, Judge([Record("sec", 77, after), Row("bam", "BAM", First)]), "2 surse independente");
+    }
+
+    [Fact]
+    public void The_event_of_a_change_does_not_join_a_station_that_still_writes_the_older_name()
+    {
+        Import("sec", Security); Import("sys", "EventLog:System"); Import("smon", Sysmon);
+        Changed("sys", First, Tenth, -500);
+        Is(StandardState.Supported, Judge([Record("sec", 77, Tenth), Record("smon", 5, First, source: Sysmon)]), "stații cu nume diferite (PC-SECRETARIAT1, PC-SECRETARIAT10)");
+    }
+
+    /// <summary>System 6011, as the timeline writes it.</summary>
+    private void Changed(string key, string before, string after, double minutes) => _lab.Events.Add(new TimelineEvent
+    {
+        Time = Timestamp.FromUtc(VerificationLab.T0.AddMinutes(minutes).UtcDateTime, "", "test"), Source = "EventLog:System", EventId = "6011", Host = after, EvidenceId = _lab.Ev[key].EvidenceId,
+        Locator = "EventRecordID=90", TimeSemantics = "recorded", Summary = $"EventLog 6011: Data0={before.Split('.')[0]}; Data1={after.Split('.')[0]}",
+    });
 
     [Fact]
     public void A_row_that_names_no_station_proves_nothing_in_a_case_with_several()

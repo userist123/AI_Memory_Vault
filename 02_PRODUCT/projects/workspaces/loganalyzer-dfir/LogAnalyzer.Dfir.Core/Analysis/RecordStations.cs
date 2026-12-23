@@ -21,17 +21,12 @@ internal sealed class RecordStations
 
     public RecordStations(IReadOnlyList<TimelineEvent> events)
     {
-        _names = new(events.Select(e => (Name: Of(e), At: e.Time.Utc)).Where(x => x.Name.Length > 0));
+        var records = events.Select(e => (Name: Of(e), At: e.Time.Utc)).Where(x => x.Name.Length > 0);
+        _names = new(records);
         if (_names.InRecords.Count > 1)
         {
-            // Windows writes the change (System 6011: the older name, the newer one). An older name that still writes later is of another computer, so it stays apart.
             foreach (var e in events.Where(e => e.EventId == "6011" && e.Time.Utc is not null && e.Source.Equals("EventLog:System", StringComparison.OrdinalIgnoreCase)).OrderBy(e => e.Time.Utc))
-            {
-                string before = StationNames.Label(StationNames.Clean(e.Fields.GetValueOrDefault("Data0") ?? "")), after = StationNames.Label(StationNames.Clean(e.Fields.GetValueOrDefault("Data1") ?? ""));
-                if (before.Length == 0 || after.Length == 0 || before.Equals(after, StringComparison.OrdinalIgnoreCase)) continue;
-                var old = _names.InRecords.Where(n => StationNames.MayBe(n, before) && !StationNames.MayBe(n, after)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                if (!events.Any(x => x.Time.Utc > e.Time.Utc + TimeSpan.FromMinutes(10) && old.Contains(Of(x)))) _names.Renamed(before, after);
-            }
+                _names.RenamedAt(e.Time.Utc!.Value, e.Fields.GetValueOrDefault("Data0") ?? "", e.Fields.GetValueOrDefault("Data1") ?? "", Of(e).Text, records);
             RenamedByTheirLogs(events);
             InstalledBefore(events);
         }
@@ -39,7 +34,7 @@ internal sealed class RecordStations
         Names = Computers();
     }
 
-    private List<string> Computers() => _names.InRecords.Select(_names.Of).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+    private List<string> Computers() => _names.InRecords.Select(n => _names.Of(n)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
         .OrderByDescending(n => n.Contains('.')).ThenBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Without the event of the change, the numbers of the records of one log say it (<see cref="StationNames.RenamedIn"/>), as for the verifier.</summary>
@@ -48,11 +43,11 @@ internal sealed class RecordStations
         var first = new Dictionary<string, string>(StringComparer.Ordinal);
         var mixed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var e in events.Where(IsLogged))
-            if (Of(e) is { Length: > 0 } name && !first.TryAdd(e.EvidenceId, name) && !first[e.EvidenceId].Equals(name, StringComparison.OrdinalIgnoreCase)) mixed.Add(e.EvidenceId);
+            if (Of(e).Text is { Length: > 0 } name && !first.TryAdd(e.EvidenceId, name) && !first[e.EvidenceId].Equals(name, StringComparison.OrdinalIgnoreCase)) mixed.Add(e.EvidenceId);
         if (mixed.Count == 0) return;
         foreach (var log in events.Where(e => mixed.Contains(e.EvidenceId) && Of(e).Length > 0).GroupBy(e => e.EvidenceId, StringComparer.Ordinal).Select(g => g.ToList()))
             if (IsLogged(log[0]) && log.TrueForAll(e => e.Source.Equals(log[0].Source, StringComparison.OrdinalIgnoreCase)) && !log[0].Source.Contains("Forwarded", StringComparison.OrdinalIgnoreCase))
-                _names.RenamedIn(log.ConvertAll(e => (Of(e), e.Locator)), unless: names => HaveLogsOfTheirOwn(names, events));
+                _names.RenamedIn(log.ConvertAll(e => (Of(e).Text, e.Locator)), unless: names => HaveLogsOfTheirOwn(names, events));
     }
 
     /// <summary>The name Windows gives by itself to a computer that it was just installed on, by its kind: WIN-, DESKTOP-, LAPTOP- or MININT- and random letters and digits.</summary>
@@ -79,20 +74,20 @@ internal sealed class RecordStations
     private static bool IsLogged(TimelineEvent e) => e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Two of the names have each its own log of one channel: a computer keeps only one.</summary>
-    private static bool HaveLogsOfTheirOwn(IReadOnlyList<string> names, IReadOnlyList<TimelineEvent> events)
+    private bool HaveLogsOfTheirOwn(IReadOnlyList<string> names, IReadOnlyList<TimelineEvent> events)
     {
-        var logs = events.Where(IsLogged).GroupBy(e => (Channel: e.Source.ToLowerInvariant(), e.EvidenceId), Of)
-            .ToLookup(g => g.Key.Channel, g => { var written = g.Distinct(StringComparer.OrdinalIgnoreCase).ToList(); return names.Where(n => written.Exists(w => StationNames.MayBe(w, n))).ToList(); });
+        var logs = events.Where(IsLogged).GroupBy(e => (Channel: e.Source.ToLowerInvariant(), e.EvidenceId), e => Of(e).Text)
+            .ToLookup(g => g.Key.Channel, g => { var written = g.Distinct(StringComparer.OrdinalIgnoreCase).ToList(); return names.Where(n => written.Exists(w => _names.MayBe(w, n))).ToList(); });
         return logs.Any(channel => names.Any(a => names.Any(b => a != b && channel.Any(l => l.Contains(a) && !l.Contains(b)) && channel.Any(l => l.Contains(b) && !l.Contains(a)))));
     }
 
-    private readonly Dictionary<string, string> _keys = new(StringComparer.Ordinal);
+    private readonly Dictionary<StationName, string> _keys = [];
 
     /// <summary>One text for all the records of a computer, to group by; "" in a case with one computer, for a record that does not name its own and for a name that fits several.</summary>
     public string Key(TimelineEvent e) => Key(Of(e));
 
     /// <summary>The same text for the name of a computer.</summary>
-    public string Key(string host)
+    public string Key(StationName host)
     {
         if (!Several) return "";
         if (!_keys.TryGetValue(host, out var key)) _keys[host] = key = Name(host).ToLowerInvariant();
@@ -100,10 +95,12 @@ internal sealed class RecordStations
     }
 
     /// <summary>The computer a name stands for, by the name it has now, written whole; "" when nothing is named or the name fits several computers of the case.</summary>
-    public string Name(string host) => StationNames.Clean(host) is { Length: > 0 } name ? _names.Of(name) ?? "" : "";
+    public string Name(StationName host) => Clean(host) is { Length: > 0 } name ? _names.Of(name) ?? "" : "";
+
+    private static StationName Clean(StationName host) => host with { Text = StationNames.Clean(host.Text) };
 
     /// <summary>Why the computer of a record is not known although the record names one; "" when it names none.</summary>
-    public string FitsSeveral(string host) => Several && StationNames.Clean(host) is { Length: > 0 } name && Key(host).Length == 0 ? $" (numele „{name}” se potrivește cu mai multe calculatoare din caz)" : "";
+    public string FitsSeveral(StationName host) => Several && Clean(host) is { Length: > 0 } name && Key(host).Length == 0 ? $" (numele „{name}” se potrivește cu mai multe calculatoare din caz)" : "";
 
     /// <summary>The records of one thing, apart for each computer; those that do not name theirs go with the only one that is named.</summary>
     public IEnumerable<List<TRow>> Split<TRow>(IEnumerable<TRow> rows, Func<TRow, TimelineEvent> of)
@@ -113,41 +110,46 @@ internal sealed class RecordStations
     }
 
     /// <summary>Known to be of the same station.</summary>
-    public bool Same(string a, string b) => !Several || Key(a) is { Length: > 0 } of && of == Key(b);
+    public bool Same(StationName a, StationName b) => !Several || Key(a) is { Length: > 0 } of && of == Key(b);
 
     /// <summary>Known to be of two different stations.</summary>
-    public bool Apart(string a, string b) => Several && StationNames.Clean(a) is { Length: > 0 } x && StationNames.Clean(b) is { Length: > 0 } y && !_names.CanBeOne(x, y);
+    public bool Apart(StationName a, StationName b) => Several && Clean(a) is { Length: > 0 } x && Clean(b) is { Length: > 0 } y && !_names.CanBeOne(x, y);
 
     /// <summary>
-    /// In a case with several stations, each finding whose cited records are all of one says which; the others stay as they are. In a case with one station nothing changes.
+    /// In a case with several stations, each finding whose cited records are all of one says which; the others stay as they are. In a case with one station nothing changes. A finding that took from
+    /// a transcript a name which is of one computer, or the beginning of the name of another, is of neither for sure.
     /// </summary>
     public List<Finding> Place(IReadOnlyList<Finding> findings, IReadOnlyList<TimelineEvent> events)
     {
         if (!Several) return [.. findings];
-        var of = HostOf(findings.Where(f => f.Host.Length == 0), events);
+        bool OfEither(Finding f) => _names.OfEither(new(StationNames.Clean(f.Host), MayBeCut: true));
+        var of = HostOf(findings.Where(f => f.Host.Length == 0 || OfEither(f)), events);
         return findings.Select(f =>
         {
-            if (f.Host.Length > 0 || f.SupportingEvidence.Count == 0) return f;
-            var hosts = f.SupportingEvidence.Select(r => of.GetValueOrDefault((r.EvidenceId, r.Locator)) ?? "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (f.Host.Length > 0 && !OfEither(f) || f.SupportingEvidence.Count == 0) return f;
+            var hosts = f.SupportingEvidence.Select(r => of.GetValueOrDefault((r.EvidenceId, r.Locator), "")).Distinct().ToList();
+            if (f.Host.Length > 0)
+                return hosts.Exists(h => h.Length > 0) && hosts.TrueForAll(h => h.Length == 0 || _names.OfEither(h) && Key(h).Length == 0)
+                    ? f.WithHost("", $"Stație neprecizată: numele „{f.Host}” din probe se potrivește cu mai multe calculatoare din caz.") : f;
             return hosts.All(h => Same(hosts[0], h)) ? f.WithHost(Name(hosts[0])) : f;
         }).ToList();
     }
 
     /// <summary>The computer named by each cited record; one locator with two computers names none.</summary>
-    private static Dictionary<(string, string), string> HostOf(IEnumerable<Finding> findings, IReadOnlyList<TimelineEvent> events)
+    private static Dictionary<(string, string), StationName> HostOf(IEnumerable<Finding> findings, IReadOnlyList<TimelineEvent> events)
     {
         var cited = findings.SelectMany(f => f.SupportingEvidence).Select(r => (r.EvidenceId, r.Locator)).ToHashSet();
-        var of = new Dictionary<(string, string), string>();
+        var of = new Dictionary<(string, string), StationName>();
         foreach (var e in events)
         {
             var key = (e.EvidenceId, e.Locator);
             if (!cited.Contains(key)) continue;
             var name = Of(e);
-            if (!of.TryAdd(key, name) && !of[key].Equals(name, StringComparison.OrdinalIgnoreCase)) of[key] = "";
+            if (!of.TryAdd(key, name) && !of[key].Text.Equals(name.Text, StringComparison.OrdinalIgnoreCase)) of[key] = "";
         }
         return of;
     }
 
     /// <summary>The computer the record is from, or "" when it does not say it. A Jump List writes the computer on which the opened file was, which is another thing.</summary>
-    public static string Of(TimelineEvent e) => e.Source == "JumpList" ? "" : StationNames.Clean(e.Host);
+    public static StationName Of(TimelineEvent e) => new(e.Source == "JumpList" ? "" : StationNames.Clean(e.Host), MayBeCut: !IsLogged(e));
 }
