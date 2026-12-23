@@ -103,7 +103,7 @@ public static class AfterConnect
         if (Ev(e, Sysmon, 1)) return (AfterConnectKind.Execution, F(e, "Image").Length > 0 ? F(e, "Image") : e.Process, "Sysmon 1");
         if (Ev(e, Sysmon, 11)) return (AfterConnectKind.FileTouched, F(e, "TargetFilename").Length > 0 ? F(e, "TargetFilename") : e.Path, "Sysmon 11");
         if (e.Source is "LNK" or "JumpList") return (AfterConnectKind.FileTouched, e.Path, e.Source == "LNK" ? "scurtătură LNK" : "Jump List");
-        if (e.Source == "BrowserDownload") return (AfterConnectKind.Download, e.Path, "istoric browser");
+        if (e.Source == "BrowserDownload") return (AfterConnectKind.Download, e.Path, Wp14Rules.Unfinished(e) is { Length: > 0 } how ? "istoric browser, " + how : "istoric browser");
         return (null, "", "");
     }
 

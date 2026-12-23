@@ -68,6 +68,61 @@ public sealed class Wp14DisguisedNameTests
         Assert.Contains("nu apare că a rulat", f.PlainWhat);
     }
 
+    private static TimelineEvent Shortcut(string at, string opens) => W11.Row("LNK", 0, opens[(opens.LastIndexOf('\\') + 1)..], opens, "", ("LnkPath", at));
+
+    /// <summary>Review R16B, 4: UserAssist says that a shortcut was opened, not that a program ran; a manual in the Start menu has such a shortcut.</summary>
+    [Theory]
+    [InlineData(@"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Unealta\ReadMe.txt.lnk")]
+    [InlineData(@"C:\Users\user\Desktop\Manual de utilizare.pdf.lnk")]
+    [InlineData(@"{0139D44E-6AFE-49F2-8690-3DAFCAE6FFB8}\Unealta\ReadMe.txt.lnk")]
+    public void A_shortcut_is_judged_by_what_it_opens(string path)
+    {
+        var name = path[(path.LastIndexOf('\\') + 1)..];
+        // what it opens is not known: said so, never High, never „a rulat”
+        var unknown = Assert.Single(Run(Row("UserAssist", path)));
+        Assert.True(unknown.Severity <= Severity.Medium);
+        Assert.NotEqual(SemanticType.Execution, unknown.SemanticType);
+        Assert.StartsWith("A fost deschisă o scurtătură numită ca un document: „" + name + "”.", unknown.PlainWhat);
+        Assert.DoesNotContain("a rulat", unknown.PlainWhat);
+        Assert.Contains("scurtătura obișnuită a unui document", Assert.Single(unknown.AlternativeExplanations));
+        // its own file says that it opens the document: nothing is hidden
+        Assert.Empty(Run(Row("UserAssist", path), Shortcut(path, @"C:\Program Files\Unealta\" + name[..^4])));
+        // its own file says that it opens a program: as a program that ran
+        var program = Assert.Single(Run(Row("UserAssist", path), Shortcut(path, @"C:\Windows\System32\cmd.exe")));
+        Assert.Equal((Severity.High, SemanticType.Execution), (program.Severity, program.SemanticType));
+        Assert.Contains("a rulat. Numele se termină în", program.PlainWhat);
+        Assert.Contains("care pornește programul „cmd.exe”", program.PlainWhat);
+        // a shortcut file that does not say what it opens leaves the question open, one of another folder says nothing about this one
+        Assert.Equal(Severity.Medium, Assert.Single(Run(Row("UserAssist", path), Shortcut(path, ""))).Severity);
+    }
+
+    [Fact]
+    public void The_shortcut_of_a_document_in_another_folder_does_not_excuse_this_one()
+    {
+        var f = Assert.Single(Run(Row("UserAssist", @"C:\Users\user\Desktop\Factura.pdf.lnk"), Shortcut(@"C:\Users\user\Documents\Factura.pdf.lnk", @"C:\Acte\Factura.pdf")));
+        Assert.Equal(Severity.Medium, f.Severity);
+        // the hidden mark is never in the name of a document's shortcut
+        Assert.Single(Run(Row("UserAssist", "C:\\Users\\user\\Desktop\\poza\u202Egpj.lnk"), Shortcut("C:\\Users\\user\\Desktop\\poza\u202Egpj.lnk", @"C:\Acte\Factura.pdf")));
+    }
+
+    /// <summary>Review R16B, 6: nothing of the file is on the station.</summary>
+    [Theory]
+    [InlineData("cancelled", "120", "")]
+    [InlineData("complete", "0", "")]
+    [InlineData("3", "120", "Firefox")]
+    public void A_download_that_was_not_finished_is_said_so(string state, string received, string browser)
+    {
+        TimelineEvent Download(string s, string r) => W11.Row("BrowserDownload", 0, "factura.pdf.exe", @"C:\a\factura.pdf.exe", "", ("State", s), ("ReceivedBytes", r), ("Browser", browser));
+        var f = Assert.Single(Run(Download(state, received)));
+        Assert.Equal(Severity.Low, f.Severity);
+        Assert.Contains("descărcare începută, neterminată", f.PlainWhat);
+        Assert.DoesNotContain("a fost descărcat", f.PlainWhat);
+        // tried again and finished
+        var again = Assert.Single(Run(Download(state, received), Download(browser.Length > 0 ? "1" : "complete", "120")));
+        Assert.Equal(Severity.Medium, again.Severity);
+        Assert.Contains("a fost descărcat din browser", again.PlainWhat);
+    }
+
     [Fact]
     public void The_hidden_mark_is_shown_never_copied_into_the_texts()
     {
