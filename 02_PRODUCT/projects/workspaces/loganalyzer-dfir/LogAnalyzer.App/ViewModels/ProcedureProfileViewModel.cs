@@ -28,6 +28,9 @@ namespace LogAnalyzer.UI.ViewModels
 
         public ProfileTable Table { get; }
         public string Title => ProfileTables.Title(Table);
+        /// <summary>Beside the name of the tab: how many rows it has, or that nothing was written there.</summary>
+        public string State => Rows().Count is var n && n == 0 ? "nedefinit" : LogAnalyzer.Dfir.Language.RoText.Count(n, "rând", "rânduri");
+        public void RowsChanged() => OnPropertyChanged(nameof(State));
         public string Section => ProfileTables.Section(Table);
 
         /// <summary>Simplu keeps these tabs behind „Mai multe secțiuni” (2026-10-23); display only, the tables and their checks are unchanged.</summary>
@@ -79,6 +82,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             Data.Clear();
             foreach (var row in ProfileTables.Cells(p, Table)) Data.Rows.Add(row.Cast<object>().ToArray());
+            RowsChanged();
         }
 
         /// <summary>Rows of the grid, without the completely empty ones.</summary>
@@ -166,6 +170,7 @@ namespace LogAnalyzer.UI.ViewModels
             data.Rows.Remove(view.Row);
             ProfileEdited();
             OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(IsEmptyAtLoad));
         }
 
         /// <summary>R7a: the library of known-good / known-bad fingerprint sets, shown under the tables.</summary>
@@ -191,6 +196,8 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The station's classification level as the profile stores it: the level's Name, or "" = nedefinit. Rules that depend on it (A18 log retention, N14 internet) read it.</summary>
         [ObservableProperty] private string _stationLevel = "";
         public const string StationLevelHelp = "Nivelul de secretizare al stației. Regulile care depind de nivel (cât timp se păstrează jurnalele de acces, A18, și dacă stația poate avea internet, N14) folosesc această valoare; fără ea rezultă NEDETERMINAT.";
+        /// <summary>„Simplu”: the same, without the codes of the checks.</summary>
+        public const string StationLevelHelpSimple = "Nivelul de secretizare al stației. Regulile care depind de nivel (cât timp se păstrează jurnalele de acces, și dacă stația poate avea internet) folosesc această valoare; fără ea rezultă NEDETERMINAT.";
         /// <summary>„nedefinit”, then the national levels, then NATO / UE, in the order of <see cref="LogAnalyzer.Dfir.Model.SecrecyLevels.All"/>.</summary>
         public static System.Collections.Generic.IReadOnlyList<StationLevelChoice> StationLevelChoices { get; } = BuildStationLevelChoices();
         private static System.Collections.Generic.List<StationLevelChoice> BuildStationLevelChoices()
@@ -210,9 +217,13 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The oldest the newest restore test may be, in days; empty = the default (180).</summary>
         [ObservableProperty] private string _backupRestoreTestMaxAgeDaysText = "";
         public const string BackupLimitsHelp = "Controlul copiilor de siguranță (S09) arată Neconform dacă ultima copie din Registrul copiilor de siguranță este mai veche decât prima valoare (implicit 30 de zile) și De verificat dacă ultimul test de restaurare este mai vechi decât a doua (implicit 180 de zile) sau lipsește. Valori între 1 și 3650; gol = implicit.";
+        /// <summary>„Simplu”: the same, without the codes of the checks.</summary>
+        public const string BackupLimitsHelpSimple = "Controlul copiilor de siguranță arată Neconform dacă ultima copie din Registrul copiilor de siguranță este mai veche decât prima valoare (implicit 30 de zile) și De verificat dacă ultimul test de restaurare este mai vechi decât a doua (implicit 180 de zile) sau lipsește. Valori între 1 și 3650; gol = implicit.";
         /// <summary>Planner #10 item 4 (check U07): the oldest the last training of a person may be, in days; empty = the default (365). Text, like the backup limits.</summary>
         [ObservableProperty] private string _trainingMaxAgeDaysText = "";
         public const string TrainingLimitHelp = "Controlul persoanelor din Registrul utilizatori (U07) arată De verificat dacă data ultimei instruiri a unui utilizator este mai veche decât această valoare (implicit 365 de zile) sau lipsește. Valori între 1 și 3650; gol = implicit.";
+        /// <summary>„Simplu”: the same, without the codes of the checks.</summary>
+        public const string TrainingLimitHelpSimple = "Controlul persoanelor din Registrul utilizatori arată De verificat dacă data ultimei instruiri a unui utilizator este mai veche decât această valoare (implicit 365 de zile) sau lipsește. Valori între 1 și 3650; gol = implicit.";
         private static int ParseDays(string? text) => string.IsNullOrWhiteSpace(text) ? 0 : int.TryParse(text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : -1;
         public const int SignInNoticeMaxLength = LogAnalyzer.Dfir.Profile.SignInNoticeResolver.MaxLength;
 
@@ -272,8 +283,8 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var t in ProfileTables.All)
             {
                 var tvm = new ProfileTableViewModel(t);
-                tvm.Data.RowChanged += (_, _) => { OnPropertyChanged(nameof(IsEmpty)); ProfileEdited(); };
-                tvm.Data.RowDeleted += (_, _) => { OnPropertyChanged(nameof(IsEmpty)); ProfileEdited(); };
+                tvm.Data.RowChanged += (_, _) => { tvm.RowsChanged(); OnPropertyChanged(nameof(IsEmpty)); ProfileEdited(); };
+                tvm.Data.RowDeleted += (_, _) => { tvm.RowsChanged(); OnPropertyChanged(nameof(IsEmpty)); ProfileEdited(); };
                 tvm.Data.ColumnChanged += (_, _) => ProfileEdited();
                 Tables.Add(tvm);
             }
@@ -288,6 +299,8 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>True while no table of the profile holds a row: the page then shows the "Ce este / de ce contează / primul pas" panel (rows 16-17).</summary>
         public bool IsEmpty => !_contentUnknown && Tables.All(t => t.Rows().Count == 0);
         public bool CanEdit => LogAnalyzer.Dfir.Auth.OperatorIdentity.MayEditAdministration;
+        /// <summary>The same as <see cref="IsEmpty"/>, but announced only when a profile is read or saved: the panel keeps its place while the person types.</summary>
+        public bool IsEmptyAtLoad => IsEmpty;
 
         private void Pull()
         {
@@ -313,6 +326,7 @@ namespace LogAnalyzer.UI.ViewModels
             ProfileEdited();
             Refresh();
             OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(IsEmptyAtLoad));
         }
 
         private void Refresh()
@@ -341,6 +355,7 @@ namespace LogAnalyzer.UI.ViewModels
                     SectionLines.Clear();
                     SectionLines.Add("Starea secțiunilor este necunoscută: fișierul profilului nu a putut fi citit.");
                     OnPropertyChanged(nameof(IsEmpty));
+                    OnPropertyChanged(nameof(IsEmptyAtLoad));
                 }
                 Status = $"Profilul din {path} există, dar nu poate fi citit ({r.Unreadable}). Nu s-a înlocuit nimic; ce este în tabele nu provine din el.";
                 return;
@@ -418,6 +433,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (path == ProfilePath) ProfileStored();
                 _contentUnknown = false;
                 OnPropertyChanged(nameof(IsEmpty));
+                OnPropertyChanged(nameof(IsEmptyAtLoad));
                 // the profile is written at this point: a failure of the audit below is reported as such, never as a failed save (review 2026-10-15)
                 string? auditError = null;
                 if (LogAnalyzer.UI.Services.AuthApp.IsReady)
@@ -458,7 +474,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!MayReplaceRows()) { Status = "Nu s-a importat nimic: modificările nesalvate au rămas pe pagină."; return; }
             _profile = r.Profile;
             Push();
-            Status = $"Importat din {source}: {r.RowsAccepted} rânduri valide, {r.RowsRejected} cu erori (rămân în tabel, marcate în listă; nu se salvează până nu sunt corectate).";
+            Status = $"Importat din {source}: {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsAccepted, "rând valid", "rânduri valide")}, {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsRejected, "rând cu erori", "rânduri cu erori")} (rămân în tabel, marcate în listă; nu se salvează până nu sunt corectate).";
         }
 
         [RelayCommand]
@@ -466,7 +482,16 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (SelectedTable is null) { Status = "Ca să importați un CSV, alegeți întâi tabelul în care intră datele (dați clic pe el în listă)."; return; }
             var dlg = new OpenFileDialog { Filter = "CSV / text (*.csv;*.tsv;*.txt)|*.csv;*.tsv;*.txt|Toate fișierele|*.*", Title = $"Importați CSV în „{SelectedTable.Title}”" };
-            if (dlg.ShowDialog() == true) ImportText(File.ReadAllText(dlg.FileName), dlg.FileName);
+            if (dlg.ShowDialog() == true) ImportCsvFile(dlg.FileName);
+        }
+
+        /// <summary>A CSV file as Excel or a text editor saved it; the status says in which encoding it was read.</summary>
+        internal void ImportCsvFile(string path)
+        {
+            string text, encoding;
+            try { text = LogAnalyzer.Dfir.Registers.RegisterText.ReadFile(path, out encoding); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = "Fișierul nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
+            ImportText(text, $"{path} (citit ca {encoding})");
         }
 
         [RelayCommand]
@@ -489,7 +514,7 @@ namespace LogAnalyzer.UI.ViewModels
             var r = ProfileImport.Text(_profile, SelectedTable.Table, text, ReplaceOnImport, LogAnalyzer.UI.Views.ColumnLabels.For);
             Push();
             ShowIssues(r.Issues);
-            Status = $"{SelectedTable.Title} din {source}: {r.RowsAccepted} rânduri adăugate, {r.RowsRejected} respinse" + (r.RowsRejected > 0 ? " (vezi lista, pe linii). Coloanele așteptate: " + SelectedTable.Columns + "." : ".");
+            Status = $"{SelectedTable.Title} din {source}: {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsAccepted, "rând adăugat", "rânduri adăugate")}, {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsRejected, "rând respins", "rânduri respinse")}" + (r.RowsRejected > 0 ? " (vezi lista, pe linii). Coloanele așteptate: " + SelectedTable.Columns + "." : ".");
         }
     }
 }
