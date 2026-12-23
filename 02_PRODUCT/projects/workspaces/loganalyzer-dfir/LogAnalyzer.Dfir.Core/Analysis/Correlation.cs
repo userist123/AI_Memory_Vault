@@ -698,7 +698,7 @@ public static class Correlation
                 FindingId = Id(), RuleId = "PERSIST-TASK", Title = $"Activitate planificată care rulează un script sau pornește dintr-o locație în care conturi fără drepturi de administrator pot scrie: {taskName}",
                 Severity = Severity.High, Category = "Persistence", Classification = Classification.Direct, Confidence = Confidence.Medium, MitreTechniqueId = "T1053.005",
                 FirstSeenUtc = cited[0].Time.Utc, LastSeenUtc = fromEarlier ? created.Time.Utc : null, User = user,
-                PlainWhat = $"a programat în Windows activitatea {PlainPhrases.Q(PlainPhrases.Leaf(taskName))}, care rulează singură un script sau un program dintr-un folder în care se poate scrie fără drepturi de administrator",
+                PlainWhat = $"a creat în Windows activitatea planificată {PlainPhrases.Q(PlainPhrases.Leaf(taskName))}, care rulează singură un script sau un program dintr-un folder în care se poate scrie fără drepturi de administrator",
                 Description = $"Activitatea planificată {taskName} a fost creată {(user.Length > 0 ? "de " + user : "(creatorul nu apare în jurnal)")}" +
                               (ran?.Time.Utc is { } at ? $"; a rulat la {LogAnalyzer.Dfir.Language.CaseClock.At(at)}" : "") +
                               ". Acțiunea indică un script sau o cale în care conturi fără drepturi de administrator pot scrie. Ce verificați: ce rulează activitatea planificată, cine a creat-o și dacă a pornit (TaskScheduler 200).",
@@ -729,7 +729,7 @@ public static class Correlation
                 MitreTechniqueId = "T1053.005", FirstSeenUtc = e.Time.Utc, File = e.Path, Process = e.Process, User = e.User,
                 // the definition says what is configured, not who made it or that Windows owns it (lab WS02: a user's OneDrive task was told as „Windows are…”);
                 // a per-user task name ends in the user's SID, which never reaches the sentence
-                PlainWhat = $"Există pe calculator activitatea programată {PlainPhrases.Q(TaskNameWithoutSid(PlainPhrases.Leaf(e.Task)))}{(hidden ? " (ascunsă)" : "")}" +
+                PlainWhat = $"Există pe calculator activitatea planificată {PlainPhrases.Q(TaskNameWithoutSid(PlainPhrases.Leaf(e.Task)))}{(hidden ? " (ascunsă)" : "")}" +
                             (e.User.Length > 0 && !LogAnalyzer.Dfir.Language.AccountResolver.IsSid(e.User) && !PlainPhrases.IsStationAccount(e.User) ? $", care rulează sub contul {PlainPhrases.Q(PlainPhrases.ShortAccount(e.User))}" : "") +
                             $", care pornește singură programul {PlainPhrases.Q(PlainPhrases.Leaf(e.Path))}, dintr-un folder în care se poate scrie fără drepturi de administrator",
                 Description = fromCache
@@ -777,7 +777,7 @@ public static class Correlation
                     FindingId = Id(), RuleId = "PERSIST-TASK-NO-SD", Title = $"Activitate planificată configurată în registru fără descriptor de securitate (ascunsă din listări): {TaskNameWithoutSid(taskName)}",
                     Severity = Severity.High, Category = "Persistence", Classification = Classification.Direct, Confidence = Confidence.High,
                     MitreTechniqueId = "T1053.005", FirstSeenUtc = first.Time.Utc,
-                    PlainWhat = $"În registru este configurată activitatea programată {plainName} fără descriptorul ei de securitate; o astfel de activitate nu apare în listele obișnuite (Task Scheduler, schtasks), deși este configurată",
+                    PlainWhat = $"În registru este configurată activitatea planificată {plainName} fără descriptorul ei de securitate; o astfel de activitate nu apare în listele obișnuite (Task Scheduler, schtasks), deși este configurată",
                     Description = $"Intrarea {taskName} din Tree (cache-ul activităților planificate din registru) nu are valoarea SD, deci activitatea nu apare în listările obișnuite (ascundere, T1053.005) cât timp rămâne configurată. Acțiuni în cache: {cmds}." +
                                   (registered.Length > 0 ? $" Momentul înregistrării în cache: {registered} (înregistrare sau reînregistrare în cache, nu neapărat crearea)." : "") +
                                   (lastRun.Length > 0 ? $" Ultima pornire înregistrată în cache: {lastRun}." : "") +
@@ -816,7 +816,7 @@ public static class Correlation
                 FindingId = Id(), RuleId = "PERSIST-TASK-NO-XML", Title = $"{cov.Missing.Count} activități planificate din registru nu au fișier XML în setul colectat",
                 Severity = Severity.Low, Category = "Persistence", Classification = Classification.Correlated, Confidence = Confidence.Medium,
                 MitreTechniqueId = "T1053.005", FirstSeenUtc = firstEv.Time.Utc,
-                PlainWhat = $"{cov.Missing.Count} din {cov.Total} activități programate din registru nu au fișierul lor printre cele copiate; cel mai probabil copia fișierelor este incompletă sau fișierele provin de la altă stație",
+                PlainWhat = $"{cov.Missing.Count} din {cov.Total} activități planificate din registru nu au fișierul lor printre cele copiate; cel mai probabil copia fișierelor este incompletă sau fișierele provin de la altă stație",
                 Description = $"{cov.Missing.Count} din {cov.Total} activități din cache-ul de activități planificate (TaskCache) nu au fișier XML în System32\\Tasks din colectare; acoperire {cov.Ratio:P0}, sub pragul de 80%. Probabil copie incompletă sau fișiere de la altă stație. Primele {names.Count}: {string.Join("; ", names)}.",
                 ClassificationReason = "Acoperirea fișierelor XML față de TaskCache este scăzută; se raportează o singură constatare pentru stație, nu una pe activitate. Arată o diferență între două surse, nu o ascundere.",
                 SupportingEvidence = cacheEvents.Where(e => e.Host.ToLowerInvariant() == hostKey && cov.Missing.Contains(TaskKey(e))).Take(6).Select(e => Ref(e, "activitate planificată din cache-ul din registru")).ToList(),
@@ -854,7 +854,7 @@ public static class Correlation
                 FindingId = Id(), RuleId = "PERSIST-TASK-CACHE-MISMATCH", Title = $"Activitate planificată cu acțiuni diferite în cache-ul din registru și în fișierul ei: {TaskNameWithoutSid(first.Task)}",
                 Severity = Severity.Medium, Category = "Persistence", Classification = Classification.Correlated, Confidence = Confidence.Medium,
                 MitreTechniqueId = "T1053.005", FirstSeenUtc = times.Count > 0 ? times.Min() : null, LastSeenUtc = times.Count > 0 ? times.Max() : null,
-                PlainWhat = $"Pentru activitatea programată {PlainPhrases.Q(TaskNameWithoutSid(PlainPhrases.Leaf(first.Task)))}, cache-ul din registru și fișierul ei arată acțiuni diferite",
+                PlainWhat = $"Pentru activitatea planificată {PlainPhrases.Q(TaskNameWithoutSid(PlainPhrases.Leaf(first.Task)))}, cache-ul din registru și fișierul ei arată acțiuni diferite",
                 Description = $"{first.Task}: cache-ul din registru (TaskCache) arată {cacheText}; fișierul din System32\\Tasks arată {xmlText}. Diferența arată două surse care nu coincid, nu spune care este cea corectă.",
                 ClassificationReason = "Aceeași activitate (stație și cale) apare în TaskCache și în fișierul XML cu acțiuni diferite (comandă și argumente sau handler COM).",
                 SupportingEvidence = g.Take(3).Select(e => Ref(e, "acțiune din cache-ul din registru")).Concat(xs.Take(3).Select(e => Ref(e, "acțiune din fișierul activității"))).ToList(),
@@ -994,7 +994,9 @@ public static class Correlation
                 Severity = oneDrive ? Severity.Low : Severity.Medium, Category = "Persistence", Classification = oneDrive ? Classification.Candidate : Classification.Direct,
                 Confidence = oneDrive ? Confidence.Low : Confidence.High,
                 MitreTechniqueId = "T1547.001", FirstSeenUtc = e.Time.Utc, File = e.Path, Process = e.Process,
-                PlainWhat = $"Programul {PlainPhrases.Q(PlainPhrases.Leaf(e.Path))} este pus să pornească singur la fiecare autentificare, dintr-un folder în care se poate scrie fără drepturi de administrator" +
+                // the time is that of the key: it follows „Pe …, la ora …” as the moment the key was last written, never as the moment of the start (tester P3-19)
+                PlainWhat = (e.Time.Utc is null ? "Programul " : "A fost scrisă ultima dată cheia din registru în care programul ") +
+                            $"{PlainPhrases.Q(PlainPhrases.Leaf(e.Path))} este pus să pornească singur la fiecare autentificare, dintr-un folder în care se poate scrie fără drepturi de administrator" +
                             (oneDrive ? "; este calea implicită a OneDrive din Windows" : ""),
                 Description = $"{F(e, "Hive")}\\{F(e, "Key")}: {F(e, "ValueName")} = {F(e, "Command")}" + (oneDrive ? " " + KnownDefaults.OneDriveNote : ""),
                 ClassificationReason = "Valoarea din cheia Run/RunOnce indică o cale în care conturi fără drepturi de administrator pot scrie. Ora este LastWriteTime al cheii." + (oneDrive ? " Calea este cea implicită a OneDrive." : ""),
@@ -1032,6 +1034,8 @@ public static class Correlation
         var userPathExec = new List<Finding>();
         // the runs before the last one, newest first: a program started again a day later must not hide the run that stands beside a serious finding (review R16B)
         var earlierRuns = new Dictionary<Finding, List<Finding>>(ReferenceEqualityComparer.Instance);
+        // the programs whose Prefetch counts one run
+        var ranOnce = new HashSet<Finding>(ReferenceEqualityComparer.Instance);
         foreach (var g in events.Where(e => e.Source == "Prefetch").GroupBy(e => (stations.Key(e), e.Fields.GetValueOrDefault("PrefetchHash") + e.Process)))
         {
             var ofProgram = g.OrderByDescending(x => x.Time.Utc).ToList();
@@ -1054,6 +1058,7 @@ public static class Correlation
                 };
                 var last = OfRun(e);
                 userPathExec.Add(last);
+                if (ofProgram.Count == 1 && F(e, "RunCount") == "1") ranOnce.Add(last);
                 if (ofProgram.Count > 1) earlierRuns[last] = ofProgram.Skip(1).Where(r => r.Time.Utc is not null).DistinctBy(r => r.Time.Utc).Select(OfRun).ToList();
             }
             // No exclusion by folder name: a script run from a user-writable folder is always reported, even when it looks like one of our own
@@ -1503,6 +1508,7 @@ public static class Correlation
         }
         var startsOf = events.Where(e => e.Time.Utc is not null && (Ev(e, "Security", 4688) || e.EventId == "1" && e.Provider.Contains("Sysmon", StringComparison.OrdinalIgnoreCase)))
                              .ToLookup(e => Normalize(e.Path), StringComparer.OrdinalIgnoreCase);
+        var runsBeside = new Dictionary<string, RunBesideFindings.Run>(StringComparer.Ordinal);
         foreach (var program in userPathExec)
         {
             var (x, touching) = (earlierRuns.GetValueOrDefault(program) ?? []).Prepend(program).Select(run => (run, Touching(run))).FirstOrDefault(p => p.Item2.Count > 0);
@@ -1510,7 +1516,7 @@ public static class Correlation
             // the program may not name its computer while its partners are of several: only those of one can be its own, the nearest in time
             if (stations.Several && touching.Where(s => s.Host.Length > 0).OrderBy(s => T(s) is { } st && T(x) is { } xt ? (st - xt).Duration() : TimeSpan.MaxValue).FirstOrDefault() is { } nearest)
                 touching = touching.Where(s => !stations.Apart(s.Host, nearest.Host)).ToList();
-            // The window covers the partners too: their evidence is part of this finding and must lie inside the window it claims.
+            // where a record of the start is looked for: from the run to the findings beside it
             var span = touching.Select(s => (s.FirstSeenUtc ?? s.LastSeenUtc, s.LastSeenUtc ?? s.FirstSeenUtc)).Append((T(x), x.LastSeenUtc ?? T(x)))
                                .SelectMany(p => new[] { p.Item1, p.Item2 }).Where(t => t is not null).Select(t => t!.Value).ToList();
             var src = ExecSource(x);
@@ -1520,23 +1526,29 @@ public static class Correlation
                 .OrderBy(e => (e.Time.Utc!.Value - (T(x) ?? span.Min())).Duration()).ToList();
             var accounts = started.Select(e => e.User).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             started = [.. started.OrderBy(e => e.User.Length == 0).Take(2)];
-            span.AddRange(started.Select(e => e.Time.Utc!.Value));
+            // The time of this finding is that of the run, and its evidence is that of the run: the findings beside it have a number, a time and evidence of their own (tester P3-2:
+            // „a rulat între orele 10:44 și 10:46” for a program that ran once, at 10:44).
+            var own = new[] { T(x), x.LastSeenUtc }.Concat(started.Select(e => e.Time.Utc)).OfType<DateTimeOffset>().ToList();
+            var parent = started.Select(e => (Event: e, Name: PlainPhrases.Leaf(F(e, "ParentProcessName").Length > 0 ? F(e, "ParentProcessName") : F(e, "ParentImage")))).FirstOrDefault(p => p.Name.Length > 0);
+            var id = Id();
+            runsBeside[id] = new(Ran(x), ranOnce.Contains(x) && started.Count < 2, src);
             f.Add(new Finding
             {
-                FindingId = Id(), RuleId = "EXEC-USERPATH-CORRELATED",
+                FindingId = id, RuleId = RunBesideFindings.Rule,
                 User = x.User.Length > 0 ? x.User : accounts is [var one] ? one : "",
                 Title = Ran(x) ? $"Program rulat dintr-o locație în care conturi fără drepturi de administrator pot scrie, legat de alte constatări: {x.Process}"
                                : $"Program prezent ({src}) în locație în care conturi fără drepturi de administrator pot scrie, legat de alte constatări: {x.Process}",
                 Severity = Severity.High, Category = "Execution", Classification = Classification.Correlated, Confidence = Confidence.Medium,
-                FirstSeenUtc = span.Count > 0 ? span.Min() : null, LastSeenUtc = span.Count > 0 ? span.Max() : x.LastSeenUtc, File = x.File, Process = x.Process,
-                PlainWhat = $"Programul {PlainPhrases.Q(x.Process)} {(Ran(x) ? "a rulat" : "este prezent (fără dovadă că a rulat)")} dintr-un folder în care se poate scrie fără drepturi de administrator, iar în același timp sau în același folder probele arată {LogAnalyzer.Dfir.Language.RoText.CountFem(touching.Count, "altă constatare gravă", "alte constatări grave")}",
-                Description = x.Description + " Legături: " + string.Join("; ", touching.Take(5).Select(s => s.Title)),
-                ClassificationReason = Ran(x)
-                    ? $"Execuție dovedită ({src}) apropiată în timp sau în cale de alte constatări grave."
-                    : $"Prezența programului ({src}, fără dovadă de execuție) apropiată în timp sau în cale de alte constatări grave.",
+                FirstSeenUtc = own.Count > 0 ? own.Min() : null, LastSeenUtc = own.Count > 0 ? own.Max() : x.LastSeenUtc, File = x.File, Process = x.Process,
+                Description = x.Description,   // the sentence and the names of the findings beside it are written by RunBesideFindings.Tell, when one object is one finding
+                // the start record is a second source; without it the finding says what its one source shows: that the program ran, or that it was there
+                SemanticType = started.Count > 0 ? SemanticType.Correlation : x.SemanticType,
                 // in the order of time: the first record is that of the beginning, which is the one a chain of incidents cites
                 SupportingEvidence = started.Select(e => (At: e.Time.Utc, Refs: (IEnumerable<EvidenceRef>)[Ref(e, "pornire de proces")])).Append((At: T(x), Refs: x.SupportingEvidence))
-                    .Concat(touching.Select(s => (At: T(s), Refs: s.SupportingEvidence.Take(2)))).OrderBy(p => p.At ?? DateTimeOffset.MaxValue).SelectMany(p => p.Refs).ToList(),
+                    .OrderBy(p => p.At ?? DateTimeOffset.MaxValue).SelectMany(p => p.Refs).ToList(),
+                RelatedFindingIds = touching.Select(s => s.FindingId).Where(i => i.Length > 0).Distinct(StringComparer.Ordinal).ToList(),
+                // the parent is in the record of the start: the reader is told who it is, not to look for it (tester P3-12)
+                RecommendedNextSteps = parent.Event is null ? [] : [RunBesideFindings.ParentStep(parent.Name, parent.Event)],
                 AlternativeExplanations = x.AlternativeExplanations,
             });
             correlated.Add(program);
@@ -1615,7 +1627,9 @@ public static class Correlation
         }
 
         // one service / task seen by an event and by a stored definition is one fact, so the chain tells it once (the pipeline runs this again after the live snapshot)
-        f = SameObjectMerge.Merge(stations.Place(f, events), events).Findings;
+        f = RunBesideFindings.Tell(SameObjectMerge.Merge(stations.Place(f, events), events).Findings, runsBeside, events);
+        if (f.Where(RemoteSessionLimit.IsCommandOrTask).ToList() is { Count: > 0 } given && RemoteSessionLimit.Of(events) is { Count: > 0 } remote)
+            foreach (var x in given) RemoteSessionLimit.Say(x, remote);
 
         // 9. Incident chain: serious findings close in time are presented as one ordered story (built again by the pipeline once the media rules have spoken, see Relink).
         f.AddRange(Chains(f.Where(x => x.Severity >= Severity.High), [], Id));
@@ -1680,6 +1694,7 @@ public static class Correlation
         var chains = Chains(rest.Where(x => x.Severity >= Severity.High && (Own(x) || IsMediaStep(x))), media, () => ids.Count > 0 ? ids.Dequeue() : nextId());
         int at = old.Count > 0 ? found.TakeWhile(x => x.RuleId != "INCIDENT-CHAIN").Count() : 0;
         rest.InsertRange(at, chains);
+        RemoteSessionLimit.Number(rest);
         return rest;
     }
 
@@ -1753,7 +1768,8 @@ public static class Correlation
     {
         string One(Finding x)
         {
-            var what = x.PlainWhat.Length > 0 ? x.PlainWhat : LogAnalyzer.Dfir.Language.PlainStory.Fallback(x);
+            // what stands beside a run is itself a step of the chain
+            var what = x.PlainWhat.Length > 0 ? RunBesideFindings.RunOnly(x) : LogAnalyzer.Dfir.Language.PlainStory.Fallback(x);
             // the same Who() rendering as the finding's own sentence (the users register is not available here: accounts are named)
             return what.Length > 0 && char.IsUpper(what[0]) ? LogAnalyzer.Dfir.Language.PlainStory.LowerFirst(what) : $"{LogAnalyzer.Dfir.Language.PlainStory.Who(x.User, null, x.Host)} {what}";
         }

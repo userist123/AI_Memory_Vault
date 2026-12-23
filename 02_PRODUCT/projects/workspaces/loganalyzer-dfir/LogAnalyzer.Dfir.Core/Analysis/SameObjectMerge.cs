@@ -32,7 +32,6 @@ public static class SameObjectMerge
 
     /// <summary>The two records of one installation are written within this time of each other.</summary>
     private static readonly TimeSpan OneInstallation = TimeSpan.FromSeconds(10);
-    private const string Told = "Ce spune despre același element altă sursă";
 
     public sealed record Result(List<Finding> Findings, int Merged);
 
@@ -121,7 +120,6 @@ public static class SameObjectMerge
         var rest = group.Where(v => v.Finding != keep).Select(v => v.Finding).ToList();
         var severity = group.Max(v => v.Finding.Severity);
         var primary = severity > keep.Severity ? keep.WithSeverity(severity, "Gravitatea este cea mai mare dintre vederile unite ale aceluiași obiect.") : keep;
-        if (primary != keep) replaced[keep] = primary;
         foreach (var other in rest)
         {
             drop.Add(other);
@@ -130,10 +128,14 @@ public static class SameObjectMerge
                 if (!primary.SupportingEvidence.Contains(r)) primary.SupportingEvidence.Add(r);
             foreach (var l in other.Limitations.Where(l => !l.StartsWith(Joined, StringComparison.Ordinal) && !l.StartsWith(Differ, StringComparison.Ordinal)))
                 if (!primary.Limitations.Contains(l)) primary.Limitations = [.. primary.Limitations, l];
-            // what the dropped view told (program, arguments, account, time) stays readable
-            var when = other.FirstSeenUtc is { } t ? $", ora din această sursă: {LogAnalyzer.Dfir.Language.CaseClock.At(t)}" : "";
-            var told = string.Join(" — ", new[] { other.PlainWhat, other.Description, other.User.Length > 0 ? "contul: " + other.User : "" }.Where(x => x.Length > 0));
-            primary.Limitations = [.. primary.Limitations, $"{Told} ({Of(other.RuleId)!.Value.Label}{when}): {Correlation.Visible(told)}"];
+            // what the dropped view told (program, arguments, account, time) is a second proof: it stands among the details, never under „Ce NU dovedește” (tester P3-15)
+            var when = other.FirstSeenUtc is { } t ? $", cu ora {LogAnalyzer.Dfir.Language.CaseClock.At(t)}" : "";
+            var told = string.Join(" — ", new[] { LogAnalyzer.Dfir.Language.PlainStory.LowerFirst(other.PlainWhat), other.Description, other.User.Length > 0 ? "contul: " + other.User : "" }.Where(x => x.Length > 0));
+            var from = string.Join(", ", other.SupportingEvidence.Select(r => r.EvidenceId).Where(x => x.Length > 0).Distinct(StringComparer.Ordinal).Take(3));
+            // a task that Windows hides from its lists is said to be so in the sentence, wherever that was read
+            bool hidden = primary.RuleId == "PERSIST-TASK" && other.RuleId == "PERSIST-TASK-CONFIG" && other.Title.StartsWith("Activitate planificată ascunsă", StringComparison.Ordinal) && !primary.PlainWhat.Contains("ascuns", StringComparison.Ordinal);
+            primary = FindingCopy.With(primary, hidden ? primary.PlainWhat.Replace("”, care rulează singură", "” (ascunsă), care rulează singură", StringComparison.Ordinal) : null,
+                $"{primary.Description} {LogAnalyzer.Dfir.Language.RoText.Capitalize(Of(other.RuleId)!.Value.Label)}{(from.Length > 0 ? $" ({from})" : "")} confirmă{when}: {Correlation.Visible(told)}{(told.EndsWith('.') ? "" : ".")}");
             foreach (var c in other.ContradictingEvidence)
                 if (!primary.ContradictingEvidence.Contains(c)) primary.ContradictingEvidence.Add(c);
             primary.AuditTrail = [.. primary.AuditTrail, new FindingAuditEntry("finding.merged", "LogAnalyzer", $"{other.RuleId} {other.FindingId} -> {primary.RuleId} {primary.FindingId}", DateTimeOffset.UtcNow)];
@@ -145,6 +147,7 @@ public static class SameObjectMerge
         primary.Limitations = [.. primary.Limitations.Where(l => !l.StartsWith(Joined, StringComparison.Ordinal)),
             $"{Joined} (nume și program: „{Correlation.Visible(group[0].Shown)}”) este văzut în: {string.Join(", ", labels)}; este o singură constatare, cu referințele tuturor. " +
             "Registrul, definițiile și fotografia stării live citesc aceeași configurație: nu sunt surse independente."];
+        if (primary != keep) replaced[keep] = primary;
     }
 
     private static bool SameFacts(View a, View b) =>

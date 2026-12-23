@@ -139,7 +139,9 @@ public class SameObjectViewsTests
     public void One_install_seen_in_the_event_and_the_registry_is_still_one_finding_with_what_both_told()
     {
         var f = Assert.Single(Of(Installed(0, Exe), Hive(Exe)));
-        Assert.Contains(f.Limitations, l => l.StartsWith("Ce spune despre același element altă sursă", StringComparison.Ordinal) && l.Contains("Upd (", StringComparison.Ordinal));
+        // the second view is a proof, told among the details and never among the limits (tester P3-15)
+        Assert.Matches(@" Registrul \(SYSTEM\) \(EV-SYS\) confirmă, cu ora [^:]+:[^:]+: .*Upd \(", f.Description);
+        Assert.DoesNotContain(f.Limitations, l => l.Contains("Upd (", StringComparison.Ordinal));
     }
 
     private static Finding LiveService(string path, string start = "Auto") => new()

@@ -171,7 +171,7 @@ public sealed class RemoteToolSessionRulesTests : IDisposable
         Assert.Contains("De verificat", stranger.Description);
         Assert.Contains("Aprobarea acoperă programul", stranger.Description);
         Assert.DoesNotContain("(aprobat în profil)", stranger.Title);
-        Assert.Contains("din care 1 de intrare acceptate", stranger.Description);
+        Assert.Contains("din care una de intrare acceptată de la un ID/IP care nu este în profil", stranger.Description);
         // the same id listed as a network destination in the profile is approved: Info again
         var listed = ProfileWithSoftware(("AnyDesk", "philandro Software GmbH", "", ""));
         listed.NetworkDestinations = [new NetworkDestinationRow { Address = "999000111", Zone = "LAN", Purpose = "Suport IT" }];

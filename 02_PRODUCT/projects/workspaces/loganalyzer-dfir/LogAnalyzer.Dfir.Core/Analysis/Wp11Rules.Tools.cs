@@ -260,9 +260,24 @@ public static partial class Wp11Rules
         return null;
     }
 
-    /// <summary>The sessions of a finding, as text: how many, then at most <see cref="ToolMaxSessionLines"/> (strangers first), each with direction, remote id / IP, time, local account and method.</summary>
-    private static string ToolSessionText(List<(ToolHit Hit, ToolSession Info)> sessions, List<(ToolHit Hit, ToolSession Info)> strangers)
+    /// <summary>The accepted incoming sessions that the tools' own logs show, with the name of the tool as its finding writes it.</summary>
+    internal static IEnumerable<(string Tool, DateTimeOffset At, string Host, string Account)> AcceptedToolSessions(IReadOnlyList<TimelineEvent> events)
     {
+        var tools = Wp11Data.Default.Tools.Tools;
+        foreach (var e in events)
+        {
+            if (!ToolSessionSources.Contains(e.Source) && !e.Provider.StartsWith("ScreenConnect Client (", StringComparison.OrdinalIgnoreCase) || T(e) is not { } at) continue;
+            foreach (var tool in tools)
+                if (ToolSessionOf(e, tool) is { Direction: "Incoming", Accepted: true } s) yield return (tool.Name, at, e.Host, s.Account);
+        }
+    }
+
+    /// <summary>The sessions of a finding, as text: how many, then at most <see cref="ToolMaxSessionLines"/> (strangers first), each with direction, remote id / IP, time, local account and method.</summary>
+    private static string ToolSessionText(List<(ToolHit Hit, ToolSession Info)> sessions, List<(ToolHit Hit, ToolSession Info)> strangers, bool profile)
+    {
+        // without a profile there is nothing to compare the id with: it is not „absent from the profile” (tester P3-21)
+        static string Of(int n) => n == 1 ? "una" : LogAnalyzer.Dfir.Language.RoText.Number(n);
+        int accepted = strangers.Count(x => !x.Info.AcceptanceUnknown), unknown = strangers.Count - accepted;
         string When(TimelineEvent e) => T(e) is { } t ? Time(t) : F(e, "Local Time", "Start Local").Length > 0 ? "ora locală " + ToolSafe(F(e, "Local Time", "Start Local")) + " (fusul stației nu este cunoscut)" : "oră necunoscută";
         // Lab 2026-11-11 (WS01): the rows of ad.trace that only describe a session (relay address, the other end's OS, session closed) have no direction; they were
         // counted and listed as sessions ("12 sesiuni" for 3 connections, "necunoscută adresă văzută pe releu"). Sessions are the rows with a direction;
@@ -292,8 +307,9 @@ public static partial class Wp11Rules
                (distinct < directed.Count ? $" (aproximativ {distinct} conexiuni distincte: aceeași direcție, același partener și același minut se numără o dată" +
                    // the TeamViewer pairing note only where it applies (lab 2026-11-16: it was printed for RustDesk too)
                    (directed.Any(x => IsTeamViewerSource(x.Hit.Event.Source)) ? "; pentru TeamViewer, același partener cu începuturi la cel mult 2 minute în jurnalul principal și în Connections_incoming.txt este o singură conexiune" : "") + ")" : "") +
-               (strangers.Count(x => !x.Info.AcceptanceUnknown) > 0 ? $", din care {strangers.Count(x => !x.Info.AcceptanceUnknown)} de intrare acceptate de la un ID/IP care nu este în profil" : "") +
-               (strangers.Count(x => x.Info.AcceptanceUnknown) > 0 ? $", din care {strangers.Count(x => x.Info.AcceptanceUnknown)} de intrare cu acceptarea necunoscută (jurnalul RustDesk nu o arată) de la o adresă care nu este în profil" : "") +
+               (accepted > 0 ? $", din care {Of(accepted)} de intrare {(accepted == 1 ? "acceptată" : "acceptate")}{(profile ? " de la un ID/IP care nu este în profil" : "")}" : "") +
+               (unknown > 0 ? $", din care {Of(unknown)} de intrare cu acceptarea necunoscută (jurnalul RustDesk nu o arată){(profile ? " de la o adresă care nu este în profil" : "")}" : "") +
+               (!profile && strangers.Count > 0 ? "; nu există un profil cu care să fie comparat ID-ul sau adresa" : "") +
                (details > 0 ? $"; alte rânduri despre sesiuni, fără direcție (de exemplu adresă de releu, sistemul celuilalt capăt, autentificare, transfer, încheiere): {details}" : "") +
                (lines.Any() ? $". Primele: {string.Join("; ", lines)}{(directed.Count > chosen.Count ? $" … (+{directed.Count - chosen.Count})" : "")}." : ".") +
                " Jurnalele de sesiune pot fi modificate, completate sau șterse de cine are acces la stația analizată (un rând lipsă nu dovedește absența unei sesiuni); AnyDesk și TeamViewer scriu ora locală a stației (convertită în UTC doar când fusul stației sau decalajul din antet este cunoscut), RustDesk scrie decalajul față de UTC pe fiecare rând." +
@@ -587,7 +603,7 @@ public static partial class Wp11Rules
                               (executed ? present.Count > 0 ? $" Alte dovezi de prezență: {present.Count} (instalare/serviciu/amcache/log/DNS)." : "" : dnsOnly ? " Există doar interogări DNS către domeniul uneltei: arată că stația a căutat domeniul, nu că unealta este instalată sau a rulat." : " Prezența unui artefact nu dovedește execuția; nu există în caz un artefact de execuție pentru această unealtă.") +
                               (approved is not null ? $" Software aprobat în profil: {ToolSafe(approved.Name)}{(approved.PathPattern.Length + approved.Publisher.Length > 0 ? $" ({ToolSafe(approved.PathPattern.Length > 0 ? approved.PathPattern : approved.Publisher)})" : "")}" + (approvedInfo ? "; aprobat în profil, deci informativ." : ".") : "") + why +
                               " Identificarea este după nume (fișier, serviciu, domeniu), nu după semnătură: un alt producător poate folosi același nume." +
-                              (sessions.Count > 0 ? ToolSessionText(sessions, strangers) : " Existența unei aplicații de acces de la distanță nu arată o sesiune sau cine s-a conectat."),
+                              (sessions.Count > 0 ? ToolSessionText(sessions, strangers, c.Profile is not null) : " Existența unei aplicații de acces de la distanță nu arată o sesiune sau cine s-a conectat."),
                 ClassificationReason = executed ? (realExec ? "Artefact de execuție (Prefetch/BAM/UserAssist/PCA/4688/Sysmon 1) pentru un executabil din lista de aplicații de acces de la distanță." : "Sesiune în jurnalul propriu al unei aplicații din lista de acces de la distanță (AnyDesk, TeamViewer, ScreenConnect); jurnalul poate fi falsificat, deci încrederea este Medie.") + (realExec && sessions.Count > 0 ? " Plus sesiuni în jurnalul propriu al uneltei." : "") : "Artefact de prezență (Amcache/ShimCache/MUICache/Windows Search/serviciu/instalare/log/DNS) pentru o aplicație din lista de acces de la distanță.",
                 SemanticType = executed ? SemanticType.Execution : SemanticType.Presence,
                 SupportingEvidence = evidence.Select(h => Ref(h.Event, $"{h.Kind} {tool.Name}")).ToList(),
@@ -595,6 +611,9 @@ public static partial class Wp11Rules
                 AlternativeExplanations = executed
                     ? ["Suport tehnic sau administrare legitimă; aplicația poate fi aprobată de organizație, dar netrecută în profil.", "Unealtă folosită legitim de departamentul IT."]
                     : ["Suport tehnic sau administrare legitimă; aplicația poate fi aprobată de organizație, dar netrecută în profil.", "O aplicație prezentă doar ca fișier descărcat sau instalată și nefolosită.", "Unealtă folosită legitim de departamentul IT.", "Software preinstalat pe stație."],
+                // said only when no session is in the case: with one, the sentence would deny what the finding shows (tester P3-12)
+                Limitations = !executed || sessions.Count > 0 ? [] : [$"Execuția uneltei nu arată o sesiune{(names.Count > 0 ? " sau un partener conectat" : ", un partener conectat sau cine a pornit-o")}; în caz nu este nicio sesiune din jurnalul propriu al uneltei " +
+                    "(AnyDesk connection_trace.txt / ad.trace, TeamViewer Connections*.txt și TeamViewer<NN>_Logfile.log, RustDesk rustdesk_r*.log, evenimentele ScreenConnect din Application)."],
                 RecommendedNextSteps = sessions.Count > 0 ? ["Confirmați cu utilizatorul și cu suportul IT.", "Comparați sesiunile din jurnalul uneltei, aflat în caz, cu cele pe care le recunoaște suportul IT."] : [],
                 MissingEvidence = sessions.Count > 0 ? [names.Count > 0 ? "Conexiunile de rețea ale uneltei." : "Conexiunile de rețea ale uneltei și contul care a pornit-o."] : [],
             });

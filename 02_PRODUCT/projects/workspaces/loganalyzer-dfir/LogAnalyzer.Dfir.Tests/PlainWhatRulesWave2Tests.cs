@@ -25,9 +25,10 @@ public class PlainWhatRulesWave2Tests
     {
         Assert.NotEmpty(f.PlainWhat);
         foreach (var fact in facts) Assert.Contains(fact, f.PlainWhat);
-        Assert.DoesNotMatch(Jargon, f.PlainWhat);
+        // the number of another finding, in brackets, is how the reader gets there: it is no code of the program
+        Assert.DoesNotMatch(Jargon, Regex.Replace(f.PlainWhat, @"\(F-\d{4}\)", ""));
         var story = PlainStory.Tell(f, null, Zone);
-        Assert.DoesNotMatch(Jargon, Regex.Replace(story, @"\b20\d\d\b", ""));
+        Assert.DoesNotMatch(Jargon, Regex.Replace(story, @"\b20\d\d\b|\(F-\d{4}\)", ""));
         Assert.DoesNotContain("vinovat", story, StringComparison.OrdinalIgnoreCase);
         return story;
     }
@@ -331,7 +332,7 @@ public class PlainWhatRulesWave2Tests
         var net = One(all, "NET-LOLBIN-TRAFFIC");
         Plain(net, "„msbuild.exe”", "7,8 MB", "100,6 MB", "nu arată cu ce adrese");
         var corr = One(all, "EXEC-USERPATH-CORRELATED");
-        Plain(corr, "„SETUP.EXE”", "a rulat", "altă constatare gravă");
+        Plain(corr, "„SETUP.EXE”", "a rulat", $"Microsoft Defender a anunțat o detecție ({def.FindingId})");
         // the incident chain tells each step the way its own finding tells it
         var chain = One(all, "INCIDENT-CHAIN");
         Assert.Contains("Microsoft Defender (antivirusul Windows) a detectat", chain.PlainWhat);
