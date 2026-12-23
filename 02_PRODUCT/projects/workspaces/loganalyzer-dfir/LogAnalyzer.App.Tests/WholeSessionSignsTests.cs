@@ -421,6 +421,14 @@ public sealed class WholeSessionSignsTests : IDisposable
         Assert.StartsWith("Analiza evenimentelor este în curs.", vm.StatusMessage);
     }
 
+    /// <summary>The alerts are those of the loaded files or, with a case on the pages, its findings: the sentence of the page is true for both.</summary>
+    [Fact]
+    public void The_risk_page_says_where_its_alerts_come_from_also_for_a_case()
+    {
+        var page = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "RiskAnalysisView.xaml"));
+        Assert.Contains("Alertele sunt din toate evenimentele încărcate sau, când paginile arată un caz, sunt constatările lui; celelalte semne, din cel mult cele mai noi 50.000 de evenimente.", page);
+    }
+
     public class FailsWhileReading : DispatchProxy
     {
         private IDatabaseService _db = null!;
