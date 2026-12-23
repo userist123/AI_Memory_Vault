@@ -25,6 +25,7 @@ Cod: `LogAnalyzer.Dfir.Core/Case/CaseWorkflow.cs`. Interfață: tab-ul „Flux d
   - Excepția o acordă numai aprobatorul.
   - Într-un caz de echipă, cine a fost vreodată investigator, sau cine a trimis cazul la revizuire, nu decide asupra propriilor constatări.
   - O decizie nouă o înlocuiește pe cea veche în starea curentă; ambele rămân în jurnal.
+  - O decizie păstrează amprentele (SHA-256) probelor și ale constatării văzute de revizor. Dacă o analiză nouă aduce alte probe sau schimbă constatarea, decizia nu se mai numără și se dă din nou; una veche, fără amprente, se numără numai până la următoarea analiză.
 - **Lista de închidere** (o închidere face doar aprobatorul):
   - cazul este în Revizuire;
   - scopul cazului este confirmat;

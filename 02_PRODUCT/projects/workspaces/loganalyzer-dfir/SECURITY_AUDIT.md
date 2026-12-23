@@ -112,7 +112,7 @@ R13C L4 (fișa de produs și receptorul syslog) este închisă în `e1a33697c`, 
 
 ### Constatări deschise
 
-Șapte, niciuna critică sau mare. Toate așteaptă o hotărâre a proprietarului.
+Opt, niciuna critică sau mare; a opta, T11-27 (orele din „Cronologia evenimentelor” sunt în UTC), nu ține de securitate și este în registru. Toate așteaptă o hotărâre a proprietarului.
 
 | Constatare | Severitate | Ce rămâne |
 |---|---|---|
@@ -314,7 +314,7 @@ Two reviews of the round that repaired R19, at `7a301e614`: A (cases with two co
 
 | # | Severity | Finding | Fix (commit) | Evidence |
 |---|---|---|---|---|
-| T16-1, T17-1 | critical | One turn of the mouse wheel over any text field closed the program without a message, and what was not saved was lost. It came with a repair of the round before (`8c17f5084`) and was never delivered. No test had turned a real wheel. | `b00052ecb` | `WheelListsTests` turns a real wheel over real fields; the customer run on Windows turns it over every field and list of every page, in the three editions. |
+| T16-1, T17-1 | critical | One turn of the mouse wheel over any text field closed the program without a message, and what was not saved was lost. It came with a repair of the round before (`8c17f5084`) and was never delivered. No test had turned a real wheel. | `b00052ecb` | `WheelListsTests` turns a real wheel over real fields; the customer run on Windows turns it over the visible fields and lists of every page, at most 24 on each, in the three editions. |
 | T16-2 | high | The rules read only the newest 20.000 events: an attack followed by many ordinary events gave no alert and a green level. | `d6212e634`, `e88b82557`, `ec157e5b0` | `SessionInPartsTests`: a session read in parts gives the alerts of the session in one piece. |
 | R20A-1 | high | One computer with a name longer than 15 letters, written whole by one source and cut by another, was taken for two, and the findings about its stick were lost. | `5e63f99ae` | `TwoStationsMediaTests`; the analysis and the verifier share one comparison of names (`StationNames`). |
 | R20B-1 | high | The search for a file deleted by an account answered „Nimic găsit”: two words were joined wherever they stood. | `639d5b0d6` | `SearchFormsTests`. |
@@ -326,6 +326,20 @@ Two reviews of the round that repaired R19, at `7a301e614`: A (cases with two co
 | R20B-4, T17-3 | low | A measure opened again by a new „NU” was still said to be closed, and the audit did not have the reopening. | `dd415d3f0` | `ControlReopenedMeasureTests`. |
 
 The other findings of low severity (R20B-5, T16-4, T16-5, T16-6, T17-4) are in the register, with commit and test.
+
+### Reviews R21 and the last tester (2026-12-23) – findings fixed
+
+Three reviews of the round that repaired R20, at `b01fcddbe`: A (rules over all events), B (decisions, computers, search), C (documents); all „fix first”. One tester, T18, used „Continent” on the screen, with 300.083 events. The repairs were read once more by a fourth reviewer.
+
+| # | Severity | Finding | Fix (commit) | Evidence |
+|---|---|---|---|---|
+| R21A-1, T18-1 | high | With more than 50.000 events loaded, an attack on the domain, an account or a stick older than the newest 50.000 was not looked for, and the session PDF did not say so. | `7c05577c0`, `e20cae93b` | `WholeSessionSignsTests`: twelve tickets before 50.000 newer events are found, and every page and file says what was read; `DirectoryAttackFieldsTests` and `StandaloneSamFieldsTests` compare the reduced reading with the whole one. |
+| R21B-1 | high | A rejection given before a new analysis also hid the new evidence of the same finding. | `23e0dcab3` | `DecisionForEvidenceTests`: a decision holds the SHA-256 of the evidence and of the finding that the reviewer saw; with others it does not count. |
+| R21B-2 | medium | The report counted a rejection that the closing of the case refuses. | `23e0dcab3` | `DecisionForEvidenceTests`: one rule for the closing, the report and the pages. |
+| R21B-3 | medium | Two computers whose names differ only after the 15th letter were taken for one. | `e81b9862a` | `TwoStationsMediaTests`, `SameStationTests`; the same rule in the independent verifier. |
+| R21B-4 | medium | A PDF, STIX or MISP file made while the analysis was running gave a false reason. | `8cbf5d2d3` | `WholeSessionSignsTests`: the export waits for the end of the analysis. |
+
+The findings of low severity (R21A-3, T18-2) are in the register; R21C is corrected in the documents. A log made with hundreds of thousands of names no longer gives a PDF that fills the memory: the report holds the 1.000 gravest rows of a table and says how many there are (`ReportRows`).
 
 **Remaining risks of these repairs (R18, R19):** a link put in a case between its check and its use, and hard links, are not seen; two logs of a case forged together, with correct hashes, pass; a case closed in one window can still receive the end of a collection started in another; after „Oprește” the library that reads deleted keys goes on at low priority until it ends (worst measured: 29 seconds, 600 MB); an older version uninstalled before the new one is ever started leaves its logs readable in `_Pastrate`.
 

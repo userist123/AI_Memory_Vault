@@ -12,7 +12,7 @@ Explicațiile și comenzile sunt în alte pagini; cifra de după nume este secț
 
 ## 2. Depozitul GitHub
 
-Variabilele și secretele se pun la Settings → Secrets and variables → Actions.
+Variabilele se pun la Settings → Secrets and variables → Actions; secretele de semnare, numai în mediul `loganalyzer-release` (Ghid, 3).
 
 - [ ] Cheia publică de licență din depozit este perechea cheii private pe care o aveți (Ghid, 2).
 - [ ] Variabila `LOGANALYZER_SUPPORT_CONTACT` are contactul de suport (Ghid, 2).

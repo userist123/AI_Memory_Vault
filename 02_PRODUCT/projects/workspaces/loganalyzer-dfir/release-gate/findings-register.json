@@ -2,7 +2,7 @@
   "schema": "loganalyzer-findings-register/1",
   "prepared_by": "Claude, delegat de proprietar (2026-10-22)",
   "prepared_utc": "2026-10-22T07:24:46Z",
-  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10-T17 și P3 și din recenziile R19 și R20 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30 și T17-1, care sunt aceleași cu T10-20 și T16-1, și de lista R20A-3, lăsată pentru 1.1; R18B-9 a fost numai o schimbare de nume în ghid.",
+  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10-T18 și P3 și din recenziile R19-R21 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30 și T17-1, care sunt aceleași cu T10-20 și T16-1, de R21C, care privește numai documentele și este corectată în ele, și de R20A-3, R21A-2 și R21B-5, lăsate pentru 1.1; R18B-9 a fost numai o schimbare de nume în ghid.",
   "findings": [
     {
       "id": "SA-1",
@@ -5861,6 +5861,115 @@
         ],
         "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
         "tests": "WorkflowTabWave19Tests.The_decision_chosen_for_one_case_does_not_wait_in_the_next"
+      }
+    },
+    {
+      "id": "R21A-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "With more than 50,000 events loaded, the signs of attack on the domain, the accounts and the media older than the newest 50,000 were not looked for, and the PDF of the session was silent about it (the same as T18-1 and R21C-1).",
+      "source": "review R21A (2026-12-23), tester T18, review R21C",
+      "evidence": {
+        "commits": [
+          "7c05577c0",
+          "e20cae93b"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "WholeSessionSignsTests; DirectoryAttackFieldsTests; StandaloneSamFieldsTests"
+      }
+    },
+    {
+      "id": "R21A-3",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The risk page said that its alerts are of the loaded events also when a case is open, whose alerts are its findings.",
+      "source": "review R21A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "05aae10e5"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "citită în cod"
+      }
+    },
+    {
+      "id": "R21B-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A rejection given before a new analysis also hid the new evidence of the same finding: a security log cleared by a person was told as rejected by a reviewer who never saw it.",
+      "source": "review R21B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "23e0dcab3"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "DecisionForEvidenceTests"
+      }
+    },
+    {
+      "id": "R21B-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The report counted a rejection that the closing of the case refuses.",
+      "source": "review R21B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "23e0dcab3"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "DecisionForEvidenceTests; ReportStateAndClosureTests"
+      }
+    },
+    {
+      "id": "R21B-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Two computers whose names differ only after the 15th letter were taken for one, and the stick of one was named for the other.",
+      "source": "review R21B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "e81b9862a"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "TwoStationsMediaTests; SameStationTests"
+      }
+    },
+    {
+      "id": "R21B-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A PDF, STIX or MISP file of the session made while the analysis was running said that no security log had been analysed.",
+      "source": "review R21B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8cbf5d2d3"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "WholeSessionSignsTests; SessionExportTableTests"
+      }
+    },
+    {
+      "id": "T18-2",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The case card told the rejected finding among the grave ones, the list of the decision started on „confirmed”, and numbers took their separator from the Windows region.",
+      "source": "tester T18 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "50f1e7d59",
+          "f7576e9f8",
+          "d49b47d86",
+          "b5ed4d42b"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "WorkflowTabWave19Tests; RomanianNumbersTests"
       }
     }
   ]

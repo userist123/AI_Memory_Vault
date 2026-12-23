@@ -91,12 +91,13 @@ Pe domenii, după ce se vede în program.
 - Raportul unui caz închis spune cine l-a închis, cine a aprobat și ce s-a hotărât despre constatări.
 - O decizie nu mai trece, după o analiză nouă, la altă constatare cu același număr.
 - O constatare respinsă de revizor ca fals pozitiv nu mai este numărată la cele grave: apare după ele, cu cine a respins-o, în rapoarte, în rezultatul cazului, pe „Acasă” și între alerte.
-- Un calculator cu nume lung, pe care Windows îl scrie uneori scurtat la 15 litere, nu mai este luat drept două calculatoare.
-- La un caz nou, decizia aleasă pentru cel dinainte nu mai rămâne aleasă.
+- Un calculator cu nume lung, pe care Windows îl scrie uneori scurtat la 15 litere, nu mai este luat drept două calculatoare. Două calculatoare ale căror nume diferă abia după a 15-a literă rămân două când jurnalele le scriu pe amândouă.
+- La un caz nou, decizia aleasă pentru cel dinainte nu mai rămâne aleasă. Lista deciziei pornește goală: fără o alegere nu se înregistrează nimic.
+- O respingere dată înainte de probe noi nu le mai ascunde, iar raportul nu mai numără o respingere pe care închiderea cazului o refuză.
 - În „Flux de lucru”, răspunsul apare lângă butonul apăsat, iar un nume care nu este cont nu mai blochează închiderea.
 - Secțiunea „Legături între evenimente” se vede și într-un caz redeschis.
 - Cu jurnalele mai multor calculatoare în același caz, un stick este numit numai pentru ce s-a făcut pe calculatorul la care a fost conectat; la fel rețelele, sesiunile și documentele clasificate.
-- În graful de probe, o scurtătură nu mai apare ca deschidere a fișierului.
+- În „Legături între evenimente”, o scurtătură nu mai apare ca deschidere a fișierului.
 - Prima pagină a raportului spune în cuvinte simple ce arată constatarea care le leagă pe celelalte și câte hotărâri mai sunt valabile.
 - Formularul de jos investighează folderul ales la pasul 1, nu calculatorul pe care lucrați.
 - Raportul mascat al unui caz redeschis ascunde tot ce ascundea primul.
@@ -136,6 +137,7 @@ Pe domenii, după ce se vede în program.
 - Căutarea găsește și pluralul și alte forme ale cuvintelor din tabele, iar când nu găsește nimic spune care cuvânt are rezultate singur.
 - Alertele se fac din toate evenimentele încărcate, nu numai din cele mai noi 20.000. Când sunt încărcate peste 50.000, „Analiza riscului” spune lângă scor ce s-a citit, iar un nivel scăzut nu mai este verde. Punctele din tabel dau scorul.
 - Raportul sesiunii spune câte semne de atac asupra parolelor de domeniu (Kerberos) s-au găsit, cât de grave sunt și pe ce pagină se văd.
+- Atacurile asupra domeniului, conturile, grupurile și mediile USB mai vechi decât cele mai noi 50.000 de evenimente apar pe pagini și în rapoarte. Dacă peste 200.000 de evenimente contează, se folosesc cele mai noi, iar pagina spune câte.
 - Un jurnal golit poartă același nume în alertă și în cronologie, iar o schimbare a auditului făcută de Windows nu mai este pusă pe seama procedurii unității.
 
 #### Ecrane

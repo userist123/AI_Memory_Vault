@@ -40,7 +40,7 @@ Unele pagini cer un drept în licență; drepturile licenței dumneavoastră apa
 
 ### Ce s-a măsurat
 Am măsurat noi (furnizorul), pe un Windows Server 2025 cu 4 procesoare (mașină virtuală). Pe alt calculator timpii pot fi alții.
-- Importul unui jurnal de 150.000 de evenimente (64 MB): între 7,1 și 7,7 secunde, în trei măsurători. O versiune anterioară avea nevoie de 49.
+- Importul unui jurnal de 150.000 de evenimente (64 MB): între 7,1 și 8,0 secunde, în patru măsurători. O versiune anterioară avea nevoie de 49.
 - Motorul de citire, scris în Rust: pe 128 de jurnale, aceleași 74.250 de înregistrări ca Windows, caracter cu caracter.
 - Căutarea nu blochează fereastra cât timp lucrează.
 - Un jurnal Security cu 15.579 de înregistrări: 0,04 secunde cu motorul, față de 0,79 cu cititorul Windows.
