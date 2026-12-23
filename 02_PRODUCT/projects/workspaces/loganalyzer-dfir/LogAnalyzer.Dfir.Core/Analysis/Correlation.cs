@@ -307,19 +307,22 @@ public static class Correlation
 
     private static bool WeakensDefender(string newValue) => newValue.Length > 0 && DefenderWeakeningValue.IsMatch(newValue);
 
-    private static readonly System.Text.RegularExpressions.Regex CommandExecutableRx = new(
-        @"^\s*(?:""(?<q>[^""]*)""|(?<p>.+?\.(?:exe|sys|dll)(?=\s|$)|\S+))",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
-
     /// <summary>
     /// The executable of a service ImagePath / task command: the quoted first token, or the unquoted path up to the first .exe/.sys/.dll followed
     /// by a space or the end. Arguments (log paths, config folders) are not part of the location being classified.
     /// </summary>
     public static string CommandExecutable(string command)
     {
-        // leading blanks are dropped first: the pattern would try the rest of the text again after each of them
-        var m = CommandExecutableRx.Match((command ?? "").TrimStart());
-        return !m.Success ? "" : (m.Groups["q"].Success ? m.Groups["q"].Value : m.Groups["p"].Value).Trim();
+        // a plain search, without a pattern and its time limit: on a busy station a path written by whoever installs the service would end the analysis
+        var text = (command ?? "").TrimStart();
+        if (text.Length == 0) return "";
+        if (text[0] == '"' && text.IndexOf('"', 1) is > 0 and var close) return text[1..close].Trim();
+        var line = text.IndexOf('\n') is >= 0 and var end ? text[..end] : text;
+        for (int dot = line.IndexOf('.', 1); dot > 0 && dot + 4 <= line.Length; dot = line.IndexOf('.', dot + 1))
+            if ((dot + 4 == line.Length || char.IsWhiteSpace(line[dot + 4])) && line.Substring(dot + 1, 3).ToLowerInvariant() is "exe" or "sys" or "dll") return line[..(dot + 4)];
+        int blank = 0;
+        while (blank < line.Length && !char.IsWhiteSpace(line[blank])) blank++;
+        return line[..blank];
     }
 
     /// <summary>True when the executable of a command line (not its arguments) is in a user-writable location.</summary>

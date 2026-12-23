@@ -89,6 +89,20 @@ public sealed class P1HostileTextTests(ITestOutputHelper output)
         Assert.Null(UnreadTexts.Gap([]));
     }
 
+    /// <summary>The program of a service path is found with a plain search: a pattern with a time limit ended the analysis on a busy station.</summary>
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("   ", "")]
+    [InlineData("\"C:\\A B\\s.exe\" -k x", "C:\\A B\\s.exe")]
+    [InlineData("  C:\\A B\\s.exe -f C:\\x.log", "C:\\A B\\s.exe")]
+    [InlineData("C:\\A\\x.executor\\s.EXE", "C:\\A\\x.executor\\s.EXE")]
+    [InlineData("system32\\drivers\\x.sys", "system32\\drivers\\x.sys")]
+    [InlineData("svchost -k netsvcs", "svchost")]
+    [InlineData("\"C:\\A B\\s.exe -k", "\"C:\\A B\\s.exe")]
+    [InlineData("cmd /c x\ny.exe", "cmd")]
+    [InlineData(".exe", ".exe")]
+    public void The_program_of_a_service_path_is_found(string path, string program) => Assert.Equal(program, Correlation.CommandExecutable(path));
+
     private static readonly string[] Units =
     [
         "set-mppreference ", "add-mppreference -e ", "sc stop ", "net stop ", "netsh set ", "stop-service ", " ", "\t", "\"", "'", "\\", "a", "a ", ".exe ", "x.exe",

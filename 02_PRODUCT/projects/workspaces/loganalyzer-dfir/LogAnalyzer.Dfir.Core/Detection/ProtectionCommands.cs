@@ -100,6 +100,8 @@ public static class ProtectionCommands
     private static readonly string[] DefenderValues =
         [.. DefenderPreferences.Switches, "DisableAntiSpyware", "DisableAntiVirus", "DisableOnAccessProtection", "DisableScanOnRealtimeEnable"];
 
+    private static readonly SecurityAgentRow[] Defender = Wp11Data.Default.Agents.Agents.Where(a => a.Id == "defender").ToArray();
+
     /// <summary>The protection a Windows service keeps running: the antivirus, the firewall, the event log; null for any other service.</summary>
     private static ProtectionAct? Kept(string service)
     {
@@ -108,14 +110,15 @@ public static class ProtectionCommands
         if (n.AsSpan().ContainsAny('*', '?', '%'))
         {
             if (n.Count(char.IsAsciiLetter) < 3) return null;   // „*” names no service in particular
-            var defender = Wp11Data.Default.Agents.Agents.Where(a => a.Id == "defender").SelectMany(a => a.ServiceNames);
-            var hit = defender.Concat(["mpssvc", "eventlog"]).FirstOrDefault(s => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(n.Replace('%', '*'), s));
+            var hit = Defender.SelectMany(a => a.ServiceNames).Concat(["mpssvc", "eventlog"]).FirstOrDefault(s => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(n.Replace('%', '*'), s));
             return hit is null ? null : Kept(hit);
         }
         if (n.Equals("mpssvc", StringComparison.OrdinalIgnoreCase) || n.Equals("Windows Defender Firewall", StringComparison.OrdinalIgnoreCase)) return ProtectionAct.FirewallOff;
         if (n.Equals("eventlog", StringComparison.OrdinalIgnoreCase) || n.Equals("Windows Event Log", StringComparison.OrdinalIgnoreCase)) return ProtectionAct.LogOff;
-        // the services of Microsoft Defender are the ones the investigation engine knows (security_agents.json)
-        return Wp11Data.Default.Agents.ByService(n)?.Id == "defender" ? ProtectionAct.ServiceStopped : null;
+        // The services of Microsoft Defender are the ones the investigation engine knows (security_agents.json). Its own row is asked first: a long command line asks this for each of its
+        // words, and the names of all the other products do not have to be compared with every one of them.
+        return Defender.Any(a => a.ServiceNames.Any(s => s.Equals(n, StringComparison.OrdinalIgnoreCase)) || a.DisplayContains.Any(d => n.Contains(d, StringComparison.OrdinalIgnoreCase)))
+               && Wp11Data.Default.Agents.ByService(n)?.Id == "defender" ? ProtectionAct.ServiceStopped : null;
     }
 
     /// <summary>The protected services named anywhere in an expression („(Get-Service WinDefend)”, „name='WinDefend'”).</summary>
