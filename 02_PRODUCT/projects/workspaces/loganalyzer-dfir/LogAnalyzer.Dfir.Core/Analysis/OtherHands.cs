@@ -66,14 +66,17 @@ public static class OtherHands
     private static List<Remote> Sessions(IReadOnlyList<TimelineEvent> timeline)
     {
         // the logs of the remote tools: every parser writes the direction and whether the session was accepted; AnyDesk writes the end as a record of its own
-        var closed = timeline.Where(e => F(e, "Kind") == "SessionEnded" && T(e) is not null).ToLookup(e => F(e, "Tool"), e => T(e)!.Value);
+        var stations = new RecordStations(timeline);
+        var closed = timeline.Where(e => F(e, "Kind") == "SessionEnded" && T(e) is not null).ToLookup(e => F(e, "Tool"));
         var found = timeline.Where(e => F(e, "Direction") == "Incoming" && F(e, "Accepted") == "da" && T(e) is not null).Select(e => new Remote(F(e, "Tool"), "", e.Host, T(e)!.Value,
-            DateTimeOffset.TryParse(F(e, "End Time UTC"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var end) ? end : First(closed[F(e, "Tool")], T(e)!.Value))).ToList();
-        var logoffs = timeline.Where(e => Ev(e, "Security", 4634, 4647) && T(e) is not null).ToLookup(e => F(e, "TargetLogonId"), e => T(e)!.Value, StringComparer.OrdinalIgnoreCase);
+            DateTimeOffset.TryParse(F(e, "End Time UTC"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var end) ? end : End(closed[F(e, "Tool")], e))).ToList();
+        var logoffs = timeline.Where(e => Ev(e, "Security", 4634, 4647) && T(e) is not null).ToLookup(e => F(e, "TargetLogonId"), StringComparer.OrdinalIgnoreCase);
         found.AddRange(timeline.Where(e => Ev(e, "Security", 4624) && F(e, "LogonType") == "10" && T(e) is not null && F(e, "TargetUserName").Length > 0)
-            .Select(e => new Remote("Desktop la distanță", PlainPhrases.ShortAccount(F(e, "TargetUserName")), e.Host, T(e)!.Value, F(e, "TargetLogonId") is { Length: > 0 } id ? First(logoffs[id], T(e)!.Value) : null)));
+            .Select(e => new Remote("Desktop la distanță", PlainPhrases.ShortAccount(F(e, "TargetUserName")), e.Host, T(e)!.Value, F(e, "TargetLogonId") is { Length: > 0 } id ? End(logoffs[id], e) : null)));
         return found;
 
-        static DateTimeOffset? First(IEnumerable<DateTimeOffset> ends, DateTimeOffset from) => ends.Where(t => t >= from).Select(t => (DateTimeOffset?)t).Min();
+        // a session is closed on the computer on which it was opened: an end from another one, or from a file that does not say its computer, leaves it possibly open (review R19B, 6)
+        DateTimeOffset? End(IEnumerable<TimelineEvent> ends, TimelineEvent start) => ends.Where(e => T(e) >= T(start)
+            && (stations.Same(RecordStations.Of(e), RecordStations.Of(start)) || RecordStations.Of(e).Length + RecordStations.Of(start).Length == 0 && e.EvidenceId == start.EvidenceId)).Select(T).Min();
     }
 }
