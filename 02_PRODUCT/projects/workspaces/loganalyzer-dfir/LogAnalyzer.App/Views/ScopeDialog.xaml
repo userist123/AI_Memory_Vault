@@ -5,8 +5,11 @@
         Title="Scopul cazului stației" fit:WindowFit.ToWorkArea="True" Width="640" SizeToContent="Height" MinHeight="360"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{StaticResource Surface1Brush}">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-    <StackPanel Margin="20">
+    <!-- the fields scroll; the answer to a refused confirmation and the two buttons stay in view on a small screen (T12-11) -->
+    <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <StackPanel Margin="20,20,20,0">
         <TextBlock Text="Scopul cazului stației" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
         <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,6,0,12" Foreground="{StaticResource TextSecondaryBrush}"
                    Text="Se cere o dată la fiecare pornire a programului, înainte de primul control sau de prima investigație pe această stație. Dacă stația are deja un scop, câmpurile pornesc cu el: verificați-le. Ce confirmați se scrie în cazul stației și apare pe rapoartele făcute de acum. Cu „Mai târziu” controlul poate rula, dar raportul nu se face până nu confirmați scopul; ce ați scris rămâne aici cât timp programul este deschis. Câmpurile marcate cu * sunt obligatorii."/>
@@ -22,9 +25,14 @@
             <TextBlock Grid.Row="2" Text="Sisteme în scop *:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>
             <TextBox Grid.Row="2" Grid.Column="1" x:Name="SystemsBox" AutomationProperties.Name="Sisteme în scop" Margin="0,4" ToolTip="Separate prin virgulă sau punct și virgulă"/>
             <TextBlock Grid.Row="3" Text="Perioada de la *:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>
-            <DatePicker Grid.Row="3" Grid.Column="1" x:Name="FromPicker" AutomationProperties.Name="Perioada de la" Margin="0,4" HorizontalAlignment="Left" Width="160"/>
+            <!-- the date field draws its own border whatever it is given: a missing date is shown by the frame around it (T10-23) -->
+            <Border Grid.Row="3" Grid.Column="1" x:Name="FromFrame" Margin="0,4" HorizontalAlignment="Left" BorderThickness="1" CornerRadius="5" BorderBrush="Transparent">
+                <DatePicker x:Name="FromPicker" AutomationProperties.Name="Perioada de la" Width="160"/>
+            </Border>
             <TextBlock Grid.Row="4" Text="până la *:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>
-            <DatePicker Grid.Row="4" Grid.Column="1" x:Name="ToPicker" AutomationProperties.Name="Perioada până la" Margin="0,4" HorizontalAlignment="Left" Width="160"/>
+            <Border Grid.Row="4" Grid.Column="1" x:Name="ToFrame" Margin="0,4" HorizontalAlignment="Left" BorderThickness="1" CornerRadius="5" BorderBrush="Transparent">
+                <DatePicker x:Name="ToPicker" AutomationProperties.Name="Perioada până la" Width="160"/>
+            </Border>
             <TextBlock Grid.Row="5" Text="Motivul *:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>
             <ComboBox Grid.Row="5" Grid.Column="1" x:Name="LegalBox" AutomationProperties.Name="Motivul" Margin="0,4"/>
             <TextBlock Grid.Row="6" Text="Categoria sistemului *:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>
@@ -38,6 +46,9 @@
             <TextBlock Grid.Row="10" Text="Marcaj raport:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>
             <TextBox Grid.Row="10" Grid.Column="1" x:Name="MarkingBox" AutomationProperties.Name="Marcaj raport" Margin="0,4" ToolTip="Marcajul de clasificare tipărit pe fiecare pagină a rapoartelor (de exemplu SECRET DE SERVICIU). Se introduce manual și nu este verificat de aplicație; gol = „fără marcaj introdus”."/>
         </Grid>
+    </StackPanel>
+    </ScrollViewer>
+    <StackPanel Grid.Row="1" Margin="20,0,20,20">
         <TextBlock x:Name="PeriodWarningText" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.HelpText="Avertisment perioadă"/>
         <TextBlock x:Name="ErrorText" Foreground="{StaticResource CriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
@@ -45,5 +56,5 @@
             <Button Content="Mai târziu" Style="{StaticResource OutlineButtonStyle}" Click="Cancel_Click" IsCancel="True"/>
         </StackPanel>
     </StackPanel>
-    </ScrollViewer>
+    </Grid>
 </Window>

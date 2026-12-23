@@ -45,6 +45,8 @@ namespace LogAnalyzer.UI.Views
             InitializeComponent();
             _form = _draft ?? ScopeForm.FromScope(current);
             if (string.IsNullOrWhiteSpace(_form.Systems)) _form.Systems = Environment.MachineName;   // default: the station being checked
+            // T10-23: the level the reports would take is written in the field, to be seen and changed before it is confirmed; one emptied by hand before „Mai târziu” stays empty
+            if (_draft is null && string.IsNullOrWhiteSpace(_form.Marking)) _form.Marking = LogAnalyzer.UI.Services.ReportMarking.Proposed;
             if (afterEmergency)
                 Intro.Text = "Izolarea a pornit pe scopul provizoriu. Completați acum scopul cazului: de ce, pentru ce perioadă, pe ce sisteme, cine aprobă. Până la confirmare, rapoartele și exporturile poartă mențiunea „scop provizoriu, neconfirmat”.";
             else if (LogAnalyzer.UI.Services.LiveCase.ScopeConfirmedThisSession)
@@ -101,21 +103,17 @@ namespace LogAnalyzer.UI.Views
         private void ShowMissing(System.Collections.Generic.IReadOnlyList<string> missing)
         {
             ErrorText.Text = ScopeMissingText.Of(missing);
-            foreach (var (key, field) in new (string, System.Windows.Controls.Control)[]
-                     {
-                         ("purpose", PurposeBox), ("approver", ApproverBox), ("systems in scope", SystemsBox), ("period.from", FromPicker), ("period.to", ToPicker),
-                         ("period (to precedes from)", ToPicker), ("legal basis", LegalBox), ("system category (network)", NetworkBox), ("system category (classified/unclassified)", ClassBox),
-                     })
-                field.ClearValue(BorderBrushProperty);
+            foreach (var field in new System.Windows.Controls.Control[] { PurposeBox, ApproverBox, SystemsBox, LegalBox, NetworkBox, ClassBox }) field.ClearValue(BorderBrushProperty);
+            foreach (var frame in new[] { FromFrame, ToFrame }) frame.BorderBrush = System.Windows.Media.Brushes.Transparent;
             foreach (var key in missing)
             {
-                System.Windows.Controls.Control? field = key switch
+                FrameworkElement? field = key switch
                 {
-                    "purpose" => PurposeBox, "approver" => ApproverBox, "systems in scope" => SystemsBox, "period.from" => FromPicker,
-                    "period.to" or "period (to precedes from)" => ToPicker, "legal basis" => LegalBox,
+                    "purpose" => PurposeBox, "approver" => ApproverBox, "systems in scope" => SystemsBox, "period.from" => FromFrame,
+                    "period.to" or "period (to precedes from)" => ToFrame, "legal basis" => LegalBox,
                     "system category (network)" => NetworkBox, "system category (classified/unclassified)" => ClassBox, _ => null,
                 };
-                field?.SetResourceReference(BorderBrushProperty, "CriticalBrush");
+                field?.SetResourceReference(field is System.Windows.Controls.Border ? System.Windows.Controls.Border.BorderBrushProperty : BorderBrushProperty, "CriticalBrush");
             }
         }
 
