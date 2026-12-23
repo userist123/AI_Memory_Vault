@@ -325,8 +325,8 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void Register()
         {
-            RegisterRefusal = "";
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.Registers, out var licenseRefusal)) { Refuse(licenseRefusal); return; }
+            RegisterRefusal = "";
             if (_unreadable.Length > 0) Reload();   // the lock may have been released since
             if (_unreadable.Length > 0) { Refuse("Transferul NU a fost înregistrat. " + _unreadable); return; }
             if (Files.Count == 0) { Refuse("Ca să înregistrați transferul, alegeți întâi fișierele (amprentele lor intră în registru)."); return; }

@@ -177,7 +177,7 @@ public sealed class UiWalkthroughRound3Tests
         var grid = page[start..page.IndexOf("</DataGrid.Columns>", start, StringComparison.Ordinal)];
         Assert.Contains("HorizontalScrollBarVisibility=\"Auto\"", grid[..grid.IndexOf('>')]);
         var columns = Regex.Matches(grid, "<DataGrid(?:Text|Template)Column Header=\"([^\"]*)\"[^>]*>").Select(m => m.Value).ToList();
-        Assert.Equal(9, columns.Count);
+        Assert.Equal(13, columns.Count);   // Stare, Persoană, Aprobare, Observații: what the signer must see (T2-3)
         foreach (var c in columns)
         {
             var header = Regex.Match(c, "Header=\"([^\"]*)\"").Groups[1].Value;
