@@ -7,7 +7,7 @@ using Xunit;
 
 namespace LogAnalyzer.App.Tests;
 
-/// <summary>Planner #11 A3: the "Greșeli găsite" section opens the report; each block lets the owner verify on paper. Synthetic data only.</summary>
+/// <summary>Planner #11 A3: the "Ce trebuie explicat sau îndreptat" section opens the report; each block lets the owner verify on paper. Synthetic data only.</summary>
 public sealed class MistakesSectionTests : IDisposable
 {
     private readonly GapsTestKit _k = new();
@@ -37,7 +37,7 @@ public sealed class MistakesSectionTests : IDisposable
 
     private static string Section(string text)
     {
-        int start = text.IndexOf(". Greșeli găsite\n", StringComparison.Ordinal);
+        int start = text.IndexOf(". Ce trebuie explicat sau îndreptat\n", StringComparison.Ordinal);
         Assert.True(start >= 0, "section missing");
         var next = Regex.Match(text[(start + 5)..], @"\n\d+\. ");
         return next.Success ? text.Substring(start, next.Index + 5) : text[start..];
@@ -61,11 +61,11 @@ public sealed class MistakesSectionTests : IDisposable
         Assert.Contains("Citat: „TargetUserName=ana.pop”", sec);
         Assert.Contains("sursa orei: EVTX TimeCreated", sec);
         Assert.Contains("1. ", sec[sec.IndexOf("Cum verificați:", StringComparison.Ordinal)..]);
-        Assert.True(text.IndexOf(". Greșeli găsite\n", StringComparison.Ordinal) < text.IndexOf(". Constatări\n", StringComparison.Ordinal));
+        Assert.True(text.IndexOf(". Ce trebuie explicat sau îndreptat\n", StringComparison.Ordinal) < text.IndexOf(". Constatări\n", StringComparison.Ordinal));
         // the finding without alternatives prints the fallback, the one with them prints its alternative
         Assert.Contains(InvestigationReportText.NoAlternatives, sec);
         Assert.Contains("acțiune administrativă planificată", sec);
-        Assert.Contains("Greșeli găsite: 2 (vezi secțiunea „Greșeli găsite”)", text);
+        Assert.Contains("De explicat sau de îndreptat: 2 (vezi secțiunea „Ce trebuie explicat sau îndreptat”)", text);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class MistakesSectionTests : IDisposable
     {
         var text = Print([F("F-0001", Severity.Info, "Doar informativ", 1)]);
         Assert.Contains(InvestigationReportText.MistakesNone, Section(text));
-        Assert.Contains("Greșeli găsite: 0 (vezi secțiunea „Greșeli găsite”)", text);
+        Assert.Contains("De explicat sau de îndreptat: 0 (vezi secțiunea „Ce trebuie explicat sau îndreptat”)", text);
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class MistakesSectionTests : IDisposable
         Assert.Equal(50, Regex.Matches(sec, "(?m)^Grad de încredere:").Count);
         Assert.Contains(InvestigationReportText.ShortCardsNote(3), sec);
         for (int i = 1; i <= 53; i++) Assert.Contains($"Pentru specialiști: F-{i:0000} · Problema numarul {i}\n", sec);
-        Assert.Contains("Greșeli găsite: 53 (", text);
+        Assert.Contains("De explicat sau de îndreptat: 53 (", text);
     }
 
     [Fact]

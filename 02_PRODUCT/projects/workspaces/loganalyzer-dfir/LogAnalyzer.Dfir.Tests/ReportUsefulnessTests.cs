@@ -269,15 +269,19 @@ public sealed class ReportUsefulnessTests : IDisposable
         var (text, _) = Render(Fixture(), audience);
         int box = text.IndexOf("Concluzie pe scurt", StringComparison.Ordinal);
         Assert.True(box >= 0);
-        foreach (var part in new[] { "Ce înseamnă pentru dumneavoastră", "Pași următori", "Ce poate și ce nu poate dovedi acest raport", "Ce nu s-a putut verifica", "Nu este un raport de constatare tehnico-științifică", "raport de expertiză" })
+        // the short reports give the steps right after the box, as the first section
+        bool brief = !ReportAudiences.FindingsInFull(audience);
+        if (brief) Assert.Matches(@"ca material de lucru\.\n1\. " + Regex.Escape(InvestigationReportPdfShort.MeasuresHeading) + "\n", text);
+        foreach (var part in new[] { "Ce înseamnă pentru dumneavoastră", brief ? InvestigationReportPdfShort.MeasuresHeading : "Pași următori", "Ce poate și ce nu poate dovedi acest raport", "Ce nu s-a putut verifica", "Nu este un raport de constatare tehnico-științifică", "raport de expertiză" })
             Assert.Contains(part, text);
         // the box precedes the integrity banner, the counters and every numbered section
         Assert.True(box < text.IndexOf("Integritatea elementelor de probă verificată", StringComparison.Ordinal));
         var numbered = Regex.Matches(text, @"^(\d+)\. ", RegexOptions.Multiline).Select(m => int.Parse(m.Groups[1].Value)).ToList();
         Assert.True(numbered.Count >= 4);
         Assert.Equal(Enumerable.Range(1, numbered.Count), numbered);
-        Assert.Contains("Legendă coduri", text);
-        Assert.Contains("Anexă: elemente de probă și amprente SHA-256", text);
+        // the report for the management prints no code and no hash list; it says they are in the complete report
+        foreach (var annex in new[] { "Legendă coduri", "Anexă: elemente de probă și amprente SHA-256" }) Assert.Equal(audience != ReportAudience.Management, text.Contains(annex, StringComparison.Ordinal));
+        if (audience == ReportAudience.Management) Assert.Contains("lista probelor cu amprentele lor, legenda codurilor", text);
     }
 
     [Fact]
@@ -478,8 +482,9 @@ public sealed class ReportUsefulnessTests : IDisposable
     {
         var (text, _) = Render(FixtureWithAllStates(), audience);
         int legendAt = text.IndexOf("Legendă coduri", StringComparison.Ordinal);
-        Assert.True(legendAt > 0);
-        var body = text[..legendAt];
+        // the report for the management has no legend because it prints no code: there the whole document is the body
+        Assert.Equal(audience != ReportAudience.Management, legendAt > 0);
+        var body = legendAt > 0 ? text[..legendAt] : text;
         var codes = InvestigationReportText.Legend().SelectMany(l => Regex.Matches(l, @"= ([A-Z][A-Z_]*(?:/[A-Z][A-Z_]*)?)").Select(m => m.Groups[1].Value))
             .SelectMany(c => c.Split('/')).Distinct().ToList();
         Assert.Contains("BENIGN", codes);

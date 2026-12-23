@@ -74,13 +74,25 @@ public static class ReportAudiences
 
     public static string Description(ReportAudience a) => a switch
     {
-        ReportAudience.Management => "Ce s-a întâmplat, sursele lipsă sau incomplete și constatările pe scurt (cu ce lipsește și ce limitează concluziile); fără detalii tehnice.",
+        ReportAudience.Management => "Concluzia pe o pagină, ce facem mai departe, ce nu se știe și fiecare constatare pe scurt: ce s-a întâmplat, când, cât de sigur, ce faceți; fără detalii tehnice, care sunt în raportul complet, la același număr.",
         ReportAudience.ItSecurity => "Lanțul incidentului, constatările cu probe, detecțiile, conturile privilegiate și sursele lipsă; fără integritatea element de probă cu element de probă.",
         ReportAudience.Forensic => "Totul, cu accent pe probe: colectare, citire și interpretare, integritate, surse lipsă, ascunderea sau ștergerea urmelor.",
         ReportAudience.IncidentResponse => "Lanțul incidentului, constatările, detecțiile, conturile privilegiate și sursele lipsă, ca să se decidă următorii pași.",
-        ReportAudience.Audit => "Probele colectate, sursele lipsă, cronologia politicilor, conturile privilegiate și integritatea; constatările pe scurt.",
-        ReportAudience.Legal => "Secțiunile raportului complet, fără listele brute (detecții, colectare) și fără căile conturilor, plus notele juridice: ce poate și ce nu poate dovedi raportul.",
+        ReportAudience.Audit => "Probele colectate, sursele lipsă, cronologia politicilor, conturile privilegiate, integritatea și amprentele probelor; constatările pe scurt, fără comenzile de verificare, care sunt în raportul complet, la același număr.",
+        ReportAudience.Legal => "Constatările întregi, cu citatele din probe și cu pașii de verificare, cronologia politicilor, integritatea și notele juridice: ce poate și ce nu poate dovedi raportul; fără listele brute (detecții, colectare) și fără sesiunile și căile conturilor.",
         _ => "Toate secțiunile raportului.",
+    };
+
+    /// <summary>What the proposed file name adds for the audience, so a second report of the same case does not take the place of the first; empty for the complete report.</summary>
+    public static string FileSuffix(ReportAudience a) => a switch
+    {
+        ReportAudience.Management => "_conducere",
+        ReportAudience.ItSecurity => "_it-securitate",
+        ReportAudience.Forensic => "_criminalistica",
+        ReportAudience.IncidentResponse => "_raspuns-la-incident",
+        ReportAudience.Audit => "_audit",
+        ReportAudience.Legal => "_juridic",
+        _ => "",
     };
 
     /// <summary>
@@ -106,4 +118,7 @@ public static class ReportAudiences
 
     /// <summary>Full (Forensic / Everything) reports print every finding; the others keep the findings short.</summary>
     public static bool FindingsInFull(ReportAudience a) => a is ReportAudience.Forensic or ReportAudience.Legal or ReportAudience.Everything or ReportAudience.ItSecurity or ReportAudience.IncidentResponse;
+
+    /// <summary>The annexes for specialists (what the analysis wrote, the legend of codes, the evidence with its hashes) close every report except the one for the management.</summary>
+    public static bool TechnicalAnnexes(ReportAudience a) => a != ReportAudience.Management;
 }

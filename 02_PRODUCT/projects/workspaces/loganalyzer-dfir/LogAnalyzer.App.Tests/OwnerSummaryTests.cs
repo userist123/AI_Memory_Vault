@@ -40,7 +40,7 @@ public sealed class OwnerSummaryTests : IDisposable
     {
         int a = text.IndexOf(InvestigationReportText.OwnerSummaryHeading + "\n", StringComparison.Ordinal);
         Assert.True(a >= 0, "box missing");
-        int b = text.IndexOf("Greșeli găsite: ", a, StringComparison.Ordinal);
+        int b = text.IndexOf("De explicat sau de îndreptat: ", a, StringComparison.Ordinal);
         return text[a..b];
     }
 
@@ -67,7 +67,7 @@ public sealed class OwnerSummaryTests : IDisposable
         Assert.Contains("Medie · Excluderi Defender → Ce faceți: Notați (sau fotografiați) lista de excluderi, apoi ștergeți-le pe cele pe care nu le recunoașteți.", box);
         Assert.Contains("Medie · Auditul autentificarilor lipseste → Ce faceți: Porniți auditarea pentru autentificări", box);
         Assert.Equal(3, Regex.Matches(box, "→ Ce faceți:").Count);
-        Assert.True(text.IndexOf(InvestigationReportText.OwnerSummaryHeading + "\n", StringComparison.Ordinal) < text.IndexOf(". Greșeli găsite\n", StringComparison.Ordinal));
+        Assert.True(text.IndexOf(InvestigationReportText.OwnerSummaryHeading + "\n", StringComparison.Ordinal) < text.IndexOf(". Ce trebuie explicat sau îndreptat\n", StringComparison.Ordinal));
         Assert.DoesNotContain("neconform", text, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -77,7 +77,7 @@ public sealed class OwnerSummaryTests : IDisposable
         var fs = Enumerable.Range(1, 18).Select(i => F($"F-{i:0000}", "CFG-SMB1", i == 18 ? Severity.High : Severity.Medium, "Problema " + i, i)).ToList();
         var box = Box(Print(fs));
         Assert.Equal(15, Regex.Matches(box, "→ Ce faceți:").Count);
-        Assert.Contains("… și încă 3 în secțiunea Greșeli găsite", box);
+        Assert.Contains("… și încă 3 în secțiunea Ce trebuie explicat sau îndreptat", box);
         Assert.True(box.IndexOf("F-0018", StringComparison.Ordinal) < box.IndexOf("Problema 1 ", StringComparison.Ordinal));
     }
 
@@ -85,7 +85,7 @@ public sealed class OwnerSummaryTests : IDisposable
     public void A_grave_mistake_is_listed_once_on_page_one_in_the_box_not_again_under_ce_este_grav()
     {
         var text = Print([F("F-0001", "CFG-SMB1", Severity.High, "Problema grava unica", 1), .. ThreeMedium()]);
-        var pageOne = text[..text.IndexOf(". Greșeli găsite\n", StringComparison.Ordinal)];
+        var pageOne = text[..text.IndexOf(". Ce trebuie explicat sau îndreptat\n", StringComparison.Ordinal)];
         // „Ce este grav” tells it in the plain sentence of its rule; the technical title waits in the part for specialists
         Assert.Equal(1, Regex.Count(pageOne, "protocolul vechi de partajare SMB1"));
         Assert.DoesNotContain("Problema grava unica", pageOne);
@@ -170,7 +170,7 @@ public sealed class OwnerSummaryTests : IDisposable
         Assert.Equal(15, Regex.Matches(box, "→ Ce faceți:").Count);
         Assert.Contains("Setări de corectat (10)\n", box);
         Assert.Contains("Urme de investigat (10)\n", box);
-        Assert.Contains("… și încă 5 în secțiunea Greșeli găsite", box);
+        Assert.Contains("… și încă 5 în secțiunea Ce trebuie explicat sau îndreptat", box);
     }
 
     [Fact]
