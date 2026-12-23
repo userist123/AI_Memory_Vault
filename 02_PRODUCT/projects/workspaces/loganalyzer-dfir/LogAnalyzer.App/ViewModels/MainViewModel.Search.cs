@@ -157,7 +157,7 @@ namespace LogAnalyzer.UI.ViewModels
             Investigation.ShowAllSections |= section != "Constatări";   // in „Simplu” the other sections are closed until asked for
             if (section == "Constatări") Investigation.ShowFindingsCommand.Execute(null);
             select();
-            StatusMessage = $"Rezultatul este în „Investigație completă (caz)”, secțiunea „{section}”.";
+            StatusMessage = $"{FoundInCaseLineStart}Investigație completă (caz)”, secțiunea „{section}”.";
             OpenCaseSection?.Invoke(section);
             return true;
         }

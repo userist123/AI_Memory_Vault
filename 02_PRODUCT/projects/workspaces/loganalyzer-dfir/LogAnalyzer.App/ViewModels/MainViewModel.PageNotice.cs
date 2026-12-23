@@ -17,6 +17,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         internal const string FiltersResetLine = "Filtrele au fost resetate.";
         internal const string SearchedEventsLineStart = "Pagina arată toate evenimentele care conțin „";
+        internal const string FoundInCaseLineStart = "Rezultatul este în „";
 
         // the bottom bar speaks about the page on the screen: a sentence on the filters of one page leaves with the page or with the filter
         partial void OnSelectedTabIndexChanged(int oldValue, int newValue) { if (oldValue != newValue) ForgetFilterLine(newValue, resetToo: true); }
@@ -30,7 +31,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void ForgetFilterLine(int tab, bool resetToo)
         {
             var line = StatusMessage ?? "";
-            if (line.StartsWith(SearchedEventsLineStart, System.StringComparison.Ordinal) || (resetToo && line == FiltersResetLine))
+            if (line.StartsWith(SearchedEventsLineStart, System.StringComparison.Ordinal) || (resetToo && (line == FiltersResetLine || line.StartsWith(FoundInCaseLineStart, System.StringComparison.Ordinal))))
                 StatusMessage = _lastAnalysisLine is { Length: > 0 } last ? last : tab == HomeViewModel.HomeTabIndex ? IdleLineHome : IdleLineElsewhere;
         }
 

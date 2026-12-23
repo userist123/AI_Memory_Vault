@@ -70,12 +70,25 @@ public class ServiceStopAuditChangeLifecycleTests
     [InlineData("SYSTEM", "", "NT AUTHORITY")]
     [InlineData("WS-01$", "", "CORP")]
     [InlineData("anyone", "S-1-5-18", "CORP")]
+    [InlineData("WS-01$", "S-1-5-18", "CORP")]
     public void Change_applied_by_group_policy_is_Routine_Info_even_when_it_removes_auditing(string user, string sid, string domain)
     {
         var a = LogClearAssessment.AssessAuditPolicyChange(Change(user, "%%8448, %%8450", sid, domain), null);
         Assert.Equal(LogClearLifecycle.Routine, a.Lifecycle);
         Assert.Equal(Severity.Info, a.Severity);
         Assert.Contains("Group Policy", a.Reason);
+    }
+
+    /// <summary>Any account can be given a name that ends in „$”, also the name of the computer: the identifier of the record tells a person from Windows.</summary>
+    [Theory]
+    [InlineData("x$")]
+    [InlineData("WS-01$")]
+    [InlineData("SYSTEM")]
+    public void Auditing_switched_off_by_an_account_that_only_has_the_name_of_the_computer_is_not_routine(string user)
+    {
+        var a = LogClearAssessment.AssessAuditPolicyChange(Change(user, "%%8448", "S-1-5-21-1-2-3-1105", "WS-01"), null);
+        Assert.Equal((LogClearLifecycle.NotAssessed, Severity.High), (a.Lifecycle, a.Severity));
+        Assert.DoesNotContain("Group Policy", a.Reason);
     }
 
     [Fact]

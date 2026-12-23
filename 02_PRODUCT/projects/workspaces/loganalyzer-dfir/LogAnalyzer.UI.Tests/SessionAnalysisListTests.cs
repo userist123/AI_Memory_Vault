@@ -21,7 +21,7 @@ namespace LogAnalyzer.UI.Tests
             Event(8, Sysmon, "Microsoft-Windows-Sysmon/Operational", "CreateRemoteThread detected:", Data(("SourceImage", Dropped), ("TargetImage", @"C:\Windows\explorer.exe"), ("StartAddress", "0x1"), ("StartModule", "-"), ("StartFunction", "-"))),
             ProcessOpened(Dropped, @"C:\Windows\System32\lsass.exe", "0x1010"), LogCleared(104, "Application"), LogCleared(1102, "Security"), EngineStarted("powershell.exe -c " + Cradle), Script(Cradle),
             LogonFailed("ana", "192.0.2.10"), FileAccessed(Lsass, "0x1010", id: 4656, process: Dropped, type: "Process"), FileAccessed(Lsass, "0x1010", process: Dropped, type: "Process"),
-            Started(@"C:\Windows\System32\vssadmin.exe", "vssadmin.exe delete shadows /all"), ServiceInstalledAudit("a", "cmd.exe /c start.bat"), AccountCreated("suport"),
+            Started(@"C:\Windows\System32\vssadmin.exe", "vssadmin.exe delete shadows /all"), ServiceInstalledAudit("a", "cmd.exe /c start.bat"), AccountCreated("suport"), AuditPolicyChanged("ana", "%%8448"),
             GroupChanged(4728, "CN=Ana,DC=lab", "S-1-5-21-1-2-3-1105", "Domain Admins", "S-1-5-21-1-2-3-512", groupDomain: "LAB"), GroupChanged(4732, "-", "S-1-5-21-1-2-3-1105", "Administrators", "S-1-5-32-544"),
             GroupChanged(4756, "CN=Ana,DC=lab", "S-1-5-21-1-2-3-1105", "Enterprise Admins", "S-1-5-21-1-2-3-519", groupDomain: "LAB"), ServiceInstalled("a", @"C:\Program Files\App\a.exe"),
             Row(20101, "Triage-DNS", "<Dns><Record>casa.duckdns.org</Record></Dns>"), Row(20102, "Triage-Drivers", @"<Driver><Path>C:\x.sys</Path><IsSigned>False</IsSigned></Driver>"),

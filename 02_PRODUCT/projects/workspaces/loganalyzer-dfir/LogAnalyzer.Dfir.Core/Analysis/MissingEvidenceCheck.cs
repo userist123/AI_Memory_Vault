@@ -239,7 +239,7 @@ public static class MissingEvidenceCheck
             case Ask.ToolLogs:
                 return new[] { "AnyDesk", "TeamViewer", "RustDesk", "ScreenConnect", "Splashtop", "Atera" }.Any(t => f.Title.Contains(t, StringComparison.OrdinalIgnoreCase) && c.Tools.Any(x => x.StartsWith(t, StringComparison.OrdinalIgnoreCase)));
             case Ask.Medium:
-                return (f.FirstSeenUtc ?? f.LastSeenUtc) is { } when && programs.Select(CopyCommands.Letter).FirstOrDefault(l => l.Length > 0) is { } letter && Wp14Rules.MediumAt(timeline, letter, when) is not null;
+                return (f.FirstSeenUtc ?? f.LastSeenUtc) is { } when && programs.Select(CopyCommands.Letter).FirstOrDefault(l => l.Length > 0) is { } letter && Wp14Rules.MediumAt(timeline, letter, when, f.Host) is not null;
             default: return false;
         }
     }

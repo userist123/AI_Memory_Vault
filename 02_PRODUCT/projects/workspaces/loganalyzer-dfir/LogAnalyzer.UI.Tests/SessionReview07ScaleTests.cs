@@ -12,6 +12,7 @@ using static LogAnalyzer.UI.Tests.WindowsEvents;
 namespace LogAnalyzer.UI.Tests
 {
     /// <summary>The session lists grow in a straight line.</summary>
+    [Collection(TimedAloneCollection.Name)]
     public class SessionReview07ScaleTests
     {
         private const string Sys = @"C:\Windows\System32\";

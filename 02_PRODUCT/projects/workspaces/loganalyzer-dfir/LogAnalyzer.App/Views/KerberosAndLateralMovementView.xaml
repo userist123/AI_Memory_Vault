@@ -137,11 +137,11 @@
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Conturi SAM și administratori locali" ItemsSource="{Binding LocalAccountFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Categorie" Binding="{Binding Category, Converter={x:Static sevc:CategoryTextConverter.Instance}}" Width="160" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
-                                <DataGridTextColumn Header="Ce s-a văzut" Binding="{Binding FindingType}" Width="250" MinWidth="250" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Ce s-a văzut" Binding="{Binding FindingType}" Width="200" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
-                                <DataGridTextColumn Header="Cont sau resursă" Binding="{Binding TargetAccountOrResource}" Width="180" MinWidth="180" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Cont sau resursă" Binding="{Binding TargetAccountOrResource}" Width="150" MinWidth="150" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="85" MinWidth="85"/>
-                                <DataGridTextColumn Header="Cine sau din ce eveniment" Binding="{Binding SourceProcessOrDevice}" Width="220" MinWidth="220" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Cine sau din ce eveniment" Binding="{Binding SourceProcessOrDevice}" Width="170" MinWidth="170" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="Descriere" Binding="{Binding Description}" Width="*" MinWidth="270" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="Ce aveți de făcut" Binding="{Binding RemediationActionRo}" Width="260" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="{conv:ClockHeader 'Ultimul eveniment'}" Binding="{conv:TableTime Timestamp}" SortMemberPath="Timestamp" Width="140" MinWidth="140"/>

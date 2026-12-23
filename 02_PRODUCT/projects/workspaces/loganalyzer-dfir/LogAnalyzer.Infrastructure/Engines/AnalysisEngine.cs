@@ -35,7 +35,7 @@ namespace LogAnalyzer.Infrastructure
         /// that is never given to it.
         /// </summary>
         public static readonly IReadOnlyList<int> EventIds =
-            [1, 6, 8, 10, 104, 400, 1102, 4104, 4624, 4625, 4656, 4663, 4688, 4697, 4720, 4728, 4732, 4756, 7045, 20101, 20102, 20103, 20105, 20107, 20109];
+            [1, 6, 8, 10, 104, 400, 1102, 4104, 4624, 4625, 4656, 4663, 4688, 4697, 4719, 4720, 4728, 4732, 4756, 7045, 20101, 20102, 20103, 20105, 20107, 20109];
 
         /// <summary>How many events and registry values one analysis takes, the newest events first.</summary>
         public const int MaxEvents = 20_000, MaxRegistryValues = 10_000;

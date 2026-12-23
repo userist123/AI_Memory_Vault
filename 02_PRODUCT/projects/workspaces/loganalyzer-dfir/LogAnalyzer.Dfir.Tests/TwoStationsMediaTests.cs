@@ -1,5 +1,6 @@
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Profile;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -145,6 +146,41 @@ public sealed class TwoStationsMediaTests
             E(host == A ? B : A, "EventLog:Microsoft-Windows-NetworkProfile/Operational", "10001", -10, fields: ("Name", "Firma")), E(host, "EventLog:Microsoft-Windows-NetworkProfile/Operational", "10001", 30, fields: ("Name", "Firma"))];
         var input = new Wp14Input { Scope = W14.Classified(), Media = W14.Media(W14.Row(Serial, zone: "ROSU")) };
         Assert.Equal(findings, Wp14Rules.Run(events, () => $"F-{++n:D4}", input).Count(f => f.RuleId == "MEDIA-ZONE-ROUNDTRIP"));
+    }
+
+    private static TimelineEvent Touched(string host, double minute, string file, string mask) => E(host, "EventLog:Security", "4663", minute, fields:
+        [("SubjectUserName", "ana.pop"), ("ObjectType", "File"), ("ObjectName", file), ("AccessMask", mask), ("HandleId", mask), ("ProcessId", "0x2"), ("ProcessName", @"C:\Windows\explorer.exe")]);
+
+    private static List<Finding> Exits(params TimelineEvent[] events)
+    {
+        int n = 0;
+        var profile = new ProcedureProfile { ClassifiedFolders = [new ClassifiedFolderRow { Path = @"D:\Clasificat" }] };
+        return [.. Wp14Rules.Run([.. StickOn(A), From(A), From(B), .. events], () => $"F-{++n:D4}", new Wp14Input { Scope = W14.Classified(), Profile = profile }).Where(f => f.RuleId.StartsWith("CLASSIFIED-EXPORT-", StringComparison.Ordinal))];
+    }
+
+    [Fact]
+    public void A_classified_document_left_on_the_stick_only_from_the_computer_where_the_stick_was()
+    {
+        const string document = @"D:\Clasificat\plan.docx", read = "0x1", write = "0x2";
+        // only read, while a stick was connected: a coincidence in time, on one and the same computer
+        var near = Assert.Single(Exits(Touched(A, 2, document, read)));
+        Assert.Equal("CLASSIFIED-EXPORT-TO-VERIFY", near.RuleId);
+        Assert.Contains(Serial, near.Description);
+        Assert.Empty(Exits(Touched(B, 2, document, read)));
+
+        // written on E:, the letter of the stick on LAB-A and of an unknown drive on LAB-B
+        var copied = Assert.Single(Exits(Touched(A, 2, document, read), Touched(A, 3, @"E:\plan.docx", write)));
+        Assert.Equal("CLASSIFIED-EXPORT-UNJUSTIFIED", copied.RuleId);
+        Assert.Contains($"E:\\plan.docx (SN {Serial})", copied.Description);
+        var elsewhere = Assert.Single(Exits(Touched(B, 2, document, read), Touched(B, 3, @"E:\plan.docx", write)));
+        Assert.Equal("CLASSIFIED-EXPORT-TO-VERIFY", elsewhere.RuleId);
+        Assert.DoesNotContain(Serial, All(elsewhere));
+        Assert.DoesNotContain("suport amovibil", elsewhere.Description);
+
+        // a removable volume of LAB-B: which stick it was is not known, the one of LAB-A is not named
+        var unknown = Assert.Single(Exits(Touched(B, 2, document, read), Touched(B, 3, @"\Device\HarddiskVolume9\plan.docx", write)));
+        Assert.Contains("Din probe nu se știe pe care suport.", unknown.Description);
+        Assert.DoesNotContain(Serial, All(unknown));
     }
 
     [Fact]

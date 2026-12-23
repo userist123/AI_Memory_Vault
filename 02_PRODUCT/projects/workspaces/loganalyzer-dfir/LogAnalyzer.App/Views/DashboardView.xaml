@@ -230,7 +230,16 @@
                         <StackPanel Grid.Row="0" Margin="0,0,0,12">
                         <DockPanel LastChildFill="False">
                             <TextBlock DockPanel.Dock="Left" Text="Alerte corelate" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding IssuesView.Count, StringFormat='{}{0} alerte'}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBlock DockPanel.Dock="Right" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="{Binding IssuesView.Count, StringFormat='{}{0} alerte'}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding AlertsLoaded}" Value="False"><Setter Property="Text" Value="{Binding AlertsState}"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </DockPanel>
                         <TextBlock Text="Un clic selectează alerta. Dublu clic sau Enter o deschide; clic dreapta arată meniul tabelului." FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                         </StackPanel>
@@ -254,7 +263,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Grid.Row="1" Tag="{Binding IssuesView.Count}" Style="{StaticResource EmptyTableHintStyle}"
-                                   Text="Nicio alertă în listă. Alertele apar după analiza evenimentelor încărcate; o listă goală nu dovedește că nu a avut loc un atac."/>
+                                   Text="{Binding AlertsEmptyText, FallbackValue='Nicio alertă în listă.'}"/>
                     </Grid>
                 </Border>
 

@@ -25,7 +25,8 @@ public sealed record AccessRecord(string Kind, string Channel, int EventId, Date
 public sealed record ClassifiedRoot(string Path, IReadOnlyList<string>? Aliases = null, string Note = "");
 
 /// <summary>A removable medium seen connected at a time (serial from Partition/Diagnostic 1006, USBSTOR or 6416).</summary>
-public sealed record MediumSeen(DateTimeOffset TimeUtc, string Serial, string Label, string Letter = "", DateTimeOffset? RemovedUtc = null);
+/// <param name="Station">The computer on which it was connected, in a case with several (<see cref="ClassifiedInput.StationOf"/>); "" when nothing says which.</param>
+public sealed record MediumSeen(DateTimeOffset TimeUtc, string Serial, string Label, string Letter = "", DateTimeOffset? RemovedUtc = null, string Station = "");
 
 /// <summary>
 /// When and as whom the application itself read the classified files (to compute their SHA-256): its own reads must never be shown as someone's access.
@@ -79,6 +80,15 @@ public sealed class ClassifiedInput
     /// <summary>Drive letters known to be removable ("E:").</summary>
     public IReadOnlySet<string>? RemovableDrives { get; init; }
     public IReadOnlyList<MediumSeen> Media { get; init; } = [];
+    /// <summary>
+    /// The computer of a record, by its origin, in a case with the records of several ("" = the record does not say it): a medium is named only for what was done on its own computer
+    /// (review R19B, 1). Null = everything is of one computer, as on the control of the station.
+    /// </summary>
+    public Func<object?, string>? StationOf { get; init; }
+    /// <summary>Two names of one computer; read only with <see cref="StationOf"/>.</summary>
+    public Func<string, string, bool> SameStation { get; init; } = static (a, b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
+    /// <summary>The computers on which each letter of <see cref="RemovableDrives"/> was of a removable medium; read only with <see cref="StationOf"/>.</summary>
+    public ILookup<string, string>? RemovableOn { get; init; }
     /// <summary>The approved transfer register; null = not defined (no exit can be shown as approved).</summary>
     public TransferRegister? Transfers { get; init; }
     /// <summary>
@@ -287,6 +297,9 @@ public static class ClassifiedAccess
         var files = new Dictionary<string, ClassifiedFileReport>(StringComparer.OrdinalIgnoreCase);
         ClassifiedFileReport File(string path) => files.TryGetValue(path, out var f) ? f : files[path] = new ClassifiedFileReport { Path = path };
         var removable = input.RemovableDrives ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // the letter of a stick on one computer may be a fixed disk on another; a record that does not name its computer is read as before
+        bool Removable(AccessRecord r, string drive) => removable.Contains(drive)
+            && (input.StationOf?.Invoke(r.Origin) is not { Length: > 0 } station || input.RemovableOn is null || input.RemovableOn[drive].Any(s => s.Length == 0 || input.SameStation(s, station)));
         var events = input.Records.Where(r => r.Kind == "event").OrderBy(r => r.TimeUtc ?? DateTimeOffset.MinValue).ToList();
 
         string Who(AccessRecord r)
@@ -432,8 +445,8 @@ public static class ClassifiedAccess
             var name = FileName(path);
             if (ByName(name) is not { } fr) continue;
             var drive = Drive(path);
-            bool rem = removable.Contains(drive) || r.V("_Task") == "12802" || (drive.Length == 0 && path.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase));
-            var medium = MediumAt(input, r.TimeUtc, drive);
+            bool rem = Removable(r, drive) || r.V("_Task") == "12802" || (drive.Length == 0 && path.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase));
+            var medium = MediumAt(input, r, drive);
             var chain = new List<string>(fr.Accesses.Where(a => !a.Weak && a.TimeUtc <= r.TimeUtc).TakeLast(3).Select(a => $"{T(a.TimeUtc)} {a.Who} {a.Access} ({a.Evidence})"))
             {
                 $"{T(r.TimeUtc)} {Who(r)} scrie {path} cu {Proc(r)} ({r.Evidence})",
@@ -509,10 +522,10 @@ public static class ClassifiedAccess
             hit ??= classifiedNames.Keys.FirstOrDefault(n => n.Length >= 5 && cmd.Contains(n, StringComparison.OrdinalIgnoreCase)) is { } nm ? classifiedNames[nm] : null;
             if (hit is null) continue;
             var drives = DriveRoot.Matches(cmd).Select(m => m.Groups[1].Value.ToUpperInvariant() + ":").Distinct().ToList();
-            var remDrive = drives.FirstOrDefault(removable.Contains);
+            var remDrive = drives.FirstOrDefault(d => Removable(r, d));
             var unc = cmd.Contains(@"\\", StringComparison.Ordinal) && !cmd.Contains(@"\\?\", StringComparison.Ordinal);
             var who = Who(r);
-            var medium = remDrive is null ? null : MediumAt(input, r.TimeUtc, remDrive);
+            var medium = remDrive is null ? null : MediumAt(input, r, remDrive);
             var target = remDrive is not null ? remDrive + (medium is null ? "" : $" (SN {medium.Serial})") : unc ? "cale de rețea din comandă" : "destinație de verificat în comandă";
             AddExit(input, pending, File(hit), archive ? ExitChannel.Archive : ExitChannel.CopyCommand, r.TimeUtc, who, target,
                 (archive ? "Un program de arhivare a primit în comandă " : "O comandă de copiere a primit ") + $"fișiere clasificate ({hit})" +
@@ -544,7 +557,7 @@ public static class ClassifiedAccess
         {
             var norm = Normalize(r.Path, input.VolumeMap);
             if (norm.Length == 0 || roots.Classify(norm, input.LongPath) is not null) continue;
-            bool rem = r.V("DriveType").Equals("REMOVABLE", StringComparison.OrdinalIgnoreCase) || removable.Contains(Drive(norm));
+            bool rem = r.V("DriveType").Equals("REMOVABLE", StringComparison.OrdinalIgnoreCase) || Removable(r, Drive(norm));
             if (!rem || ByName(FileName(norm)) is not { } fr) continue;
             var serial = r.V("VolumeSerial");
             AddExit(input, pending, fr, ExitChannel.OpenedFromMedium, r.TimeUtc, r.V("Profile", "User"), norm + (serial.Length > 0 ? $" (serie volum {serial})" : ""),
@@ -559,7 +572,7 @@ public static class ClassifiedAccess
             if (reads.Count == 0) continue;
             foreach (var m in input.Media)
             {
-                var near = reads.Where(a => (m.TimeUtc - a.TimeUtc!.Value).Duration() <= CoincidenceWindow).ToList();
+                var near = reads.Where(a => (m.TimeUtc - a.TimeUtc!.Value).Duration() <= CoincidenceWindow && OnStationOf(input, a.Origin, m)).ToList();
                 if (near.Count == 0) continue;
                 if (fr.Exits.Any(e => e.TimeUtc is { } et && (et - m.TimeUtc).Duration() <= CoincidenceWindow && e.Channel != ExitChannel.TemporalCoincidence)) continue;
                 var a = near.OrderBy(x => (m.TimeUtc - x.TimeUtc!.Value).Duration()).First();
@@ -610,17 +623,20 @@ public static class ClassifiedAccess
     /// <summary>The stick a write on <paramref name="drive"/> can be said to have gone to: the last one that connected with that letter in the day before.
     /// When no medium's letter is known, only a single medium in that day is named; two are never chosen between. Nothing is named when the medium was removed
     /// before the write, or when a medium of unknown letter arrived after it.</summary>
-    private static MediumSeen? MediumAt(ClassifiedInput input, DateTimeOffset? t, string drive)
+    private static MediumSeen? MediumAt(ClassifiedInput input, AccessRecord record, string drive)
     {
-        if (t is not { } at) return null;
+        if (record.TimeUtc is not { } at) return null;
         var letter = drive.TrimEnd(':', '\\');
-        var near = input.Media.Where(m => m.TimeUtc <= at && at - m.TimeUtc <= TimeSpan.FromDays(1)).OrderByDescending(m => m.TimeUtc).ToList();
+        var near = input.Media.Where(m => m.TimeUtc <= at && at - m.TimeUtc <= TimeSpan.FromDays(1) && OnStationOf(input, record.Origin, m)).OrderByDescending(m => m.TimeUtc).ToList();
         bool Removed(MediumSeen m) => m.RemovedUtc is { } r && r > m.TimeUtc && r.ToUnixTimeSeconds() <= at.ToUnixTimeSeconds();
         if (letter.Length > 0 && near.FirstOrDefault(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase)) is { } same)
             return Removed(same) || near.Any(m => m.Letter.Length == 0 && m.TimeUtc > same.TimeUtc && !m.Serial.Equals(same.Serial, StringComparison.OrdinalIgnoreCase)) ? null : same;
         var other = near.Where(m => letter.Length == 0 || m.Letter.Length == 0).ToList();
         return other.Select(m => m.Serial).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 && !Removed(other[0]) ? other[0] : null;
     }
+
+    /// <summary>What a record tells was done on the computer where the medium was connected; with several computers in the case, both must be named.</summary>
+    private static bool OnStationOf(ClassifiedInput input, object? origin, MediumSeen m) => input.StationOf is not { } of || m.Station.Length > 0 && input.SameStation(of(origin), m.Station);
 
     /// <summary>An exit whose verdict is decided at the end, in time order, so each register row is consumed by the earliest exits it covers.</summary>
     private sealed record PendingExit(ClassifiedFileReport File, int Index, ExitChannel Channel, DateTimeOffset? Time, string Serial, bool ForceVerify, string Detail);

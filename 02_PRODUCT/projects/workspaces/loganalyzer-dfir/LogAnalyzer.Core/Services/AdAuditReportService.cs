@@ -29,7 +29,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine($"Conturi șterse,{Count(summary.UserAccountsDeleted)}");
             sb.AppendLine($"Resetări de parole,{Count(summary.PasswordResets)}");
             sb.AppendLine($"Blocări de conturi,{Count(summary.AccountLockouts)}");
-            sb.AppendLine($"Modificări grupuri privilegiate,{Count(summary.PrivilegedGroupChanges)}");
+            sb.AppendLine($"Adăugări în grupurile de administratori ai domeniului,{Count(summary.PrivilegedGroupChanges)}");
             sb.AppendLine($"Modificări de politici (GPO),{Count(summary.GpoPolicyChanges)}");
             sb.AppendLine($"Indicii Kerberos/AD,{Count(summary.KerberosAttacksDetected, AdReportScope.Source.Kerberos)}");
             if (samSummary is not null)

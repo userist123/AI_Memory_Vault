@@ -112,7 +112,7 @@ namespace LogAnalyzer.Core.Services
                 // KPI Ribbon Network
                 sb.AppendLine("<div class=\"kpi-grid\">");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Evenimente Active Directory</div><div class=\"card-val\">{HtmlText.Encode(adSummary.TotalAdEventsAnalyzed)}</div></div>");
-                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Grupuri Domain Admins</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(Card(adSummary.PrivilegedGroupChanges))}</div></div>");
+                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Adăugări în grupurile de administratori ai domeniului</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(Card(adSummary.PrivilegedGroupChanges))}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Indicii Kerberos / AD</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(Card(adSummary.KerberosAttacksDetected, AdReportScope.Source.Kerberos))}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Modificări Politici GPO</div><div class=\"card-val\" style=\"color:#F59E0B;\">{HtmlText.Encode(Card(adSummary.GpoPolicyChanges))}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Conectări de verificat</div><div class=\"card-val\" style=\"color:#38BDF8;\">{HtmlText.Encode(Card(logons.Count))}</div></div>");

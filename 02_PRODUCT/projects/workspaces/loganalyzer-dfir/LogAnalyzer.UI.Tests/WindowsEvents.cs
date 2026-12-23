@@ -32,7 +32,7 @@ namespace LogAnalyzer.UI.Tests
             $"{heading}:\r\n\tSecurity ID:\t\tLAB\\{user}\r\n\tAccount Name:\t\t{user}\r\n\tAccount Domain:\t\tLAB\r\n\tLogon ID:\t\t0x4C2B1\r\n\r\n";
 
         private static (string, string?)[] SubjectData(string user) =>
-            [("SubjectUserSid", "S-1-5-21-1-2-3-1104"), ("SubjectUserName", user), ("SubjectDomainName", "LAB"), ("SubjectLogonId", "0x4c2b1")];
+            [("SubjectUserSid", user is "SYSTEM" or "LAB-PC$" ? "S-1-5-18" : "S-1-5-21-1-2-3-1104"), ("SubjectUserName", user), ("SubjectDomainName", "LAB"), ("SubjectLogonId", "0x4c2b1")];
 
         /// <summary>Security 4688. A null command line is a station whose audit of command lines is off.</summary>
         public static ParsedEvent Started(string program, string? commandLine, string parent = @"C:\Windows\explorer.exe", string user = "ana", int minute = 0) =>

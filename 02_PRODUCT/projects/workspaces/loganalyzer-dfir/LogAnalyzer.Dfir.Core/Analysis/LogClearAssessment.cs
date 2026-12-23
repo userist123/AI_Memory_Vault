@@ -231,8 +231,9 @@ public static class LogClearAssessment
         string head = $"politica de audit modificată (Security 4719) la {LogAnalyzer.Dfir.Language.CaseClock.At(change.TimeUtc)} de {who}";
         bool removes = change.AuditPolicyChanges.Contains("%%8448", StringComparison.Ordinal) || change.AuditPolicyChanges.Contains("%%8450", StringComparison.Ordinal);
         string what = removes ? " (elimină auditarea de succes/eșec)" : "";
-        bool gpo = change.SubjectUser.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase) || change.SubjectUser.EndsWith('$')
-                   || change.SubjectSid.Equals("S-1-5-18", StringComparison.OrdinalIgnoreCase);
+        // the computer applies the policy as SYSTEM (S-1-5-18), whatever name the record writes; „x$” can be the name of a person's account, so the name decides only when the record has no SID
+        bool gpo = change.SubjectSid.Trim() is { Length: > 1 } sid ? sid.Equals("S-1-5-18", StringComparison.OrdinalIgnoreCase)
+            : change.SubjectUser.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase) || change.SubjectUser.EndsWith('$');
         if (gpo)
             return new(clear, LogClearLifecycle.Routine, [], Severity.Info, head + what + ": aplicată prin Group Policy (SYSTEM / contul calculatorului): planificată.");
         if (policy is not null && ApprovedInWindow(change.TimeUtc, change.SubjectUser, change.SubjectDomain, policy))

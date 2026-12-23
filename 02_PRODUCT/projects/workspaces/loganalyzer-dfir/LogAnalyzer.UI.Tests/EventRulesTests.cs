@@ -537,6 +537,13 @@ namespace LogAnalyzer.UI.Tests
             Assert.Null(EventRules.Judge(AuditPolicyChanged("LAB-PC$", "%%8449")));
             Assert.Null(EventRules.Judge(AuditPolicyChanged("SYSTEM", "%%8448, %%8451")));
             Assert.Null(EventRules.Judge(Event(4719, "AltProgram", "Application", "4719 of another program", Data(("Data", "x")))));
+            // a person's account can have a name like that of a computer: its identifier says that it is none
+            foreach (var name in new[] { "ana$", "LAB-PC$" })
+            {
+                var hidden = AuditPolicyChanged("ana", "%%8448");
+                hidden.XmlData = hidden.XmlData!.Replace(">ana<", $">{name}<", StringComparison.Ordinal);
+                Assert.Equal(("High", "T1562.002"), EventRules.Judge(hidden) is { } alert ? (alert.Severity, alert.Technique) : ("no alert", ""));
+            }
 
             var policy = new LogMaintenancePolicy([@"LAB\ana"], [new MaintenanceWindow(T0.AddHours(-1), T0.AddHours(1))]);
             var planned = EventRules.Judge(AuditPolicyChanged("ana", "%%8448"), policy)!;

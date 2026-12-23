@@ -113,7 +113,7 @@ namespace LogAnalyzer.Core.Services
                             {
                                 AddKpiCard(row, "EVENIMENTE AD", adSummary?.TotalAdEventsAnalyzed ?? 0, "#0284c7", "Jurnale Domeniu");
                                 AddKpiCard(row, "INDICII KERBEROS", Card(adSummary?.KerberosAttacksDetected ?? 0, AdReportScope.Source.Kerberos), (adSummary?.KerberosAttacksDetected ?? 0) > 0 ? "#ef4444" : "#10b981", "Kerberoast / AS-REP");
-                                AddKpiCard(row, "GRUPURI PRIVILEGIATE", Card(adSummary?.PrivilegedGroupChanges ?? 0), (adSummary?.PrivilegedGroupChanges ?? 0) > 0 ? "#ef4444" : "#10b981", "Domain Admins");
+                                AddKpiCard(row, "ADMINISTRATORI DE DOMENIU", Card(adSummary?.PrivilegedGroupChanges ?? 0), (adSummary?.PrivilegedGroupChanges ?? 0) > 0 ? "#ef4444" : "#10b981", "Adăugări în grupuri");
                                 AddKpiCard(row, "ALTERĂRI GPO", Card(adSummary?.GpoPolicyChanges ?? 0), (adSummary?.GpoPolicyChanges ?? 0) > 0 ? "#f59e0b" : "#10b981", "Politici Modificate");
                                 AddKpiCard(row, "CONECTĂRI DE VERIFICAT", Card(uList.Count), uList.Count > 0 ? "#f97316" : "#10b981", "EID 4624 / 4625");
                             }

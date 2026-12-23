@@ -382,7 +382,7 @@ namespace LogAnalyzer.UI.ViewModels
                         Source = "TRIAGE",
                         Category = ev.ProviderName ?? "Triage",
                         Severity = TimelineSeverity(ev.Level),
-                        Description = ev.Message ?? "-",
+                        Description = LogAnalyzer.Core.Services.EventRules.IsLogClear(ev) || ev.EventId == 4719 ? EventSummary.Of(ev) : ev.Message ?? "-",   // what hides traces is told in Romanian (T14, row 19)
                         UserOrHost = ev.MachineName ?? "-"
                     });
                     if (batch.Count >= 2000) SaveBatch();

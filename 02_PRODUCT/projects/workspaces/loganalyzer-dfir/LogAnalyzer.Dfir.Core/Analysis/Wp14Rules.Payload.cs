@@ -414,7 +414,7 @@ public static partial class Wp14Rules
             var consequences = new List<TimelineEvent>();
             if (T(e) is { } t0)
             {
-                bool InWindow(TimelineEvent x) => T(x) is { } t && t >= t0 && t <= t0.AddMinutes(l.ClickFixMinutes);
+                bool InWindow(TimelineEvent x) => T(x) is { } t && t >= t0 && t <= t0.AddMinutes(l.ClickFixMinutes) && !c.Stations.Apart(RecordStations.Of(x), RecordStations.Of(e));
                 consequences.AddRange(c.Events.Where(x => InChannel(x, "PowerShell/Operational", 4104) && InWindow(x)).Take(5));
                 consequences.AddRange(ProcessStarts(c.Events).Where(p => IsLolbin(c, p.Image) && InWindow(p.Event)).Select(p => p.Event).Take(5));
             }

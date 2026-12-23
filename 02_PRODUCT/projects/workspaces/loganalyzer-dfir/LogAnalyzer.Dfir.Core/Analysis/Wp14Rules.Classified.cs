@@ -42,12 +42,16 @@ public static partial class Wp14Rules
     {
         var folders = c.Profile?.ClassifiedFolders.Where(f => f.Path.Trim().Length > 0).Select(f => new ClassifiedRoot(f.Path.Trim(), null, f.Note)).ToList() ?? [];
         if (folders.Count == 0) return;   // no classified folders: the station control's A10 says so; the timeline has nothing to compare with
-        var observed = ObservedUsb(c.Events);
+        // each medium with the computer on which it was connected; those that nothing ties to one of the computers of the case are named for none
+        List<(string Station, List<Observed> Media)> sticks = [.. c.Sticks.Each().Select(s => (s.Host, s.Media)), ("", c.Sticks.Unplaced)];
+        var letters = sticks.SelectMany(s => s.Media.Where(m => m.Letter.Length > 0).Select(m => (Letter: m.Letter + ":", s.Station))).ToLookup(x => x.Letter, x => x.Station, StringComparer.OrdinalIgnoreCase);
         var input = new ClassifiedInput
         {
             Folders = folders, Records = ClassifiedRecords(c.Events), Transfers = c.Input.Transfers,
-            RemovableDrives = observed.Select(m => m.Letter).Where(x => x.Length > 0).Select(x => x + ":").ToHashSet(StringComparer.OrdinalIgnoreCase),
-            Media = observed.SelectMany(m => ConnectionTimes(m).Select(t => new MediumSeen(t, m.Serial, Kind(m), m.Letter, RemovalTimes(m).Where(r => r > t).Select(r => (DateTimeOffset?)r).FirstOrDefault()))).ToList(),
+            RemovableDrives = letters.Select(l => l.Key).ToHashSet(StringComparer.OrdinalIgnoreCase), RemovableOn = letters,
+            // an arrival written by several sources is one connection, so a document read near it is told once
+            Media = sticks.SelectMany(s => s.Media.SelectMany(m => Connections(m).Select(k => new MediumSeen(k.ConnectUtc, m.Serial, Kind(m), m.Letter, k.DisconnectUtc, s.Station)))).ToList(),
+            StationOf = c.Stations.Several ? static o => o is TimelineEvent e ? RecordStations.Of(e) : "" : null, SameStation = c.Stations.Same,
             NetworkApplies = c.Scope.Network != NetworkCategory.StandalonePc,
             RegisterZone = StationClock.Romania,   // the page of transfers writes Romania's time, on any station
         };
