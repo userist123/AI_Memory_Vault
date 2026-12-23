@@ -50,6 +50,9 @@ namespace LogAnalyzer.UI.Views
             PropertyChangedEventManager.AddHandler(_model, OnCompared, nameof(StationControlViewModel.ComparisonShownRequest));
         }
 
+        /// <summary>T9-36: the summary says how many sources are missing; their names are listed once, under the checks.</summary>
+        private void ShowGaps_Click(object sender, System.Windows.RoutedEventArgs e) => GapsList.BringIntoView();
+
         /// <summary>The sheet of another check starts at its top (T7-23).</summary>
         private void OnCheckSelected(object? sender, PropertyChangedEventArgs e) => CheckSheet.ScrollToTop();
 

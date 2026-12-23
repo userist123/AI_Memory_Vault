@@ -303,7 +303,7 @@ public static class UndeterminedCauses
     {
         UndeterminedCause.RegulaInstitutiei => "pentru că regula instituției nu este completată în Profilul de proceduri",
         UndeterminedCause.RegistrulInstitutiei => "pentru că registrul instituției nu este completat",
-        UndeterminedCause.CodulAnterior => "pentru că nu s-a introdus codul de ancorare de pe procesul-verbal anterior (la primul control nu există un asemenea cod)",
+        UndeterminedCause.CodulAnterior => "pentru că nu s-a introdus codul de ancorare de la controlul anterior (la primul control acest cod nu există)",
         UndeterminedCause.SursaNecitita => "pentru că sursa nu a putut fi citită",
         _ => "din altă cauză, scrisă în dreptul verificării",
     };

@@ -31,11 +31,18 @@
             <ctrl:NoDataPanel HideAfterControl="True" HideInSimpleLevel="True"/>
         <!-- WP18 S4: the guided control in three steps -->
         <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12">
-            <StackPanel>
+            <Expander AutomationProperties.Name="Pașii controlului" Foreground="{StaticResource TextPrimaryBrush}">
+            <Expander.Style><Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+                <Setter Property="IsExpanded" Value="True"/>
+                <Style.Triggers><DataTrigger Binding="{Binding HasResult}" Value="True"><Setter Property="IsExpanded" Value="False"/></DataTrigger></Style.Triggers>
+            </Style></Expander.Style>
+            <Expander.Header>
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding FlowProgress}" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding FlowProgress}" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,0,0"/>
                     <TextBlock Text="{Binding FlowStepTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                 </DockPanel>
+            </Expander.Header>
+            <StackPanel>
                 <TextBlock Text="{Binding FlowQuestion}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,8"/>
 
                 <!-- step 1: the station -->
@@ -80,7 +87,7 @@
                     <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding FlowStepIndex}" Value="3"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
                     <TextBlock Text="{Binding ProfileLine}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="O secțiune este una dintre listele profilului de proceduri (ore de lucru, programe aprobate, zone și altele): regulile unității, pe care aplicația nu le poate ghici." Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                    <ItemsControl ItemsSource="{Binding ProfileSections}" Margin="0,4,0,6">
+                    <ItemsControl Focusable="False" ItemsSource="{Binding ProfileSections}" Margin="0,4,0,6">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <!-- the undefined sections are named once, in the line above -->
                         <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Style.Triggers><DataTrigger Binding="{Binding Defined}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ItemsControl.ItemContainerStyle>
@@ -120,6 +127,7 @@
                     <TextBlock Text="{Binding Status}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </DockPanel>
             </StackPanel>
+            </Expander>
         </Border>
 
         <!-- T1-21: „Cine a lucrat și când” and „Raport pentru proces-verbal” on Acasă open this page; without a finished control it says why they are not here -->
@@ -128,10 +136,252 @@
             <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasResult}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
         </TextBlock>
 
+        <!-- T9-5: after a control the answer comes first: what was found, then the list; everything else is under the list -->
+        <StackPanel x:Name="ResultHeadline" Margin="0,0,0,8" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding Result.Headline}" FontSize="18" FontWeight="Bold" TextWrapping="Wrap">
+                <TextBlock.Style><Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding WorstState}" Value="Neconform"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/></DataTrigger>
+                        <DataTrigger Binding="{Binding WorstState}" Value="DeVerificat"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/></DataTrigger>
+                        <DataTrigger Binding="{Binding WorstState}" Value="Nedeterminat"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/></DataTrigger>
+                    </Style.Triggers>
+                </Style></TextBlock.Style>
+            </TextBlock>
+            <TextBlock Text="{Binding Status}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+        </StackPanel>
+        </StackPanel>
+
+        <!-- without a result the area is hidden and keeps no height: the page is then as tall as its other rows (StationControlView.FitWithoutResult) -->
+        <TabControl x:Name="ResultTabs" Grid.Row="2" ctrl:PageFill.MinHeight="{Binding ResultAreaMinHeight, FallbackValue=440}" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
+            <TabItem Header="Verificări" Style="{StaticResource InspectorTabItemStyle}">
+                <DockPanel Margin="8">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <ComboBox AutomationProperties.Name="Filtru după rezultat" DockPanel.Dock="Right" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding StatusFilter}" Width="160"/>
+                        <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="4*"/></Grid.ColumnDefinitions>
+                        <!-- list (owner 2026-10-11: every code explained on screen; list on the left, explanation on the right) -->
+                        <DataGrid AutomationProperties.Name="Verificările controlului" ItemsSource="{Binding Checks}" SelectedItem="{Binding SelectedCheck}" SelectionMode="Single"
+                                  AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" VirtualizingPanel.ScrollUnit="Pixel"
+                                  ToolTip="Dați clic pe o verificare: în dreapta apare ce înseamnă, pe înțeles.">
+                            <DataGrid.Columns>
+                                <!-- redesign 2026-11-17: the result as a badge with the PDF's word, a symbol and the tone of the Home chips (never colour only);
+                                     it showed the enum name ("DeVerificat", "NuSeAplica") before -->
+                                <DataGridTemplateColumn Header="Rezultat" Width="140" MinWidth="140" SortMemberPath="Status">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                            <!-- a compact label at the top left of the cell (the cell style stretches its content: lab screenshot 2026-11-17) -->
+                                            <Border CornerRadius="4" Padding="6,2" Margin="2,4,2,2" BorderThickness="1" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
+                                                        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Status}" Value="Neconform"><Setter Property="Background" Value="{StaticResource BadgeCriticalBgBrush}"/><Setter Property="BorderBrush" Value="{StaticResource CriticalBrush}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding Status}" Value="DeVerificat"><Setter Property="Background" Value="{StaticResource BadgeHighBgBrush}"/><Setter Property="BorderBrush" Value="{StaticResource HighBrush}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding Status}" Value="Nedeterminat"><Setter Property="Background" Value="{StaticResource BadgeLowBgBrush}"/><Setter Property="BorderBrush" Value="{StaticResource LowBrush}"/></DataTrigger>
+                                                            <DataTrigger Binding="{Binding Status}" Value="Conform"><Setter Property="Background" Value="{StaticResource BadgeSuccessBgBrush}"/><Setter Property="BorderBrush" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock FontFamily="{StaticResource IconFontFamily}" FontSize="12" VerticalAlignment="Center" Margin="0,0,5,0">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Text" Value="&#xE738;"/>
+                                                                <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Status}" Value="Neconform"><Setter Property="Text" Value="&#xE711;"/><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Status}" Value="DeVerificat"><Setter Property="Text" Value="&#xE7BA;"/><Setter Property="Foreground" Value="{StaticResource HighBrush}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Status}" Value="Nedeterminat"><Setter Property="Text" Value="&#xE9CE;"/><Setter Property="Foreground" Value="{StaticResource LowBrush}"/></DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Status}" Value="Conform"><Setter Property="Text" Value="&#xE73E;"/><Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding Status, Converter={x:Static local:ControlStatusTextConverter.Instance}}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" local:TermTip.Auto="True"/>
+                                                </StackPanel>
+                                            </Border>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Cod" Binding="{Binding Id}" Width="50" MinWidth="50"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="local:TermTip.Auto" Value="True"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                                <DataGridTextColumn Header="Verificare" Binding="{Binding Title}" Width="2*" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Ce s-a găsit" Binding="{Binding Detail}" Width="3*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent"/>
+                        <ScrollViewer x:Name="CheckSheet" Grid.Column="2" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Explicația verificării alese">
+                            <StackPanel Margin="8,0,4,0">
+                                <TextBlock Text="Dați clic pe o verificare din listă ca să vedeți ce înseamnă." TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"
+                                           Visibility="{Binding HasSelectedCheck, Converter={StaticResource InverseBoolToVis}}"/>
+                                <StackPanel DataContext="{Binding SelectedExplanation}" Visibility="{Binding DataContext.HasSelectedCheck, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}">
+                                        <Run Text="{Binding Check.Id, Mode=OneWay}"/> <Run Text="·"/> <Run Text="{Binding Check.Title, Mode=OneWay}"/>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding StatusMeaning}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0"/>
+
+                                    <TextBlock Text="Ce verificăm" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,12,0,0"/>
+                                    <TextBlock Text="{Binding Guide.What}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="De ce contează" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
+                                    <TextBlock Text="{Binding Guide.Why}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="Cum a verificat aplicația" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
+                                    <TextBlock Text="{Binding Guide.How}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="Ce s-a găsit" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
+                                    <TextBlock Text="{Binding Check.Detail}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="Cum se citește rezultatul" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
+                                    <TextBlock Text="{Binding Guide.Meaning}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="Ce faceți" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
+                                    <TextBlock Text="{Binding NextStep}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+
+                                    <TextBlock Text="Codurile care apar, pe înțeles" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,12,0,2"/>
+                                    <ItemsControl Focusable="False" ItemsSource="{Binding Codes}" AutomationProperties.Name="Codurile explicate">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="0,0,0,8">
+                                                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"><Run Text="{Binding Code, Mode=OneWay}" FontWeight="SemiBold"/> <Run Text="{Binding Kind, StringFormat='({0})', Mode=OneWay}" Foreground="{StaticResource TextMutedBrush}"/></TextBlock>
+                                                    <TextBlock Text="{Binding What}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                                    <TextBlock Text="{Binding Why, StringFormat='De ce contează: {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                    <TextBlock Text="{Binding When}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <Expander AutomationProperties.Name="Probele verificării" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0">
+                                        <!-- the theme's template shows the header's content only, without HeaderStringFormat (T7-23: the title was „2”) -->
+                                        <Expander.Header><TextBlock Text="{Binding Check.Evidence.Count, StringFormat='Probele verificării (înregistrări: {0})'}"/></Expander.Header>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Guide.Source, StringFormat='Sursa tehnică: {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,4"/>
+                                            <ItemsControl Focusable="False" ItemsSource="{Binding Check.Evidence}">
+                                                <ItemsControl.ItemTemplate><DataTemplate><TextBox AutomationProperties.Name="O probă" Text="{Binding Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Expander>
+                                    <Button Content="Copiază explicația (pentru procesul-verbal)" Command="{Binding DataContext.CopyExplanationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Verificări făcute de dumneavoastră" Style="{StaticResource InspectorTabItemStyle}">
+                <DockPanel Margin="8">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock Text="Aceste lucruri nu se pot verifica din calculator. Uitați-vă și răspundeți; răspunsurile intră în raportul pentru procesul-verbal. „Nu am putut verifica” este un răspuns valid și apare ca atare în raport."
+                                   TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBlock Text="{Binding ManualSummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl Focusable="False" ItemsSource="{Binding ManualItems}" AutomationProperties.Name="Verificări făcute de controlor">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                        <StackPanel>
+                                            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"><Run Text="{Binding Check.Id, Mode=OneWay}"/> <Run Text="·"/> <Run Text="{Binding Check.Question, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Text="{Binding Check.Why, StringFormat='De ce contează: {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                            <TextBlock Text="{Binding Previous}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}">
+                                                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Previous}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Check.How, StringFormat='Cum verificați: {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                            <TextBlock Text="{Binding Check.ComparedWith, StringFormat='Comparați cu: {0}'}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>
+                                            <WrapPanel Margin="0,6,0,0">
+                                                <RadioButton Content="Da" GroupName="{Binding GroupName}" IsChecked="{Binding IsYes}" Margin="0,0,16,0"/>
+                                                <RadioButton Content="NU" GroupName="{Binding GroupName}" IsChecked="{Binding IsNo}" Margin="0,0,16,0"/>
+                                                <RadioButton Content="Nu am putut verifica" GroupName="{Binding GroupName}" IsChecked="{Binding IsCannot}" Margin="0,0,16,0"/>
+                                                <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Width="360" AutomationProperties.Name="Observație la această verificare"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Informații clasificate" Style="{StaticResource InspectorTabItemStyle}" AutomationProperties.Name="Informații clasificate: acces și ieșiri">
+                <DockPanel Margin="8">
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding ClassifiedSummary}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6"/>
+                    <TextBlock DockPanel.Dock="Top" Text="Rândurile cu ieșiri nejustificate sunt primele. Dați clic pe un fișier: dedesubt apar ieșirile, lanțul probelor și accesele." TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+                    <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="220" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl Focusable="False" ItemsSource="{Binding SelectedClassifiedLines}" AutomationProperties.Name="Ieșirile și accesele fișierului ales">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <DataGrid AutomationProperties.Name="Fișierele clasificate" ItemsSource="{Binding ClassifiedFiles}" SelectedItem="{Binding SelectedClassifiedFile}" SelectionMode="Single" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Stare" Binding="{Binding StatusText}" Width="1.3*" MinWidth="70"/>
+                            <DataGridTextColumn Header="Fișier" Binding="{Binding Path}" Width="3*" MinWidth="70"/>
+                            <DataGridTextColumn Header="Nejustificate" Binding="{Binding Unjustified}" Width="*" MinWidth="130"/>
+                            <DataGridTextColumn Header="De verificat" Binding="{Binding ToVerify}" Width="*" MinWidth="120"/>
+                            <DataGridTextColumn Header="Aprobate" Binding="{Binding Approved}" Width="*" MinWidth="90"/>
+                            <DataGridTextColumn Header="Accese" Binding="{Binding Accesses.Count, Mode=OneWay}" Width="*" MinWidth="70"/>
+                            <DataGridTextColumn Header="Cine" Binding="{Binding WhoText, Mode=OneWay}" Width="1.5*" MinWidth="60"/>
+                            <DataGridTextColumn Header="Ultimul acces" Binding="{Binding LastAccessText, Mode=OneWay}" Width="1.3*" MinWidth="130"/>
+                            <DataGridTextColumn Header="Ieșiri" Binding="{Binding ExitsText, Mode=OneWay}" Width="3*" MinWidth="70"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Utilizatori" Style="{StaticResource InspectorTabItemStyle}">
+                <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding UsersEmptyText}" TextWrapping="Wrap" Margin="8,8,8,0" Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.HelpText="De ce lista este goală"/>
+                <DataGrid AutomationProperties.Name="Activitatea utilizatorilor" Margin="8" ItemsSource="{Binding Users}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Utilizator" Binding="{Binding User}" Width="2*" MinWidth="100"/>
+                        <DataGridTextColumn Header="Autentificări locale" Binding="{Binding InteractiveLogons}" Width="*" MinWidth="180"/>
+                        <DataGridTextColumn Header="Acces de la distanță (RDP)" Binding="{Binding RemoteLogons}" Width="*" MinWidth="220"/>
+                        <DataGridTextColumn Header="Eșuate" Binding="{Binding FailedLogons}" Width="*" MinWidth="70"/>
+                        <DataGridTextColumn Header="Sesiuni privilegiate" Binding="{Binding PrivilegedSessions}" Width="*" MinWidth="180"/>
+                        <DataGridTextColumn Header="Modificări făcute" Binding="{Binding AccountChangesMade}" Width="*" MinWidth="160"/>
+                        <DataGridTextColumn Header="{local:ClockHeader Prima}" Binding="{local:TableTime FirstLogonUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="FirstLogonUtc" Width="1.3*" MinWidth="160"/>
+                        <DataGridTextColumn Header="{local:ClockHeader Ultima}" Binding="{local:TableTime LastLogonUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="LastLogonUtc" Width="1.3*" MinWidth="170"/>
+                        <DataGridTextColumn Header="Surse la distanță" Binding="{Binding RemoteSources, Converter={x:Static local:JoinConverter.Instance}}" Width="2*" MinWidth="160"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Cronologia acțiunilor" Style="{StaticResource InspectorTabItemStyle}">
+                <DockPanel Margin="8">
+                    <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="190" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="Dați clic pe un rând ca să vedeți ce înseamnă codul din coloana „Probă”." Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                            <ItemsControl Focusable="False" ItemsSource="{Binding SelectedActionCodes}" AutomationProperties.Name="Explicația probei alese">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0"><Run Text="{Binding Code, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding What, Mode=OneWay}"/> <Run Text="{Binding Why, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}"/> <Run Text="{Binding When, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}"/></TextBlock>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding ActionsEmptyText}" TextWrapping="Wrap" Margin="0,0,0,6" Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.HelpText="De ce lista este goală"/>
+                    <DataGrid AutomationProperties.Name="Cronologia acțiunilor" ItemsSource="{Binding Actions}" SelectedItem="{Binding SelectedAction}" SelectionMode="Single" ToolTip="Dați clic pe un rând: dedesubt apare ce înseamnă codul din coloana Probă." AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime TimeUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimeUtc" Width="140" MinWidth="140"/>
+                        <DataGridTextColumn Header="Cine" Binding="{Binding Who}" Width="1.3*" MinWidth="60"/>
+                        <DataGridTextColumn Header="Ce" Binding="{Binding Action}" Width="1.5*" MinWidth="40"/>
+                        <DataGridTextColumn Header="Detalii" Binding="{Binding Detail}" Width="3*" MinWidth="80"/>
+                        <DataGridTextColumn Header="Probă" Binding="{Binding Source}" Width="2*" MinWidth="70"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+
+        <StackPanel Grid.Row="3" Margin="0,10,0,0" MaxWidth="900" HorizontalAlignment="Left">
+            <TextBlock x:Name="GapsList" Text="{Binding GapsText}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" FontSize="13" Margin="0,4,0,8"/>
         <!-- WP18 S4: the single result screen (five answers); never SAFE -->
         <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
             <StackPanel>
-                <TextBlock Text="{Binding Result.Headline}" FontSize="18" FontWeight="Bold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
                 <UniformGrid Columns="2" Margin="0,6,0,0">
                     <StackPanel Margin="0,0,6,6"><TextBlock Text="Există o problemă?" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/><TextBlock Text="{Binding Result.Problem}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></StackPanel>
                     <StackPanel Margin="6,0,0,6"><TextBlock Text="Cât de grav?" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/><TextBlock Text="{Binding Result.Seriousness}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></StackPanel>
@@ -139,10 +389,13 @@
                     <StackPanel Margin="6,0,0,0"><TextBlock Text="Ce s-a găsit?" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/><TextBlock Text="{Binding Result.Found}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></StackPanel>
                 </UniformGrid>
                 <TextBlock Text="Ce urmează?" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"/>
-                <ItemsControl ItemsSource="{Binding ResultNextSteps}">
+                <ItemsControl Focusable="False" ItemsSource="{Binding ResultNextSteps}">
                     <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"/></DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock Text="{Binding Result.CoverageLine}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                <Button Content="Vezi sursele lipsă sau incomplete" Click="ShowGaps_Click" HorizontalAlignment="Left" Style="{StaticResource OutlineButtonStyle}" Margin="0,4,0,0">
+                    <Button.Visibility><Binding Path="HasGaps" Converter="{StaticResource BoolToVis}"/></Button.Visibility>
+                </Button>
                 <TextBlock Text="{Binding ReportMarkingLine}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.HelpText="Marcajul tipărit pe raport"/>
                 <WrapPanel Margin="0,12,0,0">
                     <Button Content="Raport pentru proces-verbal (PDF)" Command="{Binding SaveReportCommand}" Margin="0,0,8,6"
@@ -193,6 +446,8 @@
                     <WrapPanel>
                         <Button x:Name="ApplyToIncompleteButton" AutomationProperties.AutomationId="ApplyToIncompleteButton" AutomationProperties.Name="Aplică la rândurile necompletate" Content="Aplică la rândurile necompletate" Command="{Binding ApplyToIncompleteCommand}" Margin="0,0,8,6"/>
                         <Button x:Name="ApplyToSelectedButton" AutomationProperties.AutomationId="ApplyToSelectedButton" AutomationProperties.Name="Aplică la rândurile selectate" Content="Aplică la rândurile selectate" Command="{Binding ApplyToSelectedCommand}" CommandParameter="{Binding SelectedItems, ElementName=CorrectiveActionsGrid}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,6"/>
+                        <Button x:Name="CloseByOfficerButton" AutomationProperties.AutomationId="CloseByOfficerButton" AutomationProperties.Name="Închide de ofițer…" Content="Închide de ofițer…" Command="{Binding CloseByOfficerCommand}" CommandParameter="{Binding SelectedItems, ElementName=CorrectiveActionsGrid}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,6"
+                                ToolTip="Pentru măsura rândului ales, când programul nu poate constata remedierea (verificare DE VERIFICAT sau întrebare pentru controlor): cere motivul, scrie numele dumneavoastră și o trece în jurnalul de audit."/>
                     </WrapPanel>
                     <TextBlock x:Name="MeasuresStatusText" AutomationProperties.AutomationId="MeasuresStatusText" Text="{Binding MeasuresStatus}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                     <DataGrid x:Name="CorrectiveActionsGrid" AutomationProperties.AutomationId="CorrectiveActionsGrid" AutomationProperties.Name="Neconformități: măsuri, responsabili și termene" ItemsSource="{Binding CorrectiveActionItems}" AutoGenerateColumns="False"
@@ -400,18 +655,26 @@
         <Expander Header="Avansat (parametrii controlului)" local:SimpleLevel.HideInSimple="True" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12">
         <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,6,0,0">
             <WrapPanel VerticalAlignment="Center">
-                <TextBlock Text="Perioada (zile în urmă):" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox AutomationProperties.Name="Perioada în zile" Text="{Binding PeriodDays, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,16,0"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Perioada (zile în urmă):" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox AutomationProperties.Name="Perioada în zile" Text="{Binding PeriodDays, UpdateSourceTrigger=PropertyChanged}" Width="60" Margin="0,0,16,0"/>
+                </StackPanel>
                 <TextBlock Text="{Binding PostureLine}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                <TextBlock Text="Verificator:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox AutomationProperties.Name="Verificator" Text="{Binding Inspector, UpdateSourceTrigger=PropertyChanged}" Width="170" Margin="0,0,16,0"/>
-                <TextBlock Text="Observații:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox AutomationProperties.Name="Observații" Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,0,16,0"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Verificator:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox AutomationProperties.Name="Verificator" Text="{Binding Inspector, UpdateSourceTrigger=PropertyChanged}" Width="170" Margin="0,0,16,0"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Observații:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox AutomationProperties.Name="Observații" Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,0,16,0"/>
+                </StackPanel>
                 <Button Content="Rulează controlul" Command="{Binding RunCommand}" Margin="0,0,6,0"/>
                 <Button Content="Salvează raportul (PDF)" Command="{Binding SaveReportCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                 <Button Content="Folder rapoarte" Command="{Binding OpenCaseFolderCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
-                <TextBlock Text="Motiv corectare ceas:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox AutomationProperties.Name="Motiv corectare ceas" Text="{Binding ClockAckReason, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,6,0"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Motiv corectare ceas:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox AutomationProperties.Name="Motiv corectare ceas" Text="{Binding ClockAckReason, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,6,0"/>
+                </StackPanel>
                 <Button Content="Confirm că ceasul a fost corectat" Command="{Binding ConfirmClockCorrectedCommand}" Style="{StaticResource OutlineButtonStyle}"/>
             </WrapPanel>
         </Border>
@@ -420,252 +683,26 @@
         <!-- Register of offline updates (control research P5): compared with the installed updates by check S04 -->
         <Expander Header="Registrul actualizărilor offline (actualizările aduse pe stație pe un suport)" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12"
                   AutomationProperties.HelpText="Fiecare actualizare Windows, antivirus sau de aplicație adusă pe stație se trece aici. Controlul stației compară actualizările instalate în perioadă cu acest registru.">
-            <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,6,0,0" Height="460">
-                <local:RegisterView DataContext="{Binding UpdateRegister}"/>
+            <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,6,0,0">
+                <local:RegisterView Embedded="True" DataContext="{Binding UpdateRegister}"/>
             </Border>
         </Expander>
 
         <!-- Register of hardware / software interventions with a witness (HG 585 art. 277, 329(2); planner #9 item 7): checked by S08 -->
         <Expander Header="Registrul intervențiilor hardware și software (cine a intervenit pe stație și cine a fost martor)" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12"
                   AutomationProperties.HelpText="Fiecare intervenție pe echipamentele sau programele stației se trece aici, cu executantul și martorul (două persoane diferite), iar după o reparație sau o schimbare de hardware, cu verificarea dispozitivelor de securitate. Controlul stației verifică acest registru.">
-            <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,6,0,0" Height="460">
-                <local:RegisterView DataContext="{Binding InterventionRegister}"/>
+            <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,6,0,0">
+                <local:RegisterView Embedded="True" DataContext="{Binding InterventionRegister}"/>
             </Border>
         </Expander>
 
         <!-- Register of backup copies (ORNISS model Anexa 21; planner #10 item 3): checked by S09 -->
         <Expander Header="Registrul copiilor de siguranță (ce s-a copiat, pe ce suport, cine a făcut copia și dacă restaurarea a fost încercată)" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12"
                   AutomationProperties.HelpText="Fiecare copie de siguranță a datelor sau a sistemului se trece aici, cu data, suportul, persoana care a făcut-o și locul de păstrare, iar după o încercare de restaurare, cu data și persoana. Controlul stației verifică cât de veche este ultima copie și dacă restaurarea a fost încercată.">
-            <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,6,0,0" Height="460">
-                <local:RegisterView DataContext="{Binding BackupRegister}"/>
+            <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,6,0,0">
+                <local:RegisterView Embedded="True" DataContext="{Binding BackupRegister}"/>
             </Border>
         </Expander>
-        </StackPanel>
-
-        <!-- without a result the area is hidden and keeps no height: the page is then as tall as its other rows (StationControlView.FitWithoutResult) -->
-        <TabControl x:Name="ResultTabs" Grid.Row="2" ctrl:PageFill.MinHeight="{Binding ResultAreaMinHeight, FallbackValue=440}" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
-            <TabItem Header="Verificări" Style="{StaticResource InspectorTabItemStyle}">
-                <DockPanel Margin="8">
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <ComboBox AutomationProperties.Name="Filtru după rezultat" DockPanel.Dock="Right" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding StatusFilter}" Width="160"/>
-                        <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                    </DockPanel>
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="4*"/></Grid.ColumnDefinitions>
-                        <!-- list (owner 2026-10-11: every code explained on screen; list on the left, explanation on the right) -->
-                        <DataGrid AutomationProperties.Name="Verificările controlului" ItemsSource="{Binding Checks}" SelectedItem="{Binding SelectedCheck}" SelectionMode="Single"
-                                  AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" VirtualizingPanel.ScrollUnit="Pixel"
-                                  ToolTip="Dați clic pe o verificare: în dreapta apare ce înseamnă, pe înțeles.">
-                            <DataGrid.Columns>
-                                <!-- redesign 2026-11-17: the result as a badge with the PDF's word, a symbol and the tone of the Home chips (never colour only);
-                                     it showed the enum name ("DeVerificat", "NuSeAplica") before -->
-                                <DataGridTemplateColumn Header="Rezultat" Width="140" MinWidth="140" SortMemberPath="Status">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <Grid>
-                                            <!-- a compact label at the top left of the cell (the cell style stretches its content: lab screenshot 2026-11-17) -->
-                                            <Border CornerRadius="4" Padding="6,2" Margin="2,4,2,2" BorderThickness="1" HorizontalAlignment="Left" VerticalAlignment="Top">
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
-                                                        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Status}" Value="Neconform"><Setter Property="Background" Value="{StaticResource BadgeCriticalBgBrush}"/><Setter Property="BorderBrush" Value="{StaticResource CriticalBrush}"/></DataTrigger>
-                                                            <DataTrigger Binding="{Binding Status}" Value="DeVerificat"><Setter Property="Background" Value="{StaticResource BadgeHighBgBrush}"/><Setter Property="BorderBrush" Value="{StaticResource HighBrush}"/></DataTrigger>
-                                                            <DataTrigger Binding="{Binding Status}" Value="Nedeterminat"><Setter Property="Background" Value="{StaticResource BadgeLowBgBrush}"/><Setter Property="BorderBrush" Value="{StaticResource LowBrush}"/></DataTrigger>
-                                                            <DataTrigger Binding="{Binding Status}" Value="Conform"><Setter Property="Background" Value="{StaticResource BadgeSuccessBgBrush}"/><Setter Property="BorderBrush" Value="{StaticResource SuccessBrush}"/></DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock FontFamily="{StaticResource IconFontFamily}" FontSize="12" VerticalAlignment="Center" Margin="0,0,5,0">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Text" Value="&#xE738;"/>
-                                                                <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding Status}" Value="Neconform"><Setter Property="Text" Value="&#xE711;"/><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/></DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Status}" Value="DeVerificat"><Setter Property="Text" Value="&#xE7BA;"/><Setter Property="Foreground" Value="{StaticResource HighBrush}"/></DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Status}" Value="Nedeterminat"><Setter Property="Text" Value="&#xE9CE;"/><Setter Property="Foreground" Value="{StaticResource LowBrush}"/></DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Status}" Value="Conform"><Setter Property="Text" Value="&#xE73E;"/><Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/></DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <TextBlock Text="{Binding Status, Converter={x:Static local:ControlStatusTextConverter.Instance}}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" local:TermTip.Auto="True"/>
-                                                </StackPanel>
-                                            </Border>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Cod" Binding="{Binding Id}" Width="50" MinWidth="50"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="local:TermTip.Auto" Value="True"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                                <DataGridTextColumn Header="Verificare" Binding="{Binding Title}" Width="2*" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
-                                <DataGridTextColumn Header="Ce s-a găsit" Binding="{Binding Detail}" Width="3*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
-                        <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent"/>
-                        <ScrollViewer x:Name="CheckSheet" Grid.Column="2" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Explicația verificării alese">
-                            <StackPanel Margin="8,0,4,0">
-                                <TextBlock Text="Dați clic pe o verificare din listă ca să vedeți ce înseamnă." TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"
-                                           Visibility="{Binding HasSelectedCheck, Converter={StaticResource InverseBoolToVis}}"/>
-                                <StackPanel DataContext="{Binding SelectedExplanation}" Visibility="{Binding DataContext.HasSelectedCheck, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}">
-                                        <Run Text="{Binding Check.Id, Mode=OneWay}"/> <Run Text="·"/> <Run Text="{Binding Check.Title, Mode=OneWay}"/>
-                                    </TextBlock>
-                                    <TextBlock Text="{Binding StatusMeaning}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0"/>
-
-                                    <TextBlock Text="Ce verificăm" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,12,0,0"/>
-                                    <TextBlock Text="{Binding Guide.What}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="De ce contează" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
-                                    <TextBlock Text="{Binding Guide.Why}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Cum a verificat aplicația" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
-                                    <TextBlock Text="{Binding Guide.How}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Ce s-a găsit" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
-                                    <TextBlock Text="{Binding Check.Detail}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Cum se citește rezultatul" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
-                                    <TextBlock Text="{Binding Guide.Meaning}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Ce faceți" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
-                                    <TextBlock Text="{Binding NextStep}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-
-                                    <TextBlock Text="Codurile care apar, pe înțeles" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,12,0,2"/>
-                                    <ItemsControl ItemsSource="{Binding Codes}" AutomationProperties.Name="Codurile explicate">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <StackPanel Margin="0,0,0,8">
-                                                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"><Run Text="{Binding Code, Mode=OneWay}" FontWeight="SemiBold"/> <Run Text="{Binding Kind, StringFormat='({0})', Mode=OneWay}" Foreground="{StaticResource TextMutedBrush}"/></TextBlock>
-                                                    <TextBlock Text="{Binding What}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                                    <TextBlock Text="{Binding Why, StringFormat='De ce contează: {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                                    <TextBlock Text="{Binding When}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-
-                                    <Expander AutomationProperties.Name="Probele verificării" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0">
-                                        <!-- the theme's template shows the header's content only, without HeaderStringFormat (T7-23: the title was „2”) -->
-                                        <Expander.Header><TextBlock Text="{Binding Check.Evidence.Count, StringFormat='Probele verificării (înregistrări: {0})'}"/></Expander.Header>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Guide.Source, StringFormat='Sursa tehnică: {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,4"/>
-                                            <ItemsControl ItemsSource="{Binding Check.Evidence}">
-                                                <ItemsControl.ItemTemplate><DataTemplate><TextBox AutomationProperties.Name="O probă" Text="{Binding Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Expander>
-                                    <Button Content="Copiază explicația (pentru procesul-verbal)" Command="{Binding DataContext.CopyExplanationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" HorizontalAlignment="Left" Margin="0,10,0,0"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </ScrollViewer>
-                    </Grid>
-                </DockPanel>
-            </TabItem>
-            <TabItem Header="Verificări făcute de dumneavoastră" Style="{StaticResource InspectorTabItemStyle}">
-                <DockPanel Margin="8">
-                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <TextBlock Text="Aceste lucruri nu se pot verifica din calculator. Uitați-vă și răspundeți; răspunsurile intră în raportul pentru procesul-verbal. „Nu am putut verifica” este un răspuns valid și apare ca atare în raport."
-                                   TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
-                        <TextBlock Text="{Binding ManualSummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0"/>
-                    </StackPanel>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding ManualItems}" AutomationProperties.Name="Verificări făcute de controlor">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
-                                        <StackPanel>
-                                            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"><Run Text="{Binding Check.Id, Mode=OneWay}"/> <Run Text="·"/> <Run Text="{Binding Check.Question, Mode=OneWay}"/></TextBlock>
-                                            <TextBlock Text="{Binding Check.Why, StringFormat='De ce contează: {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
-                                            <TextBlock Text="{Binding Check.How, StringFormat='Cum verificați: {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                            <TextBlock Text="{Binding Check.ComparedWith, StringFormat='Comparați cu: {0}'}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>
-                                            <WrapPanel Margin="0,6,0,0">
-                                                <RadioButton Content="Da" GroupName="{Binding GroupName}" IsChecked="{Binding IsYes}" Margin="0,0,16,0"/>
-                                                <RadioButton Content="NU" GroupName="{Binding GroupName}" IsChecked="{Binding IsNo}" Margin="0,0,16,0"/>
-                                                <RadioButton Content="Nu am putut verifica" GroupName="{Binding GroupName}" IsChecked="{Binding IsCannot}" Margin="0,0,16,0"/>
-                                                <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Width="360" AutomationProperties.Name="Observație la această verificare"/>
-                                            </WrapPanel>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </DockPanel>
-            </TabItem>
-            <TabItem Header="Informații clasificate" Style="{StaticResource InspectorTabItemStyle}" AutomationProperties.Name="Informații clasificate: acces și ieșiri">
-                <DockPanel Margin="8">
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding ClassifiedSummary}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6"/>
-                    <TextBlock DockPanel.Dock="Top" Text="Rândurile cu ieșiri nejustificate sunt primele. Dați clic pe un fișier: dedesubt apar ieșirile, lanțul probelor și accesele." TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
-                    <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="220" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding SelectedClassifiedLines}" AutomationProperties.Name="Ieșirile și accesele fișierului ales">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                    <DataGrid AutomationProperties.Name="Fișierele clasificate" ItemsSource="{Binding ClassifiedFiles}" SelectedItem="{Binding SelectedClassifiedFile}" SelectionMode="Single" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Stare" Binding="{Binding StatusText}" Width="1.3*" MinWidth="70"/>
-                            <DataGridTextColumn Header="Fișier" Binding="{Binding Path}" Width="3*" MinWidth="70"/>
-                            <DataGridTextColumn Header="Nejustificate" Binding="{Binding Unjustified}" Width="*" MinWidth="130"/>
-                            <DataGridTextColumn Header="De verificat" Binding="{Binding ToVerify}" Width="*" MinWidth="120"/>
-                            <DataGridTextColumn Header="Aprobate" Binding="{Binding Approved}" Width="*" MinWidth="90"/>
-                            <DataGridTextColumn Header="Accese" Binding="{Binding Accesses.Count, Mode=OneWay}" Width="*" MinWidth="70"/>
-                            <DataGridTextColumn Header="Cine" Binding="{Binding WhoText, Mode=OneWay}" Width="1.5*" MinWidth="60"/>
-                            <DataGridTextColumn Header="Ultimul acces" Binding="{Binding LastAccessText, Mode=OneWay}" Width="1.3*" MinWidth="130"/>
-                            <DataGridTextColumn Header="Ieșiri" Binding="{Binding ExitsText, Mode=OneWay}" Width="3*" MinWidth="70"/>
-                        </DataGrid.Columns>
-                    </DataGrid>
-                </DockPanel>
-            </TabItem>
-            <TabItem Header="Utilizatori" Style="{StaticResource InspectorTabItemStyle}">
-                <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding UsersEmptyText}" TextWrapping="Wrap" Margin="8,8,8,0" Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.HelpText="De ce lista este goală"/>
-                <DataGrid AutomationProperties.Name="Activitatea utilizatorilor" Margin="8" ItemsSource="{Binding Users}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Utilizator" Binding="{Binding User}" Width="2*" MinWidth="100"/>
-                        <DataGridTextColumn Header="Autentificări locale" Binding="{Binding InteractiveLogons}" Width="*" MinWidth="180"/>
-                        <DataGridTextColumn Header="Acces de la distanță (RDP)" Binding="{Binding RemoteLogons}" Width="*" MinWidth="220"/>
-                        <DataGridTextColumn Header="Eșuate" Binding="{Binding FailedLogons}" Width="*" MinWidth="70"/>
-                        <DataGridTextColumn Header="Sesiuni privilegiate" Binding="{Binding PrivilegedSessions}" Width="*" MinWidth="180"/>
-                        <DataGridTextColumn Header="Modificări făcute" Binding="{Binding AccountChangesMade}" Width="*" MinWidth="160"/>
-                        <DataGridTextColumn Header="{local:ClockHeader Prima}" Binding="{local:TableTime FirstLogonUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="FirstLogonUtc" Width="1.3*" MinWidth="160"/>
-                        <DataGridTextColumn Header="{local:ClockHeader Ultima}" Binding="{local:TableTime LastLogonUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="LastLogonUtc" Width="1.3*" MinWidth="170"/>
-                        <DataGridTextColumn Header="Surse la distanță" Binding="{Binding RemoteSources, Converter={x:Static local:JoinConverter.Instance}}" Width="2*" MinWidth="160"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-                </DockPanel>
-            </TabItem>
-            <TabItem Header="Cronologia acțiunilor" Style="{StaticResource InspectorTabItemStyle}">
-                <DockPanel Margin="8">
-                    <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="190" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <TextBlock Text="Dați clic pe un rând ca să vedeți ce înseamnă codul din coloana „Probă”." Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                            <ItemsControl ItemsSource="{Binding SelectedActionCodes}" AutomationProperties.Name="Explicația probei alese">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0"><Run Text="{Binding Code, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding What, Mode=OneWay}"/> <Run Text="{Binding Why, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}"/> <Run Text="{Binding When, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}"/></TextBlock>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </ScrollViewer>
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding ActionsEmptyText}" TextWrapping="Wrap" Margin="0,0,0,6" Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.HelpText="De ce lista este goală"/>
-                    <DataGrid AutomationProperties.Name="Cronologia acțiunilor" ItemsSource="{Binding Actions}" SelectedItem="{Binding SelectedAction}" SelectionMode="Single" ToolTip="Dați clic pe un rând: dedesubt apare ce înseamnă codul din coloana Probă." AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime TimeUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimeUtc" Width="140" MinWidth="140"/>
-                        <DataGridTextColumn Header="Cine" Binding="{Binding Who}" Width="1.3*" MinWidth="60"/>
-                        <DataGridTextColumn Header="Ce" Binding="{Binding Action}" Width="1.5*" MinWidth="40"/>
-                        <DataGridTextColumn Header="Detalii" Binding="{Binding Detail}" Width="3*" MinWidth="80"/>
-                        <DataGridTextColumn Header="Probă" Binding="{Binding Source}" Width="2*" MinWidth="70"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-                </DockPanel>
-            </TabItem>
-        </TabControl>
-
-        <StackPanel Grid.Row="3" Margin="0,10,0,0">
-            <TextBlock Text="{Binding GapsText}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0"/>
         </StackPanel>
     </Grid>
 </UserControl>

@@ -132,10 +132,18 @@ namespace LogAnalyzer.UI.ViewModels
                         : PeriodChoice == ControlPeriodChoice.SinceLastControl
                         ? "Perioada controlului: " + QuickPlan().Basis + "."
                         : $"Perioada controlului: {ControlPeriods.Label(PeriodChoice)}" + (PeriodChoice == ControlPeriodChoice.Custom ? $" ({CustomDays} zile)" : "") + ", aleasă pe pagina „Control stație”.";
-                return _periodText + " " + ReportMarkingLine;
+                return _periodText + EndedOrderNote(LiveCase.ScopeConfirmedThisSession ? LiveCase.CurrentScope : null, DateTimeOffset.UtcNow) + " " + ReportMarkingLine;
             }
         }
         private string _periodText = "";
+
+        /// <summary>An order whose period ended before today is said, never used or dropped silently: a control reads until now.</summary>
+        internal static string EndedOrderNote(LogAnalyzer.Dfir.Model.CaseScope? scope, DateTimeOffset nowUtc)
+        {
+            if (scope?.PeriodToUtc is not { } to) return "";
+            var last = DateOnly.FromDateTime(to.UtcDateTime);
+            return last >= RomanianDay(nowUtc) ? "" : $" Atenție: perioada ordinului s-a încheiat la {last.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)}; controlul nu se oprește la acea zi, ci citește până azi. Dacă ordinul a fost prelungit sau înlocuit, apăsați „Schimbă scopul…”.";
+        }
 
         /// <summary>The first day „Fă controlul stației” will read from when the confirmed scope has a period that covers today; null otherwise.</summary>
         private static DateOnly? ConfirmedScopeFirstDay()
