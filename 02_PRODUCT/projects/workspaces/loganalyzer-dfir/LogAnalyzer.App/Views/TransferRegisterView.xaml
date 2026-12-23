@@ -133,7 +133,7 @@
                         </StackPanel>
                     </Grid>
                     <!-- 2026-10-23: Simplu keeps the nine fields a beginner fills in; the rest sits here (open and header-less in Expert) -->
-                    <Expander Header="Mai multe detalii" Style="{StaticResource MoreDetailsExpanderStyle}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0" AutomationProperties.Name="Mai multe detalii despre transfer">
+                    <Expander x:Name="FormDetails" Header="Mai multe detalii" Style="{StaticResource MoreDetailsExpanderStyle}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0" AutomationProperties.Name="Mai multe detalii despre transfer">
                         <StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -156,6 +156,12 @@
                             <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Observații la transfer"/>
                         </StackPanel>
                     </Expander>
+                    <TextBlock Text="{Binding AlsoWritten}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,8,0,0">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+                            <DataTrigger Binding="{Binding IsExpanded, ElementName=FormDetails}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                            <DataTrigger Binding="{Binding AlsoWritten}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
                     <Button Content="Înregistrează transferul" Command="{Binding RegisterCommand}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
                     <TextBlock Text="{Binding RegisterRefusal}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" Margin="0,6,0,0"/>
                     <!-- validation messages next to the form, in both levels (they used to sit bottom-right, away from the button that raises them) -->

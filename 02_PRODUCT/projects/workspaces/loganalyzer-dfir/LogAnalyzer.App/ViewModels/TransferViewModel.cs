@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -364,6 +364,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             if (channel.NeedsConfirmation)
                 row.Notes = (row.Notes.Length > 0 ? row.Notes + " " : "") + "[Canal neaprobat în profilul de proceduri: " + channel.Message + "]";
+            if (!Confirm(Confirmation(row))) { Refuse("Transferul NU a fost înregistrat: nu ați confirmat."); return; }
             _confirmedChannelDeviation = null;
             var issues = TransferStore.Append(row, _path, out _);
             var errors = issues.Where(i => i.IsError).ToList();
@@ -374,13 +375,67 @@ namespace LogAnalyzer.UI.ViewModels
             }
             TransferDate = null;
             TransferTime = "";
+            // T6-1: what belongs to one act never passes silently to the next one
+            Approver = Witness = Copies = PersonFunction = "";
+            Classification = MediumLevel();
             // a serial typed by hand belongs to this transfer only
             if (SelectedMedium is null) MediumType = MediumSerial = MediumRegistration = "";
             Reload();
             Files.Clear();
             Destination = ""; DestinationStation = Direction == "intrare" ? Environment.MachineName : ""; Notes = "";
+            SourceStation = Direction == "intrare" ? "" : Environment.MachineName;
             Status = $"Transferul {row.RegistrationNumber} a fost înregistrat. {channel.Message}" + (issues.Count > 0 ? " Atenție: " + string.Join("; ", issues.Select(i => i.Message)) : "");
         }
+
+        /// <summary>The level of the chosen medium in the media register, else „nemarcat” (what a fresh form shows).</summary>
+        private string MediumLevel() =>
+            SelectedMedium is { } m && _media.Register.Snapshot().Rows.FirstOrDefault(r => r.RegistrationNumber == m.RegistrationNumber)?.Level is { } l ? l.Name : "nemarcat";
+
+        internal Func<string, bool> Confirm { get; set; } = UnsavedEdits.Ask;
+
+        /// <summary>Every field that will be written, before it is written: the register only grows.</summary>
+        internal static string Confirmation(TransferRow r)
+        {
+            var fields = new (string Name, string Value)[]
+            {
+                ("Număr", r.RegistrationNumber), ("Data și ora", r.DateTime), ("Direcție", r.Direction), ("Clasificare", r.Classification.Length > 0 ? r.Classification : "nemarcat"),
+                ("Sursă", r.Source), ("Stația sursă", r.SourceStation), ("Destinație", r.Destination), ("Stația destinație", r.DestinationStation),
+                ("Persoana", r.Person), ("Funcția", r.PersonFunction), ("Martor", r.Witness), ("Aprobat de", r.Approver),
+                ("Tipul mediului", r.MediumType), ("Seria mediului", r.MediumSerial), ("Număr de evidență", r.MediumRegistration),
+                ("Număr de copii", r.Copies.Length > 0 ? r.Copies : "1"), ("Fișiere", Shortened(r.Content)), ("Observații", r.Notes),
+            };
+            return "Se scrie în registru (o înregistrare nu se mai poate șterge):\n\n" +
+                   string.Join("\n", fields.Select(f => $"{f.Name}: {(f.Value.Trim().Length > 0 ? f.Value.Trim() : "—")}")) + "\n\nÎnregistrați transferul?";
+        }
+
+        private static string Shortened(string content)
+        {
+            var names = content.Split("; ", StringSplitOptions.RemoveEmptyEntries);
+            return names.Length <= 8 ? content : $"{string.Join("; ", names.Take(8))} și încă {LogAnalyzer.Dfir.Language.RoText.Count(names.Length - 8, "fișier", "fișiere")}";
+        }
+
+        /// <summary>Said beside the button while „Mai multe detalii” is closed: the details that will be written without being seen.</summary>
+        public string AlsoWritten => Hidden(Approver, Copies, PersonFunction, SourceStation, DestinationStation, Notes);
+
+        internal static string Hidden(string approver, string copies, string function, string sourceStation, string destinationStation, string notes)
+        {
+            var parts = new List<string>();
+            void Add(string value, string label) { if (value.Trim().Length > 0) parts.Add(label + value.Trim()); }
+            Add(approver, "aprobat de ");
+            Add(copies, "număr de copii: ");
+            Add(function, "funcția ");
+            Add(sourceStation, "stația sursă ");
+            Add(destinationStation, "stația destinație ");
+            Add(notes, "observații: ");
+            return parts.Count == 0 ? "" : "Se scriu și: " + string.Join(", ", parts) + ".";
+        }
+
+        partial void OnApproverChanged(string value) => OnPropertyChanged(nameof(AlsoWritten));
+        partial void OnCopiesChanged(string value) => OnPropertyChanged(nameof(AlsoWritten));
+        partial void OnPersonFunctionChanged(string value) => OnPropertyChanged(nameof(AlsoWritten));
+        partial void OnSourceStationChanged(string value) => OnPropertyChanged(nameof(AlsoWritten));
+        partial void OnDestinationStationChanged(string value) => OnPropertyChanged(nameof(AlsoWritten));
+        partial void OnNotesChanged(string value) => OnPropertyChanged(nameof(AlsoWritten));
 
         /// <summary>The route of a transfer the operator was warned about (outside the approved channels); a second press with the same route records it.</summary>
         private string? _confirmedChannelDeviation;
