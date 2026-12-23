@@ -5,6 +5,20 @@
         Title="LogAnalyzer DFIR - autentificare" fit:WindowFit.ToWorkArea="True" Height="720" Width="1080" MinHeight="460" MinWidth="760"
         WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
         Background="{StaticResource Surface1Brush}" Foreground="{StaticResource TextPrimaryBrush}">
+    <Window.Resources>
+        <!-- the two scroll areas of the left column: only when there is something to scroll the keyboard stops at them (the arrows move them) and the text makes room for the bar -->
+        <Style x:Key="ColumnScrollStyle" TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Style.Triggers>
+                <Trigger Property="ComputedVerticalScrollBarVisibility" Value="Visible">
+                    <Setter Property="Focusable" Value="True"/>
+                    <Setter Property="Padding" Value="0,0,14,0"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="360"/>
@@ -13,8 +27,10 @@
 
         <!-- Plan 2026-11-04 (R3): who and what the person signs in to, before anything else: product, module, station, level, version, licence, notice -->
         <Border Grid.Column="0" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0" Padding="32,36">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Top">
+            <DockPanel x:Name="LeftColumn">
+                <!-- scrolls only where the screen is so low that the notice under it would have no room left (IdentityHeight) -->
+                <ScrollViewer x:Name="IdentityScroll" DockPanel.Dock="Top" Style="{StaticResource ColumnScrollStyle}" AutomationProperties.Name="Aplicația și stația">
+                <StackPanel>
                     <TextBlock x:Name="ProductText" Text="LogAnalyzer DFIR" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                     <TextBlock x:Name="ModuleText" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,0" Foreground="{StaticResource PrimaryAccentBrush}"/>
                     <TextBlock x:Name="ModulePurposeText" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource TextSecondaryBrush}"/>
@@ -30,14 +46,17 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
+                </ScrollViewer>
                 <Border DockPanel.Dock="Bottom" VerticalAlignment="Bottom" BorderBrush="{StaticResource WarningBrush}" BorderThickness="1" CornerRadius="4" Padding="12">
-                    <StackPanel>
-                        <TextBlock Text="Notificare de utilizare" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}"/>
-                        <TextBlock x:Name="NoticeText" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{StaticResource TextSecondaryBrush}"/>
-                        <TextBlock x:Name="NoticeRemark" Visibility="Collapsed" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{StaticResource WarningBrush}"/>
-                        <CheckBox x:Name="NoticeAck" Margin="0,8,0,0" Foreground="{StaticResource TextPrimaryBrush}" Checked="NoticeAck_Changed" Unchecked="NoticeAck_Changed"
-                                  Content="Am citit și accept condițiile de utilizare" AutomationProperties.Name="Am citit și accept condițiile de utilizare; autentificarea este activă numai după bifare"/>
-                    </StackPanel>
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Notificare de utilizare" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}"/>
+                        <!-- the unit's own text may have 2,000 characters: it scrolls inside its frame -->
+                        <ScrollViewer x:Name="NoticeScroll" Grid.Row="1" Margin="0,4,0,0" Style="{StaticResource ColumnScrollStyle}" AutomationProperties.Name="Textul notificării de utilizare">
+                            <TextBlock x:Name="NoticeText" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        </ScrollViewer>
+                        <TextBlock x:Name="NoticeRemark" Grid.Row="2" Visibility="Collapsed" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{StaticResource WarningBrush}"/>
+                    </Grid>
                 </Border>
             </DockPanel>
         </Border>
@@ -49,6 +68,9 @@
                 <StackPanel Grid.Row="0" Margin="0,0,0,18">
                     <TextBlock x:Name="TitleText" Text="Autentificare" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                     <TextBlock x:Name="IntroText" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <!-- above the buttons it switches on and outside everything that scrolls: in view on every screen, however long the notice is (T12-1, T12-2) -->
+                    <CheckBox x:Name="NoticeAck" Margin="0,10,0,0" Foreground="{StaticResource TextPrimaryBrush}" Checked="NoticeAck_Changed" Unchecked="NoticeAck_Changed"
+                              Content="Am citit și accept condițiile de utilizare" AutomationProperties.Name="Am citit și accept condițiile de utilizare; autentificarea este activă numai după bifare"/>
                     <!-- Security audit #4: the auth folder can be written by non-administrators -->
                     <Border x:Name="StorePanel" Visibility="Collapsed" Margin="0,10,0,0" Padding="10" BorderThickness="1" BorderBrush="{StaticResource CriticalBrush}" CornerRadius="4">
                         <StackPanel>

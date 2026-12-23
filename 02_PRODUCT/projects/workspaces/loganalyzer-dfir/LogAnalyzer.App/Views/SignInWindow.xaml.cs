@@ -44,9 +44,13 @@ namespace LogAnalyzer.UI.Views
 
         private void NoticeAck_Changed(object sender, RoutedEventArgs e) => UpdateSignInButtons();
 
+        /// <summary>The most of the left column that the station's identity may take: under it the frame of the notice keeps its title and four lines of text on every screen.</summary>
+        internal static double IdentityHeight(double column) => Math.Max(0, column - 110);
+
         public SignInWindow(SignInWindowMode mode, AuthSession? lockedSession = null)
         {
             InitializeComponent();
+            LeftColumn.SizeChanged += (_, e) => IdentityScroll.MaxHeight = IdentityHeight(e.NewSize.Height);
             _mode = mode; _locked = lockedSession;
             Closed += (_, _) => _answered = true;
             ShowIdentity();
@@ -277,7 +281,11 @@ namespace LogAnalyzer.UI.Views
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { StatusText.Text = StoreUnwritable(ex); }
-            finally { PasswordBox.Clear(); ConfirmBox.Clear(); PasswordButton.IsEnabled = NoticeAccepted; }
+            finally
+            {
+                PasswordBox.Clear(); ConfirmBox.Clear(); PasswordButton.IsEnabled = NoticeAccepted;
+                if (!_answered) PasswordBox.Focus();   // T10-30: refused, so the password is typed again
+            }
         }
 
         /// <summary>The auth store or its audit cannot be written: nobody is signed in (fail closed) and the cause is shown instead of crashing.</summary>
