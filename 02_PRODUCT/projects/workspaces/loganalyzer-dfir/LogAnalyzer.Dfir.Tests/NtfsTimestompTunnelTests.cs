@@ -286,7 +286,7 @@ public sealed partial class NtfsTimestompTunnelTests
         Assert.DoesNotContain(outcome.Hits, h => h.Path == sc.Single(s => s.Name == "L2").Path);
         var af = AntiForensics.Evaluate(events, []).Single(c => c.Id == "AF08");
         Assert.Equal(AntiForensicResult.Detected, af.Result);
-        Assert.Contains("explicate prin tunelare", af.Reason);
+        Assert.Contains("1 fișier explicat prin tunelare", af.Reason);
     }
 
     [Fact]
@@ -300,7 +300,7 @@ public sealed partial class NtfsTimestompTunnelTests
         var af = AntiForensics.Evaluate(events, []).Single(c => c.Id == "AF08");
         Assert.NotEqual(AntiForensicResult.Detected, af.Result);
         Assert.Contains("tunelare", af.Reason);
-        Assert.Contains("1 fișiere explicate prin tunelare", af.Reason);
+        Assert.Contains("1 fișier explicat prin tunelare", af.Reason);
     }
 
     private static TimelineEvent MftSummary()

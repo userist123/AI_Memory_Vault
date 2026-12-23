@@ -1723,7 +1723,7 @@ public static class Correlation
             assessed.Add(LogClearAssessment.AssessAuditPolicyChange(new AuditPolicyChangeEvent(e.Time.Utc!.Value, F(e, "SubjectUserName"), F(e, "SubjectDomainName"), F(e, "SubjectUserSid"), F(e, "AuditPolicyChanges")), policy));
         var severity = assessed.Count > 0 ? LogClearAssessment.Overall(assessed) : Severity.Medium;
         var lines = clears.OrderBy(e => e.Time.Utc).Take(15).Select(e =>
-            $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} {e.Source[9..]} {e.EventId} {(e.EventId == "1102" ? "de " + F(e, "SubjectUserName") : F(e, "Channel"))}").ToList();
+            $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} {e.Source[9..]} {e.EventId} {(e.EventId == "1102" ? "de " + F(e, "SubjectUserName") : F(e, "Channel"))}".TrimEnd()).ToList();     // 1100 and 4719 name no channel
         var verdict = assessed.Select(a => a.Reason).Distinct().ToList();
         List<string> SubjectsOf(IEnumerable<TimelineEvent> evs) => evs.Where(e => !PlainPhrases.IsStationAccount(F(e, "SubjectUserName"), e.Host, F(e, "SubjectUserSid")))
             .Select(e => PlainPhrases.ShortAccount(F(e, "SubjectUserName"))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

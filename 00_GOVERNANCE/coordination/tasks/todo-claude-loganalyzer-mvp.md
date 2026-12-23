@@ -19,8 +19,9 @@ BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open), stacked on claude/lo
   the title and the language of every PDF report, and pictures in the user guide.
 - Afternoon of 2026-12-23 (owner's yes on the card): the abandoned SQLCipher library replaced by SQLite3 Multiple Ciphers 2.8.0 (87df135e9), read by R23 and R24;
   a decision follows its finding when the numbers move (R22B-1); first customer runs on a real Windows 11 desktop (GitHub `windows-11-arm`, the x64 package
-  translated), whose findings W11-1 to W11-5 are repaired; R25 read those repairs, its eleven findings are repaired in bce49a83d.
-- Register: 419 rows, 8 open, none critical or high, all for the owner. The 19 checks and the verdict: `SECURITY_AUDIT.md`.
+  translated), whose findings W11-1 to W11-5 are repaired; R25 read those repairs, its eleven findings are repaired in bce49a83d;
+  R26 (the last review) and D31 (the last reading of the documents) are repaired in 0b2e61719.
+- Register: 423 rows, 8 open, none critical or high, all for the owner. The 19 checks and the verdict: `SECURITY_AUDIT.md`.
 
 ## Verification
 - Windows CI on 1940a0306: all green (build and all tests, three packages with install, self-test and uninstall, demonstration, customer run in the three editions,

@@ -2,7 +2,7 @@
   "schema": "loganalyzer-findings-register/1",
   "prepared_by": "Claude, delegat de proprietar (2026-10-22)",
   "prepared_utc": "2026-10-22T07:24:46Z",
-  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10-T19 și P3, din recenziile R19-R25 și din prima probă pe Windows 11 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30 și T17-1, care sunt aceleași cu T10-20 și T16-1, de R21C, care privește numai documentele și este corectată în ele, și de R20A-3, R21A-2, R21B-5, R22A-3, R22B-2, R22B-3, R23-4, R23-5, R24-2 și R24-3, lăsate pentru 1.1; R18B-9 a fost numai o schimbare de nume în ghid.",
+  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10-T19 și P3, din recenziile R19-R26 și din prima probă pe Windows 11 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30 și T17-1, care sunt aceleași cu T10-20 și T16-1, de R21C și D31, care privesc numai documentele și sunt corectate în ele, de R26-6, pe care testul nu a confirmat-o, de R26-2 și R26-7, acceptate, și de R20A-3, R21A-2, R21B-5, R22A-3, R22B-2, R22B-3, R23-4, R23-5, R24-2 și R24-3, lăsate pentru 1.1; R18B-9 a fost numai o schimbare de nume în ghid.",
   "findings": [
     {
       "id": "SA-1",
@@ -6408,6 +6408,66 @@
         ],
         "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
         "tests": "none: customer run in CI"
+      }
+    },
+    {
+      "id": "R26-1",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The footprint said that the Windows tool esentutl had made and deleted shadow copies also when it had failed: only its starts are known.",
+      "source": "review R26 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "0b2e61719"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "CollectedFilesTests"
+      }
+    },
+    {
+      "id": "R26-3",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "With every place taken by confirmed files, a program outside every burst was only a name in a summary of low severity.",
+      "source": "review R26 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "0b2e61719"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "NtfsTimestompTests"
+      }
+    },
+    {
+      "id": "R26-4",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Four kinds of scripts (.wsf, .vbe, .jse, .pif) were not taken for programs among the files with changed creation times.",
+      "source": "review R26 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "0b2e61719"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "NtfsTimestompTests"
+      }
+    },
+    {
+      "id": "R26-5",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A collection that had made shadow copies and brought no file was told as „the application wrote nothing”.",
+      "source": "review R26 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "0b2e61719"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "CollectedFilesTests"
       }
     }
   ]

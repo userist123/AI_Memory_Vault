@@ -159,7 +159,7 @@ public sealed class ExecutionArtifactParserTests : IDisposable
         Assert.Equal("whoami.exe", e.Process);
         Assert.StartsWith("Amcache: whoami.exe — intrare fără valori", e.Summary);
         Assert.DoesNotContain("( )", e.Summary);
-        Assert.Contains(r.Gaps, g => g.Artifact == "Amcache InventoryApplicationFile" && g.Reason.StartsWith("1 intrări fără valori"));
+        Assert.Contains(r.Gaps, g => g.Artifact == "Amcache InventoryApplicationFile" && g.Reason.StartsWith("o intrare fără valori"));
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public sealed class ExecutionArtifactParserTests : IDisposable
         Assert.Equal(new string('B', 40), e.Hash);
         Assert.Contains("ProgramId/FileId", e.Summary);
         Assert.DoesNotContain(r.Gaps, g => g.Reason.Contains("era „murdar” la copiere") && g.Artifact == "Amcache InventoryApplicationFile");
-        Assert.Contains(r.Gaps, g => g.Artifact == "Amcache InventoryApplicationFile" && g.Reason.StartsWith("1 intrări au valorile citite complet"));
+        Assert.Contains(r.Gaps, g => g.Artifact == "Amcache InventoryApplicationFile" && g.Reason.StartsWith("o intrare are valorile citite complet"));
     }
 
     /// <summary>

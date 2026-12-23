@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.FileSystem;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
 
@@ -205,12 +206,12 @@ public sealed class AmcacheParser : EvidenceParserBase
         }
         if (emptyKeys > 0)
             result.Gaps.Add(new EvidenceGap("Amcache InventoryApplicationFile", EvidenceStatus.Partial,
-                replayedCopy ? $"{emptyKeys} intrări fără valori (doar numele cheii) și după aplicarea jurnalelor de tranzacții pe copia derivată {item.EvidenceId}"
-                             : $"{emptyKeys} intrări fără valori (doar numele cheii): hive-ul era „murdar” la copiere și jurnalele de tranzacții nu au fost aplicate (lipsesc din caz, hive-ul nu este murdar pentru ele sau reaplicarea a eșuat: vezi celelalte goluri)",
+                replayedCopy ? $"{RoText.CountFem(emptyKeys, "intrare", "intrări")} fără valori (doar numele cheii) și după aplicarea jurnalelor de tranzacții pe copia derivată {item.EvidenceId}"
+                             : $"{RoText.CountFem(emptyKeys, "intrare", "intrări")} fără valori (doar numele cheii): hive-ul era „murdar” la copiere și jurnalele de tranzacții nu au fost aplicate (lipsesc din caz, hive-ul nu este murdar pentru ele sau reaplicarea a eșuat: vezi celelalte goluri)",
                 "Calea, editorul și versiunea acestor programe lipsesc; numele vine din numele cheii", replayedCopy ? "Copie a hive-ului luată împreună cu jurnalele, la alt moment" : "Colectarea hive-ului împreună cu .LOG1/.LOG2", "Parțial"));
         if (stubKeys > 0)
             result.Gaps.Add(new EvidenceGap("Amcache InventoryApplicationFile", EvidenceStatus.Partial,
-                $"{stubKeys} intrări au valorile citite complet, dar fără nume și cale (doar ProgramId/FileId, cum le înregistrează Windows; nu este o problemă de hive murdar sau de jurnale)",
+                $"{RoText.CountFem(stubKeys, "intrare are", "intrări au")} valorile citite complet, dar fără nume și cale (doar ProgramId/FileId, cum le înregistrează Windows; nu este o problemă de hive murdar sau de jurnale)",
                 "Calea, editorul și versiunea acestor programe nu există în hive; numele vine din numele cheii, hash-ul din FileId", "Nu se poate recupera din Amcache; corelare cu alte artefacte (Prefetch, ShimCache, Event log)", "Parțial"));
         if (!replayedCopy && File.Exists(fullPath + ".LOG1") is false && File.Exists(Path.Combine(Path.GetDirectoryName(fullPath)!, "Amcache.hve.LOG1")) is false)
             result.Gaps.Add(new EvidenceGap("Amcache transaction logs", EvidenceStatus.Partial, "jurnalele de tranzacții .LOG1/.LOG2 nu au fost aplicate",

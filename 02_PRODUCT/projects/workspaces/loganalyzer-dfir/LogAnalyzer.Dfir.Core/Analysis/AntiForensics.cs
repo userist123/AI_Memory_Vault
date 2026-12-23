@@ -367,7 +367,7 @@ public static class AntiForensics
             var hits = outcome.Hits;
             int possibleTunnel = hits.Count(h => h.Level == NtfsTimestomp.Level.Low);   // only the $MFT and a short name: possible tunnelling, still worth a look
             string tunnelNote = outcome.TunnelExplained > 0 || possibleTunnel > 0
-                ? $" Tunelare NTFS: {outcome.TunnelExplained} fișiere explicate prin tunelare (jurnalul USN arată numele eliberat de alt fișier chiar înainte), {possibleTunnel} doar din $MFT cu nume scurt 8.3 (posibil tunelare, neconfirmat)."
+                ? $" Tunelare NTFS: {LogAnalyzer.Dfir.Language.RoText.Count(outcome.TunnelExplained, "fișier explicat", "fișiere explicate")} prin tunelare (jurnalul USN arată numele eliberat de alt fișier chiar înainte), {LogAnalyzer.Dfir.Language.RoText.Number(possibleTunnel)} doar din $MFT cu nume scurt 8.3 (posibil tunelare, neconfirmat)."
                 : "";
             long sysTrees = NtfsTimestomp.Sum(mftEvents, "MismatchSystemTrees"), dirsOnly = NtfsTimestomp.Sum(mftEvents, "MismatchDirectories");
             string countedNote = sysTrees + dirsOnly > 0
@@ -385,8 +385,8 @@ public static class AntiForensics
                 {
                     int high = hits.Count(h => h.Level == NtfsTimestomp.Level.High), medium = hits.Count - high - possibleTunnel;
                     Add("AF08", Af08Title, "T1070.006", AntiForensicResult.Detected,
-                        $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountMasc(hits.Count, "fișier", "fișiere"))} cu orele de creare care par schimbate după crearea fișierului ({(high == 1 ? "1 confirmat" : $"{high} confirmate")} de jurnalul USN, {medium} doar din $MFT, {possibleTunnel} doar din $MFT cu nume scurt 8.3 = posibil tunelare; {LogAnalyzer.Dfir.Language.RoText.CountFem(records, "înregistrare", "înregistrări")} $MFT, {usnPart}{(countedNote.Length > 0 ? "; " + countedNote.TrimEnd(' ', ';') : "")}): " +
-                        string.Join("; ", hits.Take(5).Select(h => $"{LogAnalyzer.Dfir.FileSystem.MftParser.SafeText(h.Path)} ({(h.Level == NtfsTimestomp.Level.High ? "USN" : h.Level == NtfsTimestomp.Level.Low ? "doar $MFT, posibil tunelare" : "doar $MFT")})")) + (hits.Count > 5 ? $" și încă {hits.Count - 5}" : "") + "." + tunnelNote + " " + Limit,
+                        $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountMasc(hits.Count, "fișier", "fișiere"))} cu orele de creare care par schimbate după crearea fișierului ({(high == 1 ? "1 confirmat" : LogAnalyzer.Dfir.Language.RoText.Number(high) + " confirmate")} de jurnalul USN, {LogAnalyzer.Dfir.Language.RoText.Number(medium)} doar din $MFT, {LogAnalyzer.Dfir.Language.RoText.Number(possibleTunnel)} doar din $MFT cu nume scurt 8.3 = posibil tunelare; {LogAnalyzer.Dfir.Language.RoText.CountFem(records, "înregistrare", "înregistrări")} $MFT, {usnPart}{(countedNote.Length > 0 ? "; " + countedNote.TrimEnd(' ', ';') : "")}): " +
+                        string.Join("; ", hits.Take(5).Select(h => $"{LogAnalyzer.Dfir.FileSystem.MftParser.SafeText(h.Path)} ({(h.Level == NtfsTimestomp.Level.High ? "USN" : h.Level == NtfsTimestomp.Level.Low ? "doar $MFT, posibil tunelare" : "doar $MFT")})")) + (hits.Count > 5 ? $" și încă {LogAnalyzer.Dfir.Language.RoText.Number(hits.Count - 5)}" : "") + "." + tunnelNote + " " + Limit,
                         hits.SelectMany(h => new[] { h.Mft, h.UsnCreate, h.UsnChange }.Where(e => e is not null).Select(e => Ref(e!, e!.Source == "MFT" ? "înregistrare $MFT: orele $SI / $FN" : "jurnal USN"))));
                 }
                 else if (NtfsTimestomp.Undetermined(mftEvents, usn) is { } why)
