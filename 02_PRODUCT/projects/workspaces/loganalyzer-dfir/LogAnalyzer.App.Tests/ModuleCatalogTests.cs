@@ -137,7 +137,7 @@ public sealed class ModuleCatalogTests
         // since 2026-11-05 the Avansat menu is generated from ModuleCatalog.Menu: every page it can list is a catalog page with a section
         foreach (var p in ModuleCatalog.Pages.Where(p => p.Tab != RoleProfiles.TabHome))
             Assert.True(ModuleCatalog.SectionOf(p.Key) is not null, $"pagina „{p.Key}” nu are secțiune în meniul Avansat");
-        for (var tab = 0; tab <= RoleProfiles.TabSettings; tab++)
+        for (var tab = 0; tab <= RoleProfiles.TabLocalAccounts; tab++)
             Assert.Contains(ModuleCatalog.Pages, p => p.Tab == tab);
         Assert.Equal(ModuleCatalog.Pages.Count, ModuleCatalog.Pages.Select(p => p.Key).Distinct().Count());
     }
@@ -161,6 +161,10 @@ public sealed class ModuleCatalogTests
         Assert.True(AdvancedNavVisibilityConverter.IsVisible(null, "8.ad", StationPosture.IsolatedNetwork, AppMode.Network));
         Assert.False(AdvancedNavVisibilityConverter.IsVisible(null, "8.local", StationPosture.IsolatedNetwork, AppMode.Network));
         Assert.False(AdvancedNavVisibilityConverter.IsVisible(null, "8.ad", StationPosture.IsolatedNetwork, AppMode.AirGapped));
+        // T6-21: a closed network without a domain has the local accounts beside Active Directory; the isolated station keeps one entry
+        Assert.True(AdvancedNavVisibilityConverter.IsVisible(null, "25", StationPosture.IsolatedNetwork, AppMode.Network));
+        Assert.False(AdvancedNavVisibilityConverter.IsVisible(null, "25", StationPosture.IsolatedNetwork, AppMode.AirGapped));
+        Assert.False(AdvancedNavVisibilityConverter.IsVisible(null, "25", StationPosture.Standalone, AppMode.AirGapped));
     }
 
     [Fact]
@@ -177,7 +181,9 @@ public sealed class ModuleCatalogTests
     [InlineData(StationPosture.Internet, false)]
     public void The_sign_in_notice_states_only_what_the_application_does(StationPosture p, bool classified)
     {
-        var n = ModuleCatalog.DefaultNotice(p);
+        // T6-18: „classified” is said only when the profile or the scope of the station says so
+        Assert.DoesNotContain("informații clasificate", ModuleCatalog.DefaultNotice(p));
+        var n = ModuleCatalog.DefaultNotice(p, classified: true);
         Assert.Equal(classified, n.Contains("informații clasificate"));
         Assert.Contains("numai persoanelor autorizate", n);
         Assert.Contains("jurnalul sigilat", n);
@@ -245,7 +251,7 @@ public sealed class ModuleCatalogTests
     {
         var all = ModuleCatalog.Menu(StationPosture.Internet, AppMode.Network, NoMainTabs);
         Assert.Equal(["Examinare", "Probe și colectare", "Control stație", "Registre", "Rețea și domeniu", "Amenințări", "Administrare"], all.Select(s => s.Name));
-        Assert.Equal([0, 4, 1, 2, 3, 5, 6, 10], all[0].Pages.Select(p => p.Tab));
+        Assert.Equal([0, 4, 1, 2, 3, 5, 6, 10, 25], all[0].Pages.Select(p => p.Tab));
         Assert.Equal([16, 12, 9], all[1].Pages.Select(p => p.Tab));
     }
 
@@ -261,7 +267,7 @@ public sealed class ModuleCatalogTests
         var net = ModuleCatalog.Menu(StationPosture.Internet, AppMode.Network, NoMainTabs).SelectMany(s => s.Pages).Select(p => p.Tab).ToList();
         var air = ModuleCatalog.Menu(StationPosture.Internet, AppMode.AirGapped, NoMainTabs).SelectMany(s => s.Pages).Select(p => p.Tab).ToList();
         Assert.Equal(net.Count, net.Distinct().Count());
-        Assert.Equal(Enumerable.Range(0, RoleProfiles.TabSettings + 1).Where(t => t != RoleProfiles.TabHome), net.Union(air).Order());
+        Assert.Equal(Enumerable.Range(0, RoleProfiles.TabLocalAccounts + 1).Where(t => t != RoleProfiles.TabHome), net.Union(air).Order());
     }
 
     [Fact]

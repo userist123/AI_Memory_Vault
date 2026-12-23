@@ -35,12 +35,14 @@
                         <TextBlock Text="Stație fără rețea" FontSize="9" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                     </Border>
                 </StackPanel>
-                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Auditare specializată pentru PC-uri izolate (fără conexiune la rețea / domeniu): Bază SAM, Medii USB, Politici de Audit, Sesiuni Locale &amp; matrice orientativă (neatestată, referință HG 585/2002)"/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Pentru un calculator izolat sau fără domeniu: Bază SAM, Medii USB, Politici de Audit, Sesiuni Locale &amp; matrice orientativă (neatestată, referință HG 585/2002)"/>
                 <TextBlock Style="{StaticResource PageLeadStyle}" Text="{Binding AdAnalysisScopeText}"/>
             </StackPanel>
 
             <!-- lab 2026-11-07: under the title and wrapping, so at 1024 px no button is cut off -->
             <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <TextBlock Text="Marcaj (nivel) pe raport:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox Text="{Binding AdReportMarking, UpdateSourceTrigger=PropertyChanged}" Width="170" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="Marcaj (nivel) pe raport"/>
                 <Button AutomationProperties.Name="Exportă CSV" Command="{Binding ExportAdAuditReportCommand}" Style="{StaticResource OutlineButtonStyle}" Padding="12,6" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFontFamily}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Exportă CSV" VerticalAlignment="Center"/></StackPanel></Button>
                 <Button AutomationProperties.Name="Raport executiv PDF" Command="{Binding ExportAdAuditPdfReportCommand}" Style="{StaticResource AccentButtonStyle}" Padding="14,6" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" FontFamily="{StaticResource IconFontFamily}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Raport executiv PDF" VerticalAlignment="Center"/></StackPanel></Button>
                 <Button AutomationProperties.Name="Raport executiv HTML" Command="{Binding ExportAdAuditHtmlReportCommand}" Style="{StaticResource OutlineButtonStyle}" Padding="14,6"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE774;" FontFamily="{StaticResource IconFontFamily}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Raport executiv HTML" VerticalAlignment="Center"/></StackPanel></Button>

@@ -196,7 +196,7 @@ namespace LogAnalyzer.UI.ViewModels
                     var before = _investigation.CurrentResult;
                     await OpenExistingCase();
                     // nothing opened: the reason is said on the button that was pressed, not only further down
-                    if (ReferenceEquals(before, _investigation.CurrentResult)) intent.Note = OpenStatus;
+                    if (ReferenceEquals(before, _investigation.CurrentResult) && OpenStatus != OpenCancelled) intent.Note = OpenStatus;   // T6-30: a cancellation is said once
                     return;
                 default: _navigate(intent.TargetTab); break;
             }
@@ -357,12 +357,14 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var c in _recent.Load()) RecentList.Add(c);
         }
 
+        private const string OpenCancelled = "Deschiderea cazului a fost anulată.";
+
         /// <summary>Asks for a case folder and opens it (R9.1).</summary>
         internal async Task OpenExistingCase()
         {
             if (_investigation.CaseOpenRefusal is { } busy) { OpenStatus = busy; return; }
             var folder = _pickFolder();
-            if (string.IsNullOrWhiteSpace(folder)) { OpenStatus = "Deschiderea cazului a fost anulată."; return; }
+            if (string.IsNullOrWhiteSpace(folder)) { OpenStatus = OpenCancelled; return; }
             await OpenFolder(folder);
         }
 

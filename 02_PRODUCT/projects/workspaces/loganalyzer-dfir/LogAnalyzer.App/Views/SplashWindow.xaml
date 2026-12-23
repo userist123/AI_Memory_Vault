@@ -21,7 +21,7 @@
             <TextBlock Text="Analiză criminalistică a jurnalelor și răspuns la incidente" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,26"/>
             
             <ProgressBar x:Name="ProgBar" Width="360" Height="6" IsIndeterminate="True" Foreground="{StaticResource PrimaryAccentBrush}" Background="{StaticResource CanvasBrush}" BorderThickness="0"/>
-            <TextBlock x:Name="TxtStatus" Text="Se pornește motorul de analiză și baza de date SQLCipher..." FontSize="11" Foreground="{StaticResource CyanAccentBrush}" HorizontalAlignment="Center" Margin="0,18,0,0"/>
+            <TextBlock x:Name="TxtStatus" Text="Se pornește motorul de analiză și baza de date criptată..." FontSize="11" Foreground="{StaticResource CyanAccentBrush}" HorizontalAlignment="Center" Margin="0,18,0,0"/>
         </StackPanel>
     </Border>
 </Window>

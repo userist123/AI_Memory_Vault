@@ -82,7 +82,7 @@ namespace LogAnalyzer.UI.ViewModels
             StepRules = "Pasul 3 din 4: se caută semne de atac", StepPages = "Pasul 4 din 4: se pregătesc paginile";
 
         /// <summary>What an analysis found, for a person who does not know the names of the techniques.</summary>
-        internal static string AnalysisLine(int risk, int alerts, int kerberos, int lolbas, int scenarios)
+        internal static string AnalysisLine(int risk, int alerts, int kerberos, int lolbas, int scenarios, bool partly = false)
         {
             var found = new List<string>();
             if (alerts > 0) found.Add(RoText.Count(alerts, "alertă", "alerte"));
@@ -90,7 +90,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (lolbas > 0) found.Add(RoText.Count(lolbas, "folosire suspectă a unui program din Windows", "folosiri suspecte ale unor programe din Windows"));
             if (scenarios > 0) found.Add(RoText.Count(scenarios, "șir suspect de evenimente", "șiruri suspecte de evenimente"));
             return $"Analiza fișierelor încărcate s-a terminat: scorul lor de risc este {risk} din 100. " + (found.Count > 0 ? "S-au găsit: " + string.Join("; ", found) + "."
-                : "În datele încărcate nu s-au găsit alerte, atacuri asupra parolelor de domeniu, folosiri suspecte ale programelor din Windows sau șiruri suspecte de evenimente.");
+                : (partly ? "În ce s-a putut citi din datele încărcate" : "În datele încărcate") + " nu s-au găsit alerte, atacuri asupra parolelor de domeniu, folosiri suspecte ale programelor din Windows sau șiruri suspecte de evenimente."
+                + (partly ? " Ce nu s-a putut citi este scris pe pagini, în rândul despre sursa datelor." : ""));
         }
 
         /// <summary>Said before the files take the place of the case in the advanced pages. False = nothing is loaded.</summary>

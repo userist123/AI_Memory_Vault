@@ -409,6 +409,8 @@
                 <TabItem><ctrl:LazyPage><DataTemplate><views:TransferRegisterView DataContext="{Binding Transfer}"/></DataTemplate></ctrl:LazyPage></TabItem>
                 <!-- 24: Setări -->
                 <TabItem><ctrl:LazyPage><DataTemplate><views:SettingsView DataContext="{Binding Settings}"/></DataTemplate></ctrl:LazyPage></TabItem>
+                <!-- 25: Conturi locale și USB on a network station (tab 8 is Active Directory there) -->
+                <TabItem><ctrl:LazyPage><DataTemplate><views:KerberosAndLateralMovementView/></DataTemplate></ctrl:LazyPage></TabItem>
                 </TabControl>
             </Grid>
         </Grid>

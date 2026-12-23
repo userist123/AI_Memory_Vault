@@ -22,6 +22,8 @@
 
             <!-- lab 2026-11-07: under the title and wrapping, so at 1024 px no button is cut off -->
             <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <TextBlock Text="Marcaj (nivel) pe raport:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox Text="{Binding AdReportMarking, UpdateSourceTrigger=PropertyChanged}" Width="170" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.Name="Marcaj (nivel) pe raport"/>
                 <Button AutomationProperties.Name="Exportă CSV" Command="{Binding ExportAdAuditReportCommand}" Style="{StaticResource OutlineButtonStyle}" Padding="12,6" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFontFamily}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Exportă CSV" VerticalAlignment="Center"/></StackPanel></Button>
                 <Button AutomationProperties.Name="Raport executiv PDF" Command="{Binding ExportAdAuditPdfReportCommand}" Style="{StaticResource AccentButtonStyle}" Padding="14,6" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" FontFamily="{StaticResource IconFontFamily}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Raport executiv PDF" VerticalAlignment="Center"/></StackPanel></Button>
                 <Button AutomationProperties.Name="Raport executiv HTML" Command="{Binding ExportAdAuditHtmlReportCommand}" Style="{StaticResource OutlineButtonStyle}" Padding="14,6"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE774;" FontFamily="{StaticResource IconFontFamily}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Raport executiv HTML" VerticalAlignment="Center"/></StackPanel></Button>
@@ -106,7 +108,9 @@
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Jurnalul Security al controlerului de domeniu: 4768, 4769, 4662, 4742, 5137. Necesită subcategoriile de audit &#x201E;Kerberos Authentication Service&#x201D;, &#x201E;Kerberos Service Ticket Operations&#x201D;, &#x201E;Directory Service Access&#x201D;, &#x201E;Directory Service Changes&#x201D; și &#x201E;Computer Account Management&#x201D;. Rândurile sunt indicii de verificat, nu atacuri confirmate." FontSize="12" Foreground="{StaticResource PrimaryAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding KerberosFindings.Count, StringFormat='{}{0} indicii AD'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <!-- T6-30: no „0” beside the „—” of a figure that was not evaluated -->
+                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding KerberosFindings.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                <TextBlock Text="{Binding KerberosFindings.Count, StringFormat='Indicii AD: {0}'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Active Directory și Kerberos" ItemsSource="{Binding KerberosFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">

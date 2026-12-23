@@ -48,6 +48,15 @@ namespace LogAnalyzer.UI.ViewModels
         public bool NetworkAllowed => !AppModeContext.IsAirGapped;
         /// <summary>Exchange Online is on the internet: only the Internet edition offers its script.</summary>
         public bool OnlineScriptAllowed => StationPostureContext.Current == StationPosture.Internet;
+        public string OnPremScriptLabel => OnlineScriptAllowed ? "1b. Script Exchange local" : "1. Script Exchange local";
+        [ObservableProperty] private int _selectedSection;
+        // T6-24: the message of one tab (an Active Directory that could not be read) does not stay under another
+        partial void OnSelectedSectionChanged(int value) { if (!IsBusy) Status = ""; }
+
+        /// <summary>A station in no domain and no controller written: said first, with what can be done instead; null otherwise.</summary>
+        internal static string? NoDomainLine(bool joined, string server) => joined || !string.IsNullOrWhiteSpace(server) ? null
+            : "Stația nu face parte dintr-un domeniu, deci nu există un Active Directory de citit. Dacă rețeaua are un controler de domeniu, scrieți numele lui în câmpul de mai sus. " +
+              "Altfel, conturile acestei stații se verifică din „Control stație” și din „Conturi locale și USB”.";
         public string OnlineScriptNote => OnlineScriptAllowed ? "" : "Scriptul pentru Exchange Online există numai în ediția Continent: această ediție nu lucrează cu servicii din internet.";
         public string ModeNote => NetworkAllowed
             ? "Modul rețea: interogările către controlerele de domeniu sunt permise (citire, cu contul Windows curent)."
@@ -63,6 +72,7 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task InventoryDomain()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CollectLan, out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (NetworkAllowed && NoDomainLine(DirectoryCollector.IsDomainJoined(out _), DomainServer) is { } noDomain) { Status = noDomain; return; }
             if (LogAnalyzer.UI.Services.LiveCase.GetConfirmed() is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
             IsBusy = true;
             Status = "Se citește Active Directory…";

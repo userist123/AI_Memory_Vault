@@ -8,6 +8,15 @@ using LogAnalyzer.Core.Models;
 
 namespace LogAnalyzer.Core.Services
 {
+    /// <summary>What every paper of the program says about itself: the marking the person saw on the page, the station, the unit and who made it.</summary>
+    public sealed record AdReportHeader(string Marking, string Station, string Unit, string Author, bool NetworkStation = false)
+    {
+        public string Line(DateTimeOffset now) =>
+            $"Stația: {Said(Station)} | Unitatea: {Said(Unit)} | Întocmit de: {Said(Author)} | Întocmit la: {LogAnalyzer.Dfir.Language.StationClock.Shown(now)}";
+
+        private static string Said(string value) => string.IsNullOrWhiteSpace(value) ? "necompletat" : value.Trim();
+    }
+
     public class AdAuditPdfReportService
     {
         public void GeneratePdfReport(
@@ -20,7 +29,8 @@ namespace LogAnalyzer.Core.Services
             IEnumerable<ComplianceCheckResult> complianceResults,
             IEnumerable<FileServerAuditFinding>? fileFindings = null,
             bool isAirGapped = true,
-            AdReportScope? scope = null)
+            AdReportScope? scope = null,
+            AdReportHeader? header = null)
         {
             QuestPDF.Settings.License = LicenseType.Community;
 
@@ -46,23 +56,26 @@ namespace LogAnalyzer.Core.Services
                     // Header
                     page.Header().Column(col =>
                     {
+                        var marking = header?.Marking?.Trim() ?? "";
+                        if (marking.Length > 0) col.Item().AlignCenter().Text(marking).Bold().FontSize(11).FontColor("#b91c1c");
                         col.Item().Row(row =>
                         {
                             row.RelativeItem().Column(c =>
                             {
-                                c.Item().Text(isAirGapped ? "AUDITUL STAȚIEI IZOLATE: CONTURI LOCALE ȘI USB" : "AUDIT ACTIVE DIRECTORY")
+                                c.Item().Text(isAirGapped ? (header?.NetworkStation == true ? "CONTURI LOCALE ȘI USB" : "AUDITUL STAȚIEI IZOLATE: CONTURI LOCALE ȘI USB") : "AUDIT ACTIVE DIRECTORY")
                                     .Bold().FontSize(15).FontColor("#0f172a");
-                                c.Item().Text($"LogAnalyzer | Raport din evenimentele analizate | {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC")
+                                c.Item().Text("LogAnalyzer | Raport din evenimentele analizate")
                                     .FontSize(8.5f).FontColor("#64748b");
                             });
 
                             row.ConstantItem(150).AlignRight().Container()
                                 .Background(isAirGapped ? "#0284c7" : "#0d9488")
                                 .PaddingVertical(4).PaddingHorizontal(8).CornerRadius(4)
-                                .Text(isAirGapped ? "STAȚIE IZOLATĂ" : "EDIȚIE DE REȚEA")
+                                .Text(isAirGapped && header?.NetworkStation != true ? "STAȚIE IZOLATĂ" : "EDIȚIE DE REȚEA")
                                 .Bold().FontSize(8.5f).FontColor(Colors.White);
                         });
 
+                        col.Item().PaddingTop(4).Text((header ?? new AdReportHeader("", "", "", "")).Line(DateTimeOffset.UtcNow)).FontSize(8.5f);
                         col.Item().PaddingTop(8).LineHorizontal(1.5f).LineColor("#0f172a");
                     });
 
@@ -199,7 +212,7 @@ namespace LogAnalyzer.Core.Services
                         if (!read.SecurityLoaded) col.Item().Text(AdReportScope.NotLoaded + " Rândurile matricei de mai jos nu se sprijină pe evenimente de securitate.").Bold();
 
                         // 3. Compliance Matrix
-                        col.Item().PaddingTop(4).Text(isAirGapped ? "2. Matrice orientativă, neatestată, pentru stația izolată (referințe: HG 585/2002, ISO/IEC 27042)" : "2. Matrice orientativă, neatestată (referințe: Directiva NIS2, HG 585/2002, GDPR, PCI-DSS)")
+                        col.Item().PaddingTop(4).Text(isAirGapped ? "2. Matrice orientativă, neatestată, pentru conturile stației (referințe: HG 585/2002, ISO/IEC 27042)" : "2. Matrice orientativă, neatestată (referințe: Directiva NIS2, HG 585/2002, GDPR, PCI-DSS)")
                             .Bold().FontSize(11).FontColor("#0f172a");
 
                         col.Item().Table(table =>
@@ -216,7 +229,7 @@ namespace LogAnalyzer.Core.Services
                             table.Header(header =>
                             {
                                 header.Cell().Background("#0f172a").Padding(5).Text("Cadru Reglementar").Bold().FontColor(Colors.White).FontSize(8);
-                                header.Cell().Background("#0f172a").Padding(5).Text("Articol / Control").Bold().FontColor(Colors.White).FontSize(8);
+                                header.Cell().Background("#0f172a").Padding(5).Text("Articol / domeniu").Bold().FontColor(Colors.White).FontSize(8);
                                 header.Cell().Background("#0f172a").Padding(5).Text("Titlu Control").Bold().FontColor(Colors.White).FontSize(8);
                                 header.Cell().Background("#0f172a").Padding(5).Text("Status").Bold().FontColor(Colors.White).FontSize(8);
                                 header.Cell().Background("#0f172a").Padding(5).Text("Evidență & Măsură").Bold().FontColor(Colors.White).FontSize(8);
