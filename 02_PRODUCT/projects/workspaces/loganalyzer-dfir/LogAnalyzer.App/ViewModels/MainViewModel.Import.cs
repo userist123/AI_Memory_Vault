@@ -114,6 +114,7 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task<bool> MayReplaceWhatIsLoadedAsync(string[] files)
         {
             (int Events, int Registry) shown = (0, 0);
+            bool unknown = false;
             try
             {
                 shown = await Task.Run(() => _databaseService.KnownTotals is { } known ? (known.Events, known.RegistryValues)
@@ -121,9 +122,10 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException or InvalidOperationException)
             {
+                unknown = true;   // not the same as empty: the person is asked before it is emptied
                 _auditService.LogAction("IMPORT_ERRORS", "Totalurile bazei de lucru nu au putut fi citite: " + ErrorText.Of(ex));   // the import that follows says what is wrong with the database
             }
-            if (_workspaceCaseId.Length == 0 && shown is (0, 0)) return true;
+            if (_workspaceCaseId.Length == 0 && shown is (0, 0) && !unknown) return true;
 
             var why = new List<string>();
             IsLoading = true;
@@ -144,11 +146,14 @@ namespace LogAnalyzer.UI.ViewModels
             if (_workspaceCaseId.Length > 0) return MayReplaceTheCase();
             var from = (_currentSessionHashes ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(l => l.Split("|  ", 2)).Where(p => p.Length == 2).Select(p => p[1].Trim()).ToList();
-            if (Ask(ImportOverFilesQuestion(shown.Events, shown.Registry, from), "Încărcarea fișierelor")) return true;
+            if (Ask(unknown ? ImportOverUnknownQuestion : ImportOverFilesQuestion(shown.Events, shown.Registry, from), "Încărcarea fișierelor")) return true;
             _folderProblem = "";
             StatusMessage = NothingLoadedKept;
             return false;
         }
+
+        internal const string ImportOverUnknownQuestion =
+            "Baza de lucru nu a putut fi citită, deci nu se știe ce este încărcat acum. Încărcarea o golește și pune în ea numai fișierele alese.\n\nÎncărcați fișierele?";
 
         internal static string ImportOverFilesQuestion(int events, int registry, IReadOnlyList<string> from) =>
             "Paginile arată acum " + RoText.Count(events, "eveniment", "evenimente")
@@ -206,7 +211,10 @@ namespace LogAnalyzer.UI.ViewModels
             var said = new List<string>();
             if (problems.Count > 0)
             {
-                said.Add("Unele fișiere nu au fost importate complet:\n\n" + string.Join("\n", problems.Take(ProblemsSaid).Select(Short)));
+                // a file refused whole was not „imported in part”, and one file is not „some files”
+                bool whole = problems.All(p => p.Contains("nu este nimic în pagini", StringComparison.Ordinal) || p.Contains("Nu s-a putut păstra nimic", StringComparison.Ordinal));
+                var head = (problems.Count == 1 ? "Un fișier nu a fost importat" : whole ? "Aceste fișiere nu au fost importate" : "Unele fișiere nu au fost importate") + (whole ? "" : " complet");
+                said.Add(head + ":\n\n" + string.Join("\n", problems.Take(ProblemsSaid).Select(Short)));
                 if (problems.Count > ProblemsSaid) said.Add($"și încă {problems.Count - ProblemsSaid}.");
             }
             if (notes.Count > 0)
@@ -232,7 +240,7 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task AnalyseThenSayAsync(string warning)
         {
             await RunAiAnalysis();
-            if (warning.Length > 0 && !StatusMessage.Contains(warning, StringComparison.Ordinal)) StatusMessage = $"{StatusMessage} {warning}";
+            StatusMessage = SayAfterAnalysis(StatusMessage, _activityLine, warning);
         }
 
         internal static string ImportOverCaseQuestion(string caseId) =>

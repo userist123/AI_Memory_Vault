@@ -51,7 +51,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             _boxIsInTheList = true;
             if (!string.IsNullOrWhiteSpace(SearchText)) { Search(); return; }
-            SearchAnswer = new SearchAnswer("Scrieți ce căutați, apoi apăsați Enter.", [], "Se caută în evenimentele din jurnalele Windows, în alerte, artefacte de registru, pagini, reguli și în cazul deschis.");
+            SearchAnswer = new SearchAnswer("Scrieți ce căutați, apoi apăsați Enter.", [], "Se caută în evenimentele din jurnalele Windows, în alerte, artefacte de registru, pagini și reguli" + (Investigation.CurrentResult is null ? ". Nu este deschis niciun caz." : " și în cazul deschis."));
             IsSearchOpen = true;
         }
 
@@ -119,6 +119,12 @@ namespace LogAnalyzer.UI.ViewModels
                     (Investigation.TimelineFromText, Investigation.TimelineToText, Investigation.TimelineOnlyBookmarked) = ("", "", false);
                     Investigation.SelectedTimelineSource = InvestigationViewModel.AllSources;
                     if (Investigation.TimelineFilter == serial) Investigation.ApplyTimelineFilterCommand.Execute(null); else Investigation.TimelineFilter = serial;
+                    OpenInCase("Cronologie", () => { });
+                    break;
+                case SearchPlace.Timeline when hit.Target is string found:
+                    (Investigation.TimelineFromText, Investigation.TimelineToText, Investigation.TimelineOnlyBookmarked) = ("", "", false);
+                    Investigation.SelectedTimelineSource = InvestigationViewModel.AllSources;
+                    if (Investigation.TimelineFilter == found) Investigation.ApplyTimelineFilterCommand.Execute(null); else Investigation.TimelineFilter = found;
                     OpenInCase("Cronologie", () => { });
                     break;
                 case SearchPlace.Account when hit.Target is IdentityRecord account:

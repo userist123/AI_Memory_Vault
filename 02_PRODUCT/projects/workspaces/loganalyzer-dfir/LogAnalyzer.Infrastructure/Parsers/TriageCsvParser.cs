@@ -73,14 +73,21 @@ namespace LogAnalyzer.Infrastructure.Parsers
 
             var dates = new CsvDates();
             int timeColumn = table.Kind.TimeColumns.Select(c => table.Columns.TryGetValue(c, out int i) ? i : -1).FirstOrDefault(i => i >= 0, -1);
+            bool learned = false;
+            void LearnColumn()
+            {
+                learned = true;
+                foreach (var cells in Data(filePath, table, null, ct))
+                    if (timeColumn < cells.Count) dates.Learn(cells[timeColumn]);
+            }
             if (timeColumn >= 0)
             {
                 foreach (var cells in Data(filePath, table, null, ct))
                 {
                     if (timeColumn >= cells.Count) continue;
-                    // only a date with „/” needs the whole column: else a large file is not read twice
-                    if (!cells[timeColumn].Contains('/')) break;
-                    dates.Learn(cells[timeColumn]);
+                    // only a date with „/” needs the whole column: else a large file is not read twice. An empty or unreadable cell says nothing about that
+                    if (cells[timeColumn].Contains('/')) { LearnColumn(); break; }
+                    if (dates.Read(cells[timeColumn], out _) is not null) break;
                 }
             }
 
@@ -100,6 +107,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 bool noZone = false;
                 if (timeColumn >= 0)
                 {
+                    if (!learned && cells[timeColumn].Contains('/')) LearnColumn();   // the first dates were of another form
                     at = dates.Read(cells[timeColumn], out bool zone);
                     noZone = !zone && !table.Kind.TimesAreUtc;
                     const string American = "Nicio zi din coloana de dată nu este peste 12; fiindcă orele au AM/PM, datele au fost citite ca lună/zi/an.";
@@ -208,8 +216,9 @@ namespace LogAnalyzer.Infrastructure.Parsers
                     kind = CsvKind.LocalAdmins;
                 if (kind is not null) return new Table(kind, separator, header, columns);
 
+                if (new[] { "timeutc", "source", "evidenceid", "summary" }.All(columns.ContainsKey)) { report.Refusal = CsvImportReport.CaseTimeline; return null; }
                 var found = string.Join(", ", header.Take(12).Select(h => new string(h.Take(40).Where(c => !char.IsControl(c)).ToArray())));
-                report.Refusal = $"{CsvImportReport.ColumnsNotKnown}. Găsite: {found}{(header.Count > 12 ? $" și încă {header.Count - 12}" : "")}";
+                report.Refusal = $"{CsvImportReport.ColumnsNotKnown}. {(CsvImportReport.PageThatReads(filePath) is { } page ? page + ". " : "")}Găsite: {found}{(header.Count > 12 ? $" și încă {header.Count - 12}" : "")}";
                 report.UnknownColumns = true;
                 return null;
             }

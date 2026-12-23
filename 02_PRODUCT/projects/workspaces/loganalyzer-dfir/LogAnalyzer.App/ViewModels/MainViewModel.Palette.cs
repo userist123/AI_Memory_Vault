@@ -25,11 +25,17 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The pages that match the typed text, in menu order.</summary>
         public IReadOnlyList<NavigationEntry> PaletteMatches => PaletteFilter(PalettePages(), PaletteQuery);
 
-        partial void OnPaletteQueryChanged(string value) => OnPropertyChanged(nameof(PaletteMatches));
+        partial void OnPaletteQueryChanged(string value) { OnPropertyChanged(nameof(PaletteMatches)); OnPropertyChanged(nameof(PaletteMoreLine)); }
+
+        /// <summary>How many matching pages the list has no room for; "" = all are shown.</summary>
+        public string PaletteMoreLine => MoreLine(MatchingPages(PalettePages(), PaletteQuery).Count);
+
+        internal static string MoreLine(int matching) => matching <= PaletteMaxMatches ? ""
+            : $"și încă {LogAnalyzer.Dfir.Language.RoText.CountFem(matching - PaletteMaxMatches, "pagină", "pagini")}: scrieți o parte din nume.";
 
         partial void OnIsCommandPaletteVisibleChanged(bool value)
         {
-            if (value) { PaletteQuery = string.Empty; OnPropertyChanged(nameof(PaletteMatches)); }
+            if (value) { PaletteQuery = string.Empty; OnPropertyChanged(nameof(PaletteMatches)); OnPropertyChanged(nameof(PaletteMoreLine)); }
         }
 
         /// <summary>Every page the sidebar can open: „Acasă” (its fixed first entry), the role's enabled main pages, then the „Avansat” pages, one entry per tab.</summary>
