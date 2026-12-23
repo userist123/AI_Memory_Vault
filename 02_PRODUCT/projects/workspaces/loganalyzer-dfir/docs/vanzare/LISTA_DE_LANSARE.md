@@ -23,7 +23,7 @@ Variabilele se pun la Settings → Secrets and variables → Actions; secretele 
 
 ## 3. Eticheta și poarta de lansare
 
-- [ ] La 1.0.0: cererile de unire (PR) #370 și apoi #446 sunt unite în `main`, în ordinea aceasta. Dacă ramura lui #370 nu se șterge la unire, schimbați întâi baza lui #446 în `main`; altfel ajunge în ramura veche.
+- [ ] La 1.0.0: cererea de unire (PR) #446 este unită în `main`. Cuprinde și tot ce era în #370, care se închide după aceea.
 - [ ] Pe `main`, ultimele rulări „LogAnalyzer DFIR Build & Package” și „LogAnalyzer customer run” sunt verzi; la fel ultima rulare „LogAnalyzer engine”, care pornește numai când se schimbă motorul.
 - [ ] Versiunea scrisă în program este cea pe care o puneți în etichetă (Ghid, 4). Altfel poarta oprește lansarea.
 - [ ] Derogarea `release-gate/waivers/1.0.0.json` este semnată de dumneavoastră și pusă în depozit (Ghid, 4; regulile: Poartă, 3). Fără ea, eticheta nu produce niciun pachet. Motivul scris în ea este public.

@@ -1,8 +1,8 @@
 # todo-claude-loganalyzer-mvp
-STATUS: IN_PROGRESS        UPDATED: 2026-12-23T19:55:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-23T20:15:00Z
 TASK: owner order 2026-12-21: bring LogAnalyzer to a sellable MVP (protected, working, installable, documented); on 2026-12-22 he asked for heavy commands in Rust,
 a research of what each component lacks, a check of menu and options, and many parallel agents, with a pause whenever the 5-hour usage limit is hit.
-BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open), stacked on claude/loganalyzer-f1f3-hg585 (PR #370, not yet in main)    BASE: e0f756996
+BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open) into `main`; it contains all of PR #370 (head e0f756996)    BASE: main f117fc1f5
 
 ## Done (W = 02_PRODUCT/projects/workspaces/loganalyzer-dfir)
 - Waves 1-10: licensing LA2 (ECDSA P-256, offline), sealed audit, installer with signature checks, honest reports, real case bundle, session engines on named event
@@ -31,11 +31,14 @@ BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open), stacked on claude/lo
 - Two speed tests failed once on Windows (811b158d3): the build machine was thirty times slower for a moment and the tests counted the waiting too. The tests that limit
   pure computation now use `LogAnalyzer.Dfir.Tests/WorkClock.cs` (processor time of the thread); under 40 busy loops the old clock failed 9 of 44, the new one none.
 - Linux: the touched classes run at every merge; no failure outside the lists that need Windows. The truth is the Windows CI.
+- `main` accepts a pull request only with the checks `boundaries` and `enforce` green. `enforce` runs the whole Python suite and two secret scans, and only on pull
+  requests into `main`: it was red on #370 since November (rule catalog test) and had never run on this branch. Repaired here: catalog test follows constants (139 rules,
+  139 contracts), the two new workflows are named in both README files, test passwords use the form that the scanner accepts, five old lines are listed by fingerprint.
 - `Dependency audit` is red because of npm lock files of other projects; red on main too since 2026-12-14. Not part of this work.
 
 ## Owner items still open (list with steps: `W/docs/vanzare/LISTA_DE_LANSARE.md`, `DE_COMPLETAT_DE_FURNIZOR.md`)
 Signed waiver or real-corpus run for 1.0.0; support contact; code-signing certificate and the protected environment; edition policy key; QuestPDF commercial
-licence; jurist review of the EULA; trademark check; acceptance of the known limits; merge of PR #370 and then #446; visibility of the repository.
+licence; jurist review of the EULA; trademark check; acceptance of the known limits; merge of PR #446 and closing of #370; visibility of the repository.
 
 ## Next
 1. Read the Windows CI and the customer run of the last commit; packages for the owner come from that build run (artifacts `LogAnalyzer-<edition>-1.0.0-win-x64`).
