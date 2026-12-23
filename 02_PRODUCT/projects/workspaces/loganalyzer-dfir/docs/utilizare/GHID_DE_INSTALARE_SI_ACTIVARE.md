@@ -278,7 +278,7 @@ robocopy "%ProgramData%\LogAnalyzer" "F:\copie\ProgramData" /E /COPY:DAT /R:1 /W
 robocopy "%LOCALAPPDATA%\LogAnalyzer" "F:\copie\%USERNAME%" /E /COPY:DAT /R:1 /W:1 /XJ
 ```
 
-2. Păstrați și fișierul licenței primit de la vânzător (sau `license.lic` din folderul programului). După reinstalare importați-l din fereastra de activare.
+2. Păstrați și fișierul licenței primit de la vânzător (sau `license.lic` din folderul programului). După reinstalare importați-l din fereastra de activare. Dacă semnați rapoartele, păstrați și cheia de semnare (fișierul `.key`).
 3. Păstrați copia criptată și înregistrată: cazurile nu sunt criptate de aplicație.
 
 **Un singur caz** închis sau predat: „Investigație completă (caz)” → „Semnătură, arhivă, partajare” → „Exportă arhiva cazului…” (la nivelul „Simplu” bifați întâi „Arată toate secțiunile”). La export notați „SHA-256 manifest” (este și în fișierul `.zip.sha256` de lângă arhivă). Ca să aduceți cazul înapoi, scrieți amprenta în câmpul de deasupra butonului „Importă arhivă de caz…” și alegeți arhiva; fără amprentă se poate importa numai ca „neverificată”.

@@ -449,7 +449,7 @@ Pagina se deschide din butonul „Setări” al barei de sus (rotița, la ambele
 | Secțiunea | Ce găsiți |
 |---|---|
 | „Afișare” | Limbajul (același ca în bara de sus), „Mărimea textului” (100, 115 sau 130 %; mărește conținutul paginilor, nu meniul), „Pagina de pornire” și „Ora din tabele”: ora României (implicit) sau UTC. Antetul coloanei spune ceasul folosit, „(România)” sau „(UTC)”; fără această mențiune poate fi ora calculatorului sau ora UTC. Rapoartele și fișierele exportate nu se schimbă. Alegerile se păstrează pentru contul dumneavoastră Windows. |
-| „Rapoarte” | Antetul care se tipărește (se schimbă în „Profil de proceduri”), semnătura digitală a rapoartelor investigației (cheia, semnatarul, cheile publice de încredere) și ce ascunde exportul cu date personale mascate. |
+| „Rapoarte” | Antetul care se tipărește (se schimbă în „Profil de proceduri”; după aceea porniți din nou aplicația), [semnătura digitală a rapoartelor](#semnatura-digitala-a-rapoartelor) și ce ascunde exportul cu date personale mascate. |
 | „Securitate” | Blocarea după inactivitate, încercările greșite până la blocarea temporară, refuzul fără o listă la zi a cardurilor retrase. Le schimbă numai administratorul global; ceilalți văd valorile și motivul. Fiecare schimbare intră în jurnalul de audit. Administratorul vede aici și dacă jurnalul de audit se verifică și ultimele coduri de ancorare și semnături. |
 | „Date” | Folderul cu date, spațiul liber, câte cazuri sunt și cât ocupă, mărimea bazei de lucru. „Golește baza de lucru…” scoate datele arătate în paginile avansate, după o întrebare; cazurile, probele, rapoartele și registrele nu se ating. |
 | „Liste de detecție” | Ce liste și câte reguli se folosesc; aducerea unui pachet nou, dacă versiunea are cheia cu care se verifică. |
@@ -488,5 +488,25 @@ Din jurnal rămân numai orele, pașii programului, tipul erorilor și locul din
 | Ctrl + E | exportă pentru ofițer raportul și jurnalul |
 
 Ultimele patru sunt pentru stațiile cu rol de control. Pe celelalte nu pornesc nimic, iar motivul apare pe „Acasă”.
+
+### 10.3 Semnătura digitală a rapoartelor
+
+Cu o cheie de semnare, aplicația scrie o semnătură (un fișier `.sig`) lângă rapoartele PDF ale investigației și ale controlului și lângă registrele tipărite; arhiva unui caz primește și ea una. Fără cheie, ele rămân nesemnate, iar aplicația spune asta.
+
+**Faceți cheia**, o singură dată pentru fiecare cont Windows:
+
+1. În „Setări”, secțiunea „Rapoarte”, apăsați „Creează cheia de semnare…”.
+2. Păstrați folderul propus sau bifați „Vreau alt folder” și alegeți unul al dumneavoastră: nu din rețea și nu folderul unui caz.
+3. Scrieți de două ori o parolă de cel puțin 14 caractere, apoi apăsați „Creează cheia”. Parola se cere la fiecare semnare și nu este păstrată nicăieri. Dacă o uitați, faceți altă cheie și dați din nou cheia publică.
+4. La „Semnatar” scrieți numele care apare lângă semnătură și apăsați „Salvează setările semnăturii”. Dacă rămâne gol, apare numele contului Windows.
+5. Păstrați cheia privată (`.key`) și nu o dați nimănui. Dați cheia publică (`.txt`) celor care primesc rapoarte, pe altă cale decât raportul, și spuneți-le amprenta ei.
+
+**Cine primește raportul:**
+
+1. lipește conținutul fișierului `.txt` la „Chei publice de încredere”, compară amprenta afișată cu cea spusă de dumneavoastră și apasă „Salvează setările semnăturii”;
+2. ține raportul și fișierul `.sig` în același folder;
+3. apasă „Verifică un raport…”, în „Investigație completă (caz)” → „Semnătură, arhivă, partajare” (la nivelul „Simplu” bifează întâi „Arată toate secțiunile”).
+
+Semnătura dovedește numai că fișierul nu a fost schimbat, nu cine l-a semnat sau când. Nu ține locul semnăturii calificate de pe cardul ofițerului de securitate ([secțiunea 4.5](#raportul-pentru-procesul-verbal)).
 
 Pentru lucrul cu un cititor de ecran sau cu text mărit vedeți [declarația de accesibilitate](DECLARATIE_DE_ACCESIBILITATE.md).
