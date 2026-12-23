@@ -176,8 +176,15 @@ public static class NtfsVolumeLog
     /// <summary>The line of the timeline, short; null when the record is not one of this log's five events.</summary>
     public static string? Summary(int id, Func<string, string?> field) => Read(id, field) is { } r ? Summary(r, field) : null;
 
+    /// <summary>
+    /// Nothing of the volume is at hand: a kind of event is explained and not one event, or the row comes from the saved timeline of a reopened case, which does not keep the fields. Then
+    /// nothing may be said to be missing from the event (R29-1).
+    /// </summary>
+    private static bool Bare(NtfsVolumeRecord r, Func<string, string?> field) => r == new NtfsVolumeRecord { Id = r.Id } && Free(field) is null && Text(field("Error")).Length == 0;
+
     private static string Summary(NtfsVolumeRecord r, Func<string, string?> field)
     {
+        if (Bare(r, field)) return Title(r.Id);
         if (r.Shadow) return r.Id == Mounted ? "Windows a montat o copie de umbră a unui volum" : r.Id is DismountBegun or Dismounted ? "Windows a închis o copie de umbră a unui volum" : "Rând despre o copie de umbră a unui volum";
         switch (r.Id)
         {
@@ -211,6 +218,7 @@ public static class NtfsVolumeLog
     public static string? Meaning(int id, Func<string, string?> field)
     {
         if (Read(id, field) is not { } r) return null;
+        if (Bare(r, field)) return OfKind(id);
         var line = Summary(r, field) + ".";
         if (r.Shadow) return $"{line} Este o lucrare a Windows cu propriile copii (puncte de restaurare, copii de rezervă), nu un dispozitiv conectat.";
         return id switch
@@ -223,6 +231,18 @@ public static class NtfsVolumeLog
             _ => $"{line} Windows scrie acest rezumat la scurt timp după montare și apoi cam o dată pe oră. Nu arată ce fișiere s-au scris sau s-au șters, cine a făcut-o și nici dacă volumul a fost formatat. {OnlyNtfs}",
         };
     }
+
+    /// <summary>What an event of this kind proves, when nothing of the volume is at hand: true for every event with this number, and silent about the volume.</summary>
+    private static string OfKind(int id) => id switch
+    {
+        Mounted => $"Windows a montat un volum NTFS: din acel moment l-a putut folosi. Un volum se montează și la pornirea stației, și după o formatare, nu numai la conectarea unui disc. " +
+            $"Nu arată cine l-a conectat și nici ce fișiere s-au folosit. {OnlyNtfs}",
+        DismountBegun => "A început demontarea unui volum NTFS. Sfârșitul demontării este evenimentul 303, cu același număr de montare.",
+        Dismounted => "Un volum NTFS a fost demontat. Nu arată cine a făcut-o și nici ce s-a copiat pe el.",
+        MountFailed => "Montarea unui volum NTFS nu a reușit: volumul nu a putut fi folosit atunci. Nu arată cine a încercat.",
+        _ => $"Windows a notat spațiul liber al unui volum NTFS. Scrie acest rezumat la scurt timp după montare și apoi cam o dată pe oră. Nu arată ce fișiere s-au scris sau s-au șters, " +
+            $"cine a făcut-o și nici dacă volumul a fost formatat. {OnlyNtfs}",
+    };
 
     private static string Because(NtfsVolumeRecord r) => ReasonText(r.Reason) is { Length: > 0 } why ? $" Motivul „{r.Reason}” înseamnă că {why}." : "";
 }
