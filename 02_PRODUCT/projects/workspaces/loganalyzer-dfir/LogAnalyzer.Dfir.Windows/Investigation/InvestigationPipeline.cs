@@ -368,9 +368,11 @@ public sealed class InvestigationPipeline
     public InvestigationResult Run(CaseWorkspace ws, CollectionProfile profile, bool collect, IProgress<string>? progress = null, CancellationToken ct = default, ProcedureProfile? procedureProfile = null,
         MediaRegister? mediaRegister = null, UsersRegister? usersRegister = null, string systemZone = "", LogAnalyzer.Dfir.HashSets.HashSetLibrary? hashSets = null)
     {
+        // before anything is written: the state file of a closed case stays the one of its last analysis
+        if (ws.IsReadOnly) throw new InvalidOperationException("Cazul este deschis doar pentru citire: " + ws.ReadOnlyReason);
         var r = new InvestigationResult { Case = ws, State = OperationState.Running, StateReason = "Analiza rulează." };
         var times = progress is null ? null : new PhaseTimes(progress);
-        try { var done = RunCore(r, ws, profile, collect, times, ct, procedureProfile, mediaRegister, usersRegister, systemZone, hashSets); times?.Finish(); return done; }
+        try { MarkStarted(ws); var done = RunCore(r, ws, profile, collect, times, ct, procedureProfile, mediaRegister, usersRegister, systemZone, hashSets); times?.Finish(); return done; }
         catch (OperationCanceledException) { MarkEnded(r, ws, OperationState.Cancelled, "Oprit de operator; rezultatele parțiale nu sunt complete."); throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { MarkEnded(r, ws, OperationState.Failed, ErrorText.Of(ex)); throw; }
         // memory that ran out outside the reading of a file (there it is a gap of that file): the run is recorded as failed too, once the timeline is let go
@@ -579,16 +581,31 @@ public sealed class InvestigationPipeline
         }
     }
 
+    /// <summary>
+    /// The state an analysis leaves when nothing of it ends: a program that is closed or a computer that stops writes nothing more, and the case would keep the „Completed” of the analysis before
+    /// (2026-12-23). <see cref="MarkEnded"/> replaces it. Read back by <see cref="CaseLoader"/>.
+    /// </summary>
+    internal static void MarkStarted(CaseWorkspace ws)
+    {
+        var now = DateTimeOffset.UtcNow;
+        WriteState(ws, OperationState.Running, $"Analiza a început la {CaseClock.At(now, CaseClock.Of(ws.Info).Zone)} și nu s-a încheiat: programul a fost închis sau calculatorul s-a oprit.", now);
+    }
+
+    private static void WriteState(CaseWorkspace ws, OperationState state, string reason, DateTimeOffset at)
+    {
+        var dir = Path.Combine(ws.Root, "Analysis");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "run_state.json"), JsonSerializer.Serialize(new RunState(ws.Info.CaseId, state, reason, at), new JsonSerializerOptions { WriteIndented = true }));
+        ws.RecordOutput("Analysis/run_state.json", Producer, DfirInfo.ApplicationVersion);
+    }
+
     private static void MarkEnded(InvestigationResult r, CaseWorkspace ws, OperationState state, string reason)
     {
         r.State = state;
         r.StateReason = reason;
         try
         {
-            var dir = Path.Combine(ws.Root, "Analysis");
-            Directory.CreateDirectory(dir);
-            File.WriteAllText(Path.Combine(dir, "run_state.json"), JsonSerializer.Serialize(new RunState(ws.Info.CaseId, state, reason, DateTimeOffset.UtcNow), new JsonSerializerOptions { WriteIndented = true }));
-            ws.RecordOutput("Analysis/run_state.json", Producer, DfirInfo.ApplicationVersion);
+            WriteState(ws, state, reason, DateTimeOffset.UtcNow);
             ws.Audit("investigation." + state.ToSpec().ToLowerInvariant(), reason);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the original failure is what the caller must see */ }

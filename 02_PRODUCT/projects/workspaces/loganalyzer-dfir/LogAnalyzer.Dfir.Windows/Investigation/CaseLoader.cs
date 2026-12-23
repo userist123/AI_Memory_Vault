@@ -66,11 +66,16 @@ public static class CaseLoader
         bool activityRestored = false;
         string? activityProblem = null;
         var analysis = Path.Combine(full, "Analysis");
+        RegisteredAnalysisFiles files;
         try
         {
             info = Json.Read<CaseInfo>(caseJson);
             if (SchemaVersions.Major(info.SchemaVersion) is < 1 or > 1)
                 return Refuse($"case.json: versiunea de caz '{info.SchemaVersion}' nu este cunoscută (această aplicație citește 1.x); cazul nu a fost deschis.");
+
+            files = RegisteredAnalysisFiles.Of(full);
+            var runPath = Path.Combine(analysis, "run_state.json");
+            if (File.Exists(runPath)) run = JsonSerializer.Deserialize<RunState>(File.ReadAllText(runPath));
 
             var manifest = SchemaManifest.Read(analysis);
             var findingsPath = Path.Combine(analysis, "findings.json");
@@ -80,7 +85,9 @@ public static class CaseLoader
                 if (SchemaVersions.Major(ff.SchemaVersion) < 2) notes.Add($"findings.json este în formatul vechi {ff.SchemaVersion}: câmpurile contractului de constatare lipsesc și au valori implicite (NOT_ASSESSED).");
                 if (ff.Collection is { ValueKind: JsonValueKind.Array } c) collection = JsonSerializer.Deserialize<List<CollectionRow>>(c.GetRawText()) ?? [];
             }
-            else notes.Add("Analysis/findings.json lipsește: analiza nu a fost rulată pentru acest caz sau fișierul a fost șters; nu există constatări de arătat.");
+            else notes.Add(run is null || CameToEnd(run.State)
+                ? "Analysis/findings.json lipsește: analiza nu a fost rulată pentru acest caz sau fișierul a fost șters; nu există constatări de arătat."
+                : "Analysis/findings.json lipsește: ultima analiză nu a ajuns la constatări; nu există constatări de arătat.");
 
             var timelinePath = Path.Combine(analysis, "timeline.csv");
             if (File.Exists(timelinePath))
@@ -104,9 +111,6 @@ public static class CaseLoader
 
             verification = VerificationReport.Read(Path.Combine(analysis, VerificationReport.FileName));
             if (verification is null && ff is not null) notes.Add("Analysis/verification.json lipsește: verificarea automată este nedeterminată pentru acest caz.");
-
-            var runPath = Path.Combine(analysis, "run_state.json");
-            if (File.Exists(runPath)) run = JsonSerializer.Deserialize<RunState>(File.ReadAllText(runPath));
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException or FormatException)
         {
@@ -183,14 +187,34 @@ public static class CaseLoader
             foreach (var f in result.Findings)
                 if (verdicts.TryGetValue(f.FindingId, out var v)) f.Verification = v;
         }
-        // The state is the one the run recorded; a case with no findings.json has not been analysed, whatever else is in the folder.
-        result.State = ff is null ? OperationState.NotStarted : run?.State ?? OperationState.NotStarted;
-        result.StateReason = ff is null ? "Analiza nu a fost rulată pentru acest caz." : run?.Reason ?? "run_state.json lipsește: starea analizei este necunoscută.";
+        (result.State, result.StateReason) = StateOf(run, ff is not null);
         if (ff is not null && run is null) notes.Add("Analysis/run_state.json lipsește: starea analizei este nedeterminată.");
+        // an analysis that did not end leaves the findings of the one before it: they are said to be of that one
+        if (ff is not null && run is not null && !CameToEnd(run.State) && files.FindingsAreOlder(run.State == OperationState.Running))
+        {
+            result.StateReason = $"{result.StateReason} {OlderFindings}";
+            notes.Add($"Ultima analiză nu a ajuns la constatări. {OlderFindings}");
+        }
 
         var loaded = Describe(result, ws, lifecycle, reasons, notes);
         recent?.Record(ws.Root, ws.Info.Name, lifecycle);
         return new CaseLoadResult(loaded, null);
+    }
+
+    private const string OlderFindings = "Constatările arătate sunt ale analizei dinainte.";
+
+    private static bool CameToEnd(OperationState s) => s is OperationState.Completed or OperationState.Partial;
+
+    /// <summary>
+    /// The state the last analysis recorded. One that only began (<see cref="InvestigationPipeline.MarkStarted"/>) is not under way in a case opened from its folder: nothing wrote its end, so it is
+    /// said as one that failed. Without findings.json no analysis can be said to have ended.
+    /// </summary>
+    private static (OperationState State, string Reason) StateOf(RunState? run, bool findings)
+    {
+        if (run is null)
+            return (OperationState.NotStarted, findings ? "run_state.json lipsește: starea analizei este necunoscută." : "Analiza nu a fost rulată pentru acest caz.");
+        if (!findings && CameToEnd(run.State)) return (OperationState.Failed, "Constatările ultimei analize nu mai sunt în caz (Analysis/findings.json lipsește): rulați din nou analiza.");
+        return (run.State == OperationState.Running ? OperationState.Failed : run.State, run.Reason ?? "");
     }
 
     /// <summary>The cause in the reader's language: the JSON reader's own message is English and names positions no operator can use.</summary>
