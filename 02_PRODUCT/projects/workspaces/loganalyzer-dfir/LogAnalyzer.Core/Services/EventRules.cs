@@ -62,10 +62,13 @@ namespace LogAnalyzer.Core.Services
         public static EventJudgement? NewService(ParsedEvent e) => EventFacts.Service(e) is { } service ? OfService(e, service, true) : null;
 
         /// <summary>A command on its own (a scheduled task, a Run key, a line of the PowerShell history): <see cref="EventJudgement.Seen"/> says only what the command asks for.</summary>
-        public static EventJudgement? JudgeCommand(CommandFact command) => Strongest(Command(command, 0));
+        public static EventJudgement? JudgeCommand(CommandFact command) =>
+            Strongest(Command(command, 0).Concat(Weakened(ProtectionCommands.InText(command.Text), Shown(command))));
 
         /// <summary>PowerShell text on its own.</summary>
-        public static EventJudgement? JudgeScript(string text) => Strongest(Script(new ScriptFact(text), 0, false));
+        public static EventJudgement? JudgeScript(string text) => JudgeScript(new ScriptFact(text));
+
+        private static EventJudgement? JudgeScript(ScriptFact s) => Strongest(Script(s, 0, false).Concat(Weakened(ProtectionCommands.InScript(s.Text, s.Continued))));
 
         /// <summary>The strongest of the rules that matched; the others are named in its text, so that nothing seen is lost.</summary>
         private static EventJudgement? Strongest(IEnumerable<EventJudgement> hits)
@@ -93,7 +96,7 @@ namespace LogAnalyzer.Core.Services
 
         private static EventJudgement? OfProcess(ParsedEvent e, EventFacts.ProcessStart p, LogMaintenancePolicy? policy)
         {
-            var found = Command(p.Command, 0);
+            var found = Command(p.Command, 0).Concat(Weakened(ProtectionCommands.InCommandLine(p.Command.Text, p.Image, p.Command.OriginalName), Shown(p.Command)));
             if (IsConsoleFromServer(p))
             {
                 var by = EventFacts.FileName(p.ParentImage);
@@ -121,7 +124,7 @@ namespace LogAnalyzer.Core.Services
 
         private static EventJudgement? OfScript(ParsedEvent e, ScriptFact s, LogMaintenancePolicy? policy)
         {
-            if (Strongest(Script(s, 0, false)) is not { } hit) return null;
+            if (JudgeScript(s) is not { } hit) return null;
             if (hit.Technique == "T1070.001") hit = Planned(hit, e, policy);
             return hit with { Seen = $"{On(e)} PowerShell a înregistrat un script (evenimentul 4104). Fragmentul care contează: „{hit.Item}”. {hit.Seen}" };
         }
@@ -151,7 +154,7 @@ namespace LogAnalyzer.Core.Services
         /// <summary>The programs these rules know, without extension: what a script starts is judged by the same rules.</summary>
         private static readonly HashSet<string> KnownPrograms = new(
             new[] { "vssadmin", "wmic", "bcdedit", "wbadmin", "certutil", "mshta", "wscript", "cscript", "curl", "powershell", "pwsh", "cmd", "rundll32", "net", "net1", "whoami", "wevtutil", "procdump",
-                    "procdump64", "psexec", "psexec64", "regsvr32", "set-mppreference", "add-mppreference", "sc", "netsh", "stop-service", "set-service", "set-netfirewallprofile", "inveigh", "responder", "ntlmrelayx", "python", "python3", "py", "copy", "xcopy", "robocopy", "esentutl", "sqlite3" }
+                    "procdump64", "psexec", "psexec64", "regsvr32", "inveigh", "responder", "ntlmrelayx", "python", "python3", "py", "copy", "xcopy", "robocopy", "esentutl", "sqlite3" }
                 .Concat(PotatoTools.Concat(PasswordDumpers).Select(t => t[..^4])), StringComparer.OrdinalIgnoreCase);
 
         private const string LogClearCaution = "Golirea poate fi mentenanță planificată sau ascundere de urme după compromitere; necesită verificare: nu există profil de procedură care să arate dacă a fost planificată. " +
@@ -196,9 +199,6 @@ namespace LogAnalyzer.Core.Services
             if (c.Is("wbadmin.exe") && c.Has("delete") && c.Has("backup", "systemstatebackup") && c.Option("keepversions") == "0")
                 yield return Hit("Medium", "T1490", "Comandă de ștergere a tuturor backupurilor Windows", "Comanda cere ștergerea backupurilor făcute cu Windows Backup, fără să păstreze vreo versiune.", BackupCaution,
                     "{who} a dat comanda de ștergere a tuturor copiilor de rezervă făcute cu Windows Backup; rezultatul nu se vede în acest eveniment");
-
-            // ---- the protections of the station switched off or weakened (T1562)
-            foreach (var hit in Weakened(c)) yield return hit;
 
             // ---- brought from the network, or run from where downloads land
             // „certutil -verifyctl” against Microsoft's own trust lists is what Windows administration does; only its host makes it ordinary
@@ -277,18 +277,21 @@ namespace LogAnalyzer.Core.Services
 
         private const string DefenderCaution = "Se face și la depanare sau la instalarea unor programe. Comanda arată cererea, nu rezultatul (Tamper Protection o poate refuza): " +
                                                "verificați evenimentele Microsoft Defender 5001 și 5007 de la aceeași oră și cine a cerut schimbarea.";
+        private const string RecordingCaution = "Se face și la pregătirea unei stații sau la depanare. Comanda arată cererea, nu rezultatul: verificați ce jurnale și ce categorii de audit sunt active acum, " +
+                                                "evenimentul Security 4719 de la aceeași oră și cine a cerut schimbarea.";
         private static readonly string[] ProgramExtensions = ["exe", "dll", "ps1", "bat", "cmd", "vbs", "js", "hta", "scr", "com", "msi"];
 
-        private static IEnumerable<EventJudgement> Weakened(CommandFact c)
+        /// <summary>
+        /// The protections of the station switched off or weakened (T1562). Asked once for a whole text and not for each command found in it: which words of a text are
+        /// commands is judged in one place, <see cref="ProtectionCommands"/>, for the session and the investigation alike.
+        /// </summary>
+        /// <param name="shown">What is shown of the command; null = the statement that asks for the change.</param>
+        private static IEnumerable<EventJudgement> Weakened(IReadOnlyList<ProtectionChange> changes, string? shown = null)
         {
-            EventJudgement Hit(string severity, string technique, string title, string what, string caution, string plain) => new(title, severity, technique, what, caution, plain) { Item = Shown(c) };
-
-            var name = c.Is("Set-MpPreference.exe", "Add-MpPreference.exe") ? "set-mppreference"
-                : new[] { "sc", "net", "net1", "stop-service", "set-service", "netsh", "set-netfirewallprofile" }.FirstOrDefault(c.IsNamed);
-            if (name is null) yield break;
-            var changes = ProtectionCommands.Read(name, c.Args);
             foreach (var change in changes)
             {
+                var item = shown ?? EventFacts.Shown(change.Statement);
+                EventJudgement Hit(string severity, string technique, string title, string what, string caution, string plain) => new(title, severity, technique, what, caution, plain) { Item = item };
                 if (change.Act == ProtectionAct.SwitchOff)
                     yield return Hit("High", "T1562.001", "Comandă de oprire a unei protecții Microsoft Defender", $"Comanda cere oprirea unei protecții a antivirusului („{change.Parameter}”).", DefenderCaution,
                         "{who} a dat o comandă de oprire a unei protecții a antivirusului Microsoft Defender");
@@ -308,6 +311,18 @@ namespace LogAnalyzer.Core.Services
                     yield return Hit("High", "T1562.004", "Comandă de oprire a paravanului de protecție Windows", "Comanda cere oprirea paravanului de protecție (firewall).",
                         "Se face și la depanarea unei probleme de rețea. Comanda arată cererea, nu rezultatul: verificați starea paravanului și cine a cerut schimbarea.",
                         "{who} a dat o comandă de oprire a paravanului de protecție Windows");
+                else if (change.Act == ProtectionAct.LogOff)
+                {
+                    var log = LogName(change.Values.FirstOrDefault());
+                    yield return Hit("High", "T1562.002", "Comandă de oprire a unui jurnal de evenimente",
+                        log.Length > 0 ? $"Comanda cere ca Windows să nu mai scrie în jurnalul „{log}”." : "Comanda cere oprirea serviciului care scrie jurnalele Windows.", RecordingCaution,
+                        $"{{who}} a dat o comandă de oprire a {(log.Length > 0 ? $"jurnalului „{log}”" : "jurnalelor Windows")}: ce s-a făcut după ea poate lipsi din jurnal");
+                }
+                else if (change.Act == ProtectionAct.AuditOff)
+                    yield return Hit("High", "T1562.002", "Comandă de oprire a auditului Windows", "Comanda cere ca Windows să nu mai înregistreze toate sau o parte din acțiunile făcute pe calculator.", RecordingCaution,
+                        "{who} a dat o comandă de oprire a auditului Windows: ce s-a făcut după ea poate lipsi din jurnal");
+                else if (change.Act == ProtectionAct.LogCleared)
+                    yield return TypedLogClear(change.Values.FirstOrDefault(), item);
             }
         }
 
@@ -441,7 +456,7 @@ namespace LogAnalyzer.Core.Services
             }
             var intro = $"Comanda este codificată (Base64); textul decodat: „{EventFacts.Shown(text)}”.";
             bool found = false;
-            foreach (var hit in Script(new ScriptFact(text), depth + 1, true))
+            foreach (var hit in Script(new ScriptFact(text), depth + 1, true).Concat(Weakened(ProtectionCommands.InScript(text))))
             {
                 found = true;
                 yield return hit with { Item = shown, Seen = $"{intro} {hit.Seen}" };
@@ -656,10 +671,12 @@ namespace LogAnalyzer.Core.Services
                 named.Length > 0 ? $"{{who}} a șters jurnalul „{named}” (lista cu ce s-a făcut pe calculator)" : "{who} a șters jurnalul de evenimente (evenimentul nu arată care anume)") { Item = channel };
         }
 
+        /// <summary>The name of a log as typed; "" for „$_” or „%1”, a name only the script knows.</summary>
+        private static string LogName(string? log) => log?.Trim('"', '\'', ' ') is { Length: > 0 } n && n[0] is not ('$' or '%' or '(') ? EventFacts.Shown(n, 120) : "";
+
         private static EventJudgement TypedLogClear(string? log, string shown)
         {
-            // „$_”, „%1”: the name is only known to the script
-            var name = log?.Trim('"', '\'', ' ') is { Length: > 0 } n && n[0] is not ('$' or '%' or '(') ? EventFacts.Shown(n, 120) : "";
+            var name = LogName(log);
             return new EventJudgement("Comandă de golire a unui jurnal de evenimente (necesită verificare)", "Medium", "T1070.001", $"Comanda cere golirea {(name.Length > 0 ? $"jurnalului „{name}”" : "unui jurnal")}.",
                 LogClearCaution, $"{{who}} a dat comanda de golire a {(name.Length > 0 ? $"jurnalului „{name}”" : "unui jurnal")}") { Item = shown };
         }
@@ -718,7 +735,7 @@ namespace LogAnalyzer.Core.Services
             if (s.Name.Equals("PSEXESVC", StringComparison.OrdinalIgnoreCase) || s.Command.Is("psexesvc.exe"))
                 hits.Add(Hit("Medium", "T1569.002", "Serviciul PsExec instalat: comenzi primite de la alt calculator", "Cu acest serviciu se rulează aici comenzi trimise de pe alt calculator.",
                     "PsExec este o unealtă Microsoft de administrare, folosită și de atacatori pentru a trece de la un calculator la altul. Verificați cine s-a conectat și ce comenzi s-au rulat."));
-            if (!s.Command.Is("psexesvc.exe")) hits.AddRange(Command(s.Command, 0));   // a service that only calls itself PSEXESVC is still judged by what it starts
+            if (!s.Command.Is("psexesvc.exe")) hits.AddRange(Command(s.Command, 0).Concat(Weakened(ProtectionCommands.InCommandLine(s.File), Shown(s.Command))));   // a service that only calls itself PSEXESVC is still judged by what it starts
             if (s.Command.Is(Interpreters))
                 hits.Add(Hit("Medium", "T1543.003", "Serviciu nou care pornește un interpretor de comenzi", $"Serviciul pornește {s.Command.Program}, nu un program de serviciu.",
                     "Unii administratori fac astfel de servicii pentru scripturi; la fel fac și uneltele de atac de la distanță. Verificați comanda și cine a cerut serviciul."));
@@ -730,13 +747,14 @@ namespace LogAnalyzer.Core.Services
                     "Unele programe cinstite își pun acolo serviciul sau driverul. Verificați semnătura fișierului și cine a instalat programul."));
             if (ordinaryToo && hits.Count == 0)
                 hits.Add(Hit("Low", "T1543.003", s.IsDriver ? "Driver nou instalat în Windows" : "Serviciu nou instalat în Windows", "",
-                    "Programele instalate, actualizările și driverele adaugă servicii în mod obișnuit; verificați numai ce nu recunoașteți."));
+                    s.Unread ? "Fișierul nu a putut fi judecat: citiți calea lui în textul evenimentului și verificați unde stă și cine a cerut instalarea."
+                        : "Programele instalate, actualizările și driverele adaugă servicii în mod obișnuit; verificați numai ce nu recunoașteți."));
             if (Strongest(hits) is not { } hit) return null;
 
             var name = s.Name.Length > 0 ? $"{(s.IsDriver ? "driverul" : "serviciul")} „{EventFacts.Shown(s.Name, 120)}”" : s.IsDriver ? "un driver" : "un serviciu";
             return hit with
             {
-                Seen = $"{On(e)} a fost instalat {name}{(installer ? By(e) : "")}{(file.Length > 0 ? $", cu fișierul „{file}”" : "; evenimentul nu arată fișierul lui")} ({s.Where}). {hit.Seen}".TrimEnd(),
+                Seen = $"{On(e)} a fost instalat {name}{(installer ? By(e) : "")}{(file.Length > 0 ? $", cu fișierul „{file}”" : s.Unread ? "; mesajul evenimentului nu a putut fi citit în această limbă, deci fișierul lui nu apare aici" : "; calea fișierului lui lipsește din datele evenimentului")} ({s.Where}). {hit.Seen}".TrimEnd(),
                 Plain = ServicePlain(e, s, installer) + (hit.Technique == "T1068" ? "; driverul are versiuni cu slăbiciuni cunoscute, folosite și de atacatori" : ""),
                 Item = $"{(s.Name.Length > 0 ? EventFacts.Shown(s.Name, 120) : "fără nume")}{(file.Length > 0 ? $" ({file})" : "")}",
             };
@@ -750,7 +768,8 @@ namespace LogAnalyzer.Core.Services
             var text = installer ? $"{{who}} a instalat {what}" : $"A fost instalat {what}";
             if (s.File.Length == 0) return text;
             var start = EventFacts.Field(e, installer ? "ServiceStartType" : "StartType", "Service Start Type") ?? "";
-            bool onDemand = start.StartsWith("demand", StringComparison.OrdinalIgnoreCase) || start.Equals("disabled", StringComparison.OrdinalIgnoreCase) || start is "3" or "4" or "0x3" or "0x4";
+            bool onDemand = start.StartsWith("demand", StringComparison.OrdinalIgnoreCase) || start.Equals("disabled", StringComparison.OrdinalIgnoreCase) || start is "3" or "4" or "0x3" or "0x4"
+                            || start.Contains("la cerere", StringComparison.OrdinalIgnoreCase) || start.StartsWith("dezactivat", StringComparison.OrdinalIgnoreCase);
             return $"{text}, {(s.IsDriver ? "din fișierul" : onDemand ? "care folosește programul" : "care pornește singur programul")} {EventFacts.Shown(s.File, 240)}";
         }
 
@@ -809,7 +828,7 @@ namespace LogAnalyzer.Core.Services
         /// </summary>
         private static IEnumerable<EventJudgement> Autostart(CommandFact command, string technique, string caution)
         {
-            foreach (var hit in Command(command, 0)) yield return hit;
+            foreach (var hit in Command(command, 0).Concat(Weakened(ProtectionCommands.InText(command.Text), Shown(command)))) yield return hit;
             foreach (var c in command.Nested().DefaultIfEmpty(command))
             {
                 if (c.Is(DeletingCommands)) continue;   // a clean-up names the file it deletes
@@ -988,7 +1007,7 @@ namespace LogAnalyzer.Core.Services
             "T1490" => "Impact",
             "T1105" => "Command and Control",
             "T1059" or "T1059.001" or "T1204.002" or "T1569.002" => "Execution",
-            "T1218.005" or "T1218.010" or "T1055" or "T1562.001" or "T1070.001" or "T1027" or "T1036.005" => "Defense Evasion",
+            "T1218.005" or "T1218.010" or "T1055" or "T1562.001" or "T1562.002" or "T1562.004" or "T1070.001" or "T1027" or "T1036.005" => "Defense Evasion",
             "T1003.001" or "T1555.003" or "T1557.001" or "T1110.001" or "T1110.003" => "Credential Access",
             "T1033" => "Discovery",
             "T1136" or "T1136.001" or "T1098" or "T1543.003" or "T1053.005" or "T1547.001" => "Persistence",

@@ -14,7 +14,7 @@ namespace LogAnalyzer.Core.Services
     /// <summary>
     /// What one event states about itself, read from its named fields: a started program, a script, an installed service, a loaded driver, a changed group, a
     /// connected device. The fields come from the event's XML, whose names are the same in every language of Windows; only an event that came without its XML is
-    /// read from the English labels of its message. A fact whose field the event does not carry is null: such an event is not judged, neither as an attack nor as clean.
+    /// read from the labels of its message, in English or in Romanian. A fact whose field the event does not carry is null: such an event is not judged, neither as an attack nor as clean.
     /// File names are compared whole and folders by whole path segments, so a word inside a document name, a comment or an account name is never taken for a fact.
     /// </summary>
     public static class EventFacts
@@ -28,13 +28,46 @@ namespace LogAnalyzer.Core.Services
             return string.IsNullOrWhiteSpace(p) || p is "-" or "Windows" or "SecurityLog" || p.Contains(provider, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>One field: from the XML; from the English label of the message only when the event came without its XML data.</summary>
-        public static string? Field(ParsedEvent e, string name, string? label = null, string? section = null) =>
-            EventFields.HasXml(e) ? EventFields.Xml(e.XmlData, name) : label is null ? null : EventFields.Line(e.Message, label, section);
+        /// <summary>One field: from the XML; from the label of the message, in English or in Romanian, only when the event came without its XML data.</summary>
+        public static string? Field(ParsedEvent e, string name, string? label = null, string? section = null)
+        {
+            if (EventFields.HasXml(e)) return EventFields.Xml(e.XmlData, name);
+            if (label is null) return null;
+            foreach (var under in section is null ? [null] : Labels(section))
+                foreach (var one in Labels(label))
+                    if (EventFields.Line(e.Message, one, under) is { } value) return value;
+            return null;
+        }
 
         /// <summary>The words of a field that holds several of them; for an event without its XML, the label's line and the lines under it.</summary>
         public static string[] Words(ParsedEvent e, string name, string label) =>
-            (EventFields.HasXml(e) ? EventFields.Xml(e.XmlData, name) : EventFields.Block(e.Message, label))?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
+            (EventFields.HasXml(e) ? EventFields.Xml(e.XmlData, name) : Labels(label).Select(l => EventFields.Block(e.Message, l)).FirstOrDefault(v => v is not null))
+                ?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
+
+        /// <summary>
+        /// The labels and headings as a Romanian Windows writes them: an event exported without its XML has only its message, in the language of the station. A label that
+        /// is not the one of the station is not found, and then the field is missing, never guessed.
+        /// </summary>
+        private static readonly Dictionary<string, string> Romanian = new(StringComparer.Ordinal)
+        {
+            ["Service Name"] = "Nume serviciu", ["Service File Name"] = "Nume fișier serviciu", ["Service Type"] = "Tip serviciu", ["Service Start Type"] = "Tip pornire serviciu", ["Service Account"] = "Cont serviciu",
+            ["Subject"] = "Subiect", ["Creator Subject"] = "Subiect creator", ["Account Name"] = "Nume cont", ["Account Domain"] = "Domeniu cont", ["Security ID"] = "ID de securitate",
+            ["New Process Name"] = "Nume proces nou", ["Creator Process Name"] = "Nume proces creator", ["Process Command Line"] = "Linie de comandă proces", ["Process Name"] = "Nume proces",
+            ["Object Type"] = "Tip obiect", ["Object Name"] = "Nume obiect", ["Access Mask"] = "Mască de acces", ["Share Name"] = "Nume partajare", ["Relative Target Name"] = "Nume țintă relativ",
+            ["Member"] = "Membru", ["Group"] = "Grup", ["Group Name"] = "Nume grup", ["New Logon"] = "Conectare nouă", ["Logon Type"] = "Tip conectare", ["Source Network Address"] = "Adresă rețea sursă",
+            ["Account For Which Logon Failed"] = "Cont pentru care conectarea nu a reușit",
+        };
+
+        /// <summary>A label in English, then in Romanian: with ș and ț, with the cedilla of the older texts, and without marks, as some exports write it.</summary>
+        private static IEnumerable<string> Labels(string label)
+        {
+            yield return label;
+            if (!Romanian.TryGetValue(label, out var ro)) yield break;
+            yield return ro;
+            if (ro.AsSpan().IndexOfAnyExceptInRange('\0', '\x7F') < 0) yield break;
+            yield return ro.Replace('ș', 'ş').Replace('ț', 'ţ');
+            yield return ro.Replace('ș', 's').Replace('ț', 't').Replace('ă', 'a').Replace('â', 'a').Replace('î', 'i');
+        }
 
         /// <summary>Who asked for what the event reports: „DOMAIN\account”, the account alone, or null.</summary>
         public static string? Actor(ParsedEvent e) =>
@@ -137,7 +170,21 @@ namespace LogAnalyzer.Core.Services
                     ? new ScriptFact(text, int.TryParse(EventFields.Xml(e.XmlData, "MessageNumber"), out var part) && part > 1) : null;
             // „Creating Scriptblock text (1 of 1):” … „ScriptBlock ID: {…}”
             var m = Regex.Match(e.Message ?? "", @"^[ \t]*Creating Scriptblock text(?:[ \t]*\((\d+) of \d+\))?:(.*?)(?=^[ \t]*ScriptBlock ID:|\z)", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Multiline);
-            return m.Success && m.Groups[2].Value.Trim() is { Length: > 0 } body ? new ScriptFact(body, m.Groups[1].Success && m.Groups[1].Value != "1") : null;
+            return m.Success && m.Groups[2].Value.Trim() is { Length: > 0 } body ? new ScriptFact(body, m.Groups[1].Success && m.Groups[1].Value != "1") : TranslatedScript(e.Message ?? "");
+        }
+
+        /// <summary>The same message in another language: the text stands between the first line, which ends with the number of the part („… (1 din 1):”), and the line with the id of the block, a GUID.</summary>
+        private static ScriptFact? TranslatedScript(string message)
+        {
+            var lines = message.Trim().ReplaceLineEndings("\n").Split('\n');
+            var first = lines[0].TrimEnd();
+            int open = first.LastIndexOf('(');
+            if (open < 1 || !first.EndsWith("):", StringComparison.Ordinal)) return null;
+            var part = first[(open + 1)..^2].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (part.Length != 3 || !int.TryParse(part[0], out var number) || !int.TryParse(part[2], out _)) return null;
+            int end = Array.FindLastIndex(lines, l => l.LastIndexOf(':') is > 0 and var colon && Guid.TryParse(l.AsSpan(colon + 1).Trim(), out _));
+            var body = string.Join('\n', lines[1..(end < 1 ? lines.Length : end)]).Trim();
+            return body.Length > 0 ? new ScriptFact(body, number > 1) : null;
         }
 
         // ---------------------------------------------------------------- services and drivers
@@ -147,6 +194,8 @@ namespace LogAnalyzer.Core.Services
         {
             /// <summary>The service file as a command: many services start with arguments.</summary>
             public CommandFact Command { get; } = new(File);
+            /// <summary>The event came without its XML and its message is in a language whose labels this class does not know: the file can stand there, unread.</summary>
+            public bool Unread { get; init; }
         }
 
         public static ServiceInstall? Service(ParsedEvent e)
@@ -159,7 +208,7 @@ namespace LogAnalyzer.Core.Services
             else return null;
             // the type is a translated text in 7045 and a number in 4697 (1 = kernel driver, 2 = file system driver): the .sys file says the same in every language
             bool driver = type is "0x1" or "0x2" || FileName(ProgramOf(file ?? "")).EndsWith(".sys", StringComparison.OrdinalIgnoreCase);
-            return new ServiceInstall(name ?? "", file ?? "", driver, e.EventId == 7045 ? "System 7045" : "Security 4697");
+            return new ServiceInstall(name ?? "", file ?? "", driver, e.EventId == 7045 ? "System 7045" : "Security 4697") { Unread = file is null && !EventFields.HasXml(e) };
         }
 
         /// <summary>The file of a driver Windows loaded (Sysmon 6).</summary>
@@ -590,12 +639,14 @@ namespace LogAnalyzer.Core.Services
     {
         public ScriptFact(string text, bool continued = false)
         {
-            Text = text;
+            (Text, Continued) = (text, continued);
             (Code, var literals) = Read(text, continued);
             Acting = WithoutSearchedWords(Code, literals);
         }
 
         public string Text { get; }
+        /// <summary>A later part of a long script: it can start inside a comment opened in the part before.</summary>
+        public bool Continued { get; }
         public string Code { get; }
         /// <summary>
         /// The code with the texts blanked that the script only looks for, so that the script of somebody who hunts for an attack is not taken for the attack: what stands after -match, -like,

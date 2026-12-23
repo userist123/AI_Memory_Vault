@@ -2,7 +2,7 @@
 
 /// <summary>
 /// What the arguments of Set-MpPreference / Add-MpPreference weaken: protections switched off and exclusions added. PowerShell takes any unambiguous start of a
-/// parameter name. The names are the ones the investigation engine knows (Correlation.DefenderCommand); a test keeps the two in step.
+/// parameter name. Asked only by <see cref="ProtectionCommands"/>, for the session and the investigation alike.
 /// </summary>
 public static class DefenderPreferences
 {

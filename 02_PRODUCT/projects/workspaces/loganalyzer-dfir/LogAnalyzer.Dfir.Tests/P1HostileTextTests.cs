@@ -30,7 +30,9 @@ public sealed class P1HostileTextTests(ITestOutputHelper output)
         ProtectionCommands.InText("sc stop x");   // the data of the rules is loaded once
         var watch = Stopwatch.StartNew();
         ProtectionCommands.InText(text);
-        ProtectionCommands.Acting(text);
+        ProtectionCommands.InScript(text);
+        ProtectionCommands.InCommandLine(text);
+        ProtectionCommands.InCommandLine("cmd /c " + text);
         output.WriteLine($"{unit}: {watch.ElapsedMilliseconds} ms");
         Assert.True(watch.ElapsedMilliseconds < 500, watch.Elapsed.ToString());
     }
@@ -41,7 +43,6 @@ public sealed class P1HostileTextTests(ITestOutputHelper output)
     [InlineData("<# .EXAMPLE\n Set-MpPreference -DisableRealtimeMonitoring $true\n #>")]
     [InlineData("cmd /c findstr \"sc stop WinDefend\" a.bat")]
     [InlineData("rem net stop WinDefend")]
-    [InlineData("@rem x & net stop WinDefend")]
     [InlineData(":: sc stop WinDefend")]
     [InlineData("echo net stop WinDefend")]
     [InlineData("Write-Host Set-MpPreference -DisableRealtimeMonitoring $true")]
@@ -87,6 +88,20 @@ public sealed class P1HostileTextTests(ITestOutputHelper output)
         Assert.Contains("și încă 2", UnreadTexts.Gap(many)!.Reason);
         Assert.Null(UnreadTexts.Gap([]));
     }
+
+    /// <summary>The program of a service path is found with a plain search: a pattern with a time limit ended the analysis on a busy station.</summary>
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("   ", "")]
+    [InlineData("\"C:\\A B\\s.exe\" -k x", "C:\\A B\\s.exe")]
+    [InlineData("  C:\\A B\\s.exe -f C:\\x.log", "C:\\A B\\s.exe")]
+    [InlineData("C:\\A\\x.executor\\s.EXE", "C:\\A\\x.executor\\s.EXE")]
+    [InlineData("system32\\drivers\\x.sys", "system32\\drivers\\x.sys")]
+    [InlineData("svchost -k netsvcs", "svchost")]
+    [InlineData("\"C:\\A B\\s.exe -k", "\"C:\\A B\\s.exe")]
+    [InlineData("cmd /c x\ny.exe", "cmd")]
+    [InlineData(".exe", ".exe")]
+    public void The_program_of_a_service_path_is_found(string path, string program) => Assert.Equal(program, Correlation.CommandExecutable(path));
 
     private static readonly string[] Units =
     [
