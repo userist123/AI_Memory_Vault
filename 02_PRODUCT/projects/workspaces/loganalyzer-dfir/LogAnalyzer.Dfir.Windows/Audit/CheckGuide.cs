@@ -75,7 +75,7 @@ public static class CheckGuides
         G("C06", "Cine are voie să lucreze pe stație de la distanță (Remote Desktop).", "Lucrul de la distanță înseamnă acces fără a fi fizic la stație.",
           "A citit membrii grupului local Remote Desktop Users.", "WMI Win32_Group (SID S-1-5-32-555)", "De verificat: fiecare nume trebuie să aibă aprobare. Pe o stație izolată grupul ar trebui să fie gol."),
         G("P01", "Câte caractere trebuie să aibă cel puțin o parolă.", "Parolele scurte se ghicesc ușor.", "A citit politica de parole a stației (aceeași pe care o arată „net accounts”).",
-          "NetUserModalsGet (politica locală de parole)", "Conform = cel puțin 12. De verificat = 8–11. Neconform = sub 8."),
+          "NetUserModalsGet (politica locală de parole)", "Conform = cel puțin 12, minimul cerut de aplicație. De verificat = 8–11. Neconform = sub 8. Linia de bază de securitate Microsoft și regula STIG WN11-AC-000035 cer 14: la 12 și 13 rezultatul rămâne Conform și spune acest lucru, iar în lista STIG regula rămâne de stabilit de evaluator."),
         G("P02", "După câte parole greșite se blochează contul.", "Fără blocare, cineva poate încerca la nesfârșit parole până o nimerește.", "A citit pragul de blocare din politica de parole.",
           "NetUserModalsGet (prag și durată de blocare)", "Conform = blocare după cel mult 10 încercări. Neconform = contul nu se blochează niciodată (0) sau pragul e prea mare."),
         G("P03", "Dacă parolele expiră și trebuie schimbate periodic.", "O parolă schimbată periodic limitează timpul în care o parolă aflată poate fi folosită.",

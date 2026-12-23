@@ -295,7 +295,7 @@ public static partial class ControlEvaluator
         if (f.PasswordPolicy is { } p)
         {
             Add(r, "P01", "Politici", "Lungimea minimă a parolei", p.MinLength >= 12 ? ControlStatus.Conform : p.MinLength >= 8 ? ControlStatus.DeVerificat : ControlStatus.Neconform,
-                p.MinLength >= 12 ? $"Parola trebuie să aibă cel puțin {Ro.Count(p.MinLength, "caracter", "caractere")}." : $"Parola poate avea {Ro.Count(p.MinLength, "caracter", "caractere")}; cerut: cel puțin 12.", rec: "Cereți cel puțin 12 caractere (minimum absolut 8): într-o fereastră de comandă pornită ca administrator, „net accounts /minpwlen:12”.");
+                (p.MinLength >= 12 ? $"Parola trebuie să aibă cel puțin {Ro.Count(p.MinLength, "caracter", "caractere")}." : $"Parola poate avea {Ro.Count(p.MinLength, "caracter", "caractere")}; cerut: cel puțin 12.") + PasswordLengthAdvice(p.MinLength), rec: "Cereți cel puțin 12 caractere (minimum absolut 8): într-o fereastră de comandă pornită ca administrator, „net accounts /minpwlen:12”.");
             Add(r, "P02", "Politici", "Blocarea contului după încercări eșuate",
                 p.LockoutThreshold is > 0 and <= 10 ? ControlStatus.Conform : ControlStatus.Neconform,
                 p.LockoutThreshold == 0 ? "Conturile NU se blochează niciodată (parolele pot fi ghicite la nesfârșit)." : $"Blocare după {Ro.CountFem(p.LockoutThreshold, "încercare", "încercări")}, pentru {(p.LockoutDuration == TimeSpan.MaxValue ? "până la deblocarea de către administrator" : Ro.Minutes(p.LockoutDuration.TotalMinutes))}.",
