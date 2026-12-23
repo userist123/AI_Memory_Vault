@@ -12,7 +12,8 @@ namespace LogAnalyzer.UI.Views
         {
             InitializeComponent();
             // the view's own filter: the rows stay in the view model, the page shows those that concern this edition
-            ComplianceGrid.Items.Filter = row => row is ComplianceCheckResult c && AdAuditPdfReportService.Concerns(c.Framework, LocalAccountsScope.IsInsula);
+            // set once the table is bound: a filter set before ItemsSource is not kept
+            Loaded += (_, _) => ComplianceGrid.Items.Filter = row => row is ComplianceCheckResult c && AdAuditPdfReportService.Concerns(c.Framework, LocalAccountsScope.IsInsula);
         }
     }
 
