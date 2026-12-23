@@ -131,6 +131,7 @@ namespace LogAnalyzer.UI.ViewModels
             "Amcache" => "Program inventariat (Amcache: nu dovedește rularea)",
             "UserAssist" => "Program pornit de utilizator",
             "MUICache" => "Program folosit de utilizator (MUICache)",
+            "Sysinternals" => "Unealtă Sysinternals a unui cont",
             "ShellBags" => "Folder deschis în Explorer",
             "RecentDocs" => "Document folosit recent",
             "OfficeMRU" => "Document deschis în Office",

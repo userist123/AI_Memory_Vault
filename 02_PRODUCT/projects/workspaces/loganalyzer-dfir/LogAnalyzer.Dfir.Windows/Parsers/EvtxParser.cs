@@ -552,7 +552,8 @@ public sealed class EvtxParser : EvidenceParserBase
             : Timestamp.Unknown();
 
         string firstLine = message.Split('\n', 2)[0].Trim();
-        string summary = firstLine.Length > 0
+        string summary = LogAnalyzer.Dfir.Analysis.WindowsDeletionCounts.Row(provider, rec.Id, k => fields.GetValueOrDefault(k)) is { } counted ? $"{provider} {rec.Id}: {counted}"
+            : firstLine.Length > 0
             ? $"{provider} {rec.Id}: {Truncate(firstLine, 300)}"
             : $"{provider} {rec.Id}: {Truncate(string.Join("; ", fields.Where(kv => !kv.Key.StartsWith('_')).Take(6).Select(kv => $"{kv.Key}={kv.Value}")), 300)}";
         if (message.Length > 0) fields["_message"] = Truncate(message, 4000);

@@ -172,6 +172,7 @@ public static partial class Wp11Rules
             var sev = approved is not null ? Severity.Info : pair is not null ? Severity.High : Severity.Medium;
             // only the starts that this installation explains are cited; one of another day has its own installation, or none
             var ranBy = psexesvc ? starts.Where(s => T(s) >= T(e) - TimeSpan.FromSeconds(2) && T(s) <= T(e) + c.Options.PairWindow).OrderBy(T).Take(2).ToList() : [];
+            var client = SysinternalsTools.Beside(c.Events, "PsExec", "", T(e) is { } installed ? [installed] : []);   // the tool itself, used from this station
             var what = psexesvc ? "serviciul PSEXESVC" : fromAdminShare ? "serviciu cu binarul pe ADMIN$" : "serviciu cu nume aleatoriu cu binarul direct în folderul Windows";
             o.Add(new Finding
             {
@@ -186,10 +187,11 @@ public static partial class Wp11Rules
                               (pair is not null ? $"Security 5145: {F(pair, "RelativeTargetName")} accesat pe ADMIN$ de {Account(F(pair, "SubjectUserName"), F(pair, "SubjectDomainName"))} din {F(pair, "IpAddress")}, {Time(T(pair))}. " : "Nu există în caz un 5145 pe ADMIN$ pentru același fișier. ") +
                               (psexesvc && starts.Count > 0 ? $"Proces PSEXESVC.exe pornit: {LogAnalyzer.Dfir.Language.RoText.Count(starts.Count, "eveniment", "evenimente")}. " : "") +
                               (approved is not null ? $"PsExec este software aprobat în profil ({approved.Name}). " : "") +
+                              (psexesvc ? client.Said : "") +
                               "Instalarea serviciului nu dovedește ce a rulat prin el; indică (nu dovedește) execuție la distanță.",
                 ClassificationReason = pair is not null ? "7045 (serviciu) și 5145 (fișier scris pe ADMIN$) cu același nume de fișier, apropiate în timp." : "7045 cu numele PSEXESVC sau cu imaginea în folderul Windows / pe ADMIN$.",
                 SemanticType = pair is not null ? SemanticType.Correlation : SemanticType.Configuration,
-                SupportingEvidence = [Ref(e, "7045 instalare serviciu"), .. (pair is null ? [] : new[] { Ref(pair, "5145 ADMIN$") }), .. ranBy.Select(s => Ref(s, "PSEXESVC pornit"))],
+                SupportingEvidence = [Ref(e, "7045 instalare serviciu"), .. (pair is null ? [] : new[] { Ref(pair, "5145 ADMIN$") }), .. ranBy.Select(s => Ref(s, "PSEXESVC pornit")), .. (psexesvc ? client.Evidence : []).Select(k => Ref(k, "licența uneltei PsExec, acceptată în registrul unui cont"))],
                 AlternativeExplanations = ["Administratorii folosesc PsExec și instrumente similare pentru întreținere.", "Unele produse de gestiune instalează temporar servicii cu nume aleatorii."],
             });
         }

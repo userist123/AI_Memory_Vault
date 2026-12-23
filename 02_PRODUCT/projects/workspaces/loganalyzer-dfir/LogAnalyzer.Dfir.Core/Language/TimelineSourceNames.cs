@@ -31,6 +31,7 @@ public static class TimelineSourceNames
         ["TaskCache"] = "activitățile planificate din registru (TaskCache)", ["SystemConfig"] = "setările de sistem din registru", ["DeletedRegistryKey"] = "cheile de registru șterse",
         ["MountedVolume"] = "volumele cunoscute de stație", ["MountPoints2"] = "volumele folosite de un cont (MountPoints2)",
         ["PCAP:flow"] = "conexiunile din captura de rețea", ["Cameră și microfon"] = "folosirea camerei și a microfonului",
+        ["Sysinternals"] = "uneltele Sysinternals ale unui cont",
         [Log + "Security"] = "jurnalul Securitate", [Log + "System"] = "jurnalul Sistem", [Log + "Application"] = "jurnalul Aplicație", [Log + "Microsoft-Windows-Sysmon/Operational"] = "jurnalul Sysmon",
         [Log + "Microsoft-Windows-Windows Defender/Operational"] = "jurnalul Microsoft Defender", [Log + "Microsoft-Windows-PowerShell/Operational"] = "jurnalul PowerShell",
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
