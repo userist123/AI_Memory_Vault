@@ -160,7 +160,10 @@ public sealed class ReportSaysWhatItKnowsTests(DemoFixture demo) : IClassFixture
     [Fact]
     public void The_report_has_its_hour_a_line_for_the_register_and_places_that_a_person_can_find()
     {
-        Assert.Contains(InvestigationReportText.RegisterLine, demo.PdfText);
+        var lines = demo.PdfText.Split('\n');
+        int register = Array.IndexOf(lines, InvestigationReportText.RegisterLine);
+        Assert.InRange(register, 1, 4);                                                                       // one of the title lines
+        Assert.StartsWith("Reverificarea probelor înainte de raport", lines[register + 1]);   // the check of the files stays right under them
         Assert.DoesNotContain("locul în probă line=", demo.PdfText);
         Assert.Matches(@"rândul \d+ din hosts \(EV-\d+\)", demo.PdfText);
         Assert.Equal("rândul 5 din ConsoleHost_history.txt (EV-000005)", InvestigationReportText.Place("EV-000005", "line=5", "ConsoleHost_history.txt"));
