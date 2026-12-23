@@ -33,7 +33,7 @@ namespace LogAnalyzer.Infrastructure.Services
     /// The events or the timeline, in blocks (<see cref="RowBlocks"/>) that are only ever added. The heads of the blocks stay in memory, so counts, order and filters need no read
     /// and a search reads only the packed texts, on several threads. Every read sees one state of the database; one that changed is read again from the first new block.
     /// </summary>
-    internal sealed class BlockTable(BlockColumns columns, Func<SqliteConnection> open, WriteTurn writing)
+    internal sealed partial class BlockTable(BlockColumns columns, Func<SqliteConnection> open, WriteTurn writing)
     {
         /// <summary>A row in memory is the place of its block times 256 plus its place in the block: the order in which rows were saved.</summary>
         private sealed class BlockSet(long dataSet, BlockHead[] blocks)
