@@ -12,6 +12,8 @@
     <!-- Restore also sees the win-x64 single-file publish settings, so packages.lock.json covers the publish too and CI can publish in locked mode (security audit #9). -->
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <!-- The variable DOTNET_STARTUP_HOOKS, which any program of the user can set, must not load a foreign assembly into the elevated program (R18C-6). -->
+    <StartupHookSupport>false</StartupHookSupport>
     <!-- UNCLASSIFIED edition (P2/P3): one executable, air-gapped or connected. The mode comes only from a signed policy file
          (Edition/Unclassified/UnclassifiedComposition.cs). The classified edition is LogAnalyzer.App.Classified, which shares
          the UI sources of this project but not the Connectors / Response / Ai assemblies (docs/dfir/EDITIONS.md). -->
