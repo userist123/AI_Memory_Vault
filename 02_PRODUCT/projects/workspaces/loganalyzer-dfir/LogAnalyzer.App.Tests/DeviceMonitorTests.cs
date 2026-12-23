@@ -891,7 +891,8 @@ public sealed class DeviceMonitorTests
             Assert.DoesNotContain(nav, n => n.Title == "Registru medii");
             Assert.Equal(RoleProfiles.TabMediaRegister, Assert.Single(nav, n => n.Title == "Monitor dispozitive").Tab);
         }
-        var page = File.ReadAllText(Path.Combine(AppDir(), "Views", "MediaCenterView.xaml"));
+        // a time column names the clock of the tables after its label
+        var page = System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(Path.Combine(AppDir(), "Views", "MediaCenterView.xaml")), "\\{views:ClockHeader '([^']*)'\\}", "$1");
         Assert.Contains("<TabItem Header=\"Monitor în timp real\"", page);
         Assert.True(page.IndexOf("<TabItem Header=\"Monitor în timp real\"", StringComparison.Ordinal) < page.IndexOf("<TabItem Header=\"Acum\"", StringComparison.Ordinal), "the monitor is the first tab");
         Assert.Contains("DataContext=\"{Binding Monitor}\"", page);

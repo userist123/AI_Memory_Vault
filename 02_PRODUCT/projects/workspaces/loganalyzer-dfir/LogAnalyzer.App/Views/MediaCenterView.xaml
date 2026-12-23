@@ -182,9 +182,9 @@
                             <DataGridTextColumn Header="Literă" views:SimpleLevel.HideInSimple="True" Binding="{Binding Letter, Mode=OneWay}" IsReadOnly="True" Width="70" MinWidth="70" ElementStyle="{StaticResource MonitorCellTrim}"/>
                             <DataGridTextColumn Header="Etichetă" views:SimpleLevel.HideInSimple="True" Binding="{Binding Label, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="110" ElementStyle="{StaticResource MonitorCellTrim}"/>
                             <DataGridTextColumn Header="Utilizator" views:SimpleLevel.HideInSimple="True" Binding="{Binding ConnectedUser, Mode=OneWay}" IsReadOnly="True" Width="1.2*" MinWidth="150" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Prima apariție" views:SimpleLevel.HideInSimple="True" Binding="{Binding FirstSeenText, Mode=OneWay}" SortMemberPath="FirstSeenUtc" IsReadOnly="True" Width="150" MinWidth="150" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Ultima conectare" Binding="{Binding LastConnectedText, Mode=OneWay}" SortMemberPath="LastConnectedUtc" IsReadOnly="True" Width="150" MinWidth="150" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Ultima deconectare" views:SimpleLevel.HideInSimple="True" Binding="{Binding LastDisconnectedText, Mode=OneWay}" SortMemberPath="LastDisconnectedUtc" IsReadOnly="True" Width="160" MinWidth="160" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="{views:ClockHeader 'Prima apariție'}" views:SimpleLevel.HideInSimple="True" Binding="{views:TableTime FirstSeenUtc}" SortMemberPath="FirstSeenUtc" IsReadOnly="True" Width="190" MinWidth="190" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="{views:ClockHeader 'Ultima conectare'}" Binding="{views:TableTime LastConnectedUtc}" SortMemberPath="LastConnectedUtc" IsReadOnly="True" Width="205" MinWidth="205" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="{views:ClockHeader 'Ultima deconectare'}" views:SimpleLevel.HideInSimple="True" Binding="{views:TableTime LastDisconnectedUtc}" SortMemberPath="LastDisconnectedUtc" IsReadOnly="True" Width="220" MinWidth="220" ElementStyle="{StaticResource MonitorCellTrim}"/>
                             <DataGridTextColumn Header="Nr. de înregistrare" Binding="{Binding RegistrationNumber, UpdateSourceTrigger=LostFocus}" Width="170" MinWidth="170">
                                 <!-- row 12: only storage media have a registration number; for a mouse, keyboard or Bluetooth device the cell is read-only with a tooltip -->
                                 <DataGridTextColumn.CellStyle>
@@ -256,7 +256,7 @@
                             </Style>
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Ora" Binding="{Binding TimeText}" Width="80" MinWidth="80"/>
+                            <DataGridTextColumn Header="{views:ClockHeader Ora}" Binding="{views:TableTime TimeUtc, Format='HH:mm:ss'}" SortMemberPath="TimeUtc" Width="115" MinWidth="115"/>
                             <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding What}" Width="1.6*" MinWidth="150"/>
                             <DataGridTextColumn Header="Dispozitiv" Binding="{Binding Device}" Width="1.6*" MinWidth="100"/>
                             <DataGridTextColumn Header="Serie" Binding="{Binding Serial}" Width="*" MinWidth="70"/>

@@ -81,7 +81,7 @@ public sealed class BeginnerSimplify20261023Tests : IDisposable
 
     // ───────── 1. Monitor dispozitive ─────────
 
-    private static readonly string[] SimpleColumns = ["Stare", "Nume", "Tip", "Serie", "Capacitate", "Ultima conectare", "Nr. de înregistrare", "Alertă", ""];
+    private static readonly string[] SimpleColumns = ["Stare", "Nume", "Tip", "Serie", "Capacitate", "Ultima conectare (România)", "Nr. de înregistrare", "Alertă", ""];
 
     [Fact]
     public void Device_monitor_in_Simplu_has_one_sentence_nine_columns_and_only_the_main_list()
@@ -113,7 +113,7 @@ public sealed class BeginnerSimplify20261023Tests : IDisposable
             var grid = (DataGrid)view.FindName("DevicesGrid");
             Assert.All(grid.Columns, c => Assert.Equal(Visibility.Visible, c.Visibility));
             Assert.Contains("Producător", grid.Columns.Select(c => c.Header as string));
-            Assert.Contains("Ultima deconectare", grid.Columns.Select(c => c.Header as string));
+            Assert.Contains("Ultima deconectare (România)", grid.Columns.Select(c => c.Header as string));
             Assert.False(Shown(Text(view, "Dispozitivele externe conectate la stație, câte un rând")));
             Assert.True(Shown(Text(view, "Aici apar mediile de stocare")));
             Assert.True(Shown(Text(view, "Orice dispozitiv conectat")));

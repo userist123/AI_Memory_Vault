@@ -340,9 +340,10 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 System.Diagnostics.Trace.TraceError("LogAnalyzer device monitor not started: " + ex);
-                var why = "Monitor nepornit: " + ex.Message + " Dispozitivele conectate nu sunt urmărite; reporniți aplicația.";
+                var cause = LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.');
+                var why = "Monitor nepornit: " + cause + ". Dispozitivele conectate nu sunt urmărite; reporniți aplicația.";
                 var now = DateTimeOffset.UtcNow;
-                var refused = audit(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail("", now, now, "monitorul nu a putut porni: " + ex.Message));
+                var refused = audit(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail("", now, now, "monitorul nu a putut porni: " + cause));
                 var stopped = new DeviceMonitorViewModel(() => [], _ => new Dictionary<string, MediumInfo>(), audit, new DeviceJournal(), _ => null, isolated: false, owner: false, notRunning: why);
                 stopped._failedToStart = why;
                 stopped.Problem = why + (refused is null ? "" : " Întreruperea nu a putut fi trecută în jurnalul de audit: " + refused + ".");

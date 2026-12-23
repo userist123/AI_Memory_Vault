@@ -22,7 +22,7 @@ public static class DeviceInventory
         var devices = new List<DeviceRecord>();
         var wpdVolumes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try { devices.AddRange(FromSetupApi(wpdVolumes)); }
-        catch (Exception ex) when (ex is Win32Exception or ExternalException or EntryPointNotFoundException) { problems.Add("Lista dispozitivelor Windows (SetupAPI) nu a putut fi citită: " + ex.Message); }
+        catch (Exception ex) when (ex is Win32Exception or ExternalException or EntryPointNotFoundException) { problems.Add("Lista dispozitivelor Windows (SetupAPI) nu a putut fi citită: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
 
         var partition = PartitionEvents(problems);
         var volumeToSerial = new Dictionary<string, string>(MountedDevices(), StringComparer.OrdinalIgnoreCase);
@@ -32,9 +32,9 @@ public static class DeviceInventory
 
         var present = new Dictionary<string, PresentInfo>(StringComparer.OrdinalIgnoreCase);
         try { foreach (var p in PresentDisks()) present[p.PnpId] = p; }
-        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException) { problems.Add("Discurile prezente (WMI Win32_DiskDrive) nu au putut fi citite: " + ex.Message); }
+        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException) { problems.Add("Discurile prezente (WMI Win32_DiskDrive) nu au putut fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
         try { foreach (var p in PresentOptical()) present[p.PnpId] = p; }
-        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException) { problems.Add("Unitățile CD/DVD (WMI Win32_CDROMDrive) nu au putut fi citite: " + ex.Message); }
+        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException) { problems.Add("Unitățile CD/DVD (WMI Win32_CDROMDrive) nu au putut fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
 
         var bitlocker = BitLockerByLetter(problems, out var volumeIds);
         for (int i = 0; i < devices.Count; i++)
@@ -151,7 +151,7 @@ public static class DeviceInventory
         }
         catch (Exception ex) when (ex is System.Diagnostics.Eventing.Reader.EventLogException or UnauthorizedAccessException or System.Xml.XmlException)
         {
-            problems.Add("Jurnalul conectărilor de discuri (Partition/Diagnostic) nu a putut fi citit: " + ex.Message);
+            problems.Add("Jurnalul conectărilor de discuri (Partition/Diagnostic) nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex));
         }
         return list;
     }
@@ -368,7 +368,7 @@ public static class DeviceInventory
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
-            problems.Add("Registrul profilurilor (MountPoints2) nu a putut fi citit: " + ex.Message);
+            problems.Add("Registrul profilurilor (MountPoints2) nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex));
         }
         return list;
     }
@@ -412,7 +412,7 @@ public static class DeviceInventory
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
-            problems.Add("Unitățile de rețea ale utilizatorilor nu au putut fi citite: " + ex.Message);
+            problems.Add("Unitățile de rețea ale utilizatorilor nu au putut fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex));
         }
         return list;
     }

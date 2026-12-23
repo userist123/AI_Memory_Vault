@@ -92,7 +92,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             bool critical = a.Severity == DeviceAlertSeverity.Critical;
             if (!critical && HasAlert && AlertIsCritical) return;
-            var when = a.TimeUtc.ToLocalTime().ToString("HH:mm:ss");
+            var when = ClockNow(a.TimeUtc);
             var cls = DeviceMonitorRules.ClassText(a.Class);
             AlertIsCritical = critical;
             AlertText = critical
@@ -102,6 +102,9 @@ namespace LogAnalyzer.UI.ViewModels
             if (critical) System.Media.SystemSounds.Exclamation.Play();
             Log(new LiveDeviceEntry(a.TimeUtc, critical ? "alertă critică (monitor)" : "conectare (monitor)", a.Device, "", a.Text, critical));
         }
+
+        /// <summary>The hour of an alert in the clock of the tables, which it names.</summary>
+        private static string ClockNow(DateTimeOffset t) => DeviceMonitorViewModel.ClockText(t, DateTimeOffset.UtcNow);
 
         private SignedMediaRegisterViewModel? _signed;
         /// <summary>"Registrul semnat": enrolment on the transfer station, officer signature, import on every station (created when its tab is first shown).</summary>
@@ -218,7 +221,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (result.IsSuspicious)
                 {
                     AlertIsCritical = true;
-                    AlertText = $"ATENȚIE {DateTime.Now:HH:mm:ss}: pe „{a.Device.DisplayName}” ({letter}) s-au găsit semne suspecte: {string.Join("; ", result.Findings.Take(5).Select(f => f.Message))}. Nu deschideți nimic de pe suport; anunțați responsabilul de securitate.";
+                    AlertText = $"ATENȚIE {ClockNow(DateTimeOffset.UtcNow)}: pe „{a.Device.DisplayName}” ({letter}) s-au găsit semne suspecte: {string.Join("; ", result.Findings.Take(5).Select(f => f.Message))}. Nu deschideți nimic de pe suport; anunțați responsabilul de securitate.";
                     System.Media.SystemSounds.Exclamation.Play();
                 }
                 var arrival = await Task.Run(() =>
@@ -269,7 +272,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
             {
-                Summary = "Dispozitivele nu au putut fi citite: " + ex.Message + " Încercați să porniți aplicația ca administrator.";
+                Summary = "Dispozitivele nu au putut fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex) + " Încercați să porniți aplicația ca administrator.";
             }
             finally { IsBusy = false; }
         }
@@ -380,7 +383,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (entry.NeedsAttention)
             {
                 AlertIsCritical = true;
-                AlertText = $"ATENȚIE {entry.TimeText}: s-a conectat „{entry.Device}” (serie {(entry.Serial.Length > 0 ? entry.Serial : "necunoscută")}), care {a!.MatchText}. {a.WhatToDo}";
+                AlertText = $"ATENȚIE {ClockNow(entry.TimeUtc)}: s-a conectat „{entry.Device}” (serie {(entry.Serial.Length > 0 ? entry.Serial : "necunoscută")}), care {a!.MatchText}. {a.WhatToDo}";
                 System.Media.SystemSounds.Exclamation.Play();
             }
             Log(entry);

@@ -103,7 +103,7 @@ public sealed class PendingSealStore
             Loaded = true;
             return (good, problem);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ([], Head + ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ([], Head + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
     }
 
     /// <summary>
@@ -162,6 +162,6 @@ public sealed class PendingSealStore
             else File.Move(temp, FilePath);
             return (keep < entries.Count ? $"limita fișierului: se păstrează {keep} din {entries.Count} înregistrări" : null, keep);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (ex.Message, 0); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.'), 0); }
     }
 }

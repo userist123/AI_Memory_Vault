@@ -40,7 +40,7 @@ public sealed class DeviceWatcher : IDisposable
             w.EventArrived += (_, a) =>
             {
                 try { handler(a.NewEvent); }
-                catch (Exception ex) when (ex is ManagementException or COMException or InvalidCastException) { Failed?.Invoke("Un eveniment de dispozitiv nu a putut fi citit: " + ex.Message); }
+                catch (Exception ex) when (ex is ManagementException or COMException or InvalidCastException) { Failed?.Invoke("Un eveniment de dispozitiv nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
             };
             // the event session ended by itself (the WMI service stopped, the subscription broke): events are lost from here on
             w.Stopped += (_, _) => { if (!_disposing) Failed?.Invoke("Supravegherea în timp real s-a oprit (serviciul WMI sau abonamentul la evenimente a căzut): " + query.Split(' ')[3]); };
@@ -50,7 +50,7 @@ public sealed class DeviceWatcher : IDisposable
         }
         catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException or TypeInitializationException or PlatformNotSupportedException)
         {
-            Failed?.Invoke("Supravegherea în timp real nu a putut porni (" + query.Split(' ')[3] + "): " + ex.GetBaseException().Message);
+            Failed?.Invoke("Supravegherea în timp real nu a putut porni (" + query.Split(' ')[3] + "): " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex));
             return false;
         }
     }
