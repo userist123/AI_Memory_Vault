@@ -93,22 +93,27 @@ public static class ArtifactKinds
     /// The independent sources behind the references. Two references are ONE source when they come from the same evidence item (two parsers over one hive or log),
     /// or when both are views of the configuration state (registry, task definition, TaskCache, live snapshot of the same settings). Returns the families of each source.
     /// </summary>
-    public static List<List<string>> Sources(IEnumerable<ResolvedRef> refs)
+    public static List<List<string>> Sources(IEnumerable<ResolvedRef> refs) => Groups(refs).Select(g => g.Families).ToList();
+
+    /// <summary><see cref="Sources"/>, each with the references that belong to it.</summary>
+    internal static List<(List<string> Families, List<ResolvedRef> Refs)> Groups(IEnumerable<ResolvedRef> refs)
     {
-        var groups = new List<(HashSet<string> Keys, List<string> Families)>();
+        var groups = new List<(HashSet<string> Keys, List<string> Families, List<ResolvedRef> Refs)>();
         foreach (var r in refs.Where(x => x.IsResolved))
         {
             var keys = new HashSet<string>(StringComparer.Ordinal) { "E:" + r.Ref.EvidenceId, IsConfigurationView(r.Family) || IsDirectSetting(r) ? "configurație" : "F:" + r.Family };
             var families = new List<string> { r.Family };
+            var members = new List<ResolvedRef> { r };
             foreach (var g in groups.Where(g => g.Keys.Overlaps(keys)).ToList())
             {
                 keys.UnionWith(g.Keys);
                 families.InsertRange(0, g.Families);
+                members.InsertRange(0, g.Refs);
                 groups.Remove(g);
             }
-            groups.Add((keys, families.Distinct(StringComparer.Ordinal).ToList()));
+            groups.Add((keys, families.Distinct(StringComparer.Ordinal).ToList(), members));
         }
-        return groups.Select(g => g.Families).ToList();
+        return groups.Select(g => (g.Families, g.Refs)).ToList();
     }
 
     /// <summary>Kinds an execution claim can rest on, for the "missing" list.</summary>

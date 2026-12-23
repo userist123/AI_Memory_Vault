@@ -116,41 +116,61 @@ public static class CaseVerifier
         v.Checks.Add(missing);
         v.MissingEvidence = missingList;
 
-        (v.Verdict, v.Reason) = Decide(f, v, refs);
+        (v.Verdict, v.Reason) = Decide(f, v, refs, facts, o);
         return v;
     }
 
     /// <summary>
     /// The independent sources that show the same fact about ONE object, and, when there are fewer than two, why the others do not count.
     /// Fail closed: a source counts only when the rule's own key says it speaks about that object (<see cref="RuleContracts.OneObjectKey"/>), or when every cited row names the
-    /// same whole path. A row without a path proves nothing about which object it is, and a file name alone never does.
+    /// same whole path. A row without a path proves nothing about which object it is, and a file name alone never does. Whatever the rule, only sources known to be from one
+    /// station count (<see cref="CaseStations"/>). <c>OnlyTheRun</c>: what exactly is confirmed, when the sources show runs at different times or by different accounts.
     /// </summary>
-    private static (List<List<string>> Sources, string Why) SameFact(Finding f, IReadOnlyList<ResolvedRef> refs)
+    private static (List<List<string>> Sources, string Why, string OnlyTheRun) SameFact(Finding f, IReadOnlyList<ResolvedRef> refs, CaseFacts facts, VerificationOptions o)
     {
         var all = ArtifactKinds.Sources(refs);
-        if (all.Count < 2) return (all, "");
+        if (all.Count < 2) return (all, "", "");
         if (RuleContracts.SeveralActs.TryGetValue(f.RuleId, out var several))
-            return ([], $"constatarea adună {several}, iar două surse dintr-o astfel de listă pot arăta fapte diferite, deci niciuna nu o confirmă pe cealaltă");
+            return ([], $"constatarea adună {several}, iar două surse dintr-o astfel de listă pot arăta fapte diferite, deci niciuna nu o confirmă pe cealaltă", "");
+        var placed = refs.Where(r => r.IsResolved).Select(r => (Ref: r, Station: facts.Stations.Of(r))).ToList();
+        var stations = placed.Select(p => p.Station).OfType<string>().Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        if (stations.Count > 1)
+            return ([], $"probele citate sunt de pe stații cu nume diferite ({Some(stations)}), iar ce s-a petrecut pe o stație nu confirmă ce s-a petrecut pe alta", "");
+        var station = stations.Count == 1 ? stations[0] : "";   // "" = the only station of the case, which nothing names
+        var here = placed.Where(p => station.Equals(p.Station, StringComparison.OrdinalIgnoreCase)).Select(p => p.Ref).ToList();
+        all = ArtifactKinds.Sources(here);
+        if (all.Count < 2)
+            return ([], $"nu se știe de pe ce stație sunt probele care nu o numesc ({Some(placed.Select(p => p.Ref).Except(here).Select(r => ArtifactKinds.FamilyLabel(r.Family)))}), " +
+                        (facts.Stations.Names.Count > 1 ? $"iar cazul are urme de pe mai multe stații ({Some(facts.Stations.Names)})" : "fiind aduse în caz din altă parte") + ", deci nu pot confirma ce arată celelalte", "");
         if (RuleContracts.OneObjectKey(f) is null)
         {
             var written = refs.Where(r => r.IsResolved).SelectMany(r => r.Rows.Count > 0 ? r.Rows.Select(x => x.Path) : [""]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var paths = written.Select(ObjectPath.Of).OfType<ObjectPath>().Distinct().ToList();
             if (written.Any(p => ObjectPath.Of(p) is null))
-                return ([], $"{(paths.Count == 0 ? "nicio probă citată nu scrie" : "nu toate probele citate scriu")} calea completă a obiectului, deci nu se poate spune că sursele confirmă același fapt");
+                return ([], $"{(paths.Count == 0 ? "nicio probă citată nu scrie" : "nu toate probele citate scriu")} calea completă a obiectului, deci nu se poate spune că sursele confirmă același fapt", "");
             if (paths.Any(x => paths.Any(y => !x.SameAs(y))))
                 return ([], $"probele citate numesc căi diferite ({string.Join(", ", written.Take(3).Select(p => p.Trim().Trim('"')))}{(written.Count > 3 ? $" și încă {written.Count - 3}" : "")}), " +
-                            "deci nu se poate spune că sursele confirmă același fapt");
+                            "deci nu se poate spune că sursele confirmă același fapt", "");
         }
-        if (f.SemanticType != SemanticType.Execution) return (all, "");
+        if (f.SemanticType != SemanticType.Execution) return (all, "", "");
         // „a rulat” is confirmed only by artifacts that record a run: Amcache or ShimCache show that the file was there, which is another fact
-        var ran = ArtifactKinds.Sources(refs.Where(ArtifactKinds.IsExecution));
-        return ran.Count >= 2 ? (ran, "") : ([], $"o singură sursă arată că programul a rulat{(ran.Count == 1 ? $" ({SourceLabel(ran[0])})" : "")}; celelalte arată altceva, de exemplu că fișierul a existat");
+        var ran = ArtifactKinds.Groups(here.Where(ArtifactKinds.IsExecution));
+        if (ran.Count < 2)
+            return ([], $"o singură sursă arată că programul a rulat{(ran.Count == 1 ? $" ({SourceLabel(ran[0].Families)})" : "")}; celelalte arată altceva, de exemplu că fișierul a existat", "");
+        var (blocks, note) = RunAgreement.Of(f, ran, o.ClockSkewTolerance);
+        return blocks.Length > 0 ? ([], blocks, "") : (ran.Select(g => g.Families).ToList(), "", note);
     }
 
-    private static string SourceLabel(List<string> families) => string.Join(" și ", families.Select(ArtifactKinds.FamilyLabel).Distinct(StringComparer.Ordinal));
+    private static string Some(IEnumerable<string> names)
+    {
+        var all = names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return string.Join(", ", all.Take(3)) + (all.Count > 3 ? $" și încă {all.Count - 3}" : "");
+    }
+
+    internal static string SourceLabel(List<string> families) => string.Join(" și ", families.Select(ArtifactKinds.FamilyLabel).Distinct(StringComparer.Ordinal));
 
     /// <summary>Most severe check effect wins; with none, SUPPORTED, or VERIFIED when at least two independent sources confirm the same fact.</summary>
-    private static (StandardState, string) Decide(Finding f, FindingVerdict v, IReadOnlyList<ResolvedRef> refs)
+    private static (StandardState, string) Decide(Finding f, FindingVerdict v, IReadOnlyList<ResolvedRef> refs, CaseFacts facts, VerificationOptions o)
     {
         foreach (var s in Precedence)
         {
@@ -164,9 +184,10 @@ public static class CaseVerifier
         var sources = ArtifactKinds.Sources(refs);
         // „coroborată” = independent sources confirm the SAME fact: an association is not a fact, and a finding about several acts or objects has no one fact to confirm
         bool association = f.SemanticType == SemanticType.Correlation || f.Classification == Classification.Correlated;
-        var (confirming, notOne) = SameFact(f, refs);
+        var (confirming, notOne, onlyTheRun) = SameFact(f, refs, facts, o);
         if (confirming.Count >= 2 && !association)
-            return (StandardState.Verified, $"Probe suficiente, intacte și consecvente, din {confirming.Count} surse independente: {string.Join("; ", confirming.Select(SourceLabel))}. Verificare automată, nu externă.");
+            return (StandardState.Verified, $"Probe suficiente, intacte și consecvente, din {confirming.Count} surse independente: {string.Join("; ", confirming.Select(SourceLabel))}. " +
+                                             (onlyTheRun.Length > 0 ? $"Atenție: {onlyTheRun}. " : "") + "Verificare automată, nu externă.");
         var one = sources.Count != 1 ? "un singur tip de artefact (neidentificat)"
             : families.Count == 1 ? $"un singur tip de artefact ({ArtifactKinds.FamilyLabel(families[0])})"
             : $"o singură sursă ({SourceLabel(sources[0])}: vederi ale aceleiași configurații sau ale aceluiași fișier)";

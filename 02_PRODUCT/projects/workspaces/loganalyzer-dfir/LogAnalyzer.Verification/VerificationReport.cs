@@ -123,7 +123,7 @@ public sealed class VerificationReport
 
     public const string LimitsText =
         "Verificare automată deterministă, rulată de aceeași aplicație (modul separat, fără apeluri către cod producător). " +
-        "Nu este o verificare externă sau umană. VERIFIED înseamnă doar: dovezi suficiente, intacte și consecvente, din cel puțin două surse independente care arată același fapt despre același obiect; " +
+        "Nu este o verificare externă sau umană. VERIFIED înseamnă doar: dovezi suficiente, intacte și consecvente, din cel puțin două surse independente care arată același fapt despre același obiect, de pe aceeași stație; " +
         "nu înseamnă că activitatea descrisă este dovedită în sens juridic. Lipsa unei contradicții nu dovedește că nu există.";
 
     public static string Name(StandardState s) => s.ToSpec();
