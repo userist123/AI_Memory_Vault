@@ -72,7 +72,10 @@ namespace LogAnalyzer.Infrastructure.Services
                     if (room is not null) ArrayPool<byte>.Shared.Return(room);
                     room = ArrayPool<byte>.Shared.Rent(text.Length + EventXml.Room);
                 }
-                hits[row] = room.AsSpan(0, EventXml.Fields(text, room)).IndexOf(_run) >= 0;
+                ReadOnlySpan<byte> fields;
+                try { fields = room.AsSpan(0, EventXml.Fields(text, room)); }
+                catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException) { fields = text; }      // one event that cannot be read by its fields is searched as it is written, never the end of the search
+                hits[row] = fields.IndexOf(_run) >= 0;
             }
             if (room is not null) ArrayPool<byte>.Shared.Return(room);
         }
@@ -224,8 +227,9 @@ namespace LogAnalyzer.Infrastructure.Services
     }
 
     /// <summary>
-    /// The fields of an event as its XML holds them: the names in the attributes (Data Name='ParentImage') and the values, not the tags. Of the part „System” only the account
-    /// (Security UserID) is taken: its source, number, station and time have columns of their own, and the number of a record would answer for the number of an event.
+    /// The fields of an event as its XML holds them: the names in the attributes (Data Name='ParentImage') and the values, not the tags. Of the part „System” right under „Event” only the
+    /// account (Security UserID) is taken: its source, number, station and time have columns of their own, and the number of a record would answer for the number of an event. Any other
+    /// element with that name, a comment and an instruction are searched: Windows does not write them, so what stands there was put there by somebody.
     /// </summary>
     internal static class EventXml
     {
@@ -235,30 +239,36 @@ namespace LogAnalyzer.Infrastructure.Services
         /// <summary>Writes the names and the values of folded XML, each closed by a NUL, and gives their length. What is no XML is taken as text: nothing that is there is left out.</summary>
         public static int Fields(ReadOnlySpan<byte> xml, Span<byte> to)
         {
-            int at = 0, n = 0;
-            var system = false;
+            int at = 0, n = 0, depth = 0;
+            bool anEvent = false, system = false, systemSeen = false;
             while (at < xml.Length)
             {
                 var open = NextTag(xml, at);
                 if (!system) n = Add(xml[at..open], to, n);
                 if (open == xml.Length) break;
                 at = open;
-                if (xml[at..].StartsWith("<![cdata["u8))
+                if (xml[at + 1] is (byte)'!' or (byte)'?')      // characters, a comment, an instruction: as they are written
                 {
-                    var text = xml[(at + 9)..];
-                    var close = text.IndexOf("]]>"u8);
-                    if (close < 0) close = text.Length;
-                    text[..close].CopyTo(to[n..]);
-                    n += close;
+                    var from = 2;
+                    var mark = ">"u8;
+                    if (xml[at..].StartsWith("<![cdata["u8)) { from = 9; mark = "]]>"u8; }
+                    else if (xml[at..].StartsWith("<!--"u8)) { from = 4; mark = "-->"u8; }
+                    else if (xml[at + 1] == (byte)'?') mark = "?>"u8;
+                    var text = xml[(at + from)..];
+                    var length = text.IndexOf(mark);
+                    if (length < 0) length = text.Length;
+                    text[..length].CopyTo(to[n..]);
+                    n += length;
                     to[n++] = 0;
-                    at = Math.Min(at + 9 + close + 3, xml.Length);
+                    at = Math.Min(at + from + length + mark.Length, xml.Length);
                     continue;
                 }
                 var tag = xml[(at + 1)..];
-                int after = tag.IndexOfAny(" \t\r\n/>"u8), end = at + 1;
-                if (tag[0] == (byte)'/') after = tag[1..].IndexOfAny(" \t\r\n>"u8) is var closing and >= 0 ? closing + 1 : -1;
-                var name = after < 0 ? tag : tag[..after];
+                var closing = tag[0] == (byte)'/';
+                var name = closing ? tag[1..] : tag;
+                if (name.IndexOfAny(" \t\r\n/>"u8) is var after and >= 0) name = name[..after];
                 var security = system && name.SequenceEqual("security"u8);
+                int end = at + 1, before = n;
                 var whole = false;
                 while (xml[end..].IndexOfAny((byte)'>', (byte)'"', (byte)'\'') is var next and >= 0)
                 {
@@ -271,16 +281,27 @@ namespace LogAnalyzer.Infrastructure.Services
                     if (security ? attribute.SequenceEqual("userid"u8) : !system && !attribute.StartsWith("xmlns"u8)) n = Add(xml.Slice(end + 1, close), to, n);
                     end += close + 2;
                 }
-                if (!whole)      // a tag that is never closed is text
+                if (!whole)      // a tag that is never closed is text, once: not also the attributes read until then
                 {
-                    n = Add(xml[at..], to, n);
+                    n = Add(xml[at..], to, before);
                     break;
                 }
-                if (name.SequenceEqual("system"u8)) system = xml[end - 1] != (byte)'/';
-                else if (name.SequenceEqual("/system"u8)) system = false;
+                var named = name.SequenceEqual("system"u8);
+                if (closing)
+                {
+                    if (depth > 0) depth--;
+                    if (named) system = false;          // one that „Event” ends is not closed: see the last line
+                }
+                else
+                {
+                    var closed = xml[end - 1] == (byte)'/';
+                    if (depth == 0) anEvent = name.SequenceEqual("event"u8);
+                    else if (named && depth == 1 && anEvent && !systemSeen) (system, systemSeen) = (!closed, true);
+                    if (!closed) depth++;
+                }
                 at = end + 1;
             }
-            return n;
+            return system ? Add(xml, to, 0) : n;      // a „System” that is never closed would leave out all that follows it
         }
 
         /// <summary>A „&lt;” that opens no tag is text: the rows made from a table hold it as it was read.</summary>

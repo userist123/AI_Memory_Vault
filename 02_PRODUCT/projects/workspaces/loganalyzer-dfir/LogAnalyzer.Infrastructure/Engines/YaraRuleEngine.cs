@@ -108,7 +108,8 @@ namespace LogAnalyzer.Infrastructure.Engines
 
             foreach (var ev in events)
             {
-                string text = $"{ev.Message} {ev.XmlData}";
+                // the XML writes " & < > and a tab as &quot; &amp; … &#9;: a rule names the characters
+                string text = $"{ev.Message} {System.Net.WebUtility.HtmlDecode(ev.XmlData)}";
                 if (string.IsNullOrWhiteSpace(text)) continue;
 
                 foreach (var rule in Rules)
