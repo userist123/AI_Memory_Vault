@@ -48,6 +48,25 @@ public sealed class LeftOutImportTests
         Assert.Null(CsvImportReport.PageThatReads("lista.csv"));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("necunoscut")]
+    [InlineData("2026-02-01 10:00:00")]
+    public void A_first_time_that_is_empty_unreadable_or_of_another_form_does_not_hide_the_order_of_day_and_month(string first)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"la-{Guid.NewGuid():N}.csv");
+        try
+        {
+            File.WriteAllText(file, "Level,Date and Time,Source,Event ID,Task Category\n"
+                + $"Information,{first},s,4624,Logon\nInformation,13/02/2026 10:00:00,s,4624,Logon\nInformation,14/02/2026 10:00:00,s,4624,Logon\n");
+            var report = new CsvImportReport();
+            var rows = new TriageCsvParser().ParseArtifactAsync(file, report, default).ToBlockingEnumerable().ToList();
+            Assert.Equal(first.StartsWith("2026", StringComparison.Ordinal) ? 3 : 2, rows.Count);
+            Assert.DoesNotContain("nicio zi peste 12", report.Problem("a.csv") + string.Join(" ", report.Notes));
+        }
+        finally { File.Delete(file); }
+    }
+
     [Fact]
     public void One_file_refused_whole_is_not_called_some_files_imported_in_part()
     {
