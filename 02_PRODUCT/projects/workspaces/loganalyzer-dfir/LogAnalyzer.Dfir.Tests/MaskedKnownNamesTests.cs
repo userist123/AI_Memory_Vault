@@ -142,15 +142,32 @@ public class MaskedKnownNamesTests
     public void Ordinary_words_programs_and_values_keep_their_letters()
     {
         var m = new PiiMasker().KnownPerson("Popescu Ion").KnownPerson("Dan Ana").KnownUser("maria.marin").KnownUser("i.roman").KnownUser("ada").KnownUser("admin").KnownUser("audit").KnownUser("server").KnownUser("oracle")
-            .KnownUser("veeam").KnownUser("test").KnownUser("student").KnownUser("raport").KnownUser("user").KnownHost("PC01").KnownHost("DC01").KnownHost("PC").KnownHost("ARHIVA").KnownHost("S1");
+            .KnownUser("veeam").KnownUser("test").KnownUser("student").KnownUser("raport").KnownUser("user").KnownHost("PC01").KnownHost("DC01").KnownHost("PC").KnownHost("ARHIVA").KnownHost("S1").KnownHost("WIN10").KnownUser("owner");
         foreach (var text in new[]
         {
             "VersionInfo, ActionId, SessionId, RegionInfo, TargetUserName, EventRecordID, ProductVersion și LogonType.", "AuditPolicyChange, AdminTools, ServerName, UserData, TestFile.txt, StudentView, RaportFinal.docx",
-            "OracleService.exe, VeeamAgent.exe, MariaDB.exe și TimesNewRoman.ttf", "PC012, PC0123 și XPC01 rămân altceva decât stația.", "submarin, marinar, romani, Romania, popescului, marinescu",
+            "OracleService.exe, VeeamAgent.exe, MariaDB.exe, MariaDBServer.msi, TimesNewRoman.ttf, OwnerSid și SetupWin10.exe", "PC012, PC0123 și XPC01 rămân altceva decât stația.", "submarin, marinar, romani, Romania, popescului, marinescu",
             "SHA-256 DA39A3EE5E6B4B0DC013BFEF95601890AFD80709DA39A3EE5E6B4B0DC01AA0B1, MD5 4f9a0dc01b2c3d4e4f9a0dc01b2c3d4e", "ArhivaVeche.zip, PCsettings.txt, S1x și xS1", "cheia aB3PC01xZ din \"" + string.Concat(Enumerable.Repeat("aB3Popescu7xZ", 8)) + "\"",
         })
             if (text.StartsWith("cheia", StringComparison.Ordinal)) Assert.Contains("aB3Popescu7xZaB3", m.Mask(text));           // an encoded text is no name
             else Assert.Equal(text, m.Mask(text));
+    }
+
+    [Fact]
+    public void What_stands_in_place_of_a_person_is_nobody()
+    {
+        const string label = "DEMONSTRAȚIE – date sintetice";
+        var info = new CaseInfo { CaseId = "DEMONSTRATIE-STATIE-DEMO-20261112", Name = label + " — stick necunoscut", Host = "STATIE-DEMO", User = "operator.demo", Investigator = label, Scope = new CaseScope { Approver = label } };
+        var row = Row("Serviciu instalat; cont: LocalSystem", "STATIE-DEMO", "LocalSystem", ("AccountName", "LocalSystem"), ("ServiceAccount", @"NT AUTHORITY\LocalService"));
+        var profile = Row("Profilul „profil necunoscut” a montat volumul E:", "", "profil necunoscut");
+        var m = PiiMasker.ForCase(info, [row, profile], [], []);
+        Assert.Equal($"Raport — {label} — stick necunoscut pe Statie-1", m.Mask($"Raport — {label} — stick necunoscut pe STATIE-DEMO"));   // the masked report still says that it is a demonstration
+        Assert.Equal("DEMONSTRATIE-Statie-1-20261112", m.Mask(info.CaseId));
+        Assert.Equal((row.Summary, "LocalSystem", @"NT AUTHORITY\LocalService"), (m.Mask(row).Summary, m.Mask(row).User, m.Mask(row).Fields["ServiceAccount"]));
+        Assert.Equal((profile.Summary, profile.User), (m.Mask(profile).Summary, m.Mask(profile).User));
+        Assert.Equal("contul Utilizator-1", m.Mask("contul operator.demo"));
+        // two ordinary words make no name: „LocalAdmin” is not the account „admin.local”
+        Assert.Equal("LocalAdmin și DemoOperator", new PiiMasker().KnownUser("admin.local").KnownUser("operator.demo").Mask("LocalAdmin și DemoOperator"));
     }
 
     // ---- folders, keys, stations, programs ----

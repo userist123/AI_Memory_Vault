@@ -21,14 +21,15 @@ public sealed partial class PiiMasker
     private static readonly HashSet<string> BuiltIn = new(StringComparer.OrdinalIgnoreCase)
     {
         "SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE", "ANONYMOUS LOGON", "-", "Public", "Default", "Default User", "All Users", "DefaultAppPool",
-        "NT AUTHORITY", "BUILTIN", "Window Manager", "Font Driver Host", "localhost",
+        "NT AUTHORITY", "BUILTIN", "Window Manager", "Font Driver Host", "localhost", "LocalSystem", "LocalService", "NetworkService",
     };
 
     /// <summary>What a field says when nobody is known: never a name.</summary>
     private static readonly HashSet<string> Nobody = new(StringComparer.OrdinalIgnoreCase)
     {
         "necunoscut", "necunoscută", "necunoscuta", "(necunoscut)", "necunoscut (de confirmat)", "unknown", "(unknown)", "nespecificat", "nedeterminat", "niciunul", "nimeni", "n/a", "na", "null", "(null)", "none", "?",
-        "investigator", "analist", "expert",
+        "investigator", "analist", "expert", "profil necunoscut", "utilizator necunoscut", "cont necunoscut",
+        "DEMONSTRAȚIE – date sintetice",   // stands in place of every person in the demonstration case: its masked report must still say that nothing in it is real
     };
     private static bool IsNobody(string name) => IsBuiltIn(name) || Nobody.Contains(name.Trim());
 
@@ -190,7 +191,7 @@ public sealed partial class PiiMasker
     /// <summary>„ionpopescu”, „PopescuIon”: two parts of a name written as one word, in either order; an initial only stands first („ipopescu”, never „romani” from „i.roman”).</summary>
     private void LearnJoined(IEnumerable<string> words, string pseudonym)
     {
-        var parts = words.Where(w => !w.Contains('-')).Distinct(NameSpelling.Same).Take(4).ToList();
+        var parts = words.Where(w => w.Length == 1 || IsNameWord(w) && !w.Contains('-')).Distinct(NameSpelling.Same).Take(4).ToList();   // „admin.local” does not make „LocalAdmin” his
         LearnParts(parts.SelectMany(a => parts.Where(b => b.Length > 1 && !NameSpelling.Same.Equals(a, b)).Select(b => a + b)), ShortestJoined, pseudonym);
     }
 

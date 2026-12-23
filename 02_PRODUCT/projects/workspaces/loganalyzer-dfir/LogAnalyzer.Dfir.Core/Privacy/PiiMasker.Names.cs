@@ -276,7 +276,7 @@ public sealed partial class PiiMasker
                     while (letters < word && char.IsLetter(f[letters])) letters++;
                     if ((pseudonym = NameAt(start, letters)) is not null) break;
                 }
-            if (pseudonym is null && word - i is >= ShortestJoined and <= LongestJoined && !InHexValue(i, word) && !NamesOfPrograms.GetAlternateLookup<ReadOnlySpan<char>>().Contains(f.AsSpan(i, word - i)))
+            if (pseudonym is null && word - i is >= ShortestJoined and <= LongestJoined && !InHexValue(i, word))
             {                                                                                 // „CVPopescu”, „backupPC01”: a name can begin and end where the case changes
                 int count = 0;
                 edges[count++] = i;
@@ -285,6 +285,7 @@ public sealed partial class PiiMasker
                 for (int a = 0; a < count && count > 1 && pseudonym is null; a++)
                     for (int b = count; b > a && pseudonym is null; b--)
                         if (edges[b] - edges[a] > 1) pseudonym = NameAt(start = edges[a], edges[b]);
+                if (pseudonym is not null && f.Substring(i, word - i) is var joined && NamesOfPrograms.Any(joined.Contains)) pseudonym = null;
             }
             if (pseudonym is null) { i = word; continue; }
             int from = Original(start);
@@ -459,14 +460,16 @@ public sealed partial class PiiMasker
         support system systems table task tasks teacher teachers title tool tools traffic training transfer update updates upload value version video web work worker
         """);
 
-    /// <summary>Accounts that have the name of their program: masked where they stand as a word, never inside „OracleService” or „VeeamAgent”.</summary>
+    /// <summary>Accounts and stations that have the name of a program or a word of its names: masked where they stand as a word, never inside „OracleService”, „OwnerSid” or „SetupWin10”.</summary>
     private static readonly HashSet<string> ProgramWords = Words("""
         oracle postgres postgresql mysql mariadb mongodb redis sqlserver mssqlserver elastic elasticsearch jenkins docker tomcat apache nginx nagios zabbix grafana prometheus splunk veeam citrix vmware vcenter hyperv gitlab github
         nexus sonar ansible puppet vagrant exchange sharepoint outlook office excel word chrome firefox adobe google microsoft windows defender python perl java node intel nvidia realtek lenovo epson canon brother xerox
         kaspersky bitdefender norton mcafee sophos symantec avast teams skype teamviewer anydesk rustdesk power shell framework toshiba samsung fujitsu
+        win7 win8 win10 win11 win2008 win2012 win2016 win2019 win2022 win2025 office365 owner target subject action author caller creator member profile reader writer helper agent monitor player viewer editor studio explorer
+        launcher updater installer
         """);
     /// <summary>Names of programs that hold the name of a person.</summary>
-    private static readonly HashSet<string> NamesOfPrograms = Words("mariadb timesnewroman newroman turbopascal freepascal objectpascal pascalcase");
+    private static readonly HashSet<string> NamesOfPrograms = Words("mariadb newroman turbopascal freepascal objectpascal pascalcase");
 
     /// <summary>What an account that is nobody's begins with: „svc_sqlserver” names a program, not a person.</summary>
     private static readonly HashSet<string> ServiceWords = Words("svc srv service services serviciu sa gmsa msa iis iusr iwam app apps application sql mssql db task tasks job bkp backup web bot system sys daemon nt asp aspnet sync msol aad exchange healthmailbox");
