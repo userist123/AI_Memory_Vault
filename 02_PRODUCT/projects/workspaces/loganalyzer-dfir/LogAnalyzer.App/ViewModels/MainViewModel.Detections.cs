@@ -11,6 +11,18 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Where the coverage on the matrix page comes from, or why there is none.</summary>
         [ObservableProperty] private string _mitreCoverageText = "";
 
+        /// <summary>The order both tables of alerts start with: the gravest first, then by time. A click on a header still orders by that column.</summary>
+        internal static void OrderIssues(System.ComponentModel.ICollectionView view)
+        {
+            foreach (var by in IssueOrder) view.SortDescriptions.Add(by);
+        }
+
+        internal static readonly System.ComponentModel.SortDescription[] IssueOrder =
+        [
+            new(nameof(DetectedIssue.SeverityRank), System.ComponentModel.ListSortDirection.Descending),
+            new(nameof(DetectedIssue.SortTime), System.ComponentModel.ListSortDirection.Ascending),
+        ];
+
         /// <summary>Filters the event list to the events attached to these alerts; without attached events it says so and stays on the page.</summary>
         private void ShowDetectionEvents(IReadOnlyList<DetectedIssue> alerts, string what)
         {
