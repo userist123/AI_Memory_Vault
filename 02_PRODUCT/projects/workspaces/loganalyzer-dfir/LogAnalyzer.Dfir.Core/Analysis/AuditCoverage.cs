@@ -40,7 +40,7 @@ public static class AuditCoverage
         var activeHours = security.Select(Hour).ToHashSet();
         var first = security.Min(e => e.Time.Utc);
         var last = security.Max(e => e.Time.Utc);
-        var span = $"{first:yyyy-MM-dd} – {last:yyyy-MM-dd}, {LogAnalyzer.Dfir.Language.RoText.Count(security.Count, "eveniment", "evenimente")} în {activeHours.Count} ore cu activitate";
+        var span = $"{first:yyyy-MM-dd} – {last:yyyy-MM-dd}, {LogAnalyzer.Dfir.Language.RoText.Count(security.Count, "eveniment", "evenimente")} în {LogAnalyzer.Dfir.Language.RoText.Count(activeHours.Count, "oră", "ore")} cu activitate";
         var gaps = new List<EvidenceGap>();
         var auditpol = NewestAuditpol(events);
         // records missing from the log: what was not found can be among them, so nothing is said about the audit policy (tester P3-6)
@@ -72,7 +72,7 @@ public static class AuditCoverage
             {
                 var top = hits.Select(e => e.Fields.GetValueOrDefault("NewProcessName") ?? "").Where(n => n.Length > 0).Select(WinPath.GetFileName).GroupBy(n => n, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).Take(5).Select(g => $"{g.Key} ×{g.Count()}").ToList();
                 gaps.Add(new EvidenceGap(c.Artifact, EvidenceStatus.Partial,
-                    $"{LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "eveniment", "evenimente")} {string.Join("/", c.Ids)}{(top.Count > 0 ? $" (cele mai frecvente: {string.Join(", ", top)})" : "")} în doar {hours.Count} din {activeHours.Count} ore cu activitate ({share:P1}; {span}): " +
+                    $"{LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "eveniment", "evenimente")} {string.Join("/", c.Ids)}{(top.Count > 0 ? $" (cele mai frecvente: {string.Join(", ", top)})" : "")} în doar {hours.Count} din {LogAnalyzer.Dfir.Language.RoText.Count(activeHours.Count, "oră", "ore")} cu activitate ({share:P1}; {span}): " +
                     (missing > 0 ? $"auditul nu a fost continuu sau restul evenimentelor sunt printre înregistrările lipsă ({lost})" : "auditul nu a fost continuu"),
                     c.Impact + " în afara acestor ore", c.Alternative, "Nu (activați auditul pentru viitor)"));
             }

@@ -371,7 +371,7 @@ public static class AntiForensics
                 : "";
             long sysTrees = NtfsTimestomp.Sum(mftEvents, "MismatchSystemTrees"), dirsOnly = NtfsTimestomp.Sum(mftEvents, "MismatchDirectories");
             string countedNote = sysTrees + dirsOnly > 0
-                ? $"{sysTrees:N0} nepotriviri din arborii gestionați de sistem și {dirsOnly:N0} din directoare au fost doar numărate (tiparul normal al instalării și actualizărilor); acolo doar calea cu jurnalul USN poate detecta; "
+                ? $"{LogAnalyzer.Dfir.Language.RoText.CountFem(sysTrees, "nepotrivire", "nepotriviri")} din arborii gestionați de sistem și {dirsOnly:N0} din directoare au fost doar numărate (tiparul normal al instalării și actualizărilor); acolo doar calea cu jurnalul USN poate detecta; "
                 : "";
             if (hits.Count == 0 && !NtfsTimestomp.HasMft(mftEvents))
                 Add("AF08", Af08Title, "T1070.006", AntiForensicResult.Undetermined,
@@ -385,15 +385,15 @@ public static class AntiForensics
                 {
                     int high = hits.Count(h => h.Level == NtfsTimestomp.Level.High), medium = hits.Count - high - possibleTunnel;
                     Add("AF08", Af08Title, "T1070.006", AntiForensicResult.Detected,
-                        $"{hits.Count} fișiere cu orele de creare care par schimbate după crearea fișierului ({high} confirmate de jurnalul USN, {medium} doar din $MFT, {possibleTunnel} doar din $MFT cu nume scurt 8.3 = posibil tunelare; {records:N0} înregistrări $MFT, {usnPart}{(countedNote.Length > 0 ? "; " + countedNote.TrimEnd(' ', ';') : "")}): " +
+                        $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountMasc(hits.Count, "fișier", "fișiere"))} cu orele de creare care par schimbate după crearea fișierului ({(high == 1 ? "1 confirmat" : $"{high} confirmate")} de jurnalul USN, {medium} doar din $MFT, {possibleTunnel} doar din $MFT cu nume scurt 8.3 = posibil tunelare; {LogAnalyzer.Dfir.Language.RoText.CountFem(records, "înregistrare", "înregistrări")} $MFT, {usnPart}{(countedNote.Length > 0 ? "; " + countedNote.TrimEnd(' ', ';') : "")}): " +
                         string.Join("; ", hits.Take(5).Select(h => $"{LogAnalyzer.Dfir.FileSystem.MftParser.SafeText(h.Path)} ({(h.Level == NtfsTimestomp.Level.High ? "USN" : h.Level == NtfsTimestomp.Level.Low ? "doar $MFT, posibil tunelare" : "doar $MFT")})")) + (hits.Count > 5 ? $" și încă {hits.Count - 5}" : "") + "." + tunnelNote + " " + Limit,
                         hits.SelectMany(h => new[] { h.Mft, h.UsnCreate, h.UsnChange }.Where(e => e is not null).Select(e => Ref(e!, e!.Source == "MFT" ? "înregistrare $MFT: orele $SI / $FN" : "jurnal USN"))));
                 }
                 else if (NtfsTimestomp.Undetermined(mftEvents, usn) is { } why)
-                    Add("AF08", Af08Title, "T1070.006", AntiForensicResult.Undetermined, $"$MFT analizat ({records:N0} înregistrări), dar {why}.{(UsnSentence(usn.Count, why) is { Length: > 0 } us ? " " + us : "")}{tunnelNote} " + (countedNote.Length > 0 ? countedNote.TrimEnd(' ', ';') + ". " : "") + Limit);
+                    Add("AF08", Af08Title, "T1070.006", AntiForensicResult.Undetermined, $"$MFT analizat ({LogAnalyzer.Dfir.Language.RoText.CountFem(records, "înregistrare", "înregistrări")}), dar {why}.{(UsnSentence(usn.Count, why) is { Length: > 0 } us ? " " + us : "")}{tunnelNote} " + (countedNote.Length > 0 ? countedNote.TrimEnd(' ', ';') + ". " : "") + Limit);
                 else
                     Add("AF08", Af08Title, "T1070.006", AntiForensicResult.NotDetected,
-                        $"Verificat: {records:N0} înregistrări $MFT ({NtfsTimestomp.Sum(mftEvents, "MismatchTotal"):N0} cu nepotrivire $SI/$FN, {NtfsTimestomp.Sum(mftEvents, "RecentTotal"):N0} recente), {usnPart}; " + countedNote +
+                        $"Verificat: {LogAnalyzer.Dfir.Language.RoText.CountFem(records, "înregistrare", "înregistrări")} $MFT ({NtfsTimestomp.Sum(mftEvents, "MismatchTotal"):N0} cu nepotrivire $SI/$FN, {NtfsTimestomp.Sum(mftEvents, "RecentTotal"):N0} recente), {usnPart}; " + countedNote +
                         "niciun fișier cu orele de creare mai vechi decât crearea fără tiparul unei copieri." + tunnelNote + " " + Limit);
             }
         }
@@ -509,7 +509,7 @@ public static class AntiForensics
                     string.Join("; ", hits.Take(15).Select(e => $"{e.Path} (OriginalFileName {F(e, "OriginalFileName")})")), hits.Select(e => Ref(e, "utilitar redenumit")));
             else if (amcache.Any(e => F(e, "OriginalFileName").Length > 0))
                 Add("AF15", "Executabil de sistem redenumit", "T1036.003", AntiForensicResult.NotDetected,
-                    $"{amcache.Count(e => F(e, "OriginalFileName").Length > 0)} intrări Amcache cu OriginalFileName: niciun utilitar de sistem sub alt nume. Un program care nu este în Amcache nu se vede.");
+                    $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(amcache.Count(e => F(e, "OriginalFileName").Length > 0), "intrare", "intrări"))} Amcache cu OriginalFileName: niciun utilitar de sistem sub alt nume. Un program care nu este în Amcache nu se vede.");
             else Add("AF15", "Executabil de sistem redenumit", "T1036.003", AntiForensicResult.Undetermined, "Amcache (cu OriginalFileName) nu a fost analizat.");
         }
 

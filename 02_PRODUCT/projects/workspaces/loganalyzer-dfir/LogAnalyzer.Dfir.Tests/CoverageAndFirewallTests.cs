@@ -59,7 +59,7 @@ public sealed class CoverageAndFirewallTests
         var hours = Enumerable.Range(0, 20).Select(h => Sec(4624, h * 60)).Append(Sec(4688, 0)).ToList();
         var partial = Assert.Single(AuditCoverage.Gaps(hours), g => g.Artifact.Contains("4688"));
         Assert.Equal(EvidenceStatus.Partial, partial.Status);
-        Assert.Contains("1 din 20 ore", partial.Reason);
+        Assert.Contains("1 din 20 de ore", partial.Reason);
 
         Assert.Empty(AuditCoverage.Gaps([Fw(2097, "x", "3", "1")]));   // no Security log: nothing can be said about its audit
     }
