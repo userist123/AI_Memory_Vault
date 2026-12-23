@@ -171,6 +171,7 @@ namespace LogAnalyzer.Core.Services.Details
             [6005] = "Serviciul Event Log a pornit (pornire sistem).",
             [6006] = "Serviciul Event Log s-a oprit (oprire sistem).",
             [6008] = "Oprirea anterioară a sistemului a fost neașteptată.",
+            [6011] = "Numele calculatorului s-a schimbat (evenimentul arată numele vechi și pe cel nou).",
             [1074] = "Oprire/repornire inițiată de un proces sau utilizator.",
             [1100] = "Serviciul de jurnalizare a evenimentelor s-a oprit. La o oprire normală a stației este firesc; altfel, cât timp serviciul este oprit nu se înregistrează nimic.",
             [1102] = "Jurnalul Security a fost ȘTERS. Pe o stație auditată aproape întotdeauna necesită explicație.",

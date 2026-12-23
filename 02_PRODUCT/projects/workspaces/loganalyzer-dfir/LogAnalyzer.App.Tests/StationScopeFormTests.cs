@@ -151,6 +151,26 @@ public sealed class StationScopeFormTests : IDisposable
     }
 
     [Fact]
+    public async Task A_complete_form_written_before_another_scope_of_the_station_was_confirmed_waits_once()
+    {
+        var inv = new InvestigationViewModel
+        {
+            ProfileIndex = 0, ScopeAct = "Ordin 5", ScopeApprover = "Comandant nou", ScopePurpose = "incident 5", ScopeSystems = "STATIE-A", LegalBasisIndex = 0, NetworkIndex = 1, ClassificationIndex = 1,
+            ScopeFrom = new DateTime(2026, 11, 1), ScopeTo = new DateTime(2026, 11, 30), ScopeMarking = "SECRET DE SERVICIU",
+        };
+        _answer = Scope("Director", "Ordin 1", "SECRET");
+        Assert.True(LiveCase.EnsureScopeAtStart());   // on another page, in the same session
+
+        Assert.Null(await Press(inv));
+        Assert.Contains("formularul a fost scris separat", inv.RunNotice);
+        Assert.Contains("„Ordin 5” → „Ordin 1”", inv.RunNotice);
+        Assert.DoesNotContain("Am completat", inv.RunNotice);
+
+        var stored = await PressAndStop(inv);         // said once: the second press runs with what the person wrote
+        Assert.Equal(("Ordin 5", "Comandant nou", "SECRET DE SERVICIU"), (stored.AuthorizingAct, stored.Approver, stored.Marking));
+    }
+
+    [Fact]
     public async Task The_assistant_going_back_to_another_folder_takes_nothing_of_this_station_into_the_case()
     {
         _answer = Scope("Director A", "Ordin A", "SECRET");

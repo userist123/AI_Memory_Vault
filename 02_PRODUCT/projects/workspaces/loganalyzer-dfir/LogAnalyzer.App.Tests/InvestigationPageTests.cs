@@ -140,10 +140,11 @@ public sealed class InvestigationPageTests : IDisposable
             var isolated = InvestigationCasePage.Gravest(R("CASE-1", NetworkCategory.AirGappedNetwork));
             Assert.Equal("Stația este declarată izolată, dar probele arată o descărcare de pe „server.example” (EV-000011).", isolated[0]);
             Assert.Equal("RIDICATĂ · fraza F1", isolated[1]);
-            Assert.StartsWith("Au plecat date?", isolated[^1]);
+            Assert.StartsWith("Au plecat date?", isolated[^2]);
+            Assert.StartsWith("Ce s-a șters și de cine?", isolated[^1]);
             var connected = InvestigationCasePage.Gravest(R("CASE-2", NetworkCategory.Connected));
             Assert.Equal("RIDICATĂ · fraza F1", connected[0]);
-            Assert.StartsWith("Au plecat date?", connected[^1]);
+            Assert.StartsWith("Au plecat date?", connected[^2]);
         }
         finally
         {

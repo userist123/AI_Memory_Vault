@@ -31,7 +31,19 @@ public sealed partial class CaseWorkspace
     /// </summary>
     public bool IsReadOnly => _readOnlyReason is not null;
     public string? ReadOnlyReason => _readOnlyReason;
-    public void MarkReadOnly(string reason) => _readOnlyReason = string.IsNullOrWhiteSpace(reason) ? "caz doar pentru citire" : reason;
+    /// <summary>True when the case is read-only for one reason alone: an operator closed it. Its approver may reopen it (<see cref="CaseWorkflow.Move"/>); nothing else is written until then.</summary>
+    public bool IsReadOnlyBecauseClosed => IsReadOnly && _closedOnly;
+    private volatile bool _closedOnly;
+
+    /// <param name="closedOnly">The closing is the only reason.</param>
+    public void MarkReadOnly(string reason, bool closedOnly = false)
+    {
+        _closedOnly = closedOnly;
+        _readOnlyReason = string.IsNullOrWhiteSpace(reason) ? "caz doar pentru citire" : reason;
+    }
+
+    /// <summary>The approver reopened the closed case: it is written again. A case that is read-only for another reason stays so.</summary>
+    internal void MarkReopened() { if (_closedOnly) { _readOnlyReason = null; _closedOnly = false; } }
 
     private void ThrowIfReadOnly()
     {

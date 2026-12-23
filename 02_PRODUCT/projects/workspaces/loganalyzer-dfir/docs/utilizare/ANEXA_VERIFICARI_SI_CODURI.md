@@ -260,7 +260,7 @@
 - **De ce contează:** Mesajul trebuie să anunțe că stația tratează informații clasificate, la nivelul maxim aprobat, și că utilizarea este monitorizată.
 - **Cum verifică aplicația:** A citit titlul și textul mesajului de la pornire.
 - **Sursa tehnică:** `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System → LegalNoticeCaption, LegalNoticeText`
-- **Cum se citește rezultatul:** Neconform = nu există niciun mesaj. De verificat = există; citiți titlul afișat și comparați-l cu nivelul de clasificare din documentele stației.
+- **Cum se citește rezultatul:** Conform = există titlu și text (dacă sunt cele potrivite hotărăște omul: comparați-le cu nivelul de clasificare din documentele stației). Neconform = nu există niciun mesaj. De verificat = există doar titlul sau doar textul.
 
 ### P27
 
@@ -299,7 +299,7 @@
 - **Ce verificăm:** Ce camere, microfoane și ieșiri audio sunt active pe stație și dacă politica le blochează aplicațiilor.
 - **De ce contează:** O cameră poate fotografia ecranul, un microfon poate înregistra încăperea, iar difuzoarele pot transmite sunete în afara stației.
 - **Cum verifică aplicația:** A listat dispozitivele din clasele Camera, Image, MEDIA și AudioEndpoint cu starea lor și a citit permisiunea de acces la cameră și microfon (aceeași ca la P19).
-- **Sursa tehnică:** `WMI Win32_PnPEntity → PNPClass, ConfigManagerErrorCode; HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam și microphone → Value`
+- **Sursa tehnică:** `SetupAPI (dispozitivele prezente din clasele Camera, Image, MEDIA, AudioEndpoint) → clasa, starea „dezactivat”; HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam și microphone → Value`
 - **Cum se citește rezultatul:** Conform = niciun dispozitiv activ. Neconform = pe stația izolată există cameră sau microfon activ, iar accesul aplicațiilor nu este blocat. De verificat = politica blochează, dar dispozitivul rămâne pornit în driver; acoperirea fizică se verifică la M09.
 
 ### P32
@@ -380,7 +380,7 @@
 - **De ce contează:** Amprenta LAN Manager și răspunsurile NTLMv1 se sparg în minute dacă sunt interceptate sau furate.
 - **Cum verifică aplicația:** A citit NoLMHash (nesetat înseamnă 1, implicitul Windows 10/11) și LmCompatibilityLevel (nesetat înseamnă 3, implicitul Windows). Regulă STIG Windows 11 WN11-SO-000195 și WN11-SO-000205, categoria I.
 - **Sursa tehnică:** `HKLM\SYSTEM\CurrentControlSet\Control\Lsa → NoLMHash, LmCompatibilityLevel`
-- **Cum se citește rezultatul:** Conform = NoLMHash 1 și LmCompatibilityLevel 5 (doar NTLMv2, refuză LM și NTLM). Neconform = amprenta veche se păstrează sau nivelul este sub 5 (0-2: se trimit răspunsuri LM sau NTLMv1; 3-4 sau nesetat: STIG cere 5). Nedeterminat = nu s-a putut citi.
+- **Cum se citește rezultatul:** Conform = NoLMHash 1 și LmCompatibilityLevel 5 (doar NTLMv2, refuză LM și NTLM). De verificat (recomandare după standardul american, nu regulă românească) = amprenta veche se păstrează sau nivelul este sub 5 (0-2: se trimit răspunsuri LM sau NTLMv1; 3-4 sau nesetat: STIG cere 5). Nedeterminat = nu s-a putut citi.
 
 ### P42
 
@@ -420,7 +420,7 @@
 - **De ce contează:** Un atacator din aceeași rețea poate răspunde în locul unui server real și poate captura parole.
 - **Cum verifică aplicația:** A citit politica care oprește rezoluția numelor prin difuzare. Este o recomandare de întărire, fără regulă STIG.
 - **Sursa tehnică:** `HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient → EnableMulticast`
-- **Cum se citește rezultatul:** Conform = EnableMulticast 0. Neconform = 1 sau nesetat, pe o stație izolată. De verificat = 1 sau nesetat, pe o stație neizolată (LLMNR rămâne activ implicit). Nedeterminat = nu s-a putut citi.
+- **Cum se citește rezultatul:** Conform = EnableMulticast 0. De verificat = 1 sau nesetat: este o recomandare de întărire, nu o regulă încălcată (LLMNR rămâne activ implicit). Nedeterminat = nu s-a putut citi.
 
 ### P47
 
@@ -899,7 +899,7 @@
 - **Ce verificăm:** Dacă stația are un adaptor care este de fapt un telefon folosit ca modem, un modem celular sau o placă Ethernet pe USB.
 - **De ce contează:** Aceste adaptoare dau stației o cale către internet sau către altă rețea, în afara rețelei ei, și nu se văd ca o placă de rețea obișnuită.
 - **Cum verifică aplicația:** A citit adaptoarele de rețea active și a stabilit tipul fiecăruia după clasa dispozitivului, identificatorii compatibili (de exemplu clasa RNDIS pentru tethering), serviciul și descrierea; adaptoarele virtuale nu se numără.
-- **Sursa tehnică:** `WMI Win32_PnPEntity (clasa Net) → Service, CompatibleID, HardwareID`
+- **Sursa tehnică:** `SetupAPI (dispozitivele prezente din clasa Net) → Service, CompatibleID, HardwareID`
 - **Cum se citește rezultatul:** Conform = niciunul dintre aceste tipuri. Neconform = pe stația izolată există telefon-modem sau modem celular. De verificat = placă Ethernet pe USB, sau stație neizolată; cereți aprobarea scrisă sau scoaterea dispozitivului.
 
 ### N06

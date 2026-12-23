@@ -77,12 +77,13 @@ Dacă aveți timp, treceți la nivelul „Expert” și deschideți din „Avans
 Spuneți: „Fiecare constatare trimite la proba din care provine, iar ce nu s-a putut verifica este scris separat.”
 
 **Minutul 12–15. Raportul.** Deschideți `raport-demonstratie-date-sintetice.pdf`.
-Raportul are în jur de 19 pagini. Clientul vede:
+Raportul are în jur de 20 de pagini. Clientul vede:
 
 - pagina 1: „Concluzie pe scurt” (ce este grav, dacă au plecat date, ce nu s-a putut verifica, pașii următori, ce poate și ce nu poate dovedi raportul); „DEMONSTRAȚIE – date sintetice” apare în titlu și în antetul paginilor următoare;
 - tot pe pagina 1, întâi de toate, propoziția că stația este declarată izolată, dar probele arată o descărcare, o sesiune AnyDesk și conexiuni în afară. Opriți-vă la ea: un ofițer de securitate o caută prima;
 - la „Au plecat date?”, arhiva scrisă pe stick și cele patru conexiuni permise către adresa inventată din fișierul `hosts` (10:50–11:23). Raportul spune și că nu se știe ce s-a trimis prin ele;
-- de la pagina 2, „Ce s-a întâmplat (lanțuri de incident)”, „Surse lipsă sau incomplete” și „Ce trebuie explicat sau îndreptat” (15): fiecare lucru descris o singură dată, cu proba și pașii de verificare;
+- la „Ce s-a șters și de cine?”, comanda de ștergere pentru `sincronizare-demo.zip` și cele două fișiere șterse a doua zi, la 09:15. Jurnalul discului nu arată contul; raportul spune asta și nu numește pe nimeni drept autor. Este un bun exemplu de limită spusă deschis;
+- de la pagina 2, „Ce s-a întâmplat (lanțuri de incident)”, „Surse lipsă sau incomplete” și „Ce trebuie explicat sau îndreptat” (16): fiecare lucru descris o singură dată, cu proba și pașii de verificare;
 - spre final: „Ascunderea sau ștergerea urmelor” și anexa cu amprentele SHA-256.
 
 Numerele de pagină pot diferi cu una sau două; verificați-le în PDF-ul primit, la pregătire.
@@ -100,7 +101,7 @@ Despre semnare: pe pagina de control există „Semnează ca ofițer de securita
 - „Cine aprobă:” `Demonstrație`
 - „Pe ce sisteme:” `STATIE-DEMO`
 - „Perioada de la:” 10.11.2026, „până la:” 12.11.2026
-- „Temei:” și „Sistemul este:” alegeți ce se potrivește clientului
+- „Motivul:” și „Sistemul este:” alegeți ce se potrivește clientului
 
 Apăsați „Pornește analiza”.
 Clientul vede: lista fișierelor primite, ce surse lipsesc, apoi constatările. La acest set, ecranul spune că se vor importa 21 de fișiere și enumeră ce lipsește (jurnale Windows, SRUM, captură de rețea, Coș de reciclare, politica de audit și conturile locale).

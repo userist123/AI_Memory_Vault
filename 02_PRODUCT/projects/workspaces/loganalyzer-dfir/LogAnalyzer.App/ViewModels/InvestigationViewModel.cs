@@ -186,6 +186,22 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Raised when the page's case state is complete: after the integrity re-check of a run, or after an existing case was opened (WP5 Home refreshes from it).</summary>
         public event EventHandler? StateChanged;
 
+        /// <summary>Raised when the workflow closed or reopened the case shown here (tester T8-5): only what is written about its state changes.</summary>
+        public event EventHandler<LogAnalyzer.Dfir.Case.CaseLifecycle>? LifecycleChanged;
+
+        private const string CaseStateMark = " · caz deschis, stare: ";
+        private const string ReopenHint = "Aprobatorul îl poate redeschide din „Flux de lucru”, cu motiv.";
+
+        /// <summary>The page and Home say the new state at once, as they do when the case is opened.</summary>
+        private void ShowLifecycle(LogAnalyzer.Dfir.Case.CaseLifecycle state)
+        {
+            bool closed = state == LogAnalyzer.Dfir.Case.CaseLifecycle.Sealed;
+            Summary = (Summary.IndexOf(CaseStateMark, StringComparison.Ordinal) is >= 0 and var at ? Summary[..at] : Summary) + CaseStateMark + LogAnalyzer.Dfir.Case.CaseLifecycleNames.Label(state);
+            IsReadOnlyCase = closed;
+            ReadOnlyNotice = closed ? "Cazul este închis: în el nu se mai scrie nimic. " + ReopenHint : "";
+            LifecycleChanged?.Invoke(this, state);
+        }
+
         /// <summary>WP5: the existing case shown on this page (null for a result of a run made here).</summary>
         public LogAnalyzer.Dfir.Windows.Investigation.LoadedCase? Loaded { get; private set; }
 
@@ -210,9 +226,9 @@ namespace LogAnalyzer.UI.ViewModels
             Loaded = loaded;
             IntegrityLine = loaded.Recheck?.Summary ?? RecheckNotDone;
             OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[loaded.Result.State] + " — " + loaded.Result.StateReason;
-            Summary += $" · caz deschis, stare: {LogAnalyzer.Dfir.Case.CaseLifecycleNames.Label(loaded.Lifecycle)}";
+            Summary += CaseStateMark + LogAnalyzer.Dfir.Case.CaseLifecycleNames.Label(loaded.Lifecycle);
             IsReadOnlyCase = loaded.ReadOnly;
-            ReadOnlyNotice = loaded.ReadOnly ? "Caz deschis doar pentru citire: " + string.Join("; ", loaded.ReadOnlyReasons) : "";
+            ReadOnlyNotice = loaded.ReadOnly ? "Caz deschis doar pentru citire: " + string.Join("; ", loaded.ReadOnlyReasons) + (loaded.Workspace.IsReadOnlyBecauseClosed ? ". " + ReopenHint : "") : "";
             Log = $"Caz deschis: {loaded.Workspace.Info.CaseId} ({loaded.Workspace.Root}).{Environment.NewLine}" + string.Concat(loaded.Notes.Select(n => "Notă: " + n + Environment.NewLine));
             StateChanged?.Invoke(this, EventArgs.Empty);
             return true;

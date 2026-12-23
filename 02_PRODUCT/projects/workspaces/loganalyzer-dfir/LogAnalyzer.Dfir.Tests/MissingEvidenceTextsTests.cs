@@ -177,6 +177,7 @@ public sealed class MissingEvidenceTextsTests
         Starea efectivă a setării (auditpol /get, AuditQuerySystemPolicy).
         Stația sursă, dacă adresa este NAT sau proxy.
         Sursa independentă (stația de unde s-a autentificat contul), cererea de creare.
+        Ce s-a șters cu adevărat și dacă există o copie (Coșul de reciclare, copii de siguranță, copii umbră).
         Tipul dispozitivului (tastatură, telefon), transferurile Bluetooth.
         Tipăririle făcute (PrintService 307), segmentul de rețea al imprimantei.
         Trafic efectiv al programului (firewall 5156, SRUM).

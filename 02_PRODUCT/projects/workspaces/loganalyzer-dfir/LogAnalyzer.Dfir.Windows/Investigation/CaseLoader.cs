@@ -125,7 +125,7 @@ public static class CaseLoader
         var (lifecycle, reasons) = Classify(ws);
         if (reasons.Count > 0)
         {
-            ws.MarkReadOnly(string.Join("; ", reasons));
+            ws.MarkReadOnly(string.Join("; ", reasons), closedOnly: lifecycle == CaseLifecycle.Sealed && reasons.Count == 1);
             ws.Audit("case.opened_readonly", $"{CaseLifecycleNames.Spec(lifecycle)}: {string.Join("; ", reasons)}");
         }
 
@@ -174,6 +174,7 @@ public static class CaseLoader
             if (timeline.Any(e => LogAnalyzer.Dfir.Analysis.UserActivityAnalysis.IsSource(e.Source)))
                 notes.Add("Activitatea utilizatorului: " + why);
         }
+        if (ff is not null && !ff.Gaps.Any(g => g.Artifact == InvestigationPipeline.DeletionsStep && g.Status == EvidenceStatus.Failed)) RestoreDeletedFiles(analysis, result, notes);
         if (File.Exists(Path.Combine(analysis, "timeline.csv"))) result.TimelineCsv = Path.Combine(analysis, "timeline.csv");
         result.Verification = verification;
         if (verification is not null)
@@ -225,6 +226,22 @@ public static class CaseLoader
         {
             result.AntiForensicsNotKept = "Verificările de ascundere a urmelor păstrate în acest caz nu au putut fi citite: nu se știe ce au găsit.";
             notes.Add($"{result.AntiForensicsNotKept} ({Why(ex)})");
+        }
+    }
+
+    /// <summary>deletions.json: with it, the reopened case still says which account deleted what. Without it the answer is read from the timeline, which says itself what it no longer keeps.</summary>
+    private static void RestoreDeletedFiles(string analysis, InvestigationResult result, List<string> notes)
+    {
+        const string again = "Răspunsul la „Ce s-a șters și de cine?” este refăcut din cronologie, care nu păstrează toate conturile și comenzile";
+        try
+        {
+            if (SavedDeletions.ReadFile(Path.Combine(analysis, Path.GetFileName(SavedDeletions.RelPath))) is not { } kept) return;
+            result.DeletedFiles = kept.Over(result.Timeline);
+            if (result.DeletedFiles is null) notes.Add($"{again}: cel păstrat în caz (Analysis/deletions.json) nu corespunde cu timeline.csv.");
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            notes.Add($"{again}: cel păstrat în caz (Analysis/deletions.json) nu a putut fi citit ({Why(ex)}).");
         }
     }
 
@@ -388,8 +405,16 @@ public static class CaseLoader
         return (life, reasons);
     }
 
-    /// <summary>True when the audit chain holds a <c>case.closed</c> entry (written by <see cref="CaseClosure.Close"/>). Read from the chain file, not from the plain log.</summary>
+    /// <summary>True when the audit chain holds a <c>case.closed</c> entry (written by <see cref="CaseClosure.Close"/>) and the approver did not reopen the case since.</summary>
     internal static bool IsClosed(CaseWorkspace ws)
+    {
+        if (!HasClosedEntry(ws)) return false;
+        try { return new CaseWorkflow(ws).Load() is not { Reopened: > 0, Stage: not CaseStage.Closed, Chain.Status: not ChainStatus.Broken }; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return true; }   // a workflow that cannot be read reopens nothing
+    }
+
+    /// <summary>Read from the chain file, not from the plain log.</summary>
+    private static bool HasClosedEntry(CaseWorkspace ws)
     {
         try
         {

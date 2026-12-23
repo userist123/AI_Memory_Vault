@@ -219,11 +219,12 @@ public sealed class CaseWorkflow
 
     // ---- writing: every method validates against the current state, under the log's own lock file ----
 
-    private StateResult Write(string actor, string action, Func<CaseWorkflowState, StateResult> check, Func<CaseWorkflowState, WorkflowEvent> make)
+    /// <param name="reopens">The one step allowed on a case that is read-only because it was closed.</param>
+    private StateResult Write(string actor, string action, Func<CaseWorkflowState, StateResult> check, Func<CaseWorkflowState, WorkflowEvent> make, bool reopens = false)
     {
         actor ??= "";
         StateResult result;
-        if (_ws.IsReadOnly) result = StateResult.Refuse("caz doar pentru citire: " + _ws.ReadOnlyReason);
+        if (_ws.IsReadOnly && !(reopens && _ws.IsReadOnlyBecauseClosed)) result = StateResult.Refuse("caz doar pentru citire: " + _ws.ReadOnlyReason);
         else if (actor.Trim().Length == 0) result = StateResult.Refuse("acțiune fără cont de operator");
         else if (actor != actor.Trim()) result = StateResult.Refuse("contul operatorului are spații la început sau la sfârșit");   // the checks and the log must see one spelling
         else
@@ -241,6 +242,7 @@ public sealed class CaseWorkflow
                     var e = make(s) with { Actor = actor };
                     _chain.Append(e);
                     _ws.Audit("workflow." + e.Kind, $"{e.Subject} {e.Value} {e.Reason}".Trim());
+                    if (reopens) _ws.MarkReopened();
                     return result;
                 }
             }
@@ -305,6 +307,7 @@ public sealed class CaseWorkflow
     public StateResult Move(string actor, CaseStage to, string reason = "") => Write(actor, $"stage -> {to}", s =>
     {
         if (to == CaseStage.Closed) return StateResult.Refuse("închiderea se face doar prin „Închide cazul”, după lista de închidere");
+        if (_ws.IsReadOnly && s.Stage != CaseStage.Closed) return StateResult.Refuse("caz doar pentru citire: " + _ws.ReadOnlyReason);   // closed outside the workflow
         if (!Moves.TryGetValue((s.Stage, to), out var role))
             return StateResult.Refuse($"tranziție nepermisă {Label(s.Stage)} -> {Label(to)}" +
                                       (NextStages(s.Stage) is { Count: > 0 } n ? $" (permis: {string.Join(", ", n.Select(Label))})" : ""));
@@ -316,7 +319,7 @@ public sealed class CaseWorkflow
         if (to == CaseStage.Review && s.OpenTasks.Any())
             return StateResult.Refuse($"{s.OpenTasks.Count()} sarcini sunt încă deschise; finalizați-le sau anulați-le cu motiv");
         return StateResult.Success;
-    }, s => Ev("stage", Label(s.Stage), to.ToString(), reason));
+    }, s => Ev("stage", Label(s.Stage), to.ToString(), reason), reopens: to == CaseStage.Investigation);
 
     public StateResult AddTask(string actor, string title, string assignee, string? findingId = null) => Write(actor, "task.create", s =>
     {

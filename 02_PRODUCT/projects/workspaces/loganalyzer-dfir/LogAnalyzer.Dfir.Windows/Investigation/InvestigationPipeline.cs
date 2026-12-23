@@ -108,6 +108,8 @@ public sealed class InvestigationResult
         }
         return LogAnalyzer.Dfir.Analysis.Wp14Rules.UserActivityForCase(Timeline, ActivityFolders ?? Procedure?.ClassifiedFolders, FactsRemovableLetters);
     }
+    /// <summary>„Ce s-a șters și de cine?” as the analysis answered it (Analysis/deletions.json); null when the case has no kept answer: it is then read from the timeline.</summary>
+    public LogAnalyzer.Dfir.Analysis.DeletionReport? DeletedFiles { get; set; }
     /// <summary>WP15b: policy change timeline, configured/applied/enforced/observed levels, control gaps and unreliable-time windows (Analysis/policy_timeline.json).</summary>
     public PolicyTimelineResult? PolicyTimeline { get; set; }
     /// <summary>Set by the case loader when <see cref="PolicyTimeline"/> of a reopened case is not available: the sentence that says so ("" = it is).</summary>
@@ -558,7 +560,8 @@ public sealed class InvestigationPipeline
     }
 
     /// <summary>The steps whose output a reopened case reads: with a failed gap under this name, the file is not the result of the last run.</summary>
-    internal const string PolicyStep = "Cronologia politicilor", IdentityStep = "Identități și sesiuni", AntiForensicsStep = "Urme de ascundere", VerificationStep = "Verificarea constatărilor";
+    internal const string PolicyStep = "Cronologia politicilor", IdentityStep = "Identități și sesiuni", AntiForensicsStep = "Urme de ascundere", DeletionsStep = "Fișierele șterse",
+                          VerificationStep = "Verificarea constatărilor";
 
     /// <summary>A run with a step that did not end is not a complete one. The reason names the steps, so a case opened later says it too.</summary>
     internal static (OperationState State, string Reason) LimitBySteps(OperationState state, string reason, IReadOnlyList<string> notEnded) =>
@@ -1012,6 +1015,14 @@ public sealed class InvestigationPipeline
         r.ActivityFolders = [.. r.Procedure?.ClassifiedFolders.Select(f => new LogAnalyzer.Dfir.Profile.ClassifiedFolderRow { Path = f.Path, Note = f.Note }) ?? []];
         LogAnalyzer.Dfir.Analysis.UserActivityContext.From(r.Timeline, r.ActivityFolders, r.FactsRemovableLetters).Write(Path.Combine(analysisDir, "user_activity.json"));
         ws.RecordOutput(LogAnalyzer.Dfir.Analysis.UserActivityContext.RelPath, Producer, DfirInfo.ApplicationVersion, evidenceIds);
+        // answered now, while the records still have the account and the file in their fields
+        Optional(r, ws, DeletionsStep, "Răspunsul la „Ce s-a șters și de cine?” nu este păstrat în caz", () =>
+        {
+            r.DeletedFiles = Deletions.Of(r.Timeline);
+            if (SavedDeletions.From(r.DeletedFiles, r.Timeline, LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(r.Timeline)) is not { } kept) return;
+            kept.Write(Path.Combine(analysisDir, Path.GetFileName(SavedDeletions.RelPath)));
+            ws.RecordOutput(SavedDeletions.RelPath, Producer, DfirInfo.ApplicationVersion, evidenceIds);
+        }, SavedDeletions.RelPath);
         File.WriteAllText(Path.Combine(analysisDir, "parsing.json"), JsonSerializer.Serialize(r.Parsing, new JsonSerializerOptions { WriteIndented = true }));
         ws.RecordOutput("Analysis/parsing.json", Producer, DfirInfo.ApplicationVersion, evidenceIds);
         progress?.Report("Graf de probe");

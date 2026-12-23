@@ -50,6 +50,8 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private int _selectedDecision;
 
         private CaseWorkflow? Workflow => _result?.Case is { } ws ? new CaseWorkflow(ws) : null;
+        /// <summary>The stage as the tab shows it.</summary>
+        private CaseStage WorkflowStage { get; set; }
         private static string Me => LogAnalyzer.Dfir.Auth.OperatorIdentity.Who;
 
         /// <summary>Reads the workflow log of the open case again and fills the tab. A log that cannot be read is shown, never guessed.</summary>
@@ -68,6 +70,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void FillWorkflow(CaseWorkflow wf)
         {
             var s = wf.Load();
+            WorkflowStage = s.Stage;
             bool broken = s.Chain is { Status: ChainStatus.Broken };
             WorkflowProblem = broken;
             WorkflowStageText = $"Etapa: {CaseWorkflow.Label(s.Stage)}" + (s.Reopened > 0 ? $" · redeschis de {s.Reopened} ori" : "") +
@@ -150,7 +153,10 @@ namespace LogAnalyzer.UI.ViewModels
             var to = Enum.GetValues<CaseStage>().FirstOrDefault(s => CaseWorkflow.Label(s) == SelectedNextStage);
             if (SelectedNextStage is null) { WorkflowStatus = "Nu există o etapă următoare."; return; }
             if (to == CaseStage.Closed) { WorkflowClose(); return; }
-            Report(() => Workflow!.Move(Me, to, WorkflowReason), $"Cazul a trecut în etapa {CaseWorkflow.Label(to)}.");
+            bool wasClosed = WorkflowStage == CaseStage.Closed, moved = false;
+            Report(() => { var r = Workflow!.Move(Me, to, WorkflowReason); moved = r.Ok; return r; },
+                   wasClosed ? $"Cazul este redeschis, în etapa {CaseWorkflow.Label(to)}." : $"Cazul a trecut în etapa {CaseWorkflow.Label(to)}.");
+            if (moved && wasClosed) ShowLifecycle(CaseLifecycle.Active);
         }
 
         [RelayCommand]
@@ -159,8 +165,14 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { WorkflowStatus = licenseRefusal; return; }   // planner #9 item 6 review r2: read-only mode
             if (NoCase()) return;
             CaseClosure? closure = null;
-            Report(() => { var c = Workflow!.Close(Me, _result!.Findings); closure = c.Closure; return c.Result; },
+            bool closed = false;
+            Report(() => { var c = Workflow!.Close(Me, _result!.Findings); closure = c.Closure; closed = c.Result.Ok; return c.Result; },
                    "Cazul este închis.");
+            if (closed)
+            {
+                _result!.Case.MarkReadOnly("cazul a fost închis (sigilat) de un operator", closedOnly: true);   // as when it is opened again
+                ShowLifecycle(CaseLifecycle.Sealed);
+            }
             if (closure is not null) WorkflowStatus = "Cazul este închis. Înscrieți în registrul de custodie: " + closure.RegisterText.ReplaceLineEndings(" · ");
         }
 

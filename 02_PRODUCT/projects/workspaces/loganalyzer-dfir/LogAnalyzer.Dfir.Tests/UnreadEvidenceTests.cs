@@ -196,6 +196,6 @@ public sealed class UnreadEvidenceDemoTests(DemoFixture demo, Xunit.Abstractions
         var gap = Assert.Single(demo.Result.Gaps, g => g.Artifact == IncomingEvidence.NotBroughtArtifact);
         Assert.Contains("Captură de rețea", gap.Reason);
         Assert.DoesNotContain("Jurnale Windows", gap.Reason);   // its logs gave the events of the case
-        Assert.Equal(20, demo.Result.Findings.Count);
+        Assert.Equal(21, demo.Result.Findings.Count);
     }
 }

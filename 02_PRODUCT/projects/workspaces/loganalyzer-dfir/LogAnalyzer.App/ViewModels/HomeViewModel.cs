@@ -52,6 +52,7 @@ namespace LogAnalyzer.UI.ViewModels
             RefreshShownIntents();
             System.ComponentModel.PropertyChangedEventManager.AddHandler(LogAnalyzer.UI.Services.LanguageLevelState.Instance, OnLanguageLevelChanged, nameof(LogAnalyzer.UI.Services.LanguageLevelState.IsSimple));
             _investigation.StateChanged += (_, _) => { Refresh(); RecordSessionCase(); };
+            _investigation.LifecycleChanged += (_, state) => { Refresh(); if (_investigation.CurrentResult is { } r) RecordCase(r.Case, state); };
             // weak: the state is a process-wide singleton and must not keep a closed page's view model alive
             var weak = new WeakReference<HomeViewModel>(this);
             Action? onControl = null;
@@ -270,7 +271,8 @@ namespace LogAnalyzer.UI.ViewModels
             HomeSummary h;
             if (_investigation.CurrentResult is { } r)
             {
-                var readOnlyReasons = _investigation.Loaded?.ReadOnlyReasons;
+                // closed on this page: the opened case does not hold the reason; reopened on this page: it holds one that is no longer true
+                var readOnlyReasons = !_investigation.IsReadOnlyCase ? null : _investigation.Loaded?.ReadOnlyReasons is { Count: > 0 } why ? why : [r.Case.ReadOnlyReason ?? ""];
                 h = HomeBuilder.Build(r, r.Case, null, readOnlyReasons);
                 ForgetStatusOfAnotherCase(r.Case.Root);
                 HasCase = true;
@@ -347,9 +349,9 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { /* the list is a convenience */ }
         }
 
-        private void RecordCase(CaseWorkspace ws)
+        private void RecordCase(CaseWorkspace ws, CaseLifecycle state = CaseLifecycle.Active)
         {
-            _recent.Record(ws.Root, string.IsNullOrWhiteSpace(ws.Info.Name) ? ws.Info.CaseId : ws.Info.Name, CaseLifecycle.Active);
+            _recent.Record(ws.Root, string.IsNullOrWhiteSpace(ws.Info.Name) ? ws.Info.CaseId : ws.Info.Name, state);
             ReloadRecent();
         }
 

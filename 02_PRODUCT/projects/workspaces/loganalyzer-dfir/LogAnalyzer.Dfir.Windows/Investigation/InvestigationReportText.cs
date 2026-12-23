@@ -649,7 +649,7 @@ public static class InvestigationReportText
         if (h > 0 || rules > 0) steps.Add("Hotărâți măsurile (izolare, schimbarea parolelor, sesizare) doar după ce un specialist a verificat constatările.");
         if (steps.Count == 0) steps.Add("Nicio acțiune urgentă; păstrați cazul și lanțul de custodie.");
 
-        var deleted = Deletions.Of(r.Timeline);
+        var deleted = r.DeletedFiles ?? Deletions.Of(r.Timeline);
         return new ReportSummary(RoText.FixSentences(verdict), serious, notChecked, meaning, steps, CanProveText, CannotProveText,
             Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more, DataLeft = DataLeft(all, zone, r.Timeline),
             Deleted = DeletionsText.Lines(deleted, all, zone, accountOfSid, r.Identity?.Sessions), DeletedShort = DeletionsText.Lines(deleted, all, zone, accountOfSid, r.Identity?.Sessions, brief: true) };
@@ -777,8 +777,9 @@ public static class InvestigationReportText
     }
 
     /// <summary>„Ce s-a șters și de cine?” in one line, for the page of the case.</summary>
-    public static string DeletedLine(IReadOnlyList<Finding> findings, IReadOnlyList<TimelineEvent> timeline, Func<string, string?>? accountOfSid = null) =>
-        DeletionsText.Line(Deletions.Of(timeline), findings, accountOfSid ?? AccountResolver.FromEvents(timeline));
+    /// <param name="kept">The answer of the analysis (<see cref="InvestigationResult.DeletedFiles"/>), when the case has it.</param>
+    public static string DeletedLine(IReadOnlyList<Finding> findings, IReadOnlyList<TimelineEvent> timeline, DeletionReport? kept = null) =>
+        DeletionsText.Line(kept ?? Deletions.Of(timeline), findings, AccountResolver.FromEvents(timeline));
 
     /// <summary>The line under the title of the report: the investigator named in the case and, apart from him, the account that made this document.</summary>
     public static string CaseLine(LogAnalyzer.Dfir.Model.CaseInfo info, string station, string printedBy)

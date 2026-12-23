@@ -23,6 +23,9 @@ public static class InvestigationMasking
         // the operator before the collection runs: the report reads the runs again when it is written, and a run learned then must not move his number
         masker.KnownUser(operatorAccount);
         LearnRuns(masker, runs ?? r.AcquisitionRuns);
+        // a reopened case has these accounts only in the kept answer: its timeline no longer has the fields
+        if (r.DeletedFiles is { } deleted)
+            foreach (var account in deleted.Files.Concat(deleted.FromBin).Select(f => f.Account).Concat(deleted.Commands.Select(c => c.Account)).Distinct(StringComparer.OrdinalIgnoreCase)) masker.KnownUser(account);
         return masker;
     }
 

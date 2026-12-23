@@ -47,7 +47,9 @@ public class FindingsColumnsTests
     [Fact]
     public void The_state_that_repeats_the_kind_of_evidence_is_gone_and_the_verification_stays()
     {
-        Assert.DoesNotContain("{Binding Status, Converter", File.ReadAllText(Path.Combine(DesignSweepTests.AppDir(), "Views/InvestigationView.xaml")));
+        var page = File.ReadAllText(Path.Combine(DesignSweepTests.AppDir(), "Views/InvestigationView.xaml"));
+        var at = page.IndexOf("x:Name=\"FindingsGrid\"", StringComparison.Ordinal);
+        Assert.DoesNotContain("{Binding Status", page[at..page.IndexOf("</DataGrid>", at, StringComparison.Ordinal)]);
         Assert.DoesNotContain(CaseTableLayout.Hidden(CaseTableLayout.Findings, 400), c => c.Path == "Verification.State");
     }
 }
