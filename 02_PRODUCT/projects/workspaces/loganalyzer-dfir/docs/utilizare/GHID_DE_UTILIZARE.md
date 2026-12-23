@@ -153,7 +153,7 @@ Apoi faceți din nou analiza, cu fișierele bune. Rândul „Surse care nu au fo
 
 **Drivere și programe cunoscute.** Driverele din caz sunt comparate, după amprentă, cu lista publică LOLDrivers (peste 2.000 de drivere vulnerabile sau folosite de atacatori), iar numele programelor cu o parte din lista publică LOLRMM a uneltelor de acces de la distanță. Listele sunt în program și nu cer internet; sunt din decembrie 2026, deci nu le cuprind pe cele apărute după aceea. La drivere, potrivirea arată ce fișier este; la programe, numai că numele fișierului este în listă: alt program poate avea același nume. Niciuna nu arată un atac. Un driver fără amprentă în probe nu este comparat.
 
-**Când a fost instalat sau actualizat Windows.** Cronologia arată de când este pe stație Windows-ul de acum și ce versiuni au fost înainte. O actualizare mare reface singură multe urme (Prefetch, jurnalele, datele dispozitivelor USB). Când o a doua urmă confirmă data ei, lipsa celor mai vechi nu mai este spusă ca posibilă ștergere. Data vine din registru, care poate fi schimbat de un administrator.
+**Când a fost instalat sau actualizat Windows.** Cronologia arată de când este pe stație Windows-ul de acum și ce versiuni au fost înainte. O actualizare mare reface singură multe urme (Prefetch, jurnalele, datele dispozitivelor USB). Când o a doua urmă confirmă data ei, lipsa urmelor mai vechi nu mai este prezentată ca posibilă ștergere. Data vine din registru, care poate fi schimbat de un administrator.
 
 **Tabele cu numărători**, la nivelul „Expert” sau, la „Simplu”, după ce bifați „Arată toate secțiunile”, fiecare cu „Exportă tabelul (CSV)…”:
 

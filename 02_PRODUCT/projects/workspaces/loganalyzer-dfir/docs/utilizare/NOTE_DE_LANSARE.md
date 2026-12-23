@@ -13,7 +13,7 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Ai
 - **Actualizările mari Windows:** aplicația arată când a fost instalat Windows-ul de acum și nu mai ia drept posibilă curățare urmele pe care o actualizare confirmată le-a refăcut.
 - **La controlul stației:** dacă au rămas poze Windows Recall (poze ale ecranului, făcute de Windows), zilele rămase până la data acreditării scrisă de ofițer și recomandarea Microsoft de 14 caractere pentru parole.
 
-Cazurile făcute cu 1.0.0 se deschid ca înainte. Urmele noi apar după „Reanalizează cazul deschis”. Istoricul camerei, telefoanele legate și mesajele Office cer o colectare nouă; urmele din registrul conturilor apar numai dacă el a fost colectat (de exemplu cu „Complet”).
+Cazurile făcute cu 1.0.0 se deschid ca înainte. Urmele noi apar după „Reanalizează cazul deschis”; un caz închis se redeschide întâi. Istoricul camerei, telefoanele legate și mesajele Office cer o colectare nouă; urmele din registrul conturilor apar numai dacă el a fost colectat (de exemplu cu „Complet”).
 
 ### Ce aduce LogAnalyzer din versiunea 1.0
 
