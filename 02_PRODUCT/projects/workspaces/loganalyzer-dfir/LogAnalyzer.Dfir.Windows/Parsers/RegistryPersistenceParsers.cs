@@ -18,8 +18,8 @@ internal static class Hive
     public static Timestamp KeyTime(RawKey k) =>
         Timestamp.FromUtc(k.LastWriteUtc, k.LastWriteUtc.ToString("o", CultureInfo.InvariantCulture), "registry key LastWriteTime");
 
-    /// <summary>One event per string value of a Run-type key.</summary>
-    public static void RunKey(RawRegistry reg, string hiveLabel, string keyPath, EvidenceItem item, IEventSink sink, ParseResult result)
+    /// <summary>One event per string value of a Run-type key. <paramref name="owner"/>: the account whose hive it is; "" for the hives of the station.</summary>
+    public static void RunKey(RawRegistry reg, string hiveLabel, string keyPath, EvidenceItem item, IEventSink sink, ParseResult result, string owner = "")
     {
         var k = reg.OpenKey(keyPath);
         if (k is null) return;
@@ -30,7 +30,7 @@ internal static class Hive
             sink.Add(new TimelineEvent
             {
                 Time = KeyTime(k), TimeSemantics = "Run key last written (not this value's creation)",
-                Source = "RunKey", EvidenceId = item.EvidenceId, Path = exe, Process = WinPath.GetFileName(exe),
+                Source = "RunKey", EvidenceId = item.EvidenceId, User = owner, Path = exe, Process = WinPath.GetFileName(exe),
                 Summary = $"Pornire automată ({hiveLabel}\\{keyPath}): {v.Name} = {command}",
                 TemporalType = TemporalType.CurrentSnapshot, Classification = Classification.Direct, Confidence = Confidence.High,
                 Locator = $@"{hiveLabel}\{keyPath}\{v.Name}",
@@ -93,6 +93,7 @@ public sealed class UserHiveParser : EvidenceParserBase
     {
         using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         var reg = new RawRegistry(fs);
+        var owner = OwnerOf(item);
         var ua = reg.OpenKey(UserAssistKey);
         if (ua is null)
             result.Gaps.Add(new EvidenceGap("UserAssist", EvidenceStatus.NotAvailable, "cheia UserAssist lipsește din hive",
@@ -118,7 +119,7 @@ public sealed class UserHiveParser : EvidenceParserBase
                     {
                         Time = Timestamp.FromFileTime(ft, "UserAssist FILETIME"),
                         TimeSemantics = "last run from Explorer / Start menu (GUI, UserAssist)",
-                        Source = "UserAssist", EvidenceId = item.EvidenceId, Path = path, Process = SafeFileName(path),
+                        Source = "UserAssist", EvidenceId = item.EvidenceId, User = owner, Path = path, Process = SafeFileName(path),
                         Summary = $"UserAssist: {path} pornit din interfață {(runs == 1 ? "" : "de ")}{LogAnalyzer.Dfir.Language.RoText.Times(runs)}",
                         TemporalType = TemporalType.Historical, Classification = Classification.Direct, Confidence = Confidence.Medium,
                         Locator = $@"NTUSER\{keyPath}\{v.Name}",
@@ -136,7 +137,7 @@ public sealed class UserHiveParser : EvidenceParserBase
 
         foreach (var key in new[] { @"Software\Microsoft\Windows\CurrentVersion\Run", @"Software\Microsoft\Windows\CurrentVersion\RunOnce",
                                     @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run" })
-            Hive.RunKey(reg, "NTUSER", key, item, sink, result);
+            Hive.RunKey(reg, "NTUSER", key, item, sink, result, owner);
 
         // a hive with UserAssist belongs to a person who worked on the station: there a missing evidence of the camera is said, for service profiles it is not
         UserActivity.Guarded(CapabilityUse.EventSource, result, () => CapabilityUse.Read(reg, "NTUSER", CapabilityUse.UserKey, ProfileName(item.OriginalPath), ua is not null, item, sink, result, ct));
@@ -243,8 +244,11 @@ public sealed class UserHiveParser : EvidenceParserBase
     internal static string ProfileName(string originalPath)
     {
         var m = System.Text.RegularExpressions.Regex.Match(originalPath ?? "", @"[\\/]Users[\\/]([^\\/]+)[\\/](?:AppData[\\/]Local[\\/]Microsoft[\\/]Windows[\\/])?[^\\/]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        return m.Success ? m.Groups[1].Value : "profil necunoscut";
+        return m.Success ? m.Groups[1].Value : MediaUsageRules.UnknownProfile;
     }
+
+    /// <summary>The account of the profile a user hive belongs to, as the finding about who used a medium names it (P3, 25); "" when the path of the file does not say it.</summary>
+    internal static string OwnerOf(EvidenceItem item) => ProfileName(item.OriginalPath) is var name && name != MediaUsageRules.UnknownProfile ? name : "";
 
     public static string Rot13(string s) => string.Create(s.Length, s, (span, src) =>
     {
