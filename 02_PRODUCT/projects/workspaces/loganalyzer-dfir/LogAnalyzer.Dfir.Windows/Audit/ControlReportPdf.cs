@@ -72,11 +72,11 @@ public static class ControlReportPdf
                 P(col, ReportClock.ZoneSentence(f.CollectedUtc)).FontSize(8).Bold();
                 if (versionNote.Length > 0) P(col, versionNote).FontSize(8.5f).Bold();
                 // a case with nothing acquired has nothing to re-check: three zeros would read as a result
-                var preLine = pre.Applicable && pre.Total == 0 && !pre.BlocksConfirmed ? "Cazul nu conține probe achiziționate de reverificat." : ReportClock.Localize(pre.Line);
-                col.Item().Text(preLine).FontSize(8).Bold().FontColor(pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable ? "#065f46" : "#78350f");
+                var preLine = pre.Applicable && pre.Total == 0 && !pre.BlocksConfirmed ? "Cazul nu conține probe achiziționate de reverificat." + pre.DocumentsNote + (pre.ChainBroken ? " Lanț de custodie sau audit RUPT." : "") : ReportClock.Localize(pre.Line);
+                col.Item().Text(preLine).FontSize(8).Bold().FontColor(pre.BlocksConfirmed || pre.DocumentsNote.Length > 0 ? "#b91c1c" : pre.Applicable ? "#065f46" : "#78350f");
                 PrintedLines.Value?.Invoke(preLine);
                 // page 1: "Concluzie pe scurt", as in the investigation report (review 2026-10-12)
-                var box = ControlConclusion.Build(r);
+                var box = ControlConclusion.Build(r, manual ?? []);
                 col.Item().Background("#f8fafc").Border(1.2f).BorderColor(Ink).Padding(8).Column(sc =>
                 {
                     sc.Spacing(3);
@@ -87,12 +87,19 @@ public static class ControlReportPdf
                         P(sc, "Ce nu este conform (pe domenii)").Bold().FontSize(8.5f);
                         foreach (var s in box.Serious) P(sc, "• " + W(s)).FontSize(8);
                     }
+                    if (box.Controller.Count > 0)
+                    {
+                        P(sc, "Întrebările pentru controlor").Bold().FontSize(8.5f);
+                        foreach (var s in box.Controller) P(sc, "• " + W(s)).FontSize(8);
+                    }
                     P(sc, "Ce înseamnă pentru dumneavoastră").Bold().FontSize(8.5f);
                     P(sc, box.Meaning).FontSize(8);
                     P(sc, "Pași următori").Bold().FontSize(8.5f);
-                    foreach (var s in box.NextSteps) P(sc, "• " + W(s)).FontSize(8);
+                    for (int i = 0; i < box.NextSteps.Count; i++)
+                        P(sc, "• " + W(box.NextSteps[i]) + (box.StepCodes.ElementAtOrDefault(i) is { Length: > 0 } code ? $" ({code})" : "")).FontSize(8);
+                    if (box.MoreSteps.Length > 0) P(sc, box.MoreSteps).FontSize(8);
                     P(sc, "Măsuri, responsabili și termene").Bold().FontSize(8.5f);
-                    foreach (var s in MeasuresSummary(actions, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime))) P(sc, "• " + W(s)).FontSize(8);
+                    foreach (var s in MeasuresSummary(actions, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime), r.Checks, manual)) P(sc, "• " + W(s)).FontSize(8);
                     P(sc, "Ce nu s-a putut verifica").Bold().FontSize(8.5f);
                     foreach (var s in box.NotChecked) P(sc, "• " + W(s)).FontSize(8);
                 });
@@ -123,14 +130,14 @@ public static class ControlReportPdf
                         rc.Item().Text(W("Sunt probele de încredere? " + (pre.BlocksConfirmed ? "NU — " + preLine + " " : "") + result.Trust)).FontSize(8.5f);
                         rc.Item().Text(W("Ce s-a găsit? " + result.Found)).FontSize(8.5f);
                         rc.Item().Text("Ce urmează?").Bold().FontSize(8.5f);
-                        foreach (var st in result.NextSteps) rc.Item().Text(W("• " + st)).FontSize(8);
+                        foreach (var st in result.NextSteps.Where(s => s != ControlResultScreen.SaveStep)) rc.Item().Text(W("• " + st)).FontSize(8);
                     });
                 if (header is not null || result is not null)
                 {
                     col.Item().Text("Surse lipsă sau incomplete și surse necitite (înaintea verificărilor, pentru că limitează ce se poate afirma)").Bold().FontSize(9.5f).FontColor("#b45309");
                     foreach (var (text, warn) in SourceLines(f)) col.Item().Text(text).FontSize(8).FontColor(warn ? "#b45309" : Muted);
                     foreach (var c in f.Coverage.Where(c => !c.Readable)) col.Item().Text($"Sursă necitită: {c.Channel} {c.Note}").FontSize(8).FontColor("#b45309");
-                    foreach (var g in f.Gaps) col.Item().Text($"Gol: {g.Artifact} — {g.Status.ToSpec()}: {g.Reason}. Impact: {g.Impact}").FontSize(8).FontColor("#b45309");
+                    foreach (var g in f.Gaps) col.Item().Text(GapLine(g.Artifact, g.Status, g.Reason, g.Impact)).FontSize(8).FontColor("#b45309");
                 }
                 if (notes.Length > 0) col.Item().Text("Observații: " + notes);
                 // WP4: when the case holds a verification run of its investigation findings, one line (and the warning, if any) is shown here too.
@@ -142,7 +149,8 @@ public static class ControlReportPdf
                             vc.Item().PaddingTop(3).Background("#fef2f2").Border(1).BorderColor("#b91c1c").Padding(4).Text(warn).FontSize(8).Bold().FontColor("#7f1d1d");
                     });
 
-                P(col, "1. Verificări").Bold().FontSize(11).FontColor(Ink);
+                var firstOfAll = true;
+                TextObserver.Value?.Invoke("1. Verificări");
                 foreach (var area in r.Checks.GroupBy(c => c.Area))
                 {
                     var first = true;
@@ -150,8 +158,10 @@ public static class ControlReportPdf
                     {
                         // the area's name travels with its first check, so it is never left alone at the foot of a page
                         var heading = first ? area.Key : null; first = false;
-                        col.Item().EnsureSpace(heading is null ? 70 : 90).Column(block =>
+                        var section = firstOfAll; firstOfAll = false;
+                        col.Item().EnsureSpace(section ? 120 : heading is null ? 70 : 90).Column(block =>
                         {
+                        if (section) block.Item().PaddingBottom(6).Text("1. Verificări").Bold().FontSize(11).FontColor(Ink);
                         if (heading is not null) block.Item().PaddingBottom(4).Text(heading).Bold().FontSize(9.5f);
                         block.Item().Border(0.5f).BorderColor(Line).Padding(5).Column(cc =>
                         {
@@ -180,6 +190,8 @@ public static class ControlReportPdf
                     var text = $"{q.Id} · {q.Question} — {LogAnalyzer.Dfir.Flow.ManualChecks.AnswerText(a?.Answer ?? LogAnalyzer.Dfir.Flow.ManualAnswer.NotAnswered)}";
                     col.Item().Text(text + (a?.Note is { Length: > 0 } n ? $". Observație: {n}" : "")).FontSize(8)
                         .FontColor(a?.Answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No ? "#b91c1c" : Ink);
+                    var before = comparison is null ? "" : LogAnalyzer.Dfir.Flow.ManualChecks.Recall(ReportClock.Day(comparison.PreviousUtc), comparison.PreviousManual.FirstOrDefault(m => m.Id == q.Id));
+                    if (before.Length > 0) P(col, before).FontSize(7.5f).FontColor("#b45309");
                 }
 
                 col.Item().Text("2. Activitatea utilizatorilor").Bold().FontSize(11).FontColor(Ink);
@@ -201,7 +213,8 @@ public static class ControlReportPdf
                 {
                 chrono.Spacing(8);
                 chrono.Item().Text($"3. Cronologia acțiunilor importante ({r.Actions.Count})").Bold().FontSize(11).FontColor(Ink);
-                chrono.Item().Table(t =>
+                if (r.Actions.Count == 0) chrono.Item().Text("Nicio acțiune de trecut în cronologie din sursele citite.").FontColor(Muted);
+                else chrono.Item().Table(t =>
                 {
                     t.ColumnsDefinition(c => { c.ConstantColumn(70); c.RelativeColumn(1.3f); c.RelativeColumn(1.4f); c.RelativeColumn(3); });
                     t.Header(h =>
@@ -248,8 +261,10 @@ public static class ControlReportPdf
                     foreach (var c in f.Coverage)
                         cov.Item().Text(CoverageLine(c)).FontSize(7.5f);
                 });
-                foreach (var g in f.Gaps)
-                    col.Item().Text($"Gol: {g.Artifact} — {g.Status.ToSpec()}: {g.Reason}. Impact: {g.Impact}").FontSize(7.5f).FontColor("#b45309");
+                if ((header is not null || result is not null) && f.Gaps.Count > 0)   // listed in full before the checks
+                    col.Item().Text($"Sursele lipsă sau incomplete ({f.Gaps.Count}) sunt enumerate înaintea verificărilor, la începutul raportului.").FontSize(7.5f).FontColor("#b45309");
+                else foreach (var g in f.Gaps)
+                    col.Item().Text(GapLine(g.Artifact, g.Status, g.Reason, g.Impact)).FontSize(7.5f).FontColor("#b45309");
                 col.Item().PaddingTop(6).Text("„DE VERIFICAT” înseamnă că faptele sunt prezentate, dar numai organizația poate spune dacă au fost autorizate. " +
                                               "„NEDETERMINAT” înseamnă că verificarea nu s-a putut face, din motivul scris în dreptul ei; nu înseamnă că activitatea nu a avut loc.").FontSize(7).Italic().FontColor(Muted);
 
@@ -306,9 +321,10 @@ public static class ControlReportPdf
         A(StatusText(ControlStatus.Conform)); A(StatusText(ControlStatus.Neconform)); A(StatusText(ControlStatus.DeVerificat)); A(StatusText(ControlStatus.Nedeterminat));
         if (r.Count(ControlStatus.NuSeAplica) > 0) A(StatusText(ControlStatus.NuSeAplica));
         if (header is not null) { A(header.MarkingLine); A(header.SignatureLeft); A(header.SignatureRight); foreach (var (l, v) in header.Lines()) { A(l); A(v); } }
-        var box = ControlConclusion.Build(r);
+        var box = ControlConclusion.Build(r, manual ?? []);
+        foreach (var s in box.Controller) A(s);
         A(box.Verdict); A(box.Meaning); foreach (var s in box.Serious.Concat(box.NextSteps).Concat(box.NotChecked)) A(s);
-        if (result is not null) { A(result.Headline); A(result.Problem); A(result.Seriousness); A(result.Trust); A(result.Found); foreach (var s in result.NextSteps) A(s); }
+        if (result is not null) { A(result.Headline); A(result.Problem); A(result.Seriousness); A(result.Trust); A(result.Found); foreach (var s in result.NextSteps.Where(s => s != ControlResultScreen.SaveStep)) A(s); }
         foreach (var c in f.Coverage) { A(c.Channel); A(c.Note); }
         foreach (var g in f.Gaps) { A(g.Artifact); A(g.Reason); A(g.Impact); }
         foreach (var c in r.Checks)
@@ -331,17 +347,36 @@ public static class ControlReportPdf
 
     /// <summary>Printed on every page: the report is official only with the security officer's qualified electronic signature (owner decision 2026-10-16).</summary>
     /// <summary>Page 1: what has to be done, by whom and by when, counted from the recorded measures; nothing is assumed for what is missing.</summary>
-    public static IReadOnlyList<string> MeasuresSummary(IReadOnlyList<CorrectiveAction>? actions, DateOnly today)
+    public static IReadOnlyList<string> MeasuresSummary(IReadOnlyList<CorrectiveAction>? actions, DateOnly today,
+        IReadOnlyList<ControlCheck>? checks = null, IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult>? manual = null)
     {
         if (actions is null) return ["Măsurile, responsabilii și termenele nu sunt stabilite în acest raport."];
         var open = actions.Where(a => a.State == CorrectiveState.Deschisa).ToList();
-        if (open.Count == 0) return ["Nicio neconformitate deschisă."];
+        // a „NU” of the controller without a measure is said, never covered by „toate cu măsură”
+        var unmeasured = LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual ?? []).Select(d => d.Check.Id).Where(id => !actions.Any(a => a.CheckId == id)).ToList();
+        var missing = unmeasured.Count == 0 ? null : $"Pentru {(unmeasured.Count == 1 ? "abaterea constatată" : "abaterile constatate")} de controlor ({string.Join(", ", unmeasured)}) nu este stabilită nicio măsură în acest raport.";
+        if (open.Count == 0) return missing is null ? ["Nicio neconformitate deschisă."] : [missing];
         int incomplete = CorrectiveActions.Missing(open).Count;
         var l = new List<string>
         {
             LogAnalyzer.Dfir.Language.RoText.CountFem(open.Count, "neconformitate deschisă", "neconformități deschise")
             + (incomplete == 0 ? (open.Count == 1 ? ", cu măsură, responsabil și termen." : ", toate cu măsură, responsabil și termen.") : $"; fără măsură, responsabil sau termen complet: {incomplete}."),
         };
+        if (missing is not null) l.Add(missing);
+        // the number of open non-conformities and the number of NECONFORM checks are explained when they differ
+        if (checks is not null)
+        {
+            var bad = checks.Where(c => c.Status == ControlStatus.Neconform).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+            if (open.Count != bad.Count)
+            {
+                var questions = open.Where(a => LogAnalyzer.Dfir.Flow.ManualChecks.All.Any(q => q.Id == a.CheckId) && !bad.Contains(a.CheckId)).Select(a => a.CheckId).ToList();
+                var carried = open.Select(a => a.CheckId).Where(id => !bad.Contains(id) && !questions.Contains(id)).ToList();
+                var parts = new List<string>();
+                if (carried.Count > 0) parts.Add($"rămase deschise de la un control anterior, deși verificarea nu este NECONFORMĂ acum: {string.Join(", ", carried)}");
+                if (questions.Count > 0) parts.Add($"din răspunsurile controlorului: {string.Join(", ", questions)}");
+                if (parts.Count > 0) l.Add($"Verificări NECONFORME acum: {bad.Count}. Neconformitățile deschise le includ și pe cele {string.Join("; și pe cele ", parts)}.");
+            }
+        }
         var who = open.Where(a => !string.IsNullOrWhiteSpace(a.Responsible)).GroupBy(a => a.Responsible.Trim(), StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.CurrentCulture).ToList();
         if (who.Count > 0)
@@ -363,7 +398,7 @@ public static class ControlReportPdf
             : (c.Records == 0 ? "niciun eveniment dintre cele căutate" : $"{LogAnalyzer.Dfir.Language.RoText.Count(c.Records, "eveniment citit", "evenimente citite")}")
               + (c.OldestUtc is { } o ? $"; cel mai vechi eveniment din jurnal: {ReportClock.Stamp(o)}" : "");
         var note = ReportClock.Localize(c.Note);
-        return $"{c.Channel}: {read}{(note.Length > 0 ? "; " + note : "")}.";
+        return $"{c.Channel}: {read}{(note.Length > 0 ? "; " + note.TrimEnd('.', ' ') : "")}.";
     }
 
     /// <summary>What limits the sources, before the checks; the reassuring sentence only when nothing at all limits them.</summary>
@@ -404,9 +439,9 @@ public static class ControlReportPdf
         // the install date is recorded with the anchor and compared at the next control (A16): it goes on the paper next to the code
         // the values STORED in the anchored state entry (read back from the log), never a fresh computation
         l.Add(r.AnchoredState is { } st
-            ? "Data instalării aplicației (din starea ancorată): " + (st.Utc is { } inst ? ReportClock.Stamp(inst) : "necunoscută") +
+            ? "Data instalării aplicației (din starea ancorată): " + (st.Utc is { } inst ? ReportClock.Seconds(inst) : "necunoscută") +
               (st.Basis.Length > 0 ? $" ({ReportClock.Localize(st.Basis)})" : "") +
-              (st.Chain is { } c ? $"; identitatea jurnalului: prima înregistrare {c.FirstKind} la {ReportClock.Localize(c.FirstWhenUtc.ToString())}, amprenta {(c.FirstHash.Length > 16 ? c.FirstHash[..16] : c.FirstHash)}" : "") +
+              (st.Chain is { } c ? $"; identitatea jurnalului: prima înregistrare {c.FirstKind} la {Written(c.FirstWhenUtc)}, amprenta {(c.FirstHash.Length > 16 ? c.FirstHash[..16] : c.FirstHash)}" : "") +
               ". Treceți-le pe procesul-verbal lângă cod."
             : "Data instalării aplicației: indisponibilă (starea ancorată nu a fost scrisă).");
         // review of PR #295: the register in force goes on the paper, so the officer compares it across stations
@@ -422,6 +457,24 @@ public static class ControlReportPdf
             l.Add($"Ofițer de securitate declarat pe stație (neconfirmat): {o.Name}, amprenta certificatului {o.Fingerprint} ({o.Basis}). Se confirmă doar prin amprenta de pe procesul-verbal semnat.");
         return l;
     }
+
+    /// <summary>A stored round-trip time as a person writes it on paper: the station's clock, to the second.</summary>
+    private static string Written(string stored) =>
+        DateTimeOffset.TryParse(stored, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var t) ? ReportClock.Seconds(t) : stored;
+
+    /// <summary>The state of a missing or incomplete source, in words.</summary>
+    private static string GapState(LogAnalyzer.Dfir.Model.EvidenceStatus s) => s switch
+    {
+        LogAnalyzer.Dfir.Model.EvidenceStatus.Failed => "citirea a eșuat",
+        LogAnalyzer.Dfir.Model.EvidenceStatus.NotAvailable => "indisponibilă",
+        LogAnalyzer.Dfir.Model.EvidenceStatus.Partial => "citită parțial",
+        LogAnalyzer.Dfir.Model.EvidenceStatus.Empty => "fără date",
+        LogAnalyzer.Dfir.Model.EvidenceStatus.SkippedByDesign => "necitită intenționat",
+        _ => "citită",
+    };
+
+    private static string GapLine(string artifact, LogAnalyzer.Dfir.Model.EvidenceStatus status, string reason, string impact) =>
+        $"Gol: {artifact} — {GapState(status)}: {reason.TrimEnd('.', ' ')}. Impact: {impact}";
 
     /// <summary>The classified section for the JSON report (the origins are runtime objects and are left out).</summary>
     private static object? ClassifiedJson(ControlReport r) => r.Classified is not { } c ? null : new
@@ -486,6 +539,7 @@ public static class ControlReportPdf
         l.AddRange(DeviceAlertLines(alerts, f.DeviceAudit is null, maxDevices));
         l.Add(("Dispozitivele (stare, tip, nume, producător/model, VID/PID, serie, capacitate/literă, utilizator la conectare, prima apariție, ultima conectare/deconectare, nr. de înregistrare, registru)", true, Ink));
         var offending = new HashSet<LogAnalyzer.Dfir.Devices.DeviceJournalEntry>(s.Offending);
+        if (s.Devices.Count == 0) l.Add(("Niciun dispozitiv de acest fel văzut de monitor în perioadă.", false, Muted));
         foreach (var d in s.Offending.Concat(s.Devices.Where(d => !offending.Contains(d))).Take(maxDevices))
             l.Add(((offending.Contains(d) ? "ÎNCALCĂ REGULA: " : "") + LogAnalyzer.Dfir.Devices.DeviceMonitorReport.Line(d, f.DeviceAudit, journal.PendingSeals), false, offending.Contains(d) ? Red : Ink));
         if (s.Devices.Count > maxDevices) l.Add(($"… încă {LogAnalyzer.Dfir.Language.RoText.Count(s.Devices.Count - maxDevices, "dispozitiv", "dispozitive")} (în jurnalul monitorului).", false, Muted));

@@ -108,6 +108,16 @@ public static class ManualChecks
         _ => "Neverificat",
     };
 
+    /// <summary>The questions answered „NU”, in the order of the list, with the controller's note: deviations a person found, not the program.</summary>
+    public static IReadOnlyList<(ManualCheck Check, string Note)> Deviations(IReadOnlyCollection<ManualCheckResult> results) =>
+        All.Select(q => (Check: q, Result: results.FirstOrDefault(r => r.Id == q.Id))).Where(x => x.Result?.Answer == ManualAnswer.No)
+           .Select(x => (x.Check, x.Result!.Note.Trim())).ToList();
+
+    /// <summary>What is recalled beside a question at the next control; the answer itself is given again. Empty = it was not „NU”.</summary>
+    public static string Recall(string previousDay, ManualCheckResult? previous) =>
+        previous is not { Answer: ManualAnswer.No } ? ""
+        : $"La controlul din {previousDay} răspunsul a fost NU" + (previous.Note.Trim() is { Length: > 0 } n ? $": {n}" : ".");
+
     /// <summary>One line per question for the report and the result screen; unanswered questions are listed as „Neverificat”, never dropped.</summary>
     public static string Summary(IReadOnlyCollection<ManualCheckResult> results)
     {

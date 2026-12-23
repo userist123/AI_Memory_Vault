@@ -44,6 +44,9 @@ public sealed class CorrectiveAction : INotifyPropertyChanged
     /// <summary>The previous control it was carried from; null = recorded at this control.</summary>
     public DateTimeOffset? CarriedFromUtc { get; set; }
 
+    /// <summary>The officer who closed it himself (empty = closed by the program, or still open); <see cref="Note"/> holds his reason.</summary>
+    public string ClosedBy { get; set; } = "";
+
     [JsonIgnore] public string StateText => State == CorrectiveState.Inchisa ? "Închisă" : "Deschisă";
     // what the table marks as missing: a proposal that was not accepted is still a missing measure
     [JsonIgnore] public bool NeedsMeasure => State == CorrectiveState.Deschisa && (string.IsNullOrWhiteSpace(Measure) || Proposed);
@@ -105,7 +108,8 @@ public static class CorrectiveActions
                 a.Note = $"Închisă: verificarea {c.Id} este CONFORMĂ la acest control.";
             }
             else
-                a.Note = c is null ? $"Rămâne deschisă: verificarea {old.CheckId} nu a fost evaluată la acest control, deci remedierea nu se poate constata."
+                a.Note = c is null && LogAnalyzer.Dfir.Flow.ManualChecks.All.Any(q => q.Id == old.CheckId) ? StillOpen(old.CheckId, LogAnalyzer.Dfir.Flow.ManualAnswer.NotAnswered)
+                     : c is null ? $"Rămâne deschisă: verificarea {old.CheckId} nu a fost evaluată la acest control, deci remedierea nu se poate constata."
                      : c.Status == ControlStatus.Neconform ? $"Rămâne deschisă: verificarea {c.Id} este tot NECONFORMĂ."
                      : $"Rămâne deschisă: verificarea {c.Id} este {ControlReportPdf.StatusText(c.Status)} la acest control, nu CONFORMĂ, deci remedierea nu se poate constata.";
             if (reopened.Contains(old)) a.Note = old.Note + " " + a.Note;
@@ -114,6 +118,52 @@ public static class CorrectiveActions
         foreach (var c in current.Where(c => c.Status == ControlStatus.Neconform && !carried.Contains(c.Id)).GroupBy(c => c.Id).Select(g => g.First()))
             list.Add(new CorrectiveAction { CheckId = c.Id, Title = c.Title, OpenedUtc = collectedUtc });
         return list;
+    }
+
+    /// <summary>
+    /// The controller's answers in the register: a „NU” is a non-conformity that asks for a measure like a NECONFORM check. „Da” closes one carried from an
+    /// earlier control; any other answer leaves a carried one open. A row added at this control goes away when its answer is no longer „NU”.
+    /// </summary>
+    public static void SyncManual(IList<CorrectiveAction> items, IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult> manual, DateTimeOffset collectedUtc)
+    {
+        foreach (var q in LogAnalyzer.Dfir.Flow.ManualChecks.All)
+        {
+            var answer = manual.FirstOrDefault(m => m.Id == q.Id)?.Answer ?? LogAnalyzer.Dfir.Flow.ManualAnswer.NotAnswered;
+            var a = items.FirstOrDefault(x => x.CheckId == q.Id);
+            if (a is null)
+            {
+                if (answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No) items.Add(new CorrectiveAction { CheckId = q.Id, Title = q.Question, OpenedUtc = collectedUtc });
+                continue;
+            }
+            if (a.ClosedBy.Length > 0) continue;   // closed by the officer: his own act
+            if (a.CarriedFromUtc is null) { if (answer != LogAnalyzer.Dfir.Flow.ManualAnswer.No) items.Remove(a); continue; }
+            bool yes = answer == LogAnalyzer.Dfir.Flow.ManualAnswer.Yes;
+            a.State = yes ? CorrectiveState.Inchisa : CorrectiveState.Deschisa;
+            a.ClosedUtc = yes ? collectedUtc : null;
+            a.Note = yes ? $"Închisă: controlorul a răspuns „Da” la întrebarea {q.Id} la acest control." : StillOpen(q.Id, answer);
+        }
+    }
+
+    private static string StillOpen(string id, LogAnalyzer.Dfir.Flow.ManualAnswer answer) => answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No
+        ? $"Rămâne deschisă: răspunsul la întrebarea {id} este tot NU."
+        : $"Rămâne deschisă: la întrebarea {id} nu s-a răspuns „Da” la acest control.";
+
+    /// <summary>
+    /// The officer closes a measure himself, with a reason and his name, when the program cannot: the check is DE VERIFICAT (some checks have no CONFORM
+    /// result at all), or it is a question of the controller. Returns the reason of a refusal, in which case nothing changes; null = closed.
+    /// </summary>
+    public static string? CloseByOfficer(CorrectiveAction a, IReadOnlyList<ControlCheck> current, string reason, string officer, DateTimeOffset whenUtc)
+    {
+        if (a.State != CorrectiveState.Deschisa) return "Măsura este deja închisă.";
+        var check = current.FirstOrDefault(c => c.Id == a.CheckId);
+        if (check is null ? !LogAnalyzer.Dfir.Flow.ManualChecks.All.Any(q => q.Id == a.CheckId) : check.Status != ControlStatus.DeVerificat)
+            return $"Măsura {a.CheckId} nu poate fi închisă de mână: se închide de mână doar când verificarea ei este DE VERIFICAT.";
+        if (string.IsNullOrWhiteSpace(reason)) return "Scrieți motivul închiderii.";
+        if (string.IsNullOrWhiteSpace(officer)) return "Scrieți numele ofițerului care închide măsura.";
+        a.ClosedBy = officer.Trim();
+        a.State = CorrectiveState.Inchisa; a.ClosedUtc = whenUtc;
+        a.Note = $"Închisă de ofițer ({a.ClosedBy}), cu motivul: {reason.Trim().TrimEnd('.')}. Programul nu a constatat remedierea.";
+        return null;
     }
 
     /// <summary>
@@ -214,7 +264,8 @@ public static class CorrectiveActions
         var closed = actions.Where(a => a.State == CorrectiveState.Inchisa).ToList();
         int overdue = open.Count(a => IsOverdue(a, today));
         l.Add(($"Deschise: {open.Count}" + (overdue > 0 ? $", dintre care cu termen depășit: {overdue}" : "") + $". Închise la acest control: {closed.Count}. " +
-               "O măsură se închide doar când verificarea ei iese CONFORMĂ la un control.", true, "#0f172a"));
+               "Programul închide o măsură doar când verificarea ei iese CONFORMĂ la un control" +
+               (closed.Any(a => a.ClosedBy.Length > 0) ? "; cele închise de ofițer sunt scrise cu numele și motivul lui." : "."), true, "#0f172a"));
         foreach (var a in open.OrderByDescending(a => IsOverdue(a, today)).ThenBy(a => a.CheckId, StringComparer.Ordinal))
         {
             bool late = IsOverdue(a, today);
@@ -226,7 +277,8 @@ public static class CorrectiveActions
             if (a.Note.Length > 0) l.Add((a.Note, false, "#475569"));
         }
         foreach (var a in closed.OrderBy(a => a.CheckId, StringComparer.Ordinal))
-            l.Add(($"{a.CheckId} {a.Title} — ÎNCHISĂ. Măsura: {(string.IsNullOrWhiteSpace(a.Measure) ? "—" : a.Measure.Trim())}. {a.Note}", false, "#15803d"));
+            l.Add(($"{a.CheckId} {a.Title} — {(a.ClosedBy.Length > 0 ? "ÎNCHISĂ DE OFIȚER" : "ÎNCHISĂ")}. Măsura: {(string.IsNullOrWhiteSpace(a.Measure) ? "—" : a.Measure.Trim().TrimEnd('.'))}. {a.Note}", false,
+                   a.ClosedBy.Length > 0 ? "#475569" : "#15803d"));
         return l;
     }
 }
