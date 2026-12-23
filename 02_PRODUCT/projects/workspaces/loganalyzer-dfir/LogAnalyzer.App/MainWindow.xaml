@@ -91,13 +91,21 @@
                         Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1180}">
                     <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFontFamily}" FontSize="14"/>
                 </Button>
+                <Button Grid.Column="1" HorizontalAlignment="Left" Margin="54,0,0,0" Padding="9,7" VerticalAlignment="Center" Command="{Binding OpenSearchCommand}" Content="Caută" FontSize="11.5"
+                        Style="{StaticResource FrameButtonStyle}" ToolTip="Caută în evenimente, reguli și artefacte" AutomationProperties.Name="Caută în evenimente, reguli și artefacte"
+                        Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1180}"/>
                 <Grid Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="120" MaxWidth="440" Margin="12,0" VerticalAlignment="Center"
                       Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1180}">
-                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FrameSearchBoxStyle}" Tag="Caută în evenimente, reguli și artefacte" Height="34" Padding="32,6,64,6" FontSize="11.5" ToolTip="Căutare în evenimente, reguli și artefacte (Ctrl+K)" AutomationProperties.Name="Căutare"/>
+                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FrameSearchBoxStyle}" Tag="Caută în evenimente, reguli și artefacte" Height="34" Padding="32,6,64,6" FontSize="11.5" ToolTip="Scrieți ce căutați și apăsați Enter: apare lista cu ce s-a găsit. Ctrl+K este saltul rapid la o pagină." AutomationProperties.Name="Căutare">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Enter" Command="{Binding SearchCommand}"/>
+                            <KeyBinding Key="Escape" Command="{Binding CloseSearchCommand}"/>
+                        </TextBox.InputBindings>
+                    </TextBox>
                     <Path Data="M 9 2 C 5.1 2 2 5.1 2 9 C 2 12.9 5.1 16 9 16 C 10.7 16 12.2 15.4 13.4 14.4 L 17.3 18.3 C 17.7 18.7 18.3 18.7 18.7 18.3 C 19.1 17.9 19.1 17.3 18.7 16.9 L 14.8 13 C 15.6 11.8 16 10.5 16 9 C 16 5.1 12.9 2 9 2 Z M 9 4 C 11.8 4 14 6.2 14 9 C 14 11.8 11.8 14 9 14 C 6.2 14 4 11.8 4 9 C 4 6.2 6.2 4 9 4 Z"
                           Fill="{StaticResource FrameTextMutedBrush}" IsHitTestVisible="False" Stretch="Uniform" Width="14" Height="14" HorizontalAlignment="Left" Margin="10,0,0,0" VerticalAlignment="Center"/>
                     <Border Background="{StaticResource FrameActiveBrush}" CornerRadius="3" Padding="4,1" HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center">
-                        <TextBlock Text="Ctrl+K" FontSize="11" Foreground="{StaticResource FrameTextMutedBrush}"/>
+                        <TextBlock Text="Enter" FontSize="11" Foreground="{StaticResource FrameTextMutedBrush}"/>
                     </Border>
                 </Grid>
 
@@ -342,6 +350,7 @@
                     <TextBlock Text="{Binding WorkspaceSourceLine}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
                                AutomationProperties.HelpText="Sursa datelor din paginile avansate"/>
                 </Border>
+                <ctrl:SearchFilterBar/>
                 </StackPanel>
                 <!-- TabControl Region Host (Bound to SelectedTabIndex & SelectedModuleIndex) -->
                 <TabControl x:Name="PageHost" Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}" BorderThickness="0" Background="Transparent">
@@ -442,6 +451,7 @@
 
         <!-- GLOBAL OVERLAYS & MODALS -->
         <!-- over the whole window: without the span it lived in the 64 px header row and only its dim backdrop showed -->
+        <ctrl:SearchResultsPanel Grid.Row="1"/>
         <ctrl:CommandPalette Grid.RowSpan="3"/>
         <ctrl:LiveAlertToast Grid.RowSpan="3"/>
         <ctrl:AnalystNotesDrawer Grid.RowSpan="3"/>

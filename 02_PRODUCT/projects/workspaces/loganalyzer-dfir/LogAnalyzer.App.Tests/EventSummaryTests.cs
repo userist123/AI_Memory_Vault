@@ -1,0 +1,93 @@
+using LogAnalyzer.Core.Models;
+using LogAnalyzer.UI.ViewModels;
+using Xunit;
+
+namespace LogAnalyzer.App.Tests;
+
+/// <summary>The short text of a row of „Jurnale Windows” says the fact: every row of the demonstration began with „Date sintetice — Microsoft-Windows-Security-Auditing 46…” and none said which program.</summary>
+public sealed class EventSummaryTests
+{
+    private static ParsedEvent E(int id, string provider, params (string Name, string Value)[] fields) => new()
+    {
+        EventId = id, ProviderName = provider, MachineName = "LAB-PC", Message = "A new process has been created.\r\n\r\nCreator Subject:\r\n\tAccount Name:\t\tana",
+        XmlData = "<Event><EventData>" + string.Concat(fields.Select(f => $"<Data Name=\"{f.Name}\">{System.Net.WebUtility.HtmlEncode(f.Value)}</Data>")) + "</EventData></Event>",
+    };
+    private const string Security = "Microsoft-Windows-Security-Auditing";
+    private static readonly (string, string)[] ByAna = [("SubjectUserName", "ana"), ("SubjectDomainName", "LAB")];
+
+    [Fact]
+    public void A_started_program_is_named_with_who_started_it_and_the_command() =>
+        Assert.Equal(@"Program pornit: cmd.exe, de contul LAB\ana. Comanda: cmd.exe /c whoami",
+            EventSummary.Of(E(4688, Security, [.. ByAna, ("NewProcessName", @"C:\Windows\System32\cmd.exe"), ("CommandLine", "cmd.exe /c whoami")])));
+
+    [Fact]
+    public void Without_a_command_line_the_file_is_named() =>
+        Assert.Equal(@"Program pornit: x.exe, de contul LAB\ana. Fișierul: C:\Temp\x.exe", EventSummary.Of(E(4688, Security, [.. ByAna, ("NewProcessName", @"C:\Temp\x.exe")])));
+
+    [Theory]
+    [InlineData(4624, "10", "10.0.0.5", @"Conectare reușită: LAB\ion (prin Remote Desktop), de la adresa 10.0.0.5")]
+    [InlineData(4624, "2", "127.0.0.1", @"Conectare reușită: LAB\ion (la tastatură)")]
+    [InlineData(4625, "3", "10.0.0.5", @"Conectare refuzată: LAB\ion (prin rețea), de la adresa 10.0.0.5")]
+    public void A_logon_says_who_how_and_from_where(int id, string type, string address, string expected) =>
+        Assert.Equal(expected, EventSummary.Of(E(id, Security, ("TargetUserName", "ion"), ("TargetDomainName", "LAB"), ("LogonType", type), ("IpAddress", address))));
+
+    [Theory]
+    [InlineData("0x2", ", cu drept de modificare")]
+    [InlineData("0x1", "")]
+    public void A_used_file_is_named(string mask, string right) =>
+        Assert.Equal(@"Fișier folosit: D:\Date\plan.docx, de contul LAB\ana, cu programul winword.exe" + right,
+            EventSummary.Of(E(4663, Security, [.. ByAna, ("ObjectType", "File"), ("ObjectName", @"D:\Date\plan.docx"), ("AccessMask", mask), ("ProcessName", @"C:\Office\winword.exe")])));
+
+    [Fact]
+    public void An_installed_service_is_named_with_its_file() =>
+        Assert.Equal(@"Serviciu instalat: Actualizare. Fișierul: C:\Temp\a.exe -k", EventSummary.Of(E(7045, "Service Control Manager", ("ServiceName", "Actualizare"), ("ImagePath", @"C:\Temp\a.exe -k"), ("ServiceType", "user mode service"))));
+
+    [Fact]
+    public void A_changed_group_and_a_new_account_say_who_did_it()
+    {
+        Assert.Equal(@"Cont creat: LAB\nou, de contul LAB\ana", EventSummary.Of(E(4720, Security, [.. ByAna, ("TargetUserName", "nou"), ("TargetDomainName", "LAB")])));
+        Assert.Equal(@"Cont adăugat în grupul Administrators: nou, de contul LAB\ana",
+            EventSummary.Of(E(4732, Security, [.. ByAna, ("TargetUserName", "Administrators"), ("MemberName", "CN=nou,CN=Users,DC=lab")])));
+    }
+
+    private static ParsedEvent OfCase(int id, string text) => new() { EventId = id, ProviderName = Security, Message = text, XmlData = AdvancedCaseData.CaseTimelineMarker };
+
+    [Fact]
+    public void A_row_of_a_case_timeline_says_the_fact_its_first_fields_hold()
+    {
+        Assert.Equal(@"Program pornit: cmd.exe, de contul LAB\ana. Fișierul: C:\Windows\cmd.exe (date sintetice)",
+            EventSummary.Of(OfCase(4688, $@"Date sintetice — {Security} 4688: SubjectUserName=ana; SubjectDomainName=LAB; NewProcessName=C:\Windows\cmd.exe")));
+        // how the account logged on is not among the fields the row kept: nothing is said about it, not that the event lacks it
+        Assert.Equal(@"Conectare reușită: LAB\ion", EventSummary.Of(OfCase(4624, $"{Security} 4624: TargetUserName=ion; TargetDomainName=LAB")));
+    }
+
+    [Fact]
+    public void A_value_that_imitates_a_field_is_not_taken_for_one()
+    {
+        var text = $@"{Security} 4688: SubjectUserName=ana; NewProcessName=C:\a; SubjectUserName=sef.exe";
+        Assert.DoesNotContain("Program pornit", EventSummary.Of(OfCase(4688, text)));
+        Assert.Contains("SubjectUserName=ana", EventSummary.Of(OfCase(4688, text)));
+    }
+
+    [Fact]
+    public void An_event_whose_meaning_is_not_known_keeps_its_own_text_and_one_without_text_shows_its_fields()
+    {
+        Assert.Equal("Orice text pe două rânduri", EventSummary.Of(new ParsedEvent { EventId = 77, ProviderName = "Altul", Message = "Orice text\r\npe două rânduri" }));
+        var bare = E(77, "Altul", ("Cale", @"C:\x"), ("Stare", "0"));
+        bare.Message = null;
+        Assert.Equal(@"Cale: C:\x; Stare: 0", EventSummary.Of(bare));
+        Assert.Equal("Evenimentul nu are un text al lui.", EventSummary.Of(new ParsedEvent { EventId = 77 }));
+    }
+
+    [Fact]
+    public void A_password_in_a_command_is_hidden_in_the_list_too() =>
+        Assert.DoesNotContain("Secret123", EventSummary.Of(E(4688, Security, [.. ByAna, ("NewProcessName", @"C:\Windows\net.exe"), ("CommandLine", "net use \\\\srv\\x /user:ana password:Secret123")])));
+
+    [Fact]
+    public void The_pointer_shows_the_fact_and_the_events_own_text()
+    {
+        var whole = EventSummary.Whole(E(4688, Security, [.. ByAna, ("NewProcessName", @"C:\Windows\cmd.exe")]));
+        Assert.StartsWith(@"Program pornit: cmd.exe, de contul LAB\ana", whole);
+        Assert.Contains("A new process has been created.", whole);
+    }
+}

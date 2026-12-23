@@ -7,19 +7,26 @@
         <Style x:Key="OnlyWithSelectedEventStyle" TargetType="StackPanel">
             <Style.Triggers><DataTrigger Binding="{Binding SelectedEvent}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
         </Style>
+        <!-- the short text of a row; the pointer shows the event's own text too -->
+        <Style x:Key="EventTextStyle" TargetType="TextBlock" BasedOn="{StaticResource TwoLineCellTextStyle}">
+            <Setter Property="ToolTip" Value="{Binding Converter={x:Static conv:EventSummaryConverter.Whole}}"/>
+        </Style>
+        <Style x:Key="EventTextOneLineStyle" TargetType="TextBlock" BasedOn="{StaticResource OneLineCellTextStyle}">
+            <Setter Property="ToolTip" Value="{Binding Converter={x:Static conv:EventSummaryConverter.Whole}}"/>
+        </Style>
     </UserControl.Resources>
-    <DockPanel Margin="20">
+    <DockPanel x:Name="PageRoot" Margin="20">
         <!-- standard page header: title, one-line explanation, register rule -->
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Style="{StaticResource PageTitleStyle}" Text="Jurnale Windows (EVTX)"/>
-            <TextBlock Style="{StaticResource PageLeadStyle}" Text="Evenimentele din jurnalele Windows încărcate, cu filtrare și detaliile fiecărui eveniment."/>
-            <Border Style="{StaticResource PageRuleStyle}"/>
+            <TextBlock x:Name="Lead" Style="{StaticResource PageLeadStyle}" Text="Evenimentele din jurnalele Windows încărcate, cu filtrare și detaliile fiecărui eveniment."/>
+            <Border x:Name="Rule" Style="{StaticResource PageRuleStyle}"/>
         </StackPanel>
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="2*"/>
-            <ColumnDefinition Width="4"/>
-            <ColumnDefinition Width="1*"/>
+            <ColumnDefinition x:Name="SplitterColumn" Width="4"/>
+            <ColumnDefinition x:Name="DetailsColumn" Width="1*"/>
         </Grid.ColumnDefinitions>
 
         <!-- Left 2 Panes: Filter/Query Bar, Main Virtualized DataGrid, Process Tree. On a low window (1366x768 with a case open) the pane scrolls: the last rows of the table lay under the page buttons. -->
@@ -33,13 +40,13 @@
             </Grid.Style>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
+                <RowDefinition x:Name="TableRow" Height="*"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <!-- Top Filter / Search Query Console -->
-            <Border Grid.Row="0" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12" Padding="14">
+            <Border x:Name="FilterCard" Grid.Row="0" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12" Padding="14">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -47,9 +54,11 @@
                     </Grid.RowDefinitions>
                     
                     <!-- Search Input & Quick Action Row -->
-                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                    <Grid Grid.Row="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <Grid Margin="0,0,10,0">
@@ -57,11 +66,14 @@
                             <TextBlock Text="Filtrează după ID de eveniment, mesaj, sursă sau stație" Tag="{Binding Text, ElementName=EventFilterBox}" Style="{StaticResource InputHintStyle}"/>
                         </Grid>
                         <Button Grid.Column="1" Content="Șterge filtrele" Command="{Binding ClearFiltersCommand}" Width="100"/>
+                        <!-- only on a low screen, where the filters and the details are folded so that the rows are seen -->
+                        <ToggleButton x:Name="FiltersToggle" Grid.Column="2" Content="Filtre" Margin="8,0,0,0" Padding="10,5" Visibility="Collapsed" ToolTip="Arată sau ascunde filtrele de severitate și filtrele rapide. Un filtru care ascunde rânduri rămâne la vedere."/>
+                        <ToggleButton x:Name="DetailsToggle" Grid.Column="3" Content="Detalii" Margin="8,0,0,0" Padding="10,5" Visibility="Collapsed" ToolTip="Arată sau ascunde, în dreapta, ce înseamnă evenimentul ales."/>
                     </Grid>
                     
                     <!-- Filter Toggles: Severity & Quick Forensics -->
                     <!-- the two groups wrap, so no filter is cut off at the usual or the smallest window size -->
-                    <WrapPanel Grid.Row="1">
+                    <WrapPanel x:Name="MoreFilters" Grid.Row="1" Margin="0,10,0,0">
                         <!-- Severity Toggles -->
                         <WrapPanel VerticalAlignment="Center" Margin="0,0,16,4">
                             <TextBlock Text="Severitate:" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
@@ -82,7 +94,7 @@
             </Border>
             
             <!-- Center Forensic DataGrid -->
-            <DataGrid Grid.Row="1" MinHeight="260" ItemsSource="{Binding Events}" controls:TableMenu.SearchText="{Binding SearchEventsText}" controls:TableMenu.SearchColumns="EventId,ProviderName,MachineName,Message" SelectedItem="{Binding SelectedEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
+            <DataGrid Grid.Row="1" MinHeight="260" ItemsSource="{Binding Events}" x:Name="EventsGrid" controls:TableMenu.SearchText="{Binding SearchEventsText}" controls:TableMenu.SearchColumns="EventId,ProviderName,MachineName" SelectedItem="{Binding SelectedEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
                       VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
                 <DataGrid.ContextMenu>
                     <ContextMenu Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
@@ -113,7 +125,13 @@
                     </DataGridTextColumn>
                     <DataGridTextColumn Header="Sursă" Binding="{Binding ProviderName}" Width="140" MinWidth="140" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                     <DataGridTextColumn Header="Stație" Binding="{Binding MachineName}" Width="110" MinWidth="110" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
-                    <DataGridTextColumn Header="Mesaj / rezumat" Binding="{Binding Message}" Width="*" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                    <DataGridTextColumn x:Name="MessageColumn" Header="Mesaj / rezumat" Binding="{Binding Converter={x:Static conv:EventSummaryConverter.Line}}" Width="*" MinWidth="200" CanUserSort="False" ElementStyle="{StaticResource EventTextStyle}">
+                        <DataGridTextColumn.HeaderStyle>
+                            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                <Setter Property="ToolTip" Value="Coloana aceasta nu se sortează: s-ar ordona numai cele 100 de rânduri ale paginii, nu tot jurnalul. Pentru un anume text folosiți câmpul de filtrare de sus."/>
+                            </Style>
+                        </DataGridTextColumn.HeaderStyle>
+                    </DataGridTextColumn>
                 </DataGrid.Columns>
                 <DataGrid.InputBindings>
                     <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
@@ -134,7 +152,8 @@
                 </WrapPanel>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
                     <TextBlock Text="{Binding EvtxRowsText}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
-                    <TextBlock Text="100 pe pagină, de la cele mai noi. Sortarea din antet ordonează doar rândurile paginii afișate. Dublu clic sau Enter deschide evenimentul." Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding EvtxOrderText, StringFormat='{}{0} Dublu clic sau Enter deschide evenimentul.'}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="HiddenColumns" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" Visibility="Collapsed"/>
                 </StackPanel>
             </DockPanel>
 
@@ -160,10 +179,10 @@
         </Grid>
         </ScrollViewer>
 
-        <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="{StaticResource BorderBrush}" Margin="6,0"/>
+        <GridSplitter x:Name="Splitter" Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="{StaticResource BorderBrush}" Margin="6,0"/>
 
         <!-- Right Side: Context Inspector -->
-        <Grid Grid.Column="2">
+        <Grid x:Name="Details" Grid.Column="2">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>

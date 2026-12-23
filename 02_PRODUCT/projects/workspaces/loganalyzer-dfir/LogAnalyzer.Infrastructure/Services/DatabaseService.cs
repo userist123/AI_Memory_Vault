@@ -15,7 +15,7 @@ using LogAnalyzer.Core.Services;
 namespace LogAnalyzer.Infrastructure.Services
 {
     [SupportedOSPlatform("windows")]
-    public class DatabaseService : IDatabaseService
+    public partial class DatabaseService : IDatabaseService
     {
         private readonly string _dbPath;
         private readonly string _keyPath;
