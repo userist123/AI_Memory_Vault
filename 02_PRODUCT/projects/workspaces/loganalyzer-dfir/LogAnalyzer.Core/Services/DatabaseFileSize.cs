@@ -10,7 +10,7 @@ namespace LogAnalyzer.Core.Services
             long bytes = 0;
             foreach (var file in new[] { databasePath, databasePath + "-wal" })
                 if (new FileInfo(file) is { Exists: true } info) bytes += info.Length;
-            return $"{bytes / (1024.0 * 1024.0):F1} MB";
+            return $"{LogAnalyzer.Dfir.Language.RoText.Number(bytes / (1024.0 * 1024.0), "F1")} MB";
         }
     }
 }

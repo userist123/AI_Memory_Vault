@@ -46,5 +46,5 @@ internal sealed class RuleMeter(DetectionBudget budget, long runStart, Cancellat
         return Stopped is not null;
     }
 
-    private static string Span(TimeSpan t) => t.TotalMinutes >= 1 ? $"{t.TotalMinutes:0.#} min" : $"{t.TotalSeconds:0.###} s";
+    private static string Span(TimeSpan t) => t.TotalMinutes >= 1 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(t.TotalMinutes, "0.#")} min" : $"{LogAnalyzer.Dfir.Language.RoText.Number(t.TotalSeconds, "0.###")} s";
 }

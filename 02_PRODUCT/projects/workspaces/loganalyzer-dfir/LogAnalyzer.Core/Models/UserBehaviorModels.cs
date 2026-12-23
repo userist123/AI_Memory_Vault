@@ -44,8 +44,8 @@ namespace LogAnalyzer.Core.Models
 
         public string LogonText => Local(LogonTime) ?? "necunoscut";
         public string LogoffText => Local(LogoffTime) ?? (SessionStatus == NoLogoff ? "fără delogare în jurnal" : "necunoscut");
-        public string HoursText => ActiveHours?.ToString("0.00") ?? "necunoscut";
-        public string LockedText => LockedHours?.ToString("0.00") ?? "necunoscut";
+        public string HoursText => ActiveHours is { } h ? LogAnalyzer.Dfir.Language.RoText.Number(h, "0.00") : "necunoscut";
+        public string LockedText => LockedHours is { } h ? LogAnalyzer.Dfir.Language.RoText.Number(h, "0.00") : "necunoscut";
 
         private static string? Local(DateTime? t) => t is null ? null
             : LogAnalyzer.Dfir.Language.StationClock.Shown(new DateTimeOffset(EventTimeText.ToUtc(t.Value)), "yyyy-MM-dd HH:mm:ss");

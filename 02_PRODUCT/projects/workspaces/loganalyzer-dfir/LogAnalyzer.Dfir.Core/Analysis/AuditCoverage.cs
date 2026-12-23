@@ -72,7 +72,7 @@ public static class AuditCoverage
             {
                 var top = hits.Select(e => e.Fields.GetValueOrDefault("NewProcessName") ?? "").Where(n => n.Length > 0).Select(WinPath.GetFileName).GroupBy(n => n, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).Take(5).Select(g => $"{g.Key} ×{g.Count()}").ToList();
                 gaps.Add(new EvidenceGap(c.Artifact, EvidenceStatus.Partial,
-                    $"{LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "eveniment", "evenimente")} {string.Join("/", c.Ids)}{(top.Count > 0 ? $" (cele mai frecvente: {string.Join(", ", top)})" : "")} în doar {hours.Count} din {LogAnalyzer.Dfir.Language.RoText.Count(activeHours.Count, "oră", "ore")} cu activitate ({share:P1}; {span}): " +
+                    $"{LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "eveniment", "evenimente")} {string.Join("/", c.Ids)}{(top.Count > 0 ? $" (cele mai frecvente: {string.Join(", ", top)})" : "")} în doar {hours.Count} din {LogAnalyzer.Dfir.Language.RoText.Count(activeHours.Count, "oră", "ore")} cu activitate ({LogAnalyzer.Dfir.Language.RoText.Number(share * 100, "0.0")}%; {span}): " +
                     (missing > 0 ? $"auditul nu a fost continuu sau restul evenimentelor sunt printre înregistrările lipsă ({lost})" : "auditul nu a fost continuu"),
                     c.Impact + " în afara acestor ore", c.Alternative, "Nu (activați auditul pentru viitor)"));
             }

@@ -1114,7 +1114,7 @@ public static class Correlation
                 f.Add(new Finding
                 {
                     FindingId = Id(), RuleId = Lolbins.Contains(exe) ? "NET-LOLBIN-TRAFFIC" : "NET-USERPATH-UPLOAD",
-                    Title = Lolbins.Contains(exe) ? $"{exe} (unealtă Windows abuzată frecvent) a transferat date în rețea" : $"{exe} (dintr-o locație în care conturi fără drepturi de administrator pot scrie) a trimis {sent / 1_000_000.0:0.#} MB",
+                    Title = Lolbins.Contains(exe) ? $"{exe} (unealtă Windows abuzată frecvent) a transferat date în rețea" : $"{exe} (dintr-o locație în care conturi fără drepturi de administrator pot scrie) a trimis {LogAnalyzer.Dfir.Language.RoText.Number(sent / 1_000_000.0, "0.#")} MB",
                     Severity = Severity.High, Category = "Command and Control / Exfiltration",
                     Classification = prefetch.Count > 0 ? Classification.Correlated : Classification.Candidate, Confidence = prefetch.Count > 0 ? Confidence.High : Confidence.Medium,
                     FirstSeenUtc = cited[0].Event.Time.Utc, LastSeenUtc = ends, Process = exe, File = app,

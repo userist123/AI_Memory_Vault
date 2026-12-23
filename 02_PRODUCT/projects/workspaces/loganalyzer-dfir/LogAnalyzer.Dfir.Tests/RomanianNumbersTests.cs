@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Detection;
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.Language;
 using Xunit;
 
@@ -21,11 +22,16 @@ public sealed class RomanianNumbersTests
         ("LogAnalyzer.Core/Models/EventMatches.cs", 1, "textul întreg este scris prin string.Create cu ro-RO"),
         ("LogAnalyzer.Core/Services/AdAuditPdfReportService.cs", 1, "se schimbă pe altă ramură; rândul iese din listă după unire"),
         ("LogAnalyzer.Core/Services/PdfReportService.cs", 1, "se schimbă pe altă ramură; rândul iese din listă după unire"),
+        ("LogAnalyzer.Dfir.Core/Reporting/PdfIncrementalSigner.cs", 9, "operatori PDF, scriși cu cultura invariantă pe același rând"),
     ];
 
-    /// <summary>A number with groups whose separator comes from the region, or from the invariant culture („1,048,576” on every Windows). The „N” of a Guid has no digit.</summary>
+    /// <summary>
+    /// A number with groups or decimals whose separators come from the region; with groups also from the invariant culture („1,048,576” on every Windows).
+    /// The „N” of a Guid has no digit. „0”, „F0” and „P0” write no separator.
+    /// </summary>
     private static readonly Regex Bare = new(
-        @":(?:[Nn]\d+|#,#[#0.]*)\}|\(\s*""(?:[Nn]\d+|#,#[#0.]*)""\s*(?:\)|,\s*(?:System\.Globalization\.)?CultureInfo\.(?:InvariantCulture|CurrentCulture)\b)", RegexOptions.CultureInvariant);
+        @":(?:[Nn]\d+|#,#[#0.]*|0\.[#0]+|[FfPp][1-9]\d*)\}|ToString\(\s*""(?:0\.[#0]+|[FfPp][1-9]\d*)""\s*\)" +
+        @"|ToString\(\s*""(?:[Nn]\d+|#,#[#0.]*)""\s*(?:\)|,\s*(?:System\.Globalization\.)?CultureInfo\.(?:InvariantCulture|CurrentCulture)\b)", RegexOptions.CultureInvariant);
 
     [Fact]
     public void No_number_for_a_reader_takes_the_separator_of_the_windows_region()
@@ -55,6 +61,11 @@ public sealed class RomanianNumbersTests
     [InlineData("n.ToString(\"N0\")", true)]
     [InlineData("value?.ToString(\"N0\") ?? \"—\"", true)]
     [InlineData("n.ToString(\"N0\", CultureInfo.InvariantCulture)", true)]
+    [InlineData("$\"{b / 1e6:0.#} MB\"", true)]
+    [InlineData("$\"{share:P1}\"", true)]
+    [InlineData("hours?.ToString(\"0.00\") ?? \"necunoscut\"", true)]
+    [InlineData("v.ToString(\"0.###\", CultureInfo.InvariantCulture)", false)]
+    [InlineData("$\"{share:P0} din {seconds:0} s\"", false)]
     [InlineData("n.ToString(\"N0\", RoCulture)", false)]
     [InlineData("n.ToString(\"N0\", System.Globalization.CultureInfo.GetCultureInfo(\"ro-RO\"))", false)]
     [InlineData("$\"{Guid.NewGuid():N}\"", false)]
@@ -73,6 +84,7 @@ public sealed class RomanianNumbersTests
             Assert.Contains("depășește limita de 1.048.576 de caractere.", refused.Message);
             Assert.Equal(("50.000", "465,76", "1,5"), (RoText.Number(50_000), RoText.Number(465.76, "0.##"), RoText.Number(1.5, "0.#")));
             Assert.Equal("1.234,50", RoText.Number(1234.5, "N2"));
+            Assert.Equal(("4,5 MB", "4,3 MB"), (DeviceText.Bytes(4_500_000), DeviceText.BinaryBytes(4_500_000)));
         }
         finally { CultureInfo.CurrentCulture = before; }
     }

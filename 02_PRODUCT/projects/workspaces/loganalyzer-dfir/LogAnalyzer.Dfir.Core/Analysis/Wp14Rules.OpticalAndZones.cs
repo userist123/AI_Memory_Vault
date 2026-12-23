@@ -50,7 +50,7 @@ public static partial class Wp14Rules
         if (staged.Count > 0)
         {
             var times = staged.Select(f => f.LastWriteUtc).Where(t => t is not null).Select(t => t!.Value).OrderBy(t => t).ToList();
-            var desc = $"Folderul de pregătire a inscripționării din Windows (Burn) conține {LogAnalyzer.Dfir.Language.RoText.Count(staged.Count, "fișier", "fișiere")}: {string.Join(", ", staged.Take(6).Select(f => f.Name))}{(staged.Count > 6 ? " …" : "")} ({staged.Sum(f => f.Size) / 1_000_000.0:0.#} MB). " +
+            var desc = $"Folderul de pregătire a inscripționării din Windows (Burn) conține {LogAnalyzer.Dfir.Language.RoText.Count(staged.Count, "fișier", "fișiere")}: {string.Join(", ", staged.Take(6).Select(f => f.Name))}{(staged.Count > 6 ? " …" : "")} ({LogAnalyzer.Dfir.Language.RoText.Number(staged.Sum(f => f.Size) / 1_000_000.0, "0.#")} MB). " +
                        "Explorer copiază aici fișierele alese pentru un disc înainte de scriere și le păstrează până se termină sau se anulează inscripționarea; un fișier rămas în folder arată că cineva a pregătit conținutul pentru un disc. Nu arată dacă discul a fost scris, ce disc și cine l-a luat.";
             o.Add(Chan(c, "MEDIA-OPTICAL-STAGING", $"Fișiere pregătite pentru inscripționare: {staged.Count}", Sev(c, Severity.Medium), "OPTICAL MEDIA", "%LocalAppData%\\Microsoft\\Windows\\Burn\\Burn",
                 $"{LogAnalyzer.Dfir.Language.RoText.Count(staged.Count, "fișier", "fișiere")} în folderul de pregătire", times.Count > 0 ? times[0] : null, times.Count > 0 ? times[^1] : null, "necunoscut: folderul este al unui profil, fișierele nu poartă contul", "folderul Burn", "scriere pe disc probabilă, neconfirmată", "disc CD/DVD", desc,

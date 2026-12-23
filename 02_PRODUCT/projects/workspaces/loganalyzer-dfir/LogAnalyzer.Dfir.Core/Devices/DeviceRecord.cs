@@ -117,13 +117,13 @@ public static class DeviceText
 
     /// <summary>Bytes in binary units, as Windows Explorer shows them (KB, MB, GB, TB are powers of 1024).</summary>
     public static string BinaryBytes(long b) =>
-        b >= 1L << 40 ? $"{b / (double)(1L << 40):0.#} TB" : b >= 1L << 30 ? $"{b / (double)(1L << 30):0.#} GB"
-        : b >= 1L << 20 ? $"{b / (double)(1L << 20):0.#} MB" : b >= 1L << 10 ? $"{b / 1024.0:0.#} KB" : $"{b} B";
+        b >= 1L << 40 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / (double)(1L << 40), "0.#")} TB" : b >= 1L << 30 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / (double)(1L << 30), "0.#")} GB"
+        : b >= 1L << 20 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / (double)(1L << 20), "0.#")} MB" : b >= 1L << 10 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / 1024.0, "0.#")} KB" : $"{b} B";
 
     /// <summary>A time in the history of a device: dd.MM.yyyy HH:mm:ss on the clock of the tables, which it names; empty when unknown.</summary>
     public static string LocalTime(DateTimeOffset? t) => t is { } v ? Language.StationClock.Shown(v, "dd.MM.yyyy HH:mm:ss") : "";
 
-    public static string Bytes(long b) => b >= 1_000_000_000_000 ? $"{b / 1e12:0.#} TB" : b >= 1_000_000_000 ? $"{b / 1e9:0.#} GB" : b >= 1_000_000 ? $"{b / 1e6:0.#} MB" : $"{b} B";
+    public static string Bytes(long b) => b >= 1_000_000_000_000 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / 1e12, "0.#")} TB" : b >= 1_000_000_000 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / 1e9, "0.#")} GB" : b >= 1_000_000 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / 1e6, "0.#")} MB" : $"{b} B";
 }
 
 /// <summary>Pure rules: which device a Windows instance id/class is, its serial and VID/PID, and how it compares with the media register.</summary>

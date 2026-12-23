@@ -361,7 +361,7 @@ public sealed class SigmaLite
             catch (RegexMatchTimeoutException ex)
             {
                 var timeout = new RuleTimeout(r.Rule.Identity.RuleId, r.Rule.Title,
-                    $"expresia regulată a depășit {ex.MatchTimeout.TotalSeconds:0.##} s pe evenimentul {e.EventId}; regula nu a fost evaluată pe acesta",
+                    $"expresia regulată a depășit {RoText.Number(ex.MatchTimeout.TotalSeconds, "0.##")} s pe evenimentul {e.EventId}; regula nu a fost evaluată pe acesta",
                     e.EvidenceId, e.Locator);
                 if (timeouts is null) throw new RuleEvaluationTimeoutException(timeout, ex);
                 if (first is null) timeouts.Add(first = timeout);
