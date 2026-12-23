@@ -175,7 +175,7 @@ namespace LogAnalyzer.UI.ViewModels
                 {
                     if (File.Exists(file)) using (File.Open(file, FileMode.Open, FileAccess.Write, FileShare.None)) { }   // open in another program: said now, not after the last row
                     // the application can be closed meanwhile: a half-written file would be a silent cut, so the name that was chosen appears with the last row
-                    using (var writer = new StreamWriter(unfinished, false, Encoding.UTF8)) written = table.Write(writer, filters);
+                    using (var writer = new StreamWriter(unfinished, false, Encoding.UTF8)) written = table.Write(new PasswordFreeCsv(writer), filters + " " + PasswordFreeCsv.Notice);
                     File.Move(unfinished, file, overwrite: true);
                 }
                 catch { File.Delete(unfinished); throw; }
