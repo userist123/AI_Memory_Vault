@@ -20,7 +20,7 @@ Apply `00_GOVERNANCE/protocols/Critical_Review_Protocol_V1.md`. Tier 1 (routine 
 Every runtime follows this. Outside Claude Code little or nothing enforces it but you.
 
 1. **Route before substantial work.** Ask the MCP tool `vault_route(goal, local_only=false)` of the server `vault-memory`: it answers with task class, risk, tier, your runtime's model name, the owner skill to open first and whether a separate verifier is required. `agent` names the helper to start; if your program does not know that name, use its general helper. It advises only. Private work passes `local_only=true`: recognising it from the wording is best effort, the argument is the guarantee. `#local` as the first or last word of a text's first line says the same to every router. `#cloud` there is the owner's permission in a typed prompt: never write it into a goal or a brief.
-2. **Without MCP**, this command, run from the repository root, gives the same answer. Add `--local-only` for private work and `--host <your runtime>` (`codex`, `gemini`, `antigravity`) to get your model's name. No skill in the answer: check the table below before working without one.
+2. **Without MCP**, this command, run from the repository root, gives the same answer. Add `--local-only` for private work and `--client <your runtime>` (`codex`, `gemini`, `antigravity`) to get your model's name. No skill in the answer: check the table below before working without one.
 
 ```bash
 python -m cognitive_core.route_cli advise --goal "<task>"
@@ -28,14 +28,14 @@ python -m cognitive_core.route_cli advise --goal "<task>"
 
 3. **Tiers.** `light`: find, list, summarize, extract, classify, convert. `standard`: a bounded change with a clear spec and a check that can fail. `heavy`: review, verification, security, architecture, root cause, multi-step or ambiguous work. Model names: `native_model` in the answer, or `04_CONFIG/provider_native_catalogues.json` (its `tier_map` keys `haiku` / `sonnet` / `opus` stand for light / standard / heavy); a runtime not listed there uses its own equivalents.
 4. **Risk** `high` or `critical` (production, credentials, auth, deletes, git history): never below `heavy` for design and verification. Implementing `high`-risk code may stay `standard` only because a `heavy` review follows; `critical` risk and live operations (production, deploy, delete, rotate) stay `heavy`.
-5. **Delegate** what a cheaper tier or a separate reviewer does better than you; small edits stay with you. One implementation agent at a time. Resume a subagent at most once; a further round starts a new agent from a checkpoint of at most 40 lines. Security-sensitive work: the brief carries a written threat model / probe list before implementation, and the reviewer gets the same list.
+5. **Delegate** what a cheaper tier or a separate reviewer does better than you; small edits stay with you. Name model and effort for every helper; the strongest model or level only where a smaller one failed or the work is risky. One implementation agent at a time. Resume a subagent at most once; a further round starts a new agent from a checkpoint of at most 40 lines. Security-sensitive work: the brief carries a written threat model / probe list before implementation, and the reviewer gets the same list.
 6. **Review.** At most 2 review rounds; round 2 reviews only the delta; then the main session decides (fix, or a residual recorded with the owner).
-7. **DONE.** NO COMPLETION CLAIM WITHOUT FRESH VERIFICATION EVIDENCE: run the proving command, read its exit code and output, inspect the diff. High-risk or review-gated work needs an independent verifier (another agent, fresh context); never certify your own work as that. No verifier available: report `UNVERIFIED`.
+7. **DONE.** NO COMPLETION CLAIM WITHOUT FRESH VERIFICATION EVIDENCE: run the proving command, read its exit code and output, inspect the diff. High-risk or review-gated work needs an independent verifier (another agent, fresh context); never certify your own work as that. No verifier available: report `UNVERIFIED`. After a change, end the report with four answers: USED (who uses it), SEEN (what becomes visible), LOST (what can be lost), PROVEN (which command showed it working where it is used).
 8. **Refusals.** A `BLOCKED` route, a `DENIED_*` answer or a denied permission is reported as it is; never work around it by rewording, splitting or scripting the call.
 
 ## Skills on every runtime
 
-The owner's skills are one `SKILL.md` each. Claude Code lists them by itself; every other runtime learns them from this table and opens the file. It is a lookup, not a reading list: match the task against "Use when", read at most two, none if nothing fits. First time on this machine, or a skill is missing: `10_DOCUMENTATION/procedures/INSTALL_FOR_AGENTS.md` (chat apps: `INSTALL_FOR_CHAT.md` beside it).
+The owner's skills are one `SKILL.md` each. Claude Code lists those in `.claude/skills` by itself; every other runtime learns them from this table and opens the file. It is a lookup, not a reading list: match the task against "Use when", read at most two, none if nothing fits. First time on this machine, or a skill is missing: `10_DOCUMENTATION/procedures/INSTALL_FOR_AGENTS.md` (chat apps: `INSTALL_FOR_CHAT.md` beside it).
 
 | Skill | Use when (example words) | Read |
 |---|---|---|
@@ -48,6 +48,7 @@ The owner's skills are one `SKILL.md` each. Claude Code lists them by itself; ev
 | `creative-web-director` | immersive or scroll-driven sites ("site cinematic", "immersive website") | `.claude/skills/creative-web-director/SKILL.md` |
 | `critical-review` | before a verdict, ranking or root cause ("analiza critica", "critical review") | `.claude/skills/critical-review/SKILL.md` |
 | `designer-ui` | sites, landing pages, dashboards, app screens ("fa un site", "build a website") | `.claude/skills/designer-ui/SKILL.md` |
+| `document-uman` | Word, Excel or PDF that reads as written by a person ("scrie o cerere", "fa un raport") | `00_GOVERNANCE/skills/document-uman/SKILL.md` |
 | `graph-orchestrator` | audit, clone or rebuild an existing app, not this repository ("cloneaza aplicatia", "clone the app") | `.claude/skills/graph-orchestrator/SKILL.md` |
 | `motion-director` | 2D motion graphics in Remotion ("video promo", "explainer video") | `.claude/skills/motion-director/SKILL.md` |
 | `prompt-director` | writing a prompt or brief for another agent ("scrie un prompt", "write a prompt") | `.claude/skills/prompt-director/SKILL.md` |
@@ -124,15 +125,7 @@ Raw imports remain under `06_INBOX/RAW_IMPORTS/` and are evidence, not canonical
 
 The Vault has one canonical provider-neutral Agent Router at `03_IMPLEMENTATION/packages/routing/`.
 
-Before substantial execution, the router may select:
-- task capabilities;
-- agent role;
-- runtime;
-- abstract model tier;
-- minimal skills;
-- bounded memory plan;
-- independent verifier;
-- support agents for justified parallelism.
+Before substantial execution, the router may select task capabilities, agent role, runtime, abstract model tier, minimal skills, a bounded memory plan, an independent verifier and support agents for justified parallelism.
 
 The router does not execute providers and does not own vendor-specific prompt bodies.
 
@@ -151,7 +144,7 @@ Protocol: `00_GOVERNANCE/protocols/AI_Memory_Vault_Agent_Routing_Protocol_V1.md`
 
 All agents (Claude Code, Antigravity, Codex, etc.) must access vault memory exclusively through authorized interfaces:
 - Primary: the MCP server `vault-memory` (stdio, registered in `.mcp.json`): `memory_search(query, limit)`, `memory_get(note_id)`, `memory_propose(title, body, type, provenance)`. It calls `MemoryController.search()` as `Principal.AI_AGENT` with the production defaults.
-- Fallback: `python -m cognitive_core.recall_cli --query "..."` (versiune securizată, delegată la `MemoryController.search()` și supusă acelorași verificări ale invariantelor `I-001..I-012` și `I-RETRIEVAL` validate prin testele adversariale `P0-001..P0-015`)
+- Fallback: `python -m cognitive_core.recall_cli --query "..."` (delegat la `MemoryController.search()`, cu aceleași verificări)
 - There is no REST server: `http://localhost:8000/memory/search` does not exist (nu există) and must not be called.
 - First use on a machine: `python -m cognitive_core.recall_cli --init-secret` (once). The HMAC secret is generated locally, outside the repository.
 - A proposal made with `memory_propose` is a candidate (`REVIEW`, `unverified`); only the owner attests it.
@@ -217,18 +210,18 @@ Read excerpts rather than whole files, run the full suite once before the final 
 time. Full protocol and template: `00_GOVERNANCE/coordination/tasks/README.md`.
 
 ### Context Economy & Precision Navigation Protocol
-1. **Targeted Reading and Target Edit Single-Shot**: For files exceeding 800 lines (or tool maximum window), do not read the full file without line ranges; locate the target symbol via narrow search and inspect the contextual block. For small-to-medium files (<= 800 lines) designated as modification targets, direct single-shot reading is preferred over multi-round chunking to prevent token inflation from conversational history re-transmission.
+1. **Targeted Reading and Target Edit Single-Shot**: Above 800 lines (or the tool's window), never read a whole file: search, then read the block around the symbol. A file of up to 800 lines that you will change is better read once than in pieces, which re-send the history.
 2. **Permitted Context Expansion**: Full-file or multi-section reading is explicitly permitted when required for:
    - architectural reviews, cross-module data flow analysis, and circular dependency checks;
    - structured specifications, YAML/JSON configuration files, and tabular protocols;
    - security audits, threat modeling, and forensic investigations (e.g., verifying sanitization throughout an execution path).
-3. **Conditional Context Reuse and Git Verification Hygiene**: Do not re-read a file if the required excerpt is still available, trustworthy, and demonstrably unexpired in the active context. Do not execute redundant pre-edit git status or inspect commands if working directory status is already established. Re-reading is required only when:
+3. **Conditional Context Reuse and Git Verification Hygiene**: Do not re-read an excerpt that is still in context and current, or repeat a status or inspect command already answered. Re-read only when:
    - verifying disk state immediately after applying an edit;
    - resuming after session compaction, context degradation, or cold resume;
    - test failures or compiler diagnostics indicate unexpected behavior outside previously inspected lines;
    - any external tool, script, or concurrent process could have altered the file.
 4. **Directory Scan Guard**: Never run unconstrained recursive directory traversals (`dir /s`, `find .`, `Get-ChildItem -Recurse`) across heavy paths (`.git`, `node_modules`, `venv`, `build`, `dist`, `.mypy_cache`, `.tempmediaStorage`). Targeted inspection of specific build/dependency metadata (e.g. `package.json`, `.gitleaks.toml`) remains permitted.
-5. **Compaction Hygiene & Checkpoint Cadence**: Agents must not attempt to trigger compaction automatically. Major milestones and meaningful progress justify updating `todo-<agent>.md`. A session reaching approximately 50 turns is an advisory cue to re-evaluate context size and recommend `/compact` to the owner, not an unconditional mandate to rewrite the checkpoint.
+5. **Compaction Hygiene & Checkpoint Cadence**: Never trigger compaction yourself. Update `todo-<agent>.md` at milestones. At about 50 turns, consider the context size and suggest `/compact` to the owner; that alone does not require a new checkpoint.
 
 ## REGULA SFÂNTĂ — clean up after yourself (owner rule, 2026-12-03)
 

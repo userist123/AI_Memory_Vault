@@ -127,6 +127,34 @@ def test_the_owners_part_is_a_prompt_that_waits_for_a_yes():
     assert f"{FOLDER}/INSTALL_FOR_AGENTS.md" in prompt and "wait for my yes" in prompt
 
 
+def test_the_stale_message_in_the_guide_is_the_one_the_hook_prints():
+    hook = (ROOT / ".claude/skills/cost-router/hook_agent_model.py").read_text(encoding="utf-8")
+    start = "registered user-scope Agent hook is stale ("
+    assert f"cost-router: {start}" in hook
+    row = next(line for line in _section(AGENTS, "6. ").splitlines() if start in line)
+    command = "python .claude/skills/cost-router/install.py"
+    assert command in hook and f"`{command}`" in row and f"`{command}`" in _section(AGENTS, "5. ")
+
+
+def test_every_printed_router_command_names_the_program_with_client():
+    """A command with `--host` in it does not get through in every program."""
+    for name, text in (("guide", AGENTS), ("AGENTS.md", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))):
+        assert "--client" in text and "--host" not in text, name
+
+
+def test_the_guide_says_how_to_go_back():
+    part = _section(AGENTS, "5. ")
+    assert "`python .claude/skills/cost-router/install.py --force`" in part and "Without `--force`" in part
+
+
+def test_a_contract_goes_to_the_legal_skill_and_a_contract_test_does_not():
+    for goal in ("analizeaza contractul asta de inchiriere", "verifica contractul de munca",
+                 "verifica contractul de inchiriere", "ce spun clauzele contractului"):
+        assert (unified_route(goal, runtime="codex")["skill"] or {}).get("id") == "analist-juridic", goal
+    other = unified_route("review the contract tests of the api", runtime="codex")["skill"]
+    assert (other or {}).get("id") != "analist-juridic"
+
+
 # -- chat ------------------------------------------------------------------------------------------
 
 def test_every_chat_skill_has_an_example_and_every_other_one_a_place():

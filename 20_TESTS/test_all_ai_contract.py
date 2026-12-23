@@ -84,15 +84,15 @@ def test_the_cli_fallback_runs_from_the_repository_root(tmp_path):
     assert commands == ['python -m cognitive_core.route_cli advise --goal "<task>"']  # no variable to set first
     env = clean_env(tmp_path)
     text = section(read(AGENTS_PATH), ROUTING)
-    assert "`--local-only`" in text and "`--host <your runtime>`" in text
+    assert "`--local-only`" in text and "`--client <your runtime>`" in text
 
     def ask(*options):
         args = [sys.executable, "-m", "cognitive_core.route_cli", "advise", "--goal", "fa un site pentru o cafenea", *options]
         out = subprocess.run(args, cwd=REPO, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
         return out, json.loads(out.stdout)
 
-    for host in re.findall(r"`([a-z]+)`", re.search(r"`--host <your runtime>` \((.*?)\)", text).group(1)):
-        out, answer = ask("--host", host)
+    for host in re.findall(r"`([a-z]+)`", re.search(r"`--client <your runtime>` \((.*?)\)", text).group(1)):
+        out, answer = ask("--client", host)
         assert out.returncode == 0 and answer["skill"]["id"] == "designer-ui" and answer["native_model"], host
         assert (REPO / answer["skill"]["path"]).is_file()
     out, answer = ask("--local-only")  # BLOCKED (exit 1) is a valid answer, a usage error is not
@@ -130,9 +130,15 @@ def test_every_routed_skill_is_in_the_table():
 def test_every_row_points_at_a_file_that_exists():
     rows = skill_rows()
     for name, line in rows.items():
-        paths = re.findall(r"`(\.claude/skills/[^`]+)`", line)
-        assert paths == [f".claude/skills/{name}/SKILL.md"], line
+        folder = "00_GOVERNANCE/skills" if name == "document-uman" else ".claude/skills"
+        paths = re.findall(r"`([\w./-]+/SKILL\.md)`", line)
+        assert paths == [f"{folder}/{name}/SKILL.md"], line
         assert (REPO / paths[0]).is_file(), paths[0]
+
+
+def test_the_document_skill_is_in_the_table():
+    """It has no route sidecar (it lives in 00_GOVERNANCE), so the router never names it: the table is how it is found."""
+    assert "document-uman" in skill_rows()
 
 
 def test_the_trigger_phrases_in_the_table_come_from_the_registry():

@@ -35,8 +35,8 @@ Start the program in the root of this repository and trust the folder when it as
 | Program | Works at once in this repository | Only for other folders |
 |---|---|---|
 | Claude Code | all skills, hooks, helper agents and tools | section 2 |
-| Codex | `AGENTS.md`, the tools, helper agents and hooks of `.codex/`; accept the hooks once with `/hooks` | section 2 |
-| Gemini CLI | `GEMINI.md`, `AGENTS.md`, the tools and hooks of `.gemini/`; accept its helper agents once: start `gemini` without `-p` and choose "Acknowledge and Enable" | section 2 |
+| Codex | `AGENTS.md`, the tools, helper agents and hooks of `.codex/`; accept the hooks with `/hooks`, and again after every change of `.codex/hooks.json` | section 2 |
+| Gemini CLI | `GEMINI.md`, `AGENTS.md`, the tools and hooks of `.gemini/`; accept its helper agents: start `gemini` without `-p`, at "New Agents Discovered" choose "Acknowledge and Enable", and again after an edit of their files | section 2 |
 | Antigravity | `AGENTS.md`, the tools and hooks of `.agents/` (see them with `/hooks`) | section 2 |
 | Another agent that reads `AGENTS.md` | the table of skills and the router command in that file | the block of section 3 |
 
@@ -110,7 +110,7 @@ folder instead of `<VAULT>`. In this repository `AGENTS.md` says the same, longe
 - Before substantial work, ask the tool `vault_route` (server `vault-memory`) with the task in one sentence. It
   names the skill to open, the model to use and whether a second reviewer is needed. Without the tool, this gives the
   same answer (your own program instead of codex: gemini, antigravity):
-  python "<VAULT>/cognitive_core/route_cli.py" advise --host codex --goal "<task>"
+  python "<VAULT>/cognitive_core/route_cli.py" advise --client codex --goal "<task>"
   For private work pass local_only=true, or --local-only.
 - Open the skill it names, by name or at <VAULT>/ plus the path in the answer, and follow it. If it names none, look
   at your own list of skills; if nothing fits, work without one.
@@ -128,7 +128,9 @@ folder instead of `<VAULT>`. In this repository `AGENTS.md` says the same, longe
 2. **Say in one line what you will use:** `Skill: designer-ui. Model: the strong one. Separate review: no.`
 3. **Open the skill before you work, not after.** Read its `SKILL.md` whole, and its other files only when it sends you
    there. Two skills at most.
-4. **Match the model to the answer.** `light`: the smallest model or no helper at all. `standard`: the default model.
+4. **Match the model to the answer.** `light`: the smallest model. Start a helper
+   only when several files have to be read; one file or one search you read yourself, also when the route line says
+   subagent. `standard`: the default model.
    `heavy`: the strongest one, in the main session. You cannot switch your own model: use a helper agent, or tell the owner.
 5. **Finish with proof:** the command you ran, its result, what you did not check.
 
@@ -172,11 +174,16 @@ Do not:
 - **Check:** `python 30_SCRIPTS/skills/install_skills.py`; for Claude Code also
   `python .claude/skills/cost-router/install.py --doctor`. Then ask the program: "Call `vault_route` for: fă un site
   pentru o cafenea". The answer must name `designer-ui`.
-- **Update:** `git pull`, then the same command with `--apply`, and start the program again.
+- **Update:** `git pull`, then the same command with `--apply`; where `cost-router` was installed, the owner also runs
+  `python .claude/skills/cost-router/install.py` in the repository folder. Start the program again.
+- **Go back** (`cost-router`, run by the owner): check out `main` or the older version and run
+  `python .claude/skills/cost-router/install.py --force`. Without `--force` a release older than the installed one is
+  refused. `--force` also replaces agent files you edited, without keeping a copy: save them first.
 - **Remove:** delete the skill's folder from the skills folder and the block of section 3 from the file you put it in;
   `claude mcp remove --scope user vault-memory`, `codex mcp remove vault-memory`, `gemini mcp remove -s user vault-memory`
   or `agy mcp remove vault-memory`; for the hooks of Claude Code `python .claude/skills/cost-router/install.py
-  --uninstall`, run by the owner.
+  --uninstall`, run by the owner. It removes its hooks, deny rules, rules block, skill folder and the agent files it wrote.
+  Agent files you edited stay, and so does the marker `~/.claude/cost-router.disabled`.
 
 ## 6. When something does not work
 
@@ -190,6 +197,7 @@ Do not:
 | Gemini CLI: `Subagent 'explore' not found` | the owner has not accepted the helper agents yet, or one of their files changed; `gemini -p` never asks | start `gemini` without `-p` in this repository, choose "Acknowledge and Enable" |
 | no skills in the list, only in this repository | the list is off here for Codex and Gemini CLI | the table in `AGENTS.md`; look at the list from another folder |
 | `cost-router: REFUSED` or `CONFLICT` in the plan | another copy with that name, a link, or a file edited by hand or left by an older tool | show the owner the line; the command with `--force` printed under it is theirs to run |
+| `registered user-scope Agent hook is stale (...)` | you pulled a newer release than the installed `cost-router`, or a file of it is missing | every agent start in this repository is refused until the owner runs this once in its folder: `python .claude/skills/cost-router/install.py`. Computers that never installed it, and other projects, are not affected |
 | every tool call is denied by `vault hook` | the guard cannot be started, or the call touches a protected file | read the reason; show it to the owner |
 | `not installed: source files do not match the release pin` | the clone has local changes or is between two releases | `git status`; install from a clean `main` |
 | Codex shows skill names without descriptions | its default | name the skill: `$designer-ui` |
