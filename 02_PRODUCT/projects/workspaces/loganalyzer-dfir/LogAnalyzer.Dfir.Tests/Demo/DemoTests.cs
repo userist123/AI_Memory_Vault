@@ -80,7 +80,9 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
     {
         foreach (var f in demo.Result.Findings) output.WriteLine($"{f.FindingId} {f.RuleId} {f.Severity} {f.Verification.State} | {f.Title}");
         var high = demo.Result.Findings.Where(f => f.Severity >= Severity.High).Select(f => f.RuleId).Order().ToArray();
-        Assert.Equal(["EXEC-FROM-REMOVABLE", "EXEC-USERPATH-CORRELATED", "INCIDENT-CHAIN", "MEDIA-COPY-COMMAND", "PERSIST-TASK", "REMOTE-TOOL-EXECUTED"], high);
+        Assert.Equal(["EXEC-USERPATH-CORRELATED", "INCIDENT-CHAIN", "PERSIST-TASK", "REMOTE-TOOL-EXECUTED"], high);
+        // the rules about removable media are one level lower on a station that is not declared classified, which the demonstration is not
+        Assert.All(new[] { "EXEC-FROM-REMOVABLE", "MEDIA-COPY-COMMAND" }, rule => Assert.Equal(Severity.Medium, Assert.Single(demo.Result.Findings, f => f.RuleId == rule).Severity));
         // the task is one finding with both of its views: the creation (Security 4698) and the configuration in the registry
         var task = Assert.Single(demo.Result.Findings, f => f.RuleId.StartsWith("PERSIST-TASK", StringComparison.Ordinal));
         Assert.True(task.SupportingEvidence.Select(e => e.EvidenceId).Distinct().Count() > 1, string.Join(", ", task.SupportingEvidence.Select(e => $"{e.EvidenceId} {e.Locator}")));

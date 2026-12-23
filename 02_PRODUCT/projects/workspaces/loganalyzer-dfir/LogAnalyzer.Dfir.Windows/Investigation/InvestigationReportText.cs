@@ -18,7 +18,7 @@ public sealed record ReportSummary(
 {
     /// <summary>The findings told by name under "Ce este grav".</summary>
     public IReadOnlyList<string> NamedFindings { get; init; } = [];
-    /// <summary>"And N more grave findings" when the list is capped; empty otherwise.</summary>
+    /// <summary>What the list leaves out of the grave findings that the verdict counts (the chain that ties them, more of the same kind); empty when all are told.</summary>
     public string SeriousMore { get; init; } = "";
     /// <summary>„Au plecat date?”: the commands that copy or pack files onto a removable medium, the allowed connections to outside addresses, and what they do not prove; empty when the case has neither.</summary>
     public IReadOnlyList<string> DataLeft { get; init; } = [];
@@ -141,11 +141,18 @@ public static class InvestigationReportText
     public static List<FindingGroup> GroupFindings(IEnumerable<Finding> findings)
     {
         var groups = new List<FindingGroup>();
+        findings = findings.ToList();
+        var steps = findings.Where(f => f.RuleId == "INCIDENT-CHAIN").SelectMany(f => f.RelatedFindingIds).ToHashSet(StringComparer.Ordinal);
         foreach (var g in findings.GroupBy(f => (f.RuleId, f.Severity, f.Classification, f.Category, Reason: f.ClassificationReason.Length > 0 ? f.ClassificationReason : f.Title)))
         {
             var ordered = g.ToList();
             if (g.Key.RuleId == "INCIDENT-CHAIN" || ordered.Count == 1) groups.AddRange(ordered.Select(f => new FindingGroup(f, [f])));
-            else groups.Add(new FindingGroup(ordered[0], ordered));
+            else
+            {
+                // printed in full: the one that is a step of the incident, else the one with the most traces; the first of the list only among equals
+                var lead = ordered.OrderByDescending(f => steps.Contains(f.FindingId)).ThenByDescending(f => f.SupportingEvidence.Select(e => (e.EvidenceId, e.Locator)).Distinct().Count()).First();
+                groups.Add(new FindingGroup(lead, [lead, .. ordered.Where(f => !ReferenceEquals(f, lead))]));
+            }
         }
         return groups.OrderByDescending(g => g.Lead.Severity).ThenBy(g => g.Lead.FirstSeenUtc ?? g.Lead.LastSeenUtc).ThenBy(g => g.Lead.FindingId, StringComparer.Ordinal).ToList();
     }
@@ -206,7 +213,7 @@ public static class InvestigationReportText
         r.Findings.Any(f => !ReferenceEquals(SecretMask.Of(f), f) || SecretMask.AnyHidden(f.SupportingEvidence.Select(e => e.Quote).Append(f.Title).Append(f.Description).Append(f.Plain).Append(f.PlainWhat)))
         || r.Detections.Any(d => SecretMask.Apply(d.Match) != d.Match) ? SecretMask.Notice : null;
 
-    public const string SupportedMeans = "„Susținută de probele verificate” = verificarea automată a găsit proba indicată, neschimbată; nu înseamnă că este adevărată concluzia trasă din ea. „Indicativă” = încă neverificată, de confirmat.";
+    public const string SupportedMeans = "„Susținută de probele verificate” = verificarea automată a găsit proba indicată, neschimbată; nu înseamnă că este adevărată concluzia trasă din ea. „Indicativă” = verificată, dar probele nu ajung ca să o susțină (sau verificarea nu s-a putut face); este de confirmat.";
 
     /// <summary>One row of the table of further matches of a rule already printed in full.</summary>
     public static string[] RuleRowOf(RuleMistake m, TimeZoneInfo zone, TimelineEvent? row)
@@ -428,9 +435,17 @@ public static class InvestigationReportText
             lines.Add($"  {(how.Count > 0 ? "Ceilalți pași" : "Pașii")} pentru {string.Join(", ", elsewhere.Select(x => x[0]).Distinct())}: la {(elsewhere.Select(x => x[1]).Distinct().Count() == 1 ? "constatarea" : "constatările")} {string.Join(", ", elsewhere.Select(x => x[1]).Distinct())}.");
     }
 
-    /// <summary>A registry locator is the key and the value as they are written; only a file path is shortened for reading.</summary>
-    public static string ShownLocator(string locator) =>
-        LogAnalyzer.Dfir.Presentation.ManualVerification.IsRegistryLocator(locator) ? locator : RoText.CleanPathsInText(locator);
+    /// <summary>
+    /// A registry locator is the key and the value as they are written; only a file path is shortened for reading. UserAssist keeps the names of the programs coded by Windows (ROT13): the readable
+    /// name stands beside the code, else the reader takes it for a damaged one.
+    /// </summary>
+    public static string ShownLocator(string locator)
+    {
+        if (!LogAnalyzer.Dfir.Presentation.ManualVerification.IsRegistryLocator(locator)) return RoText.CleanPathsInText(locator);
+        const string count = @"\Count\";
+        return locator.Contains(@"\UserAssist\", StringComparison.OrdinalIgnoreCase) && locator.IndexOf(count, StringComparison.OrdinalIgnoreCase) is var at and > 0 && locator.Length > at + count.Length
+            ? $"{locator} (nume codat de Windows; decodat: {LogAnalyzer.Dfir.Windows.Parsers.UserHiveParser.Rot13(locator[(at + count.Length)..])})" : locator;
+    }
 
     public const int MaxEvidencePerFinding = 8;
 
@@ -584,12 +599,15 @@ public static class InvestigationReportText
         if (rules > 0) verdict += $" {RoText.Capitalize(RuleSentence(rules))}.";
         if (contradicted > 0) verdict += $" {RoText.Capitalize(RoText.CountFem(contradicted, "constatare", "constatări"))} {(contradicted == 1 ? "este contrazisă" : "sunt contrazise")} de alte probe.";
 
-        var graveOrdered = graveF.OrderByDescending(f => f.Severity).ThenByDescending(Solid).GroupBy(f => f.Title).Select(g => g.First()).ToList();
+        // the gravest and surest are chosen, then told in the order in which they happened; a chain is told by name only when nothing else is
+        var told = (graveF.Count > 0 ? graveF : all.Where(f => f.Severity >= Severity.High)).OrderByDescending(f => f.Severity).ThenByDescending(Solid).GroupBy(f => f.Title).Select(g => g.First())
+            .Take(MaxGrave).OrderBy(f => f.FirstSeenUtc ?? f.LastSeenUtc ?? DateTimeOffset.MaxValue).ToList();
         var serious = new List<string>();
-        foreach (var f in graveOrdered.Take(MaxGrave))
+        if (DeclaredIsolation.Doubt(r.Case.Info, r.Timeline) is { Length: > 0 } doubt) serious.Add(doubt);
+        foreach (var f in told)
             serious.Add($"{Plain(f, zone, accountOfSid)} ({RoLabels.Severity(f.Severity).ToLowerInvariant()}, {(Solid(f) ? SupportedWords : f.Verification.State is StandardState.Contradicted or StandardState.Rejected ? "contrazisă de alte probe" : "doar indicativă")}; {f.FindingId})");
-        var named = graveOrdered.Take(MaxGrave).Select(f => f.FindingId).ToList();
-        var more = graveOrdered.Count > MaxGrave ? $"Încă {RoText.CountFem(graveOrdered.Count - MaxGrave, "constatare gravă", "constatări grave")}, de alt fel, în secțiunile de mai jos." : "";
+        var named = told.Select(f => f.FindingId).ToList();
+        var more = GraveLeftOut(all.Where(f => f.Severity >= Severity.High).ToList(), told);
         if (rules > 0) serious.Add(RoText.Capitalize(RuleSentence(rules)) + ".");
         int detected = r.AntiForensics.Count(a => a.Result == AntiForensicResult.Detected);
         if (detected > 0) serious.Add($"{RoText.Capitalize(RoText.CountFem(detected, "verificare", "verificări"))} de ascundere sau ștergere a urmelor {(detected == 1 ? "a găsit" : "au găsit")} o urmă observată (nu dovada intenției).");
@@ -628,6 +646,25 @@ public static class InvestigationReportText
 
         return new ReportSummary(RoText.FixSentences(verdict), serious, notChecked, meaning, steps, CanProveText, CannotProveText,
             Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more, DataLeft = DataLeft(all, zone, r.Timeline) };
+    }
+
+    private static readonly string[] Ordinals = ["", "", "A doua", "A treia", "A patra", "A cincea", "A șasea"];
+
+    /// <summary>The grave findings that are counted but not told by name: the number announced and the number shown must add up. Empty when all are told.</summary>
+    public static string GraveLeftOut(IReadOnlyList<Finding> grave, IReadOnlyList<Finding> told)
+    {
+        var left = grave.Where(f => !told.Contains(f)).ToList();
+        if (left.Count == 0) return "";
+        var chains = left.Where(f => f.RuleId == "INCIDENT-CHAIN").ToList();
+        if (left.Count == 1 && chains.Count == 1 && grave.Count < Ordinals.Length)
+            return $"{Ordinals[grave.Count]} constatare gravă este lanțul care {(told.All(f => chains[0].RelatedFindingIds.Contains(f.FindingId)) ? "le leagă" : "leagă constatări între ele")} ({chains[0].FindingId}).";
+        int same = left.Count(f => f.RuleId != "INCIDENT-CHAIN" && told.Any(t => t.Title == f.Title)), other = left.Count - chains.Count - same;
+        var parts = new List<string>();
+        if (chains.Count == 1) parts.Add($"lanțul care leagă constatări între ele ({chains[0].FindingId})");
+        if (chains.Count > 1) parts.Add($"{RoText.Count(chains.Count, "lanț", "lanțuri")} care leagă constatări între ele ({string.Join(", ", chains.Take(3).Select(c => c.FindingId))}{(chains.Count > 3 ? $" și încă {chains.Count - 3}" : "")})");
+        if (same > 0) parts.Add($"{same} la fel cu cele de aici, în alt loc");
+        if (other > 0) parts.Add($"{other} de alt fel");
+        return $"Din cele {grave.Count} constatări grave, aici sunt {told.Count}. {(left.Count == 1 ? "Cealaltă este" : $"Celelalte {left.Count} sunt")} în secțiunile de mai jos: {(parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " și " + parts[^1])}.";
     }
 
     public const string DataLeftHeading = "Au plecat date?";
