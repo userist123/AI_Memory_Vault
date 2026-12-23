@@ -125,9 +125,20 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var c in svc.Trust.LoadCrls()) Crls.Add($"thisUpdate {c.ThisUpdate:yyyy-MM-dd HH:mm}Z, nextUpdate {(c.NextUpdate is { } n ? n.ToString("yyyy-MM-dd HH:mm") + "Z" : "-")}, {RoText.Count(c.RevokedSerials.Count, "certificat revocat", "certificate revocate")}");
             ReadPolicy();
             ShowIntegrity(svc.CheckAccounts());
-            var users = Dfir.Registers.RegisterStore.Load<Dfir.Registers.UsersRegister>().Register;
-            var missing = users is null ? accounts.Select(a => a.Account).ToList() : svc.AccountsMissingFromRegister(users).ToList();
-            RegisterGap = missing.Count == 0 ? "" : "Conturi fără rând în Registrul utilizatori (abilitările se introduc acolo): " + string.Join(", ", missing);
+            ReadRegisterGap();
+        }
+
+        /// <summary>The users register of this station; another file in a test.</summary>
+        internal Func<Dfir.Registers.RegisterImportResult<Dfir.Registers.UsersRegister>> LoadUsers { get; set; } = () => Dfir.Registers.RegisterStore.Load<Dfir.Registers.UsersRegister>();
+
+        /// <summary>Also called each time the page is opened: the users register is filled in on its own page, and a line read earlier went on asking for a row that was already there (T6-15).</summary>
+        public void ReadRegisterGap()
+        {
+            var svc = AuthApp.Service;
+            var register = LoadUsers();
+            var missing = register.Register is { } users ? svc.AccountsMissingFromRegister(users).ToList() : svc.Accounts().Select(a => a.Account).ToList();
+            RegisterGap = register is { Register: null, HasErrors: true } ? "Nu se poate spune ce conturi nu au rând în Registrul utilizatori: " + register.Issues[0].Message.TrimEnd('.') + "."
+                : missing.Count == 0 ? "" : "Conturi fără rând în Registrul utilizatori (abilitările se introduc acolo): " + string.Join(", ", missing);
         }
 
         private void LoadCards()

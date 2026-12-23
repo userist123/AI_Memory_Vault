@@ -173,6 +173,27 @@ public sealed class AccountsPageDecisionsTests : IDisposable
     }
 
     [Fact]
+    public void The_accounts_without_a_row_in_the_users_register_are_read_again_each_time_the_page_is_opened()
+    {
+        var path = Path.Combine(_dir, "users.json");
+        var page = Page();
+        page.LoadUsers = () => LogAnalyzer.Dfir.Registers.RegisterStore.Load<LogAnalyzer.Dfir.Registers.UsersRegister>(path);
+        page.ReadRegisterGap();
+        Assert.EndsWith($": {Admin}, {Ion}", page.RegisterGap);
+
+        Json.Write(path, new LogAnalyzer.Dfir.Registers.UsersRegister { Rows = [new() { Person = "Ion Popescu", Accounts = Ion }, new() { Person = "Administrator Principal", Accounts = Admin }] });
+        page.ReadRegisterGap();
+        Assert.Equal("", page.RegisterGap);
+
+        File.WriteAllText(path, "{");                                                                                    // a register that cannot be read is not one without rows
+        page.ReadRegisterGap();
+        Assert.StartsWith("Nu se poate spune ce conturi nu au rând în Registrul utilizatori: ", page.RegisterGap);
+        Assert.DoesNotContain(Ion, page.RegisterGap);
+        Assert.Contains("IsVisibleChanged += (_, e) => { if (e.NewValue is true) (DataContext as AuthViewModel)?.ReadRegisterGap(); };",
+            File.ReadAllText(Path.Combine(Root(), "LogAnalyzer.App", "Views", "AuthView.xaml.cs")));
+    }
+
+    [Fact]
     public void An_edited_list_is_accepted_only_after_the_differences_were_shown_and_the_password_typed()
     {
         Edit(a => a.Role = AuthRole.Administrator);
