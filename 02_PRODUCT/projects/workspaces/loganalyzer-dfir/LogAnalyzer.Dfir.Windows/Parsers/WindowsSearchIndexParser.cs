@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using LogAnalyzer.Dfir.FileSystem;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
 using Microsoft.Data.Sqlite;
@@ -78,7 +79,7 @@ public sealed class WindowsSearchIndexParser : EvidenceParserBase
         var work = LogAnalyzer.Dfir.IO.WorkFolders.NewWorkDirectory(fullPath, "sqlite");
         try
         {
-            var copy = SearchSqliteCopy.Prepare(Spec, item, fullPath, work, result);
+            var copy = SearchSqliteCopy.Prepare(Spec, item, fullPath, work, result, ct);
             // the moment key is stamped on the events only for a pair the application itself vouches for; any gap (cap, damage, journal not applied)
             // marks the read incomplete, because the rule that compares this store with Windows-gather.db would then see rows missing that exist
             var tap = new SearchSqliteCopy.MomentSink(sink, SearchSqliteCopy.SnapshotKey(Spec, item, fullPath));
@@ -86,17 +87,19 @@ public sealed class WindowsSearchIndexParser : EvidenceParserBase
             bool complete = false;
             try
             {
-                using var c = EvidenceSqlite.Open(copy);
+                using var c = EvidenceSqlite.Open(copy, ct: ct);
                 SearchSqliteCopy.RegisterSchemaCollations(c);
                 // a WorkId without a path has no event: the gather rule would report its gatherer row as missing, so the moment is not comparable
                 complete = Read(c, item, sink, result, _maxEvents, ct) == 0;
             }
             catch (SqliteException ex)
             {
+                ct.ThrowIfCancellationRequested();
+                var why = EvidenceSqlite.LimitReached(ex) ?? Clip(ErrorText.Of(ex).TrimEnd('.'));
                 // corrupt or incomplete database, another schema: a written gap, never an unchecked exception
-                if (result.Records == 0) { result.Status = EvidenceStatus.Failed; result.Error = $"SQLite: {Clip(ex.Message)}"; }
+                if (result.Records == 0) { result.Status = EvidenceStatus.Failed; result.Error = $"Baza nu a fost citită: {why}."; }
                 else result.MalformedRecords++;
-                result.Gaps.Add(new EvidenceGap("Windows.db", result.Records == 0 ? EvidenceStatus.Failed : EvidenceStatus.Partial, $"baza SQLite nu a putut fi citită până la capăt: {EvidenceSqlite.LimitReached(ex) ?? Clip(ex.Message)}",
+                result.Gaps.Add(new EvidenceGap("Windows.db", result.Records == 0 ? EvidenceStatus.Failed : EvidenceStatus.Partial, $"baza SQLite nu a putut fi citită până la capăt: {why}",
                     "Intrările rămase din index nu au fost citite", "Windows.db recolectat din nou (cu -wal și -shm), sau Windows-gather.db cu altă unealtă", "Posibil"));
             }
             finally
