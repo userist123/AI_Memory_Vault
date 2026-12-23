@@ -120,9 +120,20 @@ namespace LogAnalyzer.UI.ViewModels
         /// „Perioada controlului: …” — what „Fă controlul stației” will check, recomputed when the paper code or the chosen period changes. The marking of the report is said in the same
         /// place, before and after the control: one click passes over the step where its field is.
         /// </summary>
-        public string PlannedPeriod => (PeriodChoice == ControlPeriodChoice.SinceLastControl
-            ? "Perioada controlului: " + QuickPlan().Basis + "."
-            : $"Perioada controlului: {ControlPeriods.Label(PeriodChoice)}" + (PeriodChoice == ControlPeriodChoice.Custom ? $" ({CustomDays} zile)" : "") + ", aleasă pe pagina „Control stație”.") + " " + ReportMarkingLine;
+        public string PlannedPeriod
+        {
+            get
+            {
+                if (!_onlyMarkingChanged || _periodText.Length == 0)
+                    _periodText = PeriodChoice == ControlPeriodChoice.SinceLastControl
+                        ? "Perioada controlului: " + QuickPlan().Basis + "."
+                        : $"Perioada controlului: {ControlPeriods.Label(PeriodChoice)}" + (PeriodChoice == ControlPeriodChoice.Custom ? $" ({CustomDays} zile)" : "") + ", aleasă pe pagina „Control stație”.";
+                return _periodText + " " + ReportMarkingLine;
+            }
+        }
+        private string _periodText = "";
+        /// <summary>True while a letter of the marking is being told to the page: the period did not change, and working it out reads the whole audit.</summary>
+        private bool _onlyMarkingChanged;
 
         void IStationQuickControl.OpenReport() => OpenReport();
         void IStationQuickControl.SignAsOfficer() => SignAsOfficer();

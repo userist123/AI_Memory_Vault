@@ -9,7 +9,7 @@
     <StackPanel Margin="20">
         <TextBlock Text="Scopul cazului stației" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
         <TextBlock x:Name="Intro" TextWrapping="Wrap" Margin="0,6,0,12" Foreground="{StaticResource TextSecondaryBrush}"
-                   Text="Se cere o dată la fiecare pornire a programului, înainte de primul control sau de prima investigație pe această stație; datele de data trecută sunt deja completate: verificați-le. Ce confirmați se scrie în cazul stației și apare pe rapoartele făcute de acum. Cu „Mai târziu” controlul poate rula, dar raportul nu se face până nu confirmați scopul; ce ați scris rămâne aici cât timp programul este deschis. Câmpurile marcate cu * sunt obligatorii."/>
+                   Text="Se cere o dată la fiecare pornire a programului, înainte de primul control sau de prima investigație pe această stație. Dacă stația are deja un scop, câmpurile pornesc cu el: verificați-le. Ce confirmați se scrie în cazul stației și apare pe rapoartele făcute de acum. Cu „Mai târziu” controlul poate rula, dar raportul nu se face până nu confirmați scopul; ce ați scris rămâne aici cât timp programul este deschis. Câmpurile marcate cu * sunt obligatorii."/>
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions>

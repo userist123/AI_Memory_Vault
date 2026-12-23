@@ -91,7 +91,10 @@ namespace LogAnalyzer.UI.ViewModels
         private void MarkingChanged()
         {
             if (_proposingMarking) InvalidateSavedReport(); else TypedChanged();
-            OnPropertyChanged(nameof(ReportMarkingLine)); OnPropertyChanged(nameof(PlannedPeriod));
+            OnPropertyChanged(nameof(ReportMarkingLine));
+            _onlyMarkingChanged = true;
+            try { OnPropertyChanged(nameof(PlannedPeriod)); }
+            finally { _onlyMarkingChanged = false; }
         }
 
         /// <summary>The person wrote or emptied the marking: the field no longer holds what the application proposed.</summary>
