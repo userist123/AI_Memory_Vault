@@ -702,7 +702,8 @@ namespace LogAnalyzer.UI.ViewModels
                 using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
                 var includeHives = RemoteIncludeUserHives;
                 var includeHistory = RemoteIncludePersonalHistory;
-                var (req, sha) = RemoteCollection.Authorize(ws, RemoteHost, id.Name, RemoteJustification, RemoteWithPersonalHistory(RemoteArtifactList(includeHives), includeHistory));
+                var (req, sha) = RemoteCollection.Authorize(ws, RemoteHost, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified, RemoteJustification,
+                    RemoteWithPersonalHistory(RemoteArtifactList(includeHives), includeHistory), windowsAccount: id.Name);
                 EndRemoteRequest();
                 var dlg = new SaveFileDialog { FileName = $"Colectare_{req.TargetHost}.ps1", Filter = "PowerShell (*.ps1)|*.ps1" };
                 if (dlg.ShowDialog() != true) { RemoteStatus = $"Cererea {req.RequestId} a fost autorizată, dar pachetul nu a fost salvat."; return; }
