@@ -72,8 +72,8 @@ public sealed class Wp5CaseHomeTests : IDisposable
             if (withVerification)
             {
                 var report = new VerificationReport { CaseId = ws.Info.CaseId, GeneratedUtc = DateTimeOffset.UtcNow, Counts = VerificationReport.CountVerdicts([StandardState.Supported, StandardState.Unproven]) };
-                report.Findings.Add(new FindingVerdict { FindingId = "F-0001", RuleId = "R-F-0001", Title = "t", Verdict = StandardState.Supported, Reason = "ok" });
-                report.Findings.Add(new FindingVerdict { FindingId = "F-0002", RuleId = "R-F-0002", Title = "t", Verdict = StandardState.Unproven, Reason = "slab" });
+                report.Findings.Add(new FindingVerdict { FindingId = "F-0001", RuleId = "R-F-0001", Title = "titlu F-0001", Verdict = StandardState.Supported, Reason = "ok" });
+                report.Findings.Add(new FindingVerdict { FindingId = "F-0002", RuleId = "R-F-0002", Title = "titlu F-0002", Verdict = StandardState.Unproven, Reason = "slab" });
                 File.WriteAllText(Path.Combine(analysis, "verification.json"), report.ToJson());
                 ws.RecordOutput("Analysis/verification.json", "test", "1");
             }
