@@ -52,6 +52,43 @@ public sealed class StandalonePageTests
         Assert.Contains("USB", Assert.Single(rows, MainViewModel.IsStorageRow).FindingType);
     }
 
+    /// <summary>T11-18: the USB history of the registry, loaded from a table without the station, and event 6416 of a named station: one stick, by its serial.</summary>
+    [Fact]
+    public void A_stick_in_the_USB_history_and_in_event_6416_is_one_device()
+    {
+        static ParsedEvent Connected(string station, string serial) => new()
+        {
+            EventId = 6416, ProviderName = "Microsoft-Windows-Security-Auditing", MachineName = station, TimeCreated = new DateTime(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc),
+            XmlData = $@"<Event><EventData><Data Name='DeviceId'>USBSTOR\Disk&amp;Ven_Contoso&amp;Prod_Stick&amp;Rev_1.00\{serial}&amp;0</Data><Data Name='ClassId'>{{4d36e967-e325-11ce-bfc1-08002be10318}}</Data><Data Name='ClassName'>DiskDrive</Data></EventData></Event>",
+        };
+        static ParsedEvent History(string station, string serial) => new()
+        {
+            EventId = 20110, ProviderName = "Triage-UsbHistory", MachineName = station, TimeCreated = new DateTime(2026, 11, 21, 9, 0, 0, DateTimeKind.Utc),
+            XmlData = $"<UsbDevice><Device>Disk&amp;Ven_Contoso&amp;Prod_Stick&amp;Rev_1.00</Device><Serial>{serial}&amp;0</Serial><FriendlyName>Contoso Stick USB Device</FriendlyName></UsbDevice>",
+        };
+        static (int Sticks, List<StandaloneSamFinding> Rows) Seen(params ParsedEvent[] events) =>
+            (new StandaloneSamAuditEngine().GetSummary(events).UsbStorageEventsCount, new StandaloneSamAuditEngine().Analyze(events).Where(MainViewModel.IsStorageRow).ToList());
+
+        const string unnamed = LogAnalyzer.Infrastructure.Parsers.TriageCsvParser.UnknownStation;
+        // as at the tester: two sticks in the history, one of them also in an event of the station; in either order
+        foreach (var events in new ParsedEvent[][] { [History(unnamed, "TESTSERIAL01"), History(unnamed, "TESTSERIAL02"), Connected("LAB-PC", "TESTSERIAL02")], [Connected("LAB-PC", "TESTSERIAL02"), History("", "TESTSERIAL02"), History("", "TESTSERIAL01")] })
+        {
+            var (sticks, rows) = Seen(events);
+            Assert.Equal(2, sticks);
+            Assert.Equal(2, rows.Count);
+            var both = Assert.Single(rows, r => r.TargetAccountOrResource.Contains("TESTSERIAL02"));
+            Assert.Contains("LAB-PC", both.Description);
+            Assert.Contains("Security 6416", both.SourceProcessOrDevice);
+            Assert.Contains("istoricul USB", both.SourceProcessOrDevice);
+            Assert.Contains("nu numește stația", both.Description);
+            Assert.Equal(new DateTime(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc), both.Timestamp);   // the hour of the event, not of the collection
+        }
+        // the same stick on two named stations is a fact about each of them
+        Assert.Equal(2, Seen(Connected("LAB-PC", "TESTSERIAL01"), Connected("LAB-PC2", "TESTSERIAL01")).Sticks);
+        // no other serial is joined
+        Assert.Equal(2, Seen(Connected("LAB-PC", "TESTSERIAL01"), History(unnamed, "TESTSERIAL02")).Sticks);
+    }
+
     [Fact]
     public void The_labels_say_what_the_numbers_count()
     {

@@ -22,13 +22,13 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>At most this many pages are listed.</summary>
         public const int PaletteMaxMatches = 12;
 
-        /// <summary>The pages that match the typed text, in menu order.</summary>
-        public IReadOnlyList<NavigationEntry> PaletteMatches => PaletteFilter(PalettePages(), PaletteQuery);
+        /// <summary>The pages that match the typed text, in menu order; those that are off now come last, with the reason.</summary>
+        public IReadOnlyList<NavigationEntry> PaletteMatches => PaletteFilter(PaletteEntries(), PaletteQuery);
 
         partial void OnPaletteQueryChanged(string value) { OnPropertyChanged(nameof(PaletteMatches)); OnPropertyChanged(nameof(PaletteMoreLine)); }
 
         /// <summary>How many matching pages the list has no room for; "" = all are shown.</summary>
-        public string PaletteMoreLine => MoreLine(MatchingPages(PalettePages(), PaletteQuery).Count);
+        public string PaletteMoreLine => MoreLine(MatchingPages(PaletteEntries(), PaletteQuery).Count);
 
         internal static string MoreLine(int matching) => matching <= PaletteMaxMatches ? ""
             : $"și încă {LogAnalyzer.Dfir.Language.RoText.CountFem(matching - PaletteMaxMatches, "pagină", "pagini")}: scrieți o parte din nume.";
@@ -46,8 +46,28 @@ namespace LogAnalyzer.UI.ViewModels
                 .GroupBy(n => n.Tab).Select(g => g.First());
 
         /// <summary>
+        /// What the quick jump looks in: the pages that open, then the pages of this edition that are off now. T11-4: such a page was „not in this edition”, although only its network
+        /// functions were off, and nothing said who turns them on.
+        /// </summary>
+        private IEnumerable<NavigationEntry> PaletteEntries() => WithOffPages(PalettePages(), StationPostureContext.Current,
+            LogAnalyzer.Core.Services.Connectivity.AppModeContext.IsAirGapped ? LogAnalyzer.Core.Services.Connectivity.AppMode.AirGapped : LogAnalyzer.Core.Services.Connectivity.AppMode.Network, HasRight);
+
+        internal static IReadOnlyList<NavigationEntry> WithOffPages(IEnumerable<NavigationEntry> open, StationPosture module, LogAnalyzer.Core.Services.Connectivity.AppMode mode, Func<string, bool> has)
+        {
+            var pages = open.ToList();
+            return pages.Concat(ModuleCatalog.OffPages(module, mode, has).Where(o => pages.All(p => p.Tab != o.Page.Tab))
+                .Select(o => new NavigationEntry(o.Page.Title, o.Page.Tab, false, o.Reason))).ToList();
+        }
+
+        /// <summary>Why the network functions are off and who turns them on, for the pages that show something of theirs.</summary>
+        public string NetworkOffReason => ModuleCatalog.NetworkOffReason(StationPostureContext.Current);
+
+        /// <summary>The tooltip of the mode badge: what the mode means and who can change it, then what decided it at start (a refused policy says why there).</summary>
+        public string ModeExplanation => $"{ModuleCatalog.ModeExplanation(StationPostureContext.Current, IsAirGappedMode)}{Environment.NewLine}Decizia de la pornire: {ModeReasonText}";
+
+        /// <summary>
         /// Case- and diacritic-insensitive: „active”, „investigatie”, „Investigație” all match; every word typed must appear in the title, or else begin a word of what the page is for or
-        /// of the words people use for it (<see cref="ModuleCatalog.FoundByWords"/>). The pages with the words in their title come first.
+        /// of the words people use for it (<see cref="ModuleCatalog.FoundByWords"/>). The pages with the words in their title come first; the pages that are off come after those that open.
         /// </summary>
         public static IReadOnlyList<NavigationEntry> PaletteFilter(IEnumerable<NavigationEntry> pages, string query) => MatchingPages(pages, query).Take(PaletteMaxMatches).ToList();
 
@@ -55,7 +75,7 @@ namespace LogAnalyzer.UI.ViewModels
         internal static IReadOnlyList<NavigationEntry> MatchingPages(IEnumerable<NavigationEntry> pages, string query)
         {
             var words = Fold(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return pages.Select(p => (Page: p, Rank: InTitle(p) ? 0 : InWords(p) ? 1 : 2)).Where(p => p.Rank < 2).OrderBy(p => p.Rank).Select(p => p.Page).ToList();
+            return pages.Select(p => (Page: p, Rank: InTitle(p) ? 0 : InWords(p) ? 1 : 2)).Where(p => p.Rank < 2).OrderBy(p => p.Page.Enabled ? 0 : 1).ThenBy(p => p.Rank).Select(p => p.Page).ToList();
 
             bool InTitle(NavigationEntry p) => words.All(w => Fold(p.Title).Contains(w, StringComparison.Ordinal));
             bool InWords(NavigationEntry p)
@@ -93,11 +113,11 @@ namespace LogAnalyzer.UI.ViewModels
             return OpenTab(tab);
         }
 
-        /// <summary>Enter in the palette: the first match, when there is one.</summary>
+        /// <summary>Enter in the palette: the first match, when there is one that opens (a page that is off stays in the list, with its reason).</summary>
         [RelayCommand]
         private void PaletteOpenFirst()
         {
-            if (PaletteMatches.FirstOrDefault() is { } first) PaletteOpen(first.Tab);
+            if (PaletteMatches.FirstOrDefault() is { Enabled: true } first) PaletteOpen(first.Tab);
         }
     }
 }

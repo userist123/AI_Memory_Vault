@@ -18,6 +18,9 @@
                 </StackPanel>
                 <TextBlock Style="{StaticResource PageLeadStyle}" Text="Indicii din jurnalele Windows încărcate sau colectate (controler de domeniu, server de fișiere, server DNS). Fiecare filă spune ce jurnal și ce evenimente citește. Un tabel gol nu dovedește că nu s-a întâmplat nimic."/>
                 <TextBlock Style="{StaticResource PageLeadStyle}" Text="{Binding AdAnalysisScopeText}"/>
+                <!-- T11-4: the page reads the loaded logs, so it is here with the network functions off too; only what is live is off, and why -->
+                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,0" Visibility="{Binding IsAirGappedMode, Converter={StaticResource BooleanToVisibilityConverter}}" ToolTip="{Binding NetworkOffReason}"
+                           Text="În timp real: oprit. Pagina citește jurnalele încărcate și nu cere rețea. Funcțiile de rețea le pornește numai o politică semnată de furnizor (pașii sunt pe „Panou general”)."/>
             </StackPanel>
 
             <!-- lab 2026-11-07: under the title and wrapping, so at 1024 px no button is cut off -->
@@ -115,15 +118,17 @@
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Active Directory și Kerberos" ItemsSource="{Binding KerberosFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Categorie" Binding="{Binding Category}" Width="140" MinWidth="140"/>
-                                <DataGridTextColumn Header="Tip atac / eveniment" Binding="{Binding AttackType}" Width="180" MinWidth="180"/>
-                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Cont țintă" Binding="{Binding TargetAccount}" Width="140" MinWidth="140"/>
+                                <DataGridTextColumn Header="Categorie" Binding="{Binding Category}" Width="140" MinWidth="140" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Tip atac / eveniment" Binding="{Binding AttackType}" Width="180" MinWidth="180" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static conv:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
+                                <DataGridTextColumn Header="Cont țintă" Binding="{Binding TargetAccount}" Width="140" MinWidth="140" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="85" MinWidth="85"/>
-                                <DataGridTextColumn Header="Sursă / IP" Binding="{Binding ClientIp}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Ce s-a observat" Binding="{Binding Description}" Width="*" MinWidth="300"/>
+                                <DataGridTextColumn Header="Sursă / IP" Binding="{Binding ClientIp}" Width="100" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Ce s-a observat" Binding="{Binding Description}" Width="*" MinWidth="300" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Tag="{Binding KerberosFindings.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                                   Text="Niciun indiciu în jurnalele încărcate. Tabelul se completează din jurnalul Security al controlerului de domeniu, încărcat cu „Încarcă jurnale Windows”, de pe „Panou general”."/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -144,17 +149,19 @@
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Valori atribute înainte și după" ItemsSource="{Binding AdAttributeDeltas}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Clasă obiect" Binding="{Binding ObjectClass}" Width="120" MinWidth="120"/>
-                                <DataGridTextColumn Header="DN obiect modificat" Binding="{Binding ObjectDn}" Width="220" MinWidth="220"/>
-                                <DataGridTextColumn Header="Nume atribut LDAP" Binding="{Binding AttributeName}" Width="160" MinWidth="160"/>
-                                <DataGridTextColumn Header="Valoare anterioară" Binding="{Binding OldValue}" Width="160" MinWidth="160"/>
-                                <DataGridTextColumn Header="Valoare nouă" Binding="{Binding NewValue}" Width="140" MinWidth="140"/>
-                                <DataGridTextColumn Header="Operațiune" Binding="{Binding Operation}" Width="110" MinWidth="110"/>
-                                <DataGridTextColumn Header="Impact securitate" Binding="{Binding SecurityImpact}" Width="*" MinWidth="160"/>
-                                <DataGridTextColumn Header="Modificat De" Binding="{Binding ModifiedBy}" Width="120" MinWidth="120"/>
+                                <DataGridTextColumn Header="Clasă obiect" Binding="{Binding ObjectClass}" Width="120" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="DN obiect modificat" Binding="{Binding ObjectDn}" Width="220" MinWidth="220" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Nume atribut LDAP" Binding="{Binding AttributeName}" Width="160" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Valoare anterioară" Binding="{Binding OldValue}" Width="160" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Valoare nouă" Binding="{Binding NewValue}" Width="140" MinWidth="140" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Operațiune" Binding="{Binding Operation}" Width="110" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Impact securitate" Binding="{Binding SecurityImpact}" Width="*" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Modificat De" Binding="{Binding ModifiedBy}" Width="120" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime Timestamp}" SortMemberPath="Timestamp" Width="135" MinWidth="135"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Tag="{Binding AdAttributeDeltas.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                                   Text="Nicio modificare de atribut în jurnalele încărcate. Tabelul se completează din evenimentele 5136 și 4738 ale controlerului de domeniu; Windows le scrie numai cu auditarea numită mai sus."/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -175,17 +182,19 @@
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Server de fișiere" ItemsSource="{Binding FileServerFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Tip activitate fișier" Binding="{Binding ActivityType}" Width="190" MinWidth="190"/>
-                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Cale partajare / fișier" Binding="{Binding SharePathOrFileName}" Width="200" MinWidth="200"/>
-                                <DataGridTextColumn Header="Server" Binding="{Binding ServerHost}" Width="110" MinWidth="110"/>
-                                <DataGridTextColumn Header="Utilizator" Binding="{Binding AccessedBy}" Width="130" MinWidth="130"/>
+                                <DataGridTextColumn Header="Tip activitate fișier" Binding="{Binding ActivityType}" Width="190" MinWidth="190" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static conv:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
+                                <DataGridTextColumn Header="Cale partajare / fișier" Binding="{Binding SharePathOrFileName}" Width="200" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Server" Binding="{Binding ServerHost}" Width="110" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Utilizator" Binding="{Binding AccessedBy}" Width="130" MinWidth="130" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="80" MinWidth="80"/>
-                                <DataGridTextColumn Header="Descriere și diagnostic" Binding="{Binding Description}" Width="*" MinWidth="200"/>
-                                <DataGridTextColumn Header="Recomandare răspuns" Binding="{Binding RemediationActionRo}" Width="240" MinWidth="240"/>
+                                <DataGridTextColumn Header="Descriere și diagnostic" Binding="{Binding Description}" Width="*" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Recomandare răspuns" Binding="{Binding RemediationActionRo}" Width="240" MinWidth="240" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime Timestamp}" SortMemberPath="Timestamp" Width="135" MinWidth="135"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Tag="{Binding FileServerFindings.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                                   Text="Niciun acces semnalat în jurnalele încărcate. Tabelul se completează din evenimentele 4656, 4663 și 5145 ale serverului de fișiere, numai pentru căile numite mai sus."/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -206,16 +215,18 @@
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Server DNS" ItemsSource="{Binding DnsFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Tip detecție" Binding="{Binding FindingType}" Width="180" MinWidth="180"/>
-                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Nume înregistrare" Binding="{Binding RecordName}" Width="160" MinWidth="160"/>
-                                <DataGridTextColumn Header="Zonă DNS" Binding="{Binding ZoneName}" Width="150" MinWidth="150"/>
+                                <DataGridTextColumn Header="Tip detecție" Binding="{Binding FindingType}" Width="180" MinWidth="180" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static conv:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
+                                <DataGridTextColumn Header="Nume înregistrare" Binding="{Binding RecordName}" Width="160" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Zonă DNS" Binding="{Binding ZoneName}" Width="150" MinWidth="150" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="85" MinWidth="85"/>
-                                <DataGridTextColumn Header="Descriere și impact" Binding="{Binding Description}" Width="*" MinWidth="170"/>
-                                <DataGridTextColumn Header="Acțiune recomandată" Binding="{Binding RemediationActionRo}" Width="250" MinWidth="250"/>
+                                <DataGridTextColumn Header="Descriere și impact" Binding="{Binding Description}" Width="*" MinWidth="170" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Acțiune recomandată" Binding="{Binding RemediationActionRo}" Width="250" MinWidth="250" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime Timestamp}" SortMemberPath="Timestamp" Width="140" MinWidth="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Tag="{Binding DnsFindings.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                                   Text="Nicio modificare DNS în jurnalele încărcate. Tabelul se completează din jurnalul Microsoft-Windows-DNSServer/Audit al serverului DNS, încărcat cu „Încarcă jurnale Windows”, de pe „Panou general”."/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -236,12 +247,14 @@
                         </DockPanel>
                         <DataGrid Grid.Row="1" AutomationProperties.Name="Conectări de verificat" ItemsSource="{Binding UbaAnomalies}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Utilizator" Binding="{Binding Username}" Width="160" MinWidth="160"/>
-                                <DataGridTextColumn Header="Tip" Binding="{Binding AnomalyType}" Width="210" MinWidth="210"/>
-                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Descriere" Binding="{Binding Description}" Width="*" MinWidth="310"/>
+                                <DataGridTextColumn Header="Utilizator" Binding="{Binding Username}" Width="160" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Tip" Binding="{Binding AnomalyType}" Width="210" MinWidth="210" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static conv:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
+                                <DataGridTextColumn Header="Descriere" Binding="{Binding Description}" Width="*" MinWidth="310" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Tag="{Binding UbaAnomalies.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                                   Text="Nicio conectare de verificat în jurnalele încărcate. Tabelul se completează din evenimentele 4624 și 4625 ale jurnalului Security."/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -262,14 +275,16 @@
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Legături orientative cu cerințe" ItemsSource="{Binding ComplianceResults}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Standard / cadru" Binding="{Binding Framework}" Width="170" MinWidth="170"/>
-                                <DataGridTextColumn Header="Articol / control" Binding="{Binding ArticleOrControl}" Width="160" MinWidth="160"/>
-                                <DataGridTextColumn Header="Titlu control" Binding="{Binding ControlTitle}" Width="200" MinWidth="200"/>
-                                <DataGridTextColumn Header="Stare" Binding="{Binding Status}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Evidență forensică corelată" Binding="{Binding EvidenceSummary}" Width="*" MinWidth="230"/>
-                                <DataGridTextColumn Header="Acțiune sugerată" Binding="{Binding RequiredAction}" Width="260" MinWidth="260"/>
+                                <DataGridTextColumn Header="Standard / cadru" Binding="{Binding Framework}" Width="170" MinWidth="170" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Articol / control" Binding="{Binding ArticleOrControl}" Width="160" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Titlu control" Binding="{Binding ControlTitle}" Width="200" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Stare" Binding="{Binding Status}" Width="100" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Evidență forensică corelată" Binding="{Binding EvidenceSummary}" Width="*" MinWidth="230" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Acțiune sugerată" Binding="{Binding RequiredAction}" Width="260" MinWidth="260" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <TextBlock Grid.Row="1" Tag="{Binding ComplianceResults.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                                   Text="Niciun rând: legăturile se arată după analiza jurnalelor încărcate."/>
                     </Grid>
                 </Border>
             </TabItem>

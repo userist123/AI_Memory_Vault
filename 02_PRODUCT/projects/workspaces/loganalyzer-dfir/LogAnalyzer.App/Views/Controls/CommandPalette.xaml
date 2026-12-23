@@ -22,9 +22,13 @@
                 <ItemsControl ItemsSource="{Binding PaletteMatches}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Content="{Binding Title}" AutomationProperties.Name="{Binding Title}"
-                                    Command="{Binding DataContext.PaletteOpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Tab}"
-                                    Style="{StaticResource ActionButtonStyle}" HorizontalContentAlignment="Left" Margin="0,2"/>
+                            <StackPanel>
+                                <Button Content="{Binding Title}" AutomationProperties.Name="{Binding Title}" IsEnabled="{Binding Enabled}"
+                                        Command="{Binding DataContext.PaletteOpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Tab}"
+                                        Style="{StaticResource ActionButtonStyle}" HorizontalContentAlignment="Left" Margin="0,2"/>
+                                <!-- a page of this edition that is off now: why, and who turns it on (hidden for the pages that open: no reason) -->
+                                <TextBlock Text="{Binding Reason}" Style="{StaticResource EmptyHintStyle}" Margin="12,0,8,6"/>
+                            </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

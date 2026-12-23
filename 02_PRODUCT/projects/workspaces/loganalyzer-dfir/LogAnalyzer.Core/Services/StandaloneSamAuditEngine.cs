@@ -209,6 +209,7 @@ namespace LogAnalyzer.Core.Services
                 if (!byKey.TryGetValue(key, out var device)) devices.Add(byKey[key] = device = new StorageDevice(key));
                 device.Nodes.Add((e, node));
             }
+            JoinUnnamedStation(devices);
             // without a serial Windows makes up unrelated ids for the USB device and for its disk
             var usbs = devices.Where(d => d.Key.Contains(@"|ID|USB\", StringComparison.OrdinalIgnoreCase)).ToList();
             if (usbs.Count == 0) return devices;
@@ -249,6 +250,26 @@ namespace LogAnalyzer.Core.Services
             return devices;
         }
 
+        /// <summary>
+        /// A table that does not name the station (the USB history of the registry, loaded as a CSV) and the events of a named one showed the same stick twice (tester T11, 23.12.2026).
+        /// The serial is the stick's own: the device of the unnamed station joins the first device of a named station that has it. Two named stations stay two rows.
+        /// </summary>
+        private static void JoinUnnamedStation(List<StorageDevice> devices)
+        {
+            var named = new Dictionary<string, StorageDevice>(StringComparer.OrdinalIgnoreCase);
+            foreach (var d in devices)
+                if (!NoStation(d.Nodes[0].Event) && SerialOf(d.Nodes[0].Node.Id) is { Length: > 0 } serial) named.TryAdd(serial, d);
+            devices.RemoveAll(d =>
+            {
+                if (!NoStation(d.Nodes[0].Event) || !named.TryGetValue(SerialOf(d.Nodes[0].Node.Id), out var same)) return false;
+                same.Nodes.AddRange(d.Nodes);
+                return true;
+            });
+        }
+
+        /// <summary>The source does not say on which station: the same test as <see cref="EventRules.On"/>.</summary>
+        private static bool NoStation(ParsedEvent e) => string.IsNullOrWhiteSpace(e.MachineName) || e.MachineName == "necunoscută";
+
         /// <summary>The serial when the device has one of its own, otherwise its id without the parts that differ between the disk and its volume.</summary>
         private static string KeyOf(string id)
         {
@@ -266,6 +287,7 @@ namespace LogAnalyzer.Core.Services
         {
             var seen = d.Nodes.Select(n => n.Event).ToList();
             var live = d.Nodes.Where(n => n.Node.Where != EventFacts.UsbHistory).Select(n => n.Event).ToList();
+            bool joined = !NoStation(seen[0]) && seen.Any(NoStation);
             var (maker, product) = DeviceRules.VendorProduct(d.Id);
             var name = $"{maker} {product}".Trim() is { Length: > 0 } model ? model : d.Nodes.Select(n => n.Node.Name).FirstOrDefault(n => n.Length > 0) ?? d.Id;
             var serial = SerialOf(d.Id);
@@ -282,6 +304,7 @@ namespace LogAnalyzer.Core.Services
                 Description = (live.Count > 0 ? $"{EventRules.On(live[0])} Windows a înregistrat dispozitivul{(live.Count > 1 ? $" în {RoText.Count(live.Count, "eveniment", "evenimente")}," : "")} {Between(live)}. "
                                   : $"{EventRules.On(seen[0])} dispozitivul apare în istoricul USB din registrul Windows; ora conectării nu este cunoscută (ora din tabel este cea a colectării). ")
                               + $"Identificatorul: „{EventFacts.Shown(d.Id, 200)}”. "
+                              + (joined ? "Aceeași serie apare și într-un tabel care nu numește stația; este numărat o singură dată. " : "")
                               + (driver ? "Windows a instalat driverul pentru el, ceea ce face de obicei la prima conectare a unui dispozitiv. " : "")
                               + (d.OnUsb ? $"{(live.Count > 0 ? "Evenimentele arată conectarea" : "Istoricul arată că a fost conectat")}, nu ce fișiere s-au citit sau s-au copiat." : "Poate fi și discul intern al stației."),
                 RemediationActionRo = !d.OnUsb ? "Dacă discul nu este al stației, aflați cine l-a conectat."

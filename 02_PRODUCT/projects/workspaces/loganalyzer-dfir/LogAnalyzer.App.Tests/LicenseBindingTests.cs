@@ -213,12 +213,16 @@ public sealed class LicenseBindingTests : IDisposable
     [Theory]
     [InlineData(StationPosture.IsolatedNetwork)]
     [InlineData(StationPosture.Internet)]
-    public void R3_tab_8_in_network_mode_is_active_directory_and_needs_auth_ad(StationPosture module)
+    public void R3_tab_8_of_a_network_edition_is_active_directory_and_needs_auth_ad_in_every_mode(StationPosture module)
     {
         var rights = LicenseFeatures.DefaultFor(module).Where(f => f != LicenseFeatures.AuthAd).ToList();
         bool Has(string f) => rights.Contains(f);
-        Assert.False(ModuleCatalog.CanOpenTab(8, module, Has, AppMode.Network));
-        Assert.True(ModuleCatalog.CanOpenTab(8, module, Has, AppMode.AirGapped));                       // local accounts need no capability
-        Assert.True(ModuleCatalog.CanOpenTab(8, module, f => LicenseFeatures.DefaultFor(module).Contains(f), AppMode.Network));
+        foreach (var mode in new[] { AppMode.AirGapped, AppMode.Network })
+        {
+            Assert.False(ModuleCatalog.CanOpenTab(8, module, Has, mode));                                // T11-4: the mode does not turn tab 8 into the local accounts page
+            Assert.DoesNotContain(ModuleCatalog.Menu(module, mode, [], Has).SelectMany(s => s.Pages), p => p.Tab == 8);
+            Assert.True(ModuleCatalog.CanOpenTab(25, module, Has, mode));                                // local accounts need no capability
+            Assert.True(ModuleCatalog.CanOpenTab(8, module, f => LicenseFeatures.DefaultFor(module).Contains(f), mode));
+        }
     }
 }

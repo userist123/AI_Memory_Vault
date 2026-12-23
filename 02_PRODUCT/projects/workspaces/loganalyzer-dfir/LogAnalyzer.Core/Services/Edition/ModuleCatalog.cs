@@ -40,6 +40,26 @@ namespace LogAnalyzer.Core.Services.Edition
             p == StationPosture.Internet ? airGapped ? "Mod: funcțiile de rețea sunt oprite" : "Mod: conectat"
             : airGapped || p == StationPosture.Standalone ? "Mod: izolat (fără rețea)" : "Mod: rețea locală, fără Internet";
 
+        /// <summary>
+        /// Why the network functions are off and who turns them on (tester T11, 23.12.2026: a page announced by the analysis was hidden and nothing said why). One text for the quick
+        /// jump (Ctrl+K), for the pages and for the mode badge. The rule is that of <see cref="EditionPolicyVerifier"/>: only a station policy signed by the vendor decides the mode;
+        /// neither „Setări” nor the page „Politici” (Windows policies) can.
+        /// </summary>
+        public static string NetworkOffReason(StationPosture p) => p switch
+        {
+            StationPosture.Standalone => "Ediția Insula nu conține funcții de rețea.",
+            StationPosture.IsolatedNetwork => "Funcțiile de rețea sunt oprite de politica stației, semnată de furnizor (fișierul LogAnalyzer.policy din folderul %ProgramData%\\LogAnalyzer). " +
+                "Le pornește numai o politică nouă, semnată de furnizor: administratorul o pune în același folder și repornește aplicația.",
+            _ => "Funcțiile de rețea sunt oprite. Le pornește numai o politică a stației, semnată de furnizor: administratorul cere furnizorului fișierul LogAnalyzer.policy, " +
+                "îl pune în folderul %ProgramData%\\LogAnalyzer și repornește aplicația. Din „Setări” și din pagina „Politici” nu se pornesc.",
+        };
+
+        /// <summary>What the mode badge means, for its tooltip.</summary>
+        public static string ModeExplanation(StationPosture p, bool airGapped) =>
+            airGapped || p == StationPosture.Standalone ? NetworkOffReason(p)
+            : p == StationPosture.IsolatedNetwork ? "Aplicația lucrează în rețeaua internă; ediția Arhipelag nu conține funcții care folosesc internetul."
+            : "Funcțiile de rețea sunt pornite de politica stației, semnată de furnizor.";
+
         /// <summary>One sentence: what the module is for (sign-in screen).</summary>
         public static string Purpose(StationPosture p) => p switch
         {
@@ -56,10 +76,12 @@ namespace LogAnalyzer.Core.Services.Edition
             (classified && p != StationPosture.Internet ? "Acest sistem prelucrează informații clasificate. " : "Acest sistem este destinat activității de securitate a organizației. ") +
             "Accesul este permis numai persoanelor autorizate. Autentificările și acțiunile sunt înregistrate în jurnalul sigilat al aplicației și pot fi verificate la control.";
 
-        /// <summary>One page of the main window: its tab, the modules that have it, whether it needs the network mode, and its variant (one tab, two pages by mode).</summary>
+        /// <summary>
+        /// One page of the main window: its tab, the modules that have it and whether it needs the network mode. Tab 8 is another page in another edition, never in another mode:
+        /// local accounts and USB on the isolated station, Active Directory on a network.
+        /// </summary>
         /// <param name="Capability">The licence capability (<see cref="LicenseFeatures"/>) the page needs; null = no requirement.</param>
-        /// <param name="Variant">"" for a page that is the same in every mode; "local" / "ad" for tab 8 (local accounts and USB when isolated, Active Directory on a network).</param>
-        public sealed record PageEntry(string Key, int Tab, string Title, IReadOnlyList<StationPosture> Modules, bool NeedsNetworkMode, string Variant = "", string? Capability = null)
+        public sealed record PageEntry(string Key, int Tab, string Title, IReadOnlyList<StationPosture> Modules, bool NeedsNetworkMode, string? Capability = null)
         {
             /// <summary>The tab as the text the navigation command takes as its parameter.</summary>
             public string TabText => Tab.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -79,6 +101,7 @@ namespace LogAnalyzer.Core.Services.Edition
 
         private static readonly StationPosture[] All = [StationPosture.Standalone, StationPosture.IsolatedNetwork, StationPosture.Internet];
         private static readonly StationPosture[] Networked = [StationPosture.IsolatedNetwork, StationPosture.Internet];
+        private static readonly StationPosture[] Isolated = [StationPosture.Standalone];
 
         /// <summary>Every page of the main window, by tab (MainWindow.xaml TabControl order).</summary>
         public static IReadOnlyList<PageEntry> Pages { get; } =
@@ -92,8 +115,9 @@ namespace LogAnalyzer.Core.Services.Edition
             new("6", 6, "Firul atacului", All, false),
             // public actor profiles and indicator feeds come from outside: an isolated workstation never receives them
             new("7", 7, "Informații despre amenințări", Networked, false),
-            new("8.local", 8, "Conturi locale și USB", All, false, "local"),
-            new("8.ad", 8, "Active Directory", Networked, true, "ad", Capability: LicenseFeatures.AuthAd),
+            new("8.local", 8, "Conturi locale și USB", Isolated, false),
+            // T11-4: it reads the loaded logs, so it does not need the network mode; hidden with the network functions off, it left the findings announced after an import nowhere to be seen
+            new("8.ad", 8, "Active Directory", Networked, false, Capability: LicenseFeatures.AuthAd),
             new("9", 9, "Istoricul probelor", All, false, Capability: LicenseFeatures.CaseLocal) { Term = "chain_of_custody" },
             new("10", 10, "Tehnici de atac (MITRE ATT&CK)", All, false),
             new("11", 11, "Monitorizare în timp real", Networked, true, Capability: LicenseFeatures.CollectLan),
@@ -113,7 +137,7 @@ namespace LogAnalyzer.Core.Services.Edition
             new("23", 23, "Registrul de transferuri", All, false, Capability: LicenseFeatures.Registers),
             new("24", 24, "Setări", All, false),
             // T6-21: on a network, tab 8 is Active Directory; a closed network without a domain needs the local accounts page too
-            new("25", 25, "Conturi locale și USB", Networked, true),
+            new("25", 25, "Conturi locale și USB", Networked, false),
         ];
 
         /// <summary>
@@ -214,18 +238,10 @@ namespace LogAnalyzer.Core.Services.Edition
             !Pages.Any(p => p.Tab == tab) || Pages.Any(p => p.Tab == tab && Exists(p, module) && IsLicensed(p, has));
 
         /// <summary>
-        /// Review of R2b: like <see cref="CanOpenTab(int, StationPosture, Func{string, bool})"/>, but only the page the tab SHOWS in this mode counts (tab 8 is local accounts
-        /// when isolated and Active Directory on a network): an Arhipelag / Continent licence without auth.ad cannot open tab 8 in network mode through the local variant.
+        /// Review of R2b: an Arhipelag / Continent licence without auth.ad cannot open tab 8 through the local accounts page of the isolated station. The mode does not decide
+        /// which page a tab shows (T11-4), so it changes nothing here; a page that needs the network functions says itself that they are off.
         /// </summary>
-        public static bool CanOpenTab(int tab, StationPosture module, Func<string, bool> has, AppMode mode) =>
-            !Pages.Any(p => p.Tab == tab) || Pages.Any(p => p.Tab == tab && Exists(p, module) && IsLicensed(p, has) && ShownIn(p, mode));
-
-        private static bool ShownIn(PageEntry page, AppMode mode) => page.Variant switch
-        {
-            "local" => mode == AppMode.AirGapped,
-            "ad" => mode != AppMode.AirGapped,
-            _ => true,
-        };
+        public static bool CanOpenTab(int tab, StationPosture module, Func<string, bool> has, AppMode mode) => CanOpenTab(tab, module, has);
 
         public static PageEntry? Find(string key) => Pages.FirstOrDefault(p => p.Key == key);
 
@@ -233,25 +249,20 @@ namespace LogAnalyzer.Core.Services.Edition
         public static bool Exists(PageEntry page, StationPosture module) => page.Modules.Contains(module);
 
         /// <summary>
-        /// The page is listed in the menu now: it exists in the module and, for a page that is one of two variants of a tab, it is the variant of the current
-        /// mode (tab 8: local accounts when isolated, Active Directory on a network). In the menu, a network page of a network module whose station runs isolated
-        /// is not listed either (the menu has no room for a reason); the role pages show it disabled with <see cref="UnavailableReason"/>.
+        /// The page is listed in the menu now: it exists in the module and does not wait for network functions that are off (the menu has no room for a reason; the quick jump
+        /// finds such a page and says it, <see cref="OffPages"/>).
         /// </summary>
-        public static bool IsListed(PageEntry page, StationPosture module, AppMode mode)
-        {
-            if (!Exists(page, module)) return false;
-            if (page.NeedsNetworkMode && mode == AppMode.AirGapped) return false;
-            return page.Variant switch
-            {
-                "local" => mode == AppMode.AirGapped,
-                "ad" => mode != AppMode.AirGapped,
-                _ => true,
-            };
-        }
+        public static bool IsListed(PageEntry page, StationPosture module, AppMode mode) =>
+            Exists(page, module) && UnavailableReason(page, module, mode).Length == 0;
 
-        /// <summary>Why a listed page cannot work right now, or empty.</summary>
-        public static string UnavailableReason(PageEntry page, AppMode mode) =>
-            page.NeedsNetworkMode && mode == AppMode.AirGapped ? RoleProfiles.NeedsNetworkReason : "";
+        /// <summary>Why a page of the module cannot work right now, or empty.</summary>
+        public static string UnavailableReason(PageEntry page, StationPosture module, AppMode mode) =>
+            page.NeedsNetworkMode && mode == AppMode.AirGapped ? NetworkOffReason(module) : "";
+
+        /// <summary>The pages the module and the licence have but the menu does not list now, in the order of the menu, each with the reason.</summary>
+        public static IReadOnlyList<(PageEntry Page, string Reason)> OffPages(StationPosture module, AppMode mode, Func<string, bool> has) =>
+            MenuLayout.SelectMany(l => l.Keys).Select(Find).OfType<PageEntry>().Where(p => Exists(p, module) && IsLicensed(p, has))
+                .Select(p => (Page: p, Reason: UnavailableReason(p, module, mode))).Where(p => p.Reason.Length > 0).ToList();
 
         /// <summary>A tab some page of the module can show (used to keep hidden pages out of reach through shortcuts).</summary>
         public static bool TabExists(int tab, StationPosture module) => Pages.Any(p => p.Tab == tab && Exists(p, module));
