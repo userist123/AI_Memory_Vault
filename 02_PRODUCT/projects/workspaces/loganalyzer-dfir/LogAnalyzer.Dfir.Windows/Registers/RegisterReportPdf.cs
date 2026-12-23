@@ -40,7 +40,8 @@ public static class RegisterReportPdf
     {
         try
         {
-            if (!File.Exists(registerPath)) return new("", "Registrul nu are încă un fișier salvat; nu există SHA-256 și nici intrare în jurnalul de audit.");
+            if (!File.Exists(registerPath)) return new("", (register.Cells().Count > 0 ? NotTheFile + ". " : "") + "Registrul nu are încă un fișier salvat; nu există SHA-256 și nici intrare în jurnalul de audit.");
+            if (!SameRows(registerPath, register)) return new("", NotTheFile + ": rândurile tipărite diferă de cele din fișierul registrului; nu se dă nicio amprentă SHA-256 pentru ele.");
             var sha = Hashing.Sha256File(registerPath);
             var auditPath = RegisterStore.AuditPathFor(registerPath);
             if (!File.Exists(auditPath)) return new(sha, "Jurnalul de audit al registrelor nu există lângă fișier: potrivirea nu poate fi confirmată.");
@@ -55,6 +56,22 @@ public static class RegisterReportPdf
         {
             return new("", "Fișierul registrului nu a putut fi citit pentru SHA-256: " + ErrorText.Of(ex));
         }
+    }
+
+    public const string NotTheFile = "Conține rânduri nesalvate: nu este conținutul fișierului";
+
+    /// <summary>The rows to be printed are the rows of the file; a file that cannot be read as this register gives „not the same”.</summary>
+    private static bool SameRows(string path, IRegisterData register)
+    {
+        try
+        {
+            if (System.Text.Json.JsonSerializer.Deserialize(Encoding.UTF8.GetString(LogAnalyzer.Dfir.Case.HashChain.ReadAllShared(path)).TrimStart('\uFEFF'), register.GetType(), Json.Options) is not IRegisterData file) return false;
+            file.SetCells(file.Cells());   // the same stored form as the table (dates, spaces)
+            var a = file.Cells().Where(r => r.Any(c => !string.IsNullOrWhiteSpace(c))).ToList();
+            var b = register.Cells().Where(r => r.Any(c => !string.IsNullOrWhiteSpace(c))).ToList();
+            return a.Count == b.Count && a.Zip(b).All(p => p.First.SequenceEqual(p.Second, StringComparer.Ordinal));
+        }
+        catch (System.Text.Json.JsonException) { return false; }
     }
 
     public static void Write(string path, IRegisterData register, ReportHeaderProfile header, string marking, string? title = null, Func<string, string>? label = null,

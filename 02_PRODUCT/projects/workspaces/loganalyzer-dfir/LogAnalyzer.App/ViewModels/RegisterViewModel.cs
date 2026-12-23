@@ -35,6 +35,20 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The question before something typed is thrown away or a row is deleted; tests answer it themselves.</summary>
         internal Func<string, bool> Confirm { get; set; } = UnsavedEdits.Ask;
 
+        /// <summary>„Tipărește” with unsaved rows: Yes = save first (the default), No = print what is in the table, marked as such; Cancel = nothing.</summary>
+        internal Func<string, MessageBoxResult> AskBeforePrint { get; set; } = q => MessageBox.Show(q, "LogAnalyzer", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
+
+        /// <summary>False = do not print (the person gave up, or the save that was asked for was refused; the status says why).</summary>
+        internal bool ReadyToPrint()
+        {
+            if (!_dirty) return true;
+            var answer = AskBeforePrint($"{Title}: există rânduri nesalvate.\n\nDa: salvați întâi registrul, apoi se tipărește.\nNu: se tipărește ce este în tabel, cu mențiunea că nu este conținutul fișierului.\nRevocare: nu se tipărește nimic.");
+            if (answer == MessageBoxResult.No) return true;
+            if (answer != MessageBoxResult.Yes) { Status = "Nu s-a tipărit nimic."; return false; }
+            Save();
+            return !_dirty;
+        }
+
         public bool HasUnsavedChanges => _dirty;
         public string UnsavedNotice => _dirty ? "Modificări nesalvate: apăsați „Salvează” ca să le păstrați." : "";
         public string? UnsavedName => _dirty ? Title : null;
@@ -157,6 +171,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!CanPrint) return;
             if (FileProblem(RegisterPath) is { } unread) { Status = $"Nu s-a tipărit nimic: registrul există, dar nu poate fi citit ({unread}). Un registru necitit nu se tipărește ca registru gol."; return; }
             if (_contentUnknown) { Status = "Nu s-a tipărit nimic: apăsați întâi „Reîncarcă”; ce este în tabel nu provine din registru."; return; }
+            if (!ReadyToPrint()) return;
             var dlg = new SaveFileDialog { FileName = $"Registru_{KindInFileName(_register.Kind)}_{DateTime.Now:yyyyMMdd}.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = $"Tipărește: {Title}" };
             if (dlg.ShowDialog() != true) return;
             Pull();
