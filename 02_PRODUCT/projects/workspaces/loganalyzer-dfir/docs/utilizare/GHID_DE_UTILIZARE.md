@@ -79,7 +79,7 @@ La informații clasificate, legea cere o păstrare mai lungă a evidenței acces
 - Alegeți perioada cea mai scurtă care răspunde la întrebare. La o investigație, colectarea se alege la „Profil:”, în formularul de la nivelul „Expert”: luați „Rapid”, dacă ajunge. Fără o alegere se face cea „Standard”.
 - În „Scopul cazului stației” treceți „Temei”, „Aprobator” și „Actul care autorizează”.
 - Când raportul unei investigații iese din echipă, folosiți **„Export cu date personale mascate”** („Investigație completă (caz)” → „Semnătură, arhivă, partajare”; la nivelul „Simplu” bifați întâi „Arată toate secțiunile”). Bifați ce se ascunde (utilizatori, stații și domenii, adrese IP și MAC, e-mailuri, SID-uri, numere de serie), apăsați „Previzualizează redactarea”, apoi „Raport mascat (PDF)…” sau „Cronologie mascată (CSV)…”. Numele devin pseudonime.
-- Citiți fișierul mascat înainte de a-l preda: un nume scris într-un text liber poate rămâne la vedere. Arhiva cazului și raportul controlului nu au variantă mascată.
+- Citiți fișierul mascat înainte de a-l preda: un nume scris într-un text liber sau o parolă dintr-o comandă, scrisă într-o formă pe care aplicația nu o recunoaște, poate rămâne la vedere. Arhiva cazului și raportul controlului nu au variantă mascată.
 
 ## Pagina „Investigație completă (caz)”
 
@@ -132,7 +132,7 @@ Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul in
 
 **„Amenințări și detecții”.** Când o regulă Sigma își numește autorul, numele lui apare lângă potrivire („regula lui …”).
 
-**Parolele din comenzi.** Parolele scrise în comenzi nu se arată: în locul lor apare „•••”. Textul original rămâne neschimbat în probe (jurnalele și fișierele din care provine). Aplicația recunoaște formele obișnuite de scriere, nu orice formă: citiți un raport înainte de a-l da mai departe.
+**Parolele din comenzi.** Parolele recunoscute în comenzi se ascund; una scrisă altfel poate rămâne vizibilă. Citiți raportul înainte de a-l trimite. În locul unei parole ascunse apare „•••”; textul original rămâne neschimbat în probe (jurnalele și fișierele din care provine).
 
 **Notele analistului** se salvează în cazul deschis. Ele nu sunt tipărite în raportul de caz. Fără un caz deschis, nota nu se salvează și textul rămâne în casetă.
 

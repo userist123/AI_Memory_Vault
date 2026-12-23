@@ -40,6 +40,7 @@ secțiunea „Semnătură, arhivă, partajare”, „Export cu date personale ma
 
 - Detectarea datelor personale este cea a `PiiMasker`: numele învățate din câmpurile cunoscute ale cronologiei, plus tiparele (IP, e-mail, SID, căi de profil, seriale). Un nume scris doar în text liber, care nu apare nicăieri într-un câmp cunoscut, poate rămâne nemascat. Previzualizarea există ca să fie văzut.
 - Un cont numit printr-un cuvânt obișnuit („arhiva”) este înlocuit numai unde textul îl arată ca pe un cont („contul arhiva”, „DOMENIU\arhiva”). Un nume lipit de un număr apare ca „Utilizator-1_2024”.
+- Parolele nu sunt o categorie a acestui export: le caută `SecretMask`, în orice raport, mascat sau nu. Parolele recunoscute în comenzi se ascund; una scrisă altfel poate rămâne vizibilă. Citiți raportul înainte de a-l trimite.
 - O mascare ireversibilă păstrează egalitatea: două apariții ale aceleiași valori au același pseudonim. Aceasta este o alegere, pentru ca exportul să rămână corelabil.
 - **Reziduuri acceptate (revizuire independentă, 2 runde, 2026-11-08):**
   - Cu utilizatorii păstrați, o persoană din registrul de utilizatori se pune la loc cu numele complet.
