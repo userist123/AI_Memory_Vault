@@ -139,6 +139,9 @@ namespace LogAnalyzer.Core.Services
                         : Told(ev, "Comandă PowerShell înregistrată", $"{on} PowerShell a înregistrat executarea unei comenzi (evenimentul 4103). {start}Regulile aplicației citesc scripturile din evenimentul 4104, nu acest eveniment.", AskAboutProgram);
                 }
             }
+            if ((ev.ProviderName ?? "").Contains(LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Provider, StringComparison.OrdinalIgnoreCase) &&
+                LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Meaning(ev.EventId, name => EventFields.Xml(ev.XmlData, name)) is { } volume)
+                return Told(ev, LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Title(ev.EventId), $"{on} Windows a scris acest eveniment. {volume}", LogAnalyzer.Dfir.Devices.NtfsVolumeLog.WhatToDo);
             return EventFacts.From(ev, "Triage") ? OfCollectedRow(ev, on) : null;
         }
 

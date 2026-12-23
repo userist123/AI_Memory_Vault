@@ -138,6 +138,7 @@ namespace LogAnalyzer.Core.Services.Details
         {
             if (IsUsnDeletion(row)) into.Add("Fișierul a fost șters: jurnalul de modificări al discului (USN) a înregistrat ștergerea lui.");
             into.Add($"Ce este: un rând din cronologia cazului: {TimelineSource(row.Source)}.");
+            if (LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Meaning(row) is { } volume) into.Add(volume);
             if (row.TimeSemantics is { Length: > 0 } time && time != "recorded") into.Add($"Ce înseamnă ora: {LogAnalyzer.Dfir.Language.TimeSources.Ro(time)}.");
         }
 

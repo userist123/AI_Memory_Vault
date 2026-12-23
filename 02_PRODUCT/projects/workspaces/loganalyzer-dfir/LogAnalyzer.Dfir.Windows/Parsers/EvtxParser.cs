@@ -554,6 +554,8 @@ public sealed class EvtxParser : EvidenceParserBase
         string firstLine = message.Split('\n', 2)[0].Trim();
         string summary = firstLine.Length > 0
             ? $"{provider} {rec.Id}: {Truncate(firstLine, 300)}"
+            : LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Channel.Equals(rec.LogName, StringComparison.OrdinalIgnoreCase) && LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Summary(rec.Id, n => fields.GetValueOrDefault(n)) is { } volume
+            ? $"{provider} {rec.Id}: {volume}"
             : $"{provider} {rec.Id}: {Truncate(string.Join("; ", fields.Where(kv => !kv.Key.StartsWith('_')).Take(6).Select(kv => $"{kv.Key}={kv.Value}")), 300)}";
         if (message.Length > 0) fields["_message"] = Truncate(message, 4000);
 
