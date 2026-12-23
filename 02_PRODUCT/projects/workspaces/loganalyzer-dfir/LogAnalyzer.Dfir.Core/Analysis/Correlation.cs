@@ -1470,14 +1470,14 @@ public static class Correlation
         f.AddRange(Wp11Rules.Run(events, f.ToList(), Id, profile));
 
         f = stations.Place(f, events);
-        foreach (var ofStation in clears.GroupBy(stations.Key).Select(s => s.ToList()).ToList())
+        // one finding for the case: a computer that was renamed cleared its log under two names, and the sentence with the names tells which (LogClearAssessment.NamesSentence)
+        if (clears.Count > 0)
         {
-            // System 1074 / 6006 / 6005 pair a Security 1100 with an ordinary shutdown or restart (owner decision 27), of the same computer: the restart of another one explains nothing here.
-            var systemEvents = events.Where(e => e.Time.Utc is not null && e.EventId is "1074" or "6006" or "6005" && e.Source.Equals("EventLog:System", StringComparison.OrdinalIgnoreCase)
-                                                 && !stations.Apart(e.Host, ofStation[0].Host))
+            // System 1074 / 6006 / 6005 pair a Security 1100 with an ordinary shutdown or restart (owner decision 27).
+            var systemEvents = events.Where(e => e.Time.Utc is not null && e.EventId is "1074" or "6006" or "6005" && e.Source.Equals("EventLog:System", StringComparison.OrdinalIgnoreCase))
                                      .Select(e => new SystemLifecycleEvent(e.Time.Utc!.Value, "System", int.Parse(e.EventId))).ToList();
-            var names = LogClearAssessment.NamesSentence(ofStation.Where(e => e.EventId is "1102" or "104").ToList(), events);
-            f.Add(BuildLogTamper(ReferenceEquals(ofStation[0], clears[0]) ? logTamperId : Id(), ofStation, f.Where(x => !stations.Apart(x.Host, ofStation[0].Host)).ToList(), maintenancePolicy, systemEvents, (e, k) => F(e, k), names));
+            var names = LogClearAssessment.NamesSentence(clears.Where(e => e.EventId is "1102" or "104").ToList(), events);
+            f.Add(BuildLogTamper(logTamperId, clears, f, maintenancePolicy, systemEvents, (e, k) => F(e, k), names));
         }
 
         // 8. Executions from user-writable locations: individual findings only when another signal touches them.
