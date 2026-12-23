@@ -81,7 +81,7 @@ public sealed class EvtxParser : EvidenceParserBase
     };
 
     /// <summary>9999-12-31T23:59:59.9999999Z, the last time that a date of .NET can hold.</summary>
-    private const ulong LastFileTime = 2650467743999999999;
+    private const ulong LastFileTime = 2_650_467_743_999_999_999;
 
     private static readonly string[] PathFields = ["Path", "NewProcessName", "ApplicationPath", "Application", "ImagePath", "Image", "TargetFilename", "Process Name", "ProcessName", "ExePath", "HostApplication"];
     private static readonly string[] UserFields = ["Detection User", "TargetUserName", "SubjectUserName", "User", "UserName"];
