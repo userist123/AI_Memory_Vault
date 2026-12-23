@@ -3,6 +3,7 @@
 - **Scope:** `02_PRODUCT/projects/workspaces/loganalyzer-dfir` – the 16 projects in `LogAnalyzer.slnx` (App, App.Classified, Core, Infrastructure, Connectors, Response, Dfir.Core, Dfir.Windows, Verification, KeyGen, LicenseManager, Ai, plus tests). Legacy trees (`_recovered/`, root `App.xaml`/`Services`/`ViewModels`, `LogAnalyzer.UI/AirGapped/Network.csproj`) are not in the solution and were only grepped.
 - **Stack:** .NET 10 (SDK 10.0.405, runtime 10.0.16 since 2026-12-22; 10.0.402 / 10.0.13 before), WPF, SQLCipher (SQLitePCLRaw.bundle_e_sqlcipher 2.1.10), QuestPDF, System.Management, DiscUtils.Registry, Registry 2026.5.0, Serilog 4.3.1, YamlDotNet 18.1.2 (18.1.0 until 2026-12-22, GHSA-r5w3-c3gf-w53h).
 - **Commit audited:** ff5be1e77 (branch claude/loganalyzer-dfir-roles-ui-0a71fb), clean tree. Audit performed by an independent reviewer agent; fixes tracked in the "Findings fixed" section as they land.
+- **Re-verified at:** `5c4a86095` (2026-12-23), for the findings of the reviews R13C L1 and R14–R17 only. The other tables describe the commits that they name.
 - **Stage:** local testing; licences and accreditation before institutional use. Public repository.
 - **Commands run (read-only unless noted):**
   - `dotnet list LogAnalyzer.slnx package --vulnerable --include-transitive`: exit 0, "has no vulnerable packages given the current sources" for all 16 projects (performed a restore: obj/ writes only). NU1510 warnings for EventLog/ProtectedData in App and App.Classified.
@@ -15,6 +16,7 @@
 ## Reverificare pentru 1.0.0 (23.12.2026)
 
 Verificare a documentului față de codul de la `e61fa3419` (valurile 7–12). S-au citit codul și testele; testele **nu** au fost rulate la această reverificare.
+Constatările R13C L1 și R14–R17 au fost verificate separat, la `5c4a86095`: reparația a fost căutată în cod, iar testele numite în registrul `release-gate/findings-register.json` au trecut pe Linux. Ce cere Windows sau motorul Rust nu a fost rulat atunci și este spus la rândul lui.
 Secțiunile de mai jos descriu starea din 12–14.10.2026; referințele lor la fișiere trimit la acel cod.
 
 **Fișiere din tabele care nu mai există** (eliminate în `36d3bf92b` sau mai devreme): `HtmlReportService.cs` (#1; a rămas raportul HTML al auditului AD),
@@ -80,33 +82,65 @@ Din recenziile R13A, R13B, R13C și din proba testerului T2 (23.12.2026). Repara
 | T2 16 | medie | „Acceptă starea curentă a conturilor” resigilează dintr-un clic și un jurnal de audit rupt, fără să spună | `31cc4ee65`, `ce8fc6dad` |
 | R13A L1–L5, R13B L1, R13C L2–L3 | mică | mesaje de eroare inexacte, dosar de caz cu „;”, tasta Enter într-o fereastră de detalii, note ale lacunelor trimise modelului local, dovada lipsă la constatarea despre cameră, listă PCA tăiată nespusă în stare | `8ef0dca50`, `b9aff6e91`, `23437b2d4`, `6415fc880`, `d48d8f92c`, `b577794d6` |
 
-### Constatări deschise, în reparare în valul 15
+### Constatările din recenziile R14 și R13C L1, reparate în valul 15
 
-Din recenziile R14A, R14B și R14C (23.12.2026). **Niciuna nu este închisă în această versiune a documentului.**
+Din recenziile R14A, R14B, R14C și R13C (23.12.2026). Toate sunt închise în cod; testele fiecăreia sunt în registru.
 
-| Constatare | Severitate | Ce se întâmplă |
-|---|---|---|
-| R14A H1 | mare | un CSV cu coloanele Name și PrincipalSource este citit ca listă de administratori, orice ar conține |
-| R14A H2 | mare | o oră fără fus orar dintr-un CSV este arătată cu două-trei ore diferență, iar notele importului nu se văd |
-| R14A H3 | mare | căutarea nu găsește ș, ț, ă, â, î scrise cu altă mărime și nu caută în câmpurile unui eveniment |
-| R14A H4 | mare | o celulă neobișnuită oprește importul; un fișier citit în parte nu mai este spus după import |
-| R14A M1 | medie | o celulă scrisă nemodificată în XML-ul evenimentului poate ascunde comanda |
-| R14A M2 | medie | nivelul „LogAlways” apare ca alt nivel decât „Information” |
-| R14A M3 | medie | semnele _ și % țin loc de orice literă în căutare |
-| R14B H1 | mare | „rem” și „::” ascund restul unui rând PowerShell de regulile despre oprirea protecției |
-| R14B H2 | mare | comenzile care opresc protecția nu sunt văzute când sunt codificate, lipite de o acoladă sau de „=” ori scrise cu ghilimele ascunse |
-| R14B M1 | medie | un text trimis către iex sau cmd, ori scris într-un script și apoi rulat, nu este citit drept comandă |
-| R14B M2 | medie | câteva feluri de a opri protecția nu sunt recunoscute (Stop-Service prin conductă, wmic, netsh advf, reg add, sc config, auditpol /clear, wevtutil) |
-| R14B M3 | medie | numele scrise cu semne procentuale rămân lizibile în exportul mascat |
-| R14B M4 | medie | textul Base64 al unei comenzi codificate rămâne în cronologia mascată |
-| R14B M5 | medie | numele lipite de alte litere rămân lizibile în exportul mascat |
-| R14C M1 | medie | o operație auditată al cărei text liber conține „phase=failed” poate fi scrisă cu alt rezultat |
-| R14C M2 | medie | înregistrările ascunse în spatele unui capăt schimbat al unui bloc EVTX sunt lăsate afară fără avertisment |
-| R14C L1 | mică | verificările A10, A15 și S05 numesc alt motiv când o sursă nu a putut fi citită |
-| R14C L2 | mică | numărul și ora date de motor pentru o înregistrare nu se compară din nou cu fișierul |
-| R13C L1 | mică | un nume de profil scris cu „#” rămâne lizibil după mascare |
+| Constatare | Severitate | Ce se întâmpla | Închisă în |
+|---|---|---|---|
+| R14A H1 | mare | un CSV cu coloanele Name și PrincipalSource este citit ca listă de administratori, orice ar conține | `631892427` |
+| R14A H2 | mare | o oră fără fus orar dintr-un CSV este arătată cu două-trei ore diferență, iar notele importului nu se văd | `7f64c34ad`, `249be8b2a` |
+| R14A H3 | mare | căutarea nu găsește ș, ț, ă, â, î scrise cu altă mărime și nu caută în câmpurile unui eveniment | `81c552d5b`, `f87f537bd` |
+| R14A H4 | mare | o celulă neobișnuită oprește importul; un fișier citit în parte nu mai este spus după import | `7f64c34ad`, `249be8b2a` |
+| R14A M1 | medie | o celulă scrisă nemodificată în XML-ul evenimentului poate ascunde comanda | `46b022b5b` |
+| R14A M2 | medie | nivelul „LogAlways” apare ca alt nivel decât „Information” | `949501633` |
+| R14A M3 | medie | semnele _ și % țin loc de orice literă în căutare | `81c552d5b` |
+| R14B H1 | mare | „rem” și „::” ascund restul unui rând PowerShell de regulile despre oprirea protecției | `cb92acea7` |
+| R14B H2 | mare | comenzile care opresc protecția nu sunt văzute când sunt codificate, lipite de o acoladă sau de „=” ori scrise cu ghilimele ascunse | `cb92acea7` |
+| R14B M1 | medie | un text trimis către iex sau cmd, ori scris într-un script și apoi rulat, nu este citit drept comandă | `cb92acea7` |
+| R14B M2 | medie | câteva feluri de a opri protecția nu sunt recunoscute (Stop-Service prin conductă, wmic, netsh advf, reg add, sc config, auditpol /clear, wevtutil) | `cb92acea7`, `b8f0e9f5a` |
+| R14B M3 | medie | numele scrise cu semne procentuale rămân lizibile în exportul mascat | `af4d2fd13` |
+| R14B M4 | medie | textul Base64 al unei comenzi codificate rămâne în cronologia mascată | `af4d2fd13` |
+| R14B M5 | medie | numele lipite de alte litere rămân lizibile în exportul mascat | `af4d2fd13`, `8c95e7014` |
+| R14C M1 | medie | o operație auditată al cărei text liber conține „phase=failed” poate fi scrisă cu alt rezultat | `c787388ba` |
+| R14C M2 | medie | înregistrările ascunse în spatele unui capăt schimbat al unui bloc EVTX sunt lăsate afară fără avertisment | `3de5aae50`, `09aaab077` |
+| R14C L1 | mică | verificările A10, A15 și S05 numesc alt motiv când o sursă nu a putut fi citită | `b0d4008fa`, `53f244ff3` |
+| R14C L2 | mică | numărul și ora date de motor pentru o înregistrare nu se compară din nou cu fișierul | `2def644ab` |
+| R13C L1 | mică | un nume de profil scris cu „#” rămâne lizibil după mascare | `af4d2fd13` |
 
 R13C L4 (fișa de produs și receptorul syslog) este închisă în `e1a33697c`, iar R13C L5 în documentul de cercetare.
+
+### Constatări deschise
+
+Cinci, niciuna critică sau mare. Toate așteaptă o hotărâre a proprietarului.
+
+| Constatare | Severitate | Ce rămâne |
+|---|---|---|
+| #10 | medie | executabilul nu este semnat Authenticode; lipsește un `SHA256SUMS` semnat |
+| #21 | mică | arborii vechi de surse sunt încă în depozit |
+| Licența QuestPDF | medie | folosirea sub licența Community cere ca proprietarul să fie sub pragul ei de venituri |
+| R16A M2, restul | mică | un „#>” scris într-un text cu ghilimele încheie comentariul în fișa unui singur eveniment de script |
+| R17A-6 | mică | parolele din `autologon.exe on LAB P`, `autologon ana lab P` (fără `.exe`), `vncpasswd /P` și `rclone obscure ~P` rămân lizibile într-un raport mascat |
+
+### Riscuri rămase, cunoscute
+
+Puse de sesiunea de coordonare pe lista limitelor cunoscute (23.12.2026). **Proprietarul nu le-a confirmat încă.**
+
+**Mascare:**
+- amprentele fișierelor nu sunt mascate;
+- o serie scrisă cu alt fel de liniuțe decât în probe rămâne la vedere;
+- rămân la vedere și o persoană sau o instituție scrisă numai în denumirea cazului, fără un cuvânt care îi arată rolul, un nume găsit numai într-un text liber și un nume declinat scris cu literă mică. Raportul mascat o spune pe prima pagină și cere citirea lui înainte de predare.
+
+**Recunoașterea comenzilor care opresc protecția:** nu sunt recunoscute comenzile compuse din variabile cmd (`set x=stop&& call sc %x% …`), `reg import`, numele date în script cu `Set-Alias` și textele compuse cu `-f`, `-replace` sau `.Replace()`. Numele scurt `spsv` și bucla `for` din cmd sunt recunoscute.
+
+**Jurnale și urme:**
+- cel mai vechi bloc al unui jurnal Windows, marcat „pregătit” cu numere potrivite, arată ca un jurnal care s-a rescris; programul spune că are înregistrări vechi, dar nu poate deosebi cele două cazuri;
+- pe o stație pe care s-a șters tot, inclusiv martorul jurnalului de audit, nu rămâne nicio urmă a folosirii de dinainte.
+
+**Fișierele aplicației:**
+- un fișier deschis de alt program înainte de restrângerea drepturilor rămâne accesibil acelui program până îl închide;
+- o legătură fizică (hard link) către alt fișier decât jurnalul monitorului, făcută înainte de actualizare, nu este înlocuită de program, ci arătată administratorului;
+- pragul de blocare a contului este 5, dar administratorul îl poate pune între 3 și 20.
 
 ## Findings fixed
 | # | Severity | Finding | File | Fix (commit) | Evidence |
@@ -157,6 +191,60 @@ A third review of V2, V3 and V6 under the threat model "a process running as the
 | W3 | medium | Self-approval compared the approver with `Author` / `RegisteredBy` read from store.json (PolicyStore.cs:85) | Dfir.Core/Policy/PolicyStore.cs (`Register` seals `policy.registered` with id, version, SHA-256, author from the hashed text and the registering account; `Approve` refuses the hashed author, the sealed registering account(s) and the store fields, and with sign-in required refuses a text whose registration is not sealed until it is registered again from the application) | c306d53d5 | `PolicySealedLifecycleTests`: the author who rewrote both store fields is refused ("Auto-aprobarea"); the sealed registrator is refused although the store names another account; an unsealed registration cannot be approved, re-registering seals it and another administrator then approves. Two existing fixtures (`PolicyApprovalAuthorityTests`, `HostChangeRoleGateTests.Administrator_other_than_the_approver_applies_the_policy`) now register while signed in, as the application does |
 | W4 | medium | The native-library check failed open outside single-file: a Release build without an embedded manifest returned "not checked" and App skipped the install-folder check (NativeLibraryManifest.cs `VerifyInstall`, App.xaml.cs:51); the DLL search order was the default; legacy root projects asked for elevation | Dfir.Core/IO/NativeLibraryManifest.cs (`DecideStartup`: a non-Debug build without the embedded manifest refuses an elevated start with the existing message and warns a standard one; the folder DACL is checked whenever the process is elevated; `selfFileName` exempts only the main assembly), App/App.xaml.cs, App/DllSearchOrder.cs (new: module initializer, `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32)`), eng/NativeLibraryManifest.targets (runs for every publish, main assembly left out), app.manifest (legacy AirGapped/Network/UI: `asInvoker`) | f8333ed50 | Dfir.Tests `NativeLibraryManifestTests` (+20 cases, 29 total): the 16-case matrix Debug/Release × manifest present/absent × elevated/not × folder protected/writable, each for single-file and not; a changed library refuses elevated or not; only the main assembly is exempt; source checks for the module initializer, the decision call and the targets condition; the legacy manifest is `asInvoker`. Publish to a scratch folder: single-file exit 0, 8 DLLs, every hash found inside `LogAnalyzer.exe`; framework-dependent (`-p:PublishSingleFile=false -p:SelfContained=false`) exit 0, 27 of 28 DLLs listed (not `LogAnalyzer.dll`), every hash found inside `LogAnalyzer.dll`. A scratch WPF app with the same `SetDefaultDllDirectories` call rendered a window framework-dependent (exit 0); the real application was not started |
 | W5 | low | The Hardware ID accepted empty WMI values and firmware placeholders (LicenseService.cs:212 `?? ""`), so stations whose processor and board report "To be filled by O.E.M." share one id | Core/Services/LicenseService.cs (`IsPlaceholderHardwareValue`, `HardwareIdPlaceholderMessage`; refused when no component identifies the station, otherwise computed exactly as before so issued licences stay valid), App/Views/ActivationWindow.xaml.cs (shows the exact reason) | c43751bf1 | UI.Tests `CoreLicenseKeyTests` (+15): 13 placeholder forms (empty, blanks, O.E.M. in two cases, Default string, None, 0, all-zero with separators, System Serial Number, Not Specified, all-F) are refused when both components are placeholders and accepted with one real component, with an unchanged id; real CPU / board values are not placeholders; activation is refused with the Romanian message and nothing is saved |
+
+### Reviews R15, R16 and R17 (2026-12-23) – findings fixed
+
+Each round of repairs was reviewed twice (A and B). Commits and tests are those of `release-gate/findings-register.json`: each repair was read in the code at `5c4a86095` and the tests named here passed on Linux, unless the row says otherwise. The register also holds what the runs of the testers (T6–T9) found.
+
+| # | Severity | Finding | Fix (commit) | Evidence |
+|---|---|---|---|---|
+| R15A-1 | high | PowerShell also closes a text at typographic quotation marks, so a service, value or key name from the evidence could run a command when a manual-verification step was pasted. | `6a65b11de`, `0c13f5bf9`, `120edae5a`, `4984d9ec1`, `8f4af7171` | `HostileNamesInCommandsTests`. |
+| R15A-2 | high | A log gathered from two computers made them one for the whole case, so a source confirmed itself („Verified”). | `e62c66e78` | `SameStationTests.A_log_gathered_from_two_stations_does_not_make_them_one`, `SameStationTests`. |
+| R15A-3 | low | A sealed audit held by another program during the periodic session check ended the application, with the unsaved work. | `f9de4414e` | `AuditHeldDuringSessionCheckTests`. |
+| R15A-4 | low | Kerberos service tickets that were not looked for did not make the reading of a controller incomplete, and the empty table said „Nimic găsit”. | `9a70e9cdb` | `UserInvestigationCoverageTests.Service_tickets_that_were_not_looked_for_make_the_reading_incomplete`. |
+| R15A-5 | low | Passwords given by their place to autologon, sqlplus, vncpasswd, rclone, bitsadmin and openssl stayed readable. | `be21bc129`, `e2415858b` | `SecretByPlaceTests`. The forms left are at R17A-6. |
+| R15A-6 | medium | At its end the application removes the folder of the engine's container with administrator rights; a link planted there could lead the removal elsewhere (read in the code, not tried). | `d943c0a85` | `MotorContainerFolderTests`. Not tried on Windows. A link planted between the check and the removal is not seen. |
+| R15B-F1 | high | After „Schimbă scopul…” the next investigation of this station carried the act and the approver of before, with the new marking. | `28b236094` | `StationScopeFormTests.A_scope_changed_on_the_control_page_reaches_an_untouched_form_and_its_case`. |
+| R15B-F2 | medium | Going back in the assistant to a folder of another station left this station's act, approver, system and marking in the new case. | `28b236094` | `StationScopeFormTests.The_assistant_going_back_to_another_folder_takes_nothing_of_this_station_into_the_case`. |
+| R15B-F3 | medium | The transfers page mixed the clock of the computer with Romania's: in another time zone a stick connected minutes before was not shown as unregistered, and the proposed date was refused as future. | `cf13c4793` | `TransferClockTests.Now_and_the_day_are_those_of_romania_also_near_midnight`. |
+| R15B-F4 | high | When one field of the scope was missing, the act, the approver and the purpose typed by the person were replaced by those of the station, without a word. | `28b236094` | `StationScopeFormTests.One_missing_field_is_filled_what_was_typed_stays_and_the_run_waits_for_a_second_press`. |
+| R15B-F5 | low | Any file named LogAnalyzer.Internet.exe, wherever it was, was left out of the program starts of the PCA lists. | `c3fe3c927` | `Q5PcaTests.Only_the_program_in_the_folder_of_this_application_is_not_a_start`. |
+| R15B-F6 | low | The „Generat” time of the printed registers was the clock of the computer, without a zone. | `cf13c4793`, `de02e6e2e` | `RegisterPrintTests`, `OneClockInTextsTests.No_product_file_formats_a_time_with_the_clock_of_the_computer`. |
+| R16A-H1 | high | A command of about 250 characters with nested brackets froze the import, the investigation and the live monitor: the work doubled with every bracket. | `b8f0e9f5a`, `3703e2baa` | `ProtectionCommandsHostileTests.No_text_holds_the_judge`, `ProtectionCommandsHostileTests.Brackets_inside_each_other_are_followed_to_the_command`. |
+| R16A-H2 | high | A log emptied by marking its chunks „prepared” was read as a log without events, with no warning (regression of wave 15). | `09aaab077` | `EvtxHiddenRecordsTests.An_emptied_log_is_said_whatever_number_its_header_gives`, `EvtxHiddenRecordsTests.The_first_chunk_prepared_with_numbers_that_do_not_fit_the_file_is_said`. The Rust test of the engine is run by CI, not here. |
+| R16A-M1 | medium | One event written to break the reading of its fields ended every search with an error (regression of wave 15). | `f87f537bd` | `SearchMeaningTests.One_event_written_to_break_the_search_does_not_end_it`, `SearchMeaningTests.No_text_of_an_event_breaks_the_reading_of_its_fields`. |
+| R16A-M2 | medium | „#>” in a later part of a script hid the commands before it from the rules (regression of wave 15). | `b8f0e9f5a`, `3703e2baa`, `8f4af7171` | `ProtectionCommandsHostileTests.The_end_of_a_comment_hides_nothing_when_the_part_before_is_not_known`, `ProtectionCommandsHostileTests.The_parts_before_say_whether_a_part_begins_inside_a_comment`. What is left is under „Constatări deschise”. |
+| R16A-M3 | medium | Logs cleared and services stopped in a loop of cmd, and services named by a -DisplayName pattern, were not recognised. | `b8f0e9f5a` | `ProtectionCommandsHostileTests.What_is_really_asked_is_seen`. |
+| R16A-L1 | low | The check of the customer package accepted the vendor's private key written in its own format. | `950103dce` | `eng/tests/Test-PackageLinks.ps1`. |
+| R16A-L2 | low | Long texts with many variables or loops held the judge of commands for tens of seconds. | `b8f0e9f5a` | `ProtectionCommandsHostileTests.No_text_holds_the_judge`. |
+| R16A-L3 | low | The search did not reach the fields of an event placed in unusual elements, although the answer said that it had searched the fields. | `f87f537bd` | `SearchMeaningTests.A_text_is_found_wherever_somebody_puts_it`. |
+| R16A-L4 | low | A known name written by the numbers of its letters, in an old code page or in the genitive stayed readable in a masked export. | `83d259c10` | `MaskedKnownNamesTests.A_known_name_written_with_the_numbers_of_its_letters_is_masked`, `MaskedKnownNamesTests.The_genitive_of_a_known_name_is_masked`. |
+| R16B-1 | high | EXEC-USERPATH-CORRELATED cited starts of the same program from other days and other computers: a true finding was called contradicted, and a person of another computer was named. | `c452086c0`, `dd83f2e5e` | `CorrelationCitesItsOwnRecordsTests.A_program_started_on_other_days_too_cites_only_the_start_beside_the_serious_finding`, `CorrelationCitesItsOwnRecordsTests.A_person_of_another_computer_is_never_the_user_of_the_program`. |
+| R16B-2 | high | DOWNLOAD-THEN-EXEC with a second program was called contradicted, because its window ended at the first one. | `c452086c0` | `CorrelationCitesItsOwnRecordsTests.A_download_with_two_programs_ends_with_the_last_cited_one`. |
+| R16B-3 | high | A reopened case denied the connections to outside addresses that the analysis had found. | `e3c19cce4`, `8f4af7171` | `OutsideConnectionsTests.A_case_that_keeps_the_addresses_says_the_same_when_it_is_reopened`, `OutsideConnectionsTests.A_case_that_lost_the_addresses_says_that_it_cannot_know`. Connections without an address are known only by a new analysis; the report says so. |
+| R16B-4 | medium | An ordinary shortcut named as a document was told as a disguised program that ran. | `12cf7c828` | `Wp14DisguisedNameTests.A_shortcut_is_judged_by_what_it_opens`. |
+| R16B-5 | medium | A disguised program with a long name was missed, because Prefetch cuts the name at 29 characters. | `12cf7c828`, `c452086c0` | `Wp14DisguisedNameTests.Disguised_names_are_seen`, `CorrelationCitesItsOwnRecordsTests.A_long_program_name_that_Prefetch_cuts_is_read_from_the_files_it_loaded`. |
+| R16B-6 | medium | A cancelled download of 0 bytes was told as a download. | `12cf7c828`, `e3c19cce4` | `Wp14DisguisedNameTests.A_download_that_was_not_finished_is_said_so`, `OutsideConnectionsTests.A_cancelled_or_empty_download_is_not_told_as_a_download`. |
+| R16B-7 | medium | A finding asked for the network connections of a tool although they were in the case. | `193ecd9bc` | `MissingEvidenceTextsTests`. |
+| R16B-8 | low | An import whose first time was empty refused its rows with the false reason „nicio zi peste 12”. | `9ee620a63`, `905343075` | `LeftOutImportTests.A_first_time_that_is_empty_unreadable_or_of_another_form_does_not_hide_the_order_of_day_and_month`. |
+| R16B-9 | low | Two copies of one unknown profile were told as several profiles. | `d4968c915` | `MediaMountOwnerTests.Two_copies_of_one_unknown_profile_are_not_several_profiles`. |
+| R16B-10 | low | An import replaced what was loaded without asking when the working database could not be read. | `9ee620a63` | Read in the code; it has no test of its own. |
+| R16B-11 | low | The files that an import did not read were not named in the reports. | `9ee620a63` | `LeftOutImportTests.Every_file_not_read_is_named_also_one_without_extension`. |
+| R16B-12 | low | In event 4688 the identifier of the process that started the new one was labelled as that of the new process. | `5180901ba` | `SheetTruthV7Tests.In_4688_the_process_id_is_the_one_that_started_the_new_process`. |
+| R17A-1 | high | Deleting the key of the sealed audit and its seal, with or without the witness, made an edited list of accounts and forged entries good at the next start. | `8f4af7171` | `EarlierAuditTests.A_forged_list_with_its_forged_entry_is_not_made_good_by_deleting_the_key`, `EarlierAuditTests.A_whole_audit_that_lost_its_key_and_its_seal_waits_for_the_primary_administrator`, `AuthStoreProtectionTests`. Three `AuthStoreProtectionTests` need Windows (CI). If the witness is deleted too, no trace is left. |
+| R17A-2 | medium | A command of the printed report that breaks on two lines ran the text hidden in a name. | `8f4af7171` | `HostileNamesInCommandsTests.A_command_broken_in_two_by_the_printed_page_still_runs_nothing_of_the_name`. |
+| R17A-3 | medium | A register file whose letters had been lost as „?” was accepted, with the damaged names. | `8f4af7171` | `Wp14RegisterTests.A_letter_lost_in_a_file_without_diacritics_refuses_the_row`. |
+| R17A-4 | medium | A step of the investigation that failed left the result of an earlier run, and the reopened case showed it as current (regression). | `8f4af7171` | `StepsNotEndedTests`. |
+| R17A-5 | low | The table of a policy's result and the question before undoing it showed only the title written by the author, not the real setting. | `8f4af7171` | `ControlAnswersAndDaysTests.A_title_written_by_the_author_of_a_policy_is_followed_by_the_setting_it_changes`. |
+| R17B-1 | high | The investigation read the transfer register in the zone of the station: an approved exit became an unjustified one on a computer set to another zone. | `8f4af7171` | `ClassifiedAccessTests`. |
+| R17B-2 | high | Checks S08 and S04 judged the day before the first day of the order, and just after midnight left out the work of the day. | `8f4af7171` | `ControlAnswersAndDaysTests.An_intervention_of_the_day_before_the_order_is_not_judged_and_one_of_its_first_day_is`, `ControlAnswersAndDaysTests.An_update_installed_the_day_before_the_order_is_not_asked_about`, `ControlAnswersAndDaysTests.Half_an_hour_after_midnight_the_work_of_today_is_in_the_period`. |
+| R17B-3 | medium | The period of an earlier order stayed on the page after a scope whose order had ended. | `8f4af7171` | `ControlAnswersAndDaysTests.The_days_of_the_order_before_leave_with_it_also_when_the_new_one_has_ended`. |
+| R17B-4 | medium | A row of a register with more values than its header was added with its values moved and the last one lost. | `8f4af7171` | `Wp14RegisterTests.A_line_with_more_values_than_the_header_names_is_refused_because_its_values_moved`. |
+| R17B-5 | medium | An answer changed from NU to Da and back lost the measure, the person and the term already written. | `8f4af7171` | `ControlAnswersAndDaysTests.An_answer_changed_to_Da_and_back_keeps_the_measure_somebody_wrote`. |
+| R17B-6 | low | A check that could be read for the first time was told as „înrăutățită”. | `8f4af7171` | `ControlAnswersAndDaysTests.What_was_read_for_the_first_time_and_waits_for_the_organisation_is_not_said_to_be_worse`. |
+| R17B-7 | medium | A quotation mark that was not closed swallowed the people after it into one cell of the register, without a warning. | `8f4af7171` | `Wp14RegisterTests.A_quotation_mark_out_of_its_place_refuses_its_line_and_keeps_the_next_people`, `Wp14RegisterTests.A_name_that_swallowed_the_next_lines_is_refused_with_the_last_of_them`, `ProcedureProfileTests.A_line_that_cannot_be_read_as_one_row_is_refused_by_its_number_and_the_others_stay`. |
+| R17B-8 | medium | Page 1 of the control report said that nothing nonconforming was found although the controller had answered NU. | `8f4af7171` | `ControlAnswersAndDaysTests.A_NU_of_the_controller_is_in_the_headline_in_the_count_and_in_the_next_steps`. |
+| R17B-9 | low | A complete form with another act than the confirmed one of the station ran without a word. | `8f4af7171`, `5c4a86095` | `StationScopeFormTests.A_complete_form_written_before_another_scope_of_the_station_was_confirmed_waits_once`. |
 
 ## Findings
 
