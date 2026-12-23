@@ -135,6 +135,18 @@ public sealed class TwoStationsMediaTests
         Assert.DoesNotContain(Rules([.. StickOn(A), Logon(B, -20, "ion.popescu")]), x => All(x).Contains("ion.popescu", StringComparison.Ordinal) || x.User.Contains("ion.popescu", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(A, 1)]
+    [InlineData(B, 0)]
+    public void The_network_of_another_computer_says_nothing_about_the_stick(string host, int findings)
+    {
+        int n = 0;
+        TimelineEvent[] events = [.. StickOn(A), From(A), From(B), E(host, "EventLog:Microsoft-Windows-NetworkProfile/Operational", "10000", -20, fields: ("Name", "Firma")),
+            E(host == A ? B : A, "EventLog:Microsoft-Windows-NetworkProfile/Operational", "10001", -10, fields: ("Name", "Firma")), E(host, "EventLog:Microsoft-Windows-NetworkProfile/Operational", "10001", 30, fields: ("Name", "Firma"))];
+        var input = new Wp14Input { Scope = W14.Classified(), Media = W14.Media(W14.Row(Serial, zone: "ROSU")) };
+        Assert.Equal(findings, Wp14Rules.Run(events, () => $"F-{++n:D4}", input).Count(f => f.RuleId == "MEDIA-ZONE-ROUNDTRIP"));
+    }
+
     [Fact]
     public void A_file_trace_that_names_no_computer_is_tied_to_a_stick_by_its_volume_not_by_the_letter()
     {

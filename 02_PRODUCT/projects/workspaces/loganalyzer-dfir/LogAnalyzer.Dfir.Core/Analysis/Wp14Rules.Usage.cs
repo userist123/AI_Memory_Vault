@@ -96,7 +96,7 @@ public static partial class Wp14Rules
     internal static void MediaUsageFindings(Ctx c, List<Finding> o)
     {
         // each computer with its own connections and sessions; a medium for which nothing says the computer has no session
-        var media = c.Sticks.Each().SelectMany(s => s.Media.Select(m => (Medium: m, s.Events))).Concat(c.Sticks.Unplaced.Select(m => (Medium: m, Events: (IReadOnlyList<TimelineEvent>)[])))
+        var media = c.Sticks.Each().SelectMany(s => s.Media.Select(m => (Medium: m, s.Events, s.Host))).Concat(c.Sticks.Unplaced.Select(m => (Medium: m, Events: (IReadOnlyList<TimelineEvent>)[], Host: "")))
             .Where(x => x.Medium.Serial.Length > 0).OrderBy(x => x.Medium.Times.DefaultIfEmpty(DateTimeOffset.MaxValue).Min()).ToList();
         if (media.Count == 0) return;
 
@@ -120,7 +120,7 @@ public static partial class Wp14Rules
             .ToList();
 
         var observed = ObservedUsb(c.Events);
-        foreach (var (m, events) in media)
+        foreach (var (m, events, host) in media)
         {
             var (logonEvents, sessions) = logonsOf[events];
             var connections = Connections(m);   // the window of a connection ends at its recorded removal, else at the next arrival
@@ -195,7 +195,7 @@ public static partial class Wp14Rules
                 Title = $"Cine a folosit suportul {m.Serial}: {summary}",
                 Severity = verdicts.Any(v => v.Status == UsageStatus.Ambiguous) ? Sev(c, Severity.Medium) : Severity.Low,
                 Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Medium,
-                FirstSeenUtc = seen[0], LastSeenUtc = seen[^1], User = string.Join(", ", accounts),
+                FirstSeenUtc = seen[0], LastSeenUtc = seen[^1], Host = host, User = string.Join(", ", accounts),
                 PlainWhat = UsageStory(PlainName(Kind(m)), accounts, verdicts.Any(v => v.Status == UsageStatus.Ambiguous), verdicts.Any(v => v.Status == UsageStatus.Direct), strong, PlainPhrases.HostOf(c.Events),
                     noArrival ? [] : verdicts.Select(v => (v.Connection.ConnectUtc, (IReadOnlyList<string>)v.Accounts.ToList(), apart.Contains(v.Connection.ConnectUtc))).ToList()) + (noArrival ? "; ora conectării nu este cunoscută" : ""),
                 Description = desc,

@@ -227,7 +227,7 @@ public static partial class Wp14Rules
                 Title = title,
                 Severity = execFromMedium ? Sev(c, Severity.Medium) : Severity.Low,
                 Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Low,
-                FirstSeenUtc = seen[0], LastSeenUtc = seen[^1],
+                FirstSeenUtc = seen[0], LastSeenUtc = seen[^1], Host = host,
                 User = string.Join(", ", windows.Select(w => w.SessionUser).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)),
                 PlainWhat = AfterConnectStory(PlainName(Kind(m)), windows),
                 Description = desc,

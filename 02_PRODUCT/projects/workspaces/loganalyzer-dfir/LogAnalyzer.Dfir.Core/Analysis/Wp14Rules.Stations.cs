@@ -13,6 +13,7 @@ public static partial class Wp14Rules
     internal sealed class StationMedia(IReadOnlyList<TimelineEvent> events, RecordStations stations)
     {
         private readonly Dictionary<string, List<Observed>> _of = [];
+        private ILookup<string, TimelineEvent>? _records;
         private List<Observed>? _all;
         private Dictionary<string, string>? _files;
 
@@ -29,8 +30,9 @@ public static partial class Wp14Rules
         public IEnumerable<(string Host, IReadOnlyList<TimelineEvent> Events, List<Observed> Media)> Each()
         {
             if (!stations.Several) { yield return ("", events, All); yield break; }
+            _records ??= events.ToLookup(e => stations.Key(e));
             foreach (var name in stations.Names)
-                if (Of(name) is { Count: > 0 } media) yield return (name, [.. events.Where(e => stations.Key(e) == stations.Key(name))], media);
+                if (Of(name) is { Count: > 0 } media) yield return (name, [.. _records[stations.Key(name)]], media);
         }
 
         private List<Observed> On(string key)

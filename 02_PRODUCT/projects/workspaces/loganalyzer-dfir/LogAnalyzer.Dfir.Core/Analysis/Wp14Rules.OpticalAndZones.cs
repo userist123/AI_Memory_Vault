@@ -83,7 +83,7 @@ public static partial class Wp14Rules
         var res = new List<NetWindow>();
         foreach (var u in c.Events.Where(e => Ev(e, "Microsoft-Windows-NetworkProfile/Operational", 10000) && T(e) is not null && F(e, "Name") is { Length: > 0 } n && !ignored.Any(p => n.StartsWith(p, StringComparison.OrdinalIgnoreCase))))
         {
-            var d = downs.Where(x => F(x, "Name").Equals(F(u, "Name"), StringComparison.OrdinalIgnoreCase) && T(x) > T(u)).OrderBy(x => T(x)).FirstOrDefault();
+            var d = downs.Where(x => F(x, "Name").Equals(F(u, "Name"), StringComparison.OrdinalIgnoreCase) && T(x) > T(u) && c.Stations.Same(RecordStations.Of(x), RecordStations.Of(u))).OrderBy(x => T(x)).FirstOrDefault();
             res.Add(new(T(u)!.Value, d is null ? null : T(d), $"rețeaua „{F(u, "Name")}”", u));
         }
         foreach (var w in c.Events.Where(e => Ev(e, "Microsoft-Windows-WLAN-AutoConfig/Operational", 8001, 11001, 11005) && T(e) is not null))
@@ -115,9 +115,11 @@ public static partial class Wp14Rules
             if (row is null || row.Zone.Length == 0 && row.Level is null) continue;   // not registered for a restricted zone: nothing to carry across
             var times = m.Times.OrderBy(t => t).ToList();
             var onNet = new List<(DateTimeOffset T, NetWindow W)>();
-            foreach (var t in times)
-                foreach (var w in windows)
-                    if (w.End is { } end ? t >= w.Start && t <= end : (t - w.Start).Duration() <= SameMoment) { onNet.Add((t, w)); break; }
+            // with several computers in the case, the network of one says nothing about a medium connected on another
+            foreach (var (host, _, media) in c.Sticks.Each())
+                foreach (var t in media.Where(x => x.Key == m.Key).SelectMany(x => x.Times).Order())
+                    foreach (var w in windows.Where(w => c.Stations.Same(host, RecordStations.Of(w.Event))))
+                        if (w.End is { } end ? t >= w.Start && t <= end : (t - w.Start).Duration() <= SameMoment) { onNet.Add((t, w)); break; }
             bool zoneMismatch = row.Zone.Length > 0 && c.Input.SystemZone.Length > 0 && !row.Zone.Equals(c.Input.SystemZone, StringComparison.OrdinalIgnoreCase);
             if (onNet.Count == 0 && !zoneMismatch) continue;
             var reasons = new List<string>();

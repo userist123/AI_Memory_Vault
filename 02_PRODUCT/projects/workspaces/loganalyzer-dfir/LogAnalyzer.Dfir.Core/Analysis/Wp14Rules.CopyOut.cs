@@ -105,7 +105,9 @@ public static partial class Wp14Rules
     }
 
     /// <summary>The removable medium that had this letter and was connected at this time, with its connection; null when the case does not show one.</summary>
-    internal static (string Medium, MediumConnection Connection)? MediumAt(IReadOnlyList<TimelineEvent> events, string letter, DateTimeOffset at) => MediumAt(ObservedUsb(events), letter, at);
+    /// <param name="host">The computer asked about; "" = whichever of the case.</param>
+    internal static (string Medium, MediumConnection Connection)? MediumAt(IReadOnlyList<TimelineEvent> events, string letter, DateTimeOffset at, string host = "") =>
+        MediumAt(host.Length == 0 ? ObservedUsb(events) : new StationMedia(events, new RecordStations(events)).Of(host), letter, at);
 
     private static (string Medium, MediumConnection Connection)? MediumAt(IEnumerable<Observed> media, string letter, DateTimeOffset at) => ConnectedAt(media, letter, at) is var (m, k) ? (MediumText(m), k) : null;
 
