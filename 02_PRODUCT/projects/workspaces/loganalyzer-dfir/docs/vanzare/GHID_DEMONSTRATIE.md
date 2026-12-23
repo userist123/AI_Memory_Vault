@@ -47,10 +47,10 @@ O instalare nouă pornește ca „Stație de control”. Numele de pagini de mai
 ## 2. Client de tip A: control de stație fără rețea (15 minute)
 
 **Minutul 0–1. Prezentare.** Arătați pagina „Acasă”.
-Spuneți: „Aplicația citește stația și spune ce a găsit și pe ce se bazează; în timpul controlului nu modifică nimic pe ea.”
+Spuneți: „Aplicația citește stația și spune ce a găsit și pe ce se bazează. Controlul nu schimbă setările stației; cazul și jurnalele aplicației se scriu pe acest calculator.”
 
 **Minutul 1–5. Controlul acestei stații.** În meniu: „Control stație”. Răspundeți pe rând la „Ce stație?”, „Procesul-verbal anterior (opțional)”, „Ce perioadă?”, „Ce proceduri?”, apoi „Pornește controlul”. Dacă apare „Scopul cazului stației”, datele sunt puse de la pregătire: apăsați „Confirmă scopul”. Durata depinde de calculator; o știți de la pregătire.
-Clientul vede: „Există o problemă?”, „Cât de grav?”, „Sunt probele de încredere?”, „Ce s-a găsit?”, „Ce urmează” și secțiunea „Verificări”.
+Clientul vede întâi rezultatul, într-o propoziție, și fila „Verificări”; sub ea, „Există o problemă?”, „Cât de grav?”, „Sunt probele de încredere?”, „Ce s-a găsit?” și „Ce urmează?”.
 Spuneți: „Ce vedeți acum este calculatorul de demonstrație, nu povestea inventată; acolo unde lipsesc date, aplicația spune că lipsesc.”
 
 **Minutul 5–7. Mediile conectate.** În meniu: „Monitor dispozitive”, fila „Monitor în timp real”. Introduceți stickul gol.
@@ -79,7 +79,7 @@ Spuneți: „Fiecare constatare trimite la proba din care provine, iar ce nu s-a
 **Minutul 12–15. Raportul.** Deschideți `raport-demonstratie-date-sintetice.pdf`.
 Raportul are în jur de 20 de pagini. Clientul vede:
 
-- pagina 1: „Concluzie pe scurt” (ce este grav, dacă au plecat date, ce nu s-a putut verifica, pașii următori, ce poate și ce nu poate dovedi raportul); „DEMONSTRAȚIE – date sintetice” apare în titlu și în antetul paginilor următoare;
+- pagina 1: „Concluzie pe scurt” (ce este grav, dacă au plecat date, ce s-a șters, ce nu s-a putut verifica, pașii următori); se termină pe pagina 2, cu ce poate și ce nu poate dovedi raportul. „DEMONSTRAȚIE – date sintetice” apare în titlu și în antetul paginilor următoare;
 - tot pe pagina 1, întâi de toate, propoziția că stația este declarată izolată, dar probele arată o descărcare, o sesiune AnyDesk și conexiuni în afară. Opriți-vă la ea: un ofițer de securitate o caută prima;
 - la „Au plecat date?”, arhiva scrisă pe stick și cele patru conexiuni permise către adresa inventată din fișierul `hosts` (10:50–11:23). Raportul spune și că nu se știe ce s-a trimis prin ele;
 - la „Ce s-a șters și de cine?”, comanda de ștergere pentru `sincronizare-demo.zip` și cele două fișiere șterse a doua zi, la 09:15. Jurnalul discului nu arată contul; raportul spune asta și nu numește pe nimeni drept autor. Este un bun exemplu de limită spusă deschis;
@@ -94,7 +94,10 @@ Despre semnare: pe pagina de control există „Semnează ca ofițer de securita
 
 **Minutul 0–1. Prezentare.** Spuneți: „Primiți fișiere de pe stația afectată; aplicația le importă, le verifică integritatea și spune ce a găsit.”
 
-**Minutul 1–5. Import în fața clientului.** În meniu: „Investigație completă (caz)”. La „Primește probe de la o stație” alegeți „Un folder adus de la stația afectată”, „Alege folderul…” și selectați `D:\Demo\probe`, apoi „Înainte”. Completați:
+**Minutul 1–5. Import în fața clientului.** În meniu: „Investigație completă (caz)”. La „Primește probe de la o stație” alegeți „Un folder adus de la stația afectată”, „Alege folderul…” și selectați `D:\Demo\probe`. Pagina trece singură la „Ce s-a găsit?”: ecranul spune că se vor importa 21 de fișiere și enumeră ce lipsește (jurnale Windows, SRUM, captură de rețea, Coș de reciclare, politica de audit și conturile locale).
+Spuneți: „Aplicația spune ce lipsește din ce i-ați dat.”
+
+Apăsați „Înainte” și completați:
 
 - „Nume caz (opțional):” `DEMONSTRAȚIE – date sintetice`
 - „De ce (scop):” `DEMONSTRAȚIE – date sintetice`
@@ -104,8 +107,7 @@ Despre semnare: pe pagina de control există „Semnează ca ofițer de securita
 - „Motivul:” și „Sistemul este:” alegeți ce se potrivește clientului
 
 Apăsați „Pornește analiza”.
-Clientul vede: lista fișierelor primite, ce surse lipsesc, apoi constatările. La acest set, ecranul spune că se vor importa 21 de fișiere și enumeră ce lipsește (jurnale Windows, SRUM, captură de rețea, Coș de reciclare, politica de audit și conturile locale).
-Spuneți: „Aplicația spune ce lipsește din ce i-ați dat.”
+Clientul vede: rezumatul cazului, apoi constatările („Vezi constatările”).
 
 Acest import dă **mai puține rezultate** decât cazul pregătit, pentru că folderul `probe` nu conține jurnale Windows: 20 de constatări, față de 21. Nu apare golul din jurnal. Activitatea planificată apare, dar numai din definiția ei, iar contul lipsește („probele nu arată contul”).
 
@@ -127,7 +129,7 @@ Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentr
 
 ## 4. Ce să spuneți despre rezultate
 
-- Pe prima pagină a PDF-ului scrie verdictul verificării automate: **5 coroborate, 15 susținute, 1 nedemonstrată**; niciuna contrazisă și niciuna nedeterminată. „Susținută” înseamnă că probele sunt bune, dar nu vin din două surse independente sau constatarea este o asociere.
+- Pe pagina 2 a PDF-ului, sub concluzie, scrie verdictul verificării automate: **5 coroborate, 15 susținute, 1 nedemonstrată**; niciuna contrazisă și niciuna nedeterminată. „Susținută” înseamnă că probele sunt bune, dar nu vin din două surse independente sau constatarea este o asociere.
   - „Coroborată” înseamnă cel puțin două surse independente care arată același fapt despre același obiect; registrul, definiția unei activități și starea live a aceleiași setări sunt o singură sursă.
   - „Nedemonstrată” este numai golul din jurnal: o deducție, nu o observație. Nu o prezentați ca fapt.
 - **Cine a folosit stickurile?** Registrul arată că ambele stickuri au fost montate din contul „operator.demo”. Arată contul, nu omul de la tastatură, și nu arată ora conectării.
