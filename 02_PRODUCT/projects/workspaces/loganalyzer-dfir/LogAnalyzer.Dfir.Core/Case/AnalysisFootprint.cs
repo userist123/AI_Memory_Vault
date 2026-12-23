@@ -57,7 +57,7 @@ public sealed record AnalysisFootprint(string CaseFolder, bool LiveCollection, i
             "acestea aparțin analizei, nu incidentului, și au ora de după începerea cazului.",
         };
         if (Imported > 0) l.Add($"Fișiere aduse de operator și copiate în caz (originalele nu se modifică): {Imported}.");
-        if (ReportsWritten > 0) l.Add($"Rapoarte și exporturi scrise în caz (înregistrate în custodie): {ReportsWritten}.");
+        if (ReportsWritten > 0) l.Add($"Fișiere scrise în caz de aplicație (analiză și rapoarte, înregistrate în custodie): {ReportsWritten}.");
         return l;
     }
 
