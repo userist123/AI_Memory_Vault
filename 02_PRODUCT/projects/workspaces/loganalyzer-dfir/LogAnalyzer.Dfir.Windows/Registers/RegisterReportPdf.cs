@@ -40,7 +40,8 @@ public static class RegisterReportPdf
     {
         try
         {
-            if (!File.Exists(registerPath)) return new("", "Registrul nu are încă un fișier salvat; nu există SHA-256 și nici intrare în jurnalul de audit.");
+            if (!File.Exists(registerPath)) return new("", (register.Cells().Count > 0 ? NotTheFile + ". " : "") + "Registrul nu are încă un fișier salvat; nu există SHA-256 și nici intrare în jurnalul de audit.");
+            if (!SameRows(registerPath, register)) return new("", NotTheFile + ": rândurile tipărite diferă de cele din fișierul registrului; nu se dă nicio amprentă SHA-256 pentru ele.");
             var sha = Hashing.Sha256File(registerPath);
             var auditPath = RegisterStore.AuditPathFor(registerPath);
             if (!File.Exists(auditPath)) return new(sha, "Jurnalul de audit al registrelor nu există lângă fișier: potrivirea nu poate fi confirmată.");
@@ -57,6 +58,22 @@ public static class RegisterReportPdf
         }
     }
 
+    public const string NotTheFile = "Conține rânduri nesalvate: nu este conținutul fișierului";
+
+    /// <summary>The rows to be printed are the rows of the file; a file that cannot be read as this register gives „not the same”.</summary>
+    private static bool SameRows(string path, IRegisterData register)
+    {
+        try
+        {
+            if (System.Text.Json.JsonSerializer.Deserialize(Encoding.UTF8.GetString(LogAnalyzer.Dfir.Case.HashChain.ReadAllShared(path)).TrimStart('\uFEFF'), register.GetType(), Json.Options) is not IRegisterData file) return false;
+            file.SetCells(file.Cells());   // the same stored form as the table (dates, spaces)
+            var a = file.Cells().Where(r => r.Any(c => !string.IsNullOrWhiteSpace(c))).ToList();
+            var b = register.Cells().Where(r => r.Any(c => !string.IsNullOrWhiteSpace(c))).ToList();
+            return a.Count == b.Count && a.Zip(b).All(p => p.First.SequenceEqual(p.Second, StringComparer.Ordinal));
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
     public static void Write(string path, IRegisterData register, ReportHeaderProfile header, string marking, string? title = null, Func<string, string>? label = null,
                              DateTime? from = null, DateTime? to = null, RegisterIntegrity? integrity = null)
     {
@@ -69,6 +86,14 @@ public static class RegisterReportPdf
             if (dateCol < 0 || (from is null && to is null) || dateCol >= r.Length || ParseDate(r[dateCol]) is not { } d) return true;   // an unreadable date is kept, never dropped silently
             return (from is null || d >= from) && (to is null || d <= to);
         }).ToList();
+        // a clearance that ended is marked on the paper; the stored cells stay as they are
+        if (register is UsersRegister)
+        {
+            int until = register.Columns.ToList().IndexOf("ClearanceValidTo");
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.Now, StationClock.Romania).DateTime);
+            rows = rows.Select(r => until < r.Length && ParseDate(r[until]) is { } end && DateOnly.FromDateTime(end) < today
+                ? r.Select((c, i) => i == until ? c + " (EXPIRATĂ)" : c).ToArray() : r).ToList();
+        }
         var printTitle = title ?? register.Title.ToUpperInvariant();
         var markingLine = MarkingText.Line(marking);
         var period = from is not null || to is not null ? $" · perioada {(from is null ? "…" : from.Value.ToString("yyyy-MM-dd"))} – {(to is null ? "…" : to.Value.ToString("yyyy-MM-dd"))}" : "";
@@ -91,7 +116,7 @@ public static class RegisterReportPdf
                 if (header.Unit.Length > 0) h.Item().AlignCenter().Text(header.Unit).Bold().FontSize(11);
                 if (header.Structure.Length > 0) h.Item().AlignCenter().Text(header.Structure).FontSize(9);
                 h.Item().AlignCenter().Text(printTitle).Bold().FontSize(12);
-                h.Item().AlignCenter().Text($"Generat {DateTime.Now:yyyy-MM-dd HH:mm} pe {Environment.MachineName} · {LogAnalyzer.Dfir.Language.RoText.Count(rows.Count, "înregistrare", "înregistrări")}{period}").FontSize(7.5f).FontColor("#4b5563");
+                h.Item().AlignCenter().Text($"Generat {StationClock.Romanian(DateTimeOffset.Now, "yyyy-MM-dd HH:mm")}, ora României, pe {Environment.MachineName} · {LogAnalyzer.Dfir.Language.RoText.Count(rows.Count, "înregistrare", "înregistrări")}{period}").FontSize(7.5f).FontColor("#4b5563");
                 foreach (var f in header.ExtraFields.Where(f => f.Label.Length > 0)) h.Item().AlignCenter().Text($"{f.Label}: {f.Value}").FontSize(7.5f);
                 h.Item().PaddingTop(4).LineHorizontal(1).LineColor("#111827");
             });
@@ -125,18 +150,34 @@ public static class RegisterReportPdf
                     col.Item().ShowEntire().Element(Signatures);
                     return;
                 }
-                if (rows.Count > 1) col.Item().Element(c => Table(c, true, rows.Take(rows.Count - 1)));
-                // the signatures never stand alone on a page: they stay with the last row (a huge one is let to break rather than not fit any page)
+                // the signatures never stand alone on a page, nor does one row with them: the last rows stay with them (huge ones are let to break rather than not fit any page)
+                int kept = TailRows(rows);
+                if (rows.Count > kept) col.Item().Element(c => Table(c, true, rows.Take(rows.Count - kept)));
                 var tail = col.Item();
                 if (rows[^1].Sum(c => c.Length) <= 1500) tail = tail.ShowEntire();
                 tail.Column(k =>
                 {
-                    k.Item().Element(c => Table(c, rows.Count == 1, [rows[^1]]));
+                    k.Item().Element(c => Table(c, rows.Count == kept, rows.Skip(rows.Count - kept)));
                     k.Item().Element(Signatures);
                 });
             });
-            ReportFooter.Compose(page.Footer(), FooterKind(register), $"LogAnalyzer {DfirInfo.ApplicationVersion}", null, markingLine);
+            ReportFooter.Compose(page.Footer(), FooterKind(register), $"LogAnalyzer {DfirInfo.ApplicationVersion}", null, markingLine, FooterZone(TimeZoneInfo.Local));
         })).GeneratePdf(path);
+    }
+
+    /// <summary>„FLE Standard Time” and the like keep Romania's time: the same offset in January and in July is said as „ora României”; another one stays itself.</summary>
+    public static TimeZoneInfo FooterZone(TimeZoneInfo station)
+    {
+        int year = DateTime.UtcNow.Year;
+        return new[] { 1, 7 }.All(m => station.GetUtcOffset(new DateTime(year, m, 15)) == StationClock.Romania.GetUtcOffset(new DateTime(year, m, 15))) ? StationClock.Romania : station;
+    }
+
+    /// <summary>How many of the last rows stay with the signatures: three, fewer when their text is so long that they would not fit a page together.</summary>
+    public static int TailRows(IReadOnlyList<string[]> rows)
+    {
+        int kept = 1, length = rows[^1].Sum(c => c.Length);
+        while (kept < 3 && kept < rows.Count && (length += rows[^(kept + 1)].Sum(c => c.Length)) <= 1500) kept++;
+        return kept;
     }
 
     /// <summary>

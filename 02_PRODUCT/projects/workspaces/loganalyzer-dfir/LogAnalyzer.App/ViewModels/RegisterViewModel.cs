@@ -35,6 +35,20 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The question before something typed is thrown away or a row is deleted; tests answer it themselves.</summary>
         internal Func<string, bool> Confirm { get; set; } = UnsavedEdits.Ask;
 
+        /// <summary>„Tipărește” with unsaved rows: Yes = save first (the default), No = print what is in the table, marked as such; Cancel = nothing.</summary>
+        internal Func<string, MessageBoxResult> AskBeforePrint { get; set; } = q => MessageBox.Show(q, "LogAnalyzer", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
+
+        /// <summary>False = do not print (the person gave up, or the save that was asked for was refused; the status says why).</summary>
+        internal bool ReadyToPrint()
+        {
+            if (!_dirty) return true;
+            var answer = AskBeforePrint($"{Title}: există rânduri nesalvate.\n\nDa: salvați întâi registrul, apoi se tipărește.\nNu: se tipărește ce este în tabel, cu mențiunea că nu este conținutul fișierului.\nRevocare: nu se tipărește nimic.");
+            if (answer == MessageBoxResult.No) return true;
+            if (answer != MessageBoxResult.Yes) { Status = "Nu s-a tipărit nimic."; return false; }
+            Save();
+            return !_dirty;
+        }
+
         public bool HasUnsavedChanges => _dirty;
         public string UnsavedNotice => _dirty ? "Modificări nesalvate: apăsați „Salvează” ca să le păstrați." : "";
         public string? UnsavedName => _dirty ? Title : null;
@@ -46,7 +60,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (_filling) return;
             bool was = _dirty;
             _dirty = RowsKey() != _savedRows;
-            if (!_contentUnknown) Definition = Rows().Count is > 0 and var n ? $"definit ({n} rânduri)" : "nedefinit: nu există rânduri";
+            if (!_contentUnknown) Definition = Rows().Count is > 0 and var n ? $"definit ({LogAnalyzer.Dfir.Language.RoText.Count(n, "rând", "rânduri")})" : "nedefinit: nu există rânduri";
             if (_dirty && !was) Status = "";   // „Registru salvat…” is no longer true of what is in the table
             OnPropertyChanged(nameof(HasUnsavedChanges));
             OnPropertyChanged(nameof(UnsavedNotice));
@@ -104,6 +118,7 @@ namespace LogAnalyzer.UI.ViewModels
             ImportJsonCommand = new RelayCommand(ImportJson);
             ImportCsvCommand = new RelayCommand(ImportCsv);
             PasteCommand = new RelayCommand(Paste);
+            EmptyCsvCommand = new RelayCommand(EmptyCsv);
             DiscoverCommand = new AsyncRelayCommand(DiscoverAsync, () => CanEdit);
             PrintCommand = new RelayCommand(Print);
             LoadFrom(_registerPath, startup: true);
@@ -139,6 +154,7 @@ namespace LogAnalyzer.UI.ViewModels
         public IRelayCommand ImportJsonCommand { get; }
         public IRelayCommand ImportCsvCommand { get; }
         public IRelayCommand PasteCommand { get; }
+        public IRelayCommand EmptyCsvCommand { get; }
         /// <summary>"Preia de pe stație": reads what exists on this station (read-only) and adds the missing rows; never changes an existing row.</summary>
         public IAsyncRelayCommand DiscoverCommand { get; }
         /// <summary>False for a register with nothing to read from the station (the "Preia de pe stație" button is then hidden).</summary>
@@ -157,6 +173,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!CanPrint) return;
             if (FileProblem(RegisterPath) is { } unread) { Status = $"Nu s-a tipărit nimic: registrul există, dar nu poate fi citit ({unread}). Un registru necitit nu se tipărește ca registru gol."; return; }
             if (_contentUnknown) { Status = "Nu s-a tipărit nimic: apăsați întâi „Reîncarcă”; ce este în tabel nu provine din registru."; return; }
+            if (!ReadyToPrint()) return;
             var dlg = new SaveFileDialog { FileName = $"Registru_{KindInFileName(_register.Kind)}_{DateTime.Now:yyyyMMdd}.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = $"Tipărește: {Title}" };
             if (dlg.ShowDialog() != true) return;
             Pull();
@@ -287,7 +304,7 @@ namespace LogAnalyzer.UI.ViewModels
             Pull();
             var issues = _register.Validate();
             ShowIssues(issues);
-            Status = issues.Any(i => i.IsError) ? $"{issues.Count(i => i.IsError)} erori; corectați rândurile indicate înainte de salvare." : "Registrul este valid.";
+            Status = issues.Any(i => i.IsError) ? $"{LogAnalyzer.Dfir.Language.RoText.Count(issues.Count(i => i.IsError), "eroare", "erori")}; corectați rândurile indicate înainte de salvare." : "Registrul este valid.";
         }
 
         private void Save()
@@ -299,7 +316,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 var issues = RegisterStore.Save(_register, RegisterPath, out var sha, action: "save");
                 ShowIssues(issues);
-                if (issues.Any(i => i.IsError)) { Status = $"Nu s-a salvat nimic: {issues.Count(i => i.IsError)} erori (vezi lista, pe linii)."; return; }
+                if (issues.Any(i => i.IsError)) { Status = $"Nu s-a salvat nimic: {LogAnalyzer.Dfir.Language.RoText.Count(issues.Count(i => i.IsError), "eroare", "erori")} (vezi lista, pe linii)."; return; }
                 Sha256 = sha;
                 Push();       // the stored form of what was typed (dates, spaces)
                 Stored();
@@ -321,7 +338,9 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var dlg = new OpenFileDialog { Filter = "Registru JSON (*.json)|*.json|Toate fișierele|*.*", Title = "Importați un registru (format propriu)" };
             if (dlg.ShowDialog() != true) return;
-            ImportJsonText(File.ReadAllText(dlg.FileName), dlg.FileName);
+            var json = RegisterText.ReadFile(dlg.FileName, out var encoding);
+            if (RegisterText.Damaged(json)) { Status = $"Nu s-a importat nimic: {dlg.FileName} are caractere care nu pot fi citite."; return; }
+            ImportJsonText(json, $"{dlg.FileName} (citit ca {encoding})");
         }
 
         public void ImportJsonText(string json, string source)
@@ -333,13 +352,36 @@ namespace LogAnalyzer.UI.ViewModels
             _register = r.Register;
             Announce();
             Push();
-            Status = $"Importat din {source}: {r.RowsAccepted} rânduri valide, {r.RowsRejected} cu erori (rămân în tabel, marcate în listă; nu se salvează până nu sunt corectate).";
+            Status = $"Importat din {source}: {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsAccepted, "rând valid", "rânduri valide")}, {r.RowsRejected} cu erori (rămân în tabel, marcate în listă; nu se salvează până nu sunt corectate).";
         }
 
         private void ImportCsv()
         {
             var dlg = new OpenFileDialog { Filter = "CSV / text (*.csv;*.tsv;*.txt)|*.csv;*.tsv;*.txt|Toate fișierele|*.*", Title = $"Importați CSV în „{Title}”" };
-            if (dlg.ShowDialog() == true) ImportText(File.ReadAllText(dlg.FileName), dlg.FileName);
+            if (dlg.ShowDialog() == true) ImportFile(dlg.FileName);
+        }
+
+        /// <summary>A CSV file as Excel or a text editor saved it; the status says in which encoding it was read.</summary>
+        internal void ImportFile(string path)
+        {
+            string text, encoding;
+            try { text = RegisterText.ReadFile(path, out encoding); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = "Fișierul nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
+            ImportText(text, $"{path} (citit ca {encoding})");
+        }
+
+        private void EmptyCsv()
+        {
+            var dlg = new SaveFileDialog { FileName = $"Registru_{KindInFileName(_register.Kind)}_gol.csv", Filter = "CSV (*.csv)|*.csv", Title = $"Salvați fișierul gol pentru „{Title}”" };
+            if (dlg.ShowDialog() != true) return;
+            try
+            {
+                if (LogAnalyzer.UI.Services.ExportAudit.Run(LogAnalyzer.UI.Services.ExportAudit.LiveCaseId, "csv-registru-gol", 0, dlg.FileName,
+                        () => File.WriteAllText(dlg.FileName, RegisterImport.EmptyCsv(_register, LogAnalyzer.UI.Views.ColumnLabels.For), new System.Text.UTF8Encoding(true))) is { } refused)
+                { Status = refused; return; }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = "Fișierul nu a putut fi scris: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
+            Status = $"Fișierul gol a fost scris în {dlg.FileName}. Completați câte un rând pentru fiecare înregistrare, apoi „Importă CSV…”; linia care începe cu „{RegisterImport.ExampleMark}” nu se importă.";
         }
 
         private void Paste()
@@ -356,10 +398,12 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (ReplaceOnImport && !MayReplaceRows()) { Status = "Nu s-a importat nimic: rândurile nesalvate au rămas în tabel."; return; }
             Pull();
-            var r = RegisterImport.Text(_register, text, ReplaceOnImport, LogAnalyzer.UI.Views.ColumnLabels.For);
+            var r = RegisterImport.Text(_register, text, ReplaceOnImport, LogAnalyzer.UI.Views.ColumnLabels.For,
+                lost => Confirm($"{Title}: nu au fost recunoscute și nu vor fi citite coloanele: {string.Join(", ", lost.Select(n => $"„{n}”"))}. Pot fi date sau autorizări care se pierd.\n\nAdăugați totuși rândurile?"));
+            if (r.GivenUp) { ShowIssues(r.Issues); Status = "Nu s-a importat nimic. Redenumiți în fișier coloanele din listă (numele așteptate: " + Columns + ")."; return; }
             Push();
-            ShowIssues(r.Issues);
-            Status = $"{Title} din {source}: {r.RowsAccepted} rânduri adăugate, {r.RowsRejected} respinse" + (r.RowsRejected > 0 ? " (vezi lista, pe linii). Coloanele așteptate: " + Columns + "." : ".");
+            ShowIssues(_register is UsersRegister users ? r.Issues.Concat(users.SharedAccounts()) : r.Issues);
+            Status = $"{Title} din {source}: {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsAccepted, "rând adăugat", "rânduri adăugate")}, {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsRejected, "respins", "respinse")}" + (r.RowsRejected > 0 ? " (vezi lista, pe linii). Coloanele așteptate: " + Columns + "." : ".");
         }
     }
 
@@ -402,7 +446,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var unit = LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName).UnitCode;
             var c = LogAnalyzer.Dfir.Registers.RegisterAutoFill.MergeMedia(register, observed.Cast<LogAnalyzer.Dfir.Registers.ObservedMedium>(), unit, DateTimeOffset.UtcNow);
-            return $"Preluat de pe stație: {c.Added} medii noi, {c.AlreadyPresent} erau deja în registru. Salvați ca să păstrați.";
+            return $"Preluat de pe stație: {LogAnalyzer.Dfir.Language.RoText.Count(c.Added, "mediu nou", "medii noi")}; deja în registru: {c.AlreadyPresent}. Salvați ca să păstrați.";
         }
 
         public override string Hint =>
@@ -430,7 +474,7 @@ namespace LogAnalyzer.UI.ViewModels
         protected override string MergeObserved(UpdateRegister register, System.Collections.Generic.IReadOnlyList<object> observed)
         {
             var c = register.MergeInstalled(observed.Cast<LogAnalyzer.Dfir.Windows.Audit.InstalledUpdateFact>().Select(u => (u.HotFixId, u.InstalledOn)));
-            return $"Preluat de pe stație: {c.Added} actualizări Windows noi, {c.AlreadyPresent} erau deja în registru. Completați proveniența și cine a adus suportul, apoi salvați.";
+            return $"Preluat de pe stație: {LogAnalyzer.Dfir.Language.RoText.Count(c.Added, "actualizare Windows nouă", "actualizări Windows noi")}; deja în registru: {c.AlreadyPresent}. Completați proveniența și cine a adus suportul, apoi salvați.";
         }
 
         public override string Hint =>
@@ -526,7 +570,7 @@ namespace LogAnalyzer.UI.ViewModels
         protected override string MergeObserved(UsersRegister register, System.Collections.Generic.IReadOnlyList<object> observed)
         {
             var c = LogAnalyzer.Dfir.Registers.RegisterAutoFill.MergeUsers(register, observed.Cast<LogAnalyzer.Dfir.Registers.ObservedAccount>(), DateTimeOffset.UtcNow);
-            return $"Preluat de pe stație: {c.Added} conturi noi, {c.AlreadyPresent} erau deja în registru. Salvați ca să păstrați.";
+            return $"Preluat de pe stație: {LogAnalyzer.Dfir.Language.RoText.Count(c.Added, "cont nou", "conturi noi")}; deja în registru: {c.AlreadyPresent}. Salvați ca să păstrați.";
         }
 
         // the stored sentence starts in lower case (it is a pinned constant of the register); on screen it is a subtitle and starts with a capital
@@ -537,8 +581,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         private const string SimpleHint =
             "Rândurile vin de pe stație (conturile existente sau folosite pe ea); persoana completează doar ce stația nu poate ști: autorizarea (nivelul), zonele și nevoia de a cunoaște. " +
-            "Persoana; Conturile: DOMENIU\\utilizator, separate prin ; sau |; Identificatorii de cont: opțional; Autorizarea: nivel NATO, UE sau național (un rând pentru fiecare abilitare; gol = fără abilitare); " +
-            "Autorizare valabilă de la / până la: aaaa-LL-zz sau zz.ll.aaaa; Necesitatea de a cunoaște: note; Zone permise: zone separate prin ; sau |; " +
+            "Persoana; Conturi: DOMENIU\\utilizator, separate prin ; sau |; Identificatori cont (SID): opțional; Autorizație: nivel NATO, UE sau național (un rând pentru fiecare abilitare; gol = fără abilitare); " +
+            "Autorizație valabilă de la; Autorizație valabilă până la: aaaa-LL-zz sau zz.ll.aaaa; Necesitatea de a cunoaște: note; Zone permise: zone separate prin ; sau |; " +
             "Ultima instruire și Angajament semnat: aaaa-LL-zz (opționale; verificarea U07 din control le cere). Abilitările se introduc manual; nu se deduc din nimic.";
 
         // the English words are the column names an imported CSV / JSON file must carry: said as such, never mixed into the legend

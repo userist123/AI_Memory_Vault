@@ -65,6 +65,7 @@
                     <Button Content="Validează" views:SimpleLevel.HideInSimple="True" Command="{Binding ValidateCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
                     <Button Content="Importă JSON…" views:SimpleLevel.HideInSimple="True" Command="{Binding ImportJsonCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                     <Button Content="Importă CSV…" views:SimpleLevel.HideInSimple="True" Command="{Binding ImportCsvCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="CSV gol, cu antet" views:SimpleLevel.HideInSimple="True" Command="{Binding EmptyCsvCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0" AutomationProperties.HelpText="Scrie fișierul de completat, cu numele exacte ale coloanelor și o linie de exemplu care nu se importă."/>
                     <Button Content="Lipește în tabel" views:SimpleLevel.HideInSimple="True" Command="{Binding PasteCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,0"/>
                     <CheckBox Content="înlocuiește conținutul la import/lipire" views:SimpleLevel.HideInSimple="True" IsChecked="{Binding ReplaceOnImport}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                 </WrapPanel>
@@ -83,6 +84,7 @@
                         <Button Content="Validează" Command="{Binding ValidateCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,4"/>
                         <Button Content="Importă JSON…" Command="{Binding ImportJsonCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4"/>
                         <Button Content="Importă CSV…" Command="{Binding ImportCsvCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4"/>
+                        <Button Content="CSV gol, cu antet" Command="{Binding EmptyCsvCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4" AutomationProperties.HelpText="Scrie fișierul de completat, cu numele exacte ale coloanelor și o linie de exemplu care nu se importă."/>
                         <Button Content="Lipește în tabel" Command="{Binding PasteCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,4"/>
                         <CheckBox Content="înlocuiește conținutul la import/lipire" IsChecked="{Binding ReplaceOnImport}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                     </WrapPanel>

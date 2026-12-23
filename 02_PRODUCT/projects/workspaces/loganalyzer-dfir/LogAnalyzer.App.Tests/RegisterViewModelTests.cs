@@ -43,7 +43,7 @@ public sealed class RegisterViewModelTests : IDisposable
         vm.ImportText("M-1\tS1\t\tUSB\t\t\t\t\t\tactive\t\nM-2\tS2\t\tTAPE\t\t\t\t\t\tactive\t", "test");
         Assert.Single(vm.Rows());
         Assert.Contains(vm.Issues, i => i.Contains("linia 2") && i.Contains("TAPE"));
-        Assert.Contains("1 rânduri adăugate, 1 respinse", vm.Status);
+        Assert.Contains("1 rând adăugat, 1 respins", vm.Status);
     }
 
     [Fact]
