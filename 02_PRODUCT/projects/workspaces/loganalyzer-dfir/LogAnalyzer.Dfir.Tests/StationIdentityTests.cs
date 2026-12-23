@@ -24,4 +24,17 @@ public class StationIdentityTests
         Assert.Contains("numele nu apare în probe; s-a folosit numele calculatorului pe care s-a făcut analiza", StationIdentity.FromEvidence([E(""), E("-")], "X").Line);   // true for an imported folder too
         Assert.Equal("stația X", StationIdentity.FromEvidence([E("x")], "X").Line);
     }
+
+    [Fact]
+    public void Brought_evidence_that_names_no_station_is_of_no_station_and_a_hive_names_it()
+    {
+        // tester T7-1: the computer of the analysis is not the station of the evidence
+        var none = StationIdentity.FromEvidence([E(""), E("-")], "LAB-PC", caseStation: "");
+        Assert.Equal(("stație neprecizată", "stație neprecizată (probele nu îi spun numele; analiza a rulat pe LAB-PC)"), (none.Station, none.Line));
+        Assert.Equal(none.Line, StationIdentity.FromEvidence([], "LAB-PC", StationIdentity.Unknown).Line);
+        var hive = StationIdentity.FromEvidence([], "LAB-PC", "STATIE-B");
+        Assert.Equal(("STATIE-B", "stația STATIE-B (din probe; analiza a rulat pe LAB-PC)"), (hive.Station, hive.Line));
+        Assert.Equal("LAB-PC", StationIdentity.FromEvidence([], "LAB-PC", "lab-pc").Station);   // collected here
+        Assert.Equal("WS-07", StationIdentity.FromEvidence([E("WS-07")], "LAB-PC", "").Station);   // the events name it
+    }
 }
