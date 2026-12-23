@@ -18,7 +18,8 @@ public static class ClosureSection
     /// <param name="State">What the log of the stages says; null when it could not be read.</param>
     /// <param name="Problem">Why the log cannot be relied on; empty when it can.</param>
     /// <param name="Closed">The case is closed for the rest of the report too (the audit log has the closing).</param>
-    public sealed record Closure(CaseWorkflowState? State, string Problem, bool Closed);
+    /// <param name="Findings">The findings kept with the case, which are those of the report: with them page 1 says how many decisions still count. Null when there are none to read.</param>
+    public sealed record Closure(CaseWorkflowState? State, string Problem, bool Closed, IReadOnlyCollection<Finding>? Findings = null);
 
     /// <summary>Null when no stage of the case was ever started.</summary>
     public static Closure? Of(CaseWorkspace ws, bool closed)
@@ -31,7 +32,14 @@ public static class ClosureSection
         }
         bool broken = s.Chain is { Status: ChainStatus.Broken };
         return s.History.Count == 0 && !broken ? null
-            : new(s, broken ? $"Jurnalul etapelor cazului este compromis ({s.Chain!.Reason}): ce scrie aici despre închidere și decizii nu este sigur." : "", closed);
+            : new(s, broken ? $"Jurnalul etapelor cazului este compromis ({s.Chain!.Reason}): ce scrie aici despre închidere și decizii nu este sigur." : "", closed, s.Reviews.Count == 0 ? null : Kept(ws));
+    }
+
+    private static IReadOnlyCollection<Finding>? Kept(CaseWorkspace ws)
+    {
+        var path = Path.Combine(ws.Root, "Analysis", "findings.json");
+        try { return File.Exists(path) ? [.. LogAnalyzer.Dfir.IO.FindingsFile.Read(path).Findings.Select(SecretMask.Of)] : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) { return null; }   // the section says it finding by finding
     }
 
     /// <summary>The accounts and persons that the section names: a masked report learns them first.</summary>
@@ -53,7 +61,7 @@ public static class ClosureSection
         else
         {
             l.Add($"{Total(reviews)}:");
-            var here = findings.GroupBy(f => f.FindingId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+            var here = ByNumber(findings);
             foreach (var d in reviews)
                 l.Add($"• {d.FindingId}: {CaseWorkflow.Label(d.Decision)}, {d.Reviewer}, {CaseClock.At(d.AtUtc, zone)}. Motivul: {Said(d.Reason)}"
                     + (!here.TryGetValue(d.FindingId, out var f) ? " Constatarea cu acest număr nu mai este în raport."
@@ -69,7 +77,19 @@ public static class ClosureSection
         int back = Reopenings(s).Count(), decided = s.Reviews.Count;
         return $"{Heading}: {(c.Problem.Length > 0 ? c.Problem + " " : "")}{End(c, s, zone)}"
              + (back == 0 ? "" : $" A fost redeschis {RoText.Times(back)}.")
-             + (decided == 0 ? "" : $" {Total([.. s.Reviews.Values])}.");
+             + (decided == 0 ? "" : $" {Total([.. s.Reviews.Values])}.{StillCount(c, s)}");
+    }
+
+    private static Dictionary<string, Finding> ByNumber(IEnumerable<Finding> findings) => findings.GroupBy(f => f.FindingId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+    /// <summary>How many of the decisions are for a finding of this report, by the rule that the section applies to each of them (R19B-7); empty when all are.</summary>
+    private static string StillCount(Closure c, CaseWorkflowState s)
+    {
+        if (c.Findings is null) return "";
+        var here = ByNumber(c.Findings);
+        int count = s.Reviews.Values.Count(d => here.TryGetValue(d.FindingId, out var f) && d.IsFor(f));
+        return count == s.Reviews.Count ? ""
+            : (count == 0 ? s.Reviews.Count == 1 ? " Nu" : " Niciuna nu" : count == 1 ? " Numai una" : $" Numai {RoText.Number(count)}") + " se mai numără la constatările din acest raport.";
     }
 
     private static string End(Closure c, CaseWorkflowState s, TimeZoneInfo zone)
