@@ -103,7 +103,14 @@ namespace LogAnalyzer.UI.Views
             }
         }
 
-        private void Activate_Click(object sender, RoutedEventArgs e) => TryActivate(TxtLicenseKey.Text);
+        /// <summary>Nothing was written yet, so nothing is „not a licence”: what to do is said instead (T10-22).</summary>
+        internal const string EmptyBox = "Caseta „Licența” este goală: lipiți în ea licența primită sau folosiți „Importă fișierul de licență…”.";
+
+        private void Activate_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(TxtLicenseKey.Text)) { ShowError(EmptyBox); return; }
+            TryActivate(TxtLicenseKey.Text);
+        }
 
         /// <summary>Offline activation, step 1: writes the request file (product, module, hw, UTC date; nothing else). Nothing is sent anywhere.</summary>
         private void SaveRequest_Click(object sender, RoutedEventArgs e)
@@ -149,6 +156,7 @@ namespace LogAnalyzer.UI.Views
             if (_answered || Content is UIElement { IsEnabled: false }) return;   // an activation is already being told, or the window is closing
             if (_licenseService.ValidateAndSaveKey(input, out var result))
             {
+                TxtStatus.Text = "";   // the refusal of the attempt before this one is no longer true (T10-22)
                 Tell("Licența a fost verificată și activată pentru această stație.", "Activare reușită");
                 CloseWith(true);
             }
