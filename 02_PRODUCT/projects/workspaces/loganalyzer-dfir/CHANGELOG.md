@@ -20,7 +20,7 @@ Prima versiune destinată vânzării.
 - Meniu pe clic dreapta în tabele, „Oprește importul”, pagina „Setări” cu pachetul pentru asistență și scurtăturile de la tastatură.
 - Nivelurile „Simplu” și „Expert”.
 - Ghidul de utilizare și ghidul de instalare au poze ale ferestrelor.
-- Măsurat de furnizor pe un Windows Server 2025 cu 4 procesoare: importul unui jurnal de 150.000 de evenimente (64 MB) a scăzut de la 49 de secunde la 7,1–8,0, în patru măsurători; motorul de citire a dat pe 128 de jurnale aceleași 74.250 de înregistrări ca Windows, caracter cu caracter; fereastra nu mai îngheață la căutare (înainte: 3,8 secunde); un jurnal Security cu 15.579 de înregistrări este citit de motor în 0,04 secunde, față de 0,79 cu cititorul Windows.
+- Măsurat de furnizor pe un Windows Server 2025 cu 4 procesoare: importul unui jurnal de 150.000 de evenimente (64 MB) a scăzut de la 49 de secunde la 7,1–9,3, în cinci măsurători; motorul de citire a dat pe 128 de jurnale aceleași 74.250 de înregistrări ca Windows, caracter cu caracter; fereastra nu mai îngheață la căutare (înainte: 3,8 secunde); un jurnal Security cu 15.579 de înregistrări este citit de motor în 0,04 secunde, față de 0,79 cu cititorul Windows.
 
 ### Reparat
 - Rapoartele sesiunii nu mai afirmă integritate, caracter oficial sau liste complete când nu le au.

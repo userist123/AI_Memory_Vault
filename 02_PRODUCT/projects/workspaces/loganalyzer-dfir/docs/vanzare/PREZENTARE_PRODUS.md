@@ -28,7 +28,7 @@ Programele se numesc `LogAnalyzer.Standalone.exe` (Insula), `LogAnalyzer.Retea.e
 - **Lanț de custodie și jurnal sigilat.** Fiecare înregistrare este legată de precedenta: o rescriere se poate detecta.
 - **Lacune declarate.** O sursă care nu s-a putut citi apare ca lipsă, nu ca „nimic găsit”.
 - **„Cum se verifică”:** pași cu unelte Windows obișnuite pentru a verifica din nou o dovadă.
-- **Măsurat de noi**, furnizorul, nu de cineva independent (mașină virtuală Windows Server 2025, 4 procesoare): 150.000 de evenimente (64 MB) importate în 7,1 până la 8,0 secunde, în patru măsurători; pe 128 de jurnale, aceleași 74.250 de înregistrări ca Windows, comparate caracter cu caracter. Pe alt calculator timpii pot fi alții: cereți o măsurătoare pe stația dumneavoastră.
+- **Măsurat de noi**, furnizorul, nu de cineva independent (mașină virtuală Windows Server 2025, 4 procesoare): 150.000 de evenimente (64 MB) importate în 7,1 până la 9,3 secunde, în cinci măsurători; pe 128 de jurnale, aceleași 74.250 de înregistrări ca Windows, comparate caracter cu caracter. Pe alt calculator timpii pot fi alții: cereți o măsurătoare pe stația dumneavoastră.
 
 ## Date personale
 - Programul nu trimite nimic furnizorului; pachetul pentru asistență îl citiți pe ecran și îl predați dumneavoastră.

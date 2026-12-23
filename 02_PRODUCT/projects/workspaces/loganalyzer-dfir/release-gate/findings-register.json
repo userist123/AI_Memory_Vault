@@ -2,7 +2,7 @@
   "schema": "loganalyzer-findings-register/1",
   "prepared_by": "Claude, delegat de proprietar (2026-10-22)",
   "prepared_utc": "2026-10-22T07:24:46Z",
-  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10-T19 și P3 și din recenziile R19-R22 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30 și T17-1, care sunt aceleași cu T10-20 și T16-1, de R21C, care privește numai documentele și este corectată în ele, și de R20A-3, R21A-2, R21B-5, R22A-3 și R22B-1, R22B-2, R22B-3, lăsate pentru 1.1; R18B-9 a fost numai o schimbare de nume în ghid.",
+  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10-T19 și P3, din recenziile R19-R25 și din prima probă pe Windows 11 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30 și T17-1, care sunt aceleași cu T10-20 și T16-1, de R21C, care privește numai documentele și este corectată în ele, și de R20A-3, R21A-2, R21B-5, R22A-3, R22B-2, R22B-3, R23-4, R23-5, R24-2 și R24-3, lăsate pentru 1.1; R18B-9 a fost numai o schimbare de nume în ghid.",
   "findings": [
     {
       "id": "SA-1",
@@ -6060,6 +6060,354 @@
         ],
         "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
         "tests": "AdAuditAndUbaEngineTests"
+      }
+    },
+    {
+      "id": "SQLITE-1",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The working database and the browser histories of a case were read by an abandoned library (SQLCipher 4.5.2 over SQLite 3.39.2), with known defects that need only a crafted file: CVE-2025-7709, CVE-2026-119374, CVE-2026-119375, CVE-2026-119378.",
+      "source": "research of the components (2026-12-23), approved by the owner (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "87df135e9"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "DatabaseOfTheOldLibraryTests, DatabaseMigrationTests, NativeLibraryManifestTests"
+      }
+    },
+    {
+      "id": "R23-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Regression of the new library, found before any delivery: connections that opened a new database together were refused as if it were damaged.",
+      "source": "review R23 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "e5dfbe888",
+          "20975bc9b"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "DamagedDatabaseTests, DatabaseOfTheOldLibraryTests"
+      }
+    },
+    {
+      "id": "R23-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The pinned evidence of the demonstration changed with the version number that SQLite writes in a file.",
+      "source": "review R23 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "e5dfbe888"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "DemoTests"
+      }
+    },
+    {
+      "id": "R23-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "With a library that cannot encrypt, an unencrypted working database could be created without a word.",
+      "source": "review R23 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "e5dfbe888"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "DatabaseOfTheOldLibraryTests"
+      }
+    },
+    {
+      "id": "R22B-1",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A decision of a reviewer was asked again when a new finding moved the numbers of the others.",
+      "source": "review R22B and R24 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "f15fc0d8a",
+          "1b4bd242d",
+          "e4185279e"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "DecisionForEvidenceTests, WorkflowTabWave19Tests"
+      }
+    },
+    {
+      "id": "R24-1",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Many processes opening the same new database at once: six openers of 9,600 failed with other errors than the one that is tried again.",
+      "source": "review R24 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "20975bc9b"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "DatabaseOfTheOldLibraryTests"
+      }
+    },
+    {
+      "id": "R24-4",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The numbers of the related findings were taken out of the content of a decision in any form that the file of the findings gave them.",
+      "source": "review R24 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "20975bc9b"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "DecisionForEvidenceTests"
+      }
+    },
+    {
+      "id": "W11-1",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "107 files that the application had collected itself from the station were told in the report as brought by an operator.",
+      "source": "first customer run on a Windows 11 desktop (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "b28ff0e25"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux; proba de client pe un Windows 11 adevărat se face în CI.",
+        "tests": "CollectedFilesTests"
+      }
+    },
+    {
+      "id": "W11-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The network use of the programs (SRUM) was lost on Windows 11: the database and its logs were copied at different moments and did not fit together.",
+      "source": "first customer run on a Windows 11 desktop (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "b28ff0e25"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux; proba de client pe un Windows 11 adevărat se face în CI.",
+        "tests": "SrumCollectorTests"
+      }
+    },
+    {
+      "id": "W11-3",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "On an ARM processor the engine for event logs did not start, and the application read every log with the slower Windows component.",
+      "source": "first customer run on a Windows 11 desktop (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "274866a25"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux; proba de client pe un Windows 11 adevărat se face în CI.",
+        "tests": "MotorHostTests, MotorWindowsTests"
+      }
+    },
+    {
+      "id": "W11-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "One cap for all the files with changed creation times left out the only one that the change journal confirmed.",
+      "source": "first customer run on a Windows 11 desktop (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "d2beb9461"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux; proba de client pe un Windows 11 adevărat se face în CI.",
+        "tests": "NtfsTimestompTests"
+      }
+    },
+    {
+      "id": "W11-5",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The footprint of the analysis did not tell the shadow copies that the application makes.",
+      "source": "first customer run on a Windows 11 desktop (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "b28ff0e25"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux; proba de client pe un Windows 11 adevărat se face în CI.",
+        "tests": "CollectedFilesTests"
+      }
+    },
+    {
+      "id": "R25-1",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Regression of W11-4, found before any delivery: fifty confirmed files pushed out a program that its burst does not explain.",
+      "source": "review R25 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bce49a83d"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "NtfsTimestompTests"
+      }
+    },
+    {
+      "id": "R25-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Confirmed changes of creation times over the cap ended in a finding of low severity, without their names.",
+      "source": "review R25 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bce49a83d"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "NtfsTimestompTests"
+      }
+    },
+    {
+      "id": "R25-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Twenty planted libraries were enough for the programs of a burst to be told only as a number.",
+      "source": "review R25 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bce49a83d"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "NtfsTimestompTests"
+      }
+    },
+    {
+      "id": "R25-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A link put under the name of a SRUM log was followed, and its target was told as copied from the shadow copy.",
+      "source": "review R25 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bce49a83d"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "SrumCollectorTests"
+      }
+    },
+    {
+      "id": "R25-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The footprint said that a shadow copy was deleted also when Windows had refused it, and told the files of an older case or of a remote package as brought by the operator.",
+      "source": "review R25 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bce49a83d"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "CollectedFilesTests"
+      }
+    },
+    {
+      "id": "R25-6",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A shadow copy left on the station after a stopped collection was told nowhere.",
+      "source": "review R25 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bce49a83d"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "SrumCollectorTests, CollectedFilesTests"
+      }
+    },
+    {
+      "id": "R25-7",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The test of W11-4 also passed its main check on the code before the repair.",
+      "source": "review R25 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bce49a83d"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "NtfsTimestompTests"
+      }
+    },
+    {
+      "id": "R25-8",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "No document said that on an ARM processor the engine runs without the ban on code made at run time.",
+      "source": "review R25 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bce49a83d"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "none: documents"
+      }
+    },
+    {
+      "id": "R25-9",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The installation date said „nothing in Prefetch, in Amcache” also when they could not be read.",
+      "source": "review R25 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bce49a83d"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "none: one sentence, read"
+      }
+    },
+    {
+      "id": "R25-10",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "„sunt 1 fișier” in the traces of an installation.",
+      "source": "review R25 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bce49a83d"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "none: one sentence, read"
+      }
+    },
+    {
+      "id": "R25-11",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The customer run could pass over a session locked too early and over a refusal without its text.",
+      "source": "review R25 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bce49a83d"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "none: customer run in CI"
       }
     }
   ]
