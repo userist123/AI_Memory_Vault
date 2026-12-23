@@ -117,7 +117,7 @@ Opt, niciuna critică sau mare; a opta, T11-27 (orele din „Cronologia evenimen
 | Constatare | Severitate | Ce rămâne |
 |---|---|---|
 | #10 | medie | executabilul nu este semnat Authenticode; lipsește un `SHA256SUMS` semnat |
-| #21 | mică | arborii vechi de surse sunt încă în depozit, în `_recovered/`; nu se compilează și nu intră în pachete |
+| #21 | mică | arborii vechi de surse sunt încă în depozit, în `_recovered/`; nu se compilează și nu intră în pachete; zece fișiere ale lor au încă textele copiate din „Ultimate Windows Security”, scoase din produs |
 | R18C-9 | mică acum, necesară la vânzare | CI ia secretele de semnare numai la o etichetă de versiune, din mediul GitHub `loganalyzer-release` (`eng/tests/Test-Workflows.ps1`). Rămâne ca proprietarul să creeze mediul, cu aprobarea lui și numai pentru etichetele `loganalyzer-v*` (pașii: ghidul furnizorului, 3). Fără secrete pachetul iese nesemnat, cu avertisment |
 | R18C-11 | mică | codul care verifică licența este public, deci poate fi compilat fără ea; o licență emisă nu poate fi retrasă înainte să expire |
 | Licența QuestPDF | medie | folosirea sub licența Community cere ca proprietarul să fie sub pragul ei de venituri |

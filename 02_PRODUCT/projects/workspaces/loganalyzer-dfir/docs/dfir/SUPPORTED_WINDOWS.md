@@ -1,8 +1,8 @@
 # LogAnalyzer - versiuni Windows susținute și lista de laborator
 
 Sursa: `WINDOWS_TOOLING_COMPAT.md` (partea 3). Lista de versiuni este cea decisă de proprietar (deciziile 15 și 32, `CONTRACT_AUDIT_STAGE1.md` §8).
-Versiunile nu au fost verificate pe rând în laborator, iar lista de laborator de la sfârșit nu este bifată pentru nicio versiune. S-a verificat automat numai pe o mașină virtuală cu
-Windows Server 2025: coloana "Stare" spune ce.
+Versiunile nu au fost verificate pe rând în laborator, iar lista de laborator de la sfârșit nu este bifată pentru nicio versiune. S-a verificat automat numai pe mașini virtuale:
+Windows Server 2025 și, numai proba de client a modulului Insula, Windows 11 cu procesor ARM. Coloana "Stare" spune ce.
 
 ## Pachetul este self-contained
 
@@ -26,11 +26,12 @@ Cod de ieșire 0 = totul a mers. CI rulează comanda pe executabilul publicat, f
 
 | Nivel | Versiuni | Stare |
 |---|---|---|
-| Țintă completă | Windows 11 23H2 / 24H2 / 25H2; Windows 10 LTSC 2019 / 2021 (inclusiv IoT); Windows Server 2022 / 2025 (Desktop Experience) | declarată; neverificată în laborator. Pe Windows Server 2025, mașină virtuală: verificată automat (mai jos) |
+| Țintă completă | Windows 11 23H2 / 24H2 / 25H2; Windows 10 LTSC 2019 / 2021 (inclusiv IoT); Windows Server 2022 / 2025 (Desktop Experience) | declarată; neverificată în laborator. Pe Windows Server 2025, mașină virtuală: verificată automat (mai jos). Pe Windows 11 25H2 cu procesor ARM, mașină virtuală: numai proba de client a modulului Insula |
 | Țintă extinsă (best-effort) | Windows Server 2016 / 2019 (Desktop Experience); Windows 10 22H2 ("legacy", suportul Microsoft Home/Pro a încetat la 14.10.2025); Windows 10 LTSB 2016 | declarată; neverificată |
-| Nesusținute | Server Core / Nano (WPF cere Desktop Experience, de confirmat), Windows 10 sub 22H2, Server 2012 / 2012 R2 | - |
+| Nesusținute | Server Core / Nano (WPF cere Desktop Experience, de confirmat), Windows 10 sub 22H2 (în afară de LTSC 2019 / 2021 și LTSB 2016), Server 2012 / 2012 R2 | - |
 
-CI rulează doar pe `windows-latest`, care este acum Windows Server 2025, pentru toate cele trei ediții:
+CI rulează pe `windows-latest`, care este acum Windows Server 2025, pentru toate cele trei ediții; proba de client rulează și pe Windows 11 cu procesor ARM, numai pentru Insula
+(pachetul x64, tradus de Windows; arată că programul merge acolo, nu cât de repede):
 
 - `loganalyzer-dfir-build.yml`: testele automate, apoi pachetul: instalare cu instalatorul lui, self-test, actualizare, dezinstalare;
 - `loganalyzer-customer-run.yml`: programul publicat, condus prin ferestrele lui ca de un client: activare, primul administrator, fiecare pagină, controlul stației cu raportul lui,
@@ -53,7 +54,7 @@ Restul matricei cere laborator.
 | Proces | Pentru ce | Unde |
 |---|---|---|
 | `LogAnalyzer.Motor.exe` | citirea jurnalelor Windows; izolat (AppContainer) sau, unde nu se poate, cu drepturi reduse; nu poate porni alte procese; codul creat în timpul rulării este interzis, mai puțin pe procesoare ARM, unde Windows traduce programul | toate edițiile |
-| `esentutl.exe /vss` | copia fișierelor pe care Windows le ține ocupate (de exemplu SRUM, Amcache, registrul utilizatorilor) | toate edițiile |
+| `esentutl.exe /vss` | copia fișierelor pe care Windows le ține ocupate (de exemplu Amcache, registrul utilizatorilor; SRUM numai când aplicația nu poate face ea copia de umbră) | toate edițiile |
 | `reg.exe save` | copia unor părți de registru | toate edițiile |
 | `auditpol.exe /get`, `bcdedit.exe /enum` | politica de audit și setările de pornire Windows, la colectarea unei investigații; numai citire | toate edițiile |
 | `explorer.exe` | deschiderea unui folder sau a unui raport, la cererea operatorului | toate edițiile |

@@ -144,20 +144,43 @@ public sealed class CollectedFilesTests : IDisposable
         var o = new CollectorOutcome();
         ShadowCopyFiles.Create(new Shadows("{AAAA-1}"), @"C:\", "SrumCollector", _ws, o);
         Assert.Equal(ShadowLine + "făcute de aplicație 1. Ștergerea nu este confirmată pentru {AAAA-1}: verificați cu „vssadmin list shadows”." + Oldest, Shadow);      // the application was ended here
+        // no file came into the case, yet the application worked on this station
+        Assert.Contains("Colectarea de pe acest calculator nu a adus niciun fișier.", AnalysisFootprint.ForCase(_ws).Lines());
+        Assert.DoesNotContain(AnalysisFootprint.ForCase(_ws).Lines(), l => l.Contains("nu a scris nimic") || l.Contains("nu a fost deschis"));
 
         Assert.True(ShadowCopyFiles.Delete(new Shadows("{AAAA-1}"), "{AAAA-1}", "SrumCollector", _ws, o));
         Assert.Empty(o.Errors);
-        Assert.Equal(ShadowLine + "făcute de aplicație 1. Cele făcute de aplicație au fost șterse după copiere." + Oldest, Shadow);
+        Assert.Equal(ShadowLine + "făcute de aplicație 1, șterse după copiere." + Oldest, Shadow);
 
-        // esentutl makes its own; a path cannot add one, and neither can the words of an error
+        // esentutl makes its own: only its starts are known, not whether one was made (here it ended with an error). A path cannot add one, and neither can the words of an error
         _ws.RecordCollection(new CollectionAuditRecord("AmcacheCollector", Now, Now, EvidenceStatus.Partial, 0, "s", "d", 1, "", "esentutl.exe", "10",
             "esentutl.exe /y C:\\Windows\\A.hve /vss /d D:\\a && esentutl.exe /y \"C:\\Users\\Public\\copia de umbră {X}, vss\\B\" /vss /d D:\\b", "esentutl /vss: cod 1"));
-        Assert.Equal(ShadowLine + "făcute de aplicație 1, făcute și șterse de unealta Windows esentutl 2. Cele făcute de aplicație au fost șterse după copiere." + Oldest, Shadow);
+        const string Tool = " Unealta Windows esentutl, care își face singură copia și o șterge la sfârșit, a fost pornită cel puțin de 2 ori.";
+        Assert.Equal(ShadowLine + "făcute de aplicație 1, șterse după copiere." + Tool + Oldest, Shadow);
 
         ShadowCopyFiles.Create(new Shadows("{BBBB-2}"), @"C:\", "NtfsMetadataCollector", _ws, o);
         Assert.False(ShadowCopyFiles.Delete(new Shadows("{BBBB-2}", stays: true), "{BBBB-2}", "NtfsMetadataCollector", _ws, o));
         Assert.StartsWith("copia de umbră {BBBB-2} nu a putut fi ștearsă (Acces refuzat); ștergeți-o manual (vssadmin delete shadows /shadow={BBBB-2})", Assert.Single(o.Errors));
-        Assert.Contains("făcute de aplicație 2, ", Shadow);
-        Assert.Contains("Ștergerea nu este confirmată pentru {BBBB-2}: ", Shadow);
+        Assert.Equal(ShadowLine + "făcute de aplicație 2. Ștergerea nu este confirmată pentru {BBBB-2}: verificați cu „vssadmin list shadows”." + Tool + Oldest, Shadow);
+    }
+
+    /// <summary>The shadow copy exists before it can be written in the log: a log that is damaged, or that refuses the line, must not leave it on the station with nobody to delete it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_shadow_copy_is_deleted_also_when_the_log_of_the_case_cannot_be_written(bool refused)
+    {
+        File.AppendAllText(_ws.AuditChainPath, "{ deteriorat\n");
+        if (refused)
+        {
+            File.Delete(_ws.AppAuditLogPath);
+            Directory.CreateDirectory(_ws.AppAuditLogPath);
+            Assert.ThrowsAny<Exception>(() => _ws.Audit("test", "x"));
+        }
+        var o = new CollectorOutcome();
+
+        Assert.Equal("{AAAA-1}", ShadowCopyFiles.Create(new Shadows("{AAAA-1}"), @"C:\", "SrumCollector", _ws, o).Id);
+        Assert.True(ShadowCopyFiles.Delete(new Shadows("{AAAA-1}"), "{AAAA-1}", "SrumCollector", _ws, o));
+        Assert.Equal(2, o.Commands.Count);
     }
 }

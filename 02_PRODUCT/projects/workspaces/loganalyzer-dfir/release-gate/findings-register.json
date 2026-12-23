@@ -505,7 +505,7 @@
       "source": "owner item",
       "evidence": {
         "commits": [],
-        "note": "SECURITY_AUDIT.md #21 and Verdict item 2: owner decides archive branch or deletion of the legacy trees.",
+        "note": "SECURITY_AUDIT.md #21 and Verdict item 2: owner decides archive branch or deletion of the legacy trees. Ten files of `_recovered/legacy_root_ui_2026-11-04/Categories/` still hold the texts copied from „Ultimate Windows Security” that were taken out of the product on 2026-12-22; they are in no package.",
         "tests": ""
       }
     },

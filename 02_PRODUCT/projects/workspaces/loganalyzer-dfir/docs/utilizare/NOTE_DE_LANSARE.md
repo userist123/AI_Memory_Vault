@@ -100,7 +100,7 @@ Fără ele, aplicația nu poate arăta faptele și raportează NEDETERMINAT sau 
 - Izolarea unui program și blocarea unei adrese (Arhipelag, Continent) sunt testate automat cu înlocuitori, nu pe un firewall real.
 - Jurnalul de audit al unui caz este înlănțuit, dar nu sigilat cu cheie.
 - Același server de domeniu, scris o dată cu numele scurt și altă dată cu numele complet, apare ca două stații. Rândurile CSV identice din fișiere diferite se numără de două ori, în afară de autentificări: aceeași autentificare se numără o dată.
-- O decizie de revizuire este ținută pe numărul constatării, împreună cu regula și titlul ei. Dacă la o nouă analiză constatarea primește alt număr, decizia trebuie luată din nou; lista de închidere o cere.
+- După o analiză nouă, o decizie de revizuire rămâne la constatarea ei, chiar dacă aceasta are alt număr. Dacă s-au schimbat probele, severitatea, orele, stația, persoana sau descrierea constatării, decizia trebuie luată din nou; lista de închidere o cere.
 - Dacă jurnalul fluxului de lucru și jurnalul de audit al cazului sunt scurtate sau rescrise împreună, potrivit unul cu altul, aplicația nu observă. Rămâne comparația cu codurile afișate de „Amprente pentru registrul de custodie” și trecute de dumneavoastră în registru.
 - Un administrator al calculatorului poate pune la loc o stare mai veche, completă și sigilată, a pachetelor cu informații despre amenințări.
 - La regulile de detecție (Sigma) scrise de dumneavoastră, două reguli fără `id` în același fișier primesc același identificator.

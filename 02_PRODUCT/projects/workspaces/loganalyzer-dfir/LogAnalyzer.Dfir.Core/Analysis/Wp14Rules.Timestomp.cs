@@ -30,17 +30,20 @@ public static partial class Wp14Rules
             else bursts[i] = new NtfsTimestomp.Burst(bursts[i].Folder, others);
         }
         // Whoever changes the hours of a file may change those of many others too, to hide it behind them. So each kind has its own places: what the change journal confirms (first run on a Windows 11
-        // desktop: the only confirmed file of 361 was left out by one cap for all), and what a burst does not explain (review R25: 50 confirmed text files pushed out such a program).
-        // The rest gets the places that remain; in each kind the programs come first, and what is left out is named.
-        List<NtfsTimestomp.Hit> confirmed = ProgramsFirst(single.Where(h => h.Level == NtfsTimestomp.Level.High)), unconfirmed = ProgramsFirst(single.Where(h => h.Level != NtfsTimestomp.Level.High));
-        apart = ProgramsFirst(apart.OrderBy(h => h.Path, StringComparer.Ordinal));
+        // desktop: the only confirmed file of 361 was left out by one cap for all), what a burst does not explain (review R25: 50 confirmed text files pushed out such a program), and the programs
+        // outside every burst. The other files get the places that remain; in each kind the programs come first, and what is left out is named.
         const int cap = TimestompFindingCap;
-        int room = Math.Max(0, cap - Math.Min(cap, confirmed.Count) - Math.Min(cap, apart.Count));
-        List<NtfsTimestomp.Hit> told = [.. confirmed.Take(cap), .. apart.Take(cap), .. unconfirmed.Take(room)];
+        var confirmed = ProgramsFirst(single.Where(h => h.Level == NtfsTimestomp.Level.High));
+        var unconfirmed = single.Where(h => h.Level != NtfsTimestomp.Level.High).ToLookup(h => IsProgram(h.Path));
+        List<NtfsTimestomp.Hit> programs = ProgramsFirst(unconfirmed[true]), files = [.. unconfirmed[false]];
+        apart = ProgramsFirst(apart.OrderBy(h => h.Path, StringComparer.Ordinal));
+        List<NtfsTimestomp.Hit> told = [.. confirmed.Take(cap), .. apart.Take(cap), .. programs.Take(cap)];
+        int room = Math.Max(0, cap - told.Count);
+        told.AddRange(files.Take(room));
         foreach (var h in told) o.Add(TimestompFinding(c, h));
         foreach (var b in bursts) o.Add(TimestompBurstFinding(c, b));
         if (confirmed.Count > cap) o.Add(TimestompRest(c, told.Count, confirmed[cap..], confirmed: true));
-        if (ProgramsFirst([.. apart.Skip(cap), .. unconfirmed.Skip(room)]) is { Count: > 0 } rest) o.Add(TimestompRest(c, told.Count, rest, confirmed: false));
+        if (ProgramsFirst([.. apart.Skip(cap), .. programs.Skip(cap), .. files.Skip(room)]) is { Count: > 0 } rest) o.Add(TimestompRest(c, told.Count, rest, confirmed: false));
     }
 
     /// <summary>What the caps leave out: counted, the first of them named; the confirmed ones in a finding as grave as theirs.</summary>
@@ -59,7 +62,7 @@ public static partial class Wp14Rules
             Description = $"Pe lângă cele {LogAnalyzer.Dfir.Language.RoText.Count(told, "constatare", "constatări")} de mai sus mai {count} cu același tipar " +
                           (confirmed ? "(jurnalul USN arată o schimbare separată a orelor). " : $"(doar din $MFT: {rest.Count - low}; doar din $MFT și cu nume scurt, posibil tunelare: {low}). ") +
                           (one ? $"Numele: {Named(rest.Select(h => h.Path))}. " : $"Numele, întâi programele: {Named(rest.Select(h => h.Path))}. ") +
-                          $"Se detaliază cel mult {cap} confirmate de jurnalul USN și cel mult {cap} dintre celelalte. Toate sunt în cronologia cazului (Analysis/timeline.csv, sursele MFT și USN).",
+                          $"Se detaliază întâi cele confirmate de jurnalul USN, cele pe care rafala lor nu le explică și programele, cel mult {cap} din fiecare fel. Toate sunt în cronologia cazului (Analysis/timeline.csv, sursele MFT și USN).",
             ClassificationReason = confirmed ? "Corelație între $MFT și jurnalul USN, aceeași ca la constatările detaliate." : "Un singur indicator ($MFT); jurnalul USN nu confirmă.",
             SemanticType = SemanticType.Observation,
             SupportingEvidence = rest.Take(NamesInText).Select(h => Ref(h.Mft, "înregistrare $MFT cu orele $SI mai vechi decât $FILE_NAME")).ToList(),
@@ -70,15 +73,13 @@ public static partial class Wp14Rules
     }
 
     // what a person, a task or a service can start by itself, then what another program loads
-    private static readonly string[] StartedExtensions = [".exe", ".scr", ".com", ".ps1", ".bat", ".cmd", ".vbs", ".js", ".hta", ".msi", ".lnk", ".jar"], LoadedExtensions = [".dll", ".sys", ".cpl"];
-    private static readonly string[] ProgramExtensions = [.. StartedExtensions, .. LoadedExtensions];
+    private static readonly string[] StartedExtensions = [".exe", ".scr", ".com", ".ps1", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".pif", ".hta", ".msi", ".lnk", ".jar"], LoadedExtensions = [".dll", ".sys", ".cpl"];
+    private static bool Ends(string path, string[] extensions) => extensions.Any(x => path.EndsWith(x, StringComparison.OrdinalIgnoreCase));
+    private static bool IsProgram(string path) => Ends(path, StartedExtensions) || Ends(path, LoadedExtensions);
 
     /// <summary>What can be started, then what is loaded, then the other files; in each the order stays.</summary>
-    private static List<NtfsTimestomp.Hit> ProgramsFirst(IEnumerable<NtfsTimestomp.Hit> hits)
-    {
-        static bool Ends(string path, string[] extensions) => extensions.Any(x => path.EndsWith(x, StringComparison.OrdinalIgnoreCase));
-        return [.. hits.OrderBy(h => Ends(h.Path, StartedExtensions) ? 0 : Ends(h.Path, LoadedExtensions) ? 1 : 2)];
-    }
+    private static List<NtfsTimestomp.Hit> ProgramsFirst(IEnumerable<NtfsTimestomp.Hit> hits) =>
+        [.. hits.OrderBy(h => Ends(h.Path, StartedExtensions) ? 0 : Ends(h.Path, LoadedExtensions) ? 1 : 2)];
 
     /// <summary>How many files are named in the text of a finding about more of them; the others are counted.</summary>
     internal const int NamesInText = 20;
@@ -97,7 +98,6 @@ public static partial class Wp14Rules
     /// </summary>
     internal static List<NtfsTimestomp.Hit> BurstOutliers(IReadOnlyList<NtfsTimestomp.Hit> hits, IReadOnlyList<TimelineEvent> events, IReadOnlyList<Finding> found)
     {
-        static bool IsProgram(string path) => ProgramExtensions.Any(x => path.EndsWith(x, StringComparison.OrdinalIgnoreCase));
         // the last folder and the name: sources write the volume differently (a letter, a volume id, nothing)
         static string Tail(string path) => string.Join('\\', path.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries).TakeLast(2));
         int programCount = hits.Count(h => IsProgram(h.Path));
@@ -120,7 +120,7 @@ public static partial class Wp14Rules
         var folder = MftParser.SafeText(b.Folder);
         var byAge = b.Hits.OrderBy(h => h.SiCreated).ThenBy(h => h.Path, StringComparer.Ordinal).ToList();
         DateTime from = b.Hits.Min(h => h.FnCreated), to = b.Hits.Max(h => h.FnCreated);
-        var programs = ProgramsFirst(byAge.Where(h => ProgramExtensions.Any(x => h.Path.EndsWith(x, StringComparison.OrdinalIgnoreCase))));
+        var programs = ProgramsFirst(byAge.Where(h => IsProgram(h.Path)));
         string InFolder(string path) => path.Length > b.Folder.Length + 1 && path.StartsWith(b.Folder, StringComparison.OrdinalIgnoreCase) && path[b.Folder.Length] == '\\' ? path[(b.Folder.Length + 1)..] : path;
         var count = LogAnalyzer.Dfir.Language.RoText.Count(b.Hits.Count, "fișier", "fișiere");
         return new Finding

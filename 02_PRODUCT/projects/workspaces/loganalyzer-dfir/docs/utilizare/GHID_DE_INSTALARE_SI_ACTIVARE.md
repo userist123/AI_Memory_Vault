@@ -22,8 +22,8 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 
 ## 2. Cerințe
 
-- Windows pe 64 de biți. Ținta declarată: Windows 11 (23H2, 24H2, 25H2), Windows 10 LTSC 2019 / 2021, Windows Server 2022 / 2025 cu interfață grafică. Ținta extinsă, fără garanție: Windows Server 2016 / 2019, Windows 10 22H2 și LTSB 2016.
-- Versiunile din listă **nu au fost verificate pe rând în laborator**. Testele automate și proba completă a programului (instalare, activare, control, investigație, rapoarte) rulează pe o mașină virtuală cu Windows Server 2025. Încercați programul pe o stație de același fel cu ale dumneavoastră înainte să vă bazați pe el.
+- Windows pe 64 de biți. Pachetul este făcut pentru procesoare x64 (Intel, AMD). Pe un procesor ARM rulează prin traducerea făcută de Windows 11, mai încet. Ținta declarată: Windows 11 (23H2, 24H2, 25H2), Windows 10 LTSC 2019 / 2021, Windows Server 2022 / 2025 cu interfață grafică. Ținta extinsă, fără garanție: Windows Server 2016 / 2019, Windows 10 22H2 și LTSB 2016.
+- Versiunile din listă **nu au fost verificate pe rând în laborator**. Testele automate și proba completă a programului (instalare, activare, control, investigație, rapoarte) rulează pe o mașină virtuală cu Windows Server 2025; pentru modulul Insula, activarea, controlul, investigația și rapoartele au fost probate și pe Windows 11 (25H2, procesor ARM). Încercați programul pe o stație de același fel cu ale dumneavoastră înainte să vă bazați pe el.
 - Pentru o licență de probă: faceți pașii din secțiunea 5 și trimiteți cererea furnizorului. Aplicația nu pornește fără licență.
 - Nu trebuie instalat .NET: pachetul îl conține.
 - Drepturi de administrator, la instalare și la fiecare pornire (Windows le cere singur).
@@ -51,7 +51,7 @@ cd "E:\livrare"
 ```
 
 2. Extrageți arhiva într-un folder gol (clic dreapta, „Extract All…” / „Extragere totală…”). În PowerShell intrați în folderul extras, cu `cd`.
-3. Numai la versiunile semnate: verificați semnătura scripturilor de instalare și a programului **înainte** de a rula ceva din pachet.
+3. Numai la versiunile semnate: verificați semnătura scripturilor de instalare și a programului **înainte** de a rula ceva din pachet. Înlocuiți `Standalone` cu ediția dumneavoastră (`Retea` sau `Internet`).
 
 ```powershell
 Get-AuthenticodeSignature .\Install-LogAnalyzer.ps1, .\LogAnalyzer.Installer.psm1, .\LogAnalyzer.Standalone.exe | Format-List Path, Status, @{n='Amprenta';e={$_.SignerCertificate.Thumbprint}}

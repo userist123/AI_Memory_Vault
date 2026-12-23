@@ -353,6 +353,17 @@ public sealed partial class NtfsTimestompTests
         Assert.Equal(50 + 1, At(findings, Severity.High).Count);
     }
 
+    /// <summary>With every place taken by confirmed files, a program outside every burst ended as a name in a summary of low severity (review R26).</summary>
+    [Fact]
+    public void A_program_outside_every_burst_has_a_place_of_its_own()
+    {
+        var findings = Rule([.. Many(1000, 50, i => $@"Temp\{i}.txt", confirmed: true), .. Only(500, @"Down\evil.wsf"), .. Only(501, @"Down\nota.txt")]);
+
+        Assert.EndsWith("evil.wsf", Assert.Single(At(findings, Severity.Medium)).File);
+        Assert.Contains("nota.txt", Assert.Single(At(findings, Severity.Low)).Description);
+        Assert.Equal(50, At(findings, Severity.High).Count);
+    }
+
     [Fact]
     public void Confirmed_files_over_the_cap_stay_a_grave_finding_and_a_program_is_told_before_them()
     {
