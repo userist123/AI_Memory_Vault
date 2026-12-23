@@ -20,21 +20,31 @@ namespace LogAnalyzer.UI.Services
         /// <summary>
         /// The scope the operator confirmed in the window of THIS station's case, and only there: the scope of an investigation of evidence brought from another station stays with that
         /// investigation (lab T3, 22.12.2026: a control report carried the approver and the station of another one). A case that exists gets it at once when it holds another one, also a
-        /// confirmed one; otherwise the case is created with it. A case that cannot be written is said by <see cref="ScopeNotWritten"/>, and no report is made on it until it can.
+        /// confirmed one; otherwise the case is created with it. A case that cannot be written is said by <see cref="ScopeNotWritten"/>, and no report is made on it until it can. A closed case
+        /// is not opened for it: see <see cref="ClosedNotice"/>.
         /// </summary>
         public static void Configure(CaseScope scope)
         {
             lock (Gate)
             {
                 _configured = scope;
-                if (!scope.IsConfirmed || (_case is null && !File.Exists(Path.Combine(RootPath(), "case.json")))) return;
+                if (!scope.IsConfirmed || (_case is null && !File.Exists(Path.Combine(RootPath(), "case.json"))) || ClosedNotice.Length > 0) return;
                 try { if (_case is { } open) WriteConfirmedScope(open); else Get(); }   // opening the case writes it
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException) { SayNotWritten(ex); }
             }
         }
 
+        /// <summary>
+        /// The case of the station was closed by an operator and not reopened (R18B-7): when and by whom, and what is done to go on. "" while it is open or does not exist. No report, evidence or
+        /// scope is written into it: <see cref="GetConfirmed"/> gives no case, so the pages say this sentence instead of saving. A second case beside it would leave behind the earlier controls,
+        /// the measures carried over and the media journal, all kept in its folder; the approver reopens it instead. Read from the disk each time: it may be reopened while the program runs.
+        /// </summary>
+        public static string ClosedNotice => CaseClosing.Of(RootPath()) is { } closing
+            ? $"Cazul stației a fost {closing.Words}, iar într-un caz închis nu se mai scriu rapoarte sau probe. Ca să continuați, deschideți-l de pe „Acasă”, din „Cazuri recente”; aprobatorul cazului îl redeschide din „Flux de lucru”, cu motiv."
+            : "";
+
         /// <summary>Why the scope confirmed in this session is not in the case of the station yet; "" when it is, or when there is no case yet.</summary>
-        public static string ScopeNotWritten { get { lock (Gate) return _scopeNotWritten; } }
+        public static string ScopeNotWritten { get { lock (Gate) return ClosedNotice is { Length: > 0 } closed ? closed : _scopeNotWritten; } }
 
         private static void SayNotWritten(Exception ex) => _scopeNotWritten =
             "Scopul confirmat nu a putut fi scris în cazul stației: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.') + ". Raportul nu se face până când cazul poate fi scris; programul încearcă din nou când cereți raportul.";
@@ -48,7 +58,7 @@ namespace LogAnalyzer.UI.Services
         /// </summary>
         private static void WriteConfirmedScope(CaseWorkspace ws)
         {
-            if (_configured is not { IsConfirmed: true } scope) return;
+            if (_configured is not { IsConfirmed: true } scope || ClosedNotice.Length > 0) return;
             var before = ws.Info.Scope;
             if (before.IsConfirmed && ScopeForm.Changes(before, scope).Count == 0) { _scopeNotWritten = ""; return; }
             ws.ConfirmScope(scope, Environment.UserName);
@@ -62,8 +72,9 @@ namespace LogAnalyzer.UI.Services
         /// </summary>
         public static Func<CaseScope?, bool, CaseScope?>? ScopePrompt { get; set; }
 
-        /// <summary>Shown by the screens when the operator closes the scope dialog without confirming.</summary>
-        public const string ScopeRequiredMessage = "Nu s-a salvat nimic: ca să lucrați pe această stație, scopul (de ce se face, perioada, ce sisteme, cine a aprobat) trebuie confirmat o dată la fiecare pornire a programului. Apăsați din nou butonul și confirmați fereastra care se deschide.";
+        /// <summary>Shown by the screens when <see cref="GetConfirmed"/> gave no case: the operator closed the scope dialog without confirming, or the case of the station is closed.</summary>
+        public static string ScopeRequiredMessage => ClosedNotice is { Length: > 0 } closed ? "Nu s-a salvat nimic. " + closed :
+            "Nu s-a salvat nimic: ca să lucrați pe această stație, scopul (de ce se face, perioada, ce sisteme, cine a aprobat) trebuie confirmat o dată la fiecare pornire a programului. Apăsați din nou butonul și confirmați fereastra care se deschide.";
 
         /// <summary>Shown when only the report needs the scope (2026-10-22 PC walkthrough). Use <see cref="ReportScopeMessage"/>: whether the control and anchor are saved depends on the real state.</summary>
         public const string ReportScopeRequiredMessage = "Raportul nu s-a generat: completați scopul cazului (de ce se face, perioada, ce sisteme, cine a aprobat) în fereastra care se deschide, apoi apăsați din nou butonul raportului (de exemplu „Raportul controlului (PDF)”).";
@@ -71,8 +82,9 @@ namespace LogAnalyzer.UI.Services
         /// <summary>Added only when the control was audited as finished and its anchor code was issued.</summary>
         public const string ControlAndAnchorSavedSuffix = " Controlul și codul de ancorare sunt deja salvate.";
 
-        /// <summary>The report-scope message; it claims the anchor is saved only when it really is.</summary>
-        public static string ReportScopeMessage(bool controlAndAnchorSaved) => controlAndAnchorSaved ? ReportScopeRequiredMessage + ControlAndAnchorSavedSuffix : ReportScopeRequiredMessage;
+        /// <summary>The report-scope message, or why the closed case takes no report; it claims the anchor is saved only when it really is.</summary>
+        public static string ReportScopeMessage(bool controlAndAnchorSaved) =>
+            (ClosedNotice is { Length: > 0 } closed ? "Raportul nu s-a generat. " + closed : ReportScopeRequiredMessage) + (controlAndAnchorSaved ? ControlAndAnchorSavedSuffix : "");
 
         /// <summary>Folder of the station's live case (may not exist yet). WP18: used to list previous controls without confirming a scope.</summary>
         public static string Root => RootPath();
@@ -96,11 +108,11 @@ namespace LogAnalyzer.UI.Services
         /// Owner decision 28: the LIVE case for any use except emergency containment. Before the first LIVE use of a session the scope dialog must be confirmed:
         /// returns null (and nothing is created or changed) when the operator does not confirm a scope. A confirmed scope goes to the audit chain
         /// as <c>case.scope_confirmed</c>. The case that is returned holds the scope confirmed in this session: when it cannot be written there, the error is thrown (the callers say it), so
-        /// nothing is printed with an older act or approver.
+        /// nothing is printed with an older act or approver. A closed case is not given, and the scope is not asked for it: <see cref="ClosedNotice"/> says what to do.
         /// </summary>
         public static CaseWorkspace? GetConfirmed()
         {
-            if (!EnsureScopeAtStart()) return null;
+            if (ClosedNotice.Length > 0 || !EnsureScopeAtStart()) return null;
             var ws = Get();
             lock (Gate) WriteConfirmedScope(ws);
             return ws.Info.Scope.IsConfirmed ? ws : null;
@@ -221,6 +233,10 @@ namespace LogAnalyzer.UI.Services
             }
         }
 
+        /// <summary>
+        /// The case as it is, for what may not wait for a scope: the containment of an emergency and the response actions of the station, which leave their trace in it also when it was closed
+        /// (the closing and what came after it are both in its audit). Everything else goes through <see cref="GetConfirmed"/>.
+        /// </summary>
         public static CaseWorkspace Get()
         {
             lock (Gate)

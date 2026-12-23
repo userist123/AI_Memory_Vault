@@ -129,7 +129,9 @@ namespace LogAnalyzer.UI.Services
         {
             Current = r;
             Status = $"Date colectate și analizate: {Counts(r)} (caz {r.Case.Info.CaseId}). Toate paginile folosesc acest rezultat.";
-            LastActivity = opened
+            LastActivity = opened && r.Case.IsReadOnlyBecauseClosed
+                ? $"Caz închis, arătat pentru citire: {(string.IsNullOrWhiteSpace(r.Case.Info.Name) ? r.Case.Info.CaseId : r.Case.Info.Name)} ({Counts(r)})."
+                : opened
                 ? $"Caz deschis: {(string.IsNullOrWhiteSpace(r.Case.Info.Name) ? r.Case.Info.CaseId : r.Case.Info.Name)} ({Counts(r)})."
                 : $"Investigație finalizată: {Counts(r)} (caz {r.Case.Info.CaseId}).";
             if (_inCollectAll && !opened) _runInvestigationLine = LastActivity;
