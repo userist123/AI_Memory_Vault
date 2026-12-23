@@ -1,6 +1,8 @@
+using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Coverage;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.RemoteTools;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -57,7 +59,7 @@ public sealed class CoverageTimelineTests
         Assert.Equal("Jurnalul Windows „TaskScheduler/Operational”", TimelineSourceNames.Title("EventLog:Microsoft-Windows-TaskScheduler/Operational"));
         string[] ids = ["USN", "MFT", "I30", "Prefetch", "BAM", "ShimCache", "Amcache", "PCA", "SRUM", "SRUM resurse", "USB", "SetupAPI", "MountPoints2", "MountedVolume", "Ecrane", "LNK", "JumpList", "RecentDocs", "OfficeMRU",
             "OpenSaveMRU", "LastVisitedMRU", "CIDSizeMRU", "UserAssist", "FeatureUsage", "MUICache", "ShellBags", "RecycleBin", "BrowserVisit", "BrowserDownload", "RunKey", "Winlogon", "IFEO", "Service", "ScheduledTask",
-            "TaskCache", "SystemConfig", "DeletedRegistryKey", "HostsFile", "PsReadLineHistory", "PowerShellTranscript", "WindowsSearch", "WindowsSearchGather", "BitLocker", "auditpol", "Conturi locale", "Cameră și microfon", "Locație și captură de ecran", "Legătura cu telefonul",
+            "TaskCache", "SystemConfig", "DeletedRegistryKey", "HostsFile", "PsReadLineHistory", "PowerShellTranscript", "WindowsSearch", "WindowsSearchGather", "BitLocker", "auditpol", "Conturi locale", "Cameră și microfon", "Locație și captură de ecran", "Legătura cu telefonul", ConnectionsFromHere.EventSource, UserActivityAnalysis.Searches, LogAnalyzer.Dfir.Devices.VolumeLabels.EventSource,
             "Sysinternals",
             "Firewall:pfirewall.log", "Zeek:conn", "Zeek:dns", "PCAP:flow", "PCAP:dns", "Memory:pslist", "Memory:netscan", "Artifact:AnyDeskTrace", "Artifact:AnyDeskConnectionTrace",
             "Artifact:TeamViewerConnections", "Artifact:TeamViewerLogfile", "Artifact:RustDeskLog", "Artifact:NotepadTabState", "Artifact:DefenderDetectionHistory", "EventLog:Security", "EventLog:System",
