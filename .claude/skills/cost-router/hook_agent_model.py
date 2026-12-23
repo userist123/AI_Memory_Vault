@@ -1125,8 +1125,11 @@ def _never_fable(policy, stype: str, target, given, agent_default, session, pin:
 
 
 UNKNOWN_DEFAULT = object()  # the agent default model cannot be resolved: capped to the session tier
-BUILTIN_AGENTS = frozenset({"general-purpose", "explore", "plan", "statusline-setup", "output-style-setup",
-                            "claude-code-guide"})  # inherit, or cheaper than any session (Explore: haiku)
+# Claude Code's own agents and the model each runs on when nobody names one (its documentation, "Built-in subagents");
+# None: the model of the session.
+BUILTIN_AGENTS = {"general-purpose": None, "claude": None, "explore": None, "plan": None, "output-style-setup": None,
+                  "statusline-setup": "sonnet", "claude-code-guide": "haiku", "web-fetch": "haiku"}
+PAGE_READER = "web-fetch"  # it has one tool, WebFetch
 
 
 def _agent_file(d: Path, stype: str):
@@ -1139,8 +1142,8 @@ def _agent_file(d: Path, stype: str):
 
 def _agent_default_model(stype: str, data: dict | None):
     """Model a spawn without tool_input.model would run on: CLAUDE_CODE_SUBAGENT_MODEL, else the `model:` of the
-    project agent file, else of the user agent file (~/.claude/agents); None (empty type, inherit, no `model:`,
-    built-in) means the session model, which needs no cap. UNKNOWN_DEFAULT: a plugin type (`a:b`), an invalid type
+    project agent file, else of the user agent file (~/.claude/agents), else of the built-in agent; None (empty type,
+    inherit, no `model:`) means the session model, which needs no cap. UNKNOWN_DEFAULT: a plugin type (`a:b`), an invalid type
     name, a non-built-in type with no agent file, or an unreadable file."""
     env = os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL", "").strip()
     if env and env.lower() != "inherit":
@@ -1154,7 +1157,7 @@ def _agent_default_model(stype: str, data: dict | None):
         f = (_agent_file(route_state.project_dir(data) / ".claude" / "agents", stype)
              or _agent_file(Path.home() / ".claude" / "agents", stype))
         if f is None:
-            return None if stype in BUILTIN_AGENTS else UNKNOWN_DEFAULT
+            return BUILTIN_AGENTS.get(stype, UNKNOWN_DEFAULT)
         lines = f.read_text(encoding="utf-8-sig", errors="replace").splitlines()  # F2: BOM tolerated
         if not lines or lines[0].strip() != "---":
             return None  # no frontmatter: no model key, the session model applies
@@ -1245,6 +1248,20 @@ def _role_choice(policy, mod, stype: str, brief: str, d, explicit):
     return target, dataclasses.replace(d, task_class=shown, applied_rules=(f"role:read_only({d.task_class}->{shown})",))
 
 
+def _page_reader_choice(policy, stype: str, d, explicit):
+    """(target, decision) for Claude Code's own page reader. Whatever its brief is about, it can only read pages and
+    answer: haiku, as Claude Code starts it, or sonnet when the brief asks for more than a look-up. None: another agent."""
+    if stype != PAGE_READER or _agent_resolve(stype)[1] is not None:
+        return None
+    import dataclasses
+    lo = policy.task_classes["explore"].model
+    hi = policy.higher_tier(lo) or lo
+    if d.task_class not in ("unclassified", "explore", "summarize") or any(r.startswith(RISK_PREFIXES) for r in d.applied_rules):
+        lo = hi
+    target = min(max(explicit or lo, lo, key=policy.rank), hi, key=policy.rank)
+    return target, dataclasses.replace(d, task_class="summarize", applied_rules=(f"role:page_reader({d.task_class})",))
+
+
 def _brief(tool_input: dict) -> str:
     """All the text a spawn is judged by, uncut: a risky step counts on the last page too. The description is a label,
     so it stands in a paragraph of its own."""
@@ -1282,7 +1299,7 @@ def choose(policy, mod, tool_input: dict, data: dict | None = None):
             return None, d  # apply_session_policy caps it to the session tier (R2-2)
         explicit = None  # never kept: risky/review -> the floor, a classified brief -> the route model
     if role is None and not reviewer:
-        chosen = _role_choice(policy, mod, stype, brief, d, explicit)
+        chosen = _page_reader_choice(policy, stype, d, explicit) or _role_choice(policy, mod, stype, brief, d, explicit)
         if chosen is not None:
             return chosen
     if (role is None and not reviewer and not risky and d.task_class not in ("unclassified", "review", "design", "frontier")
@@ -1325,6 +1342,73 @@ def choose(policy, mod, tool_input: dict, data: dict | None = None):
     if needs_opus(d, reviewer) and policy.rank(target) < policy.rank("opus"):
         target = "opus"  # verification (by type OR by brief) and high/critical risk: a cheap model must not do it
     return target, d
+
+
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+EFFORT_SINCE = (2, 1, 292)  # the first Claude Code whose Agent tool takes an `effort`
+MAIN_SESSION_CLASSES = ("unclassified", "design", "frontier")  # their effort in the policy is meant for the main session:
+# an agent that gets such work takes at most `high`, and never more than the session itself runs at
+
+
+def _effort(value):
+    value = str(value or "").strip().lower()
+    return value if value in EFFORTS else None
+
+
+def _session_effort(data: dict):
+    level = data.get("effort")
+    return _effort(level.get("level") if isinstance(level, dict) else level)
+
+
+def choose_effort(policy, d, stype: str, runs_on, tool_input: dict, own, session_level, authorized: bool, known: bool = True):
+    """(the effort to write into the call or None, a note or None). Without an effort in the call and in the definition
+    (`own`) an agent on this session's model runs at this session's level, `max` included. So the level of its work is
+    written down: the definition's, else the one of the task class, and at least `high` for risky work. A level the
+    caller names may lie one step above that; a review or risky work never goes below it, and `max` takes the owner's
+    #escalate. The two Fable agents never go above their definition. `known`: this Claude Code takes the field."""
+    asked = tool_input.get("effort")
+    if stype == "fork" or tool_input.get("team_name") or asked is None and not known:
+        return None, None
+    rank = EFFORTS.index
+    risky = any(r.startswith("risk_effort:") for r in d.applied_rules)
+    tc = policy.task_classes.get(d.task_class)
+    want = own or stype != PAGE_READER and _effort(tc.effort if tc else d.effort) or "medium"
+    if risky:
+        want = max(want, "high", key=rank)
+    elif own is None and d.task_class in MAIN_SESSION_CLASSES:
+        want = min(want, "high", session_level or "high", key=rank)
+    named, top = _effort(asked), want if stype in FABLE_AGENTS else EFFORTS[min(rank(want) + 1, rank("xhigh"))]
+    level = named or want
+    if named and not (authorized and stype not in FABLE_AGENTS):
+        level = min(named, top, key=rank)
+    if named and (risky or d.task_class == "review"):
+        level = max(level, want, key=rank)
+    spec = policy.models.get(runs_on)
+    if spec is not None and spec.effort_levels:  # the strongest level this model has, never above the one chosen
+        level = max((x for x in spec.effort_levels if x in EFFORTS and rank(x) <= rank(level)), key=rank, default=level)
+    if asked is None:
+        return (None if level == own else level), None
+    if level == asked:
+        return None, None
+    more = "" if authorized or stype in FABLE_AGENTS or rank(level) > rank(named or level) else "; #escalate allows more"
+    return level, f"subagent effort {_model_label(asked)} -> {level} ({d.task_class} work runs at {want}{more})"
+
+
+def _own_effort(stype: str):
+    """The `effort:` of the definition that will run, else None."""
+    try:
+        return _effort((_agent_frontmatter(stype) or {}).get("effort"))
+    except Exception:
+        return None
+
+
+def _takes_effort(data: dict) -> bool:
+    """An older Claude Code may refuse a call with a field it does not know, so without a known version none is added."""
+    try:
+        from transcript_usage import program_version  # noqa: E402
+        return program_version(data.get("transcript_path") or "") >= EFFORT_SINCE
+    except Exception:
+        return False
 
 
 FABLE_EXECUTOR_MAX_CAP = 10  # a policy max_per_session above this is malformed (disabled), not a bigger budget
@@ -1484,6 +1568,8 @@ def _fable_executor_gate(data: dict, tool_input: dict, fields, path, pinned, off
     model = tool_input.get("model")
     if model is not None and str(model).strip().lower() not in ("fable", "claude-fable-5-2"):
         return deny("c", f"definition: the executor runs only on its pinned Fable model, not {_model_label(model)}")
+    if tool_input.get("effort") is not None and _effort(tool_input["effort"]) not in EFFORTS[:EFFORTS.index("high") + 1]:
+        return deny("c", f"definition: the executor runs at effort high at most, not {_model_label(tool_input['effort'])}")
     state = route_state.load(sid)
     epoch = state.get("epoch") if isinstance(state, dict) else None
     if not isinstance(epoch, str) or not epoch:
@@ -1740,10 +1826,11 @@ def _agents_elsewhere(data: dict, off: bool) -> int:
     if named:
         return 0
     inherited = "this session's model, Fable" if _session_is_fable(data) else "the model of this session"
-    line = (f"cost-router: name a model for every agent() of the workflow (haiku look-up, sonnet implementation, opus"
-            f" review); without one it runs on {inherited}." if workflow else
+    script, level = _script_text(tool_input) if workflow else "", _session_effort(data)
+    line = (f"cost-router: name a model and an effort for every agent() of the workflow (look-up haiku low, implementation"
+            f" sonnet medium, review opus high); without them it runs on {inherited} at its effort"
+            f"{f', {level}' if level else ''}." if workflow else
             f"cost-router: this call names no model; the new session may run on {inherited}. Name one.")
-    script = _script_text(tool_input) if workflow else ""
     if script and "agentType" not in script:
         line += (" Name an agentType too: Explore, vault-worker, vault-reviewer, or workflow-step for any other step. Without"
                  " one an agent carries every tool and skill of this session through each request, up to 60,000 tokens.")
@@ -1876,6 +1963,12 @@ def _main() -> int:
         given = tool_input.get("model")
         if not deny:
             target = _never_fable(policy, stype, target, given, agent_default, told, bool(broken))
+        effort = effort_note = None
+        if not deny and not off:
+            runs_on = target or given or (None if agent_default is UNKNOWN_DEFAULT else agent_default) or told
+            effort, effort_note = choose_effort(policy, d, stype, _tier(policy, runs_on), tool_input, _own_effort(stype),
+                                                _session_effort(data), state.get("escalation_authorized") is True,
+                                                _takes_effort(data))
         if target and given is not None and _resolve_model(policy, given) == target:
             target = given  # same tier: keep the owner's spelling (`opus[1m]`, a dated id), no rewrite
     except Exception:
@@ -1883,7 +1976,7 @@ def _main() -> int:
             print("cost-router: Fable routing policy unavailable; blocking spawn", file=sys.stderr)
             return 2
         target, d, deny, pnote = None, None, None, None  # fail open: only the Vault-router gate still applies
-        policy, session = None, None
+        policy, session, effort, effort_note = None, None, None, None
     if deny:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                  "permissionDecisionReason": deny}}))
@@ -1898,6 +1991,8 @@ def _main() -> int:
             pass
     if definition_note:
         pnote = "; ".join(x for x in (pnote, definition_note) if x)
+    if effort_note:
+        pnote = "; ".join(x for x in (pnote, effort_note) if x)
     if d is not None and not off:
         _note_spawn(policy, mod, d, tool_input)
     reason = None if off else gate_and_mark(data)  # OFF: no Vault-router gate, no delegation marker
@@ -1908,15 +2003,13 @@ def _main() -> int:
     _record_real_spawn(data, stype, policy, target, tool_input, session)
     if d is None:
         return 0
-    if target == "fable" and stype == FABLE_CONSULTANT and not tool_input.get("model"):
+    asked = tool_input.get("model")
+    if target == asked or target == "fable" and stype == FABLE_CONSULTANT and not asked:
         # The Agent tool schema accepts only the short "fable" alias. Keep the
         # exact claude-fable-5-2 pin in the consultant's frontmatter instead of
         # injecting an invalid full model ID into updatedInput.model.
-        ctx = "\n".join(x for x in (pnote, _VERIFIER_NOTE, _ROUTER_NOTE if _verbose() else "") if x)
-        if ctx:
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": ctx}}))
-        return 0
-    if not target or target == tool_input.get("model"):
+        target = None
+    if not target and not effort:
         ctx = "\n".join(x for x in (pnote, _VERIFIER_NOTE, _ROUTER_NOTE if _verbose() else "") if x)
         if ctx:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": ctx}}))
@@ -1924,18 +2017,18 @@ def _main() -> int:
     floored = any(r.startswith("risk_floor:") for r in d.applied_rules)
     deferred = any(r.startswith("risk_floor_deferred") for r in d.applied_rules)
     tag = ", risk floor" if floored else (", risk floor on the Opus reviewer, not this worker" if deferred else "")
-    before = tool_input.get("model") or "agent default"
-    note = f"cost-router: subagent model {before} -> {target} (class {d.task_class}{tag})"
-    ctx = "\n".join(x for x in (note + ".", _ROUTER_NOTE if _verbose() else "", _VERIFIER_NOTE, pnote) if x)
-    updated = dict(tool_input)
-    updated["model"] = target
+    said = ", ".join(x for x in (f"model {asked or 'agent default'} -> {target}" if target else "",
+                                 f"effort {effort}" if effort and not effort_note else "") if x)
+    note = f"cost-router: subagent {said} (class {d.task_class}{tag})" if said else "cost-router: " + effort_note
+    ctx = "\n".join(x for x in (note + "." if said else "", _ROUTER_NOTE if _verbose() else "", _VERIFIER_NOTE, pnote) if x)
+    updated = {**tool_input, **({"model": target} if target else {}), **({"effort": effort} if effort else {})}
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "allow",
-        "permissionDecisionReason": note + (f"; {_ROUTER_NOTE}" if _ROUTER_NOTE else "") + (f"; {pnote}" if pnote else ""),
+        "permissionDecisionReason": note + (f"; {_ROUTER_NOTE}" if _ROUTER_NOTE else "") + (f"; {pnote}" if pnote and said else ""),
         "updatedInput": updated,
-        # the policy note is always visible, and so is a change of the model the caller asked for
-        **({"additionalContext": ctx} if (_verbose() or pnote or _VERIFIER_NOTE or tool_input.get("model") is not None) else {}),
+        # the policy note is always visible, and so is a change of the model or the effort the caller asked for
+        **({"additionalContext": ctx} if (_verbose() or pnote or _VERIFIER_NOTE or target and asked is not None) else {}),
     }}))
     return 0
 

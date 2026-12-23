@@ -662,11 +662,13 @@ def test_a_workflow_without_roles_is_told_what_that_costs(tmp_path):
         assert "agentType" not in note(tool_input, f"other{n}") and "name a model" in note(tool_input, f"again{n}")
 
 
-def test_the_neutral_workflow_role_adds_nothing_to_the_call():
-    """The script names the model, and what the role lists is all it starts with: files, a shell and the web."""
+def test_the_neutral_workflow_role_brings_a_model_an_effort_and_few_tools():
+    """What the role lists is all it starts with: files, a shell and the web. Without a model and an effort of its own, a
+    call that names none would run at those of the session."""
     text = (ROOT / ".claude" / "agents" / "workflow-step.md").read_text(encoding="utf-8")
     front = dict(line.split(": ", 1) for line in text.split("---")[1].strip().splitlines())
-    assert set(front) == {"name", "description", "tools"} and front["name"] == "workflow-step"
+    assert set(front) == {"name", "description", "tools", "model", "effort"} and front["name"] == "workflow-step"
+    assert (front["model"], front["effort"]) == ("sonnet", "medium")
     assert set(front["tools"].split(", ")) == {"Read", "Grep", "Glob", "Bash", "Edit", "Write", "WebFetch", "WebSearch", "TaskStop"}
 
 

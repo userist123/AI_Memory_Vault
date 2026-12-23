@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -87,6 +88,18 @@ def last_assistant_model(path) -> Optional[str]:
         if isinstance(model, str) and model and not model.startswith("<") and (rec.get("type") in (None, "assistant")):
             return model[:80]
     return None
+
+
+def program_version(path) -> tuple:
+    """The version of Claude Code that wrote the last records of a transcript, as numbers; () when none is found."""
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(max(0, os.fstat(fh.fileno()).st_size - 64 * 1024))
+            tail = fh.read()
+        found = re.findall(rb'"version":"(\d{1,6})\.(\d{1,6})\.(\d{1,6})"', tail)
+        return tuple(int(n) for n in found[-1]) if found else ()
+    except Exception:
+        return ()
 
 
 def usage_split(path) -> Optional[dict]:
