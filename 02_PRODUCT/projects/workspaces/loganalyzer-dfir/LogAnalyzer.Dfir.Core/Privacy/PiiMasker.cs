@@ -17,7 +17,7 @@ public sealed record PiiEntry(PiiCategory Category, string Original, string Pseu
 /// </summary>
 public sealed partial class PiiMasker
 {
-    private static readonly TimeSpan Rx = TimeSpan.FromMilliseconds(500);
+    private static TimeSpan Rx => TimeSpan.FromMilliseconds(500);   // no field: the patterns of the other files of this class can be made before the fields of this one
     private static readonly HashSet<string> BuiltIn = new(StringComparer.OrdinalIgnoreCase)
     {
         "SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE", "ANONYMOUS LOGON", "-", "Public", "Default", "Default User", "All Users", "DefaultAppPool",
@@ -65,6 +65,9 @@ public sealed partial class PiiMasker
     private static readonly Regex InstanceSerialHash = Make(@"(?<pre>" + Left + Bus + @"#[^#\s""'<>|]+#)(?<s>[^#\s""'<>|]+)", RegexOptions.IgnoreCase);
     // 12-30 hex characters with both digits and letters, not part of a longer word, GUID or hash (hashes are 32+, and a shortened one stands after „SHA-256”).
     private static readonly Regex HexSerial = Make(@"(?<![\p{L}\p{N}-])(?<!(?:SHA-?(?:256|1)|MD5)[ :=]{1,2})(?=[0-9A-Fa-f]*[0-9])(?=[0-9A-Fa-f]*[A-Fa-f])[0-9A-Fa-f]{12,30}(?![\p{L}\p{N}-])", RegexOptions.IgnoreCase);
+    // The name of a Jump List („5f7b5f1e01b83767.automaticDestinations-ms”) is the id of a program, the same on every computer.
+    private static readonly Regex ProgramId = Make(@"(?<![\p{L}\p{N}-])[0-9a-f]{16}(?=\.(?:automatic|custom)Destinations-ms)|(?<=\b(?:Jump List (?:personalizată |automată )?|AppId=))[0-9a-f]{16}" + Right, RegexOptions.IgnoreCase);
+    private readonly HashSet<string> _programIds = new(StringComparer.OrdinalIgnoreCase);
     // A quote cut by „…” can end inside a name; what is left of it still tells whose it is.
     private static readonly Regex CutWord = Make(@"[\p{L}\p{N}][\p{L}\p{N}._@:&%-]{2,}(?=…)");
     // A volume is told by its GUID (Volume{…}, MountPoints2\{…}) and by its serial, which Prefetch writes after the creation time: \VOLUME{time-serial}.
@@ -74,6 +77,8 @@ public sealed partial class PiiMasker
     private static readonly HashSet<string> PrivateSuffix = new(StringComparer.OrdinalIgnoreCase) { "local", "lan", "corp", "internal", "intranet", "home", "domain", "localdomain" };
     // C:\Users\nume, also with „/”, with doubled backslashes and inside a file:/// address. The name ends at the next separator; without one, see ProfileName.
     private static readonly Regex ProfilePath = Make(@"(?<pre>(?:[A-Za-z]:[\\/]{1,2}|\\{1,2})(?:Users|Documents and Settings)[\\/]{1,2})(?<u>[^\\/:*?""<>|\r\n]+)(?<more>[\\/])?", RegexOptions.IgnoreCase);
+    // the camera and the microphone keep the path of a program as the name of a key: C:#Users#nume#AppData#…
+    private static readonly Regex ProfileKey = Make(@"(?<pre>" + Left + @"[A-Za-z]:#(?:Users|Documents and Settings)#)(?<u>[^\\/:*?""<>|\r\n#]+)(?<more>#)?", RegexOptions.IgnoreCase);
     // \\server\share (never the doubled backslashes of an escaped path, „C:\\Windows\\x”), \\?\UNC\server\share, \Device\Mup\server\share, file://server/share
     private static readonly Regex Unc = Make(@"(?<pre>(?<![\p{L}\p{N}\\])(?<!" + Left + @"[A-Za-z]:)\\{2,4}(?:\?\\{1,2}UNC\\{1,2})?|\\Device\\(?:Mup|LanmanRedirector)\\(?:;[^\\\s]*\\)*|" + Left + @"file:/{2})(?<h>[A-Za-z0-9](?:[A-Za-z0-9._-]{0,126}[A-Za-z0-9])?)" + Right, RegexOptions.IgnoreCase);
     // http://portal/: a name without a dot in an address is a name of the internal network
@@ -90,7 +95,7 @@ public sealed partial class PiiMasker
     {
         "Users", "Windows", "Temp", "ProgramData", "Program Files", "AppData", "Local", "Roaming", "LocalLow", "System32", "SysWOW64", "Device", "Registry", "Documents", "Desktop", "Downloads",
         "Pictures", "Videos", "Music", "OneDrive", "Backup", "Microsoft", "Software", "System", "Machine", "User", "DosDevices", "GLOBALROOT", "UNC", "Volume", "pipe", "tsclient", "HKLM", "HKCU", "HKU",
-        "HKCR", "SAM", "Security", "NTUSER", "UsrClass", "www", "wsl",
+        "HKCR", "SAM", "Security", "NTUSER", "UsrClass", "www", "wsl", "Settings",
     };
 
     /// <summary>
@@ -149,7 +154,9 @@ public sealed partial class PiiMasker
         person = NameSpelling.Composed(person ?? "").Trim();
         if (person.Length < 2 || IsNobody(person)) return this;
         ReserveName(person);
-        LearnParts(NameWords(person), 3, User(person));
+        var words = NameWords(person).ToList();
+        LearnParts(words, 3, User(person));
+        LearnJoined(words, User(person));
         return this;
     }
 
@@ -178,6 +185,13 @@ public sealed partial class PiiMasker
         foreach (var w in words.Where(w => w.Length >= shortest && IsNameWord(w)))
             if (!_users.TryGetValue(w, out var has)) { Put(_users, w, pseudonym); _parts.Add(w); }
             else if (has != pseudonym && _parts.Remove(w)) Put(_users, w, NewUser());
+    }
+
+    /// <summary>„ionpopescu”, „PopescuIon”: two parts of a name written as one word, in either order; an initial only stands first („ipopescu”, never „romani” from „i.roman”).</summary>
+    private void LearnJoined(IEnumerable<string> words, string pseudonym)
+    {
+        var parts = words.Where(w => !w.Contains('-')).Distinct(NameSpelling.Same).Take(4).ToList();
+        LearnParts(parts.SelectMany(a => parts.Where(b => b.Length > 1 && !NameSpelling.Same.Equals(a, b)).Select(b => a + b)), ShortestJoined, pseudonym);
     }
 
     private static readonly Regex PortSuffix = new(@"&[0-9]$", RegexOptions.CultureInvariant, Rx);
@@ -380,7 +394,7 @@ public sealed partial class PiiMasker
         if (name.Length >= 5) Alias(_users, Rot13(name), p);
         // „ion.popescu”, „popescu_ion2” and „Ion Popescu” name a person: a file „CV_popescu.docx” is hers too
         var words = name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').Split([' ', '.', '_', '-'], StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length is >= 2 and <= 4 && words.All(w => w.All(char.IsLetter)) && !ServiceWords.Contains(NameSpelling.Fold(words[0]))) LearnParts(words, 4, p);
+        if (words.Length is >= 2 and <= 4 && words.All(w => w.All(char.IsLetter)) && !ServiceWords.Contains(NameSpelling.Fold(words[0]))) { LearnParts(words, 4, p); LearnJoined(words, p); }
         return this;
     }
 
@@ -537,12 +551,14 @@ public sealed partial class PiiMasker
         catch (RegexMatchTimeoutException) { return NotChecked; }
     }
 
-    private string MaskAll(string text)
+    /// <param name="depth">How many times the text was decoded before it came here: 0 = as it stands in the case.</param>
+    private string MaskAll(string text, int depth = 0)
     {
         if (string.IsNullOrWhiteSpace(text)) return text;
         if (WholeNames(text) is { } names) return names;
         var s = NameSpelling.Composed(SecretMask.Apply(text));   // the password in a command leaves in no output, masked or not
         Reserve(s, takeBack: false);
+        if (s.Length >= 16) s = MaskCodes(s, depth);
         foreach (var c in _caseIds) s = s.Replace(c.Id, c.Before + StationOf(c.Station) + c.After, StringComparison.OrdinalIgnoreCase);
         if (s.Contains('…')) s = CutWord.Replace(s, m => MaskCut(m.Value));
         // most texts hold few of the signs an identifier needs: a pattern whose sign is missing is not run
@@ -563,13 +579,16 @@ public sealed partial class PiiMasker
             s = Ipv4.Replace(s, m => IsNobodysAddress(m.Value) ? m.Value : Pseudo(_ips, m.Value, "IP"));
             s = Fqdn.Replace(s, m => MaskFqdn(m.Value));
         }
+        if (depth < DeepestCode && s.Contains('%')) s = MaskEncoded(s, depth);   // after the addresses: in „fe80::1%12” the number is the zone
         if (s.Contains("sers", StringComparison.OrdinalIgnoreCase) || s.Contains("Documents and", StringComparison.OrdinalIgnoreCase)) s = MaskProfiles(s);
         if (s.Contains('\\') || s.Contains("file:", StringComparison.OrdinalIgnoreCase)) s = Unc.Replace(s, m => MaskServer(m));
         if (s.Contains("://", StringComparison.Ordinal)) s = UrlHost.Replace(s, m => MaskServer(m));
         if (s.Contains('#')) s = InstanceSerialHash.Replace(s, MaskInstanceSerial);
         if (s.Contains('\\')) s = InstanceSerial.Replace(s, MaskInstanceSerial);
-        if (s.Length >= 12) s = HexSerial.Replace(s, m => _macs.TryGetValue(m.Value, out var mac) ? mac : Pseudo(_serials, m.Value, "Serial"));
-        if (s.Contains('\\')) s = DomainUser.Replace(s, MaskDomainUser);
+        if (s.Contains("Destinations-ms", StringComparison.OrdinalIgnoreCase) || s.Contains("Jump List", StringComparison.OrdinalIgnoreCase) || s.Contains("AppId=", StringComparison.OrdinalIgnoreCase))
+            foreach (Match m in ProgramId.Matches(s)) _programIds.Add(m.Value);
+        if (s.Length >= 12) s = HexSerial.Replace(s, m => _macs.TryGetValue(m.Value, out var mac) ? mac : _programIds.Contains(m.Value) ? m.Value : Pseudo(_serials, m.Value, "Serial"));
+        if (s.Contains('\\')) s = MaskDomainUsers(s);
         return MaskNames(s);
     }
 
@@ -627,14 +646,20 @@ public sealed partial class PiiMasker
         return m.Groups["pre"].Value + StationOf(h);
     }
 
-    private string MaskProfiles(string s) => ProfilePath.Replace(s, m =>
+    private string MaskProfiles(string s)
+    {
+        var text = ProfilePath.Replace(s, m => MaskProfile(m, wholeText: m.Index == 0 && m.Length == s.Length));
+        return text.Contains(":#") ? ProfileKey.Replace(text, m => MaskProfile(m, wholeText: false)) : text;
+    }
+
+    private string MaskProfile(Match m, bool wholeText)
     {
         var u = m.Groups["u"].Value;
-        var name = m.Groups["more"].Success ? u : ProfileName(u, wholeText: m.Index == 0 && m.Length == s.Length);
-        if (name.Length == 0 || IsBuiltIn(name) || IsIssued(name) || name[0] is '%' or '<' or '$' or '{') return m.Value;
+        var name = m.Groups["more"].Success ? u : ProfileName(u, wholeText);
+        if (name.Length == 0 || IsBuiltIn(name) || IsIssued(name) || name[0] is '<' or '$' or '{' || name[0] == '%' && Variable.IsMatch(name)) return m.Value;
         // an address of the browser writes the blank of „Ion Popescu” as %20
         return m.Groups["pre"].Value + User(name.Contains('%') ? Uri.UnescapeDataString(name) : name) + u[name.Length..] + m.Groups["more"].Value;
-    });
+    }
 
     /// <summary>
     /// The account at the end of a path that has nothing after the profile folder („Folderul C:\Users\ion.popescu a fost șters.”): the known account the text begins with,
@@ -657,15 +682,42 @@ public sealed partial class PiiMasker
         return rest[..end].TrimEnd('.', '!', '-');
     }
 
-    private string MaskDomainUser(Match m)
+    private string MaskDomainUsers(string s) => DomainUser.Replace(s, m => MaskDomainUser(m, s));
+
+    private string MaskDomainUser(Match m, string s)
     {
         var d = m.Groups["d"].Value; var u = m.Groups["u"].Value;
         if (d.Length == 1 || IsBuiltIn(d) || WellKnownDomains.Contains(d) || IsBuiltIn(u)) return m.Value;   // "C:\..." is a drive, not a domain
         bool account = _users.ContainsKey(u) || IsIssued(u);
-        if (FolderWords.Contains(d)) return account ? m.Value[..^u.Length] + User(u) : m.Value;   // a folder, not a domain
+        if (FolderWords.Contains(d) || EndsAFolder(s, m.Index, d)) return account ? m.Value[..^u.Length] + User(u) : m.Value;   // a folder, not a domain
         if (!account && !_hosts.ContainsKey(d) && !_shortDomains.Contains(d) && !_domains.ContainsKey(d)) return m.Value;   // only names that a known field confirms as an account
         return DomainOf(d) + m.Value[d.Length..^u.Length] + User(u);
     }
+
+    /// <summary>
+    /// „Proiect” of „D:\Date Proiect\popescu”: the last word of a folder that has a blank in its name. In a sentence after a path („C:\x.exe a fost pornit de CONTOSO\popescu”) the word is a
+    /// domain; when in doubt it is taken for one, because a folder with a wrong name tells the reader less than the name of the institution.
+    /// </summary>
+    private bool EndsAFolder(string s, int at, string word)
+    {
+        if (at < 2 || s[at - 1] != ' ' || _shortDomains.Contains(word) || _domains.ContainsKey(word) || _hosts.ContainsKey(word)) return false;
+        int from = at;
+        while (from > 0 && at - from < 300 && s[from - 1] is not (':' or '*' or '?' or '"' or '<' or '>' or '|' or ',' or ';' or '„' or '”' or '“' or '«' or '»' or '\t' or '\r' or '\n')) from--;
+        var path = s.AsSpan(from, at - from);
+        int root = path.IndexOfAny('\\', '/');
+        if (root < 0) return false;
+        // „MINISTER\ionescu și CONTOSO\popescu” has no path; „C:\…”, „\\server\…”, „%USERPROFILE%\…” and „HKLM\…” begin one
+        var before = path[..root].ToString();
+        if (before.Length > 0 && before[^1] is not (' ' or '%' or '(') && !FolderWords.Contains(before[(before.LastIndexOf(' ') + 1)..])) return false;
+        var rest = path[root..].ToString();
+        bool server = rest.StartsWith(@"\\", StringComparison.Ordinal) && !(from > 0 && s[from - 1] == ':' && before.Length == 0);
+        if (server && rest.IndexOf('\\', 2) is var end && (end < 0 || rest.IndexOf(' ') < end)) return false;   // no server has a blank in its name: the path ended there
+        var words = rest.Split([' ', '\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0 || char.IsLower(words[^1][0]) && word.Length > 1 && word == word.ToUpperInvariant() && word.Any(char.IsLetter)) return false;   // „… cu CONTOSO\popescu”
+        return !words.Any(w => SignsOfSentence.Contains(NameSpelling.Fold(w)) || w.LastIndexOf('.') is > 0 and var dot && FileEndings.Contains(w[(dot + 1)..]));
+    }
+
+    private static readonly HashSet<string> SignsOfSentence = Words("a au s-a s-au nu este era erau fost contul contului cont utilizatorul utilizatorului catre user by was account");
 
     private string MaskInstanceSerial(Match m)
     {
@@ -813,6 +865,7 @@ public sealed partial class PiiMasker
                       : RemoteHostFields.Contains(k, StringComparer.OrdinalIgnoreCase) && v.Contains('.') && !IsAddress(v) && !IsOwnHost(v) ? MaskField(v)   // a public host stays readable
                       : HostFields.Contains(k, StringComparer.OrdinalIgnoreCase) ? MaskStation(v)
                       : IsSerialField(k) && v.Trim().Length > 0 && !IsIssued(v.Trim()) ? MaskSerial(v)
+                      : IsProgramId(k, v) ? v
                       : MaskField(v);
         return new TimelineEvent
         {
@@ -825,6 +878,10 @@ public sealed partial class PiiMasker
             TimeZoneBasis = e.TimeZoneBasis, TimeUncertainty = e.TimeUncertainty,
         };
     }
+
+    /// <summary>The field „AppId” of a Jump List row; the one of another source is a path and is masked like any other text.</summary>
+    private bool IsProgramId(string key, string value) =>
+        key.Equals("AppId", StringComparison.OrdinalIgnoreCase) && value.Length == 16 && value.All(char.IsAsciiHexDigit) && (_programIds.Add(value) || true);
 
     /// <summary>The value of an account field: a UPN is masked as an e-mail (so the e-mail policy governs it), the account of a computer as the computer.</summary>
     private string MaskAccount(string v)

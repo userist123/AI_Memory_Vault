@@ -153,6 +153,10 @@ public sealed partial class PiiMasker
         public bool OnlyMarked { get; init; }
         /// <summary>Can stand joined to a number („CV_popescu2024.docx”); „ada” and „decada” cannot, they are pieces of hexadecimal values.</summary>
         public bool Joined { get; init; }
+        /// <summary>Is found also inside a longer word where the case changes or a number ends („CVPopescu.docx”, „backupPC01.zip”): too long to be a piece of an ordinary word.</summary>
+        public bool InsideWord { get; init; }
+        /// <summary>„DC01” can stand by chance in a hexadecimal value.</summary>
+        public bool IsHex { get; } = folded.All(char.IsAsciiHexDigit);
 
         public void Met(Kind kind, string text)
         {
@@ -192,6 +196,8 @@ public sealed partial class PiiMasker
                     IsWord = ordinary || function || follows, OnlyMarked = follows,
                     OnlyAnnounced = ordinary || follows || folded.All(char.IsAsciiDigit),
                     Joined = !ordinary && !function && !follows && folded.Length >= 3 && folded.All(c => char.IsLetter(c) || !IsWordChar(c)) && !folded.All(char.IsAsciiHexDigit),
+                    InsideWord = !ordinary && !function && !follows && !ProgramWords.Contains(folded) && folded.Count(char.IsLetter) is var letters
+                        && (letters >= ShortestJoined || letters >= 2 && folded.Any(char.IsAsciiDigit) && folded.Count(IsWordChar) >= 4),
                 };
                 if (folded.Length > 0)
                 {
@@ -241,6 +247,7 @@ public sealed partial class PiiMasker
         var f = NameSpelling.Fold(s, out var at);
         StringBuilder? made = null;
         int copied = 0, end = 0, listEnd = -1;
+        Span<int> edges = stackalloc int[LongestJoined + 1];
         var listed = Said.Nothing;   // the names after „conturile” are accounts up to the end of the list
         bool columned = false;       // „conturi: a; b”
         for (int i = 0; i < f.Length;)
@@ -257,8 +264,9 @@ public sealed partial class PiiMasker
             bool cut = pseudonym is null ? f.Length - i > 15 && IsWordChar(f[i]) && cutNames.Contains(f.AsSpan(i, 15)) : end - i == 15 && cutNames.Contains(f.AsSpan(i, 15));
             if (cut && !Keep.Contains(PiiCategory.Hosts))
             {
-                pseudonym ??= _hosts[f.Substring(i, 15)];
                 for (end = i + 15; end < f.Length && (IsWordChar(f[end]) || f[end] == '-');) end++;
+                var begins = f.Substring(i, 15);
+                if (pseudonym is null || pseudonym == _hosts[begins]) pseudonym = LongStation(begins, s[Original(i)..Original(end)].TrimEnd('-'));
             }
             if (pseudonym is null && word - i is > 1 and <= LongestJoined && f.AsSpan(i, word - i).ContainsAnyInRange('0', '9'))
                 for (; start < word; start++)                                                 // „CV2024popescu3”: a name can begin after a number and end before one
@@ -268,6 +276,16 @@ public sealed partial class PiiMasker
                     while (letters < word && char.IsLetter(f[letters])) letters++;
                     if ((pseudonym = NameAt(start, letters)) is not null) break;
                 }
+            if (pseudonym is null && word - i is >= ShortestJoined and <= LongestJoined && !InHexValue(i, word) && !NamesOfPrograms.GetAlternateLookup<ReadOnlySpan<char>>().Contains(f.AsSpan(i, word - i)))
+            {                                                                                 // „CVPopescu”, „backupPC01”: a name can begin and end where the case changes
+                int count = 0;
+                edges[count++] = i;
+                for (int k = i + 1; k < word; k++) if (IsEdge(k)) edges[count++] = k;
+                edges[count] = word;
+                for (int a = 0; a < count && count > 1 && pseudonym is null; a++)
+                    for (int b = count; b > a && pseudonym is null; b--)
+                        if (edges[b] - edges[a] > 1) pseudonym = NameAt(start = edges[a], edges[b]);
+            }
             if (pseudonym is null) { i = word; continue; }
             int from = Original(start);
             (made ??= new()).Append(s, copied, from - copied);
@@ -292,7 +310,9 @@ public sealed partial class PiiMasker
             {
                 int stop = start + n.Folded.Length;
                 bool afterNumber = IsWordChar(n.Folded[0]) && start > 0 && IsWordChar(f[start - 1]), beforeNumber = IsWordChar(n.Folded[^1]) && stop < f.Length && IsWordChar(f[stop]);
-                if ((afterNumber || beforeNumber) && !(n.User && n.Joined && !(beforeNumber && char.IsLetter(f[stop])) && WordEnd(f, stop) - start <= LongestJoined)) continue;
+                if ((afterNumber || beforeNumber) && (WordEnd(f, stop) - start > LongestJoined
+                    || !(n.User && n.Joined && !(beforeNumber && char.IsLetter(f[stop])) && !(afterNumber && char.IsLetter(f[start - 1])))
+                    && !(n.InsideWord && (!afterNumber || IsEdge(start)) && (!beforeNumber || IsEdge(stop)) && !(n.IsHex && InHexValue(start, stop))))) continue;
                 var said = before ??= InList(start) ? (listed, true, columned) : SaidBefore(f, start);
                 bool announced = said.What == Said.Account && n.User || said.What == Said.Station && (n.Station || n.Domain);
                 bool atServer = n.User && stop < f.Length && f[stop] == '@';                    // „arhiva@srv01” is an account whatever stands before it
@@ -309,6 +329,20 @@ public sealed partial class PiiMasker
                 return user ? _users[n.Folded] : _hosts.TryGetValue(n.Folded, out var h) ? h : _domains[n.Folded];
             }
             return null;
+        }
+
+        // where one word ends and another begins with no sign between them: „cv|Popescu”, „CV|Popescu”, „POPESCU|cv”, „PC01|backup”
+        bool IsEdge(int k)
+        {
+            char left = s[Original(k - 1)], here = s[Original(k)];
+            if (!char.IsLetter(left) || !char.IsLetter(here)) return char.IsLetter(left) != char.IsLetter(here);
+            return char.IsUpper(here) ? char.IsLower(left) || k + 1 < f.Length && char.IsLower(s[Original(k + 1)]) : char.IsUpper(left) && k > 1 && char.IsUpper(s[Original(k - 2)]);
+        }
+
+        bool InHexValue(int start, int stop)
+        {
+            while (start > 0 && IsWordChar(f[start - 1])) start--;
+            return !f.AsSpan(start, WordEnd(f, stop) - start).ContainsAnyExcept("0123456789abcdef");
         }
 
         // a word that names a function („server”) is a name only when it stands alone and is written the same way
@@ -328,6 +362,25 @@ public sealed partial class PiiMasker
 
     /// <summary>A longer run of letters and digits is an encoded text: no file name and no word.</summary>
     private const int LongestJoined = 64;
+    /// <summary>A shorter name joined to other letters is a piece of too many ordinary words („ion” in „VersionInfo”).</summary>
+    private const int ShortestJoined = 5;
+
+    private readonly Dictionary<string, string> _longStations = new(NameSpelling.Same);
+
+    /// <summary>
+    /// NetBIOS keeps the first 15 characters of a name. The longer name that begins with them is that station; a second one („LABORATOR-CENTRAL-02” after „LABORATOR-CENTRAL-01”) is another
+    /// station and has a pseudonym of its own.
+    /// </summary>
+    private string LongStation(string begins, string name)
+    {
+        if (IsSameStation(name, begins)) return _hosts[begins];
+        return _longStations.TryAdd(begins, name) || IsSameStation(name, _longStations[begins]) || IsSameStation(_longStations[begins], name) ? _hosts[begins] : Host(name);
+    }
+
+    private static bool IsSameStation(string text, string name) => text.StartsWith(name, StringComparison.OrdinalIgnoreCase) && (text.Length == name.Length || AfterStation.IsMatch(text, name.Length));
+
+    // „LABORATOR-CENTRAL-01-20261222”, „…-01-copie”: the date or the word after the name of a station in the name of a file
+    private static readonly System.Text.RegularExpressions.Regex AfterStation = Make(@"\G-(?:\d{6}|\p{L}{3})");
     private static readonly HashSet<string> ListSeparators = new(StringComparer.Ordinal) { ", ", ",", " si ", " sau ", " and ", " or ", "/", " / " };
 
     /// <summary>What the word before a name says it is („contul”, „stația”), whether it speaks of more than one, and whether a sign sets the name apart („cont: x”, „contul „x””).</summary>
@@ -405,6 +458,15 @@ public sealed partial class PiiMasker
         project projects reception record records remote report reports resources rule rules sales scan security serial service services session sessions setup share shared source staff startup status storage store student students
         support system systems table task tasks teacher teachers title tool tools traffic training transfer update updates upload value version video web work worker
         """);
+
+    /// <summary>Accounts that have the name of their program: masked where they stand as a word, never inside „OracleService” or „VeeamAgent”.</summary>
+    private static readonly HashSet<string> ProgramWords = Words("""
+        oracle postgres postgresql mysql mariadb mongodb redis sqlserver mssqlserver elastic elasticsearch jenkins docker tomcat apache nginx nagios zabbix grafana prometheus splunk veeam citrix vmware vcenter hyperv gitlab github
+        nexus sonar ansible puppet vagrant exchange sharepoint outlook office excel word chrome firefox adobe google microsoft windows defender python perl java node intel nvidia realtek lenovo epson canon brother xerox
+        kaspersky bitdefender norton mcafee sophos symantec avast teams skype teamviewer anydesk rustdesk power shell framework toshiba samsung fujitsu
+        """);
+    /// <summary>Names of programs that hold the name of a person.</summary>
+    private static readonly HashSet<string> NamesOfPrograms = Words("mariadb timesnewroman newroman turbopascal freepascal objectpascal pascalcase");
 
     /// <summary>What an account that is nobody's begins with: „svc_sqlserver” names a program, not a person.</summary>
     private static readonly HashSet<string> ServiceWords = Words("svc srv service services serviciu sa gmsa msa iis iusr iwam app apps application sql mssql db task tasks job bkp backup web bot system sys daemon nt asp aspnet sync msol aad exchange healthmailbox");
