@@ -57,8 +57,10 @@ public sealed class SessionExportReplacedDataTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_dir, true); }
-        catch (IOException) { }
+        // a page may still be read in the background: that read holds the file, or makes it anew while the folder is deleted
+        for (var tries = 0; Directory.Exists(_dir) && tries < 100; tries++, Thread.Sleep(50))
+            try { Directory.Delete(_dir, true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private void Set(string field, object value) => (typeof(MainViewModel).GetField(field, Hidden) ?? throw new MissingFieldException(field)).SetValue(_vm, value);
@@ -178,8 +180,14 @@ public sealed class SessionExportReplacedDataTests : IDisposable
     {
         async Task<AdReportScope?> Scope()
         {
-            using var held = (IDisposable)Call("HoldDataForExport")!;
-            return await (Task<AdReportScope?>)Call("AdScope")!;
+            IDisposable? held;
+            // the pages read the rows of the older version in the background: until all of them have the layout of this version no export begins, and that is the only reason accepted here
+            while ((held = (IDisposable?)Call("HoldDataForExport")) is null)
+            {
+                Assert.EndsWith(" Exportați după ce se termină; nu s-a creat niciun fișier.", _vm.StatusMessage);
+                await Task.Delay(20);
+            }
+            using (held) return await (Task<AdReportScope?>)Call("AdScope")!;
         }
         Assert.Equal(400, (await Scope())!.EventsRead);
         TheOlderVersionImports(400);                                        // the numbers and findings of the last analysis are still those of the case
