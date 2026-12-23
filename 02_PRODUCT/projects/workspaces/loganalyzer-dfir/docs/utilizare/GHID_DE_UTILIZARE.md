@@ -281,7 +281,7 @@ Butonul **„Copiază explicația (pentru procesul-verbal)”** copiază totul c
 
 Cu lista **„Filtru după rezultat”** vedeți doar NECONFORM, doar DE VERIFICAT etc.
 
-**Versiuni Windows și sfârșitul suportului.** Edițiile LTSC/LTSB au datele lor de sfârșit de suport; o constatare apare când suportul s-a încheiat sau se încheie în cel mult 90 de zile după colectare.
+**Sfârșitul suportului Windows.** Verificarea S03 spune până când primește stația actualizări de securitate, după tabelul aplicației (edițiile LTSC/LTSB au datele lor). La o investigație apare și o constatare, când suportul s-a încheiat sau se încheie în cel mult 90 de zile după colectare.
 
 ### 4.4 Celelalte file
 
