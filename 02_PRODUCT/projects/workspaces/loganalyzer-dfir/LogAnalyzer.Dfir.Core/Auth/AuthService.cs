@@ -374,11 +374,17 @@ public sealed partial class AuthService
         Audit(ev, who, who, OperationResult(ev, detail), "", detail.ReplaceLineEndings(" "), Short(session?.CardThumbprint), session?.CardReader ?? "");
     }
 
-    /// <summary>An operation the caller reports as failed or refused is not written as „ok” (tester T1, 22.12.2026).</summary>
-    internal static string OperationResult(string ev, string detail) =>
-        ev == OperationAudit.ControlFailed || detail.Contains("; phase=failed;", StringComparison.Ordinal) ? "failed"
-        : ev == OperationAudit.MediaRegisterRefused || ev == "licence.refused" ? "refused"
-        : "ok";
+    /// <summary>
+    /// An operation the caller reports as failed or refused is not written as „ok” (tester T1, 22.12.2026). The caller says it with the event, which is a constant of the
+    /// application, and for an export with the field „phase” of its record; never with words found in the detail, where a folder or a signer can be named anything (R14C-1).
+    /// </summary>
+    internal static string OperationResult(string ev, string detail) => ev switch
+    {
+        OperationAudit.ControlFailed or OperationAudit.WorkspaceEmptyFailed => "failed",
+        OperationAudit.MediaRegisterRefused or "licence.refused" => "refused",
+        OperationAudit.ExportUnmasked when OperationAudit.PhaseOf(detail) == "failed" => "failed",
+        _ => "ok",
+    };
 
     // ───────────────────────── first run / recovery ─────────────────────────
 

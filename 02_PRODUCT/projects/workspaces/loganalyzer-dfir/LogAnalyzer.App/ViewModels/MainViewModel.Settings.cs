@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Core.Services.Edition;
+using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.UI.Services;
 using LogAnalyzer.UI.Views;
 
@@ -71,7 +72,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (IsLoading) return "Nu s-a golit nimic: acum se încarcă probe. Încercați din nou după ce se termină.";
             if (!Ask(EmptyDatabaseQuestion, "Golirea bazei de lucru")) return "Nu s-a golit nimic.";
-            if (AuthApp.TryRecord("workspace.empty", $"cerere; evenimente={TotalEventsCount}; chei de registru={TotalRegistryCount}") is { } error)
+            if (AuthApp.TryRecord(OperationAudit.WorkspaceEmpty, $"cerere; evenimente={TotalEventsCount}; chei de registru={TotalRegistryCount}") is { } error)
                 return "Nu s-a golit nimic: jurnalul de audit nu poate fi scris (" + error + ").";
             _caseWorkspaceCts?.Cancel();
             await _workspaceGate.WaitAsync();
@@ -85,11 +86,11 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                AuthApp.Record("workspace.empty", "eșuată: " + ex.GetType().Name);
+                AuthApp.Record(OperationAudit.WorkspaceEmptyFailed, "eșuată: " + ex.GetType().Name);
                 return "Baza de lucru nu a putut fi golită: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             }
             finally { _workspaceGate.Release(); }
-            AuthApp.Record("workspace.empty", "golită");
+            AuthApp.Record(OperationAudit.WorkspaceEmpty, "golită");
             return "Baza de lucru a fost golită. Cazurile și probele au rămas neatinse.";
         }
     }
