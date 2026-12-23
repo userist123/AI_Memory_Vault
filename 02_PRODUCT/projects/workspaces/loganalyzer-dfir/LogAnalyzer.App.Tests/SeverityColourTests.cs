@@ -26,6 +26,8 @@ public class SeverityColourTests
     [InlineData("Views/InvestigationView.xaml", 3)]
     [InlineData("Views/DashboardView.xaml", 1)]
     [InlineData("Views/AlertsAndRulesView.xaml", 1)]
+    [InlineData("Views/ActiveDirectoryAuditView.xaml", 4)]          // T11-11: „High” as a plain word
+    [InlineData("Views/KerberosAndLateralMovementView.xaml", 3)]
     public void The_severity_columns_use_it(string file, int columns) =>
         Assert.Equal(columns, App(file).Split("ElementStyle=\"{StaticResource SeverityCellStyle}\"").Length - 1);
 

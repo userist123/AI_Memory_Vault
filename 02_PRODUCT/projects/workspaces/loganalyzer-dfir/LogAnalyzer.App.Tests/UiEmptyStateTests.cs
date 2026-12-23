@@ -27,6 +27,12 @@ public sealed class UiEmptyStateTests
     [InlineData("Views/ThreatIntelView.xaml", "AptAttributionProfiles")]
     [InlineData("Views/ThreatIntelView.xaml", "CurrentIocs")]
     [InlineData("Views/DashboardView.xaml", "IssuesView")]
+    [InlineData("Views/ActiveDirectoryAuditView.xaml", "KerberosFindings")]
+    [InlineData("Views/ActiveDirectoryAuditView.xaml", "AdAttributeDeltas")]
+    [InlineData("Views/ActiveDirectoryAuditView.xaml", "FileServerFindings")]
+    [InlineData("Views/ActiveDirectoryAuditView.xaml", "DnsFindings")]
+    [InlineData("Views/ActiveDirectoryAuditView.xaml", "UbaAnomalies")]
+    [InlineData("Views/ActiveDirectoryAuditView.xaml", "ComplianceResults")]
     public void An_empty_list_says_what_is_missing(string view, string list)
     {
         var hint = Xaml(view).Descendants().Single(e => e.Name.LocalName == "TextBlock" && Attr(e, "Tag") == "{Binding " + list + ".Count}");

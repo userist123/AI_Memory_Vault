@@ -41,7 +41,7 @@ public sealed class LocalizationLeftoverTests
     [Fact]
     public void No_older_page_binds_a_raw_severity_for_display()
     {
-        foreach (var v in new[] { "AlertsAndRulesView", "DashboardView", "IncidentTimelineView", "KerberosAndLateralMovementView", "InvestigationView" })
+        foreach (var v in new[] { "AlertsAndRulesView", "DashboardView", "IncidentTimelineView", "KerberosAndLateralMovementView", "InvestigationView", "ActiveDirectoryAuditView" })
             Assert.DoesNotContain("Binding Severity}", File.ReadAllText(Path.Combine(AppDir(), "Views", v + ".xaml")));
     }
 

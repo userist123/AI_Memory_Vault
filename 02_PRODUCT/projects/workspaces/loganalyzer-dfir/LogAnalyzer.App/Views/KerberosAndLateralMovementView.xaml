@@ -136,14 +136,14 @@
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Conturi SAM și administratori locali" ItemsSource="{Binding LocalAccountFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Categorie" Binding="{Binding Category, Converter={x:Static sevc:CategoryTextConverter.Instance}}" Width="160" MinWidth="160"/>
-                                <DataGridTextColumn Header="Ce s-a văzut" Binding="{Binding FindingType}" Width="250" MinWidth="250"/>
-                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Cont sau resursă" Binding="{Binding TargetAccountOrResource}" Width="180" MinWidth="180"/>
+                                <DataGridTextColumn Header="Categorie" Binding="{Binding Category, Converter={x:Static sevc:CategoryTextConverter.Instance}}" Width="160" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Ce s-a văzut" Binding="{Binding FindingType}" Width="250" MinWidth="250" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
+                                <DataGridTextColumn Header="Cont sau resursă" Binding="{Binding TargetAccountOrResource}" Width="180" MinWidth="180" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="85" MinWidth="85"/>
-                                <DataGridTextColumn Header="Cine sau din ce eveniment" Binding="{Binding SourceProcessOrDevice}" Width="220" MinWidth="220"/>
-                                <DataGridTextColumn Header="Descriere" Binding="{Binding Description}" Width="*" MinWidth="270"/>
-                                <DataGridTextColumn Header="Ce aveți de făcut" Binding="{Binding RemediationActionRo}" Width="260" MinWidth="200"/>
+                                <DataGridTextColumn Header="Cine sau din ce eveniment" Binding="{Binding SourceProcessOrDevice}" Width="220" MinWidth="220" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Descriere" Binding="{Binding Description}" Width="*" MinWidth="270" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Ce aveți de făcut" Binding="{Binding RemediationActionRo}" Width="260" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="{conv:ClockHeader 'Ultimul eveniment'}" Binding="{conv:TableTime Timestamp}" SortMemberPath="Timestamp" Width="140" MinWidth="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -168,12 +168,12 @@
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Medii USB și echipamente removabile" ItemsSource="{Binding StorageMediaFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Ce s-a văzut" Binding="{Binding FindingType}" Width="220" MinWidth="220"/>
-                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Model și serie" Binding="{Binding TargetAccountOrResource}" Width="250" MinWidth="250"/>
-                                <DataGridTextColumn Header="Din ce evenimente" Binding="{Binding SourceProcessOrDevice}" Width="200" MinWidth="200"/>
-                                <DataGridTextColumn Header="Ce arată evenimentele" Binding="{Binding Description}" Width="*" MinWidth="320"/>
-                                <DataGridTextColumn Header="Ce aveți de făcut" Binding="{Binding RemediationActionRo}" Width="260" MinWidth="200"/>
+                                <DataGridTextColumn Header="Ce s-a văzut" Binding="{Binding FindingType}" Width="220" MinWidth="220" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
+                                <DataGridTextColumn Header="Model și serie" Binding="{Binding TargetAccountOrResource}" Width="250" MinWidth="250" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Din ce evenimente" Binding="{Binding SourceProcessOrDevice}" Width="200" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Ce arată evenimentele" Binding="{Binding Description}" Width="*" MinWidth="320" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Ce aveți de făcut" Binding="{Binding RemediationActionRo}" Width="260" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="{conv:ClockHeader 'Ultimul eveniment'}" Binding="{conv:TableTime Timestamp}" SortMemberPath="Timestamp" Width="145" MinWidth="145"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -214,16 +214,16 @@
                         </StackPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="2" AutomationProperties.Name="Sesiuni și ore de lucru stație" ItemsSource="{Binding EmployeeActivities}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Utilizator local" Binding="{Binding Username}" Width="150" MinWidth="150"/>
-                                <DataGridTextColumn Header="Nume stație" Binding="{Binding Workstation}" Width="130" MinWidth="130"/>
+                                <DataGridTextColumn Header="Utilizator local" Binding="{Binding Username}" Width="150" MinWidth="150" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Nume stație" Binding="{Binding Workstation}" Width="130" MinWidth="130" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="Autentificare" Binding="{Binding LogonText}" Width="210" MinWidth="210"/>
                                 <DataGridTextColumn Header="Deconectare" Binding="{Binding LogoffText}" Width="210" MinWidth="210"/>
                                 <DataGridTextColumn Header="Durata sesiunii (ore)" Binding="{Binding HoursText}" Width="150" MinWidth="150"/>
                                 <DataGridTextColumn Header="din care blocat (ore)" Binding="{Binding LockedText}" Width="150" MinWidth="150"/>
                                 <DataGridTextColumn Header="Blocări ecran" Binding="{Binding LockCount}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Deblocări" Binding="{Binding UnlockCount}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Stare sesiune" Binding="{Binding SessionStatus}" Width="120" MinWidth="120"/>
-                                <DataGridTextColumn Header="Sursa sau ce lipsește" Binding="{Binding SourceNote}" Width="420" MinWidth="420"/>
+                                <DataGridTextColumn Header="Stare sesiune" Binding="{Binding SessionStatus}" Width="120" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Sursa sau ce lipsește" Binding="{Binding SourceNote}" Width="420" MinWidth="420" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -246,11 +246,11 @@
                         </DockPanel>
                         <DataGrid Grid.Row="1" AutomationProperties.Name="Execuții locale LOLBAS" ItemsSource="{Binding LolbasFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Binar sistem" Binding="{Binding BinaryName}" Width="120" MinWidth="120"/>
-                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
+                                <DataGridTextColumn Header="Binar sistem" Binding="{Binding BinaryName}" Width="120" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
                                 <DataGridTextColumn Header="MITRE" Binding="{Binding MitreTechniqueId}" Width="85" MinWidth="85"/>
-                                <DataGridTextColumn Header="Categorie comportament" Binding="{Binding Category, Converter={x:Static sevc:CategoryTextConverter.Instance}}" Width="190" MinWidth="190"/>
-                                <DataGridTextColumn Header="Linie de comandă executată" Binding="{Binding CommandLine}" Width="*" MinWidth="220"/>
+                                <DataGridTextColumn Header="Categorie comportament" Binding="{Binding Category, Converter={x:Static sevc:CategoryTextConverter.Instance}}" Width="190" MinWidth="190" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Linie de comandă executată" Binding="{Binding CommandLine}" Width="*" MinWidth="220" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Grid.Row="1" Tag="{Binding LolbasFindings.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="{Binding StandaloneTableHint}"/>
