@@ -618,7 +618,9 @@ public sealed class CaseWorkflow
     public (string? Text, string Reason) ClosingPrints()
     {
         var s = Load();
-        var record = AuditLines().LastOrDefault(l => l.Contains("\"action\":\"case.closed\"", StringComparison.Ordinal));
+        var audit = AuditLines();
+        int at = Array.FindLastIndex(audit, l => l.Contains("\"action\":\"case.closed\"", StringComparison.Ordinal));
+        var record = at < 0 ? null : audit[at];
         // a closing made with the button of an older version has no step in the workflow log; one that was reopened since is not a closing any more
         if (s.Stage != CaseStage.Closed && (s.Reopened > 0 || record is null)) return (null, "cazul nu este închis");
         if (record is null) return (null, "jurnalul de audit nu are înregistrarea închiderii");
@@ -628,8 +630,13 @@ public sealed class CaseWorkflow
             if (c.Status == ChainStatus.Broken) return (null, $"jurnalul {c.Log} nu este intact ({c.Reason})");
 
         var custody = (File.Exists(_ws.CustodyJsonlPath) ? System.Text.Encoding.UTF8.GetString(ReadShared(_ws.CustodyJsonlPath)).Split('\n') : []).Select(LinkOf).OfType<ChainLink>().ToList();
-        var until = custody.TakeWhile(l => l.AtUtc <= closing.AtUtc).ToList();
-        if (custody.Skip(until.Count).Any(l => l.AtUtc <= closing.AtUtc)) return (null, "orele din lanțul de custodie nu sunt în ordine, deci nu se știe care era ultima lui înregistrare la închidere");
+        // The order of the chain says which record was the last one; the hours of this station only say after which of them the case was closed. A file collected on another station has the hour of that
+        // one in its record (review R20A, 2), which stands right after the one of its import and goes with it.
+        int last = custody.FindLastIndex(l => !l.OfAnotherClock && l.AtUtc <= closing.AtUtc);
+        bool setBack = audit.Take(at).Select(LinkOf).Any(l => l?.AtUtc > closing.AtUtc);   // the clock of this station was moved before the closing: a later hour is not a later record
+        if (custody.Take(Math.Max(last, 0)).Concat(setBack ? custody.Skip(last + 1) : []).Any(l => !l.OfAnotherClock && l.AtUtc > closing.AtUtc)) return (null, "orele din lanțul de custodie nu sunt în ordine, deci nu se știe care era ultima lui înregistrare la închidere");
+        while (last + 1 < custody.Count && custody[last + 1].OfAnotherClock) last++;
+        var end = last < 0 ? null : custody[last];
         var flow = s.Stage != CaseStage.Closed ? null
             : System.Text.Encoding.UTF8.GetString(ReadShared(LogPath)).Split('\n').Where(l => l.Contains("\"kind\":\"stage\"", StringComparison.Ordinal)).Select(LinkOf).LastOrDefault();
         var by = closing.Detail.StartsWith("by=", StringComparison.Ordinal) ? closing.Detail[3..] : closing.Detail;
@@ -637,7 +644,7 @@ public sealed class CaseWorkflow
         {
             $"ÎNCHIDERE CAZ {_ws.Info.CaseId} ({_ws.Info.Name})",
             $"Data: {StationClock.Romanian(closing.AtUtc, "yyyy-MM-dd HH:mm")} (ora României), {closing.AtUtc.UtcDateTime:yyyy-MM-dd HH:mm} UTC   Operator: {by}",
-            $"Custodie: înregistrarea nr. {until.LastOrDefault()?.Seq ?? 0}  {until.LastOrDefault()?.Hash ?? HashChain.Genesis}",
+            $"Custodie: înregistrarea nr. {end?.Seq ?? 0}  {end?.Hash ?? HashChain.Genesis}",
             $"Audit:    înregistrarea nr. {closing.Seq}  {closing.Hash}",
             flow is null ? "" : $"Flux:     înregistrarea nr. {flow.Seq}  {flow.Hash}",
             _ws.ScopeNote ?? "Scop: confirmat",
@@ -646,7 +653,8 @@ public sealed class CaseWorkflow
         }.Where(l => l.Length > 0)), "");
     }
 
-    private sealed record ChainLink(long Seq, string Hash, DateTimeOffset AtUtc, string Detail);
+    /// <param name="OfAnotherClock">The record of a file collected on another station: its hour is the one written there, not that of the import (no other record is written so).</param>
+    private sealed record ChainLink(long Seq, string Hash, DateTimeOffset AtUtc, string Detail, bool OfAnotherClock);
 
     /// <summary>The number, the code and the time of one line of a chained log; null for a line without a code (an older version) or one that cannot be read.</summary>
     private static ChainLink? LinkOf(string line)
@@ -657,7 +665,8 @@ public sealed class CaseWorkflow
             using var d = JsonDocument.Parse(line);
             var r = d.RootElement;
             return r.TryGetProperty("seq", out var seq) && r.TryGetProperty("hash", out var hash) && r.TryGetProperty("timestampUtc", out var at)
-                ? new ChainLink(seq.GetInt64(), hash.GetString() ?? "", at.GetDateTimeOffset(), r.TryGetProperty("detail", out var detail) ? detail.GetString() ?? "" : "") : null;
+                ? new ChainLink(seq.GetInt64(), hash.GetString() ?? "", at.GetDateTimeOffset(), r.TryGetProperty("detail", out var detail) ? detail.GetString() ?? "" : "",
+                    r.TryGetProperty("action", out var action) && action.ValueEquals("remote-collected")) : null;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { return null; }
     }
