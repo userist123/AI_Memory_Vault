@@ -160,9 +160,7 @@ namespace LogAnalyzer.UI.Views
             if (_mode is SignInWindowMode.Unlock or SignInWindowMode.Ended) return;
             try
             {
-                var warnings = new List<string>();
-                if (AuthApp.Service.SealNotRecorded is not null) warnings.Add(LogAnalyzer.Dfir.Auth.AuthService.SealNotRecordedMessage);
-                if (AuthApp.Service.WitnessMovedAside is not null) warnings.Add(LogAnalyzer.Dfir.Auth.AuthService.WitnessMovedMessage);
+                var warnings = StartWarnings(AuthApp.Service);
                 if (warnings.Count > 0)
                 {
                     SealText.Text = string.Join(Environment.NewLine, warnings.Select(UiSentence.Start));
@@ -176,6 +174,16 @@ namespace LogAnalyzer.UI.Views
             if (store.Protected) return;
             StorePanel.Visibility = Visibility.Visible;
             StoreText.Text = UiSentence.Start(store.Message);
+        }
+
+        /// <summary>What this start found about the accounts and their audit. An earlier use of the station comes first: a window that says „Prima pornire” must not be the only one to speak.</summary>
+        internal static IReadOnlyList<string> StartWarnings(AuthService service)
+        {
+            var warnings = new List<string>();
+            if (service.EarlierUseNotice is { } earlier) warnings.Add(earlier);
+            if (service.SealNotRecorded is not null) warnings.Add(AuthService.SealNotRecordedMessage);
+            if (service.WitnessMovedAside is not null) warnings.Add(AuthService.WitnessMovedMessage);
+            return warnings;
         }
 
         private bool Acknowledged => StorePanel.Visibility == Visibility.Visible && StoreAck.IsChecked == true;

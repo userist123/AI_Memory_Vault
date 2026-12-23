@@ -15,6 +15,7 @@ namespace LogAnalyzer.Dfir.Auth;
 /// The folder is Administrators/SYSTEM only (review 2026-11-18: ProgramData lets standard users create files and folders, so a user could pre-create the folder
 /// or a ".tmp" and own the witness). A folder found without that protection is moved aside as "untrusted" (kept, not deleted) and recreated protected.
 /// File name = first 32 hex chars of SHA-256 of the lower-cased full log path; content = compact JSON {seq,hash,mac}. An unreadable file reads as an invalid witness.
+/// The witness of a log that is gone is renamed ("&lt;name&gt;.witness.anterior-…"), never overwritten: with the log and its key deleted it is all that is left of them.
 /// </summary>
 public sealed class FileHeadWitness : IHeadWitness
 {
@@ -73,20 +74,28 @@ public sealed class FileHeadWitness : IHeadWitness
     public (long Seq, string Hash, string Mac)? Read()
     {
         EnsureProtectedFolder(create: false);
-        string text;
+        return ReadShared(_path) is { } text ? Parse(text) : null;
+    }
+
+    /// <summary>The text of a witness file; null when there is no such file.</summary>
+    private static string? ReadShared(string path)
+    {
         for (int attempt = 0; ; attempt++)
         {
             try
             {
-                using var fs = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 using var sr = new StreamReader(fs);
-                text = sr.ReadToEnd();
-                break;
+                return sr.ReadToEnd();
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
             catch (IOException e) when ((e.HResult & 0xFFFF) is 32 or 33 && attempt < 200) { Thread.Sleep(Math.Min(5 + attempt, 50)); }
             // anything else (access denied, a holder that never lets go) propagates: the caller reports an unreadable witness, never "absent"
         }
+    }
+
+    private static (long Seq, string Hash, string Mac) Parse(string text)
+    {
         try
         {
             var o = JsonNode.Parse(text) as JsonObject;
@@ -95,6 +104,37 @@ public sealed class FileHeadWitness : IHeadWitness
         // a duplicate key throws ArgumentException on lookup (review 2026-11-18): an invalid witness, never a crash of the verification
         catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or FormatException or ArgumentException) { }
         return (-1, "", "");   // present but unreadable: reported as an invalid witness (the MAC cannot match)
+    }
+
+    private const string KeptMark = ".anterior-", ChangedMark = ".nevalid-";
+
+    public void KeepAside(bool changedOutside)
+    {
+        var kept = _path + (changedOutside ? ChangedMark : KeptMark) + DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid().ToString("N")[..8];
+        for (int attempt = 0; File.Exists(_path); attempt++)
+        {
+            try { File.Move(_path, kept); return; }
+            catch (IOException e) when ((e.HResult & 0xFFFF) is 32 or 33 && attempt < 60) { Thread.Sleep(Math.Min(5 + attempt, 50)); }      // a scanner that holds the file only delays
+        }
+    }
+
+    public IReadOnlyList<WitnessTrace> Traces()
+    {
+        if (!Directory.Exists(_dir)) return [];
+        var all = new List<WitnessTrace>();
+        if (Read() is { } now) all.Add(new(Path.GetFileName(_path), now.Seq, now.Hash, now.Mac, WrittenUtc(_path), Kept: false));
+        foreach (var kept in Directory.EnumerateFiles(_dir, Path.GetFileName(_path) + KeptMark + "*").Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var (seq, hash, mac) = Parse(ReadShared(kept) ?? "");
+            all.Add(new(Path.GetFileName(kept), seq, hash, mac, WrittenUtc(kept), Kept: true));
+        }
+        return all;
+    }
+
+    private static DateTimeOffset? WrittenUtc(string path)
+    {
+        try { return File.Exists(path) ? new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Durable replace: temp file flushed to disk, then moved over the witness (a crash leaves the old or the new witness, never half of one).</summary>

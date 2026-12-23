@@ -40,7 +40,17 @@ public interface IHeadWitness
     string? MovedAside => null;
     /// <summary>Planner #10 item 5: every untrusted witness folder known (moved aside by this process, or left next to the witness folder by an earlier start).</summary>
     IReadOnlyList<string> UntrustedFolders() => MovedAside is { } m ? [m] : [];
+    /// <summary>
+    /// Renames the witness, never deletes it, so that the log can start another one: it may be the last trace of a log that is gone (tester T6, 23.12.2026). A failure is raised, and then
+    /// nothing may be written over it. <paramref name="changedOutside"/>: its seal was not made with the key of the log, so what it says is not repeated (<see cref="Traces"/> leaves it out).
+    /// </summary>
+    void KeepAside(bool changedOutside) { }
+    /// <summary>The witness in use, if there is one, and those kept aside for the same log. A damaged one has Seq -1.</summary>
+    IReadOnlyList<WitnessTrace> Traces() => [];
 }
+
+/// <summary>What a witness file tells: the last entry it saw, by number and hash, and when the file was last written (an administrator can change that time). <paramref name="Kept"/>: set aside, not in use.</summary>
+public sealed record WitnessTrace(string File, long Seq, string Hash, string Mac, DateTimeOffset? WrittenUtc, bool Kept);
 
 public sealed class HashChain(string path)
 {
@@ -295,6 +305,8 @@ public sealed class HashChain(string path)
             var (seq, head) = Head();
             if (seq > 0)
             {
+                // a witness of entries this log does not have is the last trace of them: it is kept beside the new one, never written over
+                if (WitnessOf() is { } w && w.Read() is { } old && !Contains(old.Seq, old.Hash)) w.KeepAside(changedOutside: !WitnessMacOk(key, old));
                 WriteSealedHead(key, seq, head);
                 WitnessOf()?.Write(seq, head, WitnessMac(key, seq, head));   // the audited recovery: may go DOWN (a failure is raised, the break stays visible)
             }
@@ -405,6 +417,12 @@ public sealed class HashChain(string path)
     }
 
     public bool Contains(long seq, string hash) => File.Exists(Path) && ContainsIn(SharedRead.Lines(Path), seq, hash);
+
+    /// <summary>Whether this witness was sealed with the key of this log: only then is its number what this log had.</summary>
+    internal bool Vouches(WitnessTrace w) => IsSealed(out var key) && key is not null && WitnessMacOk(key, (w.Seq, w.Hash, w.Mac));
+
+    /// <summary>The same question about the lines of a log already read; looked for from the end, where the entry of a witness normally is.</summary>
+    internal static bool Contains(IReadOnlyList<string> lines, long seq, string hash) => ContainsIn(lines.Reverse(), seq, hash);
 
     private static bool ContainsIn(IEnumerable<string> lines, long seq, string hash)
     {

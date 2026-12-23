@@ -25,7 +25,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void ShowIntegrity(AccountsCheck check)
         {
-            AuditSummary = $"Audit autentificare: {check.Audit.Message}";
+            AuditSummary = $"Audit autentificare: {check.Audit.Message}" + string.Concat(AuthApp.Service.EarlierAudits.Select(e => "\n" + e.Sentence));
             IntegrityBroken = !check.Ok;
             MayAccept = !check.MayAdminister && check.Unusable is null;
             MayReseal = check.AuditBroken;

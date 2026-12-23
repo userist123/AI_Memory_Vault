@@ -96,7 +96,13 @@ public sealed partial class AuthService
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         Trust = new CertificateTrust(TrustDir, CrlDir, () => Policy.MissingCrl, _clock);
         _security = security ?? (dir is null && OperatingSystem.IsWindows() ? AuthStoreSecurity.Windows() : AuthStoreSecurity.None);
-        if (!ReferenceEquals(_security, AuthStoreSecurity.None)) { SealAudit(); ReportWitnessMove(probe: true); }
+        if (!ReferenceEquals(_security, AuthStoreSecurity.None))
+        {
+            bool sealedNow = SealAudit();
+            LookForEarlierAudits();                 // before anything else, so that it is the first entry under a new seal
+            if (sealedNow) RecordFirstSeal();
+            ReportWitnessMove(probe: true);
+        }
     }
 
     /// <summary>
@@ -172,23 +178,42 @@ public sealed partial class AuthService
     private readonly object _witnessGate = new();
     private bool _reportingMove;
 
-    /// <summary>Registers the audit head seal; when the key was just created, an existing intact chain is sealed once (trusted on first use) and that is audited.</summary>
-    private void SealAudit()
+    /// <summary>
+    /// Registers the audit head seal; when the key was just created, an existing intact chain is sealed once (trusted on first use): true. A witness says that it is not the first use: there
+    /// was a key and it is gone. When the audit does not have the entry that witness saw, it is another one: the witness is kept aside, and next to a list of accounts such an audit is not
+    /// sealed here but by the primary administrator (<see cref="ResealAudit"/>), or a rewritten audit would be made good by deleting its key.
+    /// </summary>
+    private bool SealAudit()
     {
         var (key, created) = _security.ChainKey(Dir);
         _witness = _security.Witness(AuditPath);
         HashChain.RegisterHeadSeal(AuditPath, key, _witness);
-        if (key is null || !created || !File.Exists(AuditPath)) return;
-        var chain = new HashChain(AuditPath);
-        if (File.Exists(HashChain.HeadPath(AuditPath)) || chain.Head().Seq == 0) return;
-        try { chain.Reseal(); }
-        catch (InvalidOperationException) { return; /* plain chain broken: left broken, VerifyAudit reports it */ }
-        // This process may not write the store (e.g. a standard user while the audit file was written by an administrator): the constructor must
-        // not stop the application from starting. Nothing is hidden: the same write failure is raised by the first audited operation (sign-in).
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+        if (key is null || !created) return false;
         try
         {
-            Audit("auth.chain_sealed", "aplicație", "", "ok", "first_key", "cheia de sigilare a auditului a fost creată; lanțul existent, intact, a fost sigilat");
+            var chain = new HashChain(AuditPath);
+            var seen = _witness?.Read();
+            bool sameAudit = seen is { } w && chain.Contains(w.Seq, w.Hash), sealedBefore = File.Exists(HashChain.HeadPath(AuditPath));
+            _keyMadeAgain = sealedBefore || sameAudit;
+            _sealOfAnotherKey = sealedBefore;
+            _witnessOfAnotherAudit = seen is not null && !sameAudit;
+            if (_witnessOfAnotherAudit) _witness!.KeepAside(changedOutside: false);
+            if (sealedBefore || chain.Head().Seq == 0 || _witnessOfAnotherAudit && File.Exists(AccountsPath)) return false;     // left broken where there is something to break: VerifyAudit reports it
+            chain.Reseal();
+            return true;
+        }
+        catch (InvalidOperationException) { return false; /* plain chain broken: left broken, VerifyAudit reports it */ }
+        // This process may not write the store (e.g. a standard user while the audit file was written by an administrator): the constructor must
+        // not stop the application from starting. Nothing is hidden: the same write failure is raised by the first audited operation (sign-in).
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
+    }
+
+    private void RecordFirstSeal()
+    {
+        try
+        {
+            Audit("auth.chain_sealed", "aplicație", "", "ok", "first_key", (_keyMadeAgain ? "cheia de sigilare a auditului lipsea și a fost creată din nou" : "cheia de sigilare a auditului a fost creată")
+                + "; lanțul existent, intact, a fost sigilat");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -196,6 +221,64 @@ public sealed partial class AuthService
             SealNotRecorded = $"{ex.GetType().Name}: {Language.ErrorText.Of(ex)}";
         }
     }
+
+    // ───────────────────────── an earlier use of this station ─────────────────────────
+
+    private bool _keyMadeAgain, _sealOfAnotherKey, _witnessOfAnotherAudit;
+    private IReadOnlyList<EarlierAudit> _foundNow = [];
+    private string? _earlierNotWritten;
+
+    /// <summary>The audits that were on this station and are not in the one here now, as far as their witnesses tell. Empty is not a proof that there was none.</summary>
+    public IReadOnlyList<EarlierAudit> EarlierAudits { get; private set; } = [];
+
+    /// <summary>Looks for them and writes each one once in the audit.</summary>
+    private void LookForEarlierAudits()
+    {
+        try
+        {
+            var traces = _witness?.Traces() ?? [];                              // before the audit, which only grows: it then has whatever its own witness had seen
+            var lines = traces.Count > 0 && File.Exists(AuditPath) ? HashChain.Lines(HashChain.ReadAllShared(AuditPath)) : [];
+            EarlierAudits = EarlierAudit.Missing(traces, new HashChain(AuditPath), lines, _witnessOfAnotherAudit);
+            _foundNow = EarlierAudits.Where(e => !e.IsWrittenIn(lines)).ToList();
+            foreach (var e in _foundNow) Audit(EarlierAudit.Event, "aplicație", "", "warning", "earlier_audit", e.Detail);
+            if (_sealOfAnotherKey)
+            {
+                Audit("auth.chain_key_made_again", "aplicație", "", "warning", "key_missing", "cheia de sigilare a auditului lipsea și a fost creată din nou; sigiliul făcut cu cheia veche nu mai poate fi verificat");
+                _sealOfAnotherKey = false;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException) { _earlierNotWritten = Language.ErrorText.Of(ex).TrimEnd('.'); }
+    }
+
+    /// <summary>
+    /// What the first window says when this station is not as new as it looks, or when this start found the audit or its key gone; null when nothing tells of it. Not a lock: the person goes
+    /// on if that is right, and what was found is in the audit.
+    /// </summary>
+    public string? EarlierUseNotice
+    {
+        get
+        {
+            bool first = SetupState == AuthSetupState.FirstRun;
+            var said = (first ? EarlierAudits : _foundNow).Select(e => e.Sentence).ToList();
+            if (_keyMadeAgain) said.Add("Cheia cu care se sigilează jurnalul de audit lipsea și a fost făcută din nou.");
+            bool written = said.Count > 0;
+            bool hadAccounts = false;
+            try { hadAccounts = first && HadAccounts(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }                // not known: nothing is said
+            if (hadAccounts) said.Add("Pe această stație aplicația a mai avut conturi, dar lista lor nu mai este aici. Alt administrator principal, creat acum, se trece în jurnalul de audit ca reinițializare.");
+            if (said.Count == 0) return null;
+            said.Add(first
+                ? "Dacă datele au fost șterse cu știința dumneavoastră, de exemplu la o reinstalare, puteți continua. Dacă nu, nu creați alt administrator: închideți aplicația și anunțați persoana care răspunde de securitatea stației."
+                : "Dacă nu știți de ce, anunțați persoana care răspunde de securitatea stației.");
+            if (_earlierNotWritten is { } why) said.Add($"Constatarea nu a putut fi scrisă în jurnalul de audit: {why}.");
+            else if (written) said.Add("Constatarea este scrisă în jurnalul de audit.");
+            return string.Join(" ", said);
+        }
+    }
+
+    /// <summary>Whether this store had accounts before: the audit here has the creation of a primary administrator, or the copy of a sealed list is left.</summary>
+    private bool HadAccounts() => File.Exists(SealedCopyPath)
+        || File.Exists(AuditPath) && HashChain.Lines(HashChain.ReadAllShared(AuditPath)).Any(l => l.Contains($"\"event\":\"{AppInstallDate.StoreCreatedEvent}\"", StringComparison.Ordinal));
 
     public const string SealNotRecordedMessage = "Sigilarea jurnalului nu a putut fi consemnată; verificați drepturile folderului.";
 
@@ -399,9 +482,12 @@ public sealed partial class AuthService
             if (string.IsNullOrWhiteSpace(person)) return AuthResult.Fail("bad_person", PersonMissing);
             var weak = PasswordRules.Check(password, account);
             if (weak is not null) return AuthResult.Fail("weak_password", weak);
-            bool reinit = File.Exists(AuditPath) && new FileInfo(AuditPath).Length > 0;
+            // not whenever the audit has entries: the start itself writes some before the first administrator, and a new station would be recorded as reinitialised
+            bool reinit = HadAccounts();
             var now = _clock();
             Directory.CreateDirectory(Dir);
+            // the last list of the accounts that are gone is kept: the copy of the new list would be written over it
+            if (File.Exists(SealedCopyPath)) File.Move(SealedCopyPath, Path.Combine(Dir, $"accounts.sealed.anterior-{now.UtcDateTime:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..8]}.json"));
             // The password first: a first start interrupted between the two files is a first start again, never an account without a password („recuperare parolă”).
             Json.Write(PasswordPath, PasswordRules.Create(account, password, now), durable: true);
             var written = WriteAccounts(new AccountsFile { Accounts = [new AuthAccount { Account = account, Person = person.Trim(), Role = AuthRole.Administrator, IsPrimaryAdmin = true, CreatedUtc = now }] });
