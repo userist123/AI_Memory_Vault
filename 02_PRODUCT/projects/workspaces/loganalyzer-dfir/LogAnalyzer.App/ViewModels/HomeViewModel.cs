@@ -52,7 +52,7 @@ namespace LogAnalyzer.UI.ViewModels
             RefreshShownIntents();
             System.ComponentModel.PropertyChangedEventManager.AddHandler(LogAnalyzer.UI.Services.LanguageLevelState.Instance, OnLanguageLevelChanged, nameof(LogAnalyzer.UI.Services.LanguageLevelState.IsSimple));
             _investigation.StateChanged += (_, _) => { Refresh(); RecordSessionCase(); };
-            _investigation.LifecycleChanged += (_, state) => { Refresh(); if (_investigation.CurrentResult is { } r) RecordCase(r, state); };
+            _investigation.LifecycleChanged += (_, state) => OnLifecycleChanged(state);
             // a decision written in „Flux de lucru” changes what is left to do: that page answers each of them here
             _investigation.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(InvestigationViewModel.WorkflowStatus) && _investigation.WorkflowStatus.Length > 0) Refresh(); };
             // weak: the state is a process-wide singleton and must not keep a closed page's view model alive
@@ -318,6 +318,23 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         }
 
+        /// <summary>T13-1: a closing or a reopening is also said where the state before it was still written: the line under the actions and the status bar.</summary>
+        private void OnLifecycleChanged(CaseLifecycle state)
+        {
+            Refresh();
+            if (_investigation.CurrentResult is not { } r) return;
+            RecordCase(r, state);
+            var closed = state == CaseLifecycle.Sealed;
+            OpenStatus = closed ? "Cazul a fost închis: acum este arătat doar pentru citire." : "Cazul a fost redeschis: se poate lucra din nou în el.";
+            LogAnalyzer.UI.Services.CollectAllState.Instance.RecordLifecycle(r, closed);
+        }
+
+        /// <summary>T13-5: the page is shown again; the level of the station may have been saved on another page meanwhile.</summary>
+        public void OnShown() => (QuickControl as StationControlViewModel)?.RefreshMarkingProposal();
+
+        /// <summary>T13 row 27: a case was opened from here; the view brings its result into sight.</summary>
+        public event Action? CaseShown;
+
         private string? _casePlace;
 
         /// <summary>„Caz deschis: X.” is about X: once another case (or none) is shown it goes, so two cases never stand as open.</summary>
@@ -440,8 +457,10 @@ namespace LogAnalyzer.UI.ViewModels
             if (_investigation.CaseOpenRefusal is { } busy) { OpenStatus = busy; return; }
             IsBusy = true;
             OpenStatus = "Se deschide cazul și se rulează reverificarea de integritate…";
+            var before = _investigation.CurrentResult;
             try { OpenStatus = await _investigation.OpenCaseFolderAsync(folder, _recent); }
             finally { IsBusy = false; ReloadRecent(); }
+            if (!ReferenceEquals(before, _investigation.CurrentResult)) CaseShown?.Invoke();
         }
 
         private static string? PickFolderWithDialog()
