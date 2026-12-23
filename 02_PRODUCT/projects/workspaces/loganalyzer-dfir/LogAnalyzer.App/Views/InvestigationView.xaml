@@ -510,7 +510,7 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" SortMemberPath="Severity" Width="110" MinWidth="110"/>
                             <DataGridTextColumn x:Name="FindingsText" Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="260" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
-                            <DataGridTextColumn Header="Clasificare" Binding="{Binding Classification, Converter={x:Static local:ClassificationWordingConverter.Instance}}" SortMemberPath="Classification" Width="130" MinWidth="130" ElementStyle="{StaticResource TwoLineTextStyle}"/>
+                            <DataGridTextColumn Header="Tipul probei" Binding="{Binding Classification, Converter={x:Static local:ClassificationWordingConverter.Instance}}" SortMemberPath="Classification" Width="130" MinWidth="130" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="Stare" Binding="{Binding Status, Converter={x:Static local:StandardStateLabelConverter.Instance}}" SortMemberPath="Status" Width="130" MinWidth="130" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="Verificare" Binding="{Binding Verification.State, Converter={x:Static local:StandardStateLabelConverter.Instance}}" SortMemberPath="Verification.State" Width="120" MinWidth="120" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="{local:ClockHeader Prima}" Binding="{local:TableTime FirstSeenUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="FirstSeenUtc" Width="135" MinWidth="135"/>
@@ -728,7 +728,8 @@
                     </ListBox></DockPanel>
                 </DockPanel>
             </TabItem>
-            <TabItem Header="Colectare la distanță" Style="{StaticResource NavExpertItemStyle}">
+            <!-- T5-27: „Insula” is the module of one station alone, so it does not list the section -->
+            <TabItem Header="Colectare la distanță" Style="{StaticResource NavExpertItemStyle}" Visibility="{Binding HasRemoteCollection, Converter={StaticResource BoolToVis}}">
                 <StackPanel Margin="12">
                     <WrapPanel Margin="0,0,0,8">
                         <StackPanel Style="{StaticResource FieldPairStyle}">
@@ -912,10 +913,10 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="&#xE734;" Binding="{Binding Converter={x:Static local:BookmarkMarkConverter.Instance}}" Width="34" MinWidth="34"><DataGridTextColumn.HeaderTemplate><DataTemplate><TextBlock Text="{Binding}" FontFamily="{StaticResource IconFontFamily}" ToolTip="Marcat" AutomationProperties.HelpText="Marcaj"/></DataTemplate></DataGridTextColumn.HeaderTemplate><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource IconFontFamily}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                             <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime Time.Utc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="Time.Utc" Width="155" MinWidth="155"/>
-                            <DataGridTextColumn Header="Sursă" Binding="{Binding Source}" SortMemberPath="Source" Width="Auto" MinWidth="70" MaxWidth="230"/>
+                            <DataGridTextColumn Header="Sursă" Binding="{Binding Source}" SortMemberPath="Source" Width="Auto" MinWidth="70" MaxWidth="230" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="ID" Binding="{Binding EventId}" SortMemberPath="EventId" Width="Auto" MinWidth="55" MaxWidth="120"/>
-                            <DataGridTextColumn Header="Proces" Binding="{Binding Process}" SortMemberPath="Process" Width="Auto" MinWidth="80" MaxWidth="170"/>
-                            <DataGridTextColumn Header="Utilizator" Binding="{Binding User}" SortMemberPath="User" Width="Auto" MinWidth="90" MaxWidth="170"/>
+                            <DataGridTextColumn Header="Proces" Binding="{Binding Converter={x:Static local:TimelineProgramConverter.Instance}}" SortMemberPath="Process" Width="Auto" MinWidth="80" MaxWidth="170" ElementStyle="{StaticResource TwoLineTextStyle}"/>
+                            <DataGridTextColumn Header="Utilizator" Binding="{Binding User}" SortMemberPath="User" Width="Auto" MinWidth="90" MaxWidth="170" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="Rezumat" Binding="{Binding Summary, Converter={x:Static local:SecretFreeConverter.Instance}}" Width="*" MinWidth="200" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="Probă" Binding="{Binding EvidenceId}" SortMemberPath="EvidenceId" Width="90" MinWidth="90"/>
                         </DataGrid.Columns>
@@ -956,7 +957,7 @@
                                 <DataGridTextColumn Header="Relație" Binding="{Binding Relation}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Cu" Binding="{Binding OtherLabel}" Width="2*" MinWidth="40"/>
                                 <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime TimeUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimeUtc" Width="150" MinWidth="150"/>
-                                <DataGridTextColumn Header="Clasificare" Binding="{Binding Classification}" Width="110" MinWidth="110"/>
+                                <DataGridTextColumn Header="Tipul probei" Binding="{Binding Classification}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Încredere" Binding="{Binding Confidence}" Width="100" MinWidth="100"/>
                                 <DataGridTextColumn Header="Probă / derivare" Binding="{Binding Support}" Width="2*" MinWidth="150"/>
                                 <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="2*" MinWidth="70"/>

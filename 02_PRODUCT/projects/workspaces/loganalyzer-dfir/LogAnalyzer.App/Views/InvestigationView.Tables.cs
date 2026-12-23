@@ -90,4 +90,21 @@ namespace LogAnalyzer.UI.Views
             return from as ScrollViewer;
         }
     }
+
+    /// <summary>
+    /// „Proces” names a program. A shortcut, a Jump List and a download keep there the name of the file that was opened or brought: a document stands in „Rezumat”, not in this column.
+    /// </summary>
+    public sealed class TimelineProgramConverter : System.Windows.Data.IValueConverter
+    {
+        public static readonly TimelineProgramConverter Instance = new();
+
+        private static readonly string[] FileSources = ["LNK", "JumpList", "BrowserDownload"];
+        private static readonly string[] Programs = [".exe", ".com", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".wsf", ".hta", ".msi", ".pif", ".cpl", ".jar", ".dll"];
+
+        internal static string Of(TimelineEvent e) =>
+            FileSources.Contains(e.Source) && !Programs.Any(x => e.Process.EndsWith(x, StringComparison.OrdinalIgnoreCase)) ? "" : e.Process;
+
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => value is TimelineEvent e ? Of(e) : "";
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
+    }
 }
