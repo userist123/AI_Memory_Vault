@@ -563,7 +563,7 @@ public sealed class InvestigationPipeline
 
     /// <summary>The steps whose output a reopened case reads: with a failed gap under this name, the file is not the result of the last run.</summary>
     internal const string PolicyStep = "Cronologia politicilor", IdentityStep = "Identități și sesiuni", AntiForensicsStep = "Urme de ascundere", DeletionsStep = "Fișierele șterse",
-                          VerificationStep = "Verificarea constatărilor";
+                          VerificationStep = "Verificarea constatărilor", GraphStep = "Graful de probe";
 
     /// <summary>A run with a step that did not end is not a complete one. The reason names the steps, so a case opened later says it too.</summary>
     internal static (OperationState State, string Reason) LimitBySteps(OperationState state, string reason, IReadOnlyList<string> notEnded) =>
@@ -1043,7 +1043,7 @@ public sealed class InvestigationPipeline
         File.WriteAllText(Path.Combine(analysisDir, "parsing.json"), JsonSerializer.Serialize(r.Parsing, new JsonSerializerOptions { WriteIndented = true }));
         ws.RecordOutput("Analysis/parsing.json", Producer, DfirInfo.ApplicationVersion, evidenceIds);
         progress?.Report("Graf de probe");
-        Optional(r, ws, "Graful de probe", "Legăturile dintre probe nu au fost construite", () =>
+        Optional(r, ws, GraphStep, "Legăturile dintre probe nu au fost construite", () =>
         {
             r.Graph = EvidenceGraph.Build(r.Timeline, r.Findings, stations.CaseStation);
             var (graphJson, graphSha) = r.Graph.Snapshot(ws.Info.CaseId);
