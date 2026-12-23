@@ -606,6 +606,9 @@ jobs:
           Import-Module ./eng/install/LogAnalyzer.Installer.psm1
           $p = Test-LaPackage -Source $check
           if ($p.Edition -ne $env:EDITION) { Write-Host "::error::Arhiva conține altă ediție"; exit 1 }
+          # What the customer really receives, with everything the later steps added: no file of the vendor, of the tests or of the demonstration, no private key.
+          ./eng/Test-PackageLinks.ps1 -PackageDirectory $check
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           [IO.File]::WriteAllText("$zip.sha256", "$((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()) *$name`n")
 
       - name: Upload package

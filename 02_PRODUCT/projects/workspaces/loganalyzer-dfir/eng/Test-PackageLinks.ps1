@@ -3,7 +3,8 @@
   Checks the documents as they are really shipped: the .html pages at the root and under docs\. Every relative link and picture must lead to a
   file inside the package, with the same letter case, and every #anchor to an id of that page. No link to a .md file, no absolute path, no script.
   The only .md file a package holds is THIRD_PARTY_NOTICES.md (the application reads it). No file or folder of the vendor anywhere in the
-  package: licence, private key, issuing tools, the vendor's guide, the demonstration case (name with DEMONSTRATI). Exit 1 otherwise.
+  package: licence, private key (by its name and by its text), issuing tools, the vendor's documents, the demonstration (name with DEMONSTRATI
+  or DATE-SINTETICE); no debug symbols and no test library. Exit 1 otherwise. Run on the folder before it is signed and on the extracted archive.
 .EXAMPLE
   ./eng/Test-PackageLinks.ps1 -PackageDirectory publish/LogAnalyzer.Retea/win-x64
 #>
@@ -31,11 +32,35 @@ foreach ($page in $pages) {
 
 $broken = @()
 $checked = 0
-# The whole tree, not only the documents: what belongs to the vendor never reaches a customer.
-$vendor = '(?i)DEMONSTRATI|(^|/)license\.lic$|LogAnalyzer\.(LicenseManager|KeyGen)|Generate-LicenseKey|GHID_FURNIZOR|PROCEDURA_VULNERABILITATI|DE_COMPLETAT_DE_FURNIZOR|private-key|\.(key|pfx|p12)$|Sign-(ReleaseWaiver|EditionPolicy)'
+# The whole tree, not only the documents: what belongs to the vendor or only to the build never reaches a customer.
+$vendor = '(?i)DEMONSTRA[TȚŢ]I|DATE-SINTETICE|LicenseManager|KeyGen|Generate-LicenseKey|GHID_FURNIZOR|PROCEDURA_VULNERABILITATI|DE_COMPLETAT|LISTA_DE_LANSARE|private-key|\.(lic|key|pfx|p12|pem)$|Sign-(ReleaseWaiver|EditionPolicy)'
+$buildOnly = '(?i)\.pdb$|(^|/)(xunit\.|testhost|vstest|coverlet\.|Microsoft\.(TestPlatform|VisualStudio\.(TestPlatform|CodeCoverage))|LogAnalyzer\.([^/]*Tests|Dfir\.ChainWorker))'
+
+# A private key under any name: its PEM header, also in a file written as UTF-16. A program may hold the header alone (code that reads keys), so there it
+# counts only with the key after it. Read in pieces: the application has over 130 MB.
+$keyHeader = '-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----'
+$keyInText = [regex]::new($keyHeader, 'CultureInvariant')
+$keyInProgram = [regex]::new($keyHeader + '\s+(?:[A-Za-z\-]+: [^\r\n]{0,200}\s+){0,4}[A-Za-z0-9+/=]{16}', 'CultureInvariant')
+$buffer = [byte[]]::new(8MB)
+function Test-PrivateKey([string]$path) {
+    $pattern = if ($path -match '(?i)\.(exe|dll)$') { $keyInProgram } else { $keyInText }
+    $kept = 0
+    $stream = [IO.File]::OpenRead($path)
+    try {
+        while (($read = $stream.Read($buffer, $kept, $buffer.Length - $kept)) -gt 0) {
+            $size = $kept + $read
+            if ($pattern.IsMatch([Text.Encoding]::Latin1.GetString($buffer, 0, $size).Replace("`0", ''))) { return $true }
+            $kept = [Math]::Min($size, 2KB)      # a key cut between two pieces is found in the next one
+            [Array]::Copy($buffer, $size - $kept, $buffer, 0, $kept)
+        }
+    } finally { $stream.Dispose() }
+    return $false
+}
 foreach ($item in @(Get-ChildItem -LiteralPath $root -Recurse -Force)) {
     $relative = [IO.Path]::GetRelativePath($root, $item.FullName).Replace('\', '/')
     if ($relative -match $vendor) { $broken += "$($relative): fișier al furnizorului, nu intră în pachetul clientului" }
+    if ($relative -match $buildOnly) { $broken += "$($relative): fișier de test sau de depanare, nu intră în pachetul clientului" }
+    if (-not $item.PSIsContainer -and (Test-PrivateKey $item.FullName)) { $broken += "$($relative): conține o cheie privată" }
 }
 foreach ($file in $files) {
     if ($file.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase) -and $file -cne $notices) { $broken += "$($file): în pachet intră numai pagina .html" }

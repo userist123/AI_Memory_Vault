@@ -37,13 +37,64 @@ try {
     Assert-Exit 1 'a .md document left in the package' $left
 
     $i = 0
-    foreach ($name in 'DEMONSTRATIE/caz.evtx', 'data/Caz-DEMONSTRATIV.zip', 'docs/GHID_DEMONSTRATIE.html', 'docs/PROCEDURA_VULNERABILITATI.html', 'docs/DE_COMPLETAT_DE_FURNIZOR.html', 'license.lic', 'LogAnalyzer.KeyGen.exe', 'tools/LogAnalyzer.LicenseManager.exe', 'chei/licenta.key') {
+    foreach ($name in 'DEMONSTRATIE/caz.evtx', 'data/Caz-DEMONSTRATIV.zip', 'docs/GHID_DEMONSTRATIE.html', 'docs/PROCEDURA_VULNERABILITATI.html', 'docs/DE_COMPLETAT_DE_FURNIZOR.html', 'license.lic', 'LogAnalyzer.KeyGen.exe', 'tools/LogAnalyzer.LicenseManager.exe', 'chei/licenta.key',
+        'raport-demonstratie-date-sintetice.pdf', 'jurnal-Security-DATE-SINTETICE.json', 'docs/GHID_FURNIZOR_EMITERE_LICENTE_SI_LIVRARE.html', 'docs/DE_COMPLETAT.html', 'docs/LISTA_DE_LANSARE.html', 'licenta-client.lic', 'KeyGen.dll', 'LicenseManager.exe', 'chei/semnare.pem',
+        'LogAnalyzer.Retea.pdb', 'xunit.core.dll', 'testhost.exe', 'Microsoft.TestPlatform.CoreUtilities.dll', 'LogAnalyzer.Dfir.Tests.dll', 'LogAnalyzer.Dfir.ChainWorker.exe') {
         $vendor = New-Package "vendor$(($i++))" 'x'   # $($i++) alone gives no text: one folder for all, refused because of the first file
         $path = Join-Path $vendor $name
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
         Set-Content -LiteralPath $path -Value "$csp"
         Assert-Exit 1 "a file of the vendor in the package: $name" $vendor
     }
+
+    # A private key by its text, under a name that says nothing. The header is put together here, so that no search for keys finds this file.
+    $key = '-----BEGIN {0} KEY-----'
+    $body = "`n" + ('MIGHAgEAMBMGByqGSM49' * 3) + "`n"
+    foreach ($case in @(
+            @{ Name = 'Data/note.txt'; Text = ($key -f 'PRIVATE') + $body; What = 'a private key in a text file' }
+            @{ Name = 'Data/note.json'; Text = ($key -f 'ENCRYPTED PRIVATE') + $body; What = 'an encrypted private key' }
+            @{ Name = 'Data/note'; Text = ($key -f 'EC PRIVATE') + $body; Encoding = 'Unicode'; What = 'a private key written as UTF-16' }
+            @{ Name = 'x.dll'; Text = 'MZ' + "`0" * 9MB + ($key -f 'RSA PRIVATE') + "`nProc-Type: 4,ENCRYPTED`nDEK-Info: AES-128-CBC,00`n" + $body; What = 'a private key deep inside a program' })) {
+        $with = New-Package "key$(($i++))" 'x'
+        $path = Join-Path $with $case.Name
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+        [IO.File]::WriteAllText($path, $case.Text, $(if ($case.Encoding) { [Text.Encoding]::Unicode } else { [Text.Encoding]::Latin1 }))
+        Assert-Exit 1 $case.What $with
+    }
+    $without = New-Package 'nokey' 'x'
+    [IO.File]::WriteAllText((Join-Path $without 'cititor.dll'), 'MZ' + ($key -f 'PRIVATE') + "`0" + ($key -f 'RSA PRIVATE') + "`0 alt text", [Text.Encoding]::Latin1)
+    [IO.File]::WriteAllText((Join-Path $without 'cheie-publica.txt'), ($key -f 'PUBLIC') + $body)
+    Assert-Exit 0 'a program that only knows the header of a key, and a public key' $without
+
+    # The packaging step as the workflow has it, on a package that keeps its own SHA256SUMS: what the check refuses never becomes an artifact.
+    $lines = [IO.File]::ReadAllLines((Join-Path $workspace '../../../../.github/workflows/loganalyzer-dfir-build.yml'))
+    $at = [Array]::FindIndex($lines, [Predicate[string]] { param($l) $l.Trim() -ceq '- name: Zip the package and its SHA-256' })
+    $step = for ($n = $at + 3; $n -lt $lines.Count -and ($lines[$n] -match '^          ' -or -not $lines[$n].Trim()); $n++) { $lines[$n] -replace '^          ', '' }
+    if ($at -lt 0 -or $lines[$at + 2] -cne '        run: |' -or -not $step) { $script:failures++; Write-Host '  FAIL: the packaging step is not in the workflow in the expected form' }
+    $pwsh = (Get-Command pwsh -ErrorAction SilentlyContinue)?.Source ?? (Get-Process -Id $PID).Path
+    function Invoke-ZipStep([string]$name, [string]$extra) {
+        $tree = Join-Path $tmp $name
+        New-Item -ItemType Directory -Force -Path (Join-Path $tree 'eng/install'), (Join-Path $tree 'temp'), (Join-Path $tree 'publish/LogAnalyzer.Retea') | Out-Null
+        Copy-Item -LiteralPath $script -Destination (Join-Path $tree 'eng')
+        Copy-Item -LiteralPath (Join-Path $workspace 'eng/install/LogAnalyzer.Installer.psm1') -Destination (Join-Path $tree 'eng/install')
+        $package = Join-Path $tree 'publish/LogAnalyzer.Retea/win-x64'
+        Move-Item -LiteralPath (New-Package "$name-pachet" '<a href="B.html#s">b</a>') -Destination $package
+        foreach ($f in @('LogAnalyzer.Retea.exe', 'VERSIUNE.txt') + @($extra | Where-Object { $_ })) { Set-Content -LiteralPath (Join-Path $package $f) -Value '9.9.9' }
+        $sums = Get-ChildItem -LiteralPath $package -Recurse -File | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()) *$([IO.Path]::GetRelativePath($package, $_.FullName).Replace('\', '/'))" }
+        [IO.File]::WriteAllText((Join-Path $package 'SHA256SUMS'), (($sums -join "`n") + "`n"))
+        $file = Join-Path $tree 'step.ps1'
+        Set-Content -Encoding utf8 -LiteralPath $file -Value ("`$ErrorActionPreference = 'stop'`n" + ($step -join "`n") + "`nif (Test-Path -LiteralPath variable:\LASTEXITCODE) { exit `$LASTEXITCODE }")
+        $saved = $env:EDITION, $env:RUNNER_TEMP
+        $env:EDITION = 'LogAnalyzer.Retea'; $env:RUNNER_TEMP = Join-Path $tree 'temp'
+        Push-Location $tree
+        try { $log = & $pwsh -NoProfile -File $file *>&1 | Out-String; $code = $LASTEXITCODE }
+        finally { Pop-Location; $env:EDITION, $env:RUNNER_TEMP = $saved }
+        [pscustomobject]@{ Code = $code; Log = $log; Sum = Test-Path -LiteralPath (Join-Path $tree 'dist/LogAnalyzer-Retea-9.9.9-win-x64.zip.sha256') }
+    }
+    $r = Invoke-ZipStep 'zip-bun' ''
+    if ($r.Code -ne 0 -or -not $r.Sum) { $script:failures++; Write-Host "  FAIL: the packaging step on a good package (exit $($r.Code)): $($r.Log)" } else { Write-Host '  ok:   the packaging step of the workflow makes the archive of a good package' }
+    $r = Invoke-ZipStep 'zip-demo' 'docs/DEMONSTRATIE.txt'
+    if ($r.Code -eq 0 -or $r.Sum -or $r.Log -notmatch 'DEMONSTRATIE\.txt') { $script:failures++; Write-Host "  FAIL: the packaging step accepted a demonstration (exit $($r.Code)): $($r.Log)" } else { Write-Host '  ok:   the packaging step of the workflow refuses an archive with a file of the demonstration' }
 
     # The package as the step "Package layout" of the workflow builds it, from the documents of this tree.
     $real = Join-Path $tmp 'real'
