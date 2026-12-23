@@ -97,7 +97,11 @@ public class ControlReportNotApplicableTests
             Assert.Empty(ControlArchive.List(root, out var problems));
             Assert.Single(problems);
         }
-        finally { Directory.Delete(root, true); }
+        finally
+        {
+            foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(root, true);
+        }
     }
 
     [Fact]

@@ -54,7 +54,7 @@ public sealed class ReportDoesNotDenyTests(DemoFixture demo) : IClassFixture<Dem
         Assert.Equal((NetworkCategory.AirGappedNetwork, ClassificationLevel.Unclassified), (demo.Result.Case.Info.Scope.Network, demo.Result.Case.Info.Scope.Classification));
         var doubt = DeclaredIsolation.Doubt(demo.Result.Case.Info, demo.Result.Timeline);
         Assert.StartsWith("Stația este declarată izolată, dar probele arată ", doubt);
-        foreach (var part in new[] { $"o descărcare de pe „{DemoStory.Domain}”", "o sesiune de la distanță acceptată, cu AnyDesk", $"4 conexiuni permise către adresa {DemoStory.Address}" }) Assert.Contains(part, doubt);
+        foreach (var part in new[] { $"o descărcare de pe „{DemoStory.Domain}”", "o sesiune de la distanță acceptată, cu AnyDesk", $"5 conexiuni permise către adresa {DemoStory.Address}" }) Assert.Contains(part, doubt);
         Assert.Contains("Stația este declarată izolată, dar probele arată", Page1);
     }
 

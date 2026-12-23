@@ -19,8 +19,18 @@ public sealed class CaseLinkTests : IDisposable
 
     public void Dispose()
     {
-        foreach (var f in Directory.EnumerateFiles(_dir, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })) File.SetAttributes(f, FileAttributes.Normal);
+        var links = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, ReturnSpecialDirectories = false };
+        // the links first, each on its own: a recursive delete stops at a junction on Windows
+        Unlink(_dir);
+        foreach (var f in Directory.EnumerateFiles(_dir, "*", links)) File.SetAttributes(f, FileAttributes.Normal);
         Directory.Delete(_dir, true);
+
+        static void Unlink(string folder)
+        {
+            foreach (var d in Directory.GetDirectories(folder))
+                if (File.GetAttributes(d).HasFlag(FileAttributes.ReparsePoint)) Directory.Delete(d, false);
+                else Unlink(d);
+        }
     }
 
     private CaseWorkspace NewCase()

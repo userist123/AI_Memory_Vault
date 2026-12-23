@@ -715,8 +715,10 @@ public static class InvestigationReportText
             .Take(MaxGrave).OrderBy(f => f.FirstSeenUtc ?? f.LastSeenUtc ?? DateTimeOffset.MaxValue).ToList();
         var serious = new List<string>();
         if (DeclaredIsolation.Doubt(r.Case.Info, r.Timeline) is { Length: > 0 } doubt) serious.Add(doubt);
+        // when all the grave ones are supported the verdict above says it once: repeated at each, the words push the end of the conclusion to the next page
+        bool allSupported = all.Where(f => f.Severity >= Severity.High).All(Solid);
         foreach (var f in told)
-            serious.Add($"{Plain(f, zone, accountOfSid)} ({RoLabels.Severity(f.Severity).ToLowerInvariant()}, {(Solid(f) ? SupportedWords : f.Verification.State is StandardState.Contradicted or StandardState.Rejected ? "contrazisă de alte probe" : "doar indicativă")}; {f.FindingId})");
+            serious.Add($"{Plain(f, zone, accountOfSid)} ({RoLabels.Severity(f.Severity).ToLowerInvariant()}{(allSupported ? "" : Solid(f) ? ", " + SupportedWords : f.Verification.State is StandardState.Contradicted or StandardState.Rejected ? ", contrazisă de alte probe" : ", doar indicativă")}; {f.FindingId})");
         var named = told.Select(f => f.FindingId).ToList();
         var more = GraveLeftOut(all.Where(f => f.Severity >= Severity.High).ToList(), told);
         if (rules > 0) serious.Add(RoText.Capitalize(RuleSentence(rules)) + ".");

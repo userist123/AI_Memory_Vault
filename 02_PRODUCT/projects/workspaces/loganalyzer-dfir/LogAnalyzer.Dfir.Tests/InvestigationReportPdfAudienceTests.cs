@@ -57,7 +57,8 @@ public sealed class InvestigationReportPdfAudienceTests(DemoFixture demo, ITestO
             at = next;
         }
         // page 1 can be read alone: the conclusion and what to do
-        foreach (var whole in new[] { "Concluzie pe scurt", "Ce înseamnă pentru dumneavoastră", "doar ca material de lucru." }) Assert.Contains(Tight(whole), Tight(pages[0].Text));
+        foreach (var whole in new[] { "Concluzie pe scurt", "Ce înseamnă pentru dumneavoastră", "doar ca material de lucru." })
+            Assert.True(Tight(pages[0].Text).Contains(Tight(whole), StringComparison.Ordinal), $"nu este pe pagina 1: {whole}\n--- pagina 1\n{pages[0].Text}\n--- pagina 2\n{pages[1].Text}");
     }
 
     [Theory]

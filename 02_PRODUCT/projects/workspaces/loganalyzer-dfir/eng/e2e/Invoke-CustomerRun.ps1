@@ -175,19 +175,36 @@ public static class LaLog
     public static void Fill(string log, int events, int threads)
     {
         var writers = new System.Threading.Thread[threads];
+        Exception wrong = null;
         for (int t = 0; t < threads; t++)
         {
             int first = t;
             writers[t] = new System.Threading.Thread(delegate()
             {
-                using (var writer = new EventLog(log, ".", log))
-                    for (int i = first; i < events; i += threads)
-                        writer.WriteEntry("Contul proba" + (i % 40) + " a deschis fișierul C:\\Lucru\\dosar" + (i % 500) + "\\document" + i + ".docx de pe stația LAB-PC" + (i % 25) +
-                                          " în sesiunea 0x" + i.ToString("x"), i % 50 == 0 ? EventLogEntryType.Warning : EventLogEntryType.Information, 1000 + i % 20);
+                try
+                {
+                    using (var writer = new EventLog(log, ".", log))
+                        for (int i = first; i < events; i += threads) Write(writer, i);
+                }
+                catch (Exception e) { wrong = e; }      // one that left the thread would end the whole script, without a line about it
             });
             writers[t].Start();
         }
         foreach (var writer in writers) writer.Join();
+        if (wrong != null) throw new InvalidOperationException("jurnalul de probă nu s-a putut scrie: " + wrong.GetType().Name + ": " + wrong.Message);
+    }
+
+    // the service of a log made a moment ago refuses a write now and then: the same event is offered again, at most five times
+    static void Write(EventLog writer, int i)
+    {
+        for (int tries = 1; ; tries++)
+            try
+            {
+                writer.WriteEntry("Contul proba" + (i % 40) + " a deschis fișierul C:\\Lucru\\dosar" + (i % 500) + "\\document" + i + ".docx de pe stația LAB-PC" + (i % 25) +
+                                  " în sesiunea 0x" + i.ToString("x"), i % 50 == 0 ? EventLogEntryType.Warning : EventLogEntryType.Information, 1000 + i % 20);
+                return;
+            }
+            catch (Exception) { if (tries == 5) throw; System.Threading.Thread.Sleep(200 * tries); }
     }
 
     public static int Records;

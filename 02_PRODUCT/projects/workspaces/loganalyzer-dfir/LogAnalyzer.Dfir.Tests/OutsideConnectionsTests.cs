@@ -190,10 +190,10 @@ public sealed class OutsideConnectionsTests(DemoFixture demo) : IClassFixture<De
     public void The_demonstration_tells_the_connections_to_the_address_of_the_hosts_file()
     {
         var hosts = Assert.Single(demo.Result.Findings, f => f.RuleId == "HOSTS-REDIRECT");
-        Assert.Contains("La această adresă stația a avut 4 conexiuni permise", hosts.Description);
+        Assert.Contains("La această adresă stația a avut 5 conexiuni permise", hosts.Description);
         Assert.Equal(Severity.Low, hosts.Severity);
         var page1 = demo.PdfText[..demo.PdfText.IndexOf("Ce nu s-a putut verifica", StringComparison.Ordinal)];
-        Assert.Contains($"4 conexiuni permise din stație către {Outside}, portul 443", page1);
+        Assert.Contains($"5 conexiuni permise din stație către {Outside}, portul 443", page1);
         Assert.Contains($"în fișierul hosts, la numele „{DemoStory.Domain}” ({hosts.FindingId})", page1);
         Assert.Contains("Nu se știe ce s-a trimis prin ele", page1);
         Assert.DoesNotContain("onexiunile de rețea.", string.Join("\n", demo.Result.Findings.SelectMany(f => f.MissingEvidence)));

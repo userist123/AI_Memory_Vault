@@ -94,7 +94,7 @@
             </Border>
             
             <!-- Center Forensic DataGrid -->
-            <DataGrid AutomationProperties.Name="Evenimentele încărcate" Grid.Row="1" MinHeight="260" ItemsSource="{Binding Events}" x:Name="EventsGrid" controls:TableMenu.SearchText="{Binding SearchEventsText}" controls:TableMenu.SearchColumns="EventId,ProviderName,MachineName" SelectedItem="{Binding SelectedEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
+            <DataGrid Grid.Row="1" MinHeight="260" ItemsSource="{Binding Events}" x:Name="EventsGrid" AutomationProperties.Name="Evenimentele încărcate" controls:TableMenu.SearchText="{Binding SearchEventsText}" controls:TableMenu.SearchColumns="EventId,ProviderName,MachineName" SelectedItem="{Binding SelectedEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
                       VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
                 <DataGrid.ContextMenu>
                     <ContextMenu Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
@@ -166,7 +166,7 @@
                     <Expander.Header>
                         <TextBlock Text="Arborele proceselor" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                     </Expander.Header>
-                    <TreeView AutomationProperties.Name="Arborele proceselor" MaxHeight="240" Margin="0,6,0,0" ItemsSource="{Binding ProcessTreeNodes}" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextPrimaryBrush}">
+                    <TreeView MaxHeight="240" Margin="0,6,0,0" ItemsSource="{Binding ProcessTreeNodes}" AutomationProperties.Name="Arborele proceselor" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextPrimaryBrush}">
                         <TreeView.Resources>
                             <HierarchicalDataTemplate DataType="{x:Type vm:ProcessNode}" ItemsSource="{Binding Children}">
                                 <StackPanel Orientation="Horizontal" Margin="2">
