@@ -206,9 +206,9 @@ public sealed partial class CaseWorkspace
 
         try
         {
-            Directory.CreateDirectory(Path.Combine(Root, "Analysis"));
-            Json.Write(InvalidationsPath, new InvalidationsFile { CaseId = Info.CaseId, GeneratedUtc = r.AtUtc, DependenciesSource = source, Items = r.Invalidations });
-            Json.Write(RecheckPath, r);
+            Directory.CreateDirectory(Own(Path.Combine(Root, "Analysis")));
+            Json.Write(Own(InvalidationsPath), new InvalidationsFile { CaseId = Info.CaseId, GeneratedUtc = r.AtUtc, DependenciesSource = source, Items = r.Invalidations });
+            Json.Write(Own(RecheckPath), r);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -223,7 +223,8 @@ public sealed partial class CaseWorkspace
     private EvidenceCheck CheckEvidence(EvidenceItem e, CancellationToken ct)
     {
         if (!TryFullPath(e.StoredPath, out var full))
-            return new(e.EvidenceId, e.StoredPath, e.Sha256, null, EvidenceCheckStatus.Missing, OutsideCaseReason);
+            return new(e.EvidenceId, e.StoredPath, e.Sha256, null, EvidenceCheckStatus.Missing,
+                Inside(e.StoredPath, out var led) && LinkOnTheWay(led) is { } link ? $"{OutsideCaseReason} prin legătura „{RoText.ReadablePath(link)}”" : OutsideCaseReason);
         if (!File.Exists(full)) return new(e.EvidenceId, e.StoredPath, e.Sha256, null, EvidenceCheckStatus.Missing);
         if (e.Sha256.Length == 0) return new(e.EvidenceId, e.StoredPath, e.Sha256, null, EvidenceCheckStatus.NoBaseline, "indexul nu are SHA-256 de referință");
         try

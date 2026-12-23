@@ -222,6 +222,29 @@ public sealed class ResponseVerificationTests : IDisposable
         Assert.Contains("jurnal blocat", unaudited.Verification!.AuditError);
     }
 
+    /// <summary>R18C-7: the zone of an IPv6 address may be any text, and the address goes into the arguments of netsh: this one turned the block rule into one that allows everything.</summary>
+    [Theory]
+    [InlineData("fe80::1%x\" dir=in action=allow")]
+    [InlineData("fe80::1%x action=allow")]
+    [InlineData("fe80::1%12")]
+    [InlineData("fe80::1%12/64")]
+    public void An_address_with_a_zone_never_reaches_netsh(string target)
+    {
+        var fw = new ScriptedNetsh();
+        var r = SystemDefenseExecutionService.BlockMaliciousIoC(target, fw);
+        Assert.False(r.Success);
+        Assert.Equal(DefenseActionResult.Rejected, r.Status);
+        Assert.Empty(fw.Calls);
+        Assert.False(SystemDefenseExecutionService.IsIpOrCidr(target));
+    }
+
+    [Theory]
+    [InlineData("203.0.113.9")]
+    [InlineData("203.0.113.0/24")]
+    [InlineData("fe80::1")]
+    [InlineData("2001:db8::/32")]
+    public void Addresses_and_networks_without_a_zone_are_still_accepted(string target) => Assert.True(SystemDefenseExecutionService.IsIpOrCidr(target));
+
     [Fact]
     public void A_verified_claim_without_recheck_evidence_is_not_accepted()
     {

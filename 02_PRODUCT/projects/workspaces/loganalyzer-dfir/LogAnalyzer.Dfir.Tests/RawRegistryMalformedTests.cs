@@ -106,6 +106,22 @@ public sealed class RawRegistryMalformedTests : IDisposable
         Assert.Contains("circular", Corrupt(() => reg.ReadValue("x", "v")).Message);
     }
 
+    /// <summary>R18C-4: the measure taken before a hive is given to another reader must itself end on a looping hive, and count each key once.</summary>
+    [Fact]
+    public void The_extent_of_a_looping_hive_ends_and_counts_each_key_once()
+    {
+        // "x" lists the root and itself again
+        var looping = Hive(1, put => { put(ListCell, List("lf", ChildCell)); put(ChildCell, Nk("x", 2, 0x140)); put(0x140, List("lf", RootCell, ChildCell)); });
+        Assert.Equal((1, 5L + 7), Bounded(() => Open(looping).Extent(512, 1_000)));      // "\ROOT" and "\ROOT\x"
+        Assert.Equal((1, 5L), Bounded(() => Open(looping).Extent(0, 1_000)));            // one level over the limit is enough to know it
+        Assert.True(Bounded(() => Open(looping).Extent(512, 10)).Characters > 10);
+
+        // a list that cannot be read leaves its branch out
+        var damaged = Hive(1, put => put(ListCell, List("ri", ListCell)));
+        Assert.Equal((0, 5L), Bounded(() => Open(damaged).Extent(512, 1_000)));
+        Assert.Throws<OperationCanceledException>(() => Open(looping).Extent(512, 1_000, new CancellationToken(canceled: true)));
+    }
+
     [Fact]
     public void Two_ri_lists_pointing_at_each_other_are_a_parse_error()
     {
