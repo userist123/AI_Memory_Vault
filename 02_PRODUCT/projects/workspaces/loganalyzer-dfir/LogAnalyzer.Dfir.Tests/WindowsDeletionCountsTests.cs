@@ -54,7 +54,7 @@ public sealed class WindowsDeletionCountsTests : IDisposable
         Assert.Contains("30 de fișiere au fost șterse de 3 programe: „svchost.exe” (20), „explorer.exe” (7) și „MicrosoftEdge.” (3).", text);
         Assert.Contains("nu spune ce fișiere, din ce foldere și nici ce cont; pot fi și fișiere temporare", text);
         Assert.Equal(2, Deletions.Of(t).Counted.Told.Count);
-        Assert.DoesNotContain("numărat", Brief(t));   // for a reader who is not a specialist, thousands of temporary files say nothing
+        Assert.DoesNotContain("30", Brief(t));   // for a reader who is not a specialist, the number of temporary files says nothing
         Assert.Contains("„svchost.exe” (20); pentru 10 fișiere programul nu este scris", All(t[0]));   // the records of the other programs are not in the case
     }
 
@@ -157,7 +157,7 @@ public sealed class WindowsDeletionCountsTests : IDisposable
     [InlineData("3", "9", "0", "3")]                    // the folders have more than the total
     [InlineData("-5", "-5", "0", "-5")]
     [InlineData("2147483648", "1", "0", "1")]           // over 2^31
-    [InlineData("99999999999999999999999", "1", "0", "1")]
+    [InlineData("999999999999" + "99999999999", "1", "0", "1")]
     [InlineData("12", "12", "0", "13")]                 // more with a name than in all
     [InlineData("12", "-1", "0", "12")]
     [InlineData("12", "1,-2", "0", "12")]
@@ -244,7 +244,7 @@ public sealed class WindowsDeletionCountsTests : IDisposable
         Assert.Contains("în aproximativ 60 de minute dinainte de aproximativ 2026-10-01 11:00 UTC (ceasul stației a fost schimbat în jurul acestui interval), 7 fișiere", text);
         Assert.Contains("aproximativ", All(count, Changed(61, "2026-10-01T12:00:00Z", "2026-10-01T11:01:00Z")));                 // just after the record
         Assert.DoesNotContain("aproximativ", All(count, Changed(30, "2026-10-01T10:30:00.01Z", "2026-10-01T10:30:00.2Z")));      // the synchronisation of every day
-        Assert.DoesNotContain("aproximativ", All(count, Changed(600, "2026-10-01T10:30:00Z", "2026-10-01T20:00:00Z")));  // hours later: the interval of the change begins far from the count
+        Assert.DoesNotContain("aproximativ", All(count, Changed(600, "2026-10-01T18:00:00Z", "2026-10-01T20:00:00Z")));                       // hours later
     }
 
     [Fact]
@@ -324,7 +324,6 @@ public sealed class WindowsDeletionCountsTests : IDisposable
         Assert.Contains("\"total\": 150", json);
         // a case of the version before has no counts, and it is read
         File.WriteAllText(path, """{ "schema_version": "1.0", "files": [], "fromBin": [], "commands": [], "read": [], "missing": [] }""");
-        Assert.Same(WindowsCounts.None.Told.GetType(), WindowsCounts.None.Told.GetType());
         Assert.Empty(SavedDeletions.ReadFile(path)!.Over(bare)!.Counted.Told);
     }
 

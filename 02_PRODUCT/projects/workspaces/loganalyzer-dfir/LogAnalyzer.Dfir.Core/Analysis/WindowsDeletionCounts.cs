@@ -67,7 +67,7 @@ public static class WindowsDeletionCounts
     /// </summary>
     internal const int Many = 100;
     private const int MaxText = 200_000, MaxName = 64, MaxPrograms = 20, MaxTold = 3;
-    private const string OtherFolders = "alte foldere", NoName = "nume nescris";
+    private const string OtherFolders = "alte foldere", NoName = "nume nescris", UnknownStation = "necunoscută";
 
     private static readonly (string Field, string Folder)[] KnownFolders =
     [
@@ -114,6 +114,7 @@ public static class WindowsDeletionCounts
         {
             if (field(name).Trim() is not { Length: > 0 } written) continue;
             if (Numbers(written) is not var (counts, gap)) { whole = false; continue; }
+            if (counts is [0]) continue;   // nothing from this folder, by any program
             if (counts.Count > 1) { even &= between is null || between == gap; between = gap; }
             lists.Add((folder, counts));
         }
@@ -187,7 +188,7 @@ public static class WindowsDeletionCounts
         {
             if (Read(k => F(e, k)) is not { } r) continue;
             if (!r.AddsUp) unusable++;
-            else if (r.Total > 0) rows.Add((e, r, VolumeOf(F(e, "VolumeName")), stations.Several ? stations.Name(RecordStations.Of(e)) is { Length: > 0 } name ? name : "necunoscută" : ""));
+            else if (r.Total > 0) rows.Add((e, r, VolumeOf(F(e, "VolumeName")), stations.Several ? stations.Name(RecordStations.Of(e)) is { Length: > 0 } name ? name : UnknownStation : ""));
         }
 
         var counts = new List<CountedDeletions>();
@@ -338,7 +339,7 @@ public static class WindowsDeletionCounts
     }
 
     private static string Counted(CountedDeletions c, string interval, int max) =>
-        $"{(c.Station.Length > 0 ? $"Pe stația „{c.Station}” Windows" : "Windows")} a numărat singur: {interval}, {Files(c.Total)} {(c.Total == 1 ? "a fost șters" : "au fost șterse")}{(c.Volume.Length > 0 ? $" de pe unitatea {c.Volume}" : "")}{From(c)}{By(c, max)}.";
+        $"{c.Station switch { "" => "Windows", UnknownStation => "Pe o stație necunoscută Windows", _ => $"Pe stația „{c.Station}” Windows" }} a numărat singur: {interval}, {Files(c.Total)} {(c.Total == 1 ? "a fost șters" : "au fost șterse")}{(c.Volume.Length > 0 ? $" de pe unitatea {c.Volume}" : "")}{From(c)}{By(c, max)}.";
 
     private static string NotSaid(CountedDeletions c) => c.OfFolders ? "Înregistrarea nu spune ce fișiere și nici ce cont" : "Înregistrarea nu spune ce fișiere, din ce foldere și nici ce cont; pot fi și fișiere temporare ale Windows sau ale programelor";
 
