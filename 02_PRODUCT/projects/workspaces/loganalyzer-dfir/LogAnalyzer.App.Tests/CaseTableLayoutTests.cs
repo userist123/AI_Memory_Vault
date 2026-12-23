@@ -121,4 +121,18 @@ public sealed class CaseTableLayoutTests
             Assert.Contains(Columns(grid), c => Of(c, "ElementStyle") is "{StaticResource ThreeLineTextStyle}" or "{StaticResource TwoLineTextStyle}");
         }
     }
+
+    /// <summary>T5-6: after „Arată dovezile” only its first line was on the screen, the evidence stood below the edge of the sheet.</summary>
+    [Fact]
+    public void The_part_opened_in_the_sheet_comes_on_the_screen()
+    {
+        Assert.Equal("FindingSheet_Click", Of(Named(Page(), "FindingSheet"), "ButtonBase.Click"));
+        // the click brings the row of the four buttons to the top; the four parts stand directly under it, so nothing may come between
+        var card = XDocument.Load(Path.Combine(AppSource.Dir(), "Views", "Controls", "FindingCard.xaml"));
+        var row = card.Descendants().Single(e => Of(e, "Command") == "{Binding ShowEvidenceCommand}").Parent!;
+        Assert.Equal("WrapPanel", row.Name.LocalName);
+        Assert.All(row.Elements(), e => Assert.Equal("Button", e.Name.LocalName));
+        Assert.Equal(["IsWhyOpen", "IsEvidenceOpen", "IsVerifyOpen", "IsTodoOpen"],
+            row.ElementsAfterSelf().Take(4).Select(e => (Of(e, "Visibility") ?? "").Replace("{Binding ", "").Split(',')[0]));
+    }
 }

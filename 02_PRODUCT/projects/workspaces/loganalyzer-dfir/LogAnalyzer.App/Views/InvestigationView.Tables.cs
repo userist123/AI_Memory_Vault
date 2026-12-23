@@ -84,6 +84,16 @@ namespace LogAnalyzer.UI.Views
             });
         }
 
+        /// <summary>„Arată dovezile” and the buttons beside it open their part directly under their row: the row goes to the top of the sheet, so the part is on the screen at once.</summary>
+        private void FindingSheet_Click(object sender, RoutedEventArgs e)
+        {
+            if (e.OriginalSource is not Button button || VisualTreeHelper.GetParent(button) is not WrapPanel row) return;
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+            {
+                if (row.IsVisible && row.IsDescendantOf(FindingSheet)) FindingSheet.ScrollToVerticalOffset(FindingSheet.VerticalOffset + row.TranslatePoint(new Point(), FindingSheet).Y);
+            });
+        }
+
         private static ScrollViewer? PageAround(DependencyObject? from)
         {
             while (from is not null && (from = VisualTreeHelper.GetParent(from)) is not ScrollViewer) { }
