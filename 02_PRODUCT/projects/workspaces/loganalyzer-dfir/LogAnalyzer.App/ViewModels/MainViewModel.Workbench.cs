@@ -85,7 +85,7 @@ namespace LogAnalyzer.UI.ViewModels
                             {
                                 (files, note) = WorkbenchFiles(ws.LoadEvidence(), e => ws.TryFullPath(e.StoredPath, out var p) && File.Exists(p) ? new FileInfo(p).Length : null);
                             }
-                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { note = $" Fișierele probă nu au putut fi citite ({ex.Message})."; }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { note = $" Fișierele probă nu au putut fi citite ({LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')})."; }
                         }
                         var corpus = $"Date testate: cazul {ws.Info.CaseId}, {open.Timeline.Count:N0} evenimente din cronologie"
                             + (kind == RuleLabKind.Yara ? $", {LogAnalyzer.Dfir.Language.RoText.Count(files.Count, "fișier probă", "fișiere probă")} de cel mult 64 MB" : "") + "." + note;
@@ -99,7 +99,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }, ct);
             }
             catch (OperationCanceledException) { result = new("Testul a fost oprit; nu există rezultat.", "", true); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { result = new($"Testul nu a putut fi făcut: {ex.Message}", "", true); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { result = new($"Testul nu a putut fi făcut: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}", "", true); }
             if (text != WorkbenchRuleContent) return;   // the text changed while the test ran
             WorkbenchStatusMessage = result.Status;
             WorkbenchCompileResult = result.Details;

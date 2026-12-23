@@ -668,7 +668,7 @@ namespace LogAnalyzer.UI.ViewModels
                 string categoriesPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Categories");
                 _kbService.LoadCategories(categoriesPath);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { StatusMessage = $"Baza de cunoștințe (Categories) nu a putut fi încărcată: {ex.Message}"; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { StatusMessage = $"Baza de cunoștințe (Categories) nu a putut fi încărcată: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}"; }
 
             IssuesView = CollectionViewSource.GetDefaultView(DetectedIssues);
             IssuesView.Filter = FilterIssues;
@@ -874,6 +874,7 @@ namespace LogAnalyzer.UI.ViewModels
             try
             {
                 var (table, filters) = await Task.Run(ScreenTable());
+                if (ReplacedMeanwhile()) return;
                 if (table is null) { StatusMessage = "Pagina aceasta nu are un tabel de exportat; nu s-a creat niciun fișier."; return; }
                 if (table.Count == 0)
                 {
@@ -881,11 +882,11 @@ namespace LogAnalyzer.UI.ViewModels
                     MessageBox.Show(StatusMessage, "Nimic de exportat", MessageBoxButton.OK, MessageBoxImage.Information);
                     return;
                 }
-                await SaveTableCsvAsync(table, filters);
+                await SaveTableCsvAsync(table, filters, ofThePages: true);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Eroare la exportul tabelului: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"Eroare la exportul tabelului: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -926,6 +927,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 try
                 {
+                    if (ReplacedMeanwhile()) return;   // while the name was chosen: the numbers below may be those of the new data already
                     var summary = new AdAuditSummary
                     {
                         TotalAdEventsAnalyzed = AdEventsAnalyzedCount,
@@ -955,7 +957,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Eroare la exportul raportului Active Directory: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show($"Eroare la exportul raportului Active Directory: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
         }
@@ -976,6 +978,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 try
                 {
+                    if (ReplacedMeanwhile()) return;   // while the name was chosen: the numbers below may be those of the new data already
                     var adSummary = new AdAuditSummary
                     {
                         TotalAdEventsAnalyzed = AdEventsAnalyzedCount,
@@ -1015,7 +1018,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Eroare la exportul raportului HTML: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show($"Eroare la exportul raportului HTML: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
         }
@@ -1036,6 +1039,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 try
                 {
+                    if (ReplacedMeanwhile()) return;   // while the name was chosen: the numbers below may be those of the new data already
                     var adSummary = new AdAuditSummary
                     {
                         TotalAdEventsAnalyzed = AdEventsAnalyzedCount,
@@ -1076,7 +1080,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Eroare la exportul raportului PDF: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show($"Eroare la exportul raportului PDF: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
         }
@@ -1137,8 +1141,8 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex)
             {
-                CollectionLogs += $"[Eroare fatală] {ex.Message}" + Environment.NewLine;
-                CollectionResultText = $"Colectarea s-a oprit cu o eroare: {ex.Message}";
+                CollectionLogs += $"[Eroare fatală] {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}" + Environment.NewLine;
+                CollectionResultText = $"Colectarea s-a oprit cu o eroare: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}";
             }
             finally
             {
@@ -1208,7 +1212,7 @@ namespace LogAnalyzer.UI.ViewModels
                         }
                     }
                 }
-                catch (RegexMatchTimeoutException ex) { SelectedEventProperties.Add(new("Eroare extragere câmpuri", ex.Message)); }
+                catch (RegexMatchTimeoutException ex) { SelectedEventProperties.Add(new("Eroare extragere câmpuri", LogAnalyzer.Dfir.Language.ErrorText.Of(ex))); }
             }
 
             SelectedEventThreatScenario = assessment.ThreatScenarioRo;
@@ -1398,7 +1402,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    StatusMessage = $"Eroare la citirea directorului: {ex.Message}";
+                    StatusMessage = $"Eroare la citirea directorului: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}";
                     return;
                 }
                 await ProcessFilesAsync(files);
@@ -1427,6 +1431,7 @@ namespace LogAnalyzer.UI.ViewModels
                     var issues = ReportableIssues();
                     var hashes = ReportHashes();
                     var (timeline, total, scope) = await Task.Run(() => (_databaseService.GetTimeline(500, 0, null).ToList(), _databaseService.GetTimelineCount(null), SessionScope()));
+                    if (ReplacedMeanwhile()) return;
                     if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "pdf-forensic", issues.Count, dialog.FileName,
                             () => PdfReportService.GenerateReport(dialog.FileName, issues, timeline, hashes, total, scope)) is { } refused) { ShowExportRefused(refused); return; }
                     StatusMessage = InvestigationViewModel.SavedIn("Raportul a fost salvat", dialog.FileName);
@@ -1468,13 +1473,14 @@ namespace LogAnalyzer.UI.ViewModels
                     var issues = ReportableIssues();
                     var indicators = SessionIndicators.Collect(issues);
                     var scope = await Task.Run(SessionScope);
+                    if (ReplacedMeanwhile()) return;
                     if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "json-stix", issues.Count, dialog.FileName,
                             () => StixMispExportService.ExportToStix21(dialog.FileName, issues, indicators.Indicators.ToList(), coverage: indicators.Summary, scope: scope)) is { } refused) { ShowExportRefused(refused); return; }
                     StatusMessage = $"Export STIX 2.1: {indicators.Summary}.";
                 }
                 catch (Exception ex)
                 {
-                    StatusMessage = $"Eroare STIX: {ex.Message}";
+                    StatusMessage = $"Eroare STIX: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}";
                 }
             }
         }
@@ -1493,13 +1499,14 @@ namespace LogAnalyzer.UI.ViewModels
                     var issues = ReportableIssues();
                     var indicators = SessionIndicators.Collect(issues);
                     var scope = await Task.Run(SessionScope);
+                    if (ReplacedMeanwhile()) return;
                     if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "json-misp", issues.Count, dialog.FileName,
                             () => StixMispExportService.ExportToMispJson(dialog.FileName, issues, indicators.Indicators.ToList(), OperatorName, indicators.Summary, scope)) is { } refused) { ShowExportRefused(refused); return; }
                     StatusMessage = $"Export MISP JSON: {indicators.Summary}.";
                 }
                 catch (Exception ex)
                 {
-                    StatusMessage = $"Eroare MISP: {ex.Message}";
+                    StatusMessage = $"Eroare MISP: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}";
                 }
             }
         }
@@ -1510,13 +1517,17 @@ namespace LogAnalyzer.UI.ViewModels
         /// </summary>
         private IDisposable? _connectivitySubscription;
 
+        /// <summary>A moment in a sentence that stands alone: on the clock chosen for the tables, which it names.</summary>
+        internal static string MomentOnTheTableClock(DateTimeOffset moment) =>
+            $"{TableClock.Instance.Format(moment, "dd.MM.yyyy HH:mm:ss")} ({(TableClock.Instance.Choice == ClockChoice.Utc ? "UTC" : "ora României")})";
+
         private void WatchIsolatedStationConnectivity()
         {
             _connectivitySubscription = _connectivityWatcher.Watch(snapshot =>
             {
                 if (snapshot.State is ConnectivityState.NoNetwork or ConnectivityState.Unknown) return;
 
-                var warning = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} — stația pornită în modul AirGapped are acum " +
+                var warning = $"{MomentOnTheTableClock(DateTimeOffset.UtcNow)} — stația pornită în modul AirGapped are acum " +
                               $"{(snapshot.State == ConnectivityState.Internet ? "conexiune la Internet" : "conexiune la o rețea locală")} " +
                               $"({string.Join("; ", snapshot.Details)}). Funcțiile de rețea rămân blocate.";
                 Application.Current?.Dispatcher?.Invoke(() =>
@@ -1545,7 +1556,7 @@ namespace LogAnalyzer.UI.ViewModels
             };
             _liveWatcher.OnErrorOccurred += ex =>
             {
-                Application.Current?.Dispatcher?.Invoke(() => { LiveMonitoringStatusText = $"Eroare live: {ex.Message}"; _liveStatus.Pin(); });
+                Application.Current?.Dispatcher?.Invoke(() => { LiveMonitoringStatusText = $"Eroare live: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}"; _liveStatus.Pin(); });
             };
             // Events arrive on thread-pool threads, possibly hundreds per second: queue them and let one UI timer apply them in batches
             // instead of one synchronous Dispatcher.Invoke per event (senior review L11).
@@ -1677,7 +1688,7 @@ namespace LogAnalyzer.UI.ViewModels
             try { var ws = LogAnalyzer.UI.Services.LiveCase.Get(); sink = (a, d) => ws.Audit("defense." + a, d); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                var why = ex.Message;
+                var why = LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
                 sink = (_, _) => throw new IOException("cazul stației nu poate fi deschis: " + why);
             }
             return res.RecordTo(sink);
@@ -2094,6 +2105,7 @@ namespace LogAnalyzer.UI.ViewModels
                 // with a case open the alerts are its findings: what the score adds from the session must not count their events again
                 var caseFindings = Investigation.CurrentResult?.Case is null ? null : DetectedIssues.ToList();
                 var dataSet = _dataSet;
+                var analysisOf = Replacements();
                 var bg = await Task.Run(() =>
                 {
                     var stored = _databaseService.GetEvents(50000, 0, null, null, null).ToList();
@@ -2118,8 +2130,10 @@ namespace LogAnalyzer.UI.ViewModels
                         SecurityRead = ev.Count > 0 && SecurityLogLoaded(), DeviceRead = ev.Count > 0 && DeviceSourceLoaded(),
                     };
                 });
+                SayWhatAnOlderVersionDid();   // when it was found by this read
                 // another data set came while this one was read: its own analysis follows, and nothing of the old one is shown next to it
                 if (_analysisRerun || dataSet != _dataSet) return;
+                _analysisOf = analysisOf;
                 var eventsForAnalysis = bg.Events;
                 var anomalies = bg.Anomalies;
                 var yaraMatches = bg.Yara;
@@ -2277,7 +2291,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                StatusMessage = "Analiza nu a putut fi făcută: " + ex.Message;
+                StatusMessage = "Analiza nu a putut fi făcută: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             }
             finally
             {
@@ -2357,8 +2371,8 @@ namespace LogAnalyzer.UI.ViewModels
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show($"Eroare: {ex.Message}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
-                        StatusMessage = $"Eroare procedură: {ex.Message}";
+                        MessageBox.Show($"Eroare: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}", "Eroare", MessageBoxButton.OK, MessageBoxImage.Error);
+                        StatusMessage = $"Eroare procedură: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}";
                     }
                 }
             }
