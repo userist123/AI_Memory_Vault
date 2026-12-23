@@ -297,7 +297,7 @@ namespace LogAnalyzer.Infrastructure.Services
             DatabaseKeyUnreadableException or DatabaseNewerException or DatabaseDamagedException => error.Message,
             InvalidDataException => error.Message,               // a block that cannot be unpacked, or a row that did not come out of it as it went in
             SqliteException { SqliteErrorCode: SqliteNotADatabase } => "fișierul bazei de lucru este deteriorat sau a fost scris cu altă cheie",
-            SqliteException { SqliteErrorCode: SqliteCorrupt } => "fișierul bazei de lucru este deteriorat",
+            SqliteException { SqliteErrorCode: SqliteCorrupt } or SqliteException { SqliteExtendedErrorCode: SqliteShortRead } => "fișierul bazei de lucru este deteriorat",
             _ => null,
         };
 
@@ -327,8 +327,8 @@ namespace LogAnalyzer.Infrastructure.Services
                 catch (IOException) when (tries < 50 && File.Exists(path)) { Thread.Sleep(100); }
         }
 
-        // sqlite3.h: SQLITE_ERROR (a table that is not there), SQLITE_BUSY, SQLITE_INTERRUPT, SQLITE_IOERR, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_CANTOPEN, SQLITE_NOTADB (what SQLCipher answers to a wrong key).
-        private const int SqliteError = 1, SqliteBusy = 5, SqliteInterrupt = 9, SqliteIoError = 10, SqliteCorrupt = 11, SqliteFull = 13, SqliteCannotOpen = 14, SqliteNotADatabase = 26;
+        // sqlite3.h: SQLITE_ERROR (a table that is not there), SQLITE_BUSY, SQLITE_INTERRUPT, SQLITE_IOERR, SQLITE_CORRUPT, SQLITE_FULL, SQLITE_CANTOPEN, SQLITE_NOTADB (the answer to a wrong key), SQLITE_IOERR_SHORT_READ (a file that ends before its salt).
+        private const int SqliteError = 1, SqliteBusy = 5, SqliteInterrupt = 9, SqliteIoError = 10, SqliteCorrupt = 11, SqliteFull = 13, SqliteCannotOpen = 14, SqliteNotADatabase = 26, SqliteShortRead = 522;
 
         internal WriteTurn Writing { get; } = new();
         private int _emptied;   // goes up when the database begins to be emptied and when that is done: odd = a reader may find no tables
@@ -727,6 +727,30 @@ namespace LogAnalyzer.Infrastructure.Services
             }
         }
 
+        /// <summary>
+        /// The library reads the salt from the file when it is given the key. While the file is still empty every connection makes one of its own and the first that writes decides: to the others,
+        /// opened at the same moment, the new database looks damaged (NOTADB), or half of its salt is there (short read). A connection opened after that reads the salt whole.
+        /// </summary>
+        private static SqliteConnection OpenWithKey(string path, byte[] key)
+        {
+            for (var tries = 1; ; tries++)
+            {
+                var connection = new SqliteConnection(CreateConnectionString(path));
+                try
+                {
+                    connection.Open();
+                    SetKey(connection, key);
+                    _ = Number(connection, "SELECT count(*) FROM sqlite_master");
+                    return connection;
+                }
+                catch (Exception ex)
+                {
+                    connection.Dispose();
+                    if (tries == 3 || ex is not (SqliteException { SqliteErrorCode: SqliteNotADatabase } or SqliteException { SqliteExtendedErrorCode: SqliteShortRead })) throw;
+                }
+            }
+        }
+
         private static string CreateConnectionString(string path) => new SqliteConnectionStringBuilder
         {
             DataSource = path,
@@ -741,33 +765,24 @@ namespace LogAnalyzer.Infrastructure.Services
         /// <summary>The statements that give a connection its key. The database is written in the format of SQLCipher 4, so that one made before the change of library opens.</summary>
         internal static string KeyOf(byte[] key) => $"PRAGMA cipher = 'sqlcipher'; PRAGMA legacy = 4; PRAGMA key = \"x'{Convert.ToHexString(key).ToLowerInvariant()}'\";";
 
-        private void ApplyKey(SqliteConnection connection)
-        {
-            var key = GetOrCreateKey();
-            SetKey(connection, key);
-            try { _ = Number(connection, "SELECT count(*) FROM sqlite_master"); }
-            catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteNotADatabase)
-            {
-                // The salt is read from the file when the key is given. While the file is still empty every connection makes one of its own, and the first that writes decides:
-                // to the others, opened at the same moment, the new database looks damaged until they give the key again.
-                SetKey(connection, key);
-                _ = Number(connection, "SELECT count(*) FROM sqlite_master");
-            }
-        }
-
         private static void SetKey(SqliteConnection connection, byte[] key)
         {
             using var command = connection.CreateCommand();
-            command.CommandText = $@"
-                {KeyOf(key)}
+            command.CommandText = KeyOf(key);
+            using (var answers = command.ExecuteReader())
+            {
+                // the first answer is the name of the cipher; a library that cannot encrypt passes over the statement without an error and would write the database for anyone to read
+                if (!answers.Read() || answers.GetValue(0) as string != "sqlcipher") throw new InvalidOperationException("biblioteca bazei de date din acest pachet nu poate cifra baza de lucru; instalați din nou aplicația");
+                while (answers.NextResult()) { }       // a key that was not taken is told only here: closed before the last answer, the reader hides the error
+            }
+            command.CommandText = @"
                 PRAGMA journal_mode = WAL;
                 PRAGMA synchronous = NORMAL;
                 PRAGMA temp_store = MEMORY;
                 PRAGMA cache_size = -64000;
                 PRAGMA busy_timeout = 5000;
             ";
-            // the first answer is the name of the cipher; a library that cannot encrypt passes over the statement without an error and would write the database for anyone to read
-            if (command.ExecuteScalar() as string != "sqlcipher") throw new InvalidOperationException("biblioteca bazei de date din acest pachet nu poate cifra baza de lucru; instalați din nou aplicația");
+            command.ExecuteNonQuery();
         }
 
         private byte[] GetOrCreateKey()
@@ -829,7 +844,7 @@ namespace LogAnalyzer.Infrastructure.Services
             catch (Exception ex)
             {
                 if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-                throw new InvalidOperationException("The existing database could not be migrated. The original database was left unchanged.", ex);
+                throw new InvalidOperationException($"baza de lucru a versiunii vechi, fără cifrare, nu a putut fi copiată în cea cifrată și a rămas neatinsă („{ex.Message}”)", ex);
             }
         }
 
@@ -859,18 +874,9 @@ namespace LogAnalyzer.Infrastructure.Services
 
         private SqliteConnection OpenEncryptedConnection(string path)
         {
-            var connection = new SqliteConnection(CreateConnectionString(path));
+            SqliteConnection connection;
             _files.EnterReadLock();
-            try
-            {
-                connection.Open();
-                ApplyKey(connection);
-            }
-            catch
-            {
-                connection.Dispose();
-                throw;
-            }
+            try { connection = OpenWithKey(path, GetOrCreateKey()); }
             finally { _files.ExitReadLock(); }
             try
             {

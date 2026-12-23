@@ -57,7 +57,7 @@ Fiecare modul cu risc a avut un revizor separat, cu probe reproduse. Defectele g
 
 - **6.1:** trunchierea simultană, de aceeași lungime, a jurnalului fluxului și a auditului cazului nu se vede. Auditul cazului nu este sigilat cu cheie. Ce rămâne ca detecție: capătul fluxului trecut în registrul de închidere.
 - **6.12:** un administrator poate restaura o stare veche, completă și sigilată a depozitului de pachete; sigiliul nu are contor monoton.
-- **6.16:** deciziile din fluxul de lucru sunt legate de numărul constatării (F-nnnn), care se poate schimba la reanaliză.
+- **6.16:** deciziile din fluxul de lucru sunt legate de conținutul constatării (probele citate și ce spune ea), nu de numărul ei (F-nnnn), care se poate schimba la reanaliză.
 
 - **6.10:** același controler scris o dată cu numele scurt și altă dată cu FQDN apare ca două stații. Domeniile se compară după prima etichetă. Rândurile CSV identice din probe diferite se numără de două ori.
 - **6.8:** două reguli de bază fără `id` în același fișier au același RuleId (numele fișierului); amprentele diferă. `generate` este acceptat, dar regulile de bază raportează mereu și propriile potriviri.

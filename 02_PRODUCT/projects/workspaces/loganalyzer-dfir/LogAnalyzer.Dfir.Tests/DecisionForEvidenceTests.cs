@@ -631,6 +631,8 @@ public sealed class DecisionForEvidenceTests : IDisposable
         Assert.NotEqual(Of(Cites("F-0002", @"Rulat C:\F-0002.exe")), Of(Cites("F-0003", @"Rulat C:\F-0003.exe")));
         Assert.Equal(Of(Cites("F-0002", "d", "excludere (prima detecție: F-0002, 2026-12-21)")), Of(Cites("F-0003", "d", "excludere (prima detecție: F-0003, 2026-12-21)")));
         Assert.Equal(Of(Cites("F-0002", "Aceeași adresă apare și în CRED-BRUTEFORCE F-0002, în aceeași perioadă.")), Of(Cites("F-0003", "Aceeași adresă apare și în CRED-BRUTEFORCE F-0003, în aceeași perioadă.")));
+        // the list of links is in a file of the case: only a number of a finding can be passed over (review R24, 4)
+        Assert.All(new[] { "nesemnat", "F-", "F-00x2" }, word => Assert.NotEqual(Of(Cites(word, $"Program {word}, rulat.")), Of(Cites("F-0002", "Program , rulat."))));
     }
 
     /// <summary>The findings that tell a sequence cite the numbers of its steps too („constatări F-0002, F-0003)”): the text is the one written by the rule.</summary>

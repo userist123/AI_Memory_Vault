@@ -14,6 +14,7 @@ Prima versiune destinată vânzării.
 - Încărcarea fișierelor locale în toate modulele; paginare la evenimente, cronologie și registru.
 - Notele analistului se salvează în cazul deschis.
 - Runtime .NET 10.0.16 inclus în pachet; YamlDotNet 18.1.2.
+- Baza de lucru este cifrată cu SQLite3 Multiple Ciphers 2.8.0 (SQLite 3.54.1), în locul unei biblioteci care nu mai primea reparații. Bazele existente se deschid fără nicio conversie.
 - `LogAnalyzer.Motor.exe`: cititor de jurnale Windows pentru investigație, într-un proces separat, izolat unde stația permite.
 - Listele PCA din Windows 11 (programe pornite din interfață) și ultima folosire a camerei și a microfonului.
 - Meniu pe clic dreapta în tabele, „Oprește importul”, pagina „Setări” cu pachetul pentru asistență și scurtăturile de la tastatură.
@@ -90,7 +91,7 @@ Pe domenii, după ce se vede în program.
 - Constatările spun numai ce arată probele lor: au ora faptei proprii, numesc constatările vecine cu număr și oră, iar o scurtătură nu mai este prezentată ca dovadă că fișierul a fost deschis.
 - „Nedetectat” despre ascunderea urmelor se spune numai când jurnalele acoperă perioada; altfel raportul spune „nedeterminat”.
 - Raportul unui caz închis spune cine l-a închis, cine a aprobat și ce s-a hotărât despre constatări.
-- O decizie nu mai trece, după o analiză nouă, la altă constatare cu același număr.
+- După o analiză nouă, o decizie rămâne la constatarea ei, chiar dacă aceasta are alt număr, și nu mai trece la altă constatare cu numărul ei vechi.
 - O constatare respinsă de revizor ca fals pozitiv nu mai este numărată la cele grave: apare după ele, cu cine a respins-o, în rapoarte, în rezultatul cazului, pe „Acasă” și între alerte.
 - Un calculator cu nume lung, pe care Windows îl scrie uneori scurtat la 15 litere, nu mai este luat drept două calculatoare. Două calculatoare ale căror nume diferă abia după a 15-a literă rămân două când jurnalele le scriu pe amândouă.
 - La un caz nou, decizia aleasă pentru cel dinainte nu mai rămâne aleasă. Lista deciziei pornește goală: fără o alegere nu se înregistrează nimic.

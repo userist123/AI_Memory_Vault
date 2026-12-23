@@ -145,7 +145,7 @@ Apoi faceți din nou analiza, cu fișierele bune. Rândul „Surse care nu au fo
 
 ### Decizia revizorului despre o constatare
 
-În „Flux de lucru”, când cazul este în etapa „Revizuire”, revizorul alege una sau mai multe constatări, decizia și motivul, apoi apasă „Înregistrează decizia”. O constatare respinsă ca „fals pozitiv” nu se șterge și nu mai este numărată la cele grave: apare după ele, cu cine a respins-o, în rapoarte, în rezultatul cazului, pe „Acasă” și între alertele paginilor avansate. După o analiză nouă, decizia rămâne numai dacă sub același număr este aceeași constatare, cu aceleași probe și aceeași severitate; altfel se dă din nou, iar până atunci constatarea este numărată la cele grave. Dacă la caz lucrează mai multe persoane, decizia celui care a investigat nu se numără.
+În „Flux de lucru”, când cazul este în etapa „Revizuire”, revizorul alege una sau mai multe constatări, decizia și motivul, apoi apasă „Înregistrează decizia”. O constatare respinsă ca „fals pozitiv” nu se șterge și nu mai este numărată la cele grave: apare după ele, cu cine a respins-o, în rapoarte, în rezultatul cazului, pe „Acasă” și între alertele paginilor avansate. După o analiză nouă, decizia rămâne la constatarea ei, chiar dacă aceasta are alt număr, cât timp probele, severitatea, orele, stația, persoana și descrierea ei sunt aceleași (în raport: „F-0004 (acum F-0005)”); altfel se dă din nou, iar până atunci constatarea este numărată la cele grave. Dacă la caz lucrează mai multe persoane, decizia celui care a investigat nu se numără.
 
 ### Închiderea și redeschiderea unui caz
 

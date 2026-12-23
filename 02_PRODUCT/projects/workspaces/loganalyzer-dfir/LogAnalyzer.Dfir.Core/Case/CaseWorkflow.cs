@@ -53,7 +53,9 @@ public static class FindingPrint
 
     /// <summary>„Legături: F-0002, 2026-12-21 10:46: …” and „constatări F-0002, F-0003)” without the numbers of the cited findings: every analysis gives them again (R22B-1). The hour and the title stay.</summary>
     private static string WithoutNumbers(Finding f, string? text) =>
-        f.RelatedFindingIds.Aggregate(text ?? "", (t, id) => t.Replace($" {id},", " ,", StringComparison.Ordinal).Replace($" {id})", " )", StringComparison.Ordinal));
+        f.RelatedFindingIds.Where(IsNumber).Aggregate(text ?? "", (t, id) => t.Replace($" {id},", " ,", StringComparison.Ordinal).Replace($" {id})", " )", StringComparison.Ordinal));
+    /// <summary>„F-0002”; the list comes from a file, and no other word of a text may be passed over because it stands there.</summary>
+    private static bool IsNumber(string? id) => id is ['F', '-', _, ..] && id.AsSpan(2).IndexOfAnyExceptInRange('0', '9') < 0;
     private static string At(DateTimeOffset? t) => t?.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
     /// <summary>Each text with its length before it: moving a character from one text to the next gives another value.</summary>
     private static string Joined(params IEnumerable<string?> texts) => string.Concat(texts.Select(t => $"{(t ?? "").Length}:{t}"));

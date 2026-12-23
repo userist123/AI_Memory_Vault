@@ -97,6 +97,18 @@ public sealed class DatabaseOfTheOldLibraryTests : IDisposable
         Assert.NotEqual("ok", said);
     }
 
+    /// <summary>The key cannot be given to a file that ends before its salt: that is told, and not hidden behind the errors of a connection that stayed without a key (review R24, 1).</summary>
+    [Fact]
+    public void A_file_that_ends_before_its_salt_is_told_as_damaged_and_nothing_is_written_in_it()
+    {
+        byte[] cut = [1, 2, 3, 4, 5];
+        File.WriteAllBytes(DbPath, cut);
+        var db = new DatabaseService(_dir, Key);
+        var error = Assert.Throws<SqliteException>(db.InitializeDatabase);
+        Assert.Equal((522, "fișierul bazei de lucru este deteriorat"), (error.SqliteExtendedErrorCode, db.WhyUnreadable(error)));
+        Assert.Equal(cut, File.ReadAllBytes(DbPath));
+    }
+
     /// <summary>Two windows, or a window and its first reads, open a new database at the same moment: each gets it, none is told that it is damaged (review R23, 1).</summary>
     [Fact]
     public void Connections_that_open_a_new_database_at_the_same_moment_all_get_it()

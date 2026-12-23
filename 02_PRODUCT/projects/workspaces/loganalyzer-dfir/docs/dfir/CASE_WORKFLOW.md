@@ -66,7 +66,7 @@ Cod: `LogAnalyzer.Dfir.Core/Case/CaseWorkflow.cs`. Interfață: tab-ul „Flux d
    - Ce detectează totuși trunchierea: capătul fluxului trecut în registrul de închidere, pe hârtie, și ancora externă a capetelor (`CaseWorkspace.Anchor`).
    - Remediul complet ar fi sigilarea auditului cazului (`HashChain.RegisterHeadSeal`). Este o decizie de produs a proprietarului: cheia cere cont de administrator.
 2. **Identitatea:** rolurile sunt atât de sigure cât este `OperatorIdentity.Who`. Fără autentificare cerută, acesta este contul Windows.
-3. **Lista de constatări:** lista de închidere verifică lista de constatări primită de la apelant, adică rezultatul analizei deschise. Dacă o reanaliză dă alte coduri, deciziile vechi nu se transferă automat.
+3. **Lista de constatări:** lista de închidere verifică lista de constatări primită de la apelant, adică rezultatul analizei deschise. După o reanaliză o decizie urmează constatarea ei după conținut (probele citate și ce spune constatarea), nu după cod; dacă s-a schimbat ceva din acestea, se decide din nou.
 
 ## Verificat în laborator (2026-11-07/08, capturi în `E:\LA-Lab\shots`, în afara depozitului)
 
