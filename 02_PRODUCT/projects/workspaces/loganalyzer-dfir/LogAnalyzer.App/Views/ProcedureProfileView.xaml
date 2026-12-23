@@ -144,6 +144,20 @@
         </Border>
 
         <TabControl x:Name="ProfileTabs" AutomationProperties.Name="Tabelele profilului de proceduri" Grid.Row="2" ctrl:PageFill.MinHeight="360" ItemsSource="{Binding Tables}" TabStripPlacement="Left" SelectedItem="{Binding SelectedTable, Mode=TwoWay}" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
+            <!-- T11-10, T12-4: the twelve sections scroll beside the table; they went on under the cards below, where the last four could not be chosen -->
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid KeyboardNavigation.TabNavigation="Local">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <ScrollViewer x:Name="SectionList" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" PreviewMouseWheel="Sections_PreviewMouseWheel">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once"/>
+                        </ScrollViewer>
+                        <Border Grid.Column="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" KeyboardNavigation.TabNavigation="Local">
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </TabControl.Template>
             <TabControl.ItemContainerStyle>
                 <Style TargetType="TabItem" BasedOn="{StaticResource InspectorTabItemStyle}">
                     <Style.Triggers>
