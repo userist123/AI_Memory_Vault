@@ -62,6 +62,22 @@ public class MediaMountOwnerTests
         Assert.Contains("Volumul a fost montat și de un profil al cărui titular nu este cunoscut (EV-000017)", r.Reason);
     }
 
+    /// <summary>Review R16B, 9: one hive that was collected twice is one profile; with two times it is another profile or an older copy of the same one, and both are said.</summary>
+    [Fact]
+    public void Two_copies_of_one_unknown_profile_are_not_several_profiles()
+    {
+        VolumeMount Unknown(string evidence, DateTimeOffset at) => new(MediaUsageRules.UnknownProfile, Braced, at, evidence);
+        foreach (var known in new VolumeMount[][] { [], [new("ana", Braced, At)] })
+        {
+            var copies = Judge([.. known, Unknown("EV-000016", At), Unknown("EV-000017", At)]);
+            Assert.DoesNotContain("multe profiluri", copies.Reason);
+            Assert.Contains("n profil al cărui titular nu este cunoscut (EV-000016, EV-000017)", copies.Reason);
+            var two = Judge([.. known, Unknown("EV-000016", At), Unknown("EV-000017", At.AddMinutes(3))]);
+            Assert.Contains("ai multe profiluri ale căror titulari nu sunt cunoscuți (EV-000016, EV-000017), sau ", two.Reason);
+            Assert.Contains("copii din momente diferite ale aceluiași profil", two.Reason);
+        }
+    }
+
     /// <summary>„No profile mounted it” is said only when the profiles were read and the volume of the stick is known.</summary>
     [Fact]
     public void What_was_not_read_is_not_told_as_a_mount_that_never_was()

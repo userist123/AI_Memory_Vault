@@ -209,17 +209,20 @@ public static class MediaUsageRules
 
     /// <summary>„Un profil al cărui titular nu este cunoscut (EV-000018) a montat volumul la …; stabiliți al cui este.”: a direct trace of use, the person stays unknown.</summary>
     private static string Stranger(IReadOnlyList<VolumeMount> mounts) =>
-        Several(mounts) ? $"Mai multe profiluri ale căror titulari nu sunt cunoscuți{Evidence(mounts)} au montat volumul{LastMount(mounts)}; stabiliți ale cui sunt."
+        Several(mounts) ? $"Mai multe profiluri ale căror titulari nu sunt cunoscuți{Evidence(mounts)}, sau copii din momente diferite ale aceluiași profil, au montat volumul{LastMount(mounts)}; stabiliți ale cui sunt."
             : $"Un profil al cărui titular nu este cunoscut{Evidence(mounts)} a montat volumul{LastMount(mounts)}; stabiliți al cui este.";
 
     /// <summary>The same beside a profile whose owner is known: it may be a second copy of that profile, or another person's. "" without such a mount.</summary>
     private static string Also(IReadOnlyList<VolumeMount> mounts) =>
         mounts.Count == 0 ? ""
-            : Several(mounts) ? $" Volumul a fost montat și de mai multe profiluri ale căror titulari nu sunt cunoscuți{Evidence(mounts)}{LastMount(mounts)}; stabiliți ale cui sunt."
+            : Several(mounts) ? $" Volumul a fost montat și de mai multe profiluri ale căror titulari nu sunt cunoscuți{Evidence(mounts)}, sau de copii din momente diferite ale aceluiași profil{LastMount(mounts)}; stabiliți ale cui sunt."
             : $" Volumul a fost montat și de un profil al cărui titular nu este cunoscut{Evidence(mounts)}{LastMount(mounts)} (poate fi o altă copie a aceluiași profil sau profilul altei persoane); stabiliți al cui este.";
 
-    /// <summary>A profile names a volume once: the same volume twice is two profiles.</summary>
-    private static bool Several(IReadOnlyList<VolumeMount> mounts) => mounts.GroupBy(m => Braced(m.VolumeGuid), StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1);
+    /// <summary>
+    /// A profile names a volume once: the same volume with two times is two profiles, or two copies of one from different days. With the same time (100 ns) it is one hive that was collected
+    /// twice (review R16B, 9).
+    /// </summary>
+    private static bool Several(IReadOnlyList<VolumeMount> mounts) => mounts.GroupBy(m => Braced(m.VolumeGuid), StringComparer.OrdinalIgnoreCase).Any(g => g.Select(m => m.LastWriteUtc).Distinct().Count() > 1);
 
     private static string LastMount(IReadOnlyList<VolumeMount> mounts) => mounts.Max(m => m.LastWriteUtc) is { } t ? $"{(mounts.Count > 1 ? ", ultima dată" : "")} la {Fmt(t)}" : "";
 
