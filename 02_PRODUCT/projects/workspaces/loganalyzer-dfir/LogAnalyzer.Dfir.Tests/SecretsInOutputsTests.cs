@@ -80,6 +80,41 @@ public sealed class SecretsInOutputsTests : IDisposable
         Assert.Contains(SecretMask.Hidden, quote);
     }
 
+    /// <summary>A task, a shortcut and a jump list keep the program and its arguments in two fields: what „user ana …” means is told by the other one.</summary>
+    [Theory]
+    [InlineData("ScheduledTask", "Command", @"C:\Windows\System32\net.exe", "user ana Wq7TopSecret /add", "Arguments=user ana ••• /add")]
+    [InlineData("TaskCache", "Command", @"C:\Program Files\7-Zip\7z.exe", "a -pWq7TopSecret a.7z x", "Arguments=a -p••• a.7z x")]
+    [InlineData("JumpList", "LnkTarget", @"C:\Windows\System32\net.exe", @"use Z: \\10.0.0.5\c$ Wq7TopSecret", @"Arguments=use Z: \\10.0.0.5\c$ •••")]
+    [InlineData("LNK", "", @"C:\Windows\System32\net.exe", @"use Z: \\10.0.0.5\c$ Wq7TopSecret", @"Arguments=use Z: \\10.0.0.5\c$ •••")]
+    [InlineData("ScheduledTask", "Command", "cmd.exe", "/c net user ana 'Wq7TopSecret & evil & rem '", "Arguments=/c net user ana ••• & evil & rem '")]
+    public void The_arguments_kept_apart_from_their_program_are_read_with_it(string source, string programField, string program, string arguments, string expected)
+    {
+        var row = Row(source, "", ("ActionType", "Exec"), ("Arguments", arguments));
+        if (programField.Length > 0) row.Fields[programField] = program;
+        else row = new TimelineEvent { Time = row.Time, Source = source, EvidenceId = row.EvidenceId, Locator = row.Locator, Path = program, Fields = row.Fields };   // a shortcut has its target as the path of the row
+        var (quote, _, _) = EvidenceQuote.From(row);
+        Assert.Contains(expected, quote);
+        Assert.DoesNotContain(Password, quote);
+        List<EvidenceRef> refs = [new(row.EvidenceId, row.Locator, "")];
+        EvidenceQuote.Bind(refs, EvidenceQuote.Index([row]));
+        Assert.Equal(quote, SecretMask.Of(refs[0]).Quote);        // the finding is masked once more when it is bound: nothing changes
+        Assert.Equal(arguments, row.Fields["Arguments"]);
+        // a case of an older version has the two fields in the quote of its file
+        Assert.DoesNotContain(Password, SecretMask.Of(new EvidenceRef("E-0001", "x", "", "", $"Command={program}; ActionType=Exec; Arguments={arguments}")).Quote);
+    }
+
+    /// <summary>The rules cut a long command for the text of a finding: cut before the mask, half of a password had no closing mark and stayed readable.</summary>
+    [Fact]
+    public void A_rule_that_cuts_a_command_hides_the_password_first()
+    {
+        var command = "powershell.exe -Command \"Set-MpPreference -DisableRealtimeMonitoring $true; $x = ConvertTo-SecureString 'Wq7TopSecret" + new string('q', 200) + "' -AsPlainText -Force\"";
+        var row = Row("EventLog:Security", "4688", ("NewProcessName", @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"), ("CommandLine", command));
+        var finding = Assert.Single(LogAnalyzer.Dfir.Analysis.Correlation.Run([row]), f => f.RuleId == "DEF-TAMPER");
+        Assert.Contains("ConvertTo-SecureString •••", finding.Description);
+        Assert.DoesNotContain(Password[..4], finding.Description);
+        Assert.Equal(command, row.Fields["CommandLine"]);
+    }
+
     /// <summary>The event that writes a registry value has its name in one field and the password, alone, in another.</summary>
     [Theory]
     [InlineData("EventLog:Security", "4657", "ObjectValueName", "DefaultPassword", "NewValue")]

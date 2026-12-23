@@ -28,6 +28,8 @@ public static class EvidenceQuote
         "ProcessName", "NewProcessName", "ParentProcessName", "Image", "CommandLine", "ServiceName", "ImagePath", "TaskName", "ObjectName",
         "ValueName", "Name", "Command", "Data", "Value", "Key", "updateTitle",
     ];
+    /// <summary>The program whose arguments a task, a shortcut or a jump list keeps in the field „Arguments”.</summary>
+    private static readonly string[] ProgramFields = ["Command", "LnkTarget", "Target", "EnvTarget"];
     private static readonly string[] NameFields = ["ValueName", "ObjectValueName", "TargetObject", "Name"], ContentFields = ["Data", "Value", "NewValue", "OldValue", "Details"];
     private const int MaxFields = 10;
     private static readonly Regex TextLine = new(@"(^|:)line=\d+$", RegexOptions.Compiled);
@@ -78,11 +80,13 @@ public static class EvidenceQuote
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // the event that writes a registry value tells its name and its content in two fields (Security 4657, Sysmon 13)
         bool secret = NameFields.Any(k => row.Fields.TryGetValue(k, out var name) && SecretMask.IsSecretName(name));
+        string Program() => ProgramFields.Select(k => row.Fields.GetValueOrDefault(k, "")).Append(row.Path).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p)) ?? "";
         void Add(string key)
         {
             if (shown.Count >= MaxFields || !used.Add(key) || !row.Fields.TryGetValue(key, out var v) || string.IsNullOrWhiteSpace(v)) return;
-            // masked before the lines are joined and before the quote is cut
-            shown.Add($"{key}={(secret && ContentFields.Contains(key, StringComparer.OrdinalIgnoreCase) ? SecretMask.Hidden : Clean(SecretMask.Apply(hide is null ? v : hide(v))))}");
+            // masked before the lines are joined and before the quote is cut; what an argument means is told by its program, which is another field
+            if (hide is not null) v = hide(v);
+            shown.Add($"{key}={(secret && ContentFields.Contains(key, StringComparer.OrdinalIgnoreCase) ? SecretMask.Hidden : Clean(key.Equals("Arguments", StringComparison.OrdinalIgnoreCase) ? SecretMask.Arguments(Program(), v) : SecretMask.Apply(v)))}");
         }
         foreach (var k in Priority) Add(k);
         foreach (var k in row.Fields.Keys.Where(k => !k.StartsWith('_')).OrderBy(k => k, StringComparer.Ordinal)) Add(k);
