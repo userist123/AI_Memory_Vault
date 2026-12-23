@@ -19,7 +19,7 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Es
 |---|:---:|:---:|:---:|
 | Controlul stației și raportul pentru proces-verbal | da | da | da |
 | Cazuri, probe, custodie, investigație completă | da | da | da |
-| Jurnale Windows, registru, cronologie, amenințări și detecții, MITRE ATT&CK | da | da | da |
+| Jurnale Windows, registru, cronologie, amenințări și detecții (tehnicile MITRE ATT&CK) | da | da | da |
 | Monitor de dispozitive și medii de stocare | da | da | da |
 | Registrul utilizatorilor și registrul de transferuri | da | da | da |
 | Politici (verificare) și profil de proceduri | da | da | da |
@@ -28,7 +28,7 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Es
 | Active Directory, investigație în domeniu și e-mail | nu | da | da |
 | Monitorizare în timp real | nu | da | da |
 | Izolarea proceselor suspecte, acțiuni de răspuns | nu | da | da |
-| Informații despre amenințări, export STIX 2.1 și MISP | nu | da | da |
+| Informații despre amenințări, export în formatele STIX 2.1 și MISP | nu | da | da |
 | Explicații cu model de inteligență artificială local (opțional, modelul nu este inclus) | nu | nu | da |
 | Cod de rețea în program | nu | da, rețea internă | da |
 
@@ -79,10 +79,10 @@ Sunt defecte, nu limite alese. Lipsesc din listă numai cele mici.
 - Notele analistului se salvează în caz, dar nu sunt tipărite în raportul de caz.
 
 ### Semnătură și securitate
-- Programul este semnat Authenticode **numai dacă** furnizorul a configurat semnarea la construire. Altfel se verifică doar integritatea.
+- Programul este semnat digital (Authenticode) **numai dacă** furnizorul a configurat semnarea la construire. Altfel puteți verifica numai că fișierele nu s-au schimbat, nu și cine le-a făcut.
 - Un administrator local al stației controlează calculatorul. Aplicația poate evidenția modificări, nu le poate împiedica.
 - O licență emisă nu poate fi retrasă de la distanță; expiră la data ei.
-- Licențierea offline nu oprește un proprietar al calculatorului care modifică programul.
+- Licența se verifică pe stație, fără rețea. Un administrator care modifică programul o poate ocoli.
 - Autentificarea cu card și cititor real nu este acoperită de testele automate.
 - Motorul de citire a jurnalelor pornește izolat (fără rețea și fără fișierele utilizatorului) unde stația permite; altfel pornește cu drepturi reduse și poate citi fișierele pe care le poate citi contul. O parte din înregistrări sunt citite de componenta Windows, în aplicație.
 
