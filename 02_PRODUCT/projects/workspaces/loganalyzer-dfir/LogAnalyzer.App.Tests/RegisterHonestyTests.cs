@@ -103,6 +103,19 @@ public sealed class RegisterHonestyTests : IDisposable
     }
 
     [Fact]
+    public void An_account_of_two_persons_is_named_on_both_rows_and_attributed_to_neither()
+    {
+        var reg = Register(new UserRow { Person = "Ion Popescu", Accounts = "RETEA\\m.ionescu" }, new UserRow { Person = "Maria Ionescu", Accounts = "m.ionescu" },
+            new UserRow { Person = "Ana Pop", Accounts = "ana" });
+        var shared = reg.Validate().Where(i => i.Message.Contains("mai multe persoane")).ToList();
+        Assert.Equal([1, 2], shared.Select(i => i.Line));
+        Assert.All(shared, i => Assert.True(!i.IsError && i.Message.Contains("Ion Popescu") && i.Message.Contains("Maria Ionescu")));
+        Assert.Null(reg.PersonOf("RETEA\\m.ionescu"));
+        Assert.Null(reg.PersonOf("m.ionescu"));
+        Assert.Equal("Ana Pop", reg.PersonOf("LAB-PC\\ana"));
+    }
+
+    [Fact]
     public void Printing_with_unsaved_rows_asks_first()
     {
         var vm = Users();

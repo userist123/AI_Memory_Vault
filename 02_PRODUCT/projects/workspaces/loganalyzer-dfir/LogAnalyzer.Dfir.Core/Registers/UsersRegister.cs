@@ -48,7 +48,8 @@ public sealed class UsersRegister : IRegisterData
 
     /// <summary>
     /// The person an account or SID belongs to („LAB\ion.popescu”, „ion.popescu@lab.local” and „ion.popescu” are the same account), or null. Used to name
-    /// people in the plain sentence of a finding; the logs show the account, the register says whose it is.
+    /// people in the plain sentence of a finding; the logs show the account, the register says whose it is. An account that the register gives to more than one
+    /// person names nobody: the first one found would be an accusation by chance (<see cref="SharedAccounts"/> says it on both rows).
     /// </summary>
     public string? PersonOf(string account)
     {
@@ -61,9 +62,30 @@ public sealed class UsersRegister : IRegisterData
         }
         if (string.IsNullOrWhiteSpace(account)) return null;
         var key = Short(account);
-        return Rows.FirstOrDefault(r => r.Person.Trim().Length > 0 &&
-                (r.AccountList.Any(a => Short(a).Equals(key, StringComparison.OrdinalIgnoreCase)) || r.SidList.Any(s => s.Equals(account.Trim(), StringComparison.OrdinalIgnoreCase))))
-            ?.Person.Trim();
+        List<string> Persons(Func<UserRow, bool> holds) => Rows.Where(r => r.Person.Trim().Length > 0 && holds(r)).Select(r => r.Person.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var found = Persons(r => r.SidList.Any(s => s.Equals(account.Trim(), StringComparison.OrdinalIgnoreCase)));
+        if (found.Count == 0) found = Persons(r => r.AccountList.Any(a => RegisterRules.SameAccount(a, account)));
+        if (found.Count == 0) found = Persons(r => r.AccountList.Any(a => Short(a).Equals(key, StringComparison.OrdinalIgnoreCase)));
+        return found.Count == 1 ? found[0] : null;
+    }
+
+    /// <summary>A warning on every row whose account (or SID) the register also gives to another person; it names them all.</summary>
+    public List<RegisterIssue> SharedAccounts()
+    {
+        var found = new List<RegisterIssue>();
+        var rows = Rows.Select((r, i) => (Row: r, Line: i + 1)).Where(x => x.Row.Person.Trim().Length > 0).ToList();
+        foreach (var x in rows)
+        {
+            var mine = x.Row.AccountList.Select(a => (Value: a, Sid: false)).Concat(x.Row.SidList.Select(s => (Value: s, Sid: true)));
+            foreach (var (value, sid) in mine)
+            {
+                var people = rows.Where(o => sid ? o.Row.SidList.Contains(value, StringComparer.OrdinalIgnoreCase) : o.Row.AccountList.Any(a => RegisterRules.SameAccount(a, value)))
+                    .Select(o => o.Row.Person.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (people.Count > 1)
+                    found.Add(new RegisterIssue(Title, x.Line, $"{(sid ? "SID-ul" : "contul")} „{value}” este trecut la mai multe persoane: {string.Join(", ", people)}; în constatări nu este atribuit niciuneia", false));
+            }
+        }
+        return found;
     }
     [JsonIgnore] public string Title => "Registru utilizatori";
     [JsonIgnore] public string FileName => DefaultFileName;
@@ -124,6 +146,7 @@ public sealed class UsersRegister : IRegisterData
         var cells = Cells();
         for (int i = 0; i < cells.Count; i++)
             foreach (var (msg, err) in ValidateRow(cells[i], cells.Take(i).ToList())) issues.Add(new RegisterIssue(Title, i + 1, msg, err));
+        issues.AddRange(SharedAccounts());
         return issues;
     }
 

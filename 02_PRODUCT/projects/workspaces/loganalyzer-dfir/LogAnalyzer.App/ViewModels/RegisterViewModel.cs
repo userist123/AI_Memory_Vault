@@ -405,7 +405,7 @@ namespace LogAnalyzer.UI.ViewModels
                 lost => Confirm($"{Title}: nu au fost recunoscute și nu vor fi citite coloanele: {string.Join(", ", lost.Select(n => $"„{n}”"))}. Pot fi date sau autorizări care se pierd.\n\nAdăugați totuși rândurile?"));
             if (r.GivenUp) { ShowIssues(r.Issues); Status = "Nu s-a importat nimic. Redenumiți în fișier coloanele din listă (numele așteptate: " + Columns + ")."; return; }
             Push();
-            ShowIssues(r.Issues);
+            ShowIssues(_register is UsersRegister users ? r.Issues.Concat(users.SharedAccounts()) : r.Issues);
             Status = $"{Title} din {source}: {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsAccepted, "rând adăugat", "rânduri adăugate")}, {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsRejected, "respins", "respinse")}" + (r.RowsRejected > 0 ? " (vezi lista, pe linii). Coloanele așteptate: " + Columns + "." : ".");
         }
     }
