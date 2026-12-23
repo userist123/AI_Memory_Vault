@@ -1032,6 +1032,7 @@ public sealed class InvestigationPipeline
             AccountOfSid = LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(r.Timeline) }).ToList());
         // the catalogue says what is usually missing; what this case has (parent process, command line, account, runs) is not said to be missing
         Optional(r, ws, "Probele care lipsesc", "Lista probelor lipsă de la constatări poate numi și probe care există în caz", () => MissingEvidenceCheck.Correct(kept, r.Timeline));
+        Optional(r, ws, "Actualizarea Windows", "Constatările de dinaintea ultimei actualizări Windows nu spun că ea reface jurnalele și alte urme", () => WindowsHistory.From(r.Timeline, ws.LoadEvidence()).Say(kept));
         Optional(r, ws, "Cine mai putea face faptele", "Constatările nu spun când o faptă putea fi și a celui conectat de la distanță sau a unui program", () => OtherHands.Say(kept, r.Timeline));
         r.Findings.AddRange(kept);
         foreach (var dup in kept.GroupBy(x => x.FindingId, StringComparer.Ordinal).Where(x => x.Count() > 1))
@@ -1187,7 +1188,7 @@ public sealed class InvestigationPipeline
         {
             var checks = LogAnalyzer.Dfir.Analysis.AntiForensics.Evaluate(r.Timeline, r.Gaps, maintenance,
                 found.Where(x => x.Severity >= Severity.High && x.RuleId != "LOG-TAMPER" && (x.FirstSeenUtc ?? x.LastSeenUtc) is not null).Select(x => (x.FirstSeenUtc ?? x.LastSeenUtc)!.Value).ToList(),
-                r.Parsing.Count(p => p.Parser == "EvtxParser" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty)).ToList();
+                r.Parsing.Count(p => p.Parser == "EvtxParser" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty), LogAnalyzer.Dfir.Analysis.WindowsHistory.From(r.Timeline, ws.LoadEvidence()).Last).ToList();
             File.WriteAllText(Path.Combine(analysisDir, "anti_forensics.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
             ws.RecordOutput("Analysis/anti_forensics.json", "AntiForensics", "1.0", evidenceIds);
             ws.RecordTransformation("CASE", "AntiForensics", "1.0", "Analysis/anti_forensics.json",

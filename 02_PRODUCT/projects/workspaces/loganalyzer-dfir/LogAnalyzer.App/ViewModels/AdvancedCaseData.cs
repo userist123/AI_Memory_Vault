@@ -123,6 +123,7 @@ namespace LogAnalyzer.UI.ViewModels
             "Winlogon" => "Persistență · valoare Winlogon",
             "IFEO" => "Persistență · depanator atașat unui program (IFEO)",
             "SystemConfig" => "Configurație · setare de sistem",
+            "Instalare Windows" => "Configurație · instalarea Windows",
             "USB" => "Dispozitiv USB",
             "MountedVolume" => "Volum montat",
             "Ecrane" => "Ecran legat la stație",
@@ -151,6 +152,7 @@ namespace LogAnalyzer.UI.ViewModels
             semantics.Contains("last written", StringComparison.OrdinalIgnoreCase) ? "ultima scriere a cheii"
             : semantics.Contains("snapshot", StringComparison.OrdinalIgnoreCase) || semantics.Contains("collection", StringComparison.OrdinalIgnoreCase) ? "momentul colectării"
             : semantics.Contains("first", StringComparison.OrdinalIgnoreCase) ? "prima apariție"
+            : semantics.Contains("last present", StringComparison.OrdinalIgnoreCase) ? "ultima prezență dinaintea actualizării Windows"
             : semantics.Contains("removal", StringComparison.OrdinalIgnoreCase) ? "ultima deconectare"
             : semantics.Contains("arrival", StringComparison.OrdinalIgnoreCase) ? "ultima conectare"
             : semantics.Contains("run", StringComparison.OrdinalIgnoreCase) ? "ultima rulare" : "";

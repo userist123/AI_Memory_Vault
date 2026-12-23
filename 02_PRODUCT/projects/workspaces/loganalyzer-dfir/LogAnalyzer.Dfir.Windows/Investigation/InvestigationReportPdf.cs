@@ -109,6 +109,7 @@ public static class InvestigationReportPdf
         var EvtxRows = new Lazy<Dictionary<(string, string), TimelineEvent>>(() => r.Timeline.Where(t => t.Locator.StartsWith("EventRecordID=", StringComparison.Ordinal))
             .GroupBy(t => (t.EvidenceId, t.Locator)).ToDictionary(g => g.Key, g => g.First()));
         var station = LogAnalyzer.Dfir.Analysis.StationIdentity.FromEvidence(r.Timeline, info.Host, new EvidenceStations(r.Case, r.Timeline).CaseStation);   // the evidence's station, not the examiner's machine (review I1)
+        var windowsLines = LogAnalyzer.Dfir.Analysis.WindowsHistory.From(r.Timeline, evidence.Values).Lines(zone);
         var summary = InvestigationReportText.Summarize(r, integrity, zone, accountOfSid);
         bool unfinished = InvestigationReportText.NotFinished(r).Length > 0;
         var mistakes = InvestigationReportText.Mistakes(others.Where(Standing));
@@ -169,6 +170,7 @@ public static class InvestigationReportPdf
                     // not given to the observer: the one line that changes from one print to the next
                     t.Item().Text($"Raport întocmit la {CaseClock.At(DateTimeOffset.UtcNow, zone)}").FontSize(8).FontColor(Ink);
                     t.Item().Text(sub).FontSize(7.5f).FontColor(Muted);
+                    foreach (var line in windowsLines) { printed.Add(W(line)); t.Item().Text(W(line)).FontSize(7.5f).FontColor(Muted); }
                     t.Item().Text(W(zoneLine) + (masked.Length > 0 ? " · " + masked : "")).FontSize(7.5f).FontColor(Muted);
                     printed.Add(InvestigationReportText.RegisterLine);
                     t.Item().PaddingTop(4).Text(InvestigationReportText.RegisterLine).FontSize(8).FontColor(Ink);

@@ -1,0 +1,167 @@
+using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.FileSystem;
+using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.Model;
+
+namespace LogAnalyzer.Dfir.Analysis;
+
+/// <summary>One installation of Windows: what it was and since when; <paramref name="At"/> is null when the registry has no date that can be used.</summary>
+public sealed record WindowsInstall(string Name, DateTimeOffset? At, bool Disputed, string EvidenceId);
+
+/// <summary>The present installation and those before it, for one computer (one folder of hives).</summary>
+public sealed record WindowsStation(WindowsInstall? Now, IReadOnlyList<WindowsInstall> Before);
+
+/// <summary>
+/// When Windows was installed and updated, from the rows of <see cref="WindowsHistoryReader"/>, for the sentences about traces that are missing. A big update rebuilds Prefetch, the event
+/// logs, setupapi.dev.log, the keys of the USB devices and the cache of the scheduled tasks; it leaves SRUM, the change journal and <c>$MFT</c>. So what is missing from before it is not a
+/// sign of cleaning. The date is a value of the registry, which can be written: it changes an appreciation only when another trace confirms it (<see cref="WindowsRefresh.SupportedBy"/>).
+/// </summary>
+public sealed class WindowsHistory
+{
+    public static readonly WindowsHistory None = new([], null);
+
+    /// <summary>One per computer; empty when no hive gave these facts (an older case).</summary>
+    public IReadOnlyList<WindowsStation> Stations { get; }
+
+    /// <summary>The last installation or big update of the only computer of the case; null when it cannot be told: no usable date, values that contradict each other, several computers.</summary>
+    public WindowsRefresh? Last { get; }
+
+    private WindowsHistory(IReadOnlyList<WindowsStation> stations, WindowsRefresh? last) => (Stations, Last) = (stations, last);
+
+    public static WindowsHistory From(IReadOnlyList<TimelineEvent> events, IEnumerable<EvidenceItem> evidence)
+    {
+        var rows = events.Where(e => e.Source == WindowsHistoryReader.EventSource).ToList();
+        if (rows.Count == 0) return None;
+        var items = evidence.GroupBy(e => e.EvidenceId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        string Label(string id) => items.GetValueOrDefault(id) is { } i ? EvidenceOrigin.Label(i) : "";
+        string Folder(string id) => items.GetValueOrDefault(id) is { } i ? WinPath.GetDirectoryName(i.OriginalPath) ?? "" : "";
+        static WindowsInstall Of(TimelineEvent e) => new(e.Provider, e.Time.Utc, e.TimeSemantics == WindowsHistoryReader.Disputed, e.EvidenceId);
+        static bool IsNow(TimelineEvent e) => e.Locator.StartsWith(WindowsHistoryReader.CurrentHive + @"\", StringComparison.Ordinal);
+
+        var stations = new List<WindowsStation>();
+        // the hives of one computer lie in one folder; two different present installations in it are two computers whose files were put together
+        foreach (var folder in rows.Where(e => Label(e.EvidenceId).Length == 0).GroupBy(e => Folder(e.EvidenceId), StringComparer.OrdinalIgnoreCase))
+        {
+            var now = folder.Where(IsNow).Select(Of).DistinctBy(i => (i.Name, i.At)).ToList();
+            var before = Ordered(folder.Where(e => !IsNow(e)).Select(Of));
+            if (now.Count <= 1) stations.Add(new(now.FirstOrDefault(), before));
+            else stations.AddRange(now.Select(n => new WindowsStation(n, [])));
+        }
+        // an older copy of the registry (Windows.old, a shadow copy) is of the same computer when there is only one: it may remember an installation that the present hives do not
+        if (stations.Count == 1 && stations[0] is { Now: { At: { } since } } only)
+            stations[0] = only with { Before = Ordered(only.Before.Concat(rows.Where(e => Label(e.EvidenceId).Length > 0).Select(Of).Where(i => i.At is { } t && t < since))) };
+        return new(stations, LastOf(stations, events, Label));
+    }
+
+    /// <summary><see cref="Last"/> of a case that is shown; null, so that nothing is lowered, when its list of evidence cannot be read: then nothing tells which hive is of the present Windows.</summary>
+    public static WindowsRefresh? LastFor(CaseWorkspace ws, IReadOnlyList<TimelineEvent> events)
+    {
+        try { return From(events, ws.LoadEvidence()).Last; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) { return null; }
+    }
+
+    /// <summary>The newest first, each once; those without a date at the end.</summary>
+    private static List<WindowsInstall> Ordered(IEnumerable<WindowsInstall> of) => of.DistinctBy(i => (i.Name, i.At)).OrderByDescending(i => i.At ?? DateTimeOffset.MinValue).ToList();
+
+    private static WindowsRefresh? LastOf(List<WindowsStation> stations, IReadOnlyList<TimelineEvent> events, Func<string, string> label)
+    {
+        if (stations is not [{ Now: { At: { } at, Disputed: false } now } station]) return null;
+        // an installation „before” that is not older than the present one: the values do not agree with each other, so nothing is built on them
+        if (station.Before.Any(b => b.At >= at) || new RecordStations(events).Several) return null;
+        return new(at, station.Before.Count > 0, WindowsRefresh.Support(events, now.EvidenceId, at, label));
+    }
+
+    /// <summary>
+    /// Findings from before the last update say that the traces missing beside them were rebuilt by it, so that nobody takes their absence for a cleaning.
+    /// Not those about erased traces: what they show was seen, and the update changes nothing of it.
+    /// </summary>
+    public void Say(IReadOnlyList<Finding> findings)
+    {
+        if (Last is not { IsSupported: true } w) return;
+        var limit = w.BesideAnAct;
+        foreach (var f in findings.Where(f => w.Explains(f.LastSeenUtc ?? f.FirstSeenUtc) && !AboutErasedTraces(f) && !f.Limitations.Contains(limit))) f.Limitations = [.. f.Limitations, limit];
+    }
+
+    /// <summary>A Defender detection that is only older than the log (low) is not one of them: there the log is the one that begins later.</summary>
+    private static bool AboutErasedTraces(Finding f) => !(f.RuleId == "DEF-HISTORY-ONLY" && f.Severity == Severity.Low) && (f.MitreTechniqueId.StartsWith("T1070", StringComparison.Ordinal) || f.Category == "Defense Evasion"
+        || f.RuleId == Wp14Rules.DeletedTracesRuleId || f.RuleId.StartsWith("LOG-", StringComparison.Ordinal) || f.RuleId.StartsWith("USN-JOURNAL", StringComparison.Ordinal));
+
+    /// <summary>„Windows 11 Pro 25H2 (26200) este pe stație din …; înainte a fost …”, one line per computer, for the place where the report describes the station.</summary>
+    public IReadOnlyList<string> Lines(TimeZoneInfo? zone = null)
+    {
+        const int maxStations = 5, maxBefore = 3;
+        var known = Stations.Where(s => s.Now is not null).ToList();
+        string Told(WindowsInstall i, string since) => i.Name + (i.At is { } t ? $"{since}{CaseClock.At(t, zone)}{(i.Disputed ? " (dată contrazisă de valoarea scrisă alături în registru)" : "")}" : $"{since.TrimEnd()} o dată care nu poate fi citită din registru");
+        var lines = known.Take(maxStations).Select(s =>
+        {
+            var before = string.Join(", ", s.Before.Take(maxBefore).Select(b => Told(b, ", din ")));
+            if (s.Before.Count > maxBefore) before += $" și încă {RoText.CountFem(s.Before.Count - maxBefore, "instalare", "instalări")}";
+            return (known.Count > 1 ? $"Registrul din proba {s.Now!.EvidenceId}: " : "") + Told(s.Now!, " este pe stație din ") +
+                   (s.Before.Count == 0 ? "" : $"; înainte {(s.Before.Count == 1 ? "a fost" : "au fost")} {before}") + ". Datele sunt cele notate în registru.";
+        }).ToList();
+        if (known.Count > maxStations) lines.Add($"Registrul arată Windows instalat și pe {RoText.Count(known.Count - maxStations, "altă stație", "alte stații")}.");
+        return lines;
+    }
+}
+
+/// <summary>The last installation (or big update) of Windows and what other trace of those days confirms it; <paramref name="SupportedBy"/> is null when nothing does.</summary>
+public sealed record WindowsRefresh(DateTimeOffset At, bool Updated, string? SupportedBy)
+{
+    public bool IsSupported => SupportedBy is not null;
+
+    /// <summary>A trace from before the installation, whose absence it explains. Nothing is explained by a date that no other trace confirms, and nothing that happened after it.</summary>
+    public bool Explains(DateTimeOffset? trace) => IsSupported && trace < At;
+
+    /// <summary>„actualizat” only when the registry keeps the installation before this one, else „instalat” (a new computer, an image).</summary>
+    public string Done => Updated ? "actualizat" : "instalat";
+
+    /// <summary>A log whose oldest record is <paramref name="start"/> begins with the installation: from the day before (the records of the setup itself) to two days after.</summary>
+    public bool Begins(DateTimeOffset? start) => start >= At - SameDay && start <= At + 2 * SameDay;
+
+    /// <summary>Why a log begins after the start of the period, as far as the installation explains it; "" when it does not. A log made anew begins with record 1; what is missing after the installation is never explained by it.</summary>
+    internal string StartOf(DateTimeOffset oldest, DateTimeOffset periodFrom, long firstRecord) =>
+        !IsSupported || At <= periodFrom || At > oldest + SameDay ? ""
+        : Begins(oldest) && firstRecord <= 1 ? Because("jurnalele Windows").TrimEnd('.')
+        : $"Windows a fost {Done} pe {CaseClock.At(At)}, iar atunci jurnalele încep din nou, ceea ce explică doar lipsa de dinaintea acelei zile; cea de după ea arată că jurnalul a fost suprascris (circular) sau golit";
+
+    /// <summary>„Windows a fost actualizat pe …; o astfel de actualizare reface …, deci lipsa de dinainte nu arată o curățare.”, with where the date comes from.</summary>
+    /// <param name="what">What the update rebuilds, with the article: „jurnalele Windows”.</param>
+    public string Because(string what) => Updated
+        ? $"Windows a fost actualizat pe {CaseClock.At(At)}; o astfel de actualizare reface {what}, deci lipsa de dinainte nu arată o curățare. {Origin}"
+        : $"Windows a fost instalat pe {CaseClock.At(At)}; o instalare începe din nou {what}, deci lipsa de dinainte nu arată o curățare. {Origin}";
+
+    /// <summary>Said beside an act from before the installation.</summary>
+    internal string BesideAnAct => $"Lipsa altor urme din acea zi nu arată o curățare: după faptă, pe {CaseClock.At(At)}, Windows a fost {Done}, iar atunci jurnalele, fișierele Prefetch, setupapi.dev.log, cheile dispozitivelor USB și evidența activităților planificate se fac din nou. {Origin}";
+
+    /// <summary>For a date that nothing else confirms: it is told, and nothing is built on it.</summary>
+    public string Unconfirmed => $"În registru, Windows apare {(Updated ? "actualizat" : "instalat")} pe {CaseClock.At(At)}, dar nicio altă urmă din caz nu confirmă data; o dată din registru poate fi schimbată, de aceea lipsa urmelor de dinainte nu este pusă pe seama ei.";
+
+    private string Origin => $"Data este din registru (InstallDate) și o confirmă altă urmă: {SupportedBy}.";
+
+    private static readonly TimeSpan SameDay = TimeSpan.FromDays(1), SetupDays = TimeSpan.FromDays(3);
+    private const int MinTasks = 30, MinSetupFiles = 20;
+
+    /// <summary>
+    /// Another trace of the same days, left by Windows itself. (1) The cache of the scheduled tasks is built again by the update: most of the tasks that come with Windows were registered again
+    /// within a day of the date. (2) The logs kept in Windows.old stop there. (3) The change journal or the file table has the files of the setup folders in those days.
+    /// The beginning of the present logs is not taken: whoever clears them makes exactly that. A folder with the right name is not taken either: many files are needed.
+    /// </summary>
+    internal static string? Support(IReadOnlyList<TimelineEvent> events, string softwareHive, DateTimeOffset at, Func<string, string> label)
+    {
+        var tasks = events.Where(e => e.Source == "TaskCache" && e.EvidenceId == softwareHive && e.Time.Utc is not null && e.TimeSemantics.StartsWith("TaskCache DynamicInfo", StringComparison.Ordinal)
+                && e.Summary.Contains(@" \Microsoft\Windows\", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(e => e.Locator.Split(@"\Actions[")[0], StringComparer.OrdinalIgnoreCase).Select(g => g.First().Time.Utc!.Value).ToList();
+        int again = tasks.Count(t => (t - at).Duration() <= SameDay);
+        if (again >= MinTasks && again * 2 >= tasks.Count) return $"{RoText.Count(again, "activitate planificată", "activități planificate")} ale Windows au fost înregistrate din nou în aceeași zi";
+
+        var oldLogs = events.Where(e => e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) && e.Time.Utc is not null && label(e.EvidenceId).Contains("Windows.old", StringComparison.OrdinalIgnoreCase))
+            .Select(e => e.Time.Utc!.Value).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+        if (oldLogs <= at && at - oldLogs <= SetupDays) return $"jurnalele păstrate în Windows.old se opresc la {CaseClock.At(oldLogs)}";
+
+        int setup = events.Where(e => e.Source is "USN" or "MFT" && e.Time.Utc is { } t && t >= at - SetupDays && t <= at + SameDay && SetupFolders.Any(f => e.Path.Contains(f, StringComparison.OrdinalIgnoreCase)))
+            .Select(e => e.Path).Distinct(StringComparer.OrdinalIgnoreCase).Take(MinSetupFiles).Count();
+        return setup >= MinSetupFiles ? "fișierele din folderele de instalare ale Windows ($WINDOWS.~BT, Windows.old, Panther) au fost scrise în acele zile" : null;
+    }
+
+    private static readonly string[] SetupFolders = [@"\$WINDOWS.~BT\", @"\Windows.old\", @"\Windows\Panther\"];
+}

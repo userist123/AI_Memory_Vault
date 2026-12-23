@@ -72,7 +72,7 @@ public sealed record KnowThinkDontKnow(IReadOnlyList<KtdStatement> Know, IReadOn
                 // The end of the period, or (open period) the time this channel's log was acquired; unknown = the tail is not judged.
                 var end = ctx.PeriodToUtc ?? ctx.Items.Where(i => i.Source.Equals("EventLog:" + ch, StringComparison.OrdinalIgnoreCase) || i.SourceType.Equals("EventLog:" + ch, StringComparison.OrdinalIgnoreCase))
                                                       .Select(i => (DateTimeOffset?)i.AcquiredAtUtc).Where(t => t > DateTimeOffset.MinValue).Max();
-                var v = EvtxCompleteness.Assess(ch, ctx.Timeline, ctx.PeriodFromUtc, end);
+                var v = EvtxCompleteness.Assess(ch, ctx.Timeline, ctx.PeriodFromUtc, end, ctx.Windows.Last);
                 (v.Complete == true ? know : dont).Add(new(v.Text, EvtxCompleteness.Basis));
             }
         }

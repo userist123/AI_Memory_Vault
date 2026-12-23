@@ -406,7 +406,7 @@ public static class RuleContracts
              "Nu arată conținutul, hash-ul sau ținta copierii."],
             ["Hash-urile fișierelor, jurnalul USN al volumului amovibil, 4663 cu SACL pe fișierele sensibile."],
             ["Examinați volumul suportului dacă este disponibil.", "Corelați cu clasificarea fișierelor atinse."]),
-        R("MEDIA-TRACES-DELETED", W14, SemanticType.Observation, "Din registru au fost recuperate chei sau valori șterse ale dispozitivelor amovibile, sau un dispozitiv din jurnalul 1006 nu mai are nicio cheie în registru; urmele pot fi curățate sau dezinstalate normal.",
+        R("MEDIA-TRACES-DELETED", W14, SemanticType.Observation, "Din registru au fost recuperate chei sau valori șterse ale dispozitivelor amovibile, sau un dispozitiv din jurnalul 1006 nu mai are nicio cheie în registru; urmele pot fi curățate, dezinstalate normal sau refăcute de o actualizare Windows.",
             ["Recuperarea merge doar cât timp celulele șterse nu au fost suprascrise; lipsa unei înregistrări șterse nu arată că nu s-a șters nimic.", "Registrul nu păstrează ora ștergerii: ora afișată este ultima scriere a cheii dinainte de ștergere.", "Nu arată cine a șters și de ce; dezinstalarea obișnuită a unui dispozitiv șterge aceleași chei.", "Un dispozitiv din 1006 fără cheie se judecă doar dacă un hive SYSTEM a fost citit."],
             ["Ora ștergerii și contul (Security 4657, Sysmon 12/13), jurnalele de tranzacții ale hive-ului, copii mai vechi ale hive-ului."],
             ["Comparați cu jurnalele de întreținere și cu dezinstalările cunoscute.", "Căutați jurnalele de tranzacții (.LOG1/.LOG2) și copii ale hive-ului pentru versiuni mai vechi.", "Verificați dacă dispozitivul apare în registrul de medii."]),

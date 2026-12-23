@@ -25,7 +25,7 @@ public static class Wp14Analysis
         var usersSha = users is { IsDefined: true } ? RegisterSnapshot.WriteTo(ws, users) : RegisterSnapshot.WriteTo(ws, new UsersRegister());
         var evidence = ws.LoadEvidence();
         var findings = Wp14Rules.Run(timeline, nextId, new Wp14Input { Scope = ws.Info.Scope, Media = media, Users = users, Transfers = transfers, StationZone = DeclaredZone(ws.Info.Timezone), Profile = profile, SystemZone = systemZone, Data = data, Facts = facts,
-                                                               EvidenceOrigins = EvidenceOrigin.Map(evidence), CollectedSources = CollectedSources(evidence) });
+                                                               EvidenceOrigins = EvidenceOrigin.Map(evidence), Windows = WindowsHistory.From(timeline, evidence).Last, CollectedSources = CollectedSources(evidence) });
         string Part(string title, IRegisterData? r, string sha) => $"{title}: " + (r is { IsDefined: true } ? $"definit ({LogAnalyzer.Dfir.Language.RoText.Count(r.Cells().Count, "rând", "rânduri")}; copie în caz Analysis/{r.Kind}_register.json, SHA-256 {sha})" : "nedefinit (nu există rânduri; observațiile nu se compară cu un registru)");
         var zone = systemZone.Length > 0 ? $" Zona sistemului declarată: {systemZone}." : " Zona sistemului nu este declarată.";
         // the transfer register is copied into the case only when it has rows (the classified-exit findings cite its entries)

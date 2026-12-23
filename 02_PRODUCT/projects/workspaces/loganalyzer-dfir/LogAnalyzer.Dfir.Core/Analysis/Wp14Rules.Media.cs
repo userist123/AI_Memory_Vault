@@ -56,7 +56,7 @@ public static partial class Wp14Rules
         foreach (var e in events)
         {
             if (e.Source == "USB")
-                AddObs(map, e, F(e, "Serial"), F(e, "VidPid"), F(e, "FriendlyName"), LetterOf(F(e, "DriveLetter")), "USBSTOR (SYSTEM)");
+                AddObs(map, e, F(e, "Serial"), F(e, "VidPid"), F(e, "FriendlyName"), LetterOf(F(e, "DriveLetter")), DeviceMigration.IsLastPresent(e) ? DeviceMigration.Channel : "USBSTOR (SYSTEM)");
             else if (e.Source == SetupApiLogParser.SourceName)
             {
                 // the file writes the clock of the station: without its zone the hour is not one to compare with those of the other sources

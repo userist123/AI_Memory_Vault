@@ -30,6 +30,7 @@ public static class TimelineSourceNames
         ["BrowserVisit"] = "paginile vizitate în browser", ["BrowserDownload"] = "descărcările din browser",
         ["RunKey"] = "programele pornite automat (cheia Run)", ["Winlogon"] = "setările de intrare în Windows (Winlogon)", ["IFEO"] = "programele legate de pornirea altora (IFEO)",
         ["TaskCache"] = "activitățile planificate din registru (TaskCache)", ["SystemConfig"] = "setările de sistem din registru", ["DeletedRegistryKey"] = "cheile de registru șterse",
+        [LogAnalyzer.Dfir.Analysis.WindowsHistoryReader.EventSource] = "instalările Windows notate în registru",
         ["MountedVolume"] = "volumele cunoscute de stație", [Devices.VolumeLabels.EventSource] = "etichetele volumelor văzute de Windows", ["MountPoints2"] = "volumele folosite de un cont (MountPoints2)", ["Ecrane"] = "ecranele legate la stație",
         [Analysis.UserActivityAnalysis.Searches] = "textele căutate în File Explorer (WordWheelQuery)",
         ["PCAP:flow"] = "conexiunile din captura de rețea", ["Cameră și microfon"] = "folosirea camerei și a microfonului", ["Locație și captură de ecran"] = "folosirea locației și a capturii de ecran", ["Legătura cu telefonul"] = "telefoanele legate prin Windows",

@@ -108,7 +108,7 @@ public static class AntiForensics
     /// <param name="evtxFiles">EVTX files of the case that were read; with none, nothing is said about "each file". <c>null</c> = not known (events are the only sign).</param>
     /// <param name="otherHighFindingTimesUtc">Times of other High/Critical findings in the case, used to corroborate a log clear.</param>
     public static List<AntiForensicCheck> Evaluate(IReadOnlyList<TimelineEvent> events, IReadOnlyList<EvidenceGap> gaps,
-        LogMaintenancePolicy? maintenancePolicy = null, IReadOnlyList<DateTimeOffset>? otherHighFindingTimesUtc = null, int? evtxFiles = null)
+        LogMaintenancePolicy? maintenancePolicy = null, IReadOnlyList<DateTimeOffset>? otherHighFindingTimesUtc = null, int? evtxFiles = null, WindowsRefresh? windows = null)
     {
         var sources = events.Select(e => e.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
         bool Has(string s) => sources.Contains(s);
@@ -129,7 +129,7 @@ public static class AntiForensics
         (DateTimeOffset? From, DateTimeOffset? To) journal = (usn.Min(e => e.Time.Utc), usn.Max(e => e.Time.Utc));
         var logFiles = LogCover.Files(evtxSources);
         var serious = otherHighFindingTimesUtc ?? [];
-        LogCover Cover(string source) => LogCover.Of(source, logFiles, gaps, journal, serious);
+        LogCover Cover(string source) => LogCover.Of(source, logFiles, gaps, journal, serious, windows);
         string? NotReached(DateTimeOffset? from) => LogCover.Older(serious, logFiles, journal, from) is { } t ? LogAnalyzer.Dfir.Language.CaseClock.At(t) : null;
         var notReadWhole = LogCover.NotReadWhole(gaps);
 
@@ -282,7 +282,8 @@ public static class AntiForensics
                           (pfDeleted.Count == 1 ? ", " + At(pfDeleted[0].Time.Utc) : "") +
                           (recreated > 0 ? $", din care {recreated} {(recreated == 1 ? "recreat" : "recreate")} ulterior cu același nume" : "") +
                           (burst.Count() > 1 ? $"; cel mai mare grup: {burst.Count()} în aceeași secundă, {At(burst.Key)}" : "") +
-                          ". Jurnalul USN nu arată procesul care a șters.");
+                          ". Jurnalul USN nu arată procesul care a șters." + (windows is { IsSupported: true } && pfDeleted.Any(e => e.Time.Utc >= windows.At)
+                              ? $" Windows a fost {windows.Done} pe {LogAnalyzer.Dfir.Language.CaseClock.At(windows.At)}; folderul Windows.old, cu fișierele de dinainte, este șters de Windows după un timp, deci unele ștergeri de după acea zi pot fi ale lui." : ""));
             }
             if (parts.Count > 0)
                 Add("AF06", "Prefetch dezactivat / șters", "T1070.004", AntiForensicResult.Detected, string.Join(". ", parts),

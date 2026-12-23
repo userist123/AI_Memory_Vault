@@ -190,6 +190,7 @@ public static class ArtifactKinds
         "Winlogon" => "registrul (Winlogon)",
         "IFEO" => "registrul (IFEO)",
         "SystemConfig" => "setări din registru",
+        "Instalare Windows" => "registrul (instalarea Windows)",
         "TaskCache" => "registrul (activități planificate)",
         "Live:Startup" => "instantaneu foldere Startup",
         "Live:WmiSubscriptions" => "instantaneu abonamente WMI",
