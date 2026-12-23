@@ -202,12 +202,15 @@ namespace LogAnalyzer.Core.Services
         }
 
         /// <summary>
-        /// The logons of a session that is read in parts, the oldest first. Held are only those the series need: the refusals, a logon of an account that was refused before it, one without a
-        /// time, and one logon of each station (it shows where the station stands among the others, and that the log has logons at all). The judgements are those of the session in one piece.
+        /// The logons of a session that is read in parts, the oldest first. Held are only those the series need: the refusals, the logons that can end one (<see cref="CanEndASeries"/>), those
+        /// without a time, and one logon of each station (it shows where the station stands among the others, and that the log has logons at all). The judgements are those of the session in one
+        /// piece.
         /// </summary>
         public sealed class InParts
         {
-            private readonly HashSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
+            /// <summary>When each account was last refused, and the first logon after that; when a source was last refused. In ticks, 0 = none.</summary>
+            private readonly Dictionary<string, (long Refused, long Logon)> _accounts = new(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, long> _sources = new(StringComparer.OrdinalIgnoreCase);
             private readonly Dictionary<string, (long Place, ParsedEvent Event)> _ofStation = new(StringComparer.OrdinalIgnoreCase);
             private List<(long Place, ParsedEvent Event)> _held = [];
 
@@ -217,19 +220,34 @@ namespace LogAnalyzer.Core.Services
             /// <param name="place">Where its first event stands among all of the session; the others follow it.</param>
             public void Add(IReadOnlyList<ParsedEvent> part, long place)
             {
-                static string Account(ParsedEvent e, string? user) => $"{OneLogon.Station(e.MachineName)}|{user}";
-                foreach (var e in part.Where(Is)) _refused.Add(Account(e, User(e)));
-                foreach (var e in part)
+                foreach (var (e, i, at) in part.Select((e, i) => (e, i, At: EventTimeText.ToUtc(e.TimeCreated).Ticks)).Where(p => p.e.EventId == 4624 || Is(p.e)).OrderBy(p => p.At).ThenBy(p => p.e.EventId == 4624))
                 {
-                    var here = place++;
-                    if (Is(e)) _held.Add((here, e));
-                    else if (e.EventId == 4624 && EventFacts.Logon(e) is { } logon)
+                    var station = OneLogon.Station(e.MachineName);
+                    if (Is(e))
                     {
-                        if (e.TimeCreated == default || _refused.Contains(Account(e, logon.User))) _held.Add((here, e));
-                        var station = OneLogon.Station(e.MachineName);
-                        if (!_ofStation.TryGetValue(station, out var first) || here < first.Place) _ofStation[station] = (here, e);
+                        _held.Add((place + i, e));
+                        _accounts[$"{station}|{User(e)}"] = (at, 0);
+                        _sources[$"{station}|{Source(e)}"] = at;
+                    }
+                    else if (EventFacts.Logon(e) is { } logon)
+                    {
+                        if (at == 0 || CanEndASeries(e, station, logon.User, at)) _held.Add((place + i, e));
+                        if (!_ofStation.TryGetValue(station, out var first) || place + i < first.Place) _ofStation[station] = (place + i, e);
                     }
                 }
+            }
+
+            /// <summary>
+            /// A logon says something about the refusals before it when it is the first of its account after the last one, when it comes at most <see cref="Window"/> after that, or when its
+            /// source was refused, with whatever account, in the last two windows (<see cref="GotIn"/>). A busy server has a million others, of accounts that mistyped their password once.
+            /// </summary>
+            private bool CanEndASeries(ParsedEvent logon, string station, string user, long at)
+            {
+                var account = $"{station}|{user}";
+                if (!_accounts.TryGetValue(account, out var last)) return false;
+                bool first = at > last.Refused && (last.Logon == 0 || last.Logon == at);
+                if (first) _accounts[account] = (last.Refused, at);
+                return first || at - last.Refused <= Window.Ticks || _sources.TryGetValue($"{station}|{Source(logon)}", out var refused) && at - refused <= 2 * Window.Ticks;
             }
 
             /// <param name="more">More of the session follows, but too many are held: the older ones are judged now. Those of the last minutes stay, because a logon that comes may end their series.</param>

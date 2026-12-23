@@ -174,6 +174,15 @@ public sealed class SessionInPartsTests : IDisposable
         Assert.Contains("După ele, contul a intrat la", Assert.Single(new AnalysisEngine { PartSize = 10 }.AnalyzeEvents(events), a => a.MitreTechniqueId.StartsWith("T1110", StringComparison.Ordinal)).Explanation);
     }
 
+    /// <summary>On a server every account mistypes its password once: its thousands of later logons would fill the memory, and none of them says anything about that refusal.</summary>
+    [Fact]
+    public void One_refusal_does_not_keep_all_the_later_logons_of_the_account()
+    {
+        var logons = new FailedLogons.InParts();
+        logons.Add([Refused(T0, "LAB-PC", "ana", "192.0.2.10"), .. Enumerable.Range(1, 5_000).Select(i => Logon(T0.AddMinutes(i), "LAB-PC", "ana", 3, "192.0.2.10", "0x" + i))], 0);
+        Assert.InRange(logons.Count, 2, 25);
+    }
+
     [Fact]
     public void The_same_observation_on_very_many_events_is_told_two_hundred_times_and_then_counted()
     {
