@@ -138,6 +138,7 @@ public sealed class ImportCutTests : IDisposable
             var report = MainViewModel.SessionScopeLines(_vm.WorkspaceSourceLine, "", 2000, 0, 0, default, default);
             Assert.StartsWith("Sursa datelor: baza de lucru locală", report[0]);
             Assert.StartsWith("Ultimul import nu s-a terminat", report[1]);
+            Assert.StartsWith("Ultimul import nu s-a terminat", (string)Call("MissingRows")!);   // said in the exported tables too
             Assert.Equal(2000, db.GetEventsCount(null!, null!, null!));
             Assert.False(db.OlderVersionReplacedTheData());                // what is kept beside the rows is no sign of an older version
         }
@@ -190,7 +191,14 @@ public sealed class ImportCutTests : IDisposable
         Assert.Contains("cazul nu este deschis acum", _vm.WorkspaceSourceLine);
         Assert.Null(MainViewModel.MissingFromImport(_vm.WorkspaceSourceLine));
         Assert.StartsWith("Sursa datelor: cazul CASE-7 așa cum a rămas", MainViewModel.SessionScopeLines(_vm.WorkspaceSourceLine, "", 1, 0, 0, default, default)[0]);
-        Assert.Contains(MainViewModel.CaseNotWhole, MainViewModel.StoredCaseLine(new DataOrigin("CASE-7", MainViewModel.CaseNotWhole)));
+        Assert.Equal("", Call("MissingRows"));                              // the whole case is there
+
+        // the window was closed while the case was taken into the pages: the page and every file made of these rows say it
+        db.KeepOrigin(new DataOrigin("CASE-7", MainViewModel.CaseNotWhole));
+        Start();
+        Call("SayWhereTheStoredRowsComeFrom");
+        Assert.EndsWith(MainViewModel.CaseNotWhole, _vm.WorkspaceSourceLine);
+        Assert.Equal("Datele sunt din cazul CASE-7. Încărcarea lui în paginile avansate nu s-a terminat, deci lipsesc rânduri; cazul însuși nu este atins.", Call("MissingRows"));
     }
 
     [Fact]
@@ -222,7 +230,7 @@ public sealed class ImportCutTests : IDisposable
             last = At("await IngestCsvFileAsync(file, importErrors, run);"), ended = At("KeepOrigin(\"\", missing);"), rules = At("LoadingStepTitle = StepRules;");
         Assert.True(emptied < marked && marked < first && first < last && last < ended && ended < rules);
         var workspace = File.ReadAllText(Path.Combine(AppSource.Dir(), "ViewModels", "MainViewModel.CaseWorkspace.cs"));
-        Assert.True(workspace.IndexOf("KeepOrigin(ws.Info.CaseId, CaseNotWhole);", StringComparison.Ordinal) is var begun and > 0 && begun < workspace.IndexOf("KeepOrigin(ws.Info.CaseId, errors.Count == 0 ? \"\" :", StringComparison.Ordinal));
+        Assert.True(workspace.IndexOf("KeepOrigin(ws.Info.CaseId, CaseNotWhole);", StringComparison.Ordinal) is var begun and > 0 && begun < workspace.IndexOf("KeepOrigin(ws.Info.CaseId, notWhole == 0 ? \"\" :", StringComparison.Ordinal));
     }
 
     [Fact]

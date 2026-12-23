@@ -168,7 +168,7 @@ namespace LogAnalyzer.UI.ViewModels
                 _timelineHosts = null;
                 ShowSourceCaptions(caseOpen: true, 0);
                 var errors = new List<string>();
-                int timelineRows = 0, timelineRecords = 0;
+                int timelineRows = 0, timelineRecords = 0, notWhole = 0;
                 int saved = await Task.Run(() =>
                 {
                     _databaseService.ClearDatabase();
@@ -182,7 +182,9 @@ namespace LogAnalyzer.UI.ViewModels
                     foreach (var f in CaseEvtxFiles(ws))
                     {
                         cts.Token.ThrowIfCancellationRequested();
+                        int before = errors.Count;
                         n += IngestEvtxFile(f, errors, cts.Token);
+                        if (errors.Count > before) notWhole++;   // more than one line can be about the same file
                     }
                     // no log file gave an event: the pages show the case's own timeline, so they are not blank next to a case with findings
                     if (n == 0)
@@ -199,7 +201,7 @@ namespace LogAnalyzer.UI.ViewModels
                         if (timelineRows > 0)
                             _timelineHosts = r.Timeline.Select(e => e.Host).Where(h => h.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count();
                     }
-                    KeepOrigin(ws.Info.CaseId, errors.Count == 0 ? "" : LogAnalyzer.Dfir.Language.RoText.Count(errors.Count, "fișier EVTX al lui nu a putut fi citit complet.", "fișiere EVTX ale lui nu au putut fi citite complet."));
+                    KeepOrigin(ws.Info.CaseId, notWhole == 0 ? "" : LogAnalyzer.Dfir.Language.RoText.Count(notWhole, "fișier EVTX al lui nu a putut fi citit complet.", "fișiere EVTX ale lui nu au putut fi citite complet."));
                     return n;
                 }, cts.Token);
                 if (cts.IsCancellationRequested) return;
@@ -209,7 +211,7 @@ namespace LogAnalyzer.UI.ViewModels
                 EvtxCurrentPage = 1; RegistryCurrentPage = 1; TimelineCurrentPage = 1;
                 ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats(); UpdateDatabaseSize();
                 ProvenanceStatusMessage = $"Cazul {ws.Info.CaseId}: {Investigation.IntegrityLine}";
-                WorkspaceSourceLine = CaseSourceLine(r, saved, errors.Count, timelineRows, timelineRecords);
+                WorkspaceSourceLine = CaseSourceLine(r, saved, notWhole, timelineRows, timelineRecords);
                 await RunAnalysisAsync(announce: false);
             }
             catch (OperationCanceledException) { }
