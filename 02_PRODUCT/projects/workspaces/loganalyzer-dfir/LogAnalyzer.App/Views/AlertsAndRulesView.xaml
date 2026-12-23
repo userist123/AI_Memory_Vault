@@ -39,7 +39,7 @@
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Margin="0,0,0,10">
                     <DockPanel LastChildFill="False">
-                        <TextBlock DockPanel.Dock="Left" Text="Alerte de incident active" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock DockPanel.Dock="Left" Text="Alerte corelate" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <TextBlock DockPanel.Dock="Right" Text="{Binding IssuesView.Count, StringFormat='{}{0} detecții'}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}"/>
                     </DockPanel>
                     <TextBlock Text="Un clic selectează alerta. Dublu clic sau Enter o deschide; clic dreapta arată meniul tabelului." FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
@@ -102,7 +102,11 @@
                             </Grid>
                         </DockPanel>
                         <DockPanel LastChildFill="True" Margin="0,6,0,0">
-                            <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding WorkbenchRuleKinds}" SelectedIndex="{Binding WorkbenchKindIndex}" MinWidth="130" Margin="0,0,8,0" AutomationProperties.Name="Tipul regulii"/>
+                            <TextBlock DockPanel.Dock="Left" Text="Tipul regulii:" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox ItemsSource="{Binding WorkbenchRuleKinds}" SelectedIndex="{Binding WorkbenchKindIndex}" MinWidth="130" AutomationProperties.Name="Tipul regulii"/>
+                        </DockPanel>
+                        <!-- its own row: beside the kind the box had about five letters (T12-15) -->
+                        <DockPanel LastChildFill="True" Margin="0,6,0,0">
                             <TextBlock DockPanel.Dock="Left" Text="Numele regulii:" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <TextBox Text="{Binding WorkbenchRuleName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Numele regulii"/>
                         </DockPanel>
