@@ -19,6 +19,16 @@ public sealed class MotorHostTests : IDisposable
         return (path, Convert.ToHexString(SHA256.HashData(bytes)));
     }
 
+    /// <summary>Windows 11 on ARM translates this program while it runs, which is dynamic code (first run there: 0xC0000604). Nothing else is given up, and nothing on x64.</summary>
+    [Fact]
+    public void Only_dynamic_code_is_allowed_and_only_where_Windows_translates_the_engine()
+    {
+        ulong x64 = MotorProcess.Mitigations(Architecture.X64);
+        Assert.Equal(MotorNative.StrictHandleChecks | MotorNative.Win32kSystemCallDisable | MotorNative.ExtensionPointDisable | MotorNative.ProhibitDynamicCode | MotorNative.BlockNonMicrosoftBinaries
+            | MotorNative.ImageLoadNoRemote | MotorNative.ImageLoadNoLowLabel | MotorNative.ImageLoadPreferSystem32, x64);
+        Assert.Equal(x64 & ~MotorNative.ProhibitDynamicCode, MotorProcess.Mitigations(Architecture.Arm64));
+    }
+
     [Fact]
     public void Only_the_file_with_the_compiled_fingerprint_is_the_engine()
     {

@@ -21,7 +21,7 @@ public interface IMotorReading : IDisposable
 /// <summary>
 /// Starts LogAnalyzer.Motor.exe for one log and reads its output. The log may come from a compromised station, so the engine that decodes it gets nothing
 /// it could misuse: a token without privileges, with every group of rights deny-only and low integrity; an environment with only what Windows asks for; only the three standard
-/// handles (the log, opened here, is its standard input); no dynamic code, no child process, no win32k calls, only DLLs signed by Microsoft from System32;
+/// handles (the log, opened here, is its standard input); no dynamic code (<see cref="Mitigations"/>), no child process, no win32k calls, only DLLs signed by Microsoft from System32;
 /// a job that ends with this object, with one process and 512 MB. A step that fails means that the engine is not started: it never runs with less.
 /// The file is started only from its full path, with the fingerprint compiled into the application, kept open against writing until the process runs.
 ///
@@ -390,6 +390,15 @@ public sealed class MotorProcess : IMotorReading
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return true; }
     }
 
+    /// <summary>
+    /// The protections Windows is asked for. On a computer whose processor is not x64 (Windows 11 on ARM) Windows translates this x64 program while it runs, and that is dynamic code: with it
+    /// forbidden the engine ends before its first instruction (0xC0000604, first run there on 2026-12-23). Only that one is left out, and only there.
+    /// </summary>
+    internal static ulong Mitigations(Architecture processor) =>
+        MotorNative.StrictHandleChecks | MotorNative.Win32kSystemCallDisable | MotorNative.ExtensionPointDisable | MotorNative.BlockNonMicrosoftBinaries
+        | MotorNative.ImageLoadNoRemote | MotorNative.ImageLoadNoLowLabel | MotorNative.ImageLoadPreferSystem32
+        | (processor == Architecture.X64 ? MotorNative.ProhibitDynamicCode : 0);
+
     private static SafeProcessHandle Create(Program program, SafeAccessTokenHandle token, SafeFileHandle job, SafeFileHandle[] standard, uint extraFlags, out SafeFileHandle thread)
     {
         int attributes = program.Isolated ? 5 : 4;
@@ -409,8 +418,7 @@ public sealed class MotorProcess : IMotorReading
             Marshal.WriteIntPtr(jobs, job.DangerousGetHandle());
             Check(MotorNative.UpdateProcThreadAttribute(list, 0, MotorNative.AttributeJobList, jobs, IntPtr.Size, IntPtr.Zero, IntPtr.Zero), step);
             var policy = memory.Take(sizeof(ulong));
-            Marshal.WriteInt64(policy, unchecked((long)(MotorNative.StrictHandleChecks | MotorNative.Win32kSystemCallDisable | MotorNative.ExtensionPointDisable | MotorNative.ProhibitDynamicCode
-                | MotorNative.BlockNonMicrosoftBinaries | MotorNative.ImageLoadNoRemote | MotorNative.ImageLoadNoLowLabel | MotorNative.ImageLoadPreferSystem32)));
+            Marshal.WriteInt64(policy, unchecked((long)Mitigations(RuntimeInformation.OSArchitecture)));
             Check(MotorNative.UpdateProcThreadAttribute(list, 0, MotorNative.AttributeMitigationPolicy, policy, sizeof(ulong), IntPtr.Zero, IntPtr.Zero), step);
             var children = memory.Take(sizeof(uint));
             Marshal.WriteInt32(children, (int)MotorNative.ChildProcessRestricted);

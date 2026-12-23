@@ -86,8 +86,9 @@ public sealed class MotorWindowsTests : IDisposable
         Assert.True(MotorNative.QueryInformationJobObject(motor.Job, MotorNative.JobBasicUiRestrictions, out uint desktop, sizeof(uint), IntPtr.Zero));
         Assert.Equal(0xFFu, desktop);
 
-        // PROCESS_MITIGATION_POLICY: 2 dynamic code, 3 handle checks, 4 win32k, 6 extension points, 8 Microsoft signatures, 10 where DLLs come from, 13 child processes
-        foreach (var (policy, flags) in new[] { (2, 1u), (3, 1u), (4, 1u), (6, 1u), (8, 1u), (10, 7u), (13, 1u) })
+        // PROCESS_MITIGATION_POLICY: 2 dynamic code (only where Windows does not translate the program), 3 handle checks, 4 win32k, 6 extension points, 8 Microsoft signatures,
+        // 10 where DLLs come from, 13 child processes
+        foreach (var (policy, flags) in new[] { (2, RuntimeInformation.OSArchitecture == Architecture.X64 ? 1u : 0u), (3, 1u), (4, 1u), (6, 1u), (8, 1u), (10, 7u), (13, 1u) })
         {
             Assert.True(GetProcessMitigationPolicy(motor.Process, policy, out uint set, sizeof(uint)), $"policy {policy}: Windows error {Marshal.GetLastPInvokeError()}");
             Assert.True((set & flags) == flags, $"policy {policy}: 0x{set:X}");
