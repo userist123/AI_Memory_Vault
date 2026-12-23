@@ -73,7 +73,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var ledger = await Task.Run(() => LogAnalyzer.Dfir.Case.CustodyOverview.Load(ws));
                 if (ReferenceEquals(_result?.Case, ws)) FillCustody(ledger);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException) { if (ReferenceEquals(_result?.Case, ws)) FillCustody(null, ex.Message); }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException) { if (ReferenceEquals(_result?.Case, ws)) FillCustody(null, LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
             finally { CustodyLoading = false; }
         }
 
@@ -490,7 +490,13 @@ namespace LogAnalyzer.UI.ViewModels
             var missingScope = scope.MissingFields();
             if (missingScope.Count > 0)
             {
-                Log += "Scopul cazului este incomplet; câmpuri lipsă: " + string.Join(", ", missingScope) + Environment.NewLine;
+                // tester T1-4: the refusal was one line with English field names in a small log box, and the case shown before stayed as if it were the result
+                RunNotice = InvestigationCasePage.NoScopeNotice(missingScope.Select(ScopeFieldRo), HasResult ? _result?.Case.Info.Name : null);
+                Log += RunNotice + Environment.NewLine;
+                FormOpen = true;   // the form in place of the card „Rezultatul cazului …”
+                if (_result is null) OperationStatus = "nepornit: scopul cazului nu este completat";
+                // „Colectează tot” with a case open: said here, its own message only covers the screen without a case
+                if (LogAnalyzer.UI.Services.CollectAllState.Instance.IsRunning) LogAnalyzer.UI.Services.CollectAllState.Instance.Status = "Colectarea nu a produs date: " + RunNotice;
                 return;
             }
             LogAnalyzer.UI.Services.LiveCase.Configure(scope);
@@ -546,9 +552,9 @@ namespace LogAnalyzer.UI.ViewModels
             catch (OperationCanceledException) { OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Cancelled]; Log += "Oprit de operator." + Environment.NewLine; RunNotice = pipelineDone ? "Analiza s-a încheiat, dar ați oprit verificarea de integritate de după ea: rezultatele sunt afișate, reverificarea nu este făcută." : InvestigationCasePage.StoppedNotice(startedRoot, HasResult); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Failed] + " — " + ex.Message;
-                Log += "Eroare: " + ex.Message + Environment.NewLine;
-                RunNotice = pipelineDone ? "Rezultatele sunt afișate, dar un pas de după analiză nu s-a încheiat: " + ex.Message : InvestigationCasePage.FailedNotice(ex.Message, startedRoot, HasResult);
+                OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Failed] + " — " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
+                Log += "Eroare: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex) + Environment.NewLine;
+                RunNotice = pipelineDone ? "Rezultatele sunt afișate, dar un pas de după analiză nu s-a încheiat: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex) : InvestigationCasePage.FailedNotice(LogAnalyzer.Dfir.Language.ErrorText.Of(ex), startedRoot, HasResult);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException && !pipelineDone)
             {
@@ -556,13 +562,14 @@ namespace LogAnalyzer.UI.ViewModels
                 // closed the whole application; the run is what failed, the window is in a known state, so the run is marked failed instead.
                 // Only the pipeline call (review: an error after a finished run still takes the fail-closed path of the global handler).
                 OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Failed] + " — eroare internă în analiză";
-                Log += $"Eroare internă în analiză ({ex.GetType().Name}): {ex.Message}. Cazul, dacă a apucat să fie creat, rămâne pe disc incomplet; rezultatele afișate acum, dacă există, sunt ale cazului anterior; detaliile sunt în jurnalul de pornire." + Environment.NewLine;
+                Log += $"Eroare internă în analiză ({ex.GetType().Name}): {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)} Cazul, dacă a apucat să fie creat, rămâne pe disc incomplet; rezultatele afișate acum, dacă există, sunt ale cazului anterior; detaliile sunt în jurnalul de pornire." + Environment.NewLine;
                 RunNotice = InvestigationCasePage.FailedNotice("eroare internă în analiză.", startedRoot, HasResult);
                 LogAnalyzer.UI.Services.StartupLog.Append(LogAnalyzer.UI.Services.StartupLog.PathIn(null, "startup_debug.log"), $"{DateTime.Now:o}  Investigation run failed: {LogAnalyzer.UI.Services.StartupLog.Redact(ex.ToString())}{Environment.NewLine}");
             }
             finally
             {
                 IsBusy = false;
+                if (!pipelineDone && LogAnalyzer.UI.Services.CollectAllState.Instance.IsRunning) LogAnalyzer.UI.Services.CollectAllState.Instance.Status = "Colectarea nu a produs date: " + RunNotice;
                 // stopped or failed after the result was shown: Home and the advanced pages still have to leave the case shown before
                 if (pipelineDone && !announced) StateChanged?.Invoke(this, EventArgs.Empty);
             }
@@ -582,7 +589,7 @@ namespace LogAnalyzer.UI.ViewModels
             SelectedFinding = null;
             _evidenceContext = BuildEvidenceContext(result);
             Findings.Clear();
-            foreach (var f in _result.Findings) Findings.Add(f);
+            foreach (var f in InvestigationCasePage.BySeverity(_result.Findings)) Findings.Add(f);
             FillAcquisitionRuns(_result.AcquisitionRuns, _result.AcquisitionRunsError);
             FillCustody(_result.Custody, _result.CustodyError);
             WorkflowStatus = "";
@@ -594,7 +601,7 @@ namespace LogAnalyzer.UI.ViewModels
             FillRedactionRecords();
             FillCoverageTimeline();
             AirGapFindings.Clear();
-            foreach (var f in _result.Findings.Where(f => f.Category == LogAnalyzer.Dfir.Analysis.Wp14Rules.Category)) AirGapFindings.Add(f);
+            foreach (var f in InvestigationCasePage.BySeverity(_result.Findings.Where(f => f.Category == LogAnalyzer.Dfir.Analysis.Wp14Rules.Category))) AirGapFindings.Add(f);
             SequenceFindings.Clear();
             foreach (var f in _result.Findings.Where(f => f.Category == LogAnalyzer.Dfir.Analysis.SequenceRules.Category)) SequenceFindings.Add(f);
             RefreshPeopleStories();
@@ -702,7 +709,7 @@ namespace LogAnalyzer.UI.ViewModels
                 File.WriteAllText(dlg.FileName, RemoteCollection.PackageScript(req, sha), new System.Text.UTF8Encoding(true));
                 RemoteStatus = RemoteGeneratedStatus(req.RequestId, req.TargetHost, Path.GetFileName(dlg.FileName), includeHives, includeHistory) + LiveCaseIntegrity();
             }
-            catch (ArgumentException ex) { RemoteStatus = "Oprit: " + ex.Message; }
+            catch (ArgumentException ex) { RemoteStatus = "Oprit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
         }
 
         [RelayCommand]

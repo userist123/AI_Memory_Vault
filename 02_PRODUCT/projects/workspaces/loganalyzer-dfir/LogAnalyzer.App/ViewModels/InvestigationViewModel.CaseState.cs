@@ -35,7 +35,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
             {
-                return "Cazul nu a putut fi deschis: " + ex.Message;
+                return "Cazul nu a putut fi deschis: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             }
         }
 

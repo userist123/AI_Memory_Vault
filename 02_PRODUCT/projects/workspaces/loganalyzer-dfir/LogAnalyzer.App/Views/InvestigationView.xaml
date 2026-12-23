@@ -18,6 +18,12 @@
             <Setter Property="IsHitTestVisible" Value="False"/>
             <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
         </Style>
+        <!-- a cell that does not fit shows its whole text on hover -->
+        <Style x:Key="TipCellStyle" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Content.Text}"/>
+            <Setter Property="ToolTipService.ShowDuration" Value="60000"/>
+            <Style.Triggers><DataTrigger Binding="{Binding RelativeSource={RelativeSource Self}, Path=Content.Text}" Value=""><Setter Property="ToolTip" Value="{x:Null}"/></DataTrigger></Style.Triggers>
+        </Style>
         <!-- one row of the list at the left; Tag = the group title printed above its first row -->
         <Style x:Key="NavItemStyle" TargetType="TabItem">
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
@@ -383,12 +389,13 @@
             <TabItem Header="Constatări" Style="{StaticResource NavItemStyle}" IsSelected="{Binding IsFindingsSelected, Mode=TwoWay}">
                 <Grid Margin="8">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="2*" MinHeight="120"/>
+                        <!-- tester T1-11: 1,5 rows of 18 were visible; the list keeps room for 8 -->
+                        <RowDefinition Height="3*" MinHeight="330"/>
                         <RowDefinition Height="8"/>
-                        <RowDefinition Height="3*" MinHeight="120"/>
+                        <RowDefinition Height="2*" MinHeight="120"/>
                     </Grid.RowDefinitions>
                     <!-- The grid stays; the card below is the panel of the selected finding (WP6a, U4). -->
-                    <DataGrid HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Constatări" Grid.Row="0" ItemsSource="{Binding Findings}" SelectedItem="{Binding SelectedFinding}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single">
+                    <DataGrid HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" AutomationProperties.Name="Constatări" Grid.Row="0" ItemsSource="{Binding Findings}" SelectedItem="{Binding SelectedFinding}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="110" MinWidth="110"/>
                             <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="320"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
@@ -757,7 +764,12 @@
                         <ListBox Grid.Column="2" ItemsSource="{Binding SelectedEventNotes}" MaxHeight="80" AutomationProperties.Name="Marcajul și notele evenimentului ales"/>
                     </Grid>
                     <Grid>
-                    <DataGrid AutomationProperties.Name="Cronologie" ItemsSource="{Binding Timeline}" SelectedItem="{Binding SelectedTimelineEvent}" SelectionMode="Single" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" EnableRowVirtualization="True">
+                    <DataGrid AutomationProperties.Name="Cronologie" ItemsSource="{Binding Timeline}" SelectedItem="{Binding SelectedTimelineEvent}" SelectionMode="Single" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" EnableRowVirtualization="True" CellStyle="{StaticResource TipCellStyle}">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
+                                <MenuItem Header="Exportă cronologia filtrată (CSV)" Command="{Binding ExportCaseTimelineCommand}"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                 <Setter Property="AutomationProperties.Name" Value="{Binding Summary}"/>
@@ -769,7 +781,7 @@
                             <DataGridTextColumn Header="Sursă" Binding="{Binding Source}" Width="1.3*" MinWidth="70"/>
                             <DataGridTextColumn Header="ID" Binding="{Binding EventId}" Width="55" MinWidth="55"/>
                             <DataGridTextColumn Header="Proces" Binding="{Binding Process}" Width="*" MinWidth="70"/>
-                            <DataGridTextColumn Header="Utilizator" Binding="{Binding User}" Width="*" MinWidth="100"/>
+                            <DataGridTextColumn Header="Utilizator" Binding="{Binding User}" Width="*" MinWidth="160"/>
                             <DataGridTextColumn Header="Rezumat" Binding="{Binding Summary}" Width="4*" MinWidth="80"/>
                             <DataGridTextColumn Header="Probă" Binding="{Binding EvidenceId}" Width="85" MinWidth="85"/>
                         </DataGrid.Columns>
@@ -853,14 +865,14 @@
                     </WrapPanel>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding AirGapSummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding RegisterLine}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <DataGrid HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Constatări de integritate air-gap" ItemsSource="{Binding AirGapFindings}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                    <DataGrid HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" MinHeight="330" AutomationProperties.Name="Constatări de integritate air-gap" ItemsSource="{Binding AirGapFindings}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
                             <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="320"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                             <DataGridTextColumn Header="Subcategorie" Binding="{Binding AirGap.Subcategory}" Width="120" MinWidth="120"/>
                             <DataGridTextColumn Header="Tehnic: regulă" Binding="{Binding RuleId}" Width="170" MinWidth="170"/>
                             <DataGridTextColumn Header="Canal" Binding="{Binding AirGap.Channel}" Width="150" MinWidth="150"/>
-                            <DataGridTextColumn Header="Autorizat?" Binding="{Binding AirGap.Authorized}" Width="100" MinWidth="100"/>
+                            <DataGridTextColumn Header="Autorizat?" Binding="{Binding AirGap.Authorized, Converter={x:Static local:AirGapAuthorizedConverter.Instance}}" Width="100" MinWidth="100"/>
                             <DataGridTextColumn Header="Când (UTC)" Binding="{Binding AirGap.WhenUtc, StringFormat='yyyy-MM-dd HH:mm'}" Width="115" MinWidth="115"/>
                             <DataGridTextColumn Header="Cine" Binding="{Binding AirGap.Who}" Width="*" MinWidth="60"/>
                             <DataGridTextColumn Header="Obiect" Binding="{Binding AirGap.ObjectName}" Width="*" MinWidth="70"/>

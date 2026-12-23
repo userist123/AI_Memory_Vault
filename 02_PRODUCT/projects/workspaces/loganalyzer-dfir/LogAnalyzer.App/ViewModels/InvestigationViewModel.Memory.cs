@@ -37,7 +37,7 @@ namespace LogAnalyzer.UI.ViewModels
                 System.Collections.Generic.List<string> refused;
                 try { refused = VolatilityRunner.CheckTool(profile, problem); }
                 catch (System.Exception ex) when (ex is System.IO.IOException or System.UnauthorizedAccessException or System.InvalidOperationException)
-                { refused = ["unealta nu poate fi verificată: " + ex.Message]; }
+                { refused = ["unealta nu poate fi verificată: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)]; }
                 return (refused.Count == 0
                     ? $"Volatility aprobat: {profile!.Executable} (folderul uneltei și simbolurile corespund manifestelor aprobate și sunt protejate). Pluginuri: {string.Join(", ", VolatilityRunner.AllowedPlugins)}. Rulează fără rețea."
                     : "Volatility nu poate rula: " + string.Join(" ", refused), refused.Count);
@@ -64,7 +64,7 @@ namespace LogAnalyzer.UI.ViewModels
             try { r = await Task.Run(() => VolatilityRunner.Run(ws, image.EvidenceId, VolatilityRunner.AllowedPlugins, profile, problem, ct)); }
             catch (System.OperationCanceledException) { MemoryRunLines.Add("Oprit de operator; ieșirile neterminate nu au fost păstrate."); IsBusy = false; return; }
             catch (System.Exception ex) when (ex is System.IO.IOException or System.UnauthorizedAccessException or System.InvalidOperationException or System.ComponentModel.Win32Exception)
-            { MemoryRunLines.Add("Eroare: " + ex.Message); IsBusy = false; return; }
+            { MemoryRunLines.Add("Eroare: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); IsBusy = false; return; }
             IsBusy = false;
             foreach (var x in r.Refused) MemoryRunLines.Add("Refuzat: " + x);
             if (r.Refused.Count > 0) MemoryToolLine = "Volatility nu poate rula acum (vezi motivele de mai jos); unealta sau profilul s-au schimbat după aprobare sau nu sunt protejate.";
