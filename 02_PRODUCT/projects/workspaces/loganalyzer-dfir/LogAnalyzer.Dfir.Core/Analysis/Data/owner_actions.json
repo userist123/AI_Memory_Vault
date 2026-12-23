@@ -50,7 +50,7 @@
     "DRIVER-KNOWN-DUAL-USE": "Aflați cine a pus driverul pe calculator, cu ce program și dacă avea aprobare; dacă nu îl recunoaște nimeni, nu ștergeți nimic și anunțați un specialist.",
     "DEF-TAMPER": "După ce un specialist a verificat constatările grave și a salvat probele: aflați cine a modificat setările, apoi porniți din nou protecția Microsoft Defender.",
     "DEF-DETECTION": "După ce un specialist a verificat constatările grave și a salvat probele: deschideți Securitate Windows, vedeți ce a găsit antivirusul și lăsați-l să pună fișierul în carantină (nu alegeți ștergerea).",
-    "REMOTE-TOOL-LISTED": "Aflați cine a instalat programul și dacă folosirea lui este aprobată; dacă nimeni nu îl recunoaște, anunțați un specialist.",
+    "REMOTE-TOOL-LISTED": "Aflați ce program este (numele fișierului nu ajunge), cine l-a instalat și dacă este aprobat; dacă nimeni nu îl recunoaște, anunțați un specialist.",
     "LOG-TAMPER": "Nu reporniți și nu curățați calculatorul; anunțați un specialist, pentru că jurnalele au fost șterse sau modificate.",
     "LOG-GAP": "Aflați de ce lipsesc înregistrări din jurnal (ștergere, fișier stricat sau export parțial) și comparați-l cu o copie a jurnalului din altă sursă; nu goliți și nu curățați jurnalele."
   },

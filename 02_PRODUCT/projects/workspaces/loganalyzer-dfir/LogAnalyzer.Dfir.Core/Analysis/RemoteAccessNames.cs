@@ -38,8 +38,8 @@ public sealed class RemoteAccessNames
         try { _ = read is null ? Default : read(); return null; }
         catch (Exception ex) when (ex is FormatException or JsonException or InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            return new EvidenceGap("Lista uneltelor de acces la distanță (LOLRMM)", EvidenceStatus.Failed, $"lista din program nu a putut fi citită: {ErrorText.Of(ex)}",
-                "Programele din caz nu au fost comparate cu lista publică a uneltelor de acces la distanță; catalogul propriu al aplicației a fost folosit",
+            return new EvidenceGap("Lista uneltelor de acces de la distanță (LOLRMM)", EvidenceStatus.Failed, $"lista din program nu a putut fi citită: {ErrorText.Of(ex)}",
+                "Programele din caz nu au fost comparate cu lista publică a uneltelor de acces de la distanță; catalogul propriu al aplicației a fost folosit",
                 "Reinstalați programul sau pachetul de date, apoi rulați din nou analiza", "Da");
         }
     }

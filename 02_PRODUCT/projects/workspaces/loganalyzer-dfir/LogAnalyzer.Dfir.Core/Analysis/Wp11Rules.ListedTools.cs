@@ -9,8 +9,9 @@ public static partial class Wp11Rules
 {
     /// <summary>
     /// REMOTE-TOOL-LISTED (Low, „de verificat”): a program whose file name is in the public list LOLRMM (<see cref="RemoteAccessNames"/>) and that the curated catalogue of <see cref="Tools"/>
-    /// does not have. The same traces are read, with one lookup for each row, and one finding is made for each tool. A name is all there is to go on, so a run does not raise it, and it never
-    /// counts in the rule about two tools on one station. A program the curated catalogue knows is left to it.
+    /// does not have. The same traces are read, with one lookup for each row, and one finding is made for each tool. A name is all there is to go on, so a run does not raise it, it never
+    /// counts in the rule about two tools on one station, and every sentence speaks of the name of the file: the tool is named once, as what the list says. A program the curated catalogue
+    /// knows is left to it.
     /// </summary>
     private static void ListedTools(Ctx c, List<Finding> o)
     {
@@ -55,21 +56,22 @@ public static partial class Wp11Rules
             var cited = hits.Exists(h => h.Hit.Kind is not ("ShimCache" or "WindowsSearch")) ? hits.Where(h => h.Hit.Kind is not ("ShimCache" or "WindowsSearch")).ToList() : hits;
             var times = cited.Select(h => T(h.Hit.Event)).Where(t => t is not null).Order().ToList();
             bool ran = hits.Exists(h => h.Ran);
+            var file = ran ? hits.Find(h => h.Ran).File : files[0];   // a tool can have several files: the one that was started is named
             o.Add(new Finding
             {
-                FindingId = c.NextId(), RuleId = "REMOTE-TOOL-LISTED", Title = $"Programul {tool} apare în lista publică LOLRMM a uneltelor de acces la distanță" + (approved is not null ? " (aprobat în profil)" : ""),
+                FindingId = c.NextId(), RuleId = "REMOTE-TOOL-LISTED", Title = $"Program cu un nume din lista publică LOLRMM a uneltelor de acces de la distanță: {file}" + (approved is not null ? " (aprobat în profil)" : ""),
                 Severity = approved is not null ? Severity.Info : Severity.Low, Category = "Command and Control", MitreTechniqueId = "T1219",
                 Classification = Classification.Direct, Confidence = Confidence.Low, SemanticType = ran ? SemanticType.Execution : SemanticType.Presence, Host = OneHost(hits.Select(h => h.Hit.Event)),
-                FirstSeenUtc = times.FirstOrDefault(), LastSeenUtc = times.LastOrDefault(), Process = files[0], File = ToolSafe(paths.FirstOrDefault() ?? ""),
-                PlainWhat = $"{(ran ? "A fost pornit" : "Există")} programul {PlainPhrases.Q(tool)}, care apare în lista publică LOLRMM a uneltelor de acces la distanță; " +
-                            (ran ? "de verificat dacă folosirea lui este aprobată" : "urmele nu arată că a fost pornit"),
-                Description = $"{tool}: {string.Join(", ", hits.GroupBy(h => h.Hit.Kind).Select(g => $"{g.Count()} × {g.Key}"))}; {CaseClock.Span(times.FirstOrDefault(), times.LastOrDefault())}." +
+                FirstSeenUtc = times.FirstOrDefault(), LastSeenUtc = times.LastOrDefault(), Process = file, File = ToolSafe(paths.FirstOrDefault() ?? ""),
+                PlainWhat = $"{(ran ? "A fost pornit" : "Există")} un program cu numele de fișier {PlainPhrases.Q(file)}, nume aflat în lista publică LOLRMM a uneltelor de acces de la distanță; " +
+                            (ran ? "de verificat ce program este și dacă este aprobat" : "urmele nu arată că a fost pornit"),
+                Description = $"Urme: {string.Join(", ", hits.GroupBy(h => h.Hit.Kind).Select(g => $"{g.Count()} × {g.Key}"))}; {CaseClock.Span(times.FirstOrDefault(), times.LastOrDefault())}." +
                               (paths.Count > 0 ? $" Căi: {Join(paths.Select(ToolSafe), 4)}." : "") +
-                              $" De verificat: programul este recunoscut numai după numele fișierului ({Join(files, 3)}), aflat în lista publică LOLRMM din {list.DateText}; alt program poate avea același nume. " +
+                              $" De verificat: programul este recunoscut numai după numele fișierului ({Join(files, 3)}), trecut în lista publică LOLRMM din {list.DateText} la unealta {PlainPhrases.Q(tool)}; alt program poate avea același nume. " +
                               "Uneltele din listă sunt de obicei legitime (suport tehnic, administrare); lista nu spune că programul este dăunător, iar urmele nu arată o sesiune sau cine s-a conectat." +
                               (approved is not null ? $" Software aprobat în profil: {ToolSafe(approved.Name)}." : ""),
                 ClassificationReason = "Numele fișierului este în lista publică LOLRMM din program și nu este în catalogul propriu al uneltelor de acces de la distanță.",
-                SupportingEvidence = cited.GroupBy(h => h.Hit.Kind).Select(g => g.First()).Concat(cited).Distinct().Take(ToolMaxEvidence).Select(h => Ref(h.Hit.Event, $"{h.Hit.Kind} {tool}")).ToList(),
+                SupportingEvidence = cited.GroupBy(h => h.Hit.Kind).Select(g => g.First()).Concat(cited).Distinct().Take(ToolMaxEvidence).Select(h => Ref(h.Hit.Event, $"{h.Hit.Kind} {h.File}")).ToList(),
                 AlternativeExplanations = ["Suport tehnic sau administrare legitimă; aplicația poate fi aprobată de organizație, dar netrecută în profil.", "Un alt program, cu același nume de fișier."],
             });
         }

@@ -40,19 +40,39 @@ public class RemoteAccessNamesTests(ITestOutputHelper output)
     {
         var present = Assert.Single(Remote(Row("Amcache", 0, "anyviewer.exe", Path1)));
         Assert.Equal(("REMOTE-TOOL-LISTED", Severity.Low, SemanticType.Presence), (present.RuleId, present.Severity, present.SemanticType));
-        Assert.Equal("Programul AnyViewer apare în lista publică LOLRMM a uneltelor de acces la distanță", present.Title);
-                Assert.Contains("De verificat: programul este recunoscut numai după numele fișierului (anyviewer.exe)", present.Description);
+        Assert.Equal("Program cu un nume din lista publică LOLRMM a uneltelor de acces de la distanță: anyviewer.exe", present.Title);
+        Assert.Contains("De verificat: programul este recunoscut numai după numele fișierului (anyviewer.exe), trecut în lista publică LOLRMM din 20 decembrie 2026 la unealta „AnyViewer”; alt program poate avea același nume.", present.Description);
         Assert.Contains("lista nu spune că programul este dăunător", present.Description);
-        Assert.Equal("Pe 1 octombrie 2026, la ora 10:00, există programul „AnyViewer”, care apare în lista publică LOLRMM a uneltelor de acces la distanță; urmele nu arată că a fost pornit.", PlainStory.Tell(present, null, TimeZoneInfo.Utc));
+        Assert.Equal("Pe 1 octombrie 2026, la ora 10:00, există un program cu numele de fișier „anyviewer.exe”, nume aflat în lista publică LOLRMM a uneltelor de acces de la distanță; urmele nu arată că a fost pornit.", PlainStory.Tell(present, null, TimeZoneInfo.Utc));
 
         var ran = Assert.Single(Remote(Row("Amcache", 0, "anyviewer.exe", Path1), Row("Prefetch", 5, "ANYVIEWER.EXE", Path1), Row("ShimCache", -90_000, "", Path1),
             Sec(4688, 9, ("NewProcessName", Path1), ("CommandLine", "x"), ("SubjectUserName", "user"))));
         Assert.Equal((Severity.Low, SemanticType.Execution), (ran.Severity, ran.SemanticType));
-        Assert.Equal("A fost pornit programul „AnyViewer”, care apare în lista publică LOLRMM a uneltelor de acces la distanță; de verificat dacă folosirea lui este aprobată", ran.PlainWhat);
+        Assert.Equal("A fost pornit un program cu numele de fișier „anyviewer.exe”, nume aflat în lista publică LOLRMM a uneltelor de acces de la distanță; de verificat ce program este și dacă este aprobat", ran.PlainWhat);
         Assert.Equal((T0, T0.AddMinutes(9)), (ran.FirstSeenUtc!.Value.UtcDateTime, ran.LastSeenUtc!.Value.UtcDateTime));   // the time of a ShimCache entry is that of the file
         Assert.Equal(3, ran.SupportingEvidence.Count);
         output.WriteLine(present.Description);
         output.WriteLine(ran.Description);
+    }
+
+    /// <summary>R32-10: only the name of a file is known, so no sentence says that it is the tool, and nothing says that a file was started when another one of the same tool was.</summary>
+    [Fact]
+    public void No_sentence_takes_the_name_of_a_file_for_the_tool_and_the_file_that_ran_is_the_one_named()
+    {
+        const string host = @"C:\ProgramData\Kit\beamyourscreen-host.exe", viewer = @"C:\ProgramData\Kit\beamyourscreen.exe";
+        var f = Assert.Single(Remote(Row("Amcache", 0, "beamyourscreen-host.exe", host), Row("Prefetch", 5, "BEAMYOURSCREEN.EXE", viewer)));
+        Assert.StartsWith("A fost pornit un program cu numele de fișier „beamyourscreen.exe”, nume aflat în lista publică", f.PlainWhat);
+        Assert.Equal("beamyourscreen.exe", f.Process);
+        Assert.Equal("Program cu un nume din lista publică LOLRMM a uneltelor de acces de la distanță: beamyourscreen.exe", f.Title);
+        foreach (var text in new List<string>([f.Title, f.PlainWhat, f.ClassificationReason, .. f.AlternativeExplanations, .. f.SupportingEvidence.Select(e => e.Description)]))
+        {
+            Assert.DoesNotContain("BeamYourScreen", text);   // the name of the tool stands only where the text says that the list gives it
+            Assert.DoesNotContain("acces la distanță", text);
+        }
+        Assert.Equal(1, f.Description.Split("BeamYourScreen").Length - 1);
+        Assert.Contains("trecut în lista publică LOLRMM din 20 decembrie 2026 la unealta „BeamYourScreen”", f.Description);
+        Assert.Equal("Pe calculator este un program al cărui nume apare în lista publică a uneltelor de acces de la distanță „beamyourscreen.exe”; asta nu arată că a fost folosit", PlainRuleSentences.Of(f)!.Value.Text);
+        Assert.StartsWith("Aflați ce program este", OwnerActions.ForRule("REMOTE-TOOL-LISTED"));
     }
 
     [Fact]
@@ -122,7 +142,7 @@ public class RemoteAccessNamesTests(ITestOutputHelper output)
     {
         Assert.Contains(reason, Assert.Throws<FormatException>(() => RemoteAccessNames.Parse(json)).Message);
         var gap = RemoteAccessNames.Gap(() => RemoteAccessNames.Parse(json))!;
-        Assert.Equal(("Lista uneltelor de acces la distanță (LOLRMM)", EvidenceStatus.Failed), (gap.Artifact, gap.Status));
+        Assert.Equal(("Lista uneltelor de acces de la distanță (LOLRMM)", EvidenceStatus.Failed), (gap.Artifact, gap.Status));
         Assert.StartsWith("lista din program nu a putut fi citită: ", gap.Reason);
     }
 
