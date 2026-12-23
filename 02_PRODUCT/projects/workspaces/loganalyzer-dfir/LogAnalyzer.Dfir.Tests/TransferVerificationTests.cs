@@ -53,7 +53,7 @@ public class TransferVerificationTests : IDisposable
         Assert.Equal(DeclaredFileStatus.DifferentContent, v.Declared.Single(d => d.Name == "c.txt").Status);
         Assert.Equal(DeclaredFileStatus.NotFound, v.Declared.Single(d => d.Name == "d.txt").Status);
         Assert.Equal(["c.txt", "extra.txt"], v.Unlisted.Select(u => u.RelativePath).Order(StringComparer.Ordinal));   // the changed file matches no declared hash either
-        Assert.Contains("CONȚINUT DIFERIT 1", v.SummaryText);
+        Assert.Contains("cu conținut diferit: 1", v.SummaryText);
         Assert.Contains("NEGĂSIT", v.Declared.Single(d => d.Name == "d.txt").Text);
     }
 
