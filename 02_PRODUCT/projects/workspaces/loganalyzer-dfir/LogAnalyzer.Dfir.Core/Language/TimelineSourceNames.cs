@@ -35,7 +35,7 @@ public static class TimelineSourceNames
         [Analysis.UserActivityAnalysis.Searches] = "textele căutate în File Explorer (WordWheelQuery)",
         ["PCAP:flow"] = "conexiunile din captura de rețea", ["Cameră și microfon"] = "folosirea camerei și a microfonului", ["Locație și captură de ecran"] = "folosirea locației și a capturii de ecran", ["Legătura cu telefonul"] = "telefoanele legate prin Windows",
         ["Sysinternals"] = "uneltele Sysinternals ale unui cont",
-        [RemoteTools.ConnectionsFromHere.EventSource] = "conexiunile pornite de pe stație spre alte calculatoare",
+        [RemoteTools.ConnectionsFromHere.EventSource] = "conexiunile pornite spre alte calculatoare",
         [Log + "Security"] = "jurnalul Securitate", [Log + "System"] = "jurnalul Sistem", [Log + "Application"] = "jurnalul Aplicație", [Log + "Microsoft-Windows-Sysmon/Operational"] = "jurnalul Sysmon",
         [Log + "OAlerts"] = "jurnalul mesajelor Office",
         [Log + "Microsoft-Windows-Windows Defender/Operational"] = "jurnalul Microsoft Defender", [Log + "Microsoft-Windows-PowerShell/Operational"] = "jurnalul PowerShell",

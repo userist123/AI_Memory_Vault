@@ -98,7 +98,7 @@ internal static class EvidenceSqlite
                     continue;
                 }
             }
-            if (ofThisRound || first) return written ? ("este deteriorat de la un punct încolo", true) : Damaged("datele de după antet nu se potrivesc cu suma lor de control");
+            if (ofThisRound || first) return written ? ("este deteriorat de la un punct încolo sau a fost copiat în timp ce se scria în el", true) : Damaged("datele de după antet nu se potrivesc cu suma lor de control");
             ended = true;
         }
         return null;

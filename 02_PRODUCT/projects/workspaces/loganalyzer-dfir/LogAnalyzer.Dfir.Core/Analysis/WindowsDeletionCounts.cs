@@ -289,9 +289,10 @@ public static class WindowsDeletionCounts
 
     /// <summary>
     /// The change journal of that volume which holds the whole interval: one copy of one journal, with a record at its beginning or before it and one at its end or after it. Only the journal can say
-    /// that something was not deleted: Sysmon and the audit of files write what they were set to write. Null when there is none, or when it is not known of which volume a journal is.
+    /// that something was not deleted: Sysmon and the audit of files write what they were set to write. Null when there is none, or when it is not known of which volume a journal is. Only for C:, because
+    /// the letter of another disk can have been given to another medium between the count and the copy of the journal.
     /// </summary>
-    private static (string Evidence, string Id)? JournalOver(string drive, DateTimeOffset start, DateTimeOffset end, IReadOnlyList<TimelineEvent> timeline) => drive.Length == 0 ? null
+    private static (string Evidence, string Id)? JournalOver(string drive, DateTimeOffset start, DateTimeOffset end, IReadOnlyList<TimelineEvent> timeline) => drive != "C:" ? null
         : timeline.Where(e => e.Source == "USN" && T(e) is not null && F(e, "Volume") == drive).GroupBy(e => (e.EvidenceId, F(e, "JournalId"))).Where(g => g.Min(T) <= start && g.Max(T) >= end)
             .Select(g => ((string, string)?)g.Key).FirstOrDefault();
 

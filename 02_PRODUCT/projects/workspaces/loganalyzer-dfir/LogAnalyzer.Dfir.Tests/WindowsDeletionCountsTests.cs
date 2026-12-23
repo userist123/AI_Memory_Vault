@@ -156,6 +156,7 @@ public sealed class WindowsDeletionCountsTests : IDisposable
             Assert.DoesNotContain("Diferența", text);
         }
         Assert.Contains(Alone, All([.. Around, Eleven(60, "7", "explorer.exe", desktop: "7", volume: "D:")]));             // the count is of another disk than the journal
+        Assert.Contains(Alone, All([Usn(-30, @"…\x.tmp", volume: "E:"), Usn(75, @"…\y.tmp", volume: "E:"), Eleven(60, "7", "explorer.exe", desktop: "7", volume: "E:")]));   // the same letter can be another stick
         Assert.Contains(Alone, All([.. Around, Eleven(60, "7", "explorer.exe", desktop: "7", volume: @"\\?\Volume{1}")]));   // of a disk without a letter
         Assert.DoesNotContain("se poate compara", All(Ten(60, "30", "svchost.exe", "30")));                              // a count of temporary files too: nothing is compared with it
     }
