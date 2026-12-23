@@ -37,6 +37,11 @@ public sealed class DatabaseSearchResultsTests : IDisposable
         return value is not null && typed.Length > 0 && Plain(value).Contains(typed, StringComparison.Ordinal);
     }
 
+    /// <summary>The same, over a whole row.</summary>
+    internal static bool Holds(string typed, ParsedEvent e) =>
+        new[] { e.Message, e.ProviderName, e.MachineName, e.EventId.ToString(CultureInfo.InvariantCulture), string.IsNullOrEmpty(e.XmlData) ? null : e.XmlData["<Event>".Length..^"</Event>".Length] }.Any(t => Holds($"%{typed}%", t));
+    internal static bool Holds(string typed, TimelineItem t) => new[] { t.Description, t.Category, t.UserOrHost }.Any(v => Holds($"%{typed}%", v));
+
     private static DatabaseOfVersion100 Old(string dir) => new(dir, Key, connection => connection.CreateFunction("like", (string pattern, string? value) => Holds(pattern, value)));
 
     private static string? In(string? text) => text?.Replace('\0', Nul);

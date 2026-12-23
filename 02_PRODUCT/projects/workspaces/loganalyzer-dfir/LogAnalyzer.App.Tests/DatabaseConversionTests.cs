@@ -31,7 +31,10 @@ public sealed class DatabaseConversionTests : IDisposable
 
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
 
-    /// <summary>Fills the database as version 1.0.0 did and gives what that version showed of it.</summary>
+    /// <summary>
+    /// Fills the database as version 1.0.0 did and gives what that version showed of it. Which of its rows hold a typed text is today's meaning: its own search took „_” for any character and
+    /// did not look in the fields of the events.
+    /// </summary>
     private string Filled()
     {
         var r = new Random(3);
@@ -39,7 +42,10 @@ public sealed class DatabaseConversionTests : IDisposable
         _old.SaveEvents(DatabaseSearchResultsTests.Events(r, EventRows, now));
         _old.SaveTimeline(DatabaseSearchResultsTests.Items(r, TimelineRows, now));
         Run(_dir, "INSERT INTO RegistryArtifacts (KeyPath, ValueName) VALUES ('HKLM\\Software\\Exemplu', 'v')");
-        return Shown(q => _old.GetEventsCount(q, null!, null!), q => _old.GetEvents(20_000, 0, q, null!, null!), _old.GetTimelineCount, q => _old.GetTimeline(20_000, 0, q), _old.GetUniqueHostsCount);
+        IEnumerable<ParsedEvent> Of(string q) => Typed(q) ? _old.GetEvents(20_000, 0, "", null!, null!).Where(e => DatabaseSearchResultsTests.Holds(q, e)) : _old.GetEvents(20_000, 0, q, null!, null!);
+        IEnumerable<TimelineItem> At(string q) => Typed(q) ? _old.GetTimeline(20_000, 0, "").Where(t => DatabaseSearchResultsTests.Holds(q, t)) : _old.GetTimeline(20_000, 0, q);
+        return Shown(q => Typed(q) ? Of(q).Count() : _old.GetEventsCount(q, null!, null!), Of, q => Typed(q) ? At(q).Count() : _old.GetTimelineCount(q), At, _old.GetUniqueHostsCount);
+        static bool Typed(string q) => q.Length > 0 && q[0] != '[';
     }
 
     private static string Shown(DatabaseService db) =>
