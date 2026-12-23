@@ -95,12 +95,15 @@ public static class RegisterReportPdf
                 ? r.Select((c, i) => i == until ? c + " (EXPIRATĂ)" : c).ToArray() : r).ToList();
         }
         var printTitle = title ?? register.Title.ToUpperInvariant();
-        var markingLine = MarkingText.Line(marking);
+        // a marking longer than one line is printed whole once, above the table; every page carries its beginning, so that the header and the footer leave room for the rows
+        var typed = (marking ?? "").Trim();
+        var wholeMarking = typed.Length > MarkingOnEveryPage ? $"Marcajul întreg: {typed} ({MarkingText.Note})" : "";
+        var markingLine = MarkingText.Line(wholeMarking.Length > 0 ? typed[..MarkingOnEveryPage].TrimEnd() + "…" : typed);
         var period = from is not null || to is not null ? $" · perioada {(from is null ? "…" : from.Value.ToString("yyyy-MM-dd"))} – {(to is null ? "…" : to.Value.ToString("yyyy-MM-dd"))}" : "";
         var shaLine = integrity is null ? "SHA-256 al fișierului registrului: neinclus în această tipăritură." :
             (integrity.Sha256.Length > 0 ? $"SHA-256 al fișierului registrului: {integrity.Sha256}. " : "") + integrity.AuditLine;
         var obs = TextObserver.Value;
-        obs?.Invoke(printTitle); obs?.Invoke(period); obs?.Invoke(shaLine); obs?.Invoke(string.Join(" | ", columns));
+        obs?.Invoke(printTitle); obs?.Invoke(period); if (wholeMarking.Length > 0) obs?.Invoke(wholeMarking); obs?.Invoke(shaLine); obs?.Invoke(string.Join(" | ", columns));
         foreach (var r in rows) obs?.Invoke(string.Join(" | ", columns.Select((_, i) => i < r.Length ? r[i] : "")));
 
         var weights = ColumnWidths(columns, rows);
@@ -123,6 +126,7 @@ public static class RegisterReportPdf
             page.Content().PaddingVertical(6).Column(col =>
             {
                 col.Spacing(6);
+                if (wholeMarking.Length > 0) col.Item().Text(wholeMarking).Bold().FontColor("#b91c1c");
                 col.Item().Text(shaLine).FontSize(7.5f).FontColor("#4b5563");
                 void Table(IContainer box, bool withHeader, IEnumerable<string[]> part) => box.Table(t =>
                 {
@@ -150,27 +154,52 @@ public static class RegisterReportPdf
                     col.Item().ShowEntire().Element(Signatures);
                     return;
                 }
-                // the signatures never stand alone on a page, nor does one row with them: the last rows stay with them (huge ones are let to break rather than not fit any page)
-                int kept = TailRows(rows);
+                // the signatures never stand alone on a page, nor does one row with them: the last rows stay with them (one higher than a page is let to break). Never ShowEntire here: what is
+                // higher than a page there stops the whole printout; PreventPageBreak moves it to the next page and lets it go on
+                int kept = TailRows(rows, weights);
                 if (rows.Count > kept) col.Item().Element(c => Table(c, true, rows.Take(rows.Count - kept)));
                 var tail = col.Item();
-                if (rows[^1].Sum(c => c.Length) <= 1500) tail = tail.ShowEntire();
+                if (rows.TakeLast(kept).Sum(r => RowHeight(r, weights)) <= TailRoom) tail = tail.PreventPageBreak();
                 tail.Column(k =>
                 {
                     k.Item().Element(c => Table(c, rows.Count == kept, rows.Skip(rows.Count - kept)));
-                    k.Item().Element(Signatures);
+                    k.Item().PreventPageBreak().Element(Signatures);
                 });
             });
             ReportFooter.Compose(page.Footer(), FooterKind(register), $"LogAnalyzer {DfirInfo.ApplicationVersion}", null, markingLine, StationClock.Romania);
         })).GeneratePdf(path);
     }
 
-    /// <summary>How many of the last rows stay with the signatures: three, fewer when their text is so long that they would not fit a page together.</summary>
-    public static int TailRows(IReadOnlyList<string[]> rows)
+    /// <summary>The longest marking printed on every page (one line of the header).</summary>
+    internal const int MarkingOnEveryPage = 120;
+
+    /// <summary>What the last rows may take of a page (points): A4 landscape without the margins, the header, the footer, the names of the columns and the signatures.</summary>
+    private const float TailRoom = 300f;
+
+    /// <summary>
+    /// How many of the last rows stay with the signatures: three, fewer when together they would not fit a page. What counts is how high they are printed, not how long their text is: 250
+    /// characters in a narrow column take a third of a page.
+    /// </summary>
+    public static int TailRows(IReadOnlyList<string[]> rows, IReadOnlyList<float>? widths = null)
     {
-        int kept = 1, length = rows[^1].Sum(c => c.Length);
-        while (kept < 3 && kept < rows.Count && (length += rows[^(kept + 1)].Sum(c => c.Length)) <= 1500) kept++;
+        widths ??= rows[^1].Select(_ => 1f).ToArray();
+        int kept = 1;
+        float height = RowHeight(rows[^1], widths);
+        while (kept < 3 && kept < rows.Count && (height += RowHeight(rows[^(kept + 1)], widths)) <= TailRoom) kept++;
         return kept;
+    }
+
+    /// <summary>About how high a row is printed (points): the lines of its fullest cell, a character of 4.6 pt and a line of 10.7 pt (8 pt text; words do not fill a line to its end).</summary>
+    private static float RowHeight(string[] row, IReadOnlyList<float> widths)
+    {
+        float scale = 798f / widths.Sum();
+        int lines = 1;
+        for (int i = 0; i < widths.Count && i < row.Length; i++)
+        {
+            float perLine = Math.Max(1f, (widths[i] * scale - 7f) / 4.6f * 0.8f);
+            lines = Math.Max(lines, row[i].Split('\n').Sum(p => Math.Max(1, (int)Math.Ceiling(p.Length / perLine))));
+        }
+        return lines * 10.7f + 7f;
     }
 
     /// <summary>
