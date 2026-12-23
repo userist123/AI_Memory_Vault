@@ -6,7 +6,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
-using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Policy;
 
 namespace LogAnalyzer.UI.ViewModels
@@ -57,9 +56,7 @@ namespace LogAnalyzer.UI.ViewModels
             // Windows writes a cleared log with the provider „Eventlog”, exports also with „Security”: it is told first, whoever wrote it
             if (EventRules.IsLogClear(e) || e.EventId == 1102 && EventFacts.From(e, "Security"))
             {
-                var log = LogClearAssessment.ClearedChannel(e.EventId, e.XmlData) is { Length: > 0 } named ? named
-                    : EventFacts.Field(e, "Channel") ?? (ClearedLog.Match(e.Message ?? "") is { Success: true } m ? m.Groups[1].Value : null);
-                return log is null ? $"Un jurnal de evenimente a fost golit{by}" : $"Jurnalul „{Value(log)}” a fost golit{by}";
+                return EventRules.ClearedLog(e) is { Length: > 0 } log ? $"Jurnalul „{Value(log)}” a fost golit{by}" : $"Un jurnal de evenimente a fost golit{by}";
             }
             if (EventFacts.Process(e) is { } p)
             {
@@ -140,8 +137,6 @@ namespace LogAnalyzer.UI.ViewModels
             var said = string.Join(", ", new[] { category is null ? null : $"categoria „{category}”", subcategory is null ? null : $"subcategoria „{subcategory}”" }.Concat(how).Where(t => t is not null));
             return $"Politica de audit a fost schimbată{(said.Length > 0 ? ": " + said : "")}{by}";
         }
-
-        private static readonly Regex ClearedLog = new(@"^\s*The (.{1,120}?) log file was cleared", RegexOptions.CultureInvariant);
 
         private static string Value(string text) => EventFacts.Shown(text, 160);
 

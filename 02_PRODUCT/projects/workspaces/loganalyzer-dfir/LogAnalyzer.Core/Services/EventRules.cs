@@ -706,9 +706,16 @@ namespace LogAnalyzer.Core.Services
             return LogClearAssessment.AssessUnscheduled(channel, new DateTimeOffset(e.TimeCreated.ToUniversalTime()), policy, user, domain);
         }
 
+        /// <summary>The log that a 1102 or a 104 says was cleared, for the alert and for the line of the event in the lists; "" when the event does not name it.</summary>
+        public static string ClearedLog(ParsedEvent e) =>
+            LogClearAssessment.ClearedChannel(e.EventId, e.XmlData) is { Length: > 0 } named ? named
+                : EventFacts.Field(e, "Channel") ?? (ClearedLogText.Match(e.Message ?? "") is { Success: true } said ? said.Groups[1].Value : "");
+
+        private static readonly Regex ClearedLogText = new(@"^\s*The (.{1,120}?) log file was cleared", RegexOptions.CultureInvariant);
+
         private static EventJudgement OfLogClear(ParsedEvent e, LogMaintenancePolicy? policy)
         {
-            var named = LogClearAssessment.ClearedChannel(e.EventId, e.XmlData);
+            var named = EventFacts.Shown(ClearedLog(e), 120);
             var channel = named.Length > 0 ? named : UnnamedLog;
             var clear = Assess(e, channel, policy);
             return new EventJudgement($"Jurnal de evenimente golit ({(clear.Lifecycle == LogClearLifecycle.Routine ? "planificat" : "necesită verificare")})", clear.Severity.ToString(), "T1070.001",

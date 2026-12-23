@@ -1,4 +1,5 @@
 using LogAnalyzer.Core.Models;
+using LogAnalyzer.Core.Services;
 using LogAnalyzer.UI.ViewModels;
 using Xunit;
 
@@ -84,6 +85,21 @@ public sealed class EventSummaryTests
         // an exported list keeps only the text
         Assert.Equal("Jurnalul „System” a fost golit", EventSummary.Of(new ParsedEvent { EventId = 104, ProviderName = "Microsoft-Windows-Eventlog", Message = "The System log file was cleared." }));
         Assert.Equal("Jurnalul „Security” a fost golit", EventSummary.Of(new ParsedEvent { EventId = 1102, ProviderName = "Eventlog", Message = "The audit log was cleared." }));
+        // the alert names the log as the line of the event does (T16-4)
+        foreach (var e in new[]
+        {
+            Cleared(104, "Microsoft-Windows-Eventlog", "Application"), new ParsedEvent { EventId = 104, ProviderName = "Microsoft-Windows-Eventlog", Message = "The System log file was cleared." },
+            new ParsedEvent { EventId = 104, ProviderName = "Microsoft-Windows-Eventlog", Message = "", XmlData = "<Event><EventData><Data Name='Channel'>Setup</Data></EventData></Event>" },
+        })
+        {
+            var log = EventRules.ClearedLog(e);
+            Assert.StartsWith($"Jurnalul „{log}” a fost golit", EventSummary.Of(e));
+            Assert.Contains($"golire de jurnal ({log})", EventRules.Judge(e)!.Seen);
+            Assert.Contains($"a șters jurnalul „{log}”", EventRules.Judge(e)!.Plain);
+        }
+        var unnamed = new ParsedEvent { EventId = 104, ProviderName = "Microsoft-Windows-Eventlog", Message = "alt text" };
+        Assert.Equal(("", "Un jurnal de evenimente a fost golit"), (EventRules.ClearedLog(unnamed), EventSummary.Of(unnamed)));
+        Assert.Contains("jurnal nenumit în eveniment", EventRules.Judge(unnamed)!.Seen);
         // 104 of another provider is another event
         Assert.Equal("Task started", EventSummary.Of(new ParsedEvent { EventId = 104, ProviderName = "Microsoft-Windows-TaskScheduler", Message = "Task started" }));
     }
