@@ -16,7 +16,7 @@
                 <TextBlock Style="{StaticResource PageLeadStyle}" Text="Colectare cu scriptul de audit al aplicației: doar citire pe acest calculator, cu rezultatele scrise în folderul ales" TextWrapping="Wrap"/>
                 <!-- T6-23: where the other stations are collected -->
                 <WrapPanel Visibility="{Binding IsNetworkMode, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <TextBlock Style="{StaticResource PageLeadStyle}" Text="Celelalte stații din rețea se colectează din „Investigație completă (caz)”, secțiunea „Colectare la distanță” (la afișarea „Simplu”, bifați „Arată toate secțiunile”)." TextWrapping="Wrap"/>
+                    <TextBlock Style="{StaticResource PageLeadStyle}" Text="Celelalte stații din rețea se colectează din „Investigație completă (caz)”, secțiunea „Colectare de pe altă stație (cu un suport)” (la afișarea „Simplu”, bifați „Arată toate secțiunile”)." TextWrapping="Wrap"/>
                     <Button Content="Deschide „Investigație completă (caz)”" Command="{Binding NavigateCommand}" CommandParameter="16" Style="{StaticResource OutlineButtonStyle}" Padding="10,4" Margin="8,0,0,0"/>
                 </WrapPanel>
             </StackPanel>
