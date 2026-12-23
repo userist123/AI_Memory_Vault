@@ -39,7 +39,7 @@ public sealed record RedactionPolicy(RedactionMode Mode, IReadOnlyCollection<Pii
 
     /// <summary>What no mask reaches: said where the export is asked for and on the first page of the masked report.</summary>
     public const string NotSeen = "Rămân vizibile: numele și seriile pe care aplicația nu le cunoaște (de exemplu o persoană scrisă numai în denumirea cazului sau în note); un nume lipit de alt cuvânt, dacă are sub 5 litere sau "
-        + "dacă literele mari și mici nu arată unde începe („cvpopescu.docx”); adresele de internet din afara rețelei (un site nu este o stație); numele din date codificate (Base64, hexazecimal), în afară de codul unei comenzi "
+        + "dacă literele mari și mici nu arată unde începe („cvnume.docx”); adresele de internet din afara rețelei (un site nu este o stație); numele din date codificate (Base64, hexazecimal), în afară de codul unei comenzi "
         + "PowerShell. Citiți tot documentul înainte de a-l trimite.";
 
     public string Describe() => (Mode == RedactionMode.Reversible ? "pseudonimizare reversibilă" : "mascare ireversibilă") + ": "

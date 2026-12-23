@@ -31,7 +31,7 @@ public sealed class RawErrorTextTests
         ("LogAnalyzer.Connectors/Domain/UserInvestigation.cs", 1, "semn intern (_XmlError), nu se afișează"),
         ("LogAnalyzer.Core/Services/AdAttributeDeltaEngine.cs", 1, "mesajul unui eveniment"),
         ("LogAnalyzer.Core/Services/EmployeeActivityAuditEngine.cs", 1, "mesajul unui eveniment"),
-        ("LogAnalyzer.Core/Services/EventFacts.cs", 9, "mesajul unui eveniment din jurnal, nu al unei erori"),
+        ("LogAnalyzer.Core/Services/EventFacts.cs", 10, "mesajul unui eveniment din jurnal, nu al unei erori"),
         ("LogAnalyzer.Core/Services/EventFields.cs", 1, "mesajul unui eveniment din jurnal, nu al unei erori"),
         ("LogAnalyzer.Core/Services/SessionIndicators.cs", 1, "mesajul unui eveniment"),
         ("LogAnalyzer.Core/Services/StandaloneSamAuditEngine.cs", 1, "mesajul unui eveniment"),

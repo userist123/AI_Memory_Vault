@@ -235,7 +235,9 @@ public sealed class AccountsPageDecisionsTests : IDisposable
         page.SignOutCommand.Execute(null);
         Assert.Same(_session, AuthApp.Session);
         Assert.Empty(Entries("auth.signout"));
-        Assert.Contains("main.LostByClosing()", File.ReadAllText(Path.Combine(Root(), "LogAnalyzer.App", "ViewModels", "AuthViewModel.cs")));    // the question is the one of the window
+        // the question is the one of the window: the page asks the window, the window asks what would be lost
+        Assert.Contains("window.ConfirmLeaving()", File.ReadAllText(Path.Combine(Root(), "LogAnalyzer.App", "ViewModels", "AuthViewModel.cs")));
+        Assert.Contains("vm.LostByClosing() is not { } lost", File.ReadAllText(Path.Combine(Root(), "LogAnalyzer.App", "MainWindow.xaml.cs")));
     }
 
     [Fact]

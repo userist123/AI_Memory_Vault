@@ -89,7 +89,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (kerberos > 0) found.Add(RoText.Count(kerberos, "semn de atac asupra parolelor de domeniu (Kerberos)", "semne de atac asupra parolelor de domeniu (Kerberos)"));
             if (lolbas > 0) found.Add(RoText.Count(lolbas, "folosire suspectă a unui program din Windows", "folosiri suspecte ale unor programe din Windows"));
             if (scenarios > 0) found.Add(RoText.Count(scenarios, "șir suspect de evenimente", "șiruri suspecte de evenimente"));
-            return $"Analiza s-a terminat: scor de risc {risk} din 100. " + (found.Count > 0 ? "S-au găsit: " + string.Join("; ", found) + "."
+            return $"Analiza fișierelor încărcate s-a terminat: scorul lor de risc este {risk} din 100. " + (found.Count > 0 ? "S-au găsit: " + string.Join("; ", found) + "."
                 : "În datele încărcate nu s-au găsit alerte, atacuri asupra parolelor de domeniu, folosiri suspecte ale programelor din Windows sau șiruri suspecte de evenimente.");
         }
 
@@ -197,26 +197,11 @@ namespace LogAnalyzer.UI.ViewModels
         // ───────────── what is said at the end ─────────────
 
         private const int ProblemsSaid = 8, ProblemLength = 220;
-        // until the parser gives the list apart (CsvImportReport.KnownTables) it is cut out of the sentence of each file
-        private const string TablesMarker = " Se așteaptă coloanele unuia dintre tabelele: ";
 
         /// <summary>The window at the end of an import: short enough for a small screen. The whole list is in the audit.</summary>
         internal static string ImportReportText(IReadOnlyList<string> problems, IReadOnlyList<string> notes)
         {
-            string tables = "";
-            string Short(string problem)
-            {
-                int at = problem.IndexOf(TablesMarker, StringComparison.Ordinal);
-                if (at >= 0)
-                {
-                    var list = problem[(at + TablesMarker.Length)..];
-                    int after = list.IndexOf(" Din acest fișier", StringComparison.Ordinal);
-                    var tail = after < 0 ? "" : list[after..];
-                    tables = string.Join(", ", (after < 0 ? list : list[..after]).Split("); ").Select(t => t.Split(" (")[0].TrimEnd('.')));
-                    problem = problem[..at] + tail;
-                }
-                return problem.Length <= ProblemLength ? problem : problem[..ProblemLength].TrimEnd() + "…";
-            }
+            static string Short(string problem) => problem.Length <= ProblemLength ? problem : problem[..ProblemLength].TrimEnd() + "…";
             var said = new List<string>();
             if (problems.Count > 0)
             {
@@ -225,7 +210,8 @@ namespace LogAnalyzer.UI.ViewModels
             }
             if (notes.Count > 0)
                 said.Add("De reținut despre datele citite:\n\n" + string.Join("\n", notes.Take(ProblemsSaid)) + (notes.Count > ProblemsSaid ? $"\nși încă {notes.Count - ProblemsSaid}." : ""));
-            if (tables.Length > 0) said.Add("Tabelele CSV recunoscute: " + tables + ".");
+            if (problems.Any(p => p.Contains(LogAnalyzer.Infrastructure.Parsers.CsvImportReport.ColumnsNotKnown, StringComparison.Ordinal)))
+                said.Add("Tabelele CSV recunoscute: " + LogAnalyzer.Infrastructure.Parsers.CsvImportReport.KnownTableNames + ".");
             if (problems.Count > 0 || notes.Count > ProblemsSaid) said.Add("Textul întreg este în jurnalul de audit al aplicației.");
             if (problems.Any(p => p.Contains("(EVTX)", StringComparison.Ordinal)))
                 said.Add("Pentru probe EVTX folosiți și „Investigație completă”, care raportează golurile de probă.");

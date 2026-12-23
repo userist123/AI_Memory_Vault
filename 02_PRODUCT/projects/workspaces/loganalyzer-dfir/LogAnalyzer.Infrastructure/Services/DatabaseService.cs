@@ -480,7 +480,7 @@ namespace LogAnalyzer.Infrastructure.Services
         /// <inheritdoc/>
         public DatabaseTotals? KnownTotals
         {
-            get { lock (_totalsLock) return _totals is { } t ? new DatabaseTotals(t.Events, t.RegistryValues, t.Hosts.Count) : null; }
+            get { lock (_totalsLock) return _totals is { } t ? new DatabaseTotals(t.Events, t.RegistryValues, t.Hosts.Count(BlockTable.Named)) : null; }
         }
 
         /// <inheritdoc/>

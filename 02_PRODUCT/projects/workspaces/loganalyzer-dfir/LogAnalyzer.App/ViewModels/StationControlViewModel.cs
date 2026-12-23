@@ -712,6 +712,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 ClassifiedSummary = report is not null && UnreadControlInputs.Reason(report.Facts, UnreadControlInputs.Profile) is { } why
                     ? UnreadControlInputs.Sentence(UnreadControlInputs.Profile, why) + " Nu se știe ce foldere sunt clasificate, deci accesele și ieșirile nu au fost urmărite."
+                    : report?.Facts is { FolderAudits: not { Count: 0 } } facts ? ControlEvaluator.WhyNotFollowed(facts) + "."
                     : "Profilul de proceduri nu definește foldere clasificate: completați tabelul «Foldere clasificate» ca să vedeți cine a accesat documentele și dacă au ieșit de pe stație.";
                 SelectedClassifiedFile = null;
                 return;

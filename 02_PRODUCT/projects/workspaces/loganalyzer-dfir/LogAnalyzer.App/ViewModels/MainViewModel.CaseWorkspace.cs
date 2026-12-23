@@ -205,7 +205,7 @@ namespace LogAnalyzer.UI.ViewModels
                     return n;
                 }, cts.Token);
                 if (cts.IsCancellationRequested) return;
-                foreach (var i in IssuesFromFindings(r.Findings, r.Timeline)) DetectedIssues.Add(i);
+                foreach (var i in IssuesFromFindings(r.Findings.OrderByDescending(f => f.Severity).ThenBy(f => f.FirstSeenUtc ?? DateTimeOffset.MaxValue).ToList(), r.Timeline)) DetectedIssues.Add(i);
                 ShowSourceCaptions(caseOpen: true, timelineRows, noEvtx: saved == 0);
                 if (errors.Count > 0) _auditService.LogAction("CASE_WORKSPACE_ERRORS", string.Join(" | ", errors));
                 EvtxCurrentPage = 1; RegistryCurrentPage = 1; TimelineCurrentPage = 1;

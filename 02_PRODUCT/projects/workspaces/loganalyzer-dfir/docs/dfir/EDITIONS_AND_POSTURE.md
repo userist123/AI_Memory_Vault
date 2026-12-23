@@ -4,9 +4,9 @@ One codebase builds three executables. The posture of the station each one is ma
 
 | Edition | Executable | Posture | Window and report label |
 |---|---|---|---|
-| Standalone (air-gapped station, no network, no internet) | `LogAnalyzer.Standalone.exe` | `StationPosture.Standalone` | Ediția: Standalone |
-| Network (air-gapped LAN: domain controllers, servers, domains; no internet) | `LogAnalyzer.Retea.exe` | `StationPosture.IsolatedNetwork` | Ediția: Rețea air-gap |
-| Internet (everything) | `LogAnalyzer.Internet.exe` | `StationPosture.Internet` | Ediția: Internet |
+| Standalone (air-gapped station, no network, no internet) | `LogAnalyzer.Standalone.exe` | `StationPosture.Standalone` | Ediția: Insula |
+| Network (air-gapped LAN: domain controllers, servers, domains; no internet) | `LogAnalyzer.Retea.exe` | `StationPosture.IsolatedNetwork` | Ediția: Arhipelag |
+| Internet (everything) | `LogAnalyzer.Internet.exe` | `StationPosture.Internet` | Ediția: Continent |
 
 ## What each edition contains
 

@@ -52,7 +52,7 @@
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Severitate" SortMemberPath="SeverityRank" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Tehnică" Binding="{Binding MitreTechniqueId}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Titlul alertei" Binding="{Binding Title}" Width="3*" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Analiză și context" Binding="{Binding Explanation}" Width="2*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>

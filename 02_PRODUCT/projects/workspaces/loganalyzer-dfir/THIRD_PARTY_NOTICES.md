@@ -117,7 +117,7 @@ Terms of use: https://attack.mitre.org/resources/legal-and-branding/terms-of-use
 
 ### Windows Security event list
 
-The event list in the folder `Categories` (and `knowledge_base_extins.json`) comes from the project Windows-Security-Event-ID-Helper
+The event list in the folder `Categories` comes from the project Windows-Security-Event-ID-Helper
 (https://github.com/qbrusa/Windows-Security-Event-ID-Helper), under the MIT License (text below):
 Copyright (c) 2023 Quentin BRUSA. The event titles and audit setting names in it are Microsoft's.
 

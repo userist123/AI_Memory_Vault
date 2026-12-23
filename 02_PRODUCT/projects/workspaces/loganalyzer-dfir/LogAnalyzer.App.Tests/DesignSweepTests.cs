@@ -532,7 +532,7 @@ public sealed class DesignSweepTests
         Assert.Contains("Property=\"MaxHeight\" Value=\"34\"", grids);
         Assert.Contains("Property=\"TextTrimming\" Value=\"CharacterEllipsis\"", grids);
         Assert.Contains("Property=\"ToolTipService.ShowDuration\" Value=\"60000\"", grids);
-        Assert.Matches(@"Binding=""\{Binding Message\}""[^>]*ElementStyle=""\{StaticResource TwoLineCellTextStyle\}""", Read(Path.Combine(AppDir(), "Views/LiveSocView.xaml")));
+        Assert.Matches(@"Binding=""\{Binding Message, Converter=\{x:Static local:SecretFreeConverter\.Instance\}\}""[^>]*ElementStyle=""\{StaticResource TwoLineCellTextStyle\}""", Read(Path.Combine(AppDir(), "Views/LiveSocView.xaml")));
         // „Jurnale Windows” shows the fact of the event (which program, who, which file), not the first words of its message; its tooltip has both
         var events = Read(Path.Combine(AppDir(), "Views/EventExplorerView.xaml"));
         Assert.Matches(@"Header=""Mesaj / rezumat"" Binding=""\{Binding Converter=\{x:Static conv:EventSummaryConverter\.Line\}\}""[^>]*ElementStyle=""\{StaticResource EventTextStyle\}""", events);

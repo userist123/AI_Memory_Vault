@@ -98,7 +98,7 @@
                                  Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Nivelul Expert"/>
 
                     <TextBlock Text="Mărimea textului" Style="{StaticResource OptionName}"/>
-                    <TextBlock Text="Mărește tot conținutul paginilor; meniul și bara de sus rămân la fel. Se păstrează pentru acest utilizator Windows." Style="{StaticResource OptionHelp}"/>
+                    <TextBlock Text="Mărește conținutul paginilor; meniul, bara de sus, lista căutării, glosarul și fișele deschise în ferestre rămân la fel. Se păstrează pentru acest utilizator Windows." Style="{StaticResource OptionHelp}"/>
                     <ComboBox ItemsSource="{Binding TextScaleNames}" SelectedIndex="{Binding TextScaleIndex}" Width="280" HorizontalAlignment="Left"
                               PreviewMouseWheel="List_PreviewMouseWheel" AutomationProperties.Name="Mărimea textului"/>
 

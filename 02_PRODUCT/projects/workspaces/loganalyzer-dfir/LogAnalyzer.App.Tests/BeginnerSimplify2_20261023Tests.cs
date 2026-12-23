@@ -110,7 +110,7 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
             Level(expert: false);
             var view = new RegisterView { DataContext = new UsersRegisterViewModel(Path.Combine(_dir, "u.json")) };
             Layout(view);
-            Assert.Equal(["Preia de pe stație", "Salvează"], Buttons(view));
+            Assert.Equal(["Preia de pe stație", "Tipărește", "Șterge rândul", "Salvează"], Buttons(view));   // the two were added after a clerk could not find them (tester T3)
             Assert.DoesNotContain(RegisterReplace, Boxes(view));
             OpenAvansat(view);
             var all = Buttons(view);

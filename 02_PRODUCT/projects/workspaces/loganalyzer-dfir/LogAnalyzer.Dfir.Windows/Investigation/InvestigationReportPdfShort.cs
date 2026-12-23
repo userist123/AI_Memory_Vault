@@ -69,6 +69,11 @@ public static class InvestigationReportPdfShort
             _ => "",
         } is { Length: > 0 } folder ? m.Groups["rest"].Length > 0 ? $"„{m.Groups["rest"].Value}” (din {folder})" : folder : m.Value);
 
+    private static readonly Regex EvidenceNumbers = new(@" \(EV-\d+(?:, EV-\d+)*(?: și încă \d+)?\)|(?:, EV-\d+)+(?: și încă \d+)?(?=\))", RegexOptions.Compiled);
+
+    /// <summary>A sentence of page 1 for a reader who has no list of the evidence in the report: without the numbers of the files it stands on. The full report has them.</summary>
+    public static string WithoutEvidenceNumbers(string text) => EvidenceNumbers.Replace(text, "");
+
     // ---- The measures ----
 
     public sealed record Measure(string Text, IReadOnlyList<string> Findings)

@@ -195,13 +195,18 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
     }
 
     /// <summary>What the seller reads out must be what the buyer sees.</summary>
-    [Fact]
-    public void The_numbers_in_the_sellers_guide_are_those_of_the_package()
+    private static string Guide()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "docs", "vanzare", "GHID_DEMONSTRATIE.md"))) dir = dir.Parent;
         Assert.NotNull(dir);
-        var guide = File.ReadAllText(Path.Combine(dir.FullName, "docs", "vanzare", "GHID_DEMONSTRATIE.md"));
+        return File.ReadAllText(Path.Combine(dir.FullName, "docs", "vanzare", "GHID_DEMONSTRATIE.md"));
+    }
+
+    [Fact]
+    public void The_numbers_in_the_sellers_guide_are_those_of_the_package()
+    {
+        var guide = Guide();
         var found = demo.Result.Findings;
         int In(StandardState s) => found.Count(f => f.Verification.State == s);
         var verdict = string.Join(", ", RoText.Count(In(StandardState.Verified), "coroborată", "coroborate"), RoText.Count(In(StandardState.Supported), "susținută", "susținute"),
@@ -209,11 +214,11 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         Assert.Equal(0, In(StandardState.Unknown));   // the report leaves out a state that no finding has, and the guide says that there is none
         Assert.Contains(verdict, demo.PdfText);
         Assert.Contains(verdict, guide);
-        Assert.Contains($"{found.Count} constatări, dintre care {found.Count(f => f.Severity >= Severity.High)} de severitate ridicată", guide);
+        Assert.Contains($"{RoText.CountFem(found.Count, "constatare", "constatări")}, dintre care {found.Count(f => f.Severity >= Severity.High)} de severitate ridicată", guide);
         Assert.Contains($"se vor importa {DemoEvidence.Files().Count} de fișiere", guide);
         Assert.Contains($"are {demo.Result.Timeline.Count(e => e.Source.StartsWith("EventLog:", StringComparison.Ordinal))} rânduri", guide);
-        var mistakes = System.Text.RegularExpressions.Regex.Match(demo.PdfText, @"Greșeli găsite: (\d+)").Groups[1].Value;
-        Assert.Contains($"„Greșeli găsite” ({mistakes})", guide);
+        var mistakes = System.Text.RegularExpressions.Regex.Match(demo.PdfText, @"De explicat sau de îndreptat: (\d+)").Groups[1].Value;
+        Assert.Contains($"„{InvestigationReportText.MistakesHeading}” ({mistakes})", guide);
     }
 
     [Fact]
@@ -285,6 +290,7 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
             foreach (var rule in new[] { "EXEC-FROM-REMOVABLE", "MEDIA-UNKNOWN", "PERSIST-RUNKEY-USERPATH", "PERSIST-TASK-CONFIG", "REMOTE-TOOL-EXECUTED", "HOSTS-REDIRECT" })
                 Assert.Contains(r.Findings, f => f.RuleId == rule);
             Assert.DoesNotContain(r.Findings, f => f.Severity >= Severity.High && f.Title.Contains(S.OfficeStick, StringComparison.Ordinal));
+            Assert.Contains($"{RoText.CountFem(r.Findings.Count, "constatare", "constatări")}, față de {demo.Result.Findings.Count}", Guide());
         }
         finally { DemoFixture.Delete(dir); }
     }

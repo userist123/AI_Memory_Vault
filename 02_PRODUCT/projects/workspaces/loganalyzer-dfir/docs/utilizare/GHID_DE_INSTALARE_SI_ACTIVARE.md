@@ -17,7 +17,7 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 **Ce este `LogAnalyzer.Motor.exe`.** Este partea aplicației care citește, la o investigație, jurnalele de evenimente Windows ale cazului; o pornește numai aplicația, nu dumneavoastră. Un jurnal poate veni de pe o stație compromisă, de aceea este citit într-un proces separat, pe care Windows îl ține izolat: fără rețea, fără fișierele dumneavoastră, fără drepturile de administrator și fără să poată porni alte programe. Protecția are două limite:
 
 - dacă stația nu permite izolarea, procesul pornește numai cu drepturi reduse și poate citi fișierele pe care le poate citi contul. Verificarea opțională de la sfârșitul secțiunii 4 spune care dintre cele două este;
-- unele înregistrări, sau tot jurnalul când motorul nu îl poate citi, sunt citite de componenta Windows, în aplicație.
+- unele înregistrări, sau tot jurnalul când motorul nu îl poate citi, sunt citite de componenta Windows, în aplicație. Numărul și ora fiecărei înregistrări întoarse de motor sunt comparate cu jurnalul; la prima diferență, restul este citit de componenta Windows.
 
 ## 2. Cerințe
 

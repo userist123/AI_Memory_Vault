@@ -80,7 +80,7 @@ public sealed class UiWalkthrough20261022Tests
     [Fact]
     public void The_standalone_edition_has_no_ai_tab_and_is_named_standalone()
     {
-        Assert.Equal("Standalone", StationPostures.EditionLabel(StationPosture.Standalone));
+        Assert.Equal("Insula", StationPostures.EditionLabel(StationPosture.Standalone));   // the name on the box (tester T5, point 27)
         var inv = new InvestigationViewModel();
         Assert.Null(inv.AiAnalysis);
         Assert.False(inv.HasAiAnalysis);

@@ -25,7 +25,7 @@ public sealed class HomeWordsTests : IDisposable
         all.AddRange(CoverageStory.Lines(home.Coverage));
         all.AddRange(home.Coverage.Rows.SelectMany(x => new[] { x.StateLabel, x.Reason, x.ParserStatusLabel }));
         foreach (var code in Codes) Assert.DoesNotContain(all, t => t.Contains(code, StringComparison.Ordinal));
-        Assert.Contains("4 ridicate, 4 medii", home.Found);   // the demonstration is not declared classified: what concerns the removable medium is of medium severity
+        Assert.Contains("5 ridicate, 4 medii", home.Found);   // the demonstration is not declared classified: what concerns the removable medium is of medium severity
         Assert.Contains("1 familie pe care aplicația nu o citește", home.CoverageLine);
         Assert.Contains("din 21 de familii de surse", home.CoverageLine);
         Assert.Contains(CoverageStory.Lines(home.Coverage), l => l.StartsWith("Ce înseamnă:", StringComparison.Ordinal));

@@ -132,7 +132,7 @@ namespace LogAnalyzer.Core.Services.Edition
                         "Inventar Active Directory, autentificările unui utilizator, reguli de inbox și redirecționări.",
                         TabDomainMail, IntentSource.None, EditionFeature.DomainInvestigation, RequiresNetwork: true)),
                     A(new("evidence_history", "Istoricul probelor", "Cine a avut fiecare probă, când și ce s-a făcut cu ea.", TabChainOfCustody)),
-                    A(new("send_to_vault", "Trimite în Memory Vault",
+                    A(new("send_to_vault", "Propunerile scrise în caz",
                         "Doar o propunere, după verificare; nimic nu devine fapt fără revizuirea unui om.", TabInvestigation)),
                 });
                 var nav = Present(new[]
@@ -201,7 +201,7 @@ namespace LogAnalyzer.Core.Services.Edition
             if (p.PrimaryIntents.Count > MaxPrimary) yield return $"{p.PrimaryIntents.Count} intenții principale (maxim {MaxPrimary})";
             if (edition.Kind == EditionKind.Classified)
                 foreach (var i in p.PrimaryIntents.Concat(p.MoreIntents).Where(i => i.Enabled && (i.Intent.RequiresNetwork || i.Intent.RequiresFeature is not null)))
-                    yield return $"intenția „{i.Title}” este activă în ediția Standalone";
+                    yield return $"intenția „{i.Title}” este activă în ediția Insula";
         }
     }
 }

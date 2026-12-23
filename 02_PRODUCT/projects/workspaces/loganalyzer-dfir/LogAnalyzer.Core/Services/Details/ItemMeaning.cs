@@ -121,7 +121,7 @@ namespace LogAnalyzer.Core.Services.Details
 
             foreach (var n in DoProps) if (P(n) is { Length: > 0 } d) into.Add($"Ce faceți: {d}");
             if (t.Name is "AptActorProfile") into.Add("Ce faceți: nimic pe baza asemănării singure; folosiți-o doar ca indiciu pentru ce să mai căutați.");
-            if (t.Name is "ProvenanceLedgerEntry") into.Add("Ce faceți: nimic; intrarea este o dovadă a ce s-a făcut cu proba. Verificarea lanțului se face din pagina „Lanțul de custodie”.");
+            if (t.Name is "ProvenanceLedgerEntry") into.Add("Ce faceți: nimic; intrarea este o dovadă a ce s-a făcut cu proba. Verificarea lanțului se face din pagina „Istoricul probelor”.");
 
             if (into.Count == 0)
                 into.Add($"Acest element ({t.Name}) nu are încă o explicație scrisă în aplicație. Valorile lui sunt în fila „Toate câmpurile”.");
@@ -178,6 +178,7 @@ namespace LogAnalyzer.Core.Services.Details
             ["T1036"] = "deghizarea unui program rău-intenționat ca program legitim",
             ["T1036.003"] = "redenumirea sau copierea unui program de sistem pentru a induce în eroare",
             ["T1036.005"] = "folosirea unui nume sau a unui loc care seamănă cu al programelor legitime",
+            ["T1036.007"] = "un nume cu terminație dublă, ca un program să pară document",
             ["T1039"] = "copierea de date din foldere partajate în rețea",
             ["T1040"] = "interceptarea traficului de rețea",
             ["T1041"] = "trimiterea datelor furate pe canalul de comandă al atacatorului",

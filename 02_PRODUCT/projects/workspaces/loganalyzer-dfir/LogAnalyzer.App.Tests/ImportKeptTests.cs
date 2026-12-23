@@ -99,20 +99,23 @@ public sealed class ImportKeptTests : IDisposable
         Assert.Equal("", MainViewModel.MissingFromImport(MainViewModel.ImportSourceLine("", "", run.Named([]))));
         Assert.Equal("", MainViewModel.MissingFromImport(MainViewModel.ImportSourceLine("", "CASE-1", run.Named([]))));
         // the file has no time zone: said with its name
-        Assert.StartsWith("x.csv: Ora este cea scrisă", Assert.Single(run.Notes));
+        Assert.StartsWith("x.csv: Fișierul nu spune fusul orar; ora ", Assert.Single(run.Notes));
     }
 
     [Fact]
     public void The_window_at_the_end_stays_short_and_names_the_tables_once()
     {
-        var problems = Enumerable.Range(1, 30).Select(i => $"f{i}.csv (CSV): nu recunosc coloanele. Găsite: {new string('a', 400)}. Se așteaptă coloanele unuia dintre tabelele: "
-            + "procese (Name, PID); servicii (Name, State). Din acest fișier nu este nimic în pagini.").ToList();
+        var problems = Enumerable.Range(1, 30).Select(i => $"f{i}.csv (CSV): nu recunosc coloanele. Găsite: {new string('a', 400)}. "
+            + "Din acest fișier nu este nimic în pagini.").ToList();
         var said = MainViewModel.ImportReportText(problems, ["x.csv: notă"]);
         Assert.Contains("f8.csv", said);
         Assert.DoesNotContain("f9.csv", said);
         Assert.Contains("și încă 22.", said);
         Assert.Contains("x.csv: notă", said);
-        Assert.Contains("Tabelele CSV recunoscute: procese, servicii.", said);
+        Assert.Equal(1, said.Split("Tabelele CSV recunoscute: ").Length - 1);
+        Assert.Contains("Tabelele CSV recunoscute: " + LogAnalyzer.Infrastructure.Parsers.CsvImportReport.KnownTableNames + ".", said);
+        Assert.Contains("servicii", LogAnalyzer.Infrastructure.Parsers.CsvImportReport.KnownTableNames);
+        Assert.DoesNotContain("Tabelele CSV recunoscute", MainViewModel.ImportReportText(["a.csv (CSV): fișierul are numai antetul, niciun rând"], []));
         Assert.DoesNotContain("EVTX", said);
         Assert.True(said.Length < 2600, said.Length.ToString());
     }

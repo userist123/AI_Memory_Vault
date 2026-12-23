@@ -85,14 +85,14 @@
                 </StackPanel>
 
                 <!-- Center: Global Command Palette Search -->
-                <!-- narrow window: the search box makes room for one button, the quick jump to a page (Ctrl+K) -->
-                <Button Grid.Column="1" HorizontalAlignment="Left" Margin="12,0" Padding="9,7" VerticalAlignment="Center" Command="{Binding ToggleCommandPaletteCommand}"
-                        Style="{StaticResource FrameButtonStyle}" ToolTip="Salt rapid la o pagină (Ctrl+K)" AutomationProperties.Name="Salt rapid la o pagină (Ctrl+K)"
+                <!-- narrow window: the search box makes room for two buttons, the search and the quick jump to a page (Ctrl+K) -->
+                <Button Grid.Column="1" HorizontalAlignment="Left" Margin="12,0" Padding="9,7" VerticalAlignment="Center" Command="{Binding OpenSearchCommand}"
+                        Style="{StaticResource FrameButtonStyle}" ToolTip="Caută în evenimente, reguli și artefacte" AutomationProperties.Name="Caută în evenimente, reguli și artefacte"
                         Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1180}">
                     <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFontFamily}" FontSize="14"/>
                 </Button>
-                <Button Grid.Column="1" HorizontalAlignment="Left" Margin="54,0,0,0" Padding="9,7" VerticalAlignment="Center" Command="{Binding OpenSearchCommand}" Content="Caută" FontSize="11.5"
-                        Style="{StaticResource FrameButtonStyle}" ToolTip="Caută în evenimente, reguli și artefacte" AutomationProperties.Name="Caută în evenimente, reguli și artefacte"
+                <Button Grid.Column="1" HorizontalAlignment="Left" Margin="54,0,0,0" Padding="9,7" VerticalAlignment="Center" Command="{Binding ToggleCommandPaletteCommand}" Content="Pagini" FontSize="11.5"
+                        Style="{StaticResource FrameButtonStyle}" ToolTip="Salt rapid la o pagină (Ctrl+K)" AutomationProperties.Name="Salt rapid la o pagină (Ctrl+K)"
                         Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1180}"/>
                 <Grid Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="120" MaxWidth="440" Margin="12,0" VerticalAlignment="Center"
                       Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1180}">

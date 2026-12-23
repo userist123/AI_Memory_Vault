@@ -68,7 +68,7 @@ public static partial class Wp14Rules
             .GroupBy(e => F(e, "VolumeGuid"), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => MediaRegister.NormalizeSerial(F(g.First(), "Serial")), StringComparer.OrdinalIgnoreCase);
         var mounts = c.Events.Where(e => e.Source == "MountPoints2" && F(e, "VolumeGuid").Length > 0 && T(e) is not null)
-            .Select(e => new VolumeMount(F(e, "Account"), F(e, "VolumeGuid"), T(e))).ToList();
+            .Select(e => new VolumeMount(F(e, "Account"), F(e, "VolumeGuid"), T(e), e.EvidenceId)).ToList();
         var sessions = MediaUsageRules.PairSessions(c.Events.Where(e => Ev(e, "Security", 4624, 4634, 4647) && T(e) is not null).Select(e =>
         {
             var name = F(e, "TargetUserName");
@@ -93,7 +93,7 @@ public static partial class Wp14Rules
             .GroupBy(e => F(e, "VolumeGuid"), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => MediaRegister.NormalizeSerial(F(g.First(), "Serial")), StringComparer.OrdinalIgnoreCase);
         var mountEvents = c.Events.Where(e => e.Source == "MountPoints2" && F(e, "VolumeGuid").Length > 0 && T(e) is not null).ToList();
-        var mounts = mountEvents.Select(e => new VolumeMount(F(e, "Account"), F(e, "VolumeGuid"), T(e))).ToList();
+        var mounts = mountEvents.Select(e => new VolumeMount(F(e, "Account"), F(e, "VolumeGuid"), T(e), e.EvidenceId)).ToList();
         var logonEvents = c.Events.Where(e => Ev(e, "Security", 4624, 4634, 4647) && T(e) is not null).ToList();
         var sessions = MediaUsageRules.PairSessions(logonEvents.Select(e =>
         {

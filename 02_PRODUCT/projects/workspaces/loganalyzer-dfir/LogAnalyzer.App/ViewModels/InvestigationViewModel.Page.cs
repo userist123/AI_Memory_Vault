@@ -134,7 +134,7 @@ namespace LogAnalyzer.UI.ViewModels
             CardTitle = $"Rezultatul cazului „{r.Case.Info.Name}”";
             CardCounts = InvestigationCasePage.SeverityLine(r.Findings);
             CardGravest.Clear();
-            foreach (var s in InvestigationCasePage.Gravest(r.Findings)) CardGravest.Add(s);
+            foreach (var s in InvestigationCasePage.Gravest(r)) CardGravest.Add(s);
             CardMore = InvestigationCasePage.MoreLine(r.Findings.Count);
             CardDetections = InvestigationCasePage.DetectionsLine(r);
             CardGaps = InvestigationCasePage.CouldNotReadLine(r.Gaps);

@@ -226,7 +226,7 @@ public sealed class RawRegistryMalformedTests : IDisposable
         var sink = new ListSink();
         var r = Bounded(() => new ServicesParser().Parse(item, path, sink, default));
         Assert.Equal(EvidenceStatus.Failed, r.Status);
-        Assert.Contains("InvalidDataException", r.Error);
+        Assert.Equal(nameof(InvalidDataException), r.ErrorType);
         Assert.Contains("circular", r.Error);
         Assert.Empty(sink.Events);
     }

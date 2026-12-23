@@ -70,7 +70,7 @@ namespace LogAnalyzer.Core.Services
                 ControlTitle = "Păstrarea Integrității Probatorii cu Hash Criptografic SHA-256",
                 Status = ComplianceStatus.NotAssessed,
                 EvidenceSummary = "Acest modul nu verifică integritatea probelor. Integritatea se verifică în fluxul de investigație (SHA-256 înainte și după parsare) și în lanțul de custodie al cazului.",
-                RequiredAction = "Verificați integritatea din pagina de investigație sau din Lanțul de custodie; nu se emite aici o concluzie."
+                RequiredAction = "Verificați integritatea din „Investigație completă (caz)” sau din „Istoricul probelor”; nu se emite aici o concluzie."
             });
 
             // 4. GDPR (UE 2016/679) - Art. 32 (Securitatea Prelucrării)

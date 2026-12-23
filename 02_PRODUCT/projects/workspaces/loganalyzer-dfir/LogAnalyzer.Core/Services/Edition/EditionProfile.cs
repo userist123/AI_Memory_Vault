@@ -42,7 +42,7 @@ namespace LogAnalyzer.Core.Services.Edition
 
     public static class EditionText
     {
-        public const string NotAvailableClassified = "nu este disponibil în ediția Standalone";
+        public const string NotAvailableClassified = "nu este disponibil în ediția Insula";
         public static string Unavailable(string what) => $"{what}: {NotAvailableClassified}.";
     }
 
@@ -55,7 +55,7 @@ namespace LogAnalyzer.Core.Services.Edition
             _compiledIn = new HashSet<EditionFeature>(compiledIn ?? Array.Empty<EditionFeature>());
 
         public EditionKind Kind => EditionKind.Classified;
-        public string DisplayName => "Ediția: Standalone";
+        public string DisplayName => "Ediția: Insula";
         public StationPosture Posture => StationPosture.Standalone;
         public bool Has(EditionFeature feature) => _compiledIn.Contains(feature);
     }
@@ -64,7 +64,7 @@ namespace LogAnalyzer.Core.Services.Edition
     public sealed class UnclassifiedEditionProfile : IEditionProfile
     {
         public EditionKind Kind => EditionKind.Unclassified;
-        public string DisplayName => "Ediția: Internet";
+        public string DisplayName => "Ediția: Continent";
         public StationPosture Posture => StationPosture.Internet;
         public bool Has(EditionFeature feature) => true;
     }
@@ -77,7 +77,7 @@ namespace LogAnalyzer.Core.Services.Edition
     public sealed class NetworkEditionProfile : IEditionProfile
     {
         public EditionKind Kind => EditionKind.Unclassified;
-        public string DisplayName => "Ediția: Rețea air-gap";
+        public string DisplayName => "Ediția: Arhipelag";
         public StationPosture Posture => StationPosture.IsolatedNetwork;
         private readonly bool _localAi;
 

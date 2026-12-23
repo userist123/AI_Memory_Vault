@@ -74,7 +74,8 @@ public sealed class UsbDevicesParser : EvidenceParserBase
             mountedDevices.TryAdd(parts[2], (parts[1], v.Name));
             if (v.Name.StartsWith(@"\DosDevices\", StringComparison.OrdinalIgnoreCase)) letters[parts[2]] = v.Name[12..];
             if (v.Name.StartsWith(@"\??\Volume{", StringComparison.OrdinalIgnoreCase))
-                volumeDisks[v.Name[4..].ToUpperInvariant()] = parts[2].EndsWith("&0", StringComparison.Ordinal) || parts[2].EndsWith("&1", StringComparison.Ordinal) ? parts[2][..^2] : parts[2];
+                volumeDisks[v.Name[v.Name.IndexOf('{')..].ToUpperInvariant()] =   // the form of the profiles („{…}”), so the two meet
+                    parts[2].EndsWith("&0", StringComparison.Ordinal) || parts[2].EndsWith("&1", StringComparison.Ordinal) ? parts[2][..^2] : parts[2];
         }
         // Volume GUID -> disk instance (MountedDevices): lets the per-profile MountPoints2 volumes be named by device. One event per mounted volume, no time.
         // Own source ("MountedVolume"), not "USB": the media rules count "USB" rows as devices, and a volume is not a device arrival.

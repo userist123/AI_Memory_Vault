@@ -80,7 +80,7 @@ La informații clasificate, legea cere o păstrare mai lungă a evidenței acces
 
 - Alegeți perioada cea mai scurtă care răspunde la întrebare. La o investigație, colectarea se alege la „Profil:”, în formularul de la nivelul „Expert”: luați „Rapid”, dacă ajunge. Fără o alegere se face cea „Standard”.
 - În „Scopul cazului stației” treceți „Temei”, „Aprobator” și „Actul care autorizează”.
-- Când raportul unei investigații iese din echipă, folosiți **„Export cu date personale mascate”** („Investigație completă (caz)” → „Semnătură, arhivă, partajare”; la nivelul „Simplu” bifați întâi „Arată toate secțiunile”). Bifați ce se ascunde (utilizatori, stații și domenii, adrese IP și MAC, e-mailuri, SID-uri, numere de serie), apăsați „Previzualizează redactarea”, apoi „Raport mascat (PDF)…” sau „Cronologie mascată (CSV)…”. Numele devin pseudonime.
+- Când raportul unei investigații iese din echipă, folosiți **„Export cu date personale mascate”** („Investigație completă (caz)” → „Semnătură, arhivă, partajare”; la nivelul „Simplu” bifați întâi „Arată toate secțiunile”). Bifați ce se ascunde (utilizatori, stații și domenii, adrese IP și MAC, e-mailuri, SID-uri, numere de serie), apăsați „Previzualizează redactarea”, apoi „Raport mascat (PDF)…” sau „Cronologie mascată (CSV)…”. Numele devin pseudonime. Numele scrise cu semne de procent într-o adresă, lipite de alte cuvinte în numele unui fișier sau aflate în codul unei comenzi PowerShell se maschează și ele, în limitele scrise sub căsuțe; codul apare ca „[comandă codificată, ascunsă]”. Adresele de internet rămân vizibile.
 - Citiți fișierul mascat înainte de a-l preda: un nume scris într-un text liber sau o parolă dintr-o comandă, scrisă într-o formă pe care aplicația nu o recunoaște, poate rămâne la vedere. Arhiva cazului și raportul controlului nu au variantă mascată.
 
 ## Pagina „Investigație completă (caz)”
@@ -96,9 +96,11 @@ Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul in
 
 „Reguli potrivite” spune câte reguli de detecție au fost încărcate, câte nu au avut ce verifica și care s-au potrivit. O potrivire este un indiciu de verificat, nu o constatare.
 
+Aplicația recunoaște comenzile care opresc protecția și când sunt codificate sau scurtate. O comandă doar afișată sau căutată nu este semnalată.
+
 **„Constatări”.** Un clic pe un rând arată fișa constatării sub tabel: ce s-a întâmplat, dovezile și ce aveți de făcut. Dublu clic sau Enter duce la fișă.
 
-**Raportul investigației.** Se alege după cititor, la „Pentru cine este raportul?”. „Pentru conducere” și „Pentru audit / conformitate” sunt scurte: ce s-a întâmplat, cât de sigur este și ce urmează, fără comenzi și fără chei de registru. Celelalte au și detaliile tehnice. Faptele sunt aceleași în toate. Prima pagină răspunde la „Au plecat date?” cu ce arată cazul:
+**Raportul investigației.** Se alege după cititor, la „Pentru cine este raportul?”. „Pentru conducere” și „Pentru audit / conformitate” sunt scurte: ce s-a întâmplat, cât de sigur este și ce urmează, fără comenzi și fără chei de registru. Celelalte au și detaliile tehnice. Faptele sunt aceleași în toate, iar numele fișierului spune pentru cine este raportul. Prima pagină răspunde la „Au plecat date?” cu ce arată cazul:
 
 - o comandă care copiază fișiere pe un suport amovibil: ora, ținta și codul constatării. Comanda nu arată dacă fișierele au ajuns pe suport;
 - conexiunile permise de la stație către o adresă din afară: câte sunt, către ce adresă și între ce ore. Ele nu arată ce s-a trimis.
@@ -182,7 +184,7 @@ Cât timp tabelul este filtrat, titlul coloanei începe cu „Filtrat: ”, iar 
 
 Copierea unui rând întreg este un export: cere o sesiune deschisă și dreptul de raportare din licență și se trece în jurnalul de audit (pagina și numărul de rânduri, nu conținutul). O singură celulă se copiază liber.
 
-**Căutarea.** Scrieți textul în „Caută în evenimente, reguli și artefacte” (sus) și apăsați Enter: apare lista cu ce s-a găsit, iar un clic pe rând deschide locul lui. O constatare se deschide gata aleasă, cu fișa ei.
+**Căutarea.** Scrieți textul în „Caută în evenimente, reguli și artefacte” (sus) și apăsați Enter: apare lista cu ce s-a găsit, iar un clic pe rând deschide locul lui. O constatare se deschide gata aleasă, cu fișa ei. Majusculele și diacriticele nu contează („stefan” găsește „Ștefan”), iar căutarea se face și în câmpurile evenimentelor: programul părinte, amprenta, numele documentului.
 
 - **Literele mari și diacriticele nu contează:** „stefan” găsește și „Ștefan”, și „ȘTEFAN”.
 - **Paginile se găsesc și după cuvinte obișnuite**, nu numai după titlu: „stick”, „USB”, „parolă”, „licență”, „custodie”, „conturi”, „raport”. La fel în „Salt rapid la o pagină” (Ctrl + K).
@@ -676,7 +678,7 @@ Cu o cheie de semnare, aplicația scrie o semnătură (un fișier `.sig`) lâng�
 
 1. lipește conținutul fișierului `.txt` la „Chei publice de încredere”, compară amprenta afișată cu cea spusă de dumneavoastră și apasă „Salvează setările semnăturii”;
 2. ține raportul și fișierul `.sig` în același folder;
-3. apasă „Verifică un raport…”, în „Investigație completă (caz)” → „Semnătură, arhivă, partajare” (la nivelul „Simplu” bifează întâi „Arată toate secțiunile”);
+3. apasă „Verifică un raport…”, în „Setări” → „Rapoarte” sau în „Investigație completă (caz)” → „Semnătură, arhivă, partajare” (acolo, la nivelul „Simplu”, bifează întâi „Arată toate secțiunile”);
 4. citește răspunsul de sub buton:
 
 | Răspunsul | Ce înseamnă și ce face |

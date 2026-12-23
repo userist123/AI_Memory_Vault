@@ -103,11 +103,13 @@ public sealed class RegisterReportPdfTests
     }
 
     [Fact]
-    public void Only_the_intervention_register_opts_in_to_printing()
+    public void Only_the_registers_a_person_signs_on_paper_opt_in_to_printing()
     {
         var path = Path.Combine(Path.GetTempPath(), "la-rrp-" + Guid.NewGuid().ToString("N") + ".json");
         Assert.True(new InterventionRegisterViewModel(path).CanPrint);
-        Assert.False(new UsersRegisterViewModel(path).CanPrint);
+        Assert.True(new UsersRegisterViewModel(path).CanPrint);          // the list of accounts is handed over on paper (tester T3)
+        Assert.False(new MediaRegisterViewModel(path).CanPrint);
+        Assert.False(new UpdateRegisterViewModel(path).CanPrint);
     }
 
     [Fact]

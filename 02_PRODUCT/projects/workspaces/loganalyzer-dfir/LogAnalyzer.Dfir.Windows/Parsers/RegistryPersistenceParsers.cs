@@ -242,7 +242,7 @@ public sealed class UserHiveParser : EvidenceParserBase
     /// <summary>The profile folder name from a path such as C:\Users\&lt;name&gt;\NTUSER.DAT; "profil necunoscut" when the path has no such folder.</summary>
     internal static string ProfileName(string originalPath)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(originalPath ?? "", @"[\\/]Users[\\/]([^\\/]+)[\\/]", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var m = System.Text.RegularExpressions.Regex.Match(originalPath ?? "", @"[\\/]Users[\\/]([^\\/]+)[\\/](?:AppData[\\/]Local[\\/]Microsoft[\\/]Windows[\\/])?[^\\/]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         return m.Success ? m.Groups[1].Value : "profil necunoscut";
     }
 

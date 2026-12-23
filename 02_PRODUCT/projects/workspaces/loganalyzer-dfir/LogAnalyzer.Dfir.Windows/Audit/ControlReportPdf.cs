@@ -535,7 +535,7 @@ public static class ControlReportPdf
         {
             l.Add(((UnreadControlInputs.Reason(r.Facts, UnreadControlInputs.Profile) is { } unread
                     ? UnreadControlInputs.Sentence(UnreadControlInputs.Profile, unread)[..^1] + ": nu se știe ce foldere sunt clasificate, deci"
-                    : "Profilul de proceduri nu definește foldere clasificate (sau nu a fost transmis controlului):") +
+                    : ControlEvaluator.WhyNotFollowed(r.Facts) + ":") +
                    " accesul la documentele clasificate și ieșirile lor nu au putut fi urmărite.", false, "#b45309"));
             AddUserActivity(r, l);
             return l;

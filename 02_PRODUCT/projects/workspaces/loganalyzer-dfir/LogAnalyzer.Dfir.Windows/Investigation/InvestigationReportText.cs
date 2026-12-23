@@ -161,7 +161,7 @@ public static class InvestigationReportText
     public static List<EvidenceRef> GroupEvidence(FindingGroup g) =>
         g.Members.SelectMany(m => m.SupportingEvidence).GroupBy(e => (e.EvidenceId, e.Locator)).Select(x => x.First()).ToList();
 
-    // ---- "Greșeli găsite" (planner #11 A3) ----
+    // ---- "Ce trebuie explicat sau îndreptat" (planner #11 A3) ----
 
     public const string MistakesHeading = "Ce trebuie explicat sau îndreptat";
     public const int MistakesCap = 50;
@@ -205,8 +205,8 @@ public static class InvestigationReportText
     /// <summary>Page 1 of a masked report: what the mask does not reach.</summary>
     public static string MaskedNotice(IReadOnlySet<LogAnalyzer.Dfir.Privacy.PiiCategory> kept) =>
         (kept.Count == 0 ? "Raport mascat: " : $"Raport mascat parțial (lăsate nemascate la cererea operatorului: {string.Join(", ", kept.OrderBy(c => c).Select(LogAnalyzer.Dfir.Privacy.RedactionPolicy.Name))}). ")
-        + "numele și seriile cunoscute aplicației sunt înlocuite cu pseudonime. Nu se maschează: amprentele SHA-256 (ale probelor și ale jurnalelor), datele codificate altfel decât ca text "
-        + "și numele sau seriile pe care aplicația nu le-a recunoscut într-un citat sau într-un text liber. Comenzile și căile care conțin un pseudonim nu se pot rula ca atare. Verificați textul înainte de a-l trimite.";
+        + "numele și seriile cunoscute aplicației sunt înlocuite cu pseudonime. Comenzile și căile care conțin un pseudonim nu se pot rula ca atare. "
+        + "Nu se maschează amprentele SHA-256 (ale probelor și ale jurnalelor). " + LogAnalyzer.Dfir.Privacy.RedactionPolicy.NotSeen;
 
     /// <summary>Once in the report, beside the other notes of page 1: where the commands have „•••”. Null when no finding, rule match or timeline row it can show had a password.</summary>
     public static string? PasswordNotice(InvestigationResult r) =>
@@ -235,7 +235,7 @@ public static class InvestigationReportText
         findings.Where(f => f.RuleId != "INCIDENT-CHAIN" && IsMistake(f))
             .OrderByDescending(f => f.Severity).ThenBy(f => f.FirstSeenUtc ?? f.LastSeenUtc ?? DateTimeOffset.MaxValue).ThenBy(f => f.FindingId, StringComparer.Ordinal).ToList();
 
-    // ---- Rule matches in "Greșeli găsite" (planner #11 A7) ----
+    // ---- Rule matches in the same section (planner #11 A7) ----
 
     /// <summary>
     /// Inclusion rule for detections: Sigma and Sigma-correlation matches whose rule level is high or critical; YARA matches whose rule meta severity is high or critical;

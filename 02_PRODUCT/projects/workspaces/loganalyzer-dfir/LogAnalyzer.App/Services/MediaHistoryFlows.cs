@@ -33,7 +33,7 @@ namespace LogAnalyzer.UI.Services
             var auditing = a14 == LogAnalyzer.Dfir.Windows.Audit.ControlStatus.Conform ? "da" : a14 == LogAnalyzer.Dfir.Windows.Audit.ControlStatus.Neconform ? "nu" : "necunoscut";
             var extra = new List<string>(notes ?? []);
             if (!f.IsAdministrator) extra.Add("controlul a rulat fără drepturi de administrator: jurnalul Security nu a fost citit, activitatea pe fișiere lipsește");
-            if (r.Classified is null) extra.Add("profilul de proceduri nu definește foldere clasificate: activitatea pe fișiere și amprentele lor nu sunt în export");
+            if (r.Classified is null) extra.Add(LogAnalyzer.Dfir.Windows.Audit.ControlEvaluator.WhyNotFollowed(f) + ": activitatea pe fișiere și amprentele lor nu sunt în export");
             return MediaHistoryExport.Build(new MediaHistoryInput
             {
                 StationId = stationId, StationName = f.Host, Edition = LogAnalyzer.Core.Services.Edition.StationPostures.EditionLabel(f.Posture), Posture = f.Posture.ToString(),

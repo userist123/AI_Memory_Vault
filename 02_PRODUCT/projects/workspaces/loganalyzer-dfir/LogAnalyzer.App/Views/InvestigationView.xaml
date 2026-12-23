@@ -1288,7 +1288,7 @@
                         <TextBlock Text="Ce se mască (politica de redactare):" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
                         <WrapPanel Margin="0,0,0,4" AutomationProperties.Name="Categoriile de date personale mascate">
                             <CheckBox Content="Utilizatori" IsChecked="{Binding MaskUsers}" Margin="0,0,10,0" Foreground="{StaticResource TextPrimaryBrush}"/>
-                            <CheckBox Content="Stații și domenii" IsChecked="{Binding MaskHosts}" Margin="0,0,10,0" Foreground="{StaticResource TextPrimaryBrush}"/>
+                            <CheckBox Content="Stații și domenii (adresele de internet rămân)" IsChecked="{Binding MaskHosts}" Margin="0,0,10,0" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <CheckBox Content="Adrese IP și MAC" IsChecked="{Binding MaskAddresses}" Margin="0,0,10,0" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <CheckBox Content="E-mailuri" IsChecked="{Binding MaskEmails}" Margin="0,0,10,0" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <CheckBox Content="SID-uri" IsChecked="{Binding MaskSids}" Margin="0,0,10,0" Foreground="{StaticResource TextPrimaryBrush}"/>

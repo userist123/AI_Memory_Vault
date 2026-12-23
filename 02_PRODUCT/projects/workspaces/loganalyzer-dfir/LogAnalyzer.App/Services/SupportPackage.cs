@@ -99,7 +99,7 @@ namespace LogAnalyzer.UI.Services
             t.AppendLine("Pachet pentru asistență, LogAnalyzer").AppendLine("Făcut la " + now.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC")
                 .AppendLine("Nu conține nume de persoane, de conturi, de stații sau de organizații, numere de serie, căi de fișiere, fișierul sau numărul licenței, date din cazuri.");
             Head("Programul");
-            Row("Ediția", StationPostures.EditionLabel(f.Edition) + " (" + ModuleCatalog.ModuleName(f.Edition) + ")");
+            Row("Ediția", StationPostures.EditionLabel(f.Edition));
             Row("Versiunea", Plain(f.Version) + (f.VersionDate is { } d ? ", din " + Plain(d) : ""));
             Row("Modul de lucru", f.AirGapped ? "izolat" : "cu rețea");
             Row("Semnătura programului", f.Signature switch

@@ -434,7 +434,8 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="4*"/></Grid.ColumnDefinitions>
                         <!-- list (owner 2026-10-11: every code explained on screen; list on the left, explanation on the right) -->
                         <DataGrid AutomationProperties.Name="Verificările controlului" ItemsSource="{Binding Checks}" SelectedItem="{Binding SelectedCheck}" SelectionMode="Single"
-                                  AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" ToolTip="Dați clic pe o verificare: în dreapta apare ce înseamnă, pe înțeles.">
+                                  AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" VirtualizingPanel.ScrollUnit="Pixel"
+                                  ToolTip="Dați clic pe o verificare: în dreapta apare ce înseamnă, pe înțeles.">
                             <DataGrid.Columns>
                                 <!-- redesign 2026-11-17: the result as a badge with the PDF's word, a symbol and the tone of the Home chips (never colour only);
                                      it showed the enum name ("DeVerificat", "NuSeAplica") before -->
@@ -479,12 +480,8 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="Cod" Binding="{Binding Id}" Width="50" MinWidth="50"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="local:TermTip.Auto" Value="True"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                                <DataGridTextColumn Header="Verificare" Binding="{Binding Title}" Width="2*" MinWidth="100">
-                                    <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
-                                </DataGridTextColumn>
-                                <DataGridTextColumn Header="Ce s-a găsit" Binding="{Binding Detail}" Width="3*" MinWidth="120">
-                                    <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
-                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Verificare" Binding="{Binding Title}" Width="2*" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Ce s-a găsit" Binding="{Binding Detail}" Width="3*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent"/>

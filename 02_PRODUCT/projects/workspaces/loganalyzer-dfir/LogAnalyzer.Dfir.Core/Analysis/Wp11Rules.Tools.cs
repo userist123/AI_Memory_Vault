@@ -596,7 +596,7 @@ public static partial class Wp11Rules
                     ? ["Suport tehnic sau administrare legitimă; aplicația poate fi aprobată de organizație, dar netrecută în profil.", "Unealtă folosită legitim de departamentul IT."]
                     : ["Suport tehnic sau administrare legitimă; aplicația poate fi aprobată de organizație, dar netrecută în profil.", "O aplicație prezentă doar ca fișier descărcat sau instalată și nefolosită.", "Unealtă folosită legitim de departamentul IT.", "Software preinstalat pe stație."],
                 RecommendedNextSteps = sessions.Count > 0 ? ["Confirmați cu utilizatorul și cu suportul IT.", "Comparați sesiunile din jurnalul uneltei, aflat în caz, cu cele pe care le recunoaște suportul IT."] : [],
-                MissingEvidence = sessions.Count > 0 ? ["Conexiunile de rețea, contul care a pornit unealta."] : [],
+                MissingEvidence = sessions.Count > 0 ? [names.Count > 0 ? "Conexiunile de rețea ale uneltei." : "Conexiunile de rețea ale uneltei și contul care a pornit-o."] : [],
             });
         }
     }

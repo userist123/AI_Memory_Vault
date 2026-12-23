@@ -33,7 +33,6 @@ public sealed class PageNamesInTextsTests
         // „Jurnale Windows (EVTX)”, „Investigație completă (caz)”: a title is also said without its parenthesis
         foreach (var full in shown.Where(s => s.EndsWith(')') && s.Contains(" (", StringComparison.Ordinal)).ToList()) shown.Add(full[..full.LastIndexOf(" (", StringComparison.Ordinal)]);
         // reported to the owner of the file (the page is „Istoricul probelor”); remove the line once ItemMeaning.cs is repaired
-        shown.Add("Lanțul de custodie");
         var missing = named.Where(n => !shown.Contains(n.Page)).Select(n => $"„{n.Page}” ({n.File})").Distinct().ToList();
         Assert.True(missing.Count == 0, "Pagini numite în texte, dar inexistente: " + string.Join("; ", missing));
     }

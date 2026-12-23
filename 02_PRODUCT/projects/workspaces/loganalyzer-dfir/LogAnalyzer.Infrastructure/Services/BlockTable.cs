@@ -95,9 +95,11 @@ namespace LogAnalyzer.Infrastructure.Services
 
         private static readonly byte[] NoContent = new byte[5];
 
-        /// <summary>How many different values a column with few values has.</summary>
+        /// <summary>How many different values a column with few values has. „necunoscută” (a table that names no station) and nothing are not values.</summary>
         public int Different(string column, CancellationToken stop) =>
-            Current(stop).Blocks.SelectMany(b => b.Names[Array.IndexOf(columns.Few, column)]).Distinct(StringComparer.Ordinal).Count();
+            Current(stop).Blocks.SelectMany(b => b.Names[Array.IndexOf(columns.Few, column)]).Distinct(StringComparer.Ordinal).Count(Named);
+
+        internal static bool Named(string? value) => !string.IsNullOrEmpty(value) && value != "necunoscută";
 
         private BlockSet Current(CancellationToken stop)
         {

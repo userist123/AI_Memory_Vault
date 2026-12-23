@@ -14,7 +14,7 @@ Prima versiune destinată vânzării.
 - Încărcarea fișierelor locale în toate modulele; paginare la evenimente, cronologie și registru.
 - Notele analistului se salvează în cazul deschis.
 - Runtime .NET 10.0.16 inclus în pachet; YamlDotNet 18.1.2.
-- `LogAnalyzer.Motor.exe`: cititor de jurnale Windows pentru investigație, într-un proces separat, cu drepturi reduse.
+- `LogAnalyzer.Motor.exe`: cititor de jurnale Windows pentru investigație, într-un proces separat, izolat unde stația permite.
 - Listele PCA din Windows 11 (programe pornite din interfață) și ultima folosire a camerei și a microfonului.
 - Meniu pe clic dreapta în tabele, „Oprește importul”, pagina „Setări” cu pachetul pentru asistență și scurtăturile de la tastatură.
 - Nivelurile „Simplu” și „Expert”.

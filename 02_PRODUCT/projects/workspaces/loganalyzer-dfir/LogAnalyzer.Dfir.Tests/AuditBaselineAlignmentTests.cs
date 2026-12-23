@@ -16,7 +16,7 @@ public sealed class AuditBaselineAlignmentTests
     private static StationFacts Station(Dictionary<string, AuditSetting>? audit = null, string? logMb = null)
     {
         var f = new StationFacts { Posture = StationPosture.Standalone, IsAdministrator = true, AuditPolicy = audit };
-        if (logMb is not null) f.Settings["SecurityLog.MaxSizeMB"] = logMb;
+        if (logMb is not null) { f.Settings["SecurityLog.MaxSizeMB"] = logMb; f.Settings["SecurityLog.PolicyMaxSizeKB"] = StationFactCollector.Absent; }   // read: no policy sets the size
         return f;
     }
 

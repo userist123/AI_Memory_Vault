@@ -11,7 +11,7 @@ public sealed class UnreadControlInputsTests
 
     private static ControlReport Report(params UnreadInput[] unread)
     {
-        var f = new StationFacts { CollectedUtc = DateTimeOffset.UtcNow };
+        var f = new StationFacts { CollectedUtc = DateTimeOffset.UtcNow, FolderAudits = [] };   // the profile reached the control and names no folder
         UnreadControlInputs.Record(f, unread);
         return new ControlReport { Facts = f };
     }

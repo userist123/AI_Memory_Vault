@@ -48,7 +48,7 @@ namespace LogAnalyzer.UI.ViewModels
         public bool NetworkAllowed => !AppModeContext.IsAirGapped;
         /// <summary>Exchange Online is on the internet: only the Internet edition offers its script.</summary>
         public bool OnlineScriptAllowed => StationPostureContext.Current == StationPosture.Internet;
-        public string OnlineScriptNote => OnlineScriptAllowed ? "" : "Scriptul pentru Exchange Online există numai în ediția Internet: această ediție nu lucrează cu servicii din internet.";
+        public string OnlineScriptNote => OnlineScriptAllowed ? "" : "Scriptul pentru Exchange Online există numai în ediția Continent: această ediție nu lucrează cu servicii din internet.";
         public string ModeNote => NetworkAllowed
             ? "Modul rețea: interogările către controlerele de domeniu sunt permise (citire, cu contul Windows curent)."
             : "Modul izolat de rețea: interogările de rețea (LDAP, jurnale de pe controlere) sunt blocate. Modul rețea vine doar din politica semnată a stației (o emite administratorul); argumentele de pornire nu îl schimbă. Analiza e-mailului din fișiere exportate funcționează.";

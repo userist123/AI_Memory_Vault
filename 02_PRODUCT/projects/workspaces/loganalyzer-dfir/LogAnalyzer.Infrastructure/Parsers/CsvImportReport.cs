@@ -16,6 +16,10 @@ namespace LogAnalyzer.Infrastructure.Parsers
         /// <summary>The tables that can be read, with the columns each needs.</summary>
         public static string KnownTables { get; } = "Se așteaptă coloanele unuia dintre tabelele: "
             + string.Join("; ", CsvKind.All.Select(k => $"{k.Name} ({k.Expected})")) + ".";
+        /// <summary>The names alone, for a window that must stay short.</summary>
+        public static string KnownTableNames { get; } = string.Join(", ", CsvKind.All.Select(k => k.Name));
+        /// <summary>How the refusal of a file with unknown columns begins.</summary>
+        public const string ColumnsNotKnown = "nu recunosc coloanele";
         public long Read { get; internal set; }
         /// <summary>Rows cut off, too long, or with a quote that never closes.</summary>
         public long Cut { get; internal set; }

@@ -53,6 +53,7 @@ public sealed class WindowsAdminAccountTests
     {
         var f = new StationFacts { CollectedUtc = DateTimeOffset.UtcNow, Posture = StationPosture.Standalone };
         f.Settings["SecurityLog.MaxSizeMB"] = "20";
+        f.Settings["SecurityLog.PolicyMaxSizeKB"] = StationFactCollector.Absent;   // read: no policy sets the size
         var a02 = ControlEvaluator.Evaluate(f).Checks.Single(c => c.Id == "A02");
         foreach (var text in new[] { a02.Recommendation, CheckGuides.For("A02").Meaning })
         {

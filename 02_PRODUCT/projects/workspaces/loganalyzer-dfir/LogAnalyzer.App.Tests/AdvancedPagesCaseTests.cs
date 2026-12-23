@@ -24,7 +24,8 @@ public class AdvancedPagesCaseTests
         var row = Assert.Single(MainViewModel.IssuesFromFindings([f]));
         Assert.Equal(LogAnalyzer.Dfir.Language.PlainStory.Current(f), row.Plain);
         Assert.NotEqual("", row.Plain);
-        Assert.Contains("Binding=\"{Binding Plain}\" Width=\"3*\" MinWidth=\"220\"", View("DashboardView.xaml"));
+        Assert.Contains("Contul X a șters jurnalul", row.Happened);     // what the table shows is made of the same sentence
+        Assert.Contains("Binding=\"{Binding Happened, Mode=OneWay}\" Width=\"3*\" MinWidth=\"220\"", View("DashboardView.xaml"));
     }
 
     private static EvidenceItem Item(string id) => new()

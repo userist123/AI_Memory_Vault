@@ -374,7 +374,7 @@ namespace LogAnalyzer.UI.ViewModels
                 OfficerRequestPdf.Write(requestPath, identity, Environment.MachineName, DateTimeOffset.UtcNow, MarkingLevel);
                 var pending = OfficerRegistry.AddRequest(data, identity, requestPath, DateTimeOffset.UtcNow);
                 store.Save(data);
-                RecordOfficerEvent(OperationAudit.OfficerRequested, $"cert_fingerprint={pending.Fingerprint}; name={pending.Name}; request_sha256={pending.RequestSha256}");
+                RecordOfficerEvent(OperationAudit.OfficerRequested, $"cert_fingerprint={pending.Fingerprint}; name={OperationAudit.Value(pending.Name)}; request_sha256={pending.RequestSha256}");
                 OfficerInfo = $"Cererea de înregistrare pentru {identity.Name} (amprenta {identity.Fingerprint}) este în {requestPath}. Un ofițer deja înregistrat trebuie să o semneze cu cardul lui.";
                 if (MessageBox.Show("Cererea trebuie semnată de un ofițer de securitate deja înregistrat.\nEste prezent acum, cu cardul în cititor?\nNu = cererea se semnează mai târziu (aici sau în Adobe) și se alege apoi din acest buton.",
                                     "Aprobarea unui ofițer înregistrat", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)

@@ -20,6 +20,7 @@ public sealed class ResponseVerificationRegistryTests
     /// <summary>Methods that touch the gate or a primitive but are not a response, each with the reason.</summary>
     private static readonly Dictionary<string, string> NotAResponse = new()
     {
+        ["LogAnalyzer.Dfir.Policy.PolicyExecutor.ApplyRefusal"] = "reads only: says why Apply would be refused",
         ["LogAnalyzer.Dfir.Policy.PolicyStore.Approve"] = "approval only records an authorisation in the store; it changes nothing on the station",
         ["LogAnalyzer.Dfir.Windows.Containment.TrustedProgramStore.Trust"] = "writes the program into the application's own list, with the right of the host actions; it changes nothing on the station",
         ["LogAnalyzer.Dfir.Windows.Containment.TrustedProgramStore.Remove"] = "takes the program off the application's own list, with the right of the host actions; it changes nothing on the station",

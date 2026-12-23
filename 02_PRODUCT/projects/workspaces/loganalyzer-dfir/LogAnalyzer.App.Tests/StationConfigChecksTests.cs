@@ -22,7 +22,7 @@ public sealed class StationConfigChecksTests
     {
         var f = new StationFacts { Posture = isolated ? LogAnalyzer.Core.Services.Edition.StationPosture.Standalone : LogAnalyzer.Core.Services.Edition.StationPosture.Internet, IsAdministrator = true, CollectedUtc = Now, PeriodStartUtc = Now.AddDays(-90), PeriodEndUtc = Now };
         // the policy keys were read and hold nothing
-        foreach (var k in new[] { "RDP.PolicyDenyTSConnections", "Firewall.Policy.Domain", "Firewall.Policy.Private", "Firewall.Policy.Standard", "Firewall.Policy.Public", "Privacy.PolicyCamera", "Privacy.PolicyMicrophone", "Time.PolicyType", "Time.PolicyNtpServer" })
+        foreach (var k in new[] { "RDP.PolicyDenyTSConnections", "Firewall.Policy.Domain", "Firewall.Policy.Private", "Firewall.Policy.Standard", "Firewall.Policy.Public", "Privacy.PolicyCamera", "Privacy.PolicyMicrophone", "Time.PolicyType", "Time.PolicyNtpServer", "SecurityLog.PolicyMaxSizeKB" })
             f.Settings[k] = StationFactCollector.Absent;
         foreach (var (k, v) in settings) f.Settings[k] = v;
         return f;

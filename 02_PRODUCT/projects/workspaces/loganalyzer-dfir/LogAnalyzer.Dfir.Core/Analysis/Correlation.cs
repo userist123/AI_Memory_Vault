@@ -725,7 +725,7 @@ public static class Correlation
                 Description = fromCache
                     ? $"{e.Task} rulează {F(e, "Command")} {F(e, "Arguments")}; autor {F(e, "Author")}; momentul înregistrării în cache {F(e, "CacheRegisteredUtc")}" +
                       (hidden ? "; intrarea din Tree nu are valoarea SD (activitatea nu apare în listările obișnuite)" : "") + "."
-                    : $"{e.Task} rulează {F(e, "Command")} {F(e, "Arguments")} ca {e.User} ({F(e, "RunLevel")}); declanșatori: {F(e, "Triggers")}; autor {F(e, "Author")}.",
+                    : $"{e.Task} rulează {F(e, "Command")} {F(e, "Arguments")} ca {e.User}{(F(e, "RunLevel") is { Length: > 0 } level ? $" ({level})" : "")}; declanșatori: {F(e, "Triggers")}; autor {F(e, "Author")}.",
                 ClassificationReason = fromCache
                     ? "Definiția din cache-ul activităților planificate din registru (TaskCache) indică o cale în care conturi fără drepturi de administrator pot scrie; în caz nu există XML al aceleiași activități cu aceeași comandă. Arată configurația, nu o rulare."
                     : "Definiția activității planificate (XML din System32\\Tasks) indică o cale în care conturi fără drepturi de administrator pot scrie. Arată configurația, nu o rulare.",
@@ -1474,9 +1474,13 @@ public static class Correlation
             var span = touching.Select(s => (s.FirstSeenUtc ?? s.LastSeenUtc, s.LastSeenUtc ?? s.FirstSeenUtc)).Append((T(x), x.LastSeenUtc ?? T(x)))
                                .SelectMany(p => new[] { p.Item1, p.Item2 }).Where(t => t is not null).Select(t => t!.Value).ToList();
             var src = ExecSource(x);
+            // the record of the start names the account and the parent: without it the report asked for what the case already holds (tester T5, point 7)
+            var started = events.Where(e => (Ev(e, "Security", 4688) || e.EventId == "1" && e.Provider.Contains("Sysmon", StringComparison.OrdinalIgnoreCase))
+                                            && Normalize(e.Path).Equals(Normalize(x.File), StringComparison.OrdinalIgnoreCase)).ToList();
             f.Add(new Finding
             {
                 FindingId = Id(), RuleId = "EXEC-USERPATH-CORRELATED",
+                User = x.User.Length > 0 ? x.User : started.Select(e => e.User).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList() is [var one] ? one : "",
                 Title = Ran(x) ? $"Program rulat dintr-o locație în care conturi fără drepturi de administrator pot scrie, legat de alte constatări: {x.Process}"
                                : $"Program prezent ({src}) în locație în care conturi fără drepturi de administrator pot scrie, legat de alte constatări: {x.Process}",
                 Severity = Severity.High, Category = "Execution", Classification = Classification.Correlated, Confidence = Confidence.Medium,
@@ -1486,7 +1490,7 @@ public static class Correlation
                 ClassificationReason = Ran(x)
                     ? $"Execuție dovedită ({src}) apropiată în timp sau în cale de alte constatări grave."
                     : $"Prezența programului ({src}, fără dovadă de execuție) apropiată în timp sau în cale de alte constatări grave.",
-                SupportingEvidence = x.SupportingEvidence.Concat(touching.SelectMany(s => s.SupportingEvidence.Take(2))).ToList(),
+                SupportingEvidence = x.SupportingEvidence.Concat(started.Take(2).Select(e => Ref(e, "pornire de proces"))).Concat(touching.SelectMany(s => s.SupportingEvidence.Take(2))).ToList(),
                 AlternativeExplanations = x.AlternativeExplanations,
             });
             correlated.Add(x);

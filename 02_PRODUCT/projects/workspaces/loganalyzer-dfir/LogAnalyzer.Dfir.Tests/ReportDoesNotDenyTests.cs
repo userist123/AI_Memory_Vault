@@ -69,8 +69,9 @@ public sealed class ReportDoesNotDenyTests(DemoFixture demo) : IClassFixture<Dem
         Assert.Equal(grave.Count, summary.NamedFindings.Count + 1);
         var times = summary.NamedFindings.Select(id => demo.Result.Findings.Single(f => f.FindingId == id).FirstSeenUtc!.Value).ToList();
         Assert.Equal(times.Order(), times);
-        Assert.Matches($@"^A \w+ constatare gravă este lanțul care le leagă \({chain.FindingId}\)\.$", summary.SeriousMore);
-        Assert.Contains($"A patra constatare gravă este lanțul care le leagă ({chain.FindingId})", Page1);   // three steps of high severity and the chain
+        // four findings of high severity and the chain; the disguised name of the program is told by a finding of its own, which is not a step of the chain
+        Assert.Equal($"A cincea constatare gravă este lanțul care leagă constatări între ele ({chain.FindingId}).", summary.SeriousMore);
+        Assert.Contains(summary.SeriousMore, Page1);
     }
 
     [Fact]

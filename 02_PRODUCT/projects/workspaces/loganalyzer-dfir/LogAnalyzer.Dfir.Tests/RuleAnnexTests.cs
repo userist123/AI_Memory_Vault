@@ -75,7 +75,7 @@ public class RuleAnnexTests
         annex.AppendLine();
         annex.AppendLine("- O potrivire arată că un eveniment sau un fișier îndeplinește criteriile regulii. **Nu dovedește** intenția, reușita operației sau compromiterea stației.");
         annex.AppendLine("- Lipsa potrivirilor nu dovedește că stația este curată: dacă jurnalul cerut nu există sau nu este activat, regula nu are ce citi. Un program redenumit sau o comandă scrisă altfel pot scăpa.");
-        annex.AppendLine("- Potrivirile de nivel ridicat apar în raport și la „Greșeli găsite”.");
+        annex.AppendLine("- Potrivirile de nivel ridicat apar în raport și la „Ce trebuie explicat sau îndreptat”.");
         annex.AppendLine("- Nivelul spune cât de grav ar fi lucrul căutat; încrederea spune cât de mult se poate conta pe regulă. O regulă a cărei stare (câmpul `status`) nu este `stable` sau `test` dă cel mult încredere medie, și raportul spune acest lucru la fiecare potrivire. La fel pentru o regulă proprie care nu declară nicio stare.");
         annex.AppendLine("- **Regulile adăugate la 2026-12-22 (starea „experimental”) au fost testate numai pe evenimente și fișiere sintetice, construite pentru test.** Nu au fost rulate pe un incident real.");
         annex.AppendLine("  Cele trei reguli mai vechi (Defender 1116/1117, serviciu instalat dintr-un folder de utilizator, proiect MSBuild) au validarea descrisă în documentația tehnică de detecție.");

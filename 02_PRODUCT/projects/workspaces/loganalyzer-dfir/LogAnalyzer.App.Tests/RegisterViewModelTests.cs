@@ -60,7 +60,7 @@ public sealed class RegisterViewModelTests : IDisposable
         Assert.True(File.Exists(path));
         Assert.Equal(64, vm.Sha256.Length);
         Assert.True(File.Exists(RegisterStore.AuditPathFor(path)));
-        Assert.Contains("definit (1 rânduri)", vm.Definition);
+        Assert.Contains("definit (1 rând)", vm.Definition);
     }
 
     [Fact]

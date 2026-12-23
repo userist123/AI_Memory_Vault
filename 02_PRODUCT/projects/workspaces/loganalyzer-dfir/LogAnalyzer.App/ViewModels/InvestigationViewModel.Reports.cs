@@ -259,10 +259,10 @@ namespace LogAnalyzer.UI.ViewModels
             PiiMasker masker;
             try { masker = await MaskerOf(result, policy); }
             catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Raportul mascat nu a putut fi făcut: " + ErrorText.Of(ex); return; }
-            var dlg = new SaveFileDialog { FileName = InvestigationMasking.FileName(masker, result.Case.Info, "Raport_", "_mascat.pdf"), Filter = "PDF (*.pdf)|*.pdf", Title = "Raport cu date personale mascate (pentru partajare)" };
+            var audience = (LogAnalyzer.Dfir.Reporting.ReportAudience)Math.Clamp(ReportAudienceIndex, 0, ReportAudienceLabels.Length - 1);
+            var dlg = new SaveFileDialog { FileName = InvestigationMasking.FileName(masker, result.Case.Info, "Raport_", LogAnalyzer.Dfir.Reporting.ReportAudiences.FileSuffix(audience) + "_mascat.pdf"), Filter = "PDF (*.pdf)|*.pdf", Title = "Raport cu date personale mascate (pentru partajare)" };
             if (dlg.ShowDialog() != true) { ReportStatus = ""; return; }
             var file = dlg.FileName;
-            var audience = (LogAnalyzer.Dfir.Reporting.ReportAudience)Math.Clamp(ReportAudienceIndex, 0, ReportAudienceLabels.Length - 1);
             ReportStatus = "Se face raportul mascat…";
             try { InvestigationReportPdf.Write(result, file, masker.User(OperatorAccount), audience: audience, masker: masker); }
             catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Raportul mascat nu a putut fi făcut: " + ErrorText.Of(ex); return; }

@@ -43,7 +43,7 @@ public sealed class ResponseVerificationTests : IDisposable
     {
         { "denied", "acces refuzat" },
         { "unsupported", "nesuportat" },
-        { "io", "IOException" },
+        { "io", "re-citirea a eșuat: disc" },
         { "null", "nu a întors nicio stare" },
         { "timeout", "timeout" },
     };

@@ -79,7 +79,8 @@ public static class PlainStory
         }
         var what = f.PlainWhat.Length > 0 ? f.PlainWhat : Fallback(f);
         // the first and last time of these rules span every trace they cite (a file's write time included): their sentences say the moments of use themselves
-        var when = f.PlainWhat.Length > 0 && f.RuleId is "MEDIA-USAGE" or "MEDIA-AFTER-CONNECT" or "MEDIA-FILE-ACTIVITY" ? "" : When(f.FirstSeenUtc, f.LastSeenUtc, zone);
+        var when = f.PlainWhat.Length > 0 && f.RuleId is "MEDIA-USAGE" or "MEDIA-AFTER-CONNECT" or "MEDIA-FILE-ACTIVITY"
+                   || f.PlainWhat.Contains("o conectare dovedită, de ", StringComparison.Ordinal) ? "" : When(f.FirstSeenUtc, f.LastSeenUtc, zone);
         var where = f.Host.Length > 0 && f.Host != "-" ? $"pe calculatorul {f.Host}" : "";
         var lead = string.Join(", ", new[] { when, where }.Where(s => s.Length > 0));
         // a PlainWhat that starts with a capital letter is a whole clause with its own subject („Windows a oprit…”, „Cineva a încercat…”)

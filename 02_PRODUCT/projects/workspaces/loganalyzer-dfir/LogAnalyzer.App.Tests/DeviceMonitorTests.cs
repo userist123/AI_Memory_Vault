@@ -252,7 +252,7 @@ public sealed class DeviceMonitorTests
         Assert.False(stickRow.Present);                                          // red circle, row kept
         Assert.Equal("Deconectat", stickRow.StatusText);
         Assert.NotEqual("", stickRow.LastDisconnectedText);
-        Assert.Matches(@"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2}$", stickRow.LastDisconnectedText);      // local, dd.MM.yyyy HH:mm:ss
+        Assert.Matches(@"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2} \(România\)$", stickRow.LastDisconnectedText);      // the clock of the tables, which is named
         Assert.True(f.Saves > 0);
         Assert.Equal(3, f.Saved!.Devices.Count);
     }
@@ -1349,7 +1349,7 @@ public sealed class DeviceMonitorTests
         Assert.Equal("ETICHETA", cells[10]);
         Assert.Equal(@"LAB-PC\user", cells[11]);
         Assert.Equal("Neînregistrat", cells[16]);
-        Assert.Matches(@"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2}$", cells[12]);
+        Assert.Matches(@"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2} \(România\)$", cells[12]);                 // the header of the file does not name the clock, so the cell does
         Assert.Equal("", cells[14]);                                                  // never disconnected
         var mouse = vm.Rows.Single(r => r.Class == DeviceClass.Mouse);
         Assert.Equal(("046D", "C077"), (mouse.Vid, mouse.Pid));

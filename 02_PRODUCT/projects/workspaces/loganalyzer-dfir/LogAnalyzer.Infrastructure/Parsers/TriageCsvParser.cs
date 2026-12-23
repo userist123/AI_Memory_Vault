@@ -194,7 +194,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
             var header = new List<string>();
             while (all.Next(header, out long lost))
             {
-                if (lost > 0) { report.Refusal = "nu recunosc coloanele: primul rând este prea lung sau are ghilimele neînchise, deci nu este un antet"; return null; }
+                if (lost > 0) { report.Refusal = CsvImportReport.ColumnsNotKnown + ": primul rând este prea lung sau are ghilimele neînchise, deci nu este un antet"; return null; }
                 if (header.All(c => c.Length == 0) || Preamble(header[0])) continue;
 
                 var columns = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -209,7 +209,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 if (kind is not null) return new Table(kind, separator, header, columns);
 
                 var found = string.Join(", ", header.Take(12).Select(h => new string(h.Take(40).Where(c => !char.IsControl(c)).ToArray())));
-                report.Refusal = $"nu recunosc coloanele. Găsite: {found}{(header.Count > 12 ? $" și încă {header.Count - 12}" : "")}";
+                report.Refusal = $"{CsvImportReport.ColumnsNotKnown}. Găsite: {found}{(header.Count > 12 ? $" și încă {header.Count - 12}" : "")}";
                 report.UnknownColumns = true;
                 return null;
             }

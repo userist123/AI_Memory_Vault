@@ -127,7 +127,8 @@ public abstract class EvidenceParserBase : IEvidenceParser
         catch (Exception ex)
         {
             r.Status = r.Records > 0 ? EvidenceStatus.Partial : EvidenceStatus.Failed;
-            r.Error = $"{ErrorText.Of(ex)}";
+            r.Error = ErrorText.Of(ex);
+            r.ErrorType = ex.GetType().Name;
             return r;
         }
     }

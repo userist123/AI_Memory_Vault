@@ -173,7 +173,10 @@ public sealed class ParseResult
     /// <summary>Parser maturity at the time of the run (VALIDATED / TESTED / EXPERIMENTAL), from its descriptor.</summary>
     public string ParserStatus { get; set; } = "";
     public EvidenceStatus Status { get; set; }
+    /// <summary>What went wrong, in words for a person.</summary>
     public string Error { get; set; } = "";
+    /// <summary>The type of the error that ended the reading (InvalidDataException = the file is damaged), for support and for the tests; empty when no error ended it.</summary>
+    public string ErrorType { get; set; } = "";
     public int Records { get; set; }
     public int MalformedRecords { get; set; }
     public List<EvidenceGap> Gaps { get; } = [];
