@@ -1001,8 +1001,10 @@ namespace LogAnalyzer.UI.ViewModels
         /// Sets the registration number of a device: the sealed audit gets the old and the new value FIRST; when it cannot be written the change is refused (the
         /// row keeps the old value) and the reason is shown. Then the journal is saved. Returns whether the number was changed.
         /// </summary>
+        /// <remarks>After the licence has expired the monitor watches and records as before (it protects the station), but a number is a change like any other.</remarks>
         public bool SetRegistrationNumber(DeviceMonitorRow row, string oldValue, string newValue)
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Problem = "Numărul de înregistrare nu s-a schimbat. " + licenseRefusal; return false; }
             if (!_owner)
             {
                 Problem = "Numărul de înregistrare nu s-a schimbat: monitorul nu rulează în această instanță. Dacă rulează în altă instanță a aplicației, scrieți numărul acolo.";
