@@ -133,6 +133,7 @@ namespace LogAnalyzer.UI.ViewModels
             "ShimCache" => "Program văzut de sistem (ShimCache: nu dovedește rularea)",
             "Amcache" => "Program inventariat (Amcache: nu dovedește rularea)",
             "UserAssist" => "Program pornit de utilizator",
+            "FeatureUsage" => "Program folosit de pe bara de activități (numai numărul, fără oră)",
             "MUICache" => "Program folosit de utilizator (MUICache)",
             "ShellBags" => "Folder deschis în Explorer",
             "RecentDocs" => "Document folosit recent",

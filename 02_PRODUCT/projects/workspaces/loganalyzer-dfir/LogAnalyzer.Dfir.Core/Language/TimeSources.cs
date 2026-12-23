@@ -49,6 +49,7 @@ public static class TimeSources
         ["USB device last arrival (DEVPKEY 0066)"] = "ultima conectare a dispozitivului USB",
         ["USB device last removal (DEVPKEY 0067)"] = "ultima scoatere a dispozitivului USB",
         ["device instance key last written"] = "ultima scriere a cheii dispozitivului",
+        ["no time of its own (FeatureUsage keeps only a number)"] = "fără oră proprie (Windows ține numai de câte ori a fost folosit programul)",
         ["screen last arrival (DEVPKEY 0066)"] = "ultima conectare a ecranului",
         ["screen first install (DEVPKEY 0065)"] = "prima instalare a ecranului",
         ["screen last install (DEVPKEY 0064)"] = "ultima instalare a ecranului",

@@ -144,6 +144,7 @@ public static class ArtifactKinds
         "Ecrane" => "registrul ecranelor",
         "MountPoints2" => "registrul MountPoints2",
         "UserAssist" => "UserAssist",
+        "FeatureUsage" => "FeatureUsage (bara de activități)",
         "RecentDocs" => "lista documentelor recente",
         "OfficeMRU" => "lista de fișiere recente Office",
         "OpenSaveMRU" or "LastVisitedMRU" or "CIDSizeMRU" => "lista ferestrelor Deschide/Salvează",

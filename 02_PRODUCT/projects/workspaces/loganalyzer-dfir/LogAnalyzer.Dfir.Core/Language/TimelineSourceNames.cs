@@ -23,7 +23,7 @@ public static class TimelineSourceNames
         ["Service"] = SourceNames.Of("ServicesParser"), ["ScheduledTask"] = SourceNames.Of("ScheduledTaskParser"), ["Firewall:pfirewall.log"] = SourceNames.Of("FirewallLogParser"),
         // one parser, several sources
         ["BAM"] = "programele rulate (BAM)", ["ShimCache"] = "programele văzute de Windows (ShimCache)",
-        ["UserAssist"] = "programele pornite de utilizator (UserAssist)", ["MUICache"] = "programele folosite de utilizator (MUICache)",
+        ["UserAssist"] = "programele pornite de utilizator (UserAssist)", ["FeatureUsage"] = "programele folosite de pe bara de activități", ["MUICache"] = "programele folosite de utilizator (MUICache)",
         ["RecentDocs"] = "documentele recente (RecentDocs)", ["OfficeMRU"] = "documentele recente din Office",
         ["OpenSaveMRU"] = "fișierele alese în „Deschide/Salvează”", ["LastVisitedMRU"] = "folderele alese în „Deschide/Salvează”", ["CIDSizeMRU"] = "programele cu ferestre „Deschide/Salvează”",
         ["BrowserVisit"] = "paginile vizitate în browser", ["BrowserDownload"] = "descărcările din browser",

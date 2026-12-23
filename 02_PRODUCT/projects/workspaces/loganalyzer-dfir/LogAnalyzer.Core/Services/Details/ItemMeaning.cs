@@ -150,7 +150,7 @@ namespace LogAnalyzer.Core.Services.Details
             ("OpenSaveMRU", "un fișier ales într-o fereastră de deschidere sau de salvare"), ("LastVisitedMRU", "un folder ales într-o fereastră de deschidere sau de salvare"),
             ("CIDSizeMRU", "un program care a deschis o fereastră de alegere a fișierelor"), ("ShellBags", "un folder deschis în Explorer"), ("RecycleBin", "un element din Coșul de reciclare"),
             ("Prefetch", "o urmă de pornire a unui program (Prefetch)"), ("BAM", "o urmă de rulare a unui program (BAM)"), ("ShimCache", "o intrare ShimCache: fișierul a fost văzut de Windows, nu neapărat rulat"),
-            ("Amcache", "o intrare Amcache despre un program văzut de Windows"), ("PCA", "un program pornit din interfața Windows"), ("UserAssist", "un program pornit de utilizator din interfață"),
+            ("Amcache", "o intrare Amcache despre un program văzut de Windows"), ("PCA", "un program pornit din interfața Windows"), ("UserAssist", "un program pornit de utilizator din interfață"), ("FeatureUsage", "un program folosit de pe bara de activități"),
             ("MUICache", "un program care a fost afișat de Windows cu numele lui"), ("PsReadLineHistory", "o comandă din istoricul PowerShell"), ("PowerShellTranscript", "o comandă din transcrierea PowerShell"),
             ("BrowserVisit", "o pagină vizitată în browser"), ("BrowserDownload", "o descărcare din browser"), ("HostsFile", "o intrare din fișierul hosts"),
             ("USB", "o urmă a unui dispozitiv USB"), ("MountPoints2", "un volum folosit în profilul unui utilizator"), ("MountedVolume", "un volum cunoscut de stație"), ("Ecrane", "un ecran legat la stație"),
