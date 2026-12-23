@@ -116,7 +116,7 @@ public sealed class LogonSummary
     /// <param name="more">Some records were counted without their station, so there can be other names.</param>
     internal static string Stations(IEnumerable<string> hosts, bool more, string numbers)
     {
-        var names = hosts.Select(h => h.Trim().ToUpperInvariant()).Where(h => h is not ("" or "-")).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).Select(h => MftParser.SafeText(LogonTally.Short(h, LogonTally.MaxPlace))).ToList();
+        var names = hosts.Select(h => h.Trim().ToUpperInvariant()).Where(h => h is not ("" or "-")).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).Select(h => MftParser.SafeText(LogonTally.Short(h, LogonTally.MaxHost))).ToList();
         return names.Count < 2 ? "" : $" Jurnalele au {(more ? "cel puțin " : "")}{RoText.Count(names.Count, "nume de stație", "nume de stații")}: {PlainPhrases.List(names, 5, ("nume", "nume"))}; {numbers}. O stație redenumită apare cu fiecare nume.";
     }
 

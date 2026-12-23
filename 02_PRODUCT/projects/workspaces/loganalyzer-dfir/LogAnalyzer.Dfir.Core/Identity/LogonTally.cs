@@ -24,7 +24,8 @@ public sealed record LogonCount(string EventId, string LogonType, string Sid, st
 internal sealed class LogonTally
 {
     public const int MaxRows = 10_000;
-    internal const int MaxAccount = 200, MaxPlace = 64, MaxType = 16;
+    /// <summary>MaxHost: a DNS name has at most 255 characters; one cut shorter could no longer be recognised by the mask of the exports.</summary>
+    internal const int MaxAccount = 200, MaxPlace = 64, MaxType = 16, MaxHost = 255;
 
     private readonly record struct Key(string Identity, string EventId, string LogonType, string Address, string Workstation, bool Local, string Host);
 
@@ -49,7 +50,7 @@ internal sealed class LogonTally
     {
         string F(string field) => e.Fields.GetValueOrDefault(field, "").Trim();
         var (address, workstation, local) = Place(F("IpAddress"), e.EventId == "4776" ? F("Workstation") : F("WorkstationName"), e.Host);
-        var key = new Key(identity, e.EventId, e.EventId is "4624" or "4625" ? Short(F("LogonType"), MaxType) : "", address, workstation, local, Short(e.Host.Trim(), MaxPlace).ToUpperInvariant());
+        var key = new Key(identity, e.EventId, e.EventId is "4624" or "4625" ? Short(F("LogonType"), MaxType) : "", address, workstation, local, Short(e.Host.Trim(), MaxHost).ToUpperInvariant());
         bool ok = e.EventId == "4624";
         var rows = ok ? _succeeded : _failed;
         if (!rows.TryGetValue(key, out var seen))
