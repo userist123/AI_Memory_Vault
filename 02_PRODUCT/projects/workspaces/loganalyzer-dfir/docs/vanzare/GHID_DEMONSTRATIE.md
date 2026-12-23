@@ -118,7 +118,7 @@ Aceste pagini nu au ce arăta din cazul demonstrativ; goale, ar părea o lipsă 
 - „Analiza riscului”: scorul se calculează numai din fișiere de jurnal Windows (.evtx), iar cazul nu are;
 - „Conturi locale și USB”: la fel, se completează numai din fișiere .evtx (stickurile se arată din „Constatări” și „Analiza registrului”);
 - „Informații despre amenințări”: depinde de pachetele de amenințări instalate, nu de acest caz;
-- „Arborele proceselor”: arată procesele care rulează acum pe calculatorul de demonstrație, nu pe cele din poveste.
+- panoul „Arborele proceselor” din pagina „Jurnale Windows (EVTX)”: arată procesele care rulează acum pe calculatorul de demonstrație, nu pe cele din poveste.
 
 ## 5. Întrebări ale clientului și răspunsuri cinstite
 

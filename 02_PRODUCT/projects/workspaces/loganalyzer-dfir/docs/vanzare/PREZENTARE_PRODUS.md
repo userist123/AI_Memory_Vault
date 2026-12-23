@@ -84,7 +84,7 @@ Aplicația nu pornește fără licență.
 ## Licențiere
 - **Pe stație**, legată de Hardware ID (procesor și placă de bază).
 - **Pe modul**: o licență pentru alt modul este refuzată.
-- **Cu dată de expirare.** După expirare, aplicația pornește doar în citire.
+- **Cu dată de expirare.** După expirare, aplicația pornește doar în citire; monitorul de dispozitive continuă să înregistreze, pentru că protejează stația.
 - **Pe capabilități:** licența poate cuprinde toate capabilitățile modulului sau mai puține.
 - Activare fără internet, printr-un fișier de cerere.
 
