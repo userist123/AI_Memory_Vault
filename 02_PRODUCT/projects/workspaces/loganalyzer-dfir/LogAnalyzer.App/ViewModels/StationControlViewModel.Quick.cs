@@ -92,8 +92,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ControlStation, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (IsBusy) return;
             _flow.Restart(); DiscardControl();
-            if (!LiveCase.EnsureScopeAtStart() && LiveCase.ScopePrompt is not null)
-                Status = "Scopul cazului nu a fost completat; veți fi întrebat din nou la salvarea raportului.";
+            if (!LiveCase.EnsureScopeAtStart() && LiveCase.ScopePrompt is not null) Status = ScopeNotCompleted;
+            ScopeAsked();   // one click skips step 4, where the marking field is: the report carries the proposal, said on the page
             if (PeriodChoice == ControlPeriodChoice.Custom && CustomDays <= 0) PeriodChoice = ControlPeriodChoice.SinceLastControl;
             LoadProfileSections();
             // step through the flow with its validations (the period is computed by ValidatePeriod), stopping at the first refusal
@@ -116,10 +116,24 @@ namespace LogAnalyzer.UI.ViewModels
 
         private ControlPeriodPlan QuickPlan() => ControlPeriodStart.From(AuditLogPath(), PreviousAnchorCode, DateTimeOffset.UtcNow);
 
-        /// <summary>„Perioada controlului: …” — what „Fă controlul stației” will check, recomputed when the paper code or the chosen period changes.</summary>
-        public string PlannedPeriod => PeriodChoice == ControlPeriodChoice.SinceLastControl
-            ? "Perioada controlului: " + QuickPlan().Basis + "."
-            : $"Perioada controlului: {ControlPeriods.Label(PeriodChoice)}" + (PeriodChoice == ControlPeriodChoice.Custom ? $" ({CustomDays} zile)" : "") + ", aleasă pe pagina „Control stație”.";
+        /// <summary>
+        /// „Perioada controlului: …” — what „Fă controlul stației” will check, recomputed when the paper code or the chosen period changes. The marking of the report is said in the same
+        /// place, before and after the control: one click passes over the step where its field is.
+        /// </summary>
+        public string PlannedPeriod
+        {
+            get
+            {
+                if (!_onlyMarkingChanged || _periodText.Length == 0)
+                    _periodText = PeriodChoice == ControlPeriodChoice.SinceLastControl
+                        ? "Perioada controlului: " + QuickPlan().Basis + "."
+                        : $"Perioada controlului: {ControlPeriods.Label(PeriodChoice)}" + (PeriodChoice == ControlPeriodChoice.Custom ? $" ({CustomDays} zile)" : "") + ", aleasă pe pagina „Control stație”.";
+                return _periodText + " " + ReportMarkingLine;
+            }
+        }
+        private string _periodText = "";
+        /// <summary>True while a letter of the marking is being told to the page: the period did not change, and working it out reads the whole audit.</summary>
+        private bool _onlyMarkingChanged;
 
         void IStationQuickControl.OpenReport() => OpenReport();
         void IStationQuickControl.SignAsOfficer() => SignAsOfficer();
@@ -218,7 +232,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                Status = "Exportul pentru ofițer s-a oprit: " + ex.Message
+                Status = "Exportul pentru ofițer s-a oprit: " + ErrorText.Of(ex)
                     + (Directory.Exists(dest) ? $" Folderul {dest} este incomplet: nu îl predați ofițerului; ștergeți-l și repetați exportul." : " Nu s-a scris nimic.");
             }
         }

@@ -102,6 +102,11 @@
                     <TextBlock Text="{Binding MarkingNote}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 </StackPanel>
 
+                <!-- lab T3 (22.12.2026): what the report will say about its authorisation, before and after the control, and the way to change it -->
+                <TextBlock Text="{Binding ScopeLine}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.HelpText="Actul și scopul cazului stației"/>
+                <TextBlock Text="{Binding ReportMarkingLine}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,2,0,4" AutomationProperties.HelpText="Marcajul tipărit pe raport"/>
+                <Button Content="Schimbă scopul…" Command="{Binding ChangeScopeCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left"
+                        ToolTip="Deschide din nou fereastra „Scopul cazului stației”: actul care autorizează, aprobatorul, perioada, marcajul. Rapoartele făcute de acum poartă ce confirmați acolo; cele salvate înainte rămân așa cum au fost tipărite."/>
                 <TextBlock Text="{Binding FlowError}" Foreground="{StaticResource WarningBrush}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 <WrapPanel Margin="0,8,0,0">
                     <Button Content="Înapoi" Command="{Binding FlowBackCommand}" IsEnabled="{Binding FlowCanGoBack}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
@@ -137,6 +142,7 @@
                     <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"/></DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock Text="{Binding Result.CoverageLine}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                <TextBlock Text="{Binding ReportMarkingLine}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.HelpText="Marcajul tipărit pe raport"/>
                 <WrapPanel Margin="0,12,0,0">
                     <Button Content="Raport pentru proces-verbal (PDF)" Command="{Binding SaveReportCommand}" Margin="0,0,8,6"
                             ToolTip="Salvează raportul în cazul stației și îl deschide. O copie în alt loc: „Salvează o copie…”."/>

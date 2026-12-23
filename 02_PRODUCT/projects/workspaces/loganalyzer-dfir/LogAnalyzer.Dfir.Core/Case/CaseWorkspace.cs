@@ -82,8 +82,9 @@ public sealed partial class CaseWorkspace
                               : null;
 
     /// <summary>
-    /// Owner decision 28: the operator confirms (or replaces) the case scope. A provisional or incomplete scope is refused. case.json is rewritten and the
-    /// change goes to the audit chain as <c>case.scope_confirmed</c>, with the scope before and after.
+    /// Owner decision 28: the operator confirms (or replaces) the case scope. A provisional or incomplete scope is refused. The change goes to the audit chain as
+    /// <c>case.scope_confirmed</c>, with the changed fields (old value, new value) and the scope before and after, then case.json is rewritten. The record comes first, so
+    /// a scope never changes without one; a case.json that cannot be written leaves the case with the scope it had and a second record that says so.
     /// </summary>
     public void ConfirmScope(CaseScope scope, string confirmedBy)
     {
@@ -91,18 +92,29 @@ public sealed partial class CaseWorkspace
         var missing = scope.MissingFields();
         if (missing.Count > 0) throw new CaseScopeIncompleteException(missing);
         if (scope.Provisional) throw new ArgumentException("A provisional scope cannot confirm the case scope.", nameof(scope));
-        CaseInfo before;
         lock (_gate)
         {
-            before = Info;
-            Info = Info.WithScope(scope);
-            Json.Write(Path.Combine(Root, "case.json"), Info);
+            Audit("case.scope_confirmed", $"by={confirmedBy}; {ScopeChangeText(Info.Scope, scope)}; before: {Describe(Info.Scope)}; after: {Describe(scope)}");
+            var next = Info.WithScope(scope);
+            try { Json.Write(Path.Combine(Root, "case.json"), next); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Audit("case.scope_not_saved", $"by={confirmedBy}; the case keeps the scope it had: {Describe(Info.Scope)}");
+                throw;
+            }
+            Info = next;
         }
-        Audit("case.scope_confirmed", $"by={confirmedBy}; before: {Describe(before.Scope)}; after: {Describe(scope)}");
+    }
+
+    /// <summary>The changed fields of a confirmed scope, as the audit records them.</summary>
+    public static string ScopeChangeText(CaseScope before, CaseScope after)
+    {
+        var changes = ScopeForm.Changes(before, after);
+        return "changed: " + (changes.Count == 0 ? "no field" : string.Join("; ", changes)) + (before.Provisional && !after.Provisional ? "; the provisional scope is now confirmed" : "");
     }
 
     private static string Describe(CaseScope s) =>
-        $"{(s.Provisional ? "PROVIZORIU " : "")}purpose={s.Purpose}; period={s.PeriodFromUtc:yyyy-MM-dd}..{s.PeriodToUtc:yyyy-MM-dd}; systems={string.Join(",", s.SystemsInScope)}; approver={s.Approver}; basis={s.LegalBasis}; network={s.Network}; classification={s.Classification}";
+        $"{(s.Provisional ? "PROVIZORIU " : "")}purpose={s.Purpose}; period={s.PeriodFromUtc:yyyy-MM-dd}..{s.PeriodToUtc:yyyy-MM-dd}; systems={string.Join(",", s.SystemsInScope)}; approver={s.Approver}; basis={s.LegalBasis}; network={s.Network}; classification={s.Classification}; act={s.AuthorizingAct}; marking={s.Marking}; notes={s.Notes}";
 
     /// <summary>Who collects, from which machine, which source system and removable medium. Unknown parts are written as "necunoscut".</summary>
     public void SetCollectionContext(CollectionContext context) { lock (_gate) _context = context; }

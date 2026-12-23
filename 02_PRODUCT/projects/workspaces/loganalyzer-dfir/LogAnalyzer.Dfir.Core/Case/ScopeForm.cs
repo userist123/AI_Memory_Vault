@@ -53,6 +53,44 @@ public sealed class ScopeForm
         ];
     }
 
+    /// <summary>One field of the scope that differs, named as in the window; an empty value is written "gol".</summary>
+    public sealed record ScopeChange(string Field, string Before, string After)
+    {
+        public override string ToString() => $"{Field}: {Shown(Before)} → {Shown(After)}";
+        private static string Shown(string v) => v.Length == 0 ? "gol" : $"„{v}”";
+    }
+
+    /// <summary>
+    /// The fields in which two scopes differ, in the order of the window (empty = the same answers). The values are compared as the window shows them: the period by day, the text
+    /// without spaces at its ends. A provisional scope is compared value by value too: <see cref="FromScope"/> would hide its placeholders.
+    /// </summary>
+    public static IReadOnlyList<ScopeChange> Changes(CaseScope before, CaseScope after)
+    {
+        static string Text(string? v) => string.Join(' ', (v ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        static string Day(DateTimeOffset? d) => d is { } x ? x.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : "";
+        static string Label(string[] labels, int i) => i >= 0 && i < labels.Length ? labels[i] : "";
+        static (string Field, string Value)[] Fields(CaseScope s) =>
+        [
+            ("Scop", Text(s.Purpose)),
+            ("Aprobator", Text(s.Approver)),
+            ("Sisteme în scop", string.Join(", ", s.SystemsInScope.Select(Text).Where(x => x.Length > 0))),
+            ("Perioada de la", Day(s.PeriodFromUtc)),
+            ("Perioada până la", Day(s.PeriodToUtc)),
+            ("Temei", Label(LegalBases, LegalBasisIndexOf(s.LegalBasis))),
+            ("Categoria sistemului", Label(NetworkCategories, NetworkIndexOf(s.Network))),
+            ("Clasificare", Label(ClassificationLevels, ClassificationIndexOf(s.Classification))),
+            ("Observații", Text(s.Notes)),
+            ("Actul care autorizează", Text(s.AuthorizingAct)),
+            ("Marcaj raport", Text(s.Marking)),
+        ];
+        return Fields(before).Zip(Fields(after)).Where(p => !string.Equals(p.First.Value, p.Second.Value, StringComparison.Ordinal))
+            .Select(p => new ScopeChange(p.First.Field, p.First.Value, p.Second.Value)).ToList();
+    }
+
+    private static int LegalBasisIndexOf(LegalBasis v) => v switch { LegalBasis.Incident => 0, LegalBasis.Audit => 1, LegalBasis.Control => 2, _ => -1 };
+    private static int NetworkIndexOf(NetworkCategory v) => v switch { NetworkCategory.AirGappedNetwork => 0, NetworkCategory.StandalonePc => 1, NetworkCategory.Connected => 2, _ => -1 };
+    private static int ClassificationIndexOf(ClassificationLevel v) => v switch { ClassificationLevel.Classified => 0, ClassificationLevel.Unclassified => 1, _ => -1 };
+
     public string Purpose { get; set; } = "";
     public string Approver { get; set; } = "";
     /// <summary>Systems in scope separated by comma or semicolon.</summary>
@@ -82,9 +120,7 @@ public sealed class ScopeForm
         if (s.Provisional) return f;
         f.Approver = s.Approver; f.Notes = s.Notes; f.AuthorizingAct = s.AuthorizingAct; f.Marking = s.Marking;
         f.PeriodFrom = s.PeriodFromUtc?.UtcDateTime.Date; f.PeriodTo = s.PeriodToUtc?.UtcDateTime.Date;
-        f.LegalBasisIndex = s.LegalBasis switch { LegalBasis.Incident => 0, LegalBasis.Audit => 1, LegalBasis.Control => 2, _ => -1 };
-        f.NetworkIndex = s.Network switch { NetworkCategory.AirGappedNetwork => 0, NetworkCategory.StandalonePc => 1, NetworkCategory.Connected => 2, _ => -1 };
-        f.ClassificationIndex = s.Classification switch { ClassificationLevel.Classified => 0, ClassificationLevel.Unclassified => 1, _ => -1 };
+        f.LegalBasisIndex = LegalBasisIndexOf(s.LegalBasis); f.NetworkIndex = NetworkIndexOf(s.Network); f.ClassificationIndex = ClassificationIndexOf(s.Classification);
         return f;
     }
 

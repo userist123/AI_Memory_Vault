@@ -34,8 +34,8 @@
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="4,0,4,0">
                 <StackPanel>
                     <TextBlock Text="Clasificare" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
-                    <TextBlock Text="Nesetată" Foreground="{StaticResource TextPrimaryBrush}" FontSize="20" FontWeight="SemiBold" Margin="0,4,0,0"/>
-                    <TextBlock Text="Aplicația nu a primit o clasificare pentru acest caz" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding CollectionClassification}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="20" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding CollectionClassificationNote}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
         </UniformGrid>

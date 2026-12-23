@@ -70,7 +70,7 @@ namespace LogAnalyzer.UI.ViewModels
         partial void OnInspectorChanged(string value) => InvalidateSavedReport();
         partial void OnInspectorFunctionChanged(string value) => InvalidateSavedReport();
         partial void OnRegistrationNumberChanged(string value) => TypedChanged();
-        partial void OnMarkingLevelChanged(string value) => TypedChanged();
+        partial void OnMarkingLevelChanged(string value) => MarkingChanged();
 
         private void RaiseMeasures()
         {
@@ -99,7 +99,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (rows.Count == 0) { MeasuresStatus = "Nu există propuneri de acceptat."; return; }
             var detail = $"count={rows.Count.ToString(CultureInfo.InvariantCulture)}; checks={string.Join(",", rows.Select(a => a.CheckId))}";
             if (AuditMeasures(MeasuresAcceptedEvent, detail) is { } error) { MeasuresStatus = "Propunerile nu au fost acceptate: acceptarea nu a putut fi trecută în jurnalul de audit (" + error + ")."; return; }
-            if (LiveCase.ScopeConfirmed) LiveCase.GetConfirmed()?.Audit(MeasuresAcceptedEvent, detail);
+            if (LiveCase.ScopeConfirmedThisSession) LiveCase.GetConfirmed()?.Audit(MeasuresAcceptedEvent, detail);
             foreach (var a in rows) a.Proposed = false;
             MeasuresStatus = $"{RoText.Capitalize(RoText.CountFem(rows.Count, "propunere acceptată", "propuneri acceptate"))}; acceptarea este trecută în jurnalul de audit.";
         }

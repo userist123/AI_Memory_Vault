@@ -163,7 +163,7 @@ namespace LogAnalyzer.Core.Services.Edition
                         "Conturi, autentificări locale și RDP, sesiuni privilegiate, pe utilizator, cu dovada fiecăreia.",
                         TabStationControl)),
                     A(new("open_previous", "Deschide un control anterior",
-                        "Un control sau un caz salvat mai devreme; probele se reverifică la deschidere.",
+                        "Deschide dosarul unui caz salvat (cel cu fișierul case.json); probele se reverifică. Rapoartele controalelor făcute sunt fișiere PDF în folderul „Control” al cazului stației.",
                         TabHome, IntentSource.OpenExistingCase)),
                     A(new("control_report", "Raport pentru proces-verbal",
                         "PDF cu verificările, pe ce se bazează fiecare și golurile de probă, salvat în caz cu amprentă SHA-256.",

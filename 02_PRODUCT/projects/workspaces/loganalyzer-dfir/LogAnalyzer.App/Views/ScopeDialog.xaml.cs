@@ -6,8 +6,9 @@ using LogAnalyzer.Dfir.Model;
 namespace LogAnalyzer.UI.Views
 {
     /// <summary>
-    /// Owner decision 28: the scope of the station's LIVE case, entered by the operator before the first LIVE use (or right after an emergency
-    /// containment that started on the provisional scope). The dialog only returns a complete scope; the missing fields are listed and it stays open.
+    /// Owner decision 28: the scope of the station's LIVE case, confirmed by the operator before the first LIVE use after each start (or right after an emergency
+    /// containment that started on the provisional scope), and again from „Schimbă scopul…”. Only for this station's case: evidence brought from another station has its scope in
+    /// the form of the investigation. The dialog only returns a complete scope; the missing fields are listed and it stays open.
     /// </summary>
     public partial class ScopeDialog : Window
     {
@@ -26,6 +27,8 @@ namespace LogAnalyzer.UI.Views
             if (string.IsNullOrWhiteSpace(_form.Systems)) _form.Systems = Environment.MachineName;   // default: the station being checked
             if (afterEmergency)
                 Intro.Text = "Izolarea a pornit pe scopul provizoriu. Completați acum scopul cazului: de ce, pentru ce perioadă, pe ce sisteme, cine aprobă. Până la confirmare, rapoartele și exporturile poartă mențiunea „scop provizoriu, neconfirmat”.";
+            else if (LogAnalyzer.UI.Services.LiveCase.ScopeConfirmedThisSession)
+                Intro.Text = "Schimbați scopul confirmat al acestei stații. Ce confirmați acum se scrie în cazul stației, cu valorile vechi și noi în jurnalul de audit, și apare pe rapoartele făcute de acum; cele salvate înainte rămân așa cum au fost tipărite. Cu „Mai târziu” rămâne scopul confirmat înainte. Câmpurile marcate cu * sunt obligatorii.";
             LegalBox.ItemsSource = ScopeForm.LegalBases; NetworkBox.ItemsSource = ScopeForm.NetworkCategories; ClassBox.ItemsSource = ScopeForm.ClassificationLevels;
             PurposeBox.Text = _form.Purpose; ApproverBox.Text = _form.Approver; SystemsBox.Text = _form.Systems; NotesBox.Text = _form.Notes; ActBox.Text = _form.AuthorizingAct; MarkingBox.Text = _form.Marking;
             FromPicker.SelectedDate = _form.PeriodFrom; ToPicker.SelectedDate = _form.PeriodTo;

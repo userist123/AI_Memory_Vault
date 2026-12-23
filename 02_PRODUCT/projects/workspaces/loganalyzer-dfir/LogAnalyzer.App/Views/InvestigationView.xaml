@@ -227,7 +227,7 @@
                     <!-- Simplu (owner decision 2026-10-22): the wizard is the only form, so the scope of the case is asked here; same fields and rules as the full form -->
                     <StackPanel>
                         <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsSimple, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
-                        <TextBlock Text="Completați scopul cazului, apoi apăsați „Pornește analiza”. Toate câmpurile sunt obligatorii în afară de numele cazului." Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                        <TextBlock Text="Completați scopul cazului, apoi apăsați „Pornește analiza”. Toate câmpurile sunt obligatorii în afară de numele cazului, de actul care autorizează și de marcaj; acestea două apar pe raport așa cum le vedeți aici." Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                         <WrapPanel Margin="0,0,0,6">
                             <TextBlock Text="Nume caz (opțional):" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <TextBox AutomationProperties.Name="Nume caz" Text="{Binding CaseName, UpdateSourceTrigger=PropertyChanged}" Width="280"/>
@@ -252,6 +252,12 @@
                             <TextBlock Text="Sistemul este:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <ComboBox AutomationProperties.Name="Categoria sistemului" ItemsSource="{Binding NetworkCategories}" SelectedIndex="{Binding NetworkIndex}" Width="140" Margin="0,0,6,0"/>
                             <ComboBox AutomationProperties.Name="Nivel de clasificare" ItemsSource="{Binding ClassificationLevels}" SelectedIndex="{Binding ClassificationIndex}" Width="110"/>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,6,0,0">
+                            <TextBlock Text="Actul care autorizează:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox AutomationProperties.Name="Actul care autorizează" Text="{Binding ScopeAct, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,0,10,0" ToolTip="Numărul, data și emitentul documentului care dispune această investigație (apare în raport)"/>
+                            <TextBlock Text="Marcaj raport:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox AutomationProperties.Name="Marcaj raport" Text="{Binding ScopeMarking, UpdateSourceTrigger=PropertyChanged}" Width="180" ToolTip="Marcajul de clasificare tipărit pe fiecare pagină a raportului (de exemplu SECRET DE SERVICIU). Nu este verificat de aplicație; gol = „fără marcaj introdus”."/>
                         </WrapPanel>
                     </StackPanel>
                 </StackPanel>
@@ -305,6 +311,12 @@
                         <TextBlock Text="Sistem:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <ComboBox AutomationProperties.Name="Categoria sistemului" ItemsSource="{Binding NetworkCategories}" SelectedIndex="{Binding NetworkIndex}" Width="140" Margin="0,0,6,0"/>
                         <ComboBox AutomationProperties.Name="Nivel de clasificare" ItemsSource="{Binding ClassificationLevels}" SelectedIndex="{Binding ClassificationIndex}" Width="110"/>
+                    </WrapPanel>
+                    <WrapPanel Margin="0,0,0,6">
+                        <TextBlock Text="Actul care autorizează:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox AutomationProperties.Name="Actul care autorizează" Text="{Binding ScopeAct, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,0,10,0" ToolTip="Numărul, data și emitentul documentului care dispune această investigație (apare în raport)"/>
+                        <TextBlock Text="Marcaj raport:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBox AutomationProperties.Name="Marcaj raport" Text="{Binding ScopeMarking, UpdateSourceTrigger=PropertyChanged}" Width="180" ToolTip="Marcajul de clasificare tipărit pe fiecare pagină a raportului (de exemplu SECRET DE SERVICIU). Nu este verificat de aplicație; gol = „fără marcaj introdus”."/>
                     </WrapPanel>
                     <CheckBox Content="Colectează de pe această stație (jurnale, Prefetch, SRUM, stare live)" IsChecked="{Binding CollectFromThisStation}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6"/>
                     <WrapPanel>

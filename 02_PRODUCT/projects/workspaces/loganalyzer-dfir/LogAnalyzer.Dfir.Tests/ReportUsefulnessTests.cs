@@ -432,7 +432,7 @@ public sealed class ReportUsefulnessTests : IDisposable
         Assert.Contains("Probe contradictorii", body);
         Assert.Contains("orele sunt în ", text);
         Assert.Matches("orele sunt în (UTC|fusul cazului, .+, cu ora UTC între paranteze)", text);   // a UTC case does not say the time twice
-        Assert.Contains("(numele nu apare în probe; s-a folosit numele calculatorului pe care s-a făcut colectarea)", text.Replace("\n", " "));
+        Assert.Contains("(numele nu apare în probe; s-a folosit numele calculatorului pe care s-a făcut analiza)", text.Replace("\n", " "));
         Assert.Contains("Cronologie politici: nedefinită", body);
         Assert.DoesNotContain("nedefinit (", body);
         Assert.Contains("export eșuat (cod 87: parametru incorect)", body);
