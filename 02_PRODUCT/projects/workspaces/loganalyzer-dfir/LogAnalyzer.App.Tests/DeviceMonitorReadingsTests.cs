@@ -156,6 +156,26 @@ public class DeviceMonitorReadingsTests
         Assert.Equal(2, Gaps().Count);
     }
 
+    /// <summary>The heartbeat runs on the window's thread: on the base an error of a kind nobody listed got out of it and closed the application.</summary>
+    [Fact]
+    public async Task A_heartbeat_that_fails_unexpectedly_is_said_and_the_readings_go_on()
+    {
+        Exception? fails = null;
+        using var vm = new DeviceMonitorViewModel(() => _present.ToList(), _ => new Dictionary<string, MediumInfo>(),
+            (_, _) => fails is { } e ? throw e : null, new DeviceJournal(), _ => null, isolated: true, () => _now);
+        await vm.StartAsync(eventsAvailable: true);
+        fails = new FormatException("motiv de test");
+        vm.Beat();
+        Assert.StartsWith("Pulsul monitorului nu a putut fi înregistrat (se reîncearcă): ", vm.Problem);
+        Assert.Contains("motiv de test", vm.Problem);
+        fails = null;
+        _present.Add(Stick);
+        _now = T0.AddSeconds(30);
+        await vm.RefreshAsync(initial: false);
+        Assert.Single(vm.Rows, r => r.Present);
+        Assert.False(vm.ReadingsFail);
+    }
+
     [Fact]
     public async Task The_program_closed_while_the_readings_fail_closes_the_interval()
     {

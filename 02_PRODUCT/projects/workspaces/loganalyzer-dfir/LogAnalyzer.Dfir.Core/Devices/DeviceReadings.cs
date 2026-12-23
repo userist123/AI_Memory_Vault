@@ -73,6 +73,6 @@ public sealed class DeviceReadings(TimeSpan silence)
         if (!Failing) return "";
         var since = LastGoodUtc is { } good ? $"Lista dispozitivelor nu a mai fost citită de la {time(good)}: "
             : $"Lista dispozitivelor nu a putut fi citită niciodată de la pornirea monitorului ({time(_startedUtc)}): ";
-        return since + Why.TrimEnd('.') + ". Ce se conectează acum nu se vede și nu se înregistrează, iar tabelul arată ultima stare cunoscută. Citirea se reia singură, " + retry + ".";
+        return since + Why.TrimEnd('.') + ". Ce se conectează acum nu se vede și nu se înregistrează, iar tabelul arată ultima stare cunoscută. Citirea se reîncearcă singură, " + retry + ".";
     }
 }

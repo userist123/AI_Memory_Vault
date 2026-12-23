@@ -542,10 +542,19 @@ namespace LogAnalyzer.UI.ViewModels
         public void Beat()
         {
             if (!_owner || !_started || _stopped) return;
-            if (_audit(OperationAudit.DeviceMonitorHeartbeat, OperationAudit.DeviceMonitorRunDetail(_runId, "puls")) is { } refused)
-                Problem = "Pulsul monitorului nu a putut fi trecut în jurnalul de audit: " + refused;
-            lock (_journal) DeviceJournalMerge.Heartbeat(_journal, _clock());
-            Save();
+            // an error nobody expected must not get out of here: on the window's thread it closes the application, and the readings with it
+            try
+            {
+                if (_audit(OperationAudit.DeviceMonitorHeartbeat, OperationAudit.DeviceMonitorRunDetail(_runId, "puls")) is { } refused)
+                    Problem = "Pulsul monitorului nu a putut fi trecut în jurnalul de audit: " + refused;
+                lock (_journal) DeviceJournalMerge.Heartbeat(_journal, _clock());
+                Save();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                System.Diagnostics.Trace.TraceError("LogAnalyzer device monitor heartbeat failed: " + ex);
+                Problem = "Pulsul monitorului nu a putut fi înregistrat (se reîncearcă): " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
+            }
         }
 
         /// <summary>The monitor stops cleanly: the stop is sealed and the journal closes its running window.</summary>

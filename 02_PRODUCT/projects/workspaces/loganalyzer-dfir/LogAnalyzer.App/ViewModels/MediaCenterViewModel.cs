@@ -331,7 +331,7 @@ namespace LogAnalyzer.UI.ViewModels
         internal static string LiveLine(bool live, string failed, string recording) =>
             ((!live ? "Supravegherea pe loc este oprită: fila „Acum” nu se mai completează și un stick introdus nu se mai verifică singur."
               : failed.Length > 0 ? failed.TrimEnd('.') + "."
-              : "Supravegherea pe loc este pornită: conectările apar în fila „Acum” în câteva secunde, iar un stick introdus se verifică singur.") + " " + recording).TrimEnd();
+              : "Supravegherea pe loc este pornită: conectările apar în câteva secunde, iar un stick introdus se verifică singur.") + " " + recording).TrimEnd();
 
         private void StopLive()
         {

@@ -31,6 +31,7 @@ public class DeviceMonitorLiveTextTests
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DeviceMonitorViewModel.RecordingText)) changed++; };
         await vm.StartAsync(eventsAvailable: true);
         Assert.StartsWith("Supravegherea pe loc este pornită", MediaCenterViewModel.LiveLine(true, "", vm.RecordingText));
+        Assert.DoesNotContain("„Acum”", MediaCenterViewModel.LiveLine(true, "", vm.RecordingText));   // the level „Simplu” hides that tab
         Assert.Contains("O conectare făcută acum se înregistrează", vm.RecordingText);
 
         var before = changed;

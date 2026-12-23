@@ -48,7 +48,7 @@ public sealed class DeviceReadingsTests
         r.Failed(T0.AddMinutes(2), T0.AddMinutes(2), "motiv");
         r.Failed(T0.AddMinutes(3), T0.AddMinutes(3), "alt motiv");
         Assert.StartsWith("Lista dispozitivelor nu a mai fost citită de la 08:01:00: alt motiv. ", r.Banner(Time, "la 2 secunde"));
-        Assert.EndsWith("Citirea se reia singură, la 2 secunde.", r.Banner(Time, "la 2 secunde"));
+        Assert.EndsWith("Citirea se reîncearcă singură, la 2 secunde.", r.Banner(Time, "la 2 secunde"));
     }
 
     /// <summary>The station slept for a night and the first reading after it failed: the night is a pause, only the rest is a reading that failed.</summary>
