@@ -83,7 +83,7 @@ namespace LogAnalyzer.UI.ViewModels
                     }
                 };
         }
-        partial void OnSavedReportInfoChanged(string value) => OnPropertyChanged(nameof(HasSavedReport));
+        partial void OnSavedReportInfoChanged(string value) { OnPropertyChanged(nameof(HasSavedReport)); FillNextSteps(); }
         public bool HasSavedReport => SavedReportInfo.Length > 0;
 
         public string[] StatusFilters { get; } = { "Toate", "NECONFORM", "DE VERIFICAT", "NEDETERMINAT", "CONFORM", "NU SE APLICĂ" };
@@ -305,8 +305,16 @@ namespace LogAnalyzer.UI.ViewModels
             InvalidateSavedReport();   // the result screen (with the comparison) is printed
             RaiseComparison();
             OnPropertyChanged(nameof(HasResult)); OnPropertyChanged(nameof(ResultAreaMinHeight));
+            FillNextSteps();
+        }
+
+        /// <summary>„Ce urmează?”: the step „Salvați raportul…” is not asked while the saved report matches what is on the screen (T13).</summary>
+        private void FillNextSteps()
+        {
             ResultNextSteps.Clear();
-            if (value is not null) foreach (var st in value.NextSteps) ResultNextSteps.Add(st);
+            if (Result is { } shown)
+                foreach (var st in shown.NextSteps)
+                    if (_lastReportPdf is null || st != ControlResultScreen.SaveStep) ResultNextSteps.Add(st);
         }
 
         private void RaiseFlow()

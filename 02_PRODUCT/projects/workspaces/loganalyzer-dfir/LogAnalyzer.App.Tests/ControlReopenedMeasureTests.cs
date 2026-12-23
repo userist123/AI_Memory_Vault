@@ -121,4 +121,28 @@ public sealed class ControlReopenedMeasureTests
         b.Vm.FlowRestartCommand.Execute(null);
         Assert.NotEqual("vechi", b.Vm.PreviousNote);
     }
+
+    [Fact]
+    public void The_saved_report_is_not_asked_for_again_until_something_changes()
+    {
+        using var b = new ControlBench();
+        b.Finish();
+        b.Vm.Result = new ControlResultScreen("t", "p", "s", "i", "f", [ControlResultScreen.SaveStep], "c", true);
+        Assert.Contains(ControlResultScreen.SaveStep, b.Vm.ResultNextSteps);
+        b.Vm.SaveReportCommand.Execute(null);
+        Assert.Single(b.Reports);
+        Assert.DoesNotContain(ControlResultScreen.SaveStep, b.Vm.ResultNextSteps);
+        b.Vm.Notes = "altă observație";
+        Assert.Contains(ControlResultScreen.SaveStep, b.Vm.ResultNextSteps);
+    }
+
+    [Fact]
+    public void The_planned_period_of_the_scope_is_not_said_twice()
+    {
+        var vm = new StationControlViewModel();
+        var scope = new LogAnalyzer.Dfir.Model.CaseScope { Purpose = "test", PeriodFromUtc = new DateTimeOffset(2026, 11, 1, 10, 0, 0, TimeSpan.Zero), PeriodToUtc = DateTimeOffset.UtcNow.AddDays(1) };
+        vm.OfferScopePeriod(scope, DateTimeOffset.UtcNow);
+        Assert.StartsWith("Perioada controlului: de la 01.11.2026", vm.PlannedPeriod);
+        Assert.DoesNotContain("Perioada din scopul", vm.PlannedPeriod);
+    }
 }
