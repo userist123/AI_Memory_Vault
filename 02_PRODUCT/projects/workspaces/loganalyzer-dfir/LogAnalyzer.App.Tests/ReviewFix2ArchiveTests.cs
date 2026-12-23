@@ -157,12 +157,15 @@ public sealed class ReviewFix2ArchiveTests : IDisposable
     [Fact]
     public void A_person_display_name_signer_label_is_masked_and_an_organisation_label_is_kept()
     {
-        var vm = new LogAnalyzer.UI.ViewModels.InvestigationViewModel { SignerName = "Ion Popescu" };
+        var file = Path.Combine(_k.Dir, "report_signing.json");   // the label that is saved is the one that signs (review R12C, F7)
+        new ReportSigningSettings { Signer = "Ion Popescu" }.Save(file);
+        LogAnalyzer.UI.ViewModels.InvestigationViewModel.SigningSettingsPathOverride = file;
+        var vm = new LogAnalyzer.UI.ViewModels.InvestigationViewModel();
         var masker = new LogAnalyzer.Dfir.Privacy.PiiMasker();
         var signer = vm.MaskedSigner(masker);
         Assert.StartsWith("Utilizator-", signer, StringComparison.Ordinal);
         Assert.DoesNotContain("Popescu", signer, StringComparison.Ordinal);
-        vm.SignerName = "Laborator DFIR";
+        new ReportSigningSettings { Signer = "Laborator DFIR" }.Save(file);
         Assert.Equal("Laborator DFIR", vm.MaskedSigner(masker));
     }
 }

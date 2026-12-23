@@ -57,6 +57,7 @@ namespace LogAnalyzer.UI.ViewModels
             AuthApp.SessionChanged += RaiseRights;
             // the pages the application may start on depend on the language level
             shell.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ISettingsShell.IsExpertLevel)) RaiseDisplay(); };
+            investigation.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(InvestigationViewModel.TrustedKeysText)) OnPropertyChanged(nameof(TrustedKeysLine)); };
         }
 
         public ISettingsShell Shell { get; }
@@ -74,7 +75,8 @@ namespace LogAnalyzer.UI.ViewModels
         public Task RefreshAsync()
         {
             Auth.ReloadPolicy();
-            SigningStatus = DataStatus = DisplayStatus = InstalledStatus = "";   // the answers of an earlier visit
+            Investigation.ReloadSigningSettings();
+            SigningStatus = NewKeyText = DataStatus = DisplayStatus = InstalledStatus = "";   // the answers of an earlier visit
             InstalledDetails.Clear();
             ForgetSupport(); SupportStatus = "";
             RaiseDisplay();
@@ -173,7 +175,8 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LicenseGate.RequireWritable(out var refusal)) { SigningStatus = refusal; return; }
             var keys = Investigation.TrustedKeysText.Split(['\r', '\n', ';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
-            if (AuthApp.TryRecord("report.signing_settings", $"cheie de semnare={(Investigation.SigningKeyPath.Trim().Length > 0 ? "da" : "nu")}; chei de încredere={keys}") is { } error)
+            // the name written beside a signature is free text: the audit says which account chose it
+            if (AuthApp.TryRecord("report.signing_settings", $"cheie de semnare={(Investigation.SigningKeyPath.Trim().Length > 0 ? "da" : "nu")}; chei de încredere={keys}; semnatar=„{Investigation.SignerName.Trim()}”") is { } error)
             {
                 SigningStatus = "Nu s-a salvat nimic: jurnalul de audit nu poate fi scris (" + error + ").";
                 return;
@@ -184,11 +187,11 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The investigation page answers in its own line; the answer of this click is shown here and that line is left as it was.</summary>
         private string Run(IRelayCommand command)
         {
-            var before = Investigation.ReportStatus;
+            var before = (Investigation.ReportStatus, Investigation.SavedReportPath);
             Investigation.ReportStatus = "";
             try { command.Execute(null); return Investigation.ReportStatus; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "Nu s-a putut face: " + ex.Message; }
-            finally { Investigation.ReportStatus = before; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "Nu s-a putut face: " + ErrorText.Of(ex); }
+            finally { (Investigation.ReportStatus, Investigation.SavedReportPath) = before; }
         }
 
         /// <summary>What an export „cu date personale mascate” hides now; it is chosen on the investigation page, for each export.</summary>

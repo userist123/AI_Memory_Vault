@@ -20,7 +20,7 @@ public static class ReportKeyProtection
     /// <summary>Shown every time a legacy bare key is used; names the command that re-protects it in place.</summary>
     public const string LegacyBareKeyWarning =
         "ATENȚIE: cheia de semnare este stocată NECRIPTAT (format vechi PKCS#8): oricine poate citi fișierul poate semna în numele dumneavoastră. " +
-        "Protejați-o acum cu: LogAnalyzer.KeyGen report-key-protect <fișier-cheie> [--passphrase].";
+        "Creați o cheie nouă, protejată cu parolă, în „Setări”, secțiunea „Rapoarte”, sau, dacă aveți programul KeyGen, protejați-o acum cu: LogAnalyzer.KeyGen report-key-protect <fișier-cheie> [--passphrase].";
 
     public static bool NeedsPassphrase(string fileText) => fileText.TrimStart().StartsWith(PassphrasePrefix, StringComparison.Ordinal);
 

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Privacy;
 using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.Dfir.Windows.Acquisition;
@@ -25,18 +26,53 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Last line about a report or archive operation (signed / verified / archived / masked).</summary>
         [ObservableProperty] private string _reportStatus = "";
 
+        /// <summary>The report that <see cref="ReportStatus"/> speaks of, for „Deschide raportul” and „Deschide folderul”; "" when the sentence is about something else.</summary>
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSavedReport))] private string _savedReportPath = "";
+        public bool HasSavedReport => SavedReportPath.Length > 0;
+
+        /// <summary>The two buttons belong to the sentence on the screen: another answer, or another case, takes them away with it.</summary>
+        partial void OnReportStatusChanged(string value)
+        {
+            if (HasSavedReport && !value.Contains(SavedReportPath, StringComparison.Ordinal)) SavedReportPath = "";
+        }
+
+        /// <summary>Where a file just written is, in words; a file is named by its full path, as the package for the support is.</summary>
+        internal static string SavedIn(string what, string path) => $"{what} în „{path}”.";
+
+        [RelayCommand]
+        private void OpenSavedReport() => ShowSaved(ShellOpen.OpenDocument);
+
+        /// <summary>The folder of the report, with the report selected in it.</summary>
+        [RelayCommand]
+        private void OpenSavedReportFolder() => ShowSaved(ShellOpen.RevealFile);
+
+        private void ShowSaved(Func<string, bool, string?> open)
+        {
+            if (HasSavedReport && open(SavedReportPath, /* UNC: chosen in the save dialog */ true) is { } notOpened) ReportStatus += " " + notOpened;
+        }
+
         // ---- F3: signing settings (per Windows user, %APPDATA%\LogAnalyzer\report_signing.json; the private key file stays where the operator keeps it) ----
-        [ObservableProperty] private string _signingKeyPath = ReportSigningSettings.Load(SigningSettingsPathOverride).PrivateKeyPath;
-        [ObservableProperty] private string _signerName = ReportSigningSettings.Load(SigningSettingsPathOverride).Signer;
+        [ObservableProperty] private string _signingKeyPath = SavedSigning().PrivateKeyPath;
+        [ObservableProperty] private string _signerName = SavedSigning().Signer;
         /// <summary>Trusted public keys (base64 SubjectPublicKeyInfo), one per line.</summary>
-        [ObservableProperty] private string _trustedKeysText = string.Join(Environment.NewLine, ReportSigningSettings.Load(SigningSettingsPathOverride).TrustedPublicKeys);
+        [ObservableProperty] private string _trustedKeysText = string.Join(Environment.NewLine, SavedSigning().TrustedPublicKeys);
 
         /// <summary>The manifest SHA-256 the operator copies from the custody register to authenticate an archive being imported.</summary>
         [ObservableProperty] private string _expectedArchiveSha256 = "";
 
-        internal static string? SigningSettingsPathOverride { get; set; }
+        /// <summary>For the tests only; one value for each test, because the classes that set it run side by side.</summary>
+        internal static string? SigningSettingsPathOverride { get => _signingSettingsPath.Value; set => _signingSettingsPath.Value = value; }
+        private static readonly System.Threading.AsyncLocal<string?> _signingSettingsPath = new();
 
-        private readonly SaveGuard _signingGuard = new();
+        private readonly SaveGuard _signingGuard = SigningGuard();
+
+        /// <summary>This view model is made once, with the main window: from then on every place that signs asks for the password of a protected key.</summary>
+        private static SaveGuard SigningGuard()
+        {
+            ReportSignature.AskToOpen ??= (key, file) => Views.SigningPasswordWindow.Ask(key, file);
+            return new SaveGuard();
+        }
+
         private static string SigningSettingsPath => SigningSettingsPathOverride ?? ReportSigningSettings.DefaultPath;
         private static string? SigningFileProblem() => SaveGuard.Problem(SigningSettingsPath, json =>
         {
@@ -59,7 +95,7 @@ namespace LogAnalyzer.UI.ViewModels
             _signingUnread = false;
             _signingGuard.Loaded(SigningSettingsPath, true);
             if (!File.Exists(SigningSettingsPath)) return null;
-            var typed = CurrentSigning();
+            var typed = TypedSigning();
             if (typed.PrivateKeyPath.Length == 0) SigningKeyPath = inFile.PrivateKeyPath;
             if (typed.Signer.Length == 0) SignerName = inFile.Signer;
             TrustedKeysText = string.Join(Environment.NewLine, inFile.TrustedPublicKeys.Concat(typed.TrustedPublicKeys).Distinct(StringComparer.Ordinal));
@@ -71,7 +107,25 @@ namespace LogAnalyzer.UI.ViewModels
                 + " Verificați câmpurile, apoi apăsați din nou „Salvează setările semnăturii”.";
         }
 
-        private ReportSigningSettings CurrentSigning() => new()
+        /// <summary>The fields show again what is saved: what was typed and not saved is dropped, as for the parameters of the authentication.</summary>
+        internal void ReloadSigningSettings()
+        {
+            _signingUnread = SigningFileProblem() is not null;
+            _signingGuard.Loaded(SigningSettingsPath, !_signingUnread);
+            var saved = SavedSigning();
+            SigningKeyPath = saved.PrivateKeyPath;
+            SignerName = saved.Signer;
+            TrustedKeysText = string.Join(Environment.NewLine, saved.TrustedPublicKeys);
+        }
+
+        /// <summary>
+        /// The settings in force: those of the file, never what is typed in „Setări” and not saved. The keys decide which reports are trusted, and a change of them counts only
+        /// after the sealed audit has it (review R12C, F7).
+        /// </summary>
+        private static ReportSigningSettings SavedSigning() => ReportSigningSettings.Load(SigningSettingsPathOverride);
+
+        /// <summary>What is typed in the fields; only „Salvează setările semnăturii” uses it.</summary>
+        private ReportSigningSettings TypedSigning() => new()
         {
             PrivateKeyPath = SigningKeyPath.Trim(), Signer = SignerName.Trim(),
             TrustedPublicKeys = TrustedKeysText.Split(new[] { '\r', '\n', ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
@@ -82,32 +136,54 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Log = licenseRefusal; return; }
             if (ReadSigningSettingsAgain() is { } readNow) { ReportStatus = readNow; return; }
-            var s = CurrentSigning();
+            var s = TypedSigning();
             if (_signingGuard.Refusal(SigningSettingsPath, SigningFileProblem(), out var kept, "apăsați din nou „Salvează setările semnăturii”", "Salvează setările semnăturii") is { } refused)
             {
                 ReportStatus = refused;
                 return;
             }
             s.Save(SigningSettingsPathOverride);
-            ReportStatus = kept.TrimStart() + (kept.Length > 0 ? " " : "") + $"Setările semnăturii au fost salvate: {(s.CanSign ? "cheia de semnare este accesibilă" : "fără cheie de semnare accesibilă (rapoartele nu vor fi semnate)")}, {s.TrustedPublicKeys.Count} chei de încredere.";
+            ReportStatus = kept.TrimStart() + (kept.Length > 0 ? " " : "") + $"Setările semnăturii au fost salvate: {KeyInWords(s, out var bare)}; {RoText.Count(s.TrustedPublicKeys.Count, "cheie de încredere", "chei de încredere")}.";
             // Security audit #20: a legacy bare key is accepted but never silently; the warning names the re-protection command.
-            try { if (s.CanSign && ReportKeyProtection.IsLegacyBareKey(File.ReadAllText(s.PrivateKeyPath))) ReportStatus += " " + ReportKeyProtection.LegacyBareKeyWarning; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            if (bare) ReportStatus += " " + ReportKeyProtection.LegacyBareKeyWarning;
+        }
+
+        /// <summary>What the chosen key file will do at the next report. The public key is beside the private one, so the wrong file is easily chosen: said here, not at the first report.</summary>
+        private static string KeyInWords(ReportSigningSettings s, out bool bare)
+        {
+            bare = false;
+            const string NotSigned = "rapoartele nu vor fi semnate";
+            if (s.PrivateKeyPath.Length == 0) return $"fără cheie de semnare ({NotSigned})";
+            if (!s.CanSign) return $"fără cheie de semnare accesibilă ({NotSigned}): fișierul „{s.PrivateKeyPath}” nu există sau mediul lui nu este conectat";
+            try
+            {
+                var text = s.ReadKeyFile();
+                if (ReportKeyProtection.NeedsPassphrase(text)) return "la fiecare semnare vi se cere parola cheii";
+                using (ReportSignature.LoadPrivateKey(text)) { }
+                bare = ReportKeyProtection.IsLegacyBareKey(text);
+                return "cheia de semnare este accesibilă";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"fișierul cheii nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')}), deci {NotSigned}"; }
+            catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or FormatException)
+            {
+                return $"fișierul ales nu este o cheie privată care se poate folosi aici, deci {NotSigned}; alegeți fișierul cheii private, nu pe cel al cheii publice";
+            }
         }
 
         [RelayCommand]
         private void BrowseSigningKey()
         {
-            var dlg = new OpenFileDialog { Title = "Fișierul cheii private de semnare (creat cu LogAnalyzer.KeyGen report-keygen)", Filter = "Toate fișierele|*.*" };
+            var dlg = new OpenFileDialog { Title = "Fișierul cheii private de semnare (cheie-privata-….key)", Filter = "Toate fișierele|*.*" };
             if (dlg.ShowDialog() == true) SigningKeyPath = dlg.FileName;
         }
 
-        /// <summary>Signs a report just written, audits it in the case and returns the line to show.</summary>
+        /// <summary>Signs a report just written, audits it in the case and returns the lines to show: where the report is and whether it is signed.</summary>
         public string SignReport(string pdf, CaseWorkspace? ws, string? signerOverride = null)
         {
-            var line = CurrentSigning().SignIfConfigured(pdf, signerOverride);
+            var line = SavedSigning().SignIfConfigured(pdf, signerOverride);
             ws?.Audit("report.signature", $"{Path.GetFileName(pdf)}: {line}");
-            return line;
+            SavedReportPath = pdf;
+            return SavedIn("Raportul a fost salvat", pdf) + " " + line;
         }
 
         /// <summary>„Verifică un raport”: VALID / MODIFIED / UNKNOWN KEY against the trusted keys configured here.</summary>
@@ -121,8 +197,16 @@ namespace LogAnalyzer.UI.ViewModels
 
         public string VerifyReportFile(string pdf)
         {
-            var r = ReportSignature.Verify(pdf, CurrentSigning().TrustedPublicKeys);
-            return $"{r.Word}: {r.Message}";
+            var saved = SavedSigning();
+            if (saved.Problem is { } unread)
+                return $"Raportul nu a fost verificat: setările semnăturii, cu cheile de încredere, există, dar nu pot fi citite ({unread.TrimEnd('.')}). Deschideți „Setări”, secțiunea „Rapoarte”.";
+            var r = ReportSignature.Verify(pdf, saved.TrustedPublicKeys);
+            return $"{r.Word}: {r.Message}" + r.Status switch
+            {
+                ReportSignatureStatus.Valid => " " + ReportSignature.Meaning,
+                ReportSignatureStatus.UnknownKey when saved.TrustedPublicKeys.Count == 0 => " Nu este salvată nicio cheie de încredere: cereți cheia publică celui care a semnat, pe altă cale decât raportul, și puneți-o în „Setări”, secțiunea „Rapoarte”.",
+                _ => "",
+            };
         }
 
         // ---- F10: export with personal data masked ----
@@ -169,16 +253,16 @@ namespace LogAnalyzer.UI.ViewModels
                 masker = await MaskerOf(result, policy);
                 InvestigationReportPdf.Write(result, file, masker.User(OperatorAccount), audience: audience, masker: masker);
             }
-            catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Raportul mascat nu a putut fi făcut: " + ex.Message; return; }
+            catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Raportul mascat nu a putut fi făcut: " + ErrorText.Of(ex); return; }
             result.Case.Audit("report.pdf_masked", $"{Path.GetFileName(file)} pseudonime={masker.Mapping.Count}");
             var signed = SignReport(file, result.Case, MaskedSigner(masker));
-            ReportStatus = CaseBeside(result) + $"Raport cu date personale mascate salvat ({policy.Describe()}; {masker.Counts.Values.Sum()} valori înlocuite cu pseudonime; {SamePseudonyms}). " + RecordRedaction(result, policy, masker, "raport PDF", file) + " " + signed;
+            ReportStatus = CaseBeside(result) + $"Raport cu date personale mascate ({policy.Describe()}; {masker.Counts.Values.Sum()} valori înlocuite cu pseudonime; {SamePseudonyms}). " + signed + " " + RecordRedaction(result, policy, masker, "raport PDF", file);
         }
 
         /// <summary>The signer written into the .sig of a masked export: the configured signer label passed through the masker, else the operator's pseudonym. Never the raw Windows user name.</summary>
         public string MaskedSigner(PiiMasker masker)
         {
-            var label = SignerName.Trim();
+            var label = SavedSigning().Signer.Trim();
             var op = OperatorAccount;
             masker.KnownUser(op);
             return label.Length > 0 ? masker.MaskSignerLabel(label) : masker.User(op);   // a person's display name becomes a pseudonym; an organisation label stays
@@ -202,9 +286,9 @@ namespace LogAnalyzer.UI.ViewModels
                 masker = await MaskerOf(result, policy);
                 await Task.Run(() => LogAnalyzer.Dfir.IO.TimelineCsv.Write(file, result.Timeline.Select(masker.Mask).ToList()));
             }
-            catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Cronologia mascată nu a putut fi făcută: " + ex.Message; return; }
+            catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Cronologia mascată nu a putut fi făcută: " + ErrorText.Of(ex); return; }
             result.Case.Audit("timeline.export_masked", $"{Path.GetFileName(file)} rows={result.Timeline.Count} pseudonime={masker.Mapping.Count}");
-            ReportStatus = CaseBeside(result) + $"Cronologie mascată salvată: {result.Timeline.Count.ToString("N0", Ro)} rânduri, {policy.Describe()}, {masker.Counts.Values.Sum()} valori înlocuite ({SamePseudonyms}). "
+            ReportStatus = CaseBeside(result) + SavedIn("Cronologia mascată a fost salvată", file) + $" {result.Timeline.Count.ToString("N0", Ro)} rânduri, {policy.Describe()}, {masker.Counts.Values.Sum()} valori înlocuite ({SamePseudonyms}). "
                 + RecordRedaction(result, policy, masker, "cronologie CSV", file);
         }
 
@@ -247,7 +331,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException or System.Security.Cryptography.CryptographicException or InvalidOperationException)
             {
-                return "ATENȚIE: exportul a fost salvat, dar înregistrarea redactării nu a putut fi scrisă: " + ex.Message;
+                return "ATENȚIE: exportul a fost salvat, dar înregistrarea redactării nu a putut fi scrisă: " + ErrorText.Of(ex);
             }
         }
 
@@ -273,7 +357,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var masker = await MaskerOf(result, policy);
                 rows = await Task.Run(() => Redactions.Preview(result.Timeline, result.Findings, masker));
             }
-            catch (Exception ex) when (IsFileProblem(ex)) { RedactionPreviewLine = "Previzualizarea nu a putut fi făcută: " + ex.Message; return; }
+            catch (Exception ex) when (IsFileProblem(ex)) { RedactionPreviewLine = "Previzualizarea nu a putut fi făcută: " + ErrorText.Of(ex); return; }
             if (!ReferenceEquals(result, _result)) return;   // another case is on the page now
             foreach (var row in rows) RedactionPreviewRows.Add(row);
             RedactionPreviewLine = RedactionPreviewRows.Count == 0
@@ -300,19 +384,20 @@ namespace LogAnalyzer.UI.ViewModels
             if (dlg.ShowDialog() != true) return;
             try
             {
-                var signing = CurrentSigning();
+                var signing = SavedSigning();
                 var caseData = _result.Case;
                 CaseArchiveResult? exported = null;
                 if (LogAnalyzer.UI.Services.ExportAudit.Run(caseData.Info.CaseId, "zip-case", _result.Findings.Count, dlg.FileName,
                         () => exported = CaseArchive.Export(caseData, dlg.FileName, signing: signing)) is { } refused) { ReportStatus = refused; return; }
                 var a = exported!;
                 var check = CaseArchive.Verify(a.ZipPath, a.ManifestSha256, signing.TrustedPublicKeys);
-                ReportStatus = (check.Ok ? "Arhivă creată și verificată: " : "Arhivă creată, dar VERIFICAREA A EȘUAT: ") +
+                var unsigned = signing.Problem is { } unread ? $"setările semnăturii există, dar nu pot fi citite ({unread.TrimEnd('.')})" : a.SignNote;
+                ReportStatus = SavedIn("Arhiva a fost salvată", a.ZipPath) + (check.Ok ? " Este verificată: " : " VERIFICAREA EI A EȘUAT: ") +
                                $"{a.FileCount} fișiere; SHA-256 manifest {a.ManifestSha256}; SHA-256 arhivă {a.ZipSha256} (și în {Path.GetFileName(CaseArchive.SidecarPath(a.ZipPath))}). " +
-                               (a.Signed ? "Manifestul este semnat digital (manifest.json.sig). " : "Arhiva NU este semnată (" + a.SignNote + "): la import va trebui autentificată cu SHA-256 al manifestului. ") +
+                               (a.Signed ? "Manifestul este semnat digital (manifest.json.sig). " : "Arhiva NU este semnată (" + unsigned + "): la import va trebui autentificată cu SHA-256 al manifestului. ") +
                                "README.txt din arhivă arată cum se verifică fără LogAnalyzer (Get-FileHash, certutil). Treceți SHA-256 al manifestului în registrul de custodie.";
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { ReportStatus = "Arhiva nu a putut fi creată: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { ReportStatus = "Arhiva nu a putut fi creată: " + ErrorText.Of(ex); }
         }
 
         [RelayCommand]
@@ -325,7 +410,7 @@ namespace LogAnalyzer.UI.ViewModels
             var casesRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LogAnalyzer", "Cases");
             try
             {
-                var trusted = CurrentSigning().TrustedPublicKeys;
+                var trusted = SavedSigning().TrustedPublicKeys;
                 var expected = ExpectedArchiveSha256.Trim();
                 var (ws, check) = await Task.Run(() => CaseArchive.Import(dlg.FileName, casesRoot, expected.Length > 0 ? expected : null, trusted));
                 if (ws is null && check.Problems.Contains("arhivă neverificabilă"))
@@ -342,7 +427,7 @@ namespace LogAnalyzer.UI.ViewModels
                 ReportStatus = (check.Authenticated ? "Arhivă verificată și importată: " : "Arhivă importată ca NEVERIFICATĂ (înregistrat în custodie): ") + check.Summary
                     + (notShown ? $" Cazul nu a fost deschis: {CaseOpenWhileBusy} Folderul lui: {ws.Root}" : "");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { ReportStatus = "Arhiva nu a putut fi importată: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { ReportStatus = "Arhiva nu a putut fi importată: " + ErrorText.Of(ex); }
         }
 
         // ---- E10: shadow copies as an analysis target ----

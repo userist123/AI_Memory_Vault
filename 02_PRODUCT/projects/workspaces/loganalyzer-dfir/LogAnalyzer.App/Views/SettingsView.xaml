@@ -128,24 +128,37 @@
                     <Button Content="Deschide „Profil de proceduri”" Command="{Binding OpenPageCommand}" CommandParameter="18" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
 
                     <TextBlock Text="Semnătura digitală a rapoartelor" Style="{StaticResource OptionName}"/>
-                    <TextBlock Text="Rapoartele PDF ale investigației se semnează cu cheia ECDSA P-256 aleasă aici (creată cu LogAnalyzer.KeyGen report-keygen, păstrată pe un mediu înregistrat). Fără cheie, rapoartele nu se semnează. Setările sunt ale contului dumneavoastră Windows."
+                    <TextBlock Text="Cu o cheie de semnare, lângă rapoartele PDF ale investigației și ale controlului, lângă registrele tipărite și în arhiva unui caz se scrie o semnătură (.sig). Fără cheie, ele rămân nesemnate și aplicația o spune. Setările sunt ale contului dumneavoastră Windows."
                                Style="{StaticResource OptionHelp}"/>
+                    <TextBlock Text="Semnătura dovedește că fișierul nu a fost schimbat de când a fost semnat cu cheia dumneavoastră. Nu dovedește cine a semnat și nici când: numele și ora sunt cele scrise pe această stație. Nu ține locul semnăturii calificate de pe cardul ofițerului de securitate."
+                               Style="{StaticResource OptionHelp}"/>
+                    <WrapPanel>
+                        <Button Content="Creează cheia de semnare…" Command="{Binding CreateSigningKeyCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,4"/>
+                        <Button Content="Deschide folderul cheii" Command="{Binding OpenKeyFolderCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <TextBox AutomationProperties.Name="Cheia creată acum: amprenta și cele două fișiere" Text="{Binding NewKeyText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
+                             Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0">
+                        <TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Style.Triggers><DataTrigger Binding="{Binding NewKeyText}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBox.Style>
+                    </TextBox>
                     <StackPanel DataContext="{Binding Investigation}">
                         <TextBlock Text="Fișierul cheii private" Style="{StaticResource FieldLabel}"/>
                         <WrapPanel>
                             <TextBox AutomationProperties.Name="Fișierul cheii private de semnare" Text="{Binding SigningKeyPath, UpdateSourceTrigger=PropertyChanged}" Width="420" Margin="0,0,6,4"/>
                             <Button Content="Alege…" Command="{Binding BrowseSigningKeyCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,0,4" AutomationProperties.Name="Alege fișierul cheii private"/>
                         </WrapPanel>
-                        <TextBlock Text="Semnatar" Style="{StaticResource FieldLabel}"/>
+                        <TextBlock Text="Semnatar (numele scris lângă semnătură; aplicația nu îl verifică)" Style="{StaticResource FieldLabel}"/>
                         <TextBox AutomationProperties.Name="Numele semnatarului" Text="{Binding SignerName, UpdateSourceTrigger=PropertyChanged}" Width="420" HorizontalAlignment="Left"/>
                         <TextBlock Text="Chei publice de încredere, câte una pe rând (cu ele se verifică rapoartele și arhivele primite)" Style="{StaticResource FieldLabel}"/>
                         <TextBox AutomationProperties.Name="Chei publice de încredere" Text="{Binding TrustedKeysText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="60" FontFamily="Consolas"
                                  VerticalScrollBarVisibility="Auto"/>
                     </StackPanel>
+                    <TextBlock Text="{Binding TrustedKeysLine, Mode=OneWay}" Style="{StaticResource Answer}" FontWeight="Normal" Margin="0,4,0,0"/>
                     <WrapPanel Margin="0,8,0,0">
                         <Button Content="Salvează setările semnăturii" Command="{Binding SaveSigningCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,4"/>
                     </WrapPanel>
                     <TextBlock Text="{Binding SigningStatus}" Style="{StaticResource Answer}" Margin="0,4,0,0"/>
+                    <TextBlock Text="Cine primește raportul îl verifică tot în LogAnalyzer: pune aici cheia dumneavoastră publică, îi compară amprenta cu cea spusă de dumneavoastră și salvează; apoi apasă „Verifică un raport…” în „Investigație completă”, secțiunea „Semnătură, arhivă, partajare” (la nivelul Simplu bifează întâi „Arată toate secțiunile”). Raportul și fișierul .sig trebuie să fie în același folder."
+                               Style="{StaticResource OptionHelp}" Margin="0,8,0,0"/>
 
                     <TextBlock Text="Export cu date personale mascate" Style="{StaticResource OptionName}"/>
                     <TextBlock Text="{Binding MaskedExportsLine}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>

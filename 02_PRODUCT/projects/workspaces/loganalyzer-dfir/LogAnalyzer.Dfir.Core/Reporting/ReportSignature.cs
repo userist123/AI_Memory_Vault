@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.Profile;
 
 namespace LogAnalyzer.Dfir.Reporting;
 
@@ -32,6 +34,9 @@ public sealed record ReportSignatureResult(ReportSignatureStatus Status, string 
     };
 }
 
+/// <summary>The password of the key was asked for and not given: the file stays unsigned because the person chose so, not because something is broken.</summary>
+public sealed class ReportKeyNotOpenedException() : CryptographicException("nu ați dat parola cheii de semnare");
+
 /// <summary>
 /// F3: digital signature of generated PDF reports with an ECDSA P-256 key held by the operator or the organisation (same scheme as the signed edition
 /// policy and the data packs: PKCS#8 private key kept outside the application and the repository, SubjectPublicKeyInfo public key configured in the app).
@@ -41,6 +46,10 @@ public static class ReportSignature
 {
     public const string Schema = "loganalyzer.report-signature/1";
     public const string Extension = ".sig";
+
+    /// <summary>What a signature made with such a key says and what it does not; said wherever a person makes one or reads one.</summary>
+    public const string Meaning = "Semnătura dovedește că fișierul nu a fost schimbat de când a fost semnat cu cheia care are această amprentă. "
+        + "Nu dovedește cine a semnat și nici când: numele și ora sunt cele scrise pe stația care a semnat. Nu este o semnătură electronică calificată.";
 
     public static string SigPath(string reportPath) => reportPath + Extension;
 
@@ -54,9 +63,30 @@ public static class ReportSignature
     /// <summary>Short fingerprint of a public key: first 16 hex characters of the SHA-256 of its SubjectPublicKeyInfo.</summary>
     public static string KeyId(string publicKeyBase64) => Convert.ToHexString(SHA256.HashData(Convert.FromBase64String(publicKeyBase64.Trim())))[..16];
 
-    /// <summary>Loads the key from a key file's text: bare PKCS#8 base64, or a DPAPI / passphrase protected file (see <see cref="ReportKeyProtection"/>).</summary>
-    public static ECDsa LoadPrivateKey(string pkcs8Base64, string? passphrase = null)
+    /// <summary>The fingerprint of a text that is a P-256 public key; null = it is something else (the private key, half of a key, another text).</summary>
+    public static string? KeyIdOrNull(string? text)
     {
+        try
+        {
+            using var k = ECDsa.Create();
+            k.ImportSubjectPublicKeyInfo(Convert.FromBase64String((text ?? "").Trim()), out _);
+            return k.KeySize == 256 ? KeyId(text!) : null;
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException) { return null; }
+    }
+
+    /// <summary>
+    /// Opens a key protected with a password by asking the person at the screen: gets the text of the key file and the name of the file to be signed ("" = not known), gives the
+    /// opened key, or null when the password was not given. The application sets it, so every place that signs asks; the password never leaves the window that asks for it.
+    /// Without it (KeyGen, tests) such a key opens only with a passphrase given by the caller.
+    /// </summary>
+    public static Func<string, string, ECDsa?>? AskToOpen { get; set; }
+
+    /// <summary>Loads the key from a key file's text: bare PKCS#8 base64, or a DPAPI / passphrase protected file (see <see cref="ReportKeyProtection"/>).</summary>
+    public static ECDsa LoadPrivateKey(string pkcs8Base64, string? passphrase = null, string fileToSign = "")
+    {
+        if (passphrase is null && AskToOpen is { } ask && ReportKeyProtection.NeedsPassphrase(pkcs8Base64))
+            return ask(pkcs8Base64, fileToSign) ?? throw new ReportKeyNotOpenedException();
         var k = ECDsa.Create();
         k.ImportPkcs8PrivateKey(Convert.FromBase64String(ReportKeyProtection.Unprotect(pkcs8Base64, passphrase)), out _);
         if (k.KeySize != 256) { k.Dispose(); throw new CryptographicException("Cheia de semnare trebuie să fie ECDSA P-256."); }
@@ -102,7 +132,7 @@ public static class ReportSignature
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new(ReportSignatureStatus.Invalid, "Fișierul nu poate fi citit (" + ex.Message + "): verificarea nu s-a putut face.", null, actual);
+            return new(ReportSignatureStatus.Invalid, "Fișierul nu poate fi citit (" + ErrorText.Of(ex).TrimEnd('.') + "): verificarea nu s-a putut face.", null, actual);
         }
         if (s is not null)
         {
@@ -155,11 +185,21 @@ public sealed class ReportSigningSettings
 
     public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LogAnalyzer", "report_signing.json");
 
+    /// <summary>Why the settings that are there could not be read; null = they were read, or there are none. Without it a locked file read as „no key was ever chosen”.</summary>
+    [JsonIgnore] public string? Problem { get; private init; }
+
     public static ReportSigningSettings Load(string? path = null)
     {
         path ??= DefaultPath;
-        try { return File.Exists(path) ? JsonSerializer.Deserialize<ReportSigningSettings>(File.ReadAllText(path)) ?? new() : new(); }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return new(); }
+        try
+        {
+            if (!File.Exists(path)) return new();
+            if (JsonSerializer.Deserialize<ReportSigningSettings>(File.ReadAllText(path)) is not { } s) return new() { Problem = ReadFailure.Damaged };
+            s.PrivateKeyPath ??= ""; s.Signer ??= ""; s.TrustedPublicKeys ??= [];   // "field":null in the file
+            return s;
+        }
+        catch (JsonException) { return new() { Problem = ReadFailure.Damaged }; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new() { Problem = ReadFailure.Reason(ex) }; }
     }
 
     public void Save(string? path = null)
@@ -171,23 +211,32 @@ public sealed class ReportSigningSettings
 
     public bool CanSign => PrivateKeyPath.Length > 0 && File.Exists(PrivateKeyPath);
 
+    /// <summary>The text of the key file. A key takes a few hundred characters: a bigger file, chosen by mistake, is not read into memory.</summary>
+    public string ReadKeyFile() => new FileInfo(PrivateKeyPath).Length <= 64 * 1024 ? File.ReadAllText(PrivateKeyPath)
+        : throw new CryptographicException("fișierul ales nu este o cheie de semnare");
+
     /// <summary>Signs a just-generated report when a key is configured; returns the line to show (never throws for a missing or bad key: it says so).</summary>
     /// <param name="signerOverride">When given, written as the signer instead of the configured label or the Windows user name (masked exports pass the pseudonym).</param>
     public string SignIfConfigured(string reportPath, string? signerOverride = null)
     {
-        if (PrivateKeyPath.Length == 0) return "Raportul NU este semnat digital: nu este configurată o cheie de semnare (Setări semnătură rapoarte).";
-        if (!File.Exists(PrivateKeyPath)) return "Raportul NU este semnat digital: fișierul cheii de semnare nu este accesibil (mediul cu cheia nu este conectat?).";
+        // a report saved over an older one: the signature of the older one is still beside it and says of the new file that it was changed
+        string Unsigned(string why) => "Raportul NU este semnat digital: " + why + (File.Exists(ReportSignature.SigPath(reportPath))
+            ? $" Lângă el a rămas {Path.GetFileName(ReportSignature.SigPath(reportPath))}, semnătura unui fișier mai vechi cu același nume: ștergeți-o, altfel la verificare raportul apare ca modificat." : "");
+        if (Problem is { } unread) return Unsigned($"setările semnăturii există, dar nu pot fi citite ({unread.TrimEnd('.')}).");
+        if (PrivateKeyPath.Length == 0) return Unsigned("nu este aleasă o cheie de semnare. O creați în „Setări”, secțiunea „Rapoarte”.");
+        if (!File.Exists(PrivateKeyPath)) return Unsigned("fișierul cheii de semnare nu este accesibil (mediul cu cheia nu este conectat?).");
         try
         {
-            var keyText = File.ReadAllText(PrivateKeyPath);
-            using var key = ReportSignature.LoadPrivateKey(keyText);
+            var keyText = ReadKeyFile();
+            using var key = ReportSignature.LoadPrivateKey(keyText, fileToSign: Path.GetFileName(reportPath));
             var s = ReportSignature.Sign(reportPath, key, !string.IsNullOrWhiteSpace(signerOverride) ? signerOverride : Signer.Length > 0 ? Signer : Environment.UserName);
-            var line = $"Raport semnat digital ({s.Signer}, cheia {s.KeyId}); semnătura: {Path.GetFileName(ReportSignature.SigPath(reportPath))}.";
+            var line = $"Raport semnat digital ({s.Signer}, cheia {s.KeyId}); semnătura: {Path.GetFileName(ReportSignature.SigPath(reportPath))}. Ea arată numai că fișierul nu a fost schimbat de la semnare; nu este o semnătură electronică calificată.";
             return ReportKeyProtection.IsLegacyBareKey(keyText) ? line + " " + ReportKeyProtection.LegacyBareKeyWarning : line;
         }
+        catch (ReportKeyNotOpenedException ex) { return Unsigned(ex.Message + ". Ca să fie semnat, salvați-l din nou."); }
         catch (Exception ex) when (ex is CryptographicException or FormatException or IOException or UnauthorizedAccessException)
         {
-            return "Raportul NU este semnat digital: cheia de semnare nu a putut fi citită (" + ex.Message + ").";
+            return Unsigned("cheia de semnare nu a putut fi citită (" + ErrorText.Of(ex).TrimEnd('.') + ").");
         }
     }
 }
