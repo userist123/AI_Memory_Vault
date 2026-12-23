@@ -28,7 +28,8 @@ namespace LogAnalyzer.UI.ViewModels
             _workspaceCaseId = "";
             _timelineHosts = null;
             ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats();   // also what was shown before the read that found it
-            _ = RunAnalysisAsync(announce: false);       // the numbers of the other pages (accounts, USB, Active Directory) are counted in the events
+            if (AlertsLoaded) _ = RunAnalysisAsync(announce: false);       // the numbers of the other pages (accounts, USB, Active Directory) are counted in the events
+            else RunRules();                             // they were not run over the rows of before either
             _ = SayAfterTheAnalysis(notice);
         }
 
@@ -85,6 +86,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (noCase)
                 {
                     _workspaceCaseId = ""; WorkspaceSourceLine = NoCaseSourceLine;
+                    AlertsAre("");
                     ShowSourceCaptions(caseOpen: false, 0);
                     ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats(); UpdateDatabaseSize();
                     await RunAnalysisAsync(announce: false);

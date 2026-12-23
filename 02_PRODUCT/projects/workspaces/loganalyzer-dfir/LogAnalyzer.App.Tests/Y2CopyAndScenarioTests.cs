@@ -1,3 +1,4 @@
+using System.IO;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.UI.Services;
 using LogAnalyzer.UI.ViewModels;
@@ -62,6 +63,33 @@ public sealed class Y2CopyAndScenarioTests
         Assert.Contains("Jurnalul de securitate nu a fost încărcat", none);
         Assert.StartsWith("Nu există evenimente analizate.", MainViewModel.ScenarioSentence(0, 0, analysed: false, securityRead: true));
         Assert.StartsWith("Nicio analiză", MainViewModel.ScenarioSentence(0, 5, analysed: false, securityRead: true));
+    }
+
+    /// <summary>Tester T14: „Scenarii din mai multe evenimente” was the title over a scenario of one event (the command that deletes the backup copies).</summary>
+    [Fact]
+    public void A_scenario_of_one_event_is_told_as_what_it_is()
+    {
+        var command = Assert.Single(new SigmaCorrelationEngine().CorrelateEvents([new LogAnalyzer.Core.Models.ParsedEvent
+        {
+            EventId = 4688, ProviderName = "Microsoft-Windows-Security-Auditing", MachineName = "LAB-PC", TimeCreated = new DateTime(2026, 11, 12, 6, 20, 0, DateTimeKind.Utc), Message = "A new process has been created.",
+            XmlData = "<Event><EventData><Data Name='SubjectUserName'>operator.demo</Data><Data Name='NewProcessName'>C:\\Windows\\System32\\vssadmin.exe</Data><Data Name='CommandLine'>vssadmin.exe delete shadows /all /quiet</Data></EventData></Event>",
+        }]));
+        Assert.Equal(1, MainViewModel.Row(command).Events);
+        var one = MainViewModel.ScenarioSentence(1, 120, analysed: true, securityRead: true, ofOneEvent: true);
+        Assert.Equal("Scenarii găsite în cele 120 evenimente analizate: 1. Sunt de verificat, nu dovezi. Un scenariu cu un singur eveniment este o comandă care, și singură, șterge copiile de siguranță sau oprește recuperarea.", one);
+        Assert.DoesNotContain("un singur eveniment", MainViewModel.ScenarioSentence(1, 120, analysed: true, securityRead: true));
+        var page = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "RiskAnalysisView.xaml"));
+        Assert.DoesNotContain("Text=\"Scenarii din mai multe evenimente\"", page);
+        Assert.Contains("Text=\"Scenarii posibile de atac\"", page);
+        Assert.Contains("CorrelationScenarios.Any(s => s.Events == 1)", File.ReadAllText(Path.Combine(AppSource.Dir(), "ViewModels", "MainViewModel.Scenarios.cs")));
+    }
+
+    /// <summary>Tester T14-8: a row of this table is taller than its place in a window of the usual size; a table that scrolls by whole rows never shows the end of it.</summary>
+    [Fact]
+    public void The_end_of_a_tall_scenario_can_be_scrolled_to()
+    {
+        var page = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "RiskAnalysisView.xaml"));
+        Assert.Matches(@"<DataGrid[^>]*ItemsSource=""\{Binding CorrelationScenarios\}""[^>]*VirtualizingPanel\.ScrollUnit=""Pixel""", page);
     }
 
     [Fact]

@@ -358,9 +358,9 @@ public sealed class ImportCutTests : IDisposable
             Assert.StartsWith("Pasul ", step);
             Assert.DoesNotMatch("Ingestie|Sigma|MITRE|Dashboard|&", step);
         }
-        Assert.Equal("Analiza fișierelor încărcate s-a terminat: scorul lor de risc este 5 din 100. În datele încărcate nu s-au găsit alerte, atacuri asupra parolelor de domeniu, folosiri suspecte ale programelor din Windows sau șiruri suspecte de evenimente.",
+        Assert.Equal("Analiza fișierelor încărcate s-a terminat: scorul lor de risc este 5 din 100. În datele încărcate nu s-au găsit alerte, atacuri asupra parolelor de domeniu, folosiri suspecte ale programelor din Windows sau scenarii posibile de atac.",
             MainViewModel.AnalysisLine(5, 0, 0, 0, 0));
-        Assert.Equal("Analiza fișierelor încărcate s-a terminat: scorul lor de risc este 60 din 100. S-au găsit: 3 alerte; 1 semn de atac asupra parolelor de domeniu (Kerberos); 20 de folosiri suspecte ale unor programe din Windows; 2 șiruri suspecte de evenimente.",
+        Assert.Equal("Analiza fișierelor încărcate s-a terminat: scorul lor de risc este 60 din 100. S-au găsit: 3 alerte; 1 semn de atac asupra parolelor de domeniu (Kerberos); 20 de folosiri suspecte ale unor programe din Windows; 2 scenarii posibile de atac.",
             MainViewModel.AnalysisLine(60, 3, 1, 20, 2));
         var code = File.ReadAllText(Path.Combine(AppSource.Dir(), "ViewModels", "MainViewModel.cs"));
         Assert.DoesNotContain("Ingestie", code);

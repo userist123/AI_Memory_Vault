@@ -6,7 +6,7 @@ using LogAnalyzer.Core.Services;
 
 namespace LogAnalyzer.UI.ViewModels
 {
-    /// <summary>One scenario made of several events, as the risk page lists it.</summary>
+    /// <summary>One scenario, made of several events or of one that is enough, as the risk page lists it.</summary>
     public sealed record ScenarioRow(string When, string Severity, string Scenario, string Seen, int Events, string Check);
 
     /// <summary>The scenarios of <see cref="SigmaCorrelationEngine"/> on the page „Analiza riscului”, and the level of a registry value.</summary>
@@ -26,22 +26,25 @@ namespace LogAnalyzer.UI.ViewModels
                 : $"{LogAnalyzer.Core.Models.EventTimeText.Utc(f.FirstEventUtc)} – {LogAnalyzer.Core.Models.EventTimeText.Utc(f.LastEventUtc)}",
             ExportText.Severity(f.Severity), f.AttackScenario, f.Description, f.InvolvedEventsCount, f.ContainmentActionRo);
 
+        internal const string OneEventIsEnough = " Un scenariu cu un singur eveniment este o comandă care, și singură, șterge copiile de siguranță sau oprește recuperarea.";
+
         /// <summary>The sentence above the list: what was looked for, in how much, and what was not there to look at.</summary>
-        internal static string ScenarioSentence(int found, int events, bool analysed, bool securityRead)
+        /// <param name="ofOneEvent">One of the scenarios found has a single event: the sentence says what it is.</param>
+        internal static string ScenarioSentence(int found, int events, bool analysed, bool securityRead, bool ofOneEvent = false)
         {
             if (events == 0) return "Nu există evenimente analizate. " + ScenariosSearched;
             if (!analysed) return "Nicio analiză în această sesiune. " + ScenariosSearched;
             var missing = securityRead ? "" : " Jurnalul de securitate nu a fost încărcat: autentificările nu au putut fi verificate.";
             return (found == 0
                 ? $"Niciun scenariu găsit în cele {events:N0} evenimente analizate. {ScenariosSearched} Aceasta nu dovedește că nu a existat un atac."
-                : $"Scenarii găsite în cele {events:N0} evenimente analizate: {found}. Sunt de verificat, nu dovezi.") + missing;
+                : $"Scenarii găsite în cele {events:N0} evenimente analizate: {found}. Sunt de verificat, nu dovezi." + (ofOneEvent ? OneEventIsEnough : "")) + missing;
         }
 
         private void ShowScenarios(IReadOnlyList<MultiEventCorrelationFinding> found, int events, bool analysed)
         {
             CorrelationScenarios.Clear();
             foreach (var row in found.Where(_ => analysed).OrderBy(f => f.FirstEventUtc).Select(Row)) CorrelationScenarios.Add(row);
-            ScenarioNote = ScenarioSentence(CorrelationScenarios.Count, events, analysed, SecurityLogRead);
+            ScenarioNote = ScenarioSentence(CorrelationScenarios.Count, events, analysed, SecurityLogRead, CorrelationScenarios.Any(s => s.Events == 1));
         }
 
         /// <summary>The level of a registry value as the row says it (a „Medium” value used to read „Niciunul”).</summary>

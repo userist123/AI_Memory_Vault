@@ -312,16 +312,17 @@ namespace LogAnalyzer.UI.ViewModels
         public static readonly int[] LegacyDataTabs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 25];   // 8 (Conturi locale și USB) reads the same events (evaluation 2026-11-05)
         public bool IsLegacyDataPage => LegacyDataTabs.Contains(SelectedTabIndex);
         [ObservableProperty] private int _totalEventsCount;
-        [ObservableProperty] private int _totalAlertsCount;
+        // The counters of the alerts, „—” while the alerts are not loaded (AlertsNotLoaded): a 0 would say that the rules found nothing.
+        [ObservableProperty] private string _totalAlertsCount = TileText.NotRead;
         // Severity counts of the loaded alerts; test alerts (DetectedIssue.IsTestAlert) are excluded.
-        [ObservableProperty] private int _criticalAlertsCount;
-        [ObservableProperty] private int _highAlertsCount;
-        [ObservableProperty] private int _mediumAlertsCount;
-        [ObservableProperty] private int _lowAlertsCount;
+        [ObservableProperty] private string _criticalAlertsCount = TileText.NotRead;
+        [ObservableProperty] private string _highAlertsCount = TileText.NotRead;
+        [ObservableProperty] private string _mediumAlertsCount = TileText.NotRead;
+        [ObservableProperty] private string _lowAlertsCount = TileText.NotRead;
         [ObservableProperty] private int _totalRegistryCount;
         [ObservableProperty] private int _totalHostsCount;
-        /// <summary>Techniques actually present in the loaded (non-test) alerts, with their alert counts. Empty when none are loaded.</summary>
-        [ObservableProperty] private IReadOnlyList<AlertTechniqueCount> _loadedAlertTechniques = Array.Empty<AlertTechniqueCount>();
+        /// <summary>Techniques actually present in the loaded (non-test) alerts, with their alert counts. Empty when the alerts have none; null while the alerts are not loaded.</summary>
+        [ObservableProperty] private IReadOnlyList<AlertTechniqueCount>? _loadedAlertTechniques;
 
         // Paging properties
         [ObservableProperty] private int _evtxCurrentPage = 1;
@@ -695,6 +696,7 @@ namespace LogAnalyzer.UI.ViewModels
             StatusMessage = $"Mod {(IsAirGappedMode ? "AirGapped" : "Network")}: {ModeReasonText}";
             if (IsAirGappedMode)
                 WatchIsolatedStationConnectivity();
+            if (Application.Current is not null) AlertsAre(RulesRunning, rulesRunning: true);   // so that the first frame says no 0 either
             // The stored data is asked for after the first frame of the window (Background priority) and read off its thread (MainViewModel.Reload.cs); the file is compacted last.
             Application.Current?.Dispatcher?.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
             {
@@ -703,8 +705,9 @@ namespace LogAnalyzer.UI.ViewModels
                 ReloadRegistryFromDb();
                 ReloadTimelineFromDb();
                 ReloadDashboardStats();
-                // the data stored by an earlier session is re-read, but no summary is announced for it: the status bar says what ran in THIS session
-                _ = RunAnalysisAsync(announce: false);
+                // the rules run again over the data stored by an earlier session, and the analysis follows them; without them (the rows of a case) no summary is announced:
+                // the status bar says what ran in THIS session
+                if (IsLoading || !RunRulesOverStoredRows()) _ = RunAnalysisAsync(announce: false);
                 if (IsNetworkMode)
                     StartLiveMonitoring();
                 CompactDatabaseAfterThePages();
@@ -875,6 +878,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             using var held = HoldDataForExport();
             if (held is null) return;
+            if (SelectedTabIndex == 3 && AlertsRefusal() is { } notLoaded) { StatusMessage = notLoaded; return; }
             try
             {
                 var (table, filters) = await Task.Run(ScreenTable());
@@ -1443,6 +1447,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             using var held = HoldDataForExport();
             if (held is null) return;
+            if (AlertsRefusal() is { } notLoaded) { StatusMessage = notLoaded; return; }
             var dialog = new SaveFileDialog { Filter = "Raport PDF (*.pdf)|*.pdf", FileName = $"Raport_sesiune_{DateTime.Now:yyyyMMdd_HHmmss}.pdf" };
             if (dialog.ShowDialog() == true)
             {
@@ -1485,6 +1490,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             using var held = HoldDataForExport();
             if (held is null) return;
+            if (AlertsRefusal() is { } notLoaded) { StatusMessage = notLoaded; return; }
             var dialog = new SaveFileDialog { Filter = "STIX 2.1 Bundle (*.json)|*.json", FileName = $"STIX21_Incident_{DateTime.Now:yyyyMMdd_HHmmss}.json" };
             if (dialog.ShowDialog() == true)
             {
@@ -1511,6 +1517,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { StatusMessage = licenseRefusal; return; }
             using var held = HoldDataForExport();
             if (held is null) return;
+            if (AlertsRefusal() is { } notLoaded) { StatusMessage = notLoaded; return; }
             var dialog = new SaveFileDialog { Filter = "MISP Event JSON (*.json)|*.json", FileName = $"MISP_Event_{DateTime.Now:yyyyMMdd_HHmmss}.json" };
             if (dialog.ShowDialog() == true)
             {
@@ -1750,6 +1757,7 @@ namespace LogAnalyzer.UI.ViewModels
             StatusMessage = "Se încarcă fișierele alese…";
 
             PagesShowLoadedFiles();
+            AlertsAre(RulesAfterTheFiles);
             Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
 
             var acceptedFiles = new List<string>();
@@ -1880,41 +1888,11 @@ namespace LogAnalyzer.UI.ViewModels
                     LoadingSubDetail = "Regulile caută semne de atac în ce s-a citit…";
                 });
 
-                var (eventsForAnalysis, registryForAnalysis) = SessionAnalysisInput();
-                
-                // WP15a: the procedure profile (approved accounts, maintenance windows) decides whether a log clear was planned; none = unchanged.
-                if (_analysisEngine is AnalysisEngine profiled)
-                    profiled.MaintenancePolicy = LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.MaintenancePolicyFor(eventsForAnalysis.Where(e => e.TimeCreated != default).Select(e => new DateTimeOffset(e.TimeCreated.ToUniversalTime())));
-                var issues = _analysisEngine.AnalyzeEvents(eventsForAnalysis);
-                var regIssues = _analysisEngine.AnalyzeRegistry(registryForAnalysis);
-                
-                Application.Current.Dispatcher.Invoke(() => 
+                var found = SessionRules.Run(_databaseService, _analysisEngine);   // the same run as at a start over the rows this import leaves
+                Application.Current.Dispatcher.Invoke(() =>
                 {
                     LoadingProgress = 80;
-                    foreach (var i in issues) DetectedIssues.Add(i);
-                    foreach (var i in regIssues) DetectedIssues.Add(i);
-
-                    // Actualizare status reguli Sigma
-                    if (_analysisEngine is AnalysisEngine ae)
-                    {
-                        foreach (var sRule in ae.SigmaEngine.Rules)
-                        {
-                            var matchInUi = SigmaRules.FirstOrDefault(r => r.RuleName.Contains(sRule.Title) || sRule.Title.Contains(r.RuleName));
-                            if (matchInUi != null)
-                            {
-                                if (sRule.MatchCount > 0)
-                                {
-                                    matchInUi.Status = $"{sRule.MatchCount} potriviri";
-                                    matchInUi.RuleStatusColor = ThemeColors.Critical;
-                                }
-                                else
-                                {
-                                    matchInUi.Status = "Activă";
-                                    matchInUi.RuleStatusColor = ThemeColors.Success;
-                                }
-                            }
-                        }
-                    }
+                    ShowAlertsOfRules(found);
                 });
 
                 // ==========================================
@@ -2130,9 +2108,13 @@ namespace LogAnalyzer.UI.ViewModels
         /// <paramref name="announce"/> = the analysis ran on data collected or imported in this session (or on the operator's request): only then does the status
         /// bar give its summary. Re-reading the stored data at start-up (<c>false</c>) leaves „Nicio analiză încă.”; without any event no score is shown.
         /// </summary>
-        private async Task RunAnalysisAsync(bool announce)
+        /// <param name="ofStoredRows">Nobody asked: the rules ran over the rows an earlier use left. The pages show the result, the status bar only says where it is.</param>
+        private async Task RunAnalysisAsync(bool announce, bool ofStoredRows = false)
         {
+            if (announce && RulesComeFirst()) return;
             if (_analysisEngine is not AnalysisEngine ae) return;
+            var asked = announce;
+            announce = announce && AlertsLoaded;   // the alerts of a case that is not open: without them there is no score, whoever asks
             // review 2026-11-05: a call while one runs is not dropped (the panels would keep the previous data set): it runs right after
             if (_aiRunning) { _analysisRerun = true; _analysisRerunAnnounce |= announce; return; }
             _aiRunning = true;
@@ -2201,6 +2183,7 @@ namespace LogAnalyzer.UI.ViewModels
                         + (yaraMatches.NotEvaluated.Count > 0 ? $" Reguli YARA neevaluate: {yaraMatches.NotEvaluated.Count}; lipsa unei potriviri pentru ele nu înseamnă că evenimentele sunt curate." : "")
                     : eventsForAnalysis.Count > 0 ? "Nicio analiză în această sesiune: importați sau colectați jurnale ori apăsați butonul de analiză." : NoDataSummary;
                 if (noScore.Summary is not null) AiExecutiveSummary = noScore.Summary;   // an open case without a score says why, not „importați jurnale”
+                if (!AlertsLoaded) (AiRiskLevel, AiExecutiveSummary) = (NoScoreWithoutAlerts, AlertsNotLoaded);
 
                 ExplainableRiskFactors.Clear();
                 foreach (var factor in explainableRisk.Factors.Where(_ => evidence))
@@ -2313,7 +2296,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var heatmap = MitreHeatmap;
 
                 // Înregistrare în Provenance Ledger (Hash-Chained)
-                _provenanceLedger.AppendEntry("RISK_EVALUATION_COMPLETED", "SQLite Event Store", "-", $"Evaluare risc explicabil finalizată: Scor {AiRiskScore}/100, {kerbFindings.Count} Kerberos, {lolbas.Count} LOLBAS, {multiCorrelations.Count} Scenarii Corelate, {heatmap.TotalObservedTechniques} Tehnici MITRE.");
+                _provenanceLedger.AppendEntry("RISK_EVALUATION_COMPLETED", "SQLite Event Store", "-", $"Evaluare risc explicabil finalizată: {(evidence ? $"Scor {AiRiskScore}/100" : "fără scor")}, {kerbFindings.Count} Kerberos, {lolbas.Count} LOLBAS, {multiCorrelations.Count} Scenarii Corelate, {heatmap.TotalObservedTechniques} Tehnici MITRE.");
                 ProvenanceEntries.Clear();
                 foreach (var entry in _provenanceLedger.GetEntries())
                 {
@@ -2324,13 +2307,21 @@ namespace LogAnalyzer.UI.ViewModels
                 // 2026-10-22 round 2: nor right after sign-in, when only the data of an earlier session was re-read (announce = false)
                 StatusMessage = eventsForAnalysis.Count == 0 || !announce
                     ? NoAnalysisLine(LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity, LogAnalyzer.UI.Services.CollectAllState.Instance.HasEarlierControls, Home?.RecentList.Count ?? 0, SelectedTabIndex == HomeViewModel.HomeTabIndex)
-                    : AnalysisLine(AiRiskScore, ReportableIssues().Count, kerbFindings.Count, lolbas.Count, multiCorrelations.Count, MissingRows().Length > 0);
+                    : ofStoredRows ? (LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity is { Length: > 0 } activity ? activity : StoredRowsJudged)
+                    : AnalysisLine(AiRiskScore, ReportableIssues().Count, kerbFindings.Count, lolbas.Count, multiCorrelations.Count, MissingRows().Length > 0, _rulesOverStoredRows) + (_rulesOverStoredRows ? _sessionAnalysisScope : "");
+                if (!AlertsLoaded && (asked || _rulesOwed)) StatusMessage = AlertsNotLoaded;
                 if (evidence) _lastAnalysisLine = StatusMessage;
                 UpdateStorylineAndAptAttribution();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 StatusMessage = "Analiza nu a putut fi făcută: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
+                if (AlertsLoaded)   // „Se verifică regulile…” is over, and no score or storyline of before stays as that of this data
+                {
+                    (AiHasEvidence, AiRiskScore, AiRiskLevel, AiRiskColor, AiExecutiveSummary) = (false, 0, "NEDETERMINAT (analiza nu a putut fi făcută)", NeutralRiskColor, StatusMessage);
+                    CurrentStoryline = new AttackStoryline { IncidentTitle = "Analiza nu a putut fi făcută", OverallSummary = StatusMessage };
+                    StorylineNodes.Clear();
+                }
             }
             finally
             {
@@ -2419,6 +2410,13 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void UpdateStorylineAndAptAttribution()
         {
+            if (!AlertsLoaded)
+            {
+                CurrentStoryline = new AttackStoryline { IncidentTitle = AlertsState, OverallSummary = AlertsNotLoaded };
+                StorylineNodes.Clear();
+                AptAttributionProfiles.Clear();
+                return;
+            }
             var findings = Investigation.CurrentResult?.Findings;
             var storyline = _storylineEngine.GenerateStoryline(DetectedIssues, i => DetectionPivot.Times(i, findings));
             CurrentStoryline = storyline;

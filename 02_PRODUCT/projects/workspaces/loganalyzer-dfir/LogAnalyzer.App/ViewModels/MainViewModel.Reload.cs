@@ -194,19 +194,7 @@ namespace LogAnalyzer.UI.ViewModels
                 Pages.Read(Statistics,
                     stop => new DatabaseTotals(_databaseService.GetEventsCount(null!, null!, null!, stop), _databaseService.GetRegistryArtifactsCount(null!, stop), _databaseService.GetUniqueHostsCount(stop)),
                     ShowTotals, TotalsFailed, SayThatTheTotalsComeLater);
-                var distribution = SeverityDistribution.Count(DetectedIssues);
-                TotalAlertsCount = distribution.Total;
-                CriticalAlertsCount = distribution.Critical;
-                HighAlertsCount = distribution.High;
-                MediumAlertsCount = distribution.Medium;
-                LowAlertsCount = distribution.LowOrInfo;
-                LoadedAlertTechniques = DetectedIssues
-                    .Where(i => !i.IsTestAlert && !string.IsNullOrWhiteSpace(i.MitreTechniqueId))
-                    .GroupBy(i => i.MitreTechniqueId.Trim(), StringComparer.OrdinalIgnoreCase)
-                    .Select(g => new AlertTechniqueCount(g.Key, g.Count()))
-                    .OrderByDescending(t => t.Count).ThenBy(t => t.TechId, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
+                ShowAlertCounts();
                 PopulateMitreMatrix();
             }
             catch (Exception ex) { StatisticsFailed(ex); }
@@ -284,7 +272,11 @@ namespace LogAnalyzer.UI.ViewModels
             MitreHeatmap = _mitreMatrixEngine.GenerateHeatmap(DetectedIssues, _ruleCatalog?.Techniques);
             MitreTacticColumns.Clear();
             foreach (var col in MitreHeatmap.Columns) MitreTacticColumns.Add(col);
-            MitreCoverageText = _ruleCatalogRead ? RuleCatalogCoverage.Describe(_ruleCatalog, MitreHeatmap) : "Se citesc fișierele de reguli…";
+            ShowMitreCoverage();
         }
+
+        /// <summary>Without the alerts the matrix has no detection in it, and the line above it says why.</summary>
+        private void ShowMitreCoverage() =>
+            MitreCoverageText = $"{AlertsNotLoaded} {(_ruleCatalogRead ? RuleCatalogCoverage.Describe(_ruleCatalog, MitreHeatmap) : "Se citesc fișierele de reguli…")}".Trim();
     }
 }
