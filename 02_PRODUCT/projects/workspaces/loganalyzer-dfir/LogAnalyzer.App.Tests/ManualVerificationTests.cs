@@ -90,7 +90,7 @@ public sealed class ManualVerificationTests
         var item = Item("Prefetch", "prefetch", @"Raw\CMD.EXE-0BD30981.pf", 3072);
         var steps = ManualVerification.For(new EvidenceRef("E-0001", "CMD.EXE-0BD30981.pf#run2", "x"), item, @"C:\C");
         Assert.Contains(steps, s => s.Action == @"Get-FileHash -Algorithm SHA256 -LiteralPath 'C:\C\Raw\CMD.EXE-0BD30981.pf'" && s.Compare.Contains(Sha));
-        Assert.Contains(steps, s => s.Tool == "Proprietăți fișier" && s.Compare.Contains("3072 octeți"));
+        Assert.Contains(steps, s => s.Tool == "Proprietăți fișier" && s.Compare.Contains("3.072 de octeți"));
         Assert.Contains(steps, s => s.Tool == ManualVerification.SpecialistTool);
     }
 
@@ -116,6 +116,19 @@ public sealed class ManualVerificationTests
         Assert.Contains(proc, s => s.Action.StartsWith("Get-FileHash", StringComparison.Ordinal));
     }
 
+    /// <summary>Tester P3-22: a JSON copy is one line, so „Select-String” showed all the records of the log instead of the one that was asked for.</summary>
+    [Fact]
+    public void A_record_of_a_JSON_copy_is_asked_by_its_number_and_a_text_copy_is_searched()
+    {
+        List<VerificationStep> Of(string stored) => [.. ManualVerification.For(new EvidenceRef("E-0001", "EventRecordID=1007", "x"), Item("Jurnal", "EventLog:Security", stored), @"C:\Cazuri 1")];
+        var json = Of(@"Raw\jurnal d'arhivă.json");
+        var step = Assert.Single(json, s => s.IsCommand && !s.Action.StartsWith("Get-FileHash", StringComparison.Ordinal));
+        Assert.Equal(@"(Get-Content -Raw -LiteralPath 'C:\Cazuri 1\Raw\jurnal d''arhivă.json' | ConvertFrom-Json) | Where-Object Record -eq 1007 | ConvertTo-Json", step.Action);
+        Assert.Contains("nu un fișier .evtx: câmpurile înregistrării 1007", step.Compare);
+        Assert.Contains(Of(@"Raw\jurnal.csv"), s => s.Action == @"Select-String -LiteralPath 'C:\Cazuri 1\Raw\jurnal.csv' -Pattern '1007' -Context 3,10");
+        Assert.Contains(Of(@"Raw\Security.evtx"), s => s.Action.StartsWith("Get-WinEvent -Path", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Quotes_and_spaces_are_escaped_for_PowerShell()
     {
@@ -123,7 +136,8 @@ public sealed class ManualVerificationTests
         var evtx = All(ManualVerification.For(new EvidenceRef("E-0001", "EventRecordID=1", "x"), item, @"C:\Cazuri 1"));
         Assert.Contains(@"-Path 'C:\Cazuri 1\Raw\O''Brien case\Sec.evtx'", evtx);
         var svc = All(ManualVerification.For(new EvidenceRef("E-0001", "Services[Bob's $x]", "x"), item, @"C:\C"));
-        Assert.Contains(@"-Filter ""Name='Bob\'s `$x'""", svc);
+        // in „'…'”, where nothing has to be protected with a backtick that a broken line of the paper could part from its „$”; PowerShell 5.1 and 7 give the cmdlet Name='Bob\'s $x'
+        Assert.Contains(@"-Filter 'Name=''Bob\''s $x'''", svc);
         var reg = All(ManualVerification.For(new EvidenceRef("E-0001", @"NTUSER\Software\My App\Run\Some Value", "x"), Item("Registry", "registry", @"Raw\NTUSER.DAT"), @"C:\C"));
         Assert.Contains(@"reg query ""HKCU\Software\My App\Run"" /v ""Some Value""", reg);
         Assert.DoesNotContain("\n", ManualVerification.Sq("a\nb"));

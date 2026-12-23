@@ -152,7 +152,7 @@ public sealed class HostileNamesInCommandsTests
         int tried = 0;
         foreach (var place in Places)
             foreach (var name in Names.Where(n => n.IndexOfAny(['"', '`', '$', '\'', '“', '”', '„', '‘', '’', '‚', '‛']) >= 0))
-                foreach (var step in Steps(place, name).Where(s => s.IsCommand && s.Tool != "PowerShell (ca administrator)"))
+                foreach (var step in Steps(place, name).Where(s => s.IsCommand && !s.Tool.EndsWith("PowerShell (ca administrator)", StringComparison.Ordinal)))
                 {
                     var signs = Words(step.Action).Where(Sign).ToList();
                     for (int at = 1; at < step.Action.Length; at++)
@@ -187,6 +187,36 @@ public sealed class HostileNamesInCommandsTests
         return signs;
     }
 
+    /// <summary>
+    /// Review r18a, F6: the command prompt does not wait for the end of a text, so the second line of a broken command runs there („reg query … /v "calc&calc&calc&calc"”). Where a text in quotation marks
+    /// can be broken at a space or at such a sign, the step says „Numai în PowerShell” before the command.
+    /// </summary>
+    [Fact]
+    public void A_command_that_the_command_prompt_would_run_from_its_second_line_says_that_it_is_for_PowerShell_only()
+    {
+        const string Run = @"NTUSER\Software\Microsoft\Windows\CurrentVersion\Run\";
+        VerificationStep Query(string locator) => ManualVerification.For(new EvidenceRef("E-0001", locator, "d"), null).First(s => s.IsCommand);
+        Assert.StartsWith("Numai în PowerShell: reg query \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v \"calc&calc&calc&calc\" → ", Query(Run + "calc&calc&calc&calc").ToLine());
+        Assert.StartsWith("Numai în PowerShell: net user \"ana shutdown -s\" → ", Query("LocalAccounts[ana shutdown -s]").ToLine());
+        Assert.StartsWith("PowerShell: reg query \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v OneDrive → ", Query(Run + "OneDrive").ToLine());
+
+        int marked = 0;
+        foreach (var place in Places)
+            foreach (var name in Names)
+                foreach (var step in Steps(place, name).Where(s => s.IsCommand))
+                {
+                    bool can = System.Text.RegularExpressions.Regex.IsMatch(string.Concat(System.Text.RegularExpressions.Regex.Matches(step.Action, "'[^']*'|\"(?:`.|[^\"`])*\"").Select(m => m.Value)), @"[\s&|<>^]");
+                    if (can) marked++;
+                    Assert.True(can == step.Tool.StartsWith("Numai în PowerShell", StringComparison.Ordinal), $"{place} cu „{name}”: {step.ToLine()}");
+                }
+        Assert.True(marked > 500, marked.ToString());
+
+        // a sentence of a finding has no such mark: a name with a sign of the command prompt is not in its command
+        Assert.All(Names.Append("x & calc").Where(n => n.IndexOfAny(['&', '|', '<', '>', '^']) >= 0), n => Assert.StartsWith("Get-LocalUser", ManualVerification.NetUser(n)));
+        Assert.Contains("rulați numai în PowerShell „reg query \"HKLM\\SYSTEM\\ControlSet001\\Services\\a&calc\" /v ImagePath”", ConfigurationSteps.Registry([@"SYSTEM\ControlSet001\Services\a&calc\ImagePath"]));
+        Assert.StartsWith("rulați „reg query \"HKLM\\SYSTEM\\ControlSet001\\Services\\a\" /v ImagePath”", ConfigurationSteps.Registry([@"SYSTEM\ControlSet001\Services\a\ImagePath"]));
+    }
+
     /// <summary>The findings say the same two commands in a sentence, outside a step.</summary>
     [Fact]
     public void The_command_for_an_account_and_the_one_for_a_value_are_those_of_the_steps()
@@ -219,8 +249,7 @@ public sealed class HostileNamesInCommandsTests
                 Row(LocalSecurityAudit.AccountsSource, $"LocalAccounts[{name}]", ("Name", name), ("Enabled", "da"), ("PasswordRequired", "nu"), ("PasswordExpires", "nu"), ("Sid", "S-1-5-21-1-2-3-1001")),
                 Row(LocalSecurityAudit.AuditSource, "auditpol:{0CCE9215-69AE-11D9-BED3-505054503030}", ("Subcategory", name), ("SubcategoryGuid", "0CCE9215-69AE-11D9-BED3-505054503030"), ("Setting", "?"), ("AuditSuccess", "necunoscut"), ("AuditFailure", "necunoscut")),
             ], "LAB-PC", () => $"F-{++n}");
-            // „Înainte de schimbare: …” is the fixed step of the rule, with „nume” in the place of the account
-            var texts = found.Findings.SelectMany(f => f.RecommendedNextSteps.Where(s => !s.StartsWith("Înainte de schimbare: ", StringComparison.Ordinal)).Append(f.Description).Append(f.PlainWhat).Concat(f.Limitations)).Concat(found.Gaps.SelectMany(g => new[] { g.AlternativeSource, g.Reason, g.Impact })).ToList();
+            var texts = found.Findings.SelectMany(f => f.RecommendedNextSteps.Append(f.Description).Append(f.PlainWhat).Concat(f.Limitations)).Concat(found.Gaps.SelectMany(g => new[] { g.AlternativeSource, g.Reason, g.Impact })).ToList();
             // the advice of the rule has „nume” in the place of the account
             var accounts = texts.Where(t => t.Contains("net user", StringComparison.Ordinal) && !t.Contains("net user \"nume\"", StringComparison.Ordinal) || t.Contains("Get-LocalUser", StringComparison.Ordinal)).ToList();
             Assert.NotEmpty(accounts);
