@@ -37,8 +37,8 @@ public sealed record RecentCaseView(RecentCase Entry, bool Exists)
     /// <summary>Display only: the state in Romanian words (the stored spec name is unchanged).</summary>
     public string DisplayState => Exists ? CaseLifecycleNames.LabelFromSpec(Entry.State) : StateText;
 
-    /// <summary>Display only: the last-opened time in the operator's local time, dd.MM.yyyy HH:mm.</summary>
-    public string LastOpenedLocalText => "deschis ultima dată " + Entry.LastOpenedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>Display only: the last-opened time on the clock of the tables, dd.MM.yyyy HH:mm.</summary>
+    public string LastOpenedLocalText => "deschis ultima dată " + Language.StationClock.Shown(Entry.LastOpenedUtc, "dd.MM.yyyy HH:mm");
 
     /// <summary>Name announced by a screen reader for the list row (evaluation 2026-11-05: the record text with the full profile path was announced).</summary>
     public override string ToString() => $"{Entry.Title}, {DisplayState}, {LastOpenedLocalText}";

@@ -68,11 +68,11 @@ public static class ControlPeriodStart
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>Station local time in the Romanian format shown everywhere in the UI (dd.MM.yyyy HH:mm, ora stației).</summary>
+    /// <summary>When the application finished or saved something: Romania's time (dd.MM.yyyy HH:mm, ora României).</summary>
     public static string Describe(DateTimeOffset t) => Local(t);
 
-    /// <summary>Station local time in the Romanian format shown everywhere in the UI (dd.MM.yyyy HH:mm, ora stației).</summary>
-    private static string Local(DateTimeOffset t) => t.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) + ", ora stației";
+    /// <summary>When the application finished or saved something: Romania's time (dd.MM.yyyy HH:mm, ora României).</summary>
+    private static string Local(DateTimeOffset t) => Language.StationClock.Romanian(t, "dd.MM.yyyy HH:mm") + ", ora României";
 
     private static DateTimeOffset? Time(AuditAnchor.AuditEvent e) =>
         DateTimeOffset.TryParse(e.WhenUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t) ? t : null;

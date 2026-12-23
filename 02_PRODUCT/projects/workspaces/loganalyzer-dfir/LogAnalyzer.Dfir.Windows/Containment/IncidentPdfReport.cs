@@ -28,8 +28,8 @@ public static class IncidentPdfReport
         var markingLine = LogAnalyzer.Dfir.Reporting.MarkingText.Line(marking);
         QuestPDF.Settings.License = LicenseType.Community;
         var s = i.Scan;
-        var zone = TimeZoneInfo.Local;
-        string Local(DateTimeOffset? t) => t is { } v ? TimeZoneInfo.ConvertTime(v, zone).ToString("yyyy-MM-dd HH:mm:ss") : "—";
+        var zone = LogAnalyzer.Dfir.Language.StationClock.Romania;
+        string Local(DateTimeOffset? t) => t is { } v ? LogAnalyzer.Dfir.Language.StationClock.Romanian(v, "yyyy-MM-dd HH:mm:ss") : "—";
 
         Document.Create(doc => doc.Page(page =>
         {
@@ -45,7 +45,7 @@ public static class IncidentPdfReport
                     r.RelativeItem().Column(c =>
                     {
                         c.Item().Text($"Raport incident {i.IncidentId} — {Path.GetFileName(i.ProgramPath)}").Bold().FontSize(14).FontColor(Ink);
-                        c.Item().Text($"Caz {i.CaseId} ({caseName}) · stația {host} · generat {Local(DateTimeOffset.UtcNow)} ({zone.Id})").FontSize(8).FontColor(Muted);
+                        c.Item().Text($"Caz {i.CaseId} ({caseName}) · stația {host} · generat {Local(DateTimeOffset.UtcNow)} (orele din acest raport sunt ale României)").FontSize(8).FontColor(Muted);
                     });
                     r.ConstantItem(130).AlignRight().Container().Background(i.State == ContainmentState.Contained && i.Verification?.Status == LogAnalyzer.Dfir.Response.ResponseStatus.Verified ? Danger : Ink)
                         .PaddingVertical(4).PaddingHorizontal(8).Text(ContainmentText.State(i)).Bold().FontSize(8).FontColor(Colors.White);

@@ -61,7 +61,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var chain = s.VerifyHistory();
                 if (chain.Status == LogAnalyzer.Dfir.Case.ChainStatus.Broken) HistoryLines.Add("Istoricul este compromis: " + chain.Reason);
                 foreach (var e in s.HistoryEvents().AsEnumerable().Reverse().Take(100))
-                    HistoryLines.Add($"{e.TimestampUtc.ToLocalTime():yyyy-MM-dd HH:mm}  {e.Actor}  {Word(e.Kind)}  {e.PackageId} v{e.Version}  {e.Detail}");
+                    HistoryLines.Add($"{LogAnalyzer.Dfir.Language.StationClock.Shown(e.TimestampUtc)}  {e.Actor}  {Word(e.Kind)}  {e.PackageId} v{e.Version}  {e.Detail}");
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
             {

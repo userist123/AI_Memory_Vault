@@ -34,7 +34,7 @@ namespace LogAnalyzer.Core.Services.Network
         public DetectedIssue? EvaluateLiveEvent(ParsedEvent ev)
         {
             var issue = Evaluate(ev);
-            if (issue is not null && issue.Plain.Length == 0) issue.Plain = LivePlain.Tell(issue, ev, TimeZoneInfo.Local);
+            if (issue is not null && issue.Plain.Length == 0) issue.Plain = LivePlain.InRomanianTime(issue, ev);
             return issue;
         }
 

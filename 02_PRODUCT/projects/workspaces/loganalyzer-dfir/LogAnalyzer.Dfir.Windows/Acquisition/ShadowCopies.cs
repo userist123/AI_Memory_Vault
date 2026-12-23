@@ -10,7 +10,7 @@ public sealed record ShadowCopyInfo(string Id, string DeviceObject, string Volum
 {
     /// <summary>Root to read files from: "\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyN\".</summary>
     public string Root => DeviceObject.TrimEnd('\\') + "\\";
-    public string Label => $"{System.IO.Path.GetFileName(DeviceObject.TrimEnd('\\'))} · creată {(CreatedUtc is { } t ? t.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "la o dată necunoscută")} · {Id}";
+    public string Label => $"{System.IO.Path.GetFileName(DeviceObject.TrimEnd('\\'))} · creată {(CreatedUtc is { } t ? LogAnalyzer.Dfir.Language.StationClock.Shown(t) : "la o dată necunoscută")} · {Id}";
 }
 
 public enum ShadowListStatus { Listed, None, NotAdministrator, Failed }

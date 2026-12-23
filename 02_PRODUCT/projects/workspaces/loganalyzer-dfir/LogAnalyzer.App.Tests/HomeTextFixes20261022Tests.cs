@@ -145,7 +145,7 @@ public sealed class HomeTextFixes20261022Tests
         var view = new LogAnalyzer.Dfir.Case.RecentCaseView(entry, true);
         Assert.Equal("ACTIVE", entry.State);                 // stored data unchanged
         Assert.Equal("activ", view.DisplayState);
-        Assert.Equal("deschis ultima dată " + at.ToLocalTime().ToString("dd.MM.yyyy HH:mm"), view.LastOpenedLocalText);
+        Assert.Equal("deschis ultima dată " + LogAnalyzer.Dfir.Language.StationClock.Shown(at, "dd.MM.yyyy HH:mm"), view.LastOpenedLocalText);
         Assert.Equal("sigilat (închis)", new LogAnalyzer.Dfir.Case.RecentCaseView(entry with { State = "SEALED" }, true).DisplayState);
         var xaml = File.ReadAllText(Path.Combine(AppDir(), "Views", "HomeView.xaml"));
         Assert.Contains("ToolTip=\"{Binding Entry.Path}\"", xaml);

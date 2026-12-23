@@ -19,7 +19,7 @@ namespace LogAnalyzer.UI.ViewModels
     /// <summary>One line of the live feed: when, what happened, which device, and its verdict against the media register.</summary>
     public sealed record LiveDeviceEntry(DateTimeOffset TimeUtc, string What, string Device, string Serial, string Verdict, bool NeedsAttention)
     {
-        public string TimeText => TimeUtc.ToLocalTime().ToString("HH:mm:ss");
+        public string TimeText => LogAnalyzer.Dfir.Language.StationClock.Shown(TimeUtc, "HH:mm:ss");
     }
 
     /// <summary>Result line of the quick check of one inserted removable volume, shown on the medium card.</summary>
@@ -91,7 +91,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             bool critical = a.Severity == DeviceAlertSeverity.Critical;
             if (!critical && HasAlert && AlertIsCritical) return;
-            var when = a.TimeUtc.ToLocalTime().ToString("HH:mm:ss");
+            var when = LogAnalyzer.Dfir.Language.StationClock.Shown(a.TimeUtc, "HH:mm:ss");
             var cls = DeviceMonitorRules.ClassText(a.Class);
             AlertIsCritical = critical;
             AlertText = critical
@@ -216,7 +216,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (result.IsSuspicious)
                 {
                     AlertIsCritical = true;
-                    AlertText = $"ATENȚIE {DateTime.Now:HH:mm:ss}: pe „{a.Device.DisplayName}” ({letter}) s-au găsit semne suspecte: {string.Join("; ", result.Findings.Take(5).Select(f => f.Message))}. Nu deschideți nimic de pe suport; anunțați responsabilul de securitate.";
+                    AlertText = $"ATENȚIE {LogAnalyzer.Dfir.Language.StationClock.Romanian(DateTimeOffset.Now, "HH:mm:ss")}, ora României: pe „{a.Device.DisplayName}” ({letter}) s-au găsit semne suspecte: {string.Join("; ", result.Findings.Take(5).Select(f => f.Message))}. Nu deschideți nimic de pe suport; anunțați responsabilul de securitate.";
                     System.Media.SystemSounds.Exclamation.Play();
                 }
                 var arrival = await Task.Run(() =>

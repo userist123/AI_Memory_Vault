@@ -35,7 +35,7 @@ public sealed class QuickControlPeriodTests : IDisposable
     {
         var log = Log(("control.started", Now.AddDays(-45)), ("control.finished", Now.AddDays(-44)), ("control.finished", Now.AddDays(-20)), ("login", Now.AddDays(-1)));
         Assert.Equal(Now.AddDays(-20), ControlPeriodStart.LastFinished(log, Now));
-        Assert.Matches(@"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}, ora stației$", ControlPeriodStart.Describe(Now.AddDays(-20)));
+        Assert.Matches(@"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}, ora României$", ControlPeriodStart.Describe(Now.AddDays(-20)));
         // the same instant Home prints in its period line
         Assert.Contains(ControlPeriodStart.Describe(Now.AddDays(-20)), ControlPeriodStart.From(log, "", Now).Basis);
         File.Delete(log);   // the helper appends to the same file
@@ -64,7 +64,7 @@ public sealed class QuickControlPeriodTests : IDisposable
         Assert.Equal(Now.AddDays(-20), p.StartUtc);
         Assert.Contains("jurnalul sigilat", p.Basis);
         // 2026-10-22 PC walkthrough: local time in the Romanian format, not UTC in ISO format
-        Assert.Matches(@"\(\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}, ora stației\)", p.Basis);
+        Assert.Matches(@"\(\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}, ora României\)", p.Basis);
         Assert.DoesNotContain("UTC", p.Basis);
     }
 

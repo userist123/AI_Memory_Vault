@@ -248,7 +248,7 @@ public sealed class BeginnerPath20261022Tests : IDisposable
     {
         var line = StationControlViewModel.PreviousNoteText(14, Finished, Finished.AddMinutes(-5), 0);
         var expected = ControlPeriodStart.Describe(Finished);
-        Assert.Matches(@"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}, ora stației", expected);
+        Assert.Matches(@"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}, ora României", expected);
         Assert.Equal($"14 controale anterioare; ultimul control terminat: {expected}.", line);
         Assert.DoesNotContain("cel mai recent", line);
         Assert.DoesNotContain("2026-10", line);

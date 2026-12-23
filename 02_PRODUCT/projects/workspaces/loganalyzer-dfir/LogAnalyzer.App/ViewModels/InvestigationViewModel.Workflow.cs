@@ -93,7 +93,7 @@ namespace LogAnalyzer.UI.ViewModels
                 : list.CanClose ? "Lista de închidere este îndeplinită: aprobatorul poate închide cazul."
                 : $"Închiderea este blocată de {LogAnalyzer.Dfir.Language.RoText.Count(list.Blocking.Count(), "condiție", "condiții")}.";
             foreach (var e in s.History.AsEnumerable().Reverse().Take(200))
-                WorkflowHistory.Add(new WorkflowHistoryRow(e.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), e.Actor, Describe(e)));
+                WorkflowHistory.Add(new WorkflowHistoryRow(LogAnalyzer.Dfir.Language.StationClock.Shown(e.TimestampUtc), e.Actor, Describe(e)));
         }
 
         private static string Describe(WorkflowEvent e) => e.Kind switch

@@ -9,7 +9,7 @@ public sealed record CustodyRow(long? Seq, DateTimeOffset? TimestampUtc, string 
     string ShaShort, string Sha256, string Tool, string Details, bool Unreadable)
 {
     public string SeqText => Seq is { } s ? s.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—";
-    public string LocalText => TimestampUtc is { } t ? t.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : "—";
+    public string LocalText => TimestampUtc is { } t ? Language.StationClock.Shown(t, "yyyy-MM-dd HH:mm:ss") : "—";
 }
 
 /// <summary>The custody chain of one case: the newest rows first, and the verdict of the chain check made on the same bytes as the rows.</summary>

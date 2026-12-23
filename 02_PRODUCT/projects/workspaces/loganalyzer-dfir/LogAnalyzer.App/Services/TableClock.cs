@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.Services
 {
@@ -11,10 +12,18 @@ namespace LogAnalyzer.UI.Services
     /// <summary>The one chosen clock and the headers that name it. A header binds to <c>[Ora]</c> and follows a change at once.</summary>
     public sealed class TableClock : INotifyPropertyChanged
     {
-        public static TableClock Instance { get; } = new();
+        public static TableClock Instance { get; } = Create();
+
+        /// <summary>The texts made outside the tables follow the same choice (<see cref="StationClock.Shown"/>).</summary>
+        private static TableClock Create()
+        {
+            var clock = new TableClock();
+            StationClock.Chosen = (moment, format) => $"{clock.Format(moment, format)} ({clock.Name})";
+            return clock;
+        }
 
         /// <summary>The Romanian zone of this computer; where Windows has none, the same rule written here.</summary>
-        public static TimeZoneInfo Romania { get; } = FindRomania("GTB Standard Time", "Europe/Bucharest");
+        public static TimeZoneInfo Romania => StationClock.Romania;
 
         private ClockChoice _choice = ClockChoice.Romania;
 
@@ -65,16 +74,6 @@ namespace LogAnalyzer.UI.Services
             return new DateTimeOffset(wall, offset).ToUniversalTime();
         }
 
-        internal static TimeZoneInfo FindRomania(params string[] ids)
-        {
-            foreach (var id in ids)
-                try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
-                catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { }
-            // the rule of the European Union: summer time from the last Sunday of March, 03:00, to the last Sunday of October, 04:00
-            var change = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1),
-                TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 3, 0, 0), 3, 5, DayOfWeek.Sunday),
-                TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 4, 0, 0), 10, 5, DayOfWeek.Sunday));
-            return TimeZoneInfo.CreateCustomTimeZone("Romania", TimeSpan.FromHours(2), "ora României", "ora României", "ora de vară a României", [change]);
-        }
+        internal static TimeZoneInfo FindRomania(params string[] ids) => StationClock.Find(ids);
     }
 }

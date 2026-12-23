@@ -42,6 +42,6 @@ namespace LogAnalyzer.Core.Models
         public string LockedText => LockedHours?.ToString("0.00") ?? "necunoscut";
 
         private static string? Local(DateTime? t) => t is null ? null
-            : (t.Value.Kind == DateTimeKind.Utc ? t.Value.ToLocalTime() : t.Value).ToString("yyyy-MM-dd HH:mm:ss 'UTC'zzz", System.Globalization.CultureInfo.InvariantCulture);
+            : LogAnalyzer.Dfir.Language.StationClock.Shown(new DateTimeOffset(EventTimeText.ToUtc(t.Value)), "yyyy-MM-dd HH:mm:ss");
     }
 }
