@@ -23,6 +23,22 @@ LOCK_WAIT_SECONDS = 3.0
 STATE_LOCK_WAIT_SECONDS = 1.5
 
 
+# What whoever changes something has to answer. The roles that change files carry the same text in their definition
+# (20_TESTS/test_cost_router_questions.py compares them); hook_enforce_route.py hands it to every other agent.
+QUESTIONS = """Critical questions. Find the answers before you change anything, prove them in the report:
+- USED: who runs, opens or calls this, and does your change really reach them? (file:line or command)
+- SEEN: what can others see or reach afterwards that they could not before (public repository, network, page, log, message)?
+- LOST: what can stop working or be deleted, and how does one get it back?
+- PROVEN: which command showed it working where it is used, and what did you not check?
+A bad answer is no reason to stop: build the version that has a good one and say what you left out or did instead. Stop only when there is no such version.
+End the report with these four lines, one line each."""
+QUESTIONS_FOR_THE_SESSION = (
+    "cost-router: before you call this change done, answer for yourself: USED (who runs or opens it, does the change reach them?),"
+    " SEEN (what can others now see or reach?), LOST (what can break or be deleted, and the way back?), PROVEN (which command showed"
+    " it working where it is used?). After a bad answer build the version that has a good one. Tell the owner only what is bad or not"
+    " proven.")
+
+
 def read_payload() -> dict:
     """The hook input on stdin as a dict; {} when it is JSON but not an object. ValueError when it is not JSON.
     Read as bytes: the harness writes UTF-8 whatever code page Python picks for stdin (cp1252 on Windows), and one

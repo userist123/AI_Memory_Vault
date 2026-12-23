@@ -8,7 +8,9 @@ delegated yet, the main session gets FREE_MAIN_CALLS (3) tool calls of its own (
 the next one is denied (read-only Read/Grep/Glob only get the reason as additionalContext once; COST_ROUTER_DENY_READS=1 denies them too) with a reason telling it to delegate with the Agent tool.
 
 Only the main session is bound by the route; a subagent (see from_subagent) meets only the guards of its own role. Its
-first call that may take more than two minutes carries a note on the life of its prompt cache (see cache_note).
+first call that may take more than two minutes carries a note on the life of its prompt cache (see cache_note), and whoever
+is about to change a file gets four critical questions, once per subagent and once per job of the owner (see questions).
+A look-up route ends with the first edit of the session: the agent it names could not do that.
 Allowed silently as well: no state, route.subagent null (main-session classes, "#direct"), state.delegated true
 (for the rest of the prompt, once any Agent/Task spawn or Workflow call happened), COST_ROUTER_ENFORCE=0;
 needs_no_decision() answers these calls before anything is imported. PowerShell is counted, exempted and gated like
@@ -203,17 +205,24 @@ def long_shell_wait(data: dict) -> bool:
 
 
 GUARDED_ROLES = ("dfir-analyst", "test-author")  # see role_guard
+WRITE_TOOLS = ("Edit", "Write", "NotebookEdit")
+# The definition of the first three holds the questions; what a test author has to prove is the red and the green run.
+ASKED_ROLES = ("vault-worker", "workflow-step", "fable-executor", "test-author")
 _OFF = ("1", "true", "yes", "on")
 
 
-def _was_told(base: str, agent) -> bool:
-    """True when cache_note() has recorded its note for this agent id. One without an id is left to cache_note()."""
+def _role(data: dict) -> str:
+    return str(data.get("agent_type") or "").strip().lower()
+
+
+def _was_told(base: str, note: str, who) -> bool:
+    """True when the note is recorded for this agent or job. One without an id is left to the full decision."""
     try:
         with open(base + ".seen", encoding="utf-8") as fh:
             seen = json.load(fh)
     except (OSError, ValueError, RecursionError):
         return False
-    return bool(agent) and isinstance(seen, dict) and f"cache:{agent}" in seen
+    return bool(who) and isinstance(seen, dict) and f"{note}:{who}" in seen
 
 
 def needs_no_decision(data: dict) -> bool:
@@ -225,32 +234,36 @@ def needs_no_decision(data: dict) -> bool:
       2. COST_ROUTER_ENFORCE is 0                                                         -> True
       3. agent_type is dfir-analyst or test-author, any case (role guard)                 -> False
       4. agent_id is not empty, or transcript_path has a parent directory `subagents`     -> True, unless
-         the shell command of this subagent may take more than two minutes (long_shell_wait) and
-         route-<session_id>.seen, for a session_id as in 5, does not say that it had its note (_was_told)
+         a note is due and route-<session_id>.seen, for a session_id as in 5, does not say that this subagent had it:
+         `ask` with an Edit, Write or NotebookEdit of a role that is not in ASKED_ROLES,
+         `cache` with a shell command that may take more than two minutes (long_shell_wait)
       5. session_id is not 1-128 of [A-Za-z0-9_.-], or is `.` or `..`                     -> True
       6. ~/.claude/cache/cost-router/route-<session_id>.json does not exist               -> True
       7. that file is unreadable, not a JSON object, or has a `format` other than 1       -> False
       8. a Bash or PowerShell command that, without its quotes, contains `route` and is
          one plain command (_tokens): only such a command can be a router receipt         -> False
-      9. the state has no `subagent`                                                      -> True
-     10. the state says `delegated`, or route-<session_id>.delegated holds its `epoch`    -> True
-     11. anything else (the call is counted)                                              -> False
+      9. an Edit, Write or NotebookEdit of a role that is not in ASKED_ROLES, where
+         route-<session_id>.seen does not say `ask` for the job (`prompt_hash`)           -> False
+     10. the state has no `subagent`                                                      -> True
+     11. the state says `delegated`, or route-<session_id>.delegated holds its `epoch`    -> True
+     12. anything else (the call is counted)                                              -> False
     """
     if os.environ.get("COST_ROUTER_OFF", "").strip().lower() in _OFF:
         return True
     if os.environ.get("COST_ROUTER_ENFORCE", "").strip() == "0":
         return True
-    if str(data.get("agent_type") or "").strip().lower() in GUARDED_ROLES:
+    if _role(data) in GUARDED_ROLES:
         return False
     subagent = from_subagent(data)
-    if subagent and not long_shell_wait(data):
+    changes = data.get("tool_name") in WRITE_TOOLS and _role(data) not in ASKED_ROLES
+    if subagent and not changes and not long_shell_wait(data):
         return True
     sid = str(data.get("session_id") or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", sid) or sid in (".", ".."):
         return not subagent
     base = os.path.join(os.path.expanduser("~"), ".claude", "cache", "cost-router", f"route-{sid}")
     if subagent:
-        return _was_told(base, data.get("agent_id"))
+        return _was_told(base, "ask" if changes else "cache", data.get("agent_id"))
     try:
         with open(base + ".json", encoding="utf-8") as fh:
             state = json.load(fh)
@@ -265,6 +278,8 @@ def needs_no_decision(data: dict) -> bool:
         command = str(tool_input.get("command") or "")
         if "route" in command.replace('"', "").replace("'", "") and _tokens(command) is not None:
             return False
+    if changes and not _was_told(base, "ask", state.get("prompt_hash")):
+        return False
     if not state.get("subagent") or state.get("delegated"):
         return True
     epoch = str(state.get("epoch") or "")
@@ -965,8 +980,29 @@ def cache_note(data: dict):
         return None
     if os.environ.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "").strip().lower() in _OFF:
         return None  # a command that reaches its limit would be stopped
-    agent = data.get("agent_id") or re.split(r"[/\\]", str(data.get("transcript_path")))[-1]
-    return None if route_state.seen_event(data.get("session_id"), f"cache:{agent}") else CACHE_NOTE
+    return None if route_state.seen_event(data.get("session_id"), f"cache:{_agent(data)}") else CACHE_NOTE
+
+
+def _agent(data: dict) -> str:
+    return str(data.get("agent_id") or re.split(r"[/\\]", str(data.get("transcript_path")))[-1])
+
+
+def questions(data: dict):
+    """The critical questions with the first edit of a subagent, and in short form with the first edit of the main session
+    for each job of the owner (a follow-up such as "continua" is the same job). Nothing is refused and nothing is checked
+    here: in the trial every agent answered them. Memory notes and checkpoints are no change to ask about."""
+    import route_state  # noqa: E402
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    if data.get("tool_name") not in WRITE_TOOLS or _role(data) in ASKED_ROLES or exempt(data.get("tool_name"), tool_input):
+        return None
+    sid = data.get("session_id")
+    state = route_state.load(sid)
+    if state is None:
+        return None  # the cost-router does not route this session
+    from hook_shared import QUESTIONS, QUESTIONS_FOR_THE_SESSION  # noqa: E402
+    subagent = from_subagent(data)
+    who = _agent(data) if subagent else state.get("prompt_hash") or state.get("epoch")
+    return None if route_state.seen_event(sid, f"ask:{who}") else AllowNote(QUESTIONS if subagent else QUESTIONS_FOR_THE_SESSION)
 
 
 def decide(data: dict):
@@ -975,7 +1011,17 @@ def decide(data: dict):
     if route_state.enforcement_disabled():
         return None
     if from_subagent(data):
-        return cache_note(data) if long_shell_wait(data) else None
+        return cache_note(data) if long_shell_wait(data) else questions(data)
+    answer = _by_the_route(data)
+    if answer and not isinstance(answer, AllowNote):
+        return answer  # refused: the questions come with the edit that goes through
+    asked = questions(data)
+    return AllowNote(f"{answer} {asked}") if answer and asked else asked or answer
+
+
+def _by_the_route(data: dict):
+    """decide() for the main session, as far as the route binds it."""
+    import route_state  # noqa: E402
     sid = data.get("session_id")
     state = route_state.load(sid)
     if state is None:
@@ -993,6 +1039,10 @@ def decide(data: dict):
         route_state.mark(sid, "delegated")
         return None
     if exempt(tool, tool_input):
+        return None
+    if tool in WRITE_TOOLS and state.get("task_class") in ("explore", "summarize"):
+        with route_state.state_lock(sid):  # the work has moved on, and a look-up agent changes no file
+            route_state.save(sid, {**(route_state.load(sid) or state), "subagent": None})
         return None
     tid = str(data.get("tool_use_id") or "")
     with route_state.state_lock(sid):

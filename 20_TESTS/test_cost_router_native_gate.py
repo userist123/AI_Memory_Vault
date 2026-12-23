@@ -109,12 +109,15 @@ def _payload(**over) -> dict:
 
 
 def _state(**over) -> dict:
-    return {"task_class": "implement", "model": "sonnet", "subagent": "vault-worker", "prompt_hash": "ab",
+    return {"task_class": "implement", "model": "sonnet", "subagent": "vault-worker", "prompt_hash": "h1",
             "delegated": False, "main_calls": 5, "vault_routed": False, "direct": False, "epoch": "e1", "format": 1, **over}
 
 
 def _raw(value) -> bytes:
     return value if isinstance(value, bytes) else json.dumps(value).encode("utf-8")
+
+
+ASKED = {"ask:h1": True, "ask:a1": True}  # what questions() leaves behind for the job h1 and the agent a1
 
 
 def _cache(home: Path) -> Path:
@@ -123,14 +126,14 @@ def _cache(home: Path) -> Path:
 
 def _prepare(home: Path, state=None, marker=None, call=None) -> None:
     """State and marker belong to SID, or to the session of the call when that is one of OTHER_SIDS. A dict in place of
-    the marker names the files next to the state."""
+    the marker names the files next to the state. The critical questions count as asked unless it names a `.seen` file."""
     sid = call["session_id"] if isinstance(call, dict) and call.get("session_id") in OTHER_SIDS else SID
     shutil.rmtree(home, ignore_errors=True)
     _cache(home).mkdir(parents=True)
     if state is not None:
         (_cache(home) / f"route-{sid}.json").write_bytes(_raw(state))
     files = marker if isinstance(marker, dict) else {} if marker is None else {f"route-{sid}.delegated": marker}
-    for name, content in files.items():
+    for name, content in {f"route-{sid}.seen": ASKED, **files}.items():
         (_cache(home) / name).write_bytes(_raw(content))
 
 
@@ -197,6 +200,7 @@ def _command(command, tool: str = "Bash") -> dict:
 LONG = _agent_command(timeout=600_000)
 SEEN = f"route-{SID}.seen"
 TOLD = {SEEN: {"pre:toolu_00": 1, "cache:a1": True}}  # what cache_note() leaves behind for the agent a1
+EDIT = _payload(agent_id="a1", agent_type="general-purpose")
 NO_ROUTER_CALL = {  # commands with the word in them that _tokens() refuses; most hold only one sign that it refuses
     "a chain": "cd /w && cat route.py", "a list": "cat route.py; ls", "a pipe": "cat route.py | head",
     "a redirect": "cat < route.py", "an output file": "ls > route.txt", "a group": "{ cat route.py", "the end of a group": "cat route.py }",
@@ -222,11 +226,16 @@ QUIET = {  # name: (payload, state, marker or files, environment)
     "a session id with path characters": (_payload(session_id="../../evil"), _state(), None, {}),
     "a session id that is a directory": (_payload(session_id=".."), _state(), None, {}),
     "a session id that is too long": (_payload(session_id="a" * 129), _state(), None, {}),
-    "a call of a subagent": (_payload(agent_id="a1", agent_type="vault-worker"), _state(), None, {}),
+    "a call of a subagent": ({**EDIT, "tool_name": "Read"}, _state(), {SEEN: {}}, {}),
+    "an edit of a subagent that was asked": (EDIT, _state(), None, {}),
+    "a file of a subagent that was asked": ({**EDIT, "tool_name": "Write"}, _state(), {SEEN: {"ask:a1": True}}, {}),
+    "an edit of a role that holds the questions": ({**EDIT, "agent_type": "vault-worker"}, _state(), {SEEN: {}}, {}),
+    "a file of a role that holds the questions": (
+        {**EDIT, "agent_type": " Workflow-Step ", "tool_name": "Write"}, _state(), {SEEN: {}}, {}),
     "a shell call of a subagent": (_agent_command(), _state(), None, {}),
     "a subagent that waits two minutes": (_agent_command(timeout=120_000), _state(), None, {"BASH_DEFAULT_TIMEOUT_MS": "600000"}),
     "a subagent known by its transcript": (
-        _payload(transcript_path="C:\\h\\s1\\subagents\\agent-a.jsonl"),  # hygiene: intentional-absolute-path
+        {**_command("ls"), "transcript_path": "C:\\h\\s1\\subagents\\agent-a.jsonl"},  # hygiene: intentional-absolute-path
         _state(), None, {}),
     "switched off": (_payload(), _state(), None, {"COST_ROUTER_OFF": " True "}),
     "not enforced": (_payload(), _state(), None, {"COST_ROUTER_ENFORCE": "0"}),
@@ -234,7 +243,7 @@ QUIET = {  # name: (payload, state, marker or files, environment)
     "a shell command": (_payload(tool_name="Bash", tool_input={"command": "ls"}), _state(subagent=None), None, {}),
     "delegated in the state": (_payload(), _state(delegated=True), None, {}),
     "delegated by marker": (_payload(), _state(), b" e1\n", {}),
-    "a state without a format": (_payload(), {"subagent": None}, None, {}),
+    "a state without a format": (_payload(), {"subagent": None, "prompt_hash": "h1"}, None, {}),
     "a session id between spaces": (_payload(session_id=f" {SID} "), _state(subagent=None), None, {}),
 }
 
@@ -262,6 +271,25 @@ UNTOLD = {  # the hook has a note for each of these
     "a note file with a byte order mark": (LONG, None, {SEEN: b'\xef\xbb\xbf{"cache:a1": true}'}, {}),
     "a note file in another encoding": (LONG, None, {SEEN: b'{"cache:a1": true, "x": "\xff"}'}, {}),
 }
+FREE = _state(subagent=None)
+UNASKED = {  # the hook has the critical questions for each of these
+    "a first edit for the job": (_payload(), FREE, {SEEN: {}}, {}),
+    "a first file for the job": (_payload(tool_name="Write"), FREE, {SEEN: {}}, {}),
+    "a first notebook for the job": (_payload(tool_name="NotebookEdit"), FREE, {SEEN: {}}, {}),
+    "a first edit after delegation": (_payload(), _state(delegated=True), {SEEN: {}}, {}),
+    "the questions of another job": (_payload(), FREE, {SEEN: {"ask:h2": True, "ask:h11": True, "ask:": True, "h1": True}}, {}),
+    "another note with the name of the job": (_payload(), FREE, {SEEN: {"cache:h1": True}}, {}),
+    "questions in the file of another session": (_payload(), FREE, {"route-other.seen": ASKED, SEEN: {}}, {}),
+    "a job without a hash": (_payload(), _state(subagent=None, prompt_hash=""), {SEEN: {"ask:": True}}, {}),
+    "a first edit of a subagent": (EDIT, _state(), {SEEN: {}}, {}),
+    "a first file of a subagent": ({**EDIT, "tool_name": "Write"}, _state(), {SEEN: {}}, {}),
+    "a first notebook of a subagent": ({**EDIT, "tool_name": "NotebookEdit"}, _state(), {SEEN: {}}, {}),
+    "a first edit of a role with a similar name": ({**EDIT, "agent_type": "my-vault-worker"}, _state(), {SEEN: {}}, {}),
+    "the questions of another subagent": (EDIT, _state(), {SEEN: {"ask:a2": True, "ask:a11": True, "ask:": True, "a1": True}}, {}),
+    "a subagent that only knows about its cache": (EDIT, _state(), TOLD, {}),
+    "a first edit of a subagent without an id": (
+        {**EDIT, "agent_id": "", "transcript_path": "/h/s/subagents/agent-b.jsonl"}, _state(), {SEEN: {"ask:": True, "ask:None": True}}, {}),
+}
 WRAPPER = (SKILL / "lib" / "vault_router.py").as_posix()
 ROUTER_CALLS = [
     ROUTE, ROUTE.replace(" ", "\t"), "py -m routing.'rou'te_cli \"ro\"ute", "python -m cognitive_core.route_cli dispatch --goal x",
@@ -275,6 +303,8 @@ ROUTER_CALLS = [
 
 HANDED_OVER = {
     **UNTOLD,
+    **UNASKED,
+    "a subagent that waits longer and was only asked": (LONG, _state(), None, {}),
     **{f"router call {i}": (_command(c), _state(subagent=None), None, {}) for i, c in enumerate(ROUTER_CALLS)},
     "a router call in PowerShell": (_command(ROUTE, "PowerShell"), _state(delegated=True), None, {}),
     "a note file above the size limit": (LONG, None, {SEEN: _raw(TOLD[SEEN]) + b" " * (1 << 20)}, {}),
@@ -300,8 +330,8 @@ HANDED_OVER = {
     "an agent id that is no text": (_payload(agent_id=0), _state(), None, {}),
     "a session id Python strips": (_payload(session_id=f"\x1c{SID}\u00a0"), _state(), None, {}),
     "a session id that is no text": (_payload(session_id=7), None, None, {}),
-    "a file named subagents": (_payload(transcript_path="/h/p/subagents"), _state(), None, {}),
-    **{f"a transcript in {name}": (_payload(transcript_path=f"/h/{name}/a.jsonl"), _state(), None, {})
+    "a file named subagents": ({**_command("ls"), "transcript_path": "/h/p/subagents"}, _state(), None, {}),
+    **{f"a transcript in {name}": ({**_command("ls"), "transcript_path": f"/h/{name}/a.jsonl"}, _state(), None, {})
        for name in ("Subagents", "subagents-x", "x-subagents")},
     **{f"COST_ROUTER_OFF is {word}": (_payload(), _state(), None, {"COST_ROUTER_OFF": word}) for word in ("off", "no", "false")},
     "switched off with another word": (_payload(), _state(), None, {"COST_ROUTER_OFF": "0", "COST_ROUTER_ENFORCE": "1"}),
@@ -372,6 +402,18 @@ def test_the_hook_tells_every_subagent_that_was_not_told(tmp_path, enf, monkeypa
     assert code == 0 and json.loads(out)["hookSpecificOutput"]["additionalContext"] == str(enf.CACHE_NOTE)
 
 
+@pytest.mark.parametrize("name", UNASKED)
+def test_the_hook_asks_everyone_who_was_not_asked(tmp_path, enf, monkeypatch, name):
+    from hook_shared import QUESTIONS, QUESTIONS_FOR_THE_SESSION
+    call, state, files, extra = UNASKED[name]
+    home = tmp_path / "home"
+    _prepare(home, state, files)
+    code, out, _ = _hook_in_process(enf, home, _raw(call), monkeypatch, extra)
+    asked = QUESTIONS if "subagent" in name or "role" in name else QUESTIONS_FOR_THE_SESSION
+    assert code == 0 and json.loads(out)["hookSpecificOutput"] == {"hookEventName": "PreToolUse", "additionalContext": asked}
+    assert _hook_in_process(enf, home, _raw(call), monkeypatch, extra) == (0, "", True), "asked once"
+
+
 @pytest.mark.parametrize("command", ROUTER_CALLS, ids=lambda command: f"{command[:60]}-{len(command)}")
 def test_every_router_call_leaves_its_receipt(tmp_path, enf, monkeypatch, command):
     home = tmp_path / "home"
@@ -384,10 +426,12 @@ def test_every_router_call_leaves_its_receipt(tmp_path, enf, monkeypatch, comman
 @needs_rustc
 def test_the_program_reads_the_note_that_the_hook_wrote(tmp_path, built, enf, monkeypatch):
     home = tmp_path / "home"
-    for call in (LONG, {**LONG, "agent_id": " b-2 "}, {**LONG, "session_id": f" {OTHER_SIDS[0]}"}):
-        _prepare(home)
+    for call, words in ((LONG, "prompt cache"), ({**LONG, "agent_id": " b-2 "}, "prompt cache"),
+                        ({**LONG, "session_id": f" {OTHER_SIDS[0]}"}, "prompt cache"), (EDIT, "Critical questions"),
+                        ({**EDIT, "agent_id": " b-2 "}, "Critical questions"), (_payload(), "before you call this change done")):
+        _prepare(home, _state(subagent=None), {SEEN: {}})
         assert not _alone(built.gate, built, home, _raw(call))
-        assert "prompt cache" in _hook_in_process(enf, home, _raw(call), monkeypatch, {})[1]
+        assert words in _hook_in_process(enf, home, _raw(call), monkeypatch, {})[1]
         assert _alone(built.gate, built, home, _raw(call))
 
 
@@ -405,6 +449,7 @@ def test_a_damaged_note_file_is_left_to_python(tmp_path, built, enf, monkeypatch
 def test_a_note_path_that_cannot_be_read_is_left_to_python(tmp_path, built, enf, monkeypatch):
     home = tmp_path / "home"
     _prepare(home)
+    (_cache(home) / SEEN).unlink()
     (_cache(home) / SEEN).mkdir()
     assert not _alone(built.gate, built, home, _raw(LONG))
     assert "prompt cache" in _hook_in_process(enf, home, _raw(LONG), monkeypatch, {})[1]
@@ -482,9 +527,10 @@ def test_a_program_built_for_another_hook_never_answers_alone(tmp_path, built):
 
 def _mirrored_digest(enf) -> str:
     parts = [inspect.getsource(f) for f in (enf._read_stdin, enf.is_fable_executor, enf.from_subagent, enf.long_shell_wait,
-                                            enf._tokens, enf.invokes_router, enf.cache_note, enf._was_told,
+                                            enf._tokens, enf.invokes_router, enf.cache_note, enf.questions, enf._agent,
+                                            enf._role, enf._was_told,
                                             enf.needs_no_decision, enf.main)]
-    parts += [repr(x) for x in (enf.FABLE_EXECUTOR_ROLE, enf.GUARDED_ROLES, enf._OFF, enf.SHELL_TOOLS, enf.LONG_WAIT_MS,
+    parts += [repr(x) for x in (enf.FABLE_EXECUTOR_ROLE, enf.GUARDED_ROLES, enf._OFF, enf.SHELL_TOOLS, enf.LONG_WAIT_MS, enf.WRITE_TOOLS, enf.ASKED_ROLES,
                                 enf.MAX_COMMAND)]
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
 
@@ -579,7 +625,7 @@ def test_a_very_large_call_arrives_complete(tmp_path, built):
 ODD = ("", " ", "\x1c", "\u00a0", "\u2003", "\ufeff", "a1", " a1 ", "0", "\x00", "\U0001f600", None, 0, 1, False, True, [],
        {}, ["x"], 0.0)
 FIELDS = {
-    "agent_type": (*ODD, "vault-worker", "fable-executor", "FABLE-EXECUTOR", "p:fable-executor", "fable-executor:p",
+    "agent_type": (*ODD, "vault-worker", " Workflow-Step", "p:vault-worker", "fable-executor", "FABLE-EXECUTOR", "p:fable-executor", "fable-executor:p",
                    "\u00a0fable-executor", "dfir-analyst", "\x1cdfir-analyst\x1f", "Test-Author", "p:test-author",
                    "te\u017ft-author"),
     "agent_id": ODD,
@@ -596,6 +642,7 @@ FIELDS = {
 STATE_FIELDS = {
     "subagent": (*ODD, "vault-worker", "Explore"), "delegated": ODD, "epoch": (*ODD, "e1", "e1", "e2", " e1", "\u0103"),
     "format": (*ODD, 1, 1, 2, "1", 1.0, -1), "main_calls": (0, 2, 3, 9, "x", None),
+    "prompt_hash": (*ODD, "h1", "h2"), "task_class": ("explore", "summarize", "implement"),
 }
 MARKERS = (None, None, None, b"e1", b"e1", b"e1\r\n", b"e2", b"", b"\xff", b"\xc2\xa0e1", b"0", b"True")
 ENVIRONMENTS = (*({},) * 8, {"COST_ROUTER_OFF": "1"}, {"COST_ROUTER_OFF": "yes "}, {"COST_ROUTER_OFF": "0"},
@@ -604,7 +651,8 @@ ENVIRONMENTS = (*({},) * 8, {"COST_ROUTER_OFF": "1"}, {"COST_ROUTER_OFF": "yes "
                 *({"BASH_DEFAULT_TIMEOUT_MS": v} for v in ("600000", "60000", " 6e5", "\u00a0600000", "x", "")))
 SEEN_FILES = (*({},) * 3, *(TOLD,) * 4, *({SEEN: v} for v in (
     b"", b"{", [], ["cache:a1"], "cache:a1", {"cache:a2": True}, {"cache:": True}, {"cache: a1 ": None}, {"cache:0": 1}, {"a1": 1})),
-    {"route-.seen": {"cache:a1": True}}, {f"route-{'x' * 128}.seen": {"cache:a1": True}})
+    {"route-.seen": {"cache:a1": True}}, {f"route-{'x' * 128}.seen": {"cache:a1": True}},
+    *({SEEN: v} for v in ({}, {"ask:h1": True}, {"ask:a1": True}, {"ask:": True}, {**TOLD[SEEN], **ASKED})))
 WORDS = (*NO_ROUTER_CALL.values(), *ROUTER_CALLS)
 JOINTS = ("", " ", "\t", "\n", "\r", "\0", "'", '"', "\\", "`", "$", "$(", "#", " #", ";", "&&", "|", "<", ">", "(", ")", "{", "}",
           "\u00a0", "\u2028", "\u0103", "route", "x" * 1950)
@@ -645,7 +693,7 @@ def _random_case(rng: random.Random):
     elif kind < 0.5:
         usual = _command(_random_command(rng), rng.choice(("Bash", "PowerShell")))
     else:
-        usual = _payload()
+        usual = rng.choice((_payload(), _payload(), EDIT))
     call = json.dumps(_vary(rng, usual, FIELDS), ensure_ascii=rng.random() < 0.7).encode("utf-8", "surrogatepass")
     base = _state(**rng.choice(({}, {}, {"subagent": None}, {"delegated": True})))
     state = None if rng.random() < 0.15 else _raw(_vary(rng, base, STATE_FIELDS))
@@ -729,12 +777,19 @@ REMOVALS = {
     "the state format": ("        _ => return None,\n    }\n    if let", "        _ => {}\n    }\n    if let"),
     "a router receipt": ('.contains("route") &&', '.contains("\\0") &&'),
     "quotes in a command": ("""replace(['"', '\\''], "")""", """replace(['\\0'], "")"""),
-    "the note of this subagent": ('get(&seen, &format!("cache:{agent}")).map(|_| ())', "Some(())"),
-    "a note, not another entry": ('"cache:{agent}"', '"{agent}"'),
-    "the id as it was sent": ('let agent = text(call, "agent_id")?;', 'let agent = plain(text(call, "agent_id")?)?;'),
-    "a subagent with an id": ("if agent.is_empty() || !is_session_id(session) {", "if !is_session_id(session) {"),
-    "a subagent in a session with an id": ("if agent.is_empty() || !is_session_id(session) {", "if agent.is_empty() {"),
-    "a note file": ('read_file(&session_file(session, ".seen")?).ok()?', 'read_file(&session_file(session, ".seen")?).unwrap_or(format!("{{\\"cache:{agent}\\":1}}").into())'),
+    "the note of this subagent": ('get(&seen, &format!("{note}:{who}")).map(|_| ())', "Some(())"),
+    "a note, not another entry": ('"{note}:{who}"', '"{who}"'),
+    "the id as it was sent": ('let agent = text(&call, "agent_id")?;', 'let agent = plain(text(&call, "agent_id")?)?;'),
+    "a subagent with an id": ("if who.is_empty() || !is_session_id(session) {", "if !is_session_id(session) {"),
+    "a subagent in a session with an id": ("if who.is_empty() || !is_session_id(session) {", "if who.is_empty() {"),
+    "a note file": ('read_file(&session_file(session, ".seen")?).ok()?', 'read_file(&session_file(session, ".seen")?).unwrap_or(format!("{{\\"{note}:{who}\\":1}}").into())'),
+    "an edit of a subagent": ("return if changes {", "return if false {"),
+    "an edit of the session": ('was_told(&call, "ask", text(&state, "prompt_hash")?)?;', ""),
+    "the questions, not the other note": ('was_told(&call, "ask", agent)', 'was_told(&call, "cache", agent)'),
+    "the note, not the questions": ('was_told(&call, "cache", agent)', 'was_told(&call, "ask", agent)'),
+    **{f"{tool} changes something": ('["Edit", "Write", "NotebookEdit"]', "[" + ", ".join(
+        f'"{"-" if x == tool else x}"' for x in ("Edit", "Write", "NotebookEdit")) + "]") for tool in ("Edit", "Write", "NotebookEdit")},
+    "a role of exactly that name": ("ASKED_ROLES.contains(&role.as_str())", "ASKED_ROLES.iter().any(|name| role.contains(name))"),
     "a whole note file": ("Value::Object(seen) = parse(&raw)? else { return None }", "Some(Value::Object(seen)) = parse(&raw) else { return Some(()) }"),
     "the longest single command": ("MAX_COMMAND: usize = 2000;", "MAX_COMMAND: usize = 1999;"),
     "a length in characters": ("command.chars().count()", "command.len()"),

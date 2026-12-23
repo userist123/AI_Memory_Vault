@@ -144,12 +144,13 @@ def earlier(data: dict) -> dict:
 
 
 def renew_epoch(data: dict, prompt: str, esc: bool, local_only: bool = False, cloud_ok: bool = False,
-                local_mark: bool = False) -> bool:
+                local_mark: bool = False, new_work: bool = False) -> bool:
     """A follow-up ("continua", a short prompt that names no work) keeps the current route, but it is a NEW owner
     prompt: route_state.reset() gives it a fresh epoch and call budget, and the check/spawn failure ladder of the
     previous prompt no longer counts for the fable-executor gate. The local_only scan of the prompt is merged into
-    `spec`, an order to keep the work on this machine takes the subagent away, #cloud lifts such an order. No state yet:
-    an unrouted one is written so the scan is still recorded. True when all of it is on disk. Never raises."""
+    `spec`, an order to keep the work on this machine takes the subagent away, #cloud lifts such an order. So does
+    `new_work` after a look-up: "repara-le" is no work for the agent that found the buttons. No state yet: an unrouted
+    one is written so the scan is still recorded. True when all of it is on disk. Never raises."""
     try:
         import route_state  # noqa: E402
         sid = data.get("session_id")
@@ -167,7 +168,7 @@ def renew_epoch(data: dict, prompt: str, esc: bool, local_only: bool = False, cl
                          spec=([str(x)[:40] for x in old if x] + [x for x in hits if x not in old])[:MAX_SPEC])
             if local_only or cloud_ok:
                 state.update(local_only=local_only, cloud_ok=not local_only, local_mark=local_mark)
-            if local_only:
+            if local_only or new_work and state.get("task_class") in ("explore", "summarize"):
                 state["subagent"] = None
             return route_state.reset(sid, state)
     except Exception:
@@ -370,7 +371,8 @@ def main() -> int:
             saved = persist(data, prompt, direct=True, spec=_local_only(prompt), esc=esc, followup=True,
                             local_only=local or kept, cloud_ok=cloud_ok or before.get("cloud_ok") is True, local_mark=local_mark)
         else:  # route kept; new prompt epoch + local_only scan (M12)
-            saved = renew_epoch(data, prompt, esc, local, cloud_ok, local_mark)
+            new_work = typed and not command and bool(words) and text.lower().rstrip(".!") not in TRIVIAL and "?" not in text
+            saved = renew_epoch(data, prompt, esc, local, cloud_ok, local_mark, new_work)
         # the size reminder applies to a follow-up too
         return say(local_line("this work", local_mark, saved) if local
                    else "cost-router: #cloud: agents may do this work" if cloud_ok else "")

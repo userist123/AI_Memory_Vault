@@ -70,10 +70,10 @@ def _prompt(home, prompt, sid=SID):
     return _run(PROMPT_HOOK, {"session_id": sid, "prompt": prompt}, home)
 
 
-def _tool(home, tool="Edit", tool_input=None, sid=SID, extra=None, **env):
-    # default tool is Edit: read-only tools (Read/Grep/Glob) are never denied by default (see the DENY_READS tests)
-    payload = {"session_id": sid, "tool_name": tool,
-               "tool_input": tool_input or {"file_path": "/x", "old_string": "a", "new_string": "b"}, **(extra or {})}
+def _tool(home, tool="Bash", tool_input=None, sid=SID, extra=None, **env):
+    # default tool is Bash: read-only tools (Read/Grep/Glob) are never denied by default (see the DENY_READS tests), and
+    # the first edit has more to hear than the route (test_cost_router_questions.py)
+    payload = {"session_id": sid, "tool_name": tool, "tool_input": tool_input or {"command": "ls"}, **(extra or {})}
     r = _run(ENFORCE_HOOK, payload, home, **env)
     return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else None
 

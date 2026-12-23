@@ -8,7 +8,7 @@
 //! with the bytes it received and passes on its output and exit code. The rules live in the hook: `is_quiet` mirrors
 //! its needs_no_decision(), and may only ever be stricter. No deny text, allowlist or route logic belongs here.
 //!
-//! Mirrors: 9c4e00aa0d81d3a6e914774569a06d7f159e50a7de73d126538dfde1202fe271
+//! Mirrors: ab99d67d530504c14b344fe5ff0ba4c5b8580472a6e733c53d75da37db0f7531
 //! (sha256 of the mirrored Python source; test_cost_router_native_gate.py prints the new value once the rules change)
 
 use std::borrow::Cow;
@@ -25,6 +25,8 @@ use std::thread;
 /// other rules or a damaged hook does not match, and then the hook itself decides.
 const HOOK_SHA256: Option<&str> = option_env!("COST_ROUTER_HOOK_SHA256");
 const GUARDED_ROLES: [&str; 3] = ["fable-executor", "dfir-analyst", "test-author"];
+const WRITE_TOOLS: [&str; 3] = ["Edit", "Write", "NotebookEdit"]; // the first one carries the critical questions
+const ASKED_ROLES: [&str; 2] = ["vault-worker", "workflow-step"]; // their definition holds them
 const LONG_WAIT_MS: u32 = 120_000; // the hook has a note for a subagent whose command may take longer
 const MAX_COMMAND: usize = 2000; // characters: the hook takes no longer command for a router call
 const MAX_INPUT: usize = 16 << 20; // a larger call is passed on without being parsed
@@ -71,8 +73,14 @@ fn is_quiet(input: &[u8]) -> Option<()> {
     if plain_env("COST_ROUTER_ENFORCE")? == "0" {
         return Some(());
     }
+    let changes = WRITE_TOOLS.contains(&text(&call, "tool_name")?) && !ASKED_ROLES.contains(&role.as_str());
     if !plain(text(&call, "agent_id")?)?.is_empty() || in_subagents_dir(text(&call, "transcript_path")?) {
-        return ends_soon(&call).or_else(|| was_told(&call));
+        let agent = text(&call, "agent_id")?; // with its outer spaces, as the hook writes it
+        return if changes {
+            was_told(&call, "ask", agent)
+        } else {
+            ends_soon(&call).or_else(|| was_told(&call, "cache", agent))
+        };
     }
     let session = plain(text(&call, "session_id")?)?;
     if !is_session_id(session) {
@@ -93,6 +101,9 @@ fn is_quiet(input: &[u8]) -> Option<()> {
         if command.replace(['"', '\''], "").contains("route") && is_single(command) {
             return None;
         }
+    }
+    if changes {
+        was_told(&call, "ask", text(&state, "prompt_hash")?)?;
     }
     if !is_true(get(&state, "subagent"))? || is_true(get(&state, "delegated"))? {
         return Some(());
@@ -126,16 +137,15 @@ fn ends_soon(call: &Object) -> Option<()> {
     (limit <= LONG_WAIT_MS && (limit > 0 || default.is_empty())).then_some(())
 }
 
-/// Some(()) when the hook has recorded its note about the prompt cache for this agent id.
-fn was_told(call: &Object) -> Option<()> {
-    let agent = text(call, "agent_id")?; // with its outer spaces, as the hook writes it
+/// Some(()) when the hook has recorded that this agent, or the job of the owner, had this note.
+fn was_told(call: &Object, note: &str, who: &str) -> Option<()> {
     let session = plain(text(call, "session_id")?)?;
-    if agent.is_empty() || !is_session_id(session) {
+    if who.is_empty() || !is_session_id(session) {
         return None;
     }
     let raw = read_file(&session_file(session, ".seen")?).ok()?;
     let Value::Object(seen) = parse(&raw)? else { return None };
-    get(&seen, &format!("cache:{agent}")).map(|_| ())
+    get(&seen, &format!("{note}:{who}")).map(|_| ())
 }
 
 /// Mirrors _tokens(): false for a chain, a pipe, a script or an unfinished quote. None of them can be a router call.
