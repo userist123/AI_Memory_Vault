@@ -222,6 +222,9 @@ public sealed partial class PiiMasker
         /// <summary>False for an ordinary word written otherwise than the case writes the name: the label „Raport” of a table is not the account „raport”.</summary>
         public bool IsNameAsWritten(string text) => !_entries.TryGetValue(NameSpelling.Fold(text), out var entry) || !entry.IsWord || entry.IsWritten(text);
 
+        /// <summary>An account or a person known by exactly these letters, which are no ordinary word.</summary>
+        public bool IsPerson(string folded) => _entries.TryGetValue(folded, out var entry) && entry is { User: true, IsWord: false, OnlyAnnounced: false } && folded.All(char.IsLetter);
+
         public bool IsStationAsWritten(string text) => _entries.TryGetValue(NameSpelling.Fold(text), out var entry) && entry.IsOnlyStation(text);
     }
 
@@ -288,6 +291,7 @@ public sealed partial class PiiMasker
                         if (edges[b] - edges[a] > 1) pseudonym = NameAt(start = edges[a], edges[b]);
                 if (pseudonym is not null && f.Substring(i, word - i) is var joined && NamesOfPrograms.Any(joined.Contains)) pseudonym = null;
             }
+            if (pseudonym is null && (pseudonym = Declined(i, word)) is not null) (start, end, listed, columned) = (i, word, Said.Nothing, false);
             if (pseudonym is null) { i = word; continue; }
             int from = Original(start);
             (made ??= new()).Append(s, copied, from - copied);
@@ -333,6 +337,20 @@ public sealed partial class PiiMasker
             return null;
         }
 
+        // „laptopul Popescului”, „contul Ioanei”, „Monicăi”: the genitive of a name, written with a capital („romanului” is a book). A short one („Anei”) only for the name of a person
+        string? Declined(int start, int stop)
+        {
+            var word = f.AsSpan(start, stop - start);
+            if (word.Length is < 4 or > LongestJoined || !char.IsUpper(s[Original(start)]) || Keep.Contains(PiiCategory.Users)) return null;
+            foreach (var (ending, nominative) in Genitives)
+            {
+                if (!word.EndsWith(ending, StringComparison.Ordinal)) continue;
+                var name = string.Concat(word[..^ending.Length], nominative);
+                if (_known.IsPerson(name) && (name.Length >= ShortestJoined || name.Length >= 3 && _parts.Contains(name))) return _users[name];
+            }
+            return null;
+        }
+
         // where one word ends and another begins with no sign between them: „cv|Popescu”, „CV|Popescu”, „POPESCU|cv”, „PC01|backup”
         bool IsEdge(int k)
         {
@@ -361,6 +379,9 @@ public sealed partial class PiiMasker
             return !(start > 1 && f[start - 1] == ' ' && Capitals(before, start - 1)) && !(after < f.Length && f[stop] == ' ' && Capitals(after, WordEnd(f, after)));
         }
     }
+
+    /// <summary>„Popescu-lui”, „Bogdan-ului”, „Elen-ei”, „Monic-ăi”, „Andree-i”, without their diacritics.</summary>
+    private static readonly (string Ending, string Nominative)[] Genitives = [("lui", ""), ("ului", ""), ("ei", "a"), ("ai", "a"), ("i", "a")];
 
     /// <summary>A longer run of letters and digits is an encoded text: no file name and no word.</summary>
     private const int LongestJoined = 64;

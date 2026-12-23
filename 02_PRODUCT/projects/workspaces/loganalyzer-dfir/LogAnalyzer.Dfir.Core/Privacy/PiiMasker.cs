@@ -559,6 +559,8 @@ public sealed partial class PiiMasker
         if (WholeNames(text) is { } names) return names;
         var s = NameSpelling.Composed(SecretMask.Apply(text));   // the password in a command leaves in no output, masked or not
         Reserve(s, takeBack: false);
+        // letters written by their number: read first, and printed so only when somebody is named there
+        if (depth < DeepestCode && NameSpelling.Composed(WithLetters(s)) is var read && read != s && MaskAll(read, depth + 1) is var named && named != read) return named;
         if (s.Length >= 16) s = MaskCodes(s, depth);
         foreach (var c in _caseIds) s = s.Replace(c.Id, c.Before + StationOf(c.Station) + c.After, StringComparison.OrdinalIgnoreCase);
         if (s.Contains('…')) s = CutWord.Replace(s, m => MaskCut(m.Value));

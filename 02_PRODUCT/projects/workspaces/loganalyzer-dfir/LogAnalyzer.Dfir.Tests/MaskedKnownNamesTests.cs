@@ -36,6 +36,9 @@ public class MaskedKnownNamesTests
     [InlineData("S-a deschis „%C8%98tef%C4%83nescu.pdf”.", "S-a deschis „Utilizator-1.pdf”.")]
     [InlineData("S-a deschis %C8%98tef%C4%83nes…", "S-a deschis Utilizator-1…")]
     [InlineData("%25C8%2598tef%25C4%2583nescu.pdf", "Utilizator-1.pdf")]
+    // an old program writes one byte for a letter
+    [InlineData("file:///D:/acte/%AAtef%E3nescu.pdf", "file:///D:/acte/Utilizator-1.pdf")]
+    [InlineData("https://site.example/get?f=%FEara%20%batef%e3nescu.pdf&x=%FEar%E3", "https://site.example/get?f=%FEara%20Utilizator-1.pdf&x=%FEar%E3")]
     public void A_known_name_written_with_percent_signs_is_masked(string text, string expected) => Same(new PiiMasker().KnownUser("ștefănescu"), expected, text);
 
     [Fact]
@@ -63,6 +66,64 @@ public class MaskedKnownNamesTests
         var m = new PiiMasker().KnownUser("popescu");
         Assert.Equal("IP-1, IP-1, IP-1", m.Mask("fe80::1c2b:3d4e:5f60:7182, fe80::1c2b:3d4e:5f60:7182%41, fe80::1c2b:3d4e:5f60:7182%20"));
     }
+
+    // ---- letters written by their number ----
+
+    [Theory]
+    [InlineData("""{"nume":"\u0218tef\u0103nescu","tara":"\u021bar\u0103"}""", """{"nume":"Utilizator-1","tara":"țară"}""")]
+    [InlineData("""{"text":"{\"nume\":\"\\u0218tef\\u0103nescu\"}"}""", """{"text":"{\"nume\":\"Utilizator-1\"}"}""")]
+    [InlineData("""{"cale":"C:\\Users\\\u0219tef\u0103nescu\\x.pdf"}""", """{"cale":"C:\\Users\\Utilizator-1\\x.pdf"}""")]
+    [InlineData("""D:\acte\x.json: {"nume":"\u0218tef\u0103nescu"}""", """D:\acte\x.json: {"nume":"Utilizator-1"}""")]
+    [InlineData(@"D:\acte\x.txt spune \u0218tef\u0103nescu", @"D:\acte\x.txt spune Utilizator-1")]
+    [InlineData("https://site.example/get?f=%u0218tef%u0103nescu.pdf", "https://site.example/get?f=Utilizator-1.pdf")]
+    [InlineData("S-a deschis &#536;tef&#259;nescu.pdf", "S-a deschis Utilizator-1.pdf")]
+    [InlineData("S-a deschis &#x218;tef&#X103;nescu.pdf", "S-a deschis Utilizator-1.pdf")]
+    [InlineData("S-a deschis &amp;#536;tef&amp;#259;nescu.pdf", "S-a deschis Utilizator-1.pdf")]
+    [InlineData("S&#806;tefa&#774;nescu, &#115;&#116;&#101;&#102;anescu", "Utilizator-1, Utilizator-1")]
+    public void A_known_name_written_with_the_numbers_of_its_letters_is_masked(string text, string expected) => Same(new PiiMasker().KnownUser("ștefănescu"), expected, text);
+
+    [Theory]
+    [InlineData("""{"tara":"\u021bar\u0103","semn":"\u0022"}""")]
+    [InlineData("&#539;ar&#259; &lt;b&gt; &amp; &icirc;n &#0; &#1114112; &nimic; &")]
+    [InlineData(@"D:\acte\u0219\x.pdf, \u, \u02, %u, %u02G1, \\\\\\u")]
+    public void What_names_nobody_keeps_its_form(string text) => Same(new PiiMasker().KnownUser("ștefănescu").KnownHost("PC01"), text, text);
+
+    [Fact]
+    public void A_folder_that_looks_like_a_letter_is_a_folder()
+    {
+        var m = new PiiMasker().KnownUser("ștefănescu");
+        Same(m, @"C:\Users\Utilizator-2\Desktop\Utilizator-1.pdf", @"C:\Users\u0219\Desktop\ștefănescu.pdf");
+        Same(m, @"C:\Documents and Settings\Utilizator-2\Utilizator-1.pdf", @"C:\Documents and Settings\u0219\ștefănescu.pdf");
+        Same(m, @"\\Statie-1\Utilizator-2\Utilizator-1.pdf", @"\\srv01\u0219\ștefănescu.pdf");
+    }
+
+    [Fact]
+    public void Many_letters_written_by_their_number_take_no_time()
+    {
+        var m = new PiiMasker().KnownUser("ștefănescu");
+        foreach (var piece in new[] { @"\u0219", @"D:\u0219", @"\\u0219 ", "&#537;", "&amp;amp;amp;amp;", "%BA", @"\" })
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            m.Mask(string.Concat(Enumerable.Repeat(piece, 100_000 / piece.Length)));
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{piece}: {watch.Elapsed}");
+        }
+    }
+
+    // ---- the genitive ----
+
+    [Theory]
+    [InlineData("laptopul Popescului și contul Ioanei", "laptopul Utilizator-1 și contul Utilizator-1")]
+    [InlineData("mapa POPESCULUI, mapa popescului", "mapa Utilizator-1, mapa popescului")]
+    [InlineData("mapa Radului, stick-ul Bogdanului", "mapa Utilizator-2, stick-ul Utilizator-2")]
+    [InlineData("mapa Monicăi, mapa Monicai, mapa Andreei, mapa Anei", "mapa Utilizator-3, mapa Utilizator-3, mapa Utilizator-3, mapa Utilizator-4")]
+    public void The_genitive_of_a_known_name_is_masked(string text, string expected) =>
+        Same(new PiiMasker().KnownPerson("Popescu Ioana").KnownPerson("Radu Bogdan").KnownPerson("Monica Andreea").KnownPerson("Ana Stan"), expected, text);
+
+    [Theory]
+    [InlineData("Portului, serverului, Arhivei, arhivei, laptopului, Ionilor, anei, lui, ei, ai, i")]
+    [InlineData("Domnului director i s-a cerut parola serverului")]
+    public void The_genitive_of_an_ordinary_word_names_nobody(string text) =>
+        Same(new PiiMasker().KnownUser("port").KnownUser("arhiva").KnownUser("server").KnownPerson("Ana Stan"), text, text);
 
     // ---- the code of a command ----
 
