@@ -63,6 +63,23 @@ public static class InvestigationReportText
         return RoText.StripVolumes(SecretMask.Apply(retell ? LogAnalyzer.Dfir.Language.PlainStory.Tell(f, personOf, zone, accountOfSid) : f.Plain));
     }
 
+    // ---- The version that made the analysis ----
+
+    /// <summary>
+    /// Said when the analysis kept in the case was made by another version than the one that writes the report: the footer names only the second, and what it looks for in addition would seem looked for already
+    /// (review R31-3). Empty when they are the same, or when the case does not say.
+    /// </summary>
+    public static string AnalysisVersionLine(InvestigationResult r)
+    {
+        const string Now = DfirInfo.ApplicationVersion;
+        // the last run is the one whose results the case holds
+        var made = r.Run?.ApplicationVersion ?? LogAnalyzer.Dfir.Case.AnalysisRuns.List(r.Case).LastOrDefault()?.ApplicationVersion ?? "";
+        if (made.Length == 0 || made == Now) return "";
+        var by = $"Analiza a fost făcută cu LogAnalyzer {made}, iar raportul este scris cu ";
+        return Version.TryParse(made, out var older) && older > Version.Parse(Now) ? by + $"o versiune mai veche, LogAnalyzer {Now}."
+            : by + $"LogAnalyzer {Now}. Ce caută în plus în probe versiunea {Now} nu a fost încă căutat: apare numai după „Reanalizează cazul deschis”.";
+    }
+
     // ---- Repeated collector errors ----
 
     private static readonly Regex ChannelError = new(@"^(?<ch>[^:]{1,80}): (?<rest>.+)$", RegexOptions.Singleline | RegexOptions.Compiled);
