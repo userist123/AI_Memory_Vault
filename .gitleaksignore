@@ -15,3 +15,7 @@
 # test checks that a password is never shown. Example user, reserved host example.invalid, no secret.
 # Checked 2026-12-22 against the commit content; exception approved by the owner.
 55cc89c535328075bd7b7541ed9c0d040d28e1ac:02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.UI.Tests/EventFactsTests.cs:curl-auth-user:172
+# curl-auth-user matched an invented command line in a unit test on the owner's loganalyzer branch (PR #446); the test
+# checks that a password is hidden. Example user, reserved address 192.0.2.7, no secret. Checked 2026-12-22 against the
+# commit content; exception approved by the owner.
+ac60e35428b50a2f5997798fe7e09acc60836c4a:02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.UI.Tests/Wave10SecretTests.cs:curl-auth-user:31
