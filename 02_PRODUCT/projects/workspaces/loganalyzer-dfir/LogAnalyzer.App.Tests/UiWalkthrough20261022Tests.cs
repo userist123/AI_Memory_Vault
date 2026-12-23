@@ -60,7 +60,7 @@ public sealed class UiWalkthrough20261022Tests
     public void The_no_data_banner_title_and_subtitle_differ_and_the_subtitle_says_what_collect_does()
     {
         Assert.NotEqual(CollectAllState.EmptyTitle, CollectAllState.EmptySubtitle);
-        Assert.Contains("Colectează acum", CollectAllState.EmptySubtitle);
+        Assert.Contains("Colectează tot", CollectAllState.EmptySubtitle);
         Assert.Contains("doar citire", CollectAllState.EmptySubtitle);
         var panel = File.ReadAllText(Path.Combine(AppDir(), "Views", "Controls", "NoDataPanel.xaml"));
         Assert.Contains("CollectAllState.EmptyTitle", panel);

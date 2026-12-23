@@ -40,6 +40,30 @@ public sealed record RecentCaseView(RecentCase Entry, bool Exists)
     /// <summary>Display only: the last-opened time on the clock of the tables, dd.MM.yyyy HH:mm.</summary>
     public string LastOpenedLocalText => "deschis ultima dată " + Language.StationClock.Shown(Entry.LastOpenedUtc, "dd.MM.yyyy HH:mm");
 
+    /// <summary>Display only: „stația X” from the case file; empty when it is missing or cannot be read. Two cases with the same default name are told apart by it (T8-18).</summary>
+    public string StationText
+    {
+        get
+        {
+            try
+            {
+                var file = System.IO.Path.Combine(Entry.Path, "case.json");
+                return System.IO.File.Exists(file) && IO.Json.Read<Model.CaseInfo>(file) is { Host.Length: > 0 } info ? "stația " + info.Host : "";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) { return ""; }
+        }
+    }
+
+    /// <summary>Display only: the end of the path, where two folders differ (the beginning is the same profile folder).</summary>
+    public string PathTail
+    {
+        get
+        {
+            var parts = Entry.Path.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length <= 2 ? Entry.Path : "…\\" + parts[^2] + "\\" + parts[^1];
+        }
+    }
+
     /// <summary>Name announced by a screen reader for the list row (evaluation 2026-11-05: the record text with the full profile path was announced).</summary>
     public override string ToString() => $"{Entry.Title}, {DisplayState}, {LastOpenedLocalText}";
 }

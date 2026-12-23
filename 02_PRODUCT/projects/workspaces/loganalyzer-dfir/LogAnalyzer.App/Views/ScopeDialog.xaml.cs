@@ -5,6 +5,26 @@ using LogAnalyzer.Dfir.Model;
 
 namespace LogAnalyzer.UI.Views
 {
+    /// <summary>The sentence of the scope dialog about what is missing; apart from the window so it can be tested.</summary>
+    internal static class ScopeMissingText
+    {
+        /// <summary>The missing fields under the names the dialog shows beside them (lab VM 2026-11-06: it showed internal keys; T9-30: other names than on the screen).</summary>
+        internal static string Of(System.Collections.Generic.IReadOnlyList<string> missing) => missing.Count == 0 ? "" :
+            "Câmpuri lipsă sau inconsistente: " + string.Join(", ", System.Linq.Enumerable.Select(missing, key => key switch
+            {
+                "purpose" => "„Scop”",
+                "approver" => "„Aprobator”",
+                "systems in scope" => "„Sisteme în scop”",
+                "period.from" => "„Perioada de la”",
+                "period.to" => "„până la”",
+                "period (to precedes from)" => "„până la” (data de sfârșit e înaintea celei de început)",
+                "legal basis" => "„Motivul”",
+                "system category (network)" => "„Categoria sistemului”",
+                "system category (classified/unclassified)" => "„Clasificare”",
+                _ => key,
+            }));
+    }
+
     /// <summary>
     /// Owner decision 28: the scope of the station's LIVE case, confirmed by the operator before the first LIVE use after each start (or right after an emergency
     /// containment that started on the provisional scope), and again from „Schimbă scopul…”. Only for this station's case: evidence brought from another station has its scope in
@@ -35,6 +55,9 @@ namespace LogAnalyzer.UI.Views
             LegalBox.SelectedIndex = _form.LegalBasisIndex; NetworkBox.SelectedIndex = _form.NetworkIndex; ClassBox.SelectedIndex = _form.ClassificationIndex;
             ShowPeriodWarning();
             ToPicker.SelectedDateChanged += (_, _) => ShowPeriodWarning();
+            foreach (var box in new[] { PurposeBox, ApproverBox, SystemsBox, MarkingBox }) box.TextChanged += (_, _) => ShowMissingAgain();
+            foreach (var list in new[] { LegalBox, NetworkBox, ClassBox }) list.SelectionChanged += (_, _) => ShowMissingAgain();
+            foreach (var picker in new[] { FromPicker, ToPicker }) picker.SelectedDateChanged += (_, _) => ShowMissingAgain();
         }
 
         // Non-blocking: the operator may confirm a past period (an audit of an earlier interval); the pipeline also records it in the case audit.
@@ -60,12 +83,40 @@ namespace LogAnalyzer.UI.Views
             ReadFields();
             if (!_form.TryBuild(out var scope, out var missing))
             {
-                // in Romanian, as the wizard says them (lab VM 2026-11-06: the dialog showed the internal key „period.to”)
-                ErrorText.Text = "Câmpuri lipsă sau inconsistente: " + string.Join(", ", System.Linq.Enumerable.Select(missing, LogAnalyzer.UI.ViewModels.InvestigationViewModel.ScopeFieldRo));
+                ShowMissing(missing);
                 return;
             }
             Result = scope;
             DialogResult = true;
+        }
+
+        /// <summary>After a refused confirmation the sentence and the borders follow what is typed (T9-30).</summary>
+        private void ShowMissingAgain()
+        {
+            if (ErrorText.Text.Length == 0) return;
+            ReadFields();
+            ShowMissing(_form.TryBuild(out _, out var missing) ? [] : missing);
+        }
+
+        private void ShowMissing(System.Collections.Generic.IReadOnlyList<string> missing)
+        {
+            ErrorText.Text = ScopeMissingText.Of(missing);
+            foreach (var (key, field) in new (string, System.Windows.Controls.Control)[]
+                     {
+                         ("purpose", PurposeBox), ("approver", ApproverBox), ("systems in scope", SystemsBox), ("period.from", FromPicker), ("period.to", ToPicker),
+                         ("period (to precedes from)", ToPicker), ("legal basis", LegalBox), ("system category (network)", NetworkBox), ("system category (classified/unclassified)", ClassBox),
+                     })
+                field.ClearValue(BorderBrushProperty);
+            foreach (var key in missing)
+            {
+                System.Windows.Controls.Control? field = key switch
+                {
+                    "purpose" => PurposeBox, "approver" => ApproverBox, "systems in scope" => SystemsBox, "period.from" => FromPicker,
+                    "period.to" or "period (to precedes from)" => ToPicker, "legal basis" => LegalBox,
+                    "system category (network)" => NetworkBox, "system category (classified/unclassified)" => ClassBox, _ => null,
+                };
+                field?.SetResourceReference(BorderBrushProperty, "CriticalBrush");
+            }
         }
 
         private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;

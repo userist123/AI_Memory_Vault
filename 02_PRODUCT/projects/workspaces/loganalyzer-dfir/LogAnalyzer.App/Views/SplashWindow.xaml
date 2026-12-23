@@ -14,14 +14,14 @@
                 </Border>
                 <TextBlock Text="LogAnalyzer" FontSize="22" FontWeight="Black" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                 <Border Margin="10,0,0,0" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource PrimaryAccentBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
-                    <TextBlock x:Name="TxtVersion" FontSize="10" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                    <TextBlock x:Name="TxtVersion" FontSize="12" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                 </Border>
             </StackPanel>
             
-            <TextBlock Text="Analiză criminalistică a jurnalelor și răspuns la incidente" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,26"/>
+            <TextBlock Text="Controlul stației, analiza jurnalelor și răspuns la incidente" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,26"/>
             
             <ProgressBar x:Name="ProgBar" Width="360" Height="6" IsIndeterminate="True" Foreground="{StaticResource PrimaryAccentBrush}" Background="{StaticResource CanvasBrush}" BorderThickness="0"/>
-            <TextBlock x:Name="TxtStatus" Text="Se pornește motorul de analiză și baza de date criptată..." FontSize="11" Foreground="{StaticResource CyanAccentBrush}" HorizontalAlignment="Center" Margin="0,18,0,0"/>
+            <TextBlock x:Name="TxtStatus" Text="Se pornește motorul de analiză și baza de date criptată..." FontSize="12" Foreground="{StaticResource CyanAccentBrush}" HorizontalAlignment="Center" Margin="0,18,0,0"/>
         </StackPanel>
     </Border>
 </Window>

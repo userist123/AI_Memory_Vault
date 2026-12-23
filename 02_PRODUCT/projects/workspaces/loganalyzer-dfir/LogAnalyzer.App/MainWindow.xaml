@@ -25,6 +25,7 @@
         <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding Home.SignControlReportCommand}"/>
         <KeyBinding Key="E" Modifiers="Control" Command="{Binding Home.ExportForOfficerCommand}"/>
         <KeyBinding Key="F1" Command="{Binding OpenGlossaryCommand}"/>
+        <KeyBinding Key="L" Modifiers="Control+Shift" Command="{x:Static services:SessionGuard.LockCommand}"/>
         <KeyBinding Key="OemComma" Modifiers="Control" Command="{Binding OpenSettingsCommand}"/>
     </Window.InputBindings>
 
@@ -91,14 +92,14 @@
                         Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1180}">
                     <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFontFamily}" FontSize="14"/>
                 </Button>
-                <Button Grid.Column="1" HorizontalAlignment="Left" Margin="54,0,0,0" Padding="9,7" VerticalAlignment="Center" Command="{Binding ToggleCommandPaletteCommand}" Content="Pagini" FontSize="11.5"
+                <Button Grid.Column="1" HorizontalAlignment="Left" Margin="54,0,0,0" Padding="9,7" VerticalAlignment="Center" Command="{Binding ToggleCommandPaletteCommand}" Content="Pagini" FontSize="12"
                         Style="{StaticResource FrameButtonStyle}" ToolTip="Salt rapid la o pagină (Ctrl+K)" AutomationProperties.Name="Salt rapid la o pagină (Ctrl+K)"
                         Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1180}"/>
                 <Grid Grid.Column="1" HorizontalAlignment="Stretch" MinWidth="120" MaxWidth="440" Margin="12,0" VerticalAlignment="Center"
                       Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1180}">
                     <!-- the hint of the empty box must not widen the header: „Notițe” left it at „Expert” -->
                     <views:NoWidthOfItsOwn>
-                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FrameSearchBoxStyle}" Tag="Caută în evenimente, reguli și artefacte" Height="34" Padding="32,6,64,6" FontSize="11.5" ToolTip="Scrieți ce căutați și apăsați Enter: apare lista cu ce s-a găsit. Ctrl+K este saltul rapid la o pagină." AutomationProperties.Name="Căutare">
+                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource FrameSearchBoxStyle}" Tag="Caută în evenimente, reguli și artefacte" Height="34" Padding="32,6,64,6" FontSize="12" ToolTip="Scrieți ce căutați și apăsați Enter: apare lista cu ce s-a găsit. Ctrl+K este saltul rapid la o pagină." AutomationProperties.Name="Căutare">
                         <TextBox.InputBindings>
                             <KeyBinding Key="Enter" Command="{Binding SearchCommand}"/>
                             <KeyBinding Key="Escape" Command="{Binding CloseSearchCommand}"/>
@@ -108,7 +109,7 @@
                     <Path Data="M 9 2 C 5.1 2 2 5.1 2 9 C 2 12.9 5.1 16 9 16 C 10.7 16 12.2 15.4 13.4 14.4 L 17.3 18.3 C 17.7 18.7 18.3 18.7 18.7 18.3 C 19.1 17.9 19.1 17.3 18.7 16.9 L 14.8 13 C 15.6 11.8 16 10.5 16 9 C 16 5.1 12.9 2 9 2 Z M 9 4 C 11.8 4 14 6.2 14 9 C 14 11.8 11.8 14 9 14 C 6.2 14 4 11.8 4 9 C 4 6.2 6.2 4 9 4 Z"
                           Fill="{StaticResource FrameTextMutedBrush}" IsHitTestVisible="False" Stretch="Uniform" Width="14" Height="14" HorizontalAlignment="Left" Margin="10,0,0,0" VerticalAlignment="Center"/>
                     <Border Background="{StaticResource FrameActiveBrush}" CornerRadius="3" Padding="4,1" HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center">
-                        <TextBlock Text="Enter" FontSize="11" Foreground="{StaticResource FrameTextMutedBrush}"/>
+                        <TextBlock Text="Enter" FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}"/>
                     </Border>
                 </Grid>
 
@@ -121,14 +122,21 @@
                             ToolTip="Adună datele stației într-un caz de investigație și le analizează; pe stația de control face apoi și controlul."
                             Visibility="{Binding IsExpertLevel, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                     <!-- Operator -->
-                    <Border Style="{StaticResource FrameChipStyle}" Padding="10,5" Margin="0,0,10,0">
+                    <Button x:Name="OperatorButton" Style="{StaticResource FrameButtonStyle}" Padding="10,5" Margin="0,0,10,0" Click="Operator_Click"
+                            AutomationProperties.HelpText="Deschide: Blochează acum, Încheie sesiunea." ToolTip="Blochează acum sau încheie sesiunea">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Blochează acum" InputGestureText="Ctrl+Shift+L" Command="{x:Static services:SessionGuard.LockCommand}"/>
+                                <MenuItem Header="Încheie sesiunea și închide aplicația" Command="{Binding Auth.SignOutCommand}"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Utilizator: " FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1280}"/>
                             <TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFontFamily}" FontSize="12" Foreground="{StaticResource FrameTextMutedBrush}" Margin="0,2,6,0" VerticalAlignment="Center"
                                        Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1280}"/>
                             <TextBlock Text="{Binding OperatorName}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FrameTextBrush}"/>
                         </StackPanel>
-                    </Border>
+                    </Button>
 
                     <!-- WP18 S3: language level (Simple for everyone; Expert is a switch) and the glossary -->
                     <Border Style="{StaticResource FrameChipStyle}" Padding="4,3" Margin="0,0,10,0"
@@ -146,7 +154,7 @@
                             AutomationProperties.HelpText="Deschide glosarul: fiecare termen tehnic, cu numele pe înțelesul tuturor și o explicație scurtă.">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE897;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" VerticalAlignment="Center"/>
-                            <TextBlock Text="Ce înseamnă?" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1440}"/>
+                            <TextBlock Text="Ce înseamnă?" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1280}"/>
                         </StackPanel>
                     </Button>
 
@@ -156,7 +164,7 @@
                             AutomationProperties.HelpText="Deschide pagina cu opțiunile aplicației și scurtăturile de la tastatură.">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFontFamily}" FontSize="14" VerticalAlignment="Center"/>
-                            <TextBlock Text="Setări" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1440}"/>
+                            <TextBlock Text="Setări" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WidthAt}, ConverterParameter=1280}"/>
                         </StackPanel>
                     </Button>
 
@@ -277,6 +285,8 @@
                         </Border>
                         <!-- while the long page list is open the buttons keep their room (Hidden), so the list never jumps under the pointer -->
                         <StackPanel Visibility="{Binding ShowEventTableButtonsVisibility}">
+                            <!-- T9-18: off the event pages the hidden buttons keep no room; it goes to the page list -->
+                            <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding ShowEventTableButtons}" Value="False"><Setter Property="Height" Value="0"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
                             <Button Content="Încarcă un folder de probe" Command="{Binding LoadFolderCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
                             <Button Content="Încarcă jurnale Windows" Command="{Binding LoadFilesCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
                             <Button Content="Exportă tabelul (CSV)" Command="{Binding ExportCsvCommand}" Style="{StaticResource FrameButtonStyle}" Margin="0,3"/>
@@ -423,10 +433,10 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding StatusMessage, FallbackValue='Stare: nicio analiză rulată'}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" FontSize="11.5"
+                <TextBlock Text="{Binding StatusMessage, FallbackValue='Stare: nicio analiză rulată'}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" FontSize="12"
                            TextTrimming="CharacterEllipsis" ToolTip="{Binding StatusMessage}"/>
                 <Button Grid.Column="2" Content="Despre și licență" Click="About_Click" Style="{StaticResource OutlineButtonStyle}" Padding="10,1" Margin="12,0,0,0"
-                        FontSize="11.5" VerticalAlignment="Center" AutomationProperties.Name="Despre și licență"/>
+                        FontSize="12" VerticalAlignment="Center" AutomationProperties.Name="Despre și licență"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
@@ -438,7 +448,7 @@
                     <Ellipse Width="6" Height="6" Fill="{StaticResource TextMutedBrush}" Margin="0,0,8,0"/>
                     <!-- Reports the real auto-containment switch; it says nothing about the host being safe. Row 8: an edition without containment shows nothing here (the permanent
                          „nu este disponibilă” was a negative message with no action); the reason is on the containment page and on the dashboard card. -->
-                    <TextBlock Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" FontSize="11" ToolTip="Starea comutatorului de izolare automată. Nu este o evaluare a siguranței stației.">
+                    <TextBlock Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" FontSize="12" ToolTip="Starea comutatorului de izolare automată. Nu este o evaluare a siguranței stației.">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Text" Value="Izolare automată: oprită (implicit)"/>
@@ -473,8 +483,8 @@
                         <TextBlock Text="{Binding LoadingStepTitle}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                     </Border>
                     <ProgressBar Value="{Binding LoadingProgress}" Minimum="0" Maximum="100" Height="6" Foreground="{StaticResource PrimaryAccentBrush}" Background="{StaticResource Surface1Brush}" BorderThickness="0" Margin="0,0,0,10"/>
-                    <TextBlock Text="{Binding LoadingSubDetail}" Foreground="{StaticResource PrimaryAccentBrush}" FontSize="11" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
-                    <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding LoadingSubDetail}" Foreground="{StaticResource PrimaryAccentBrush}" FontSize="12" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,0,4"/>
+                    <TextBlock Text="{Binding StatusMessage}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap"/>
                     <Button Content="Oprește importul" Command="{Binding StopImportCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Center" Padding="14,6" Margin="0,12,0,0"
                             ToolTip="Ce s-a citit până acum rămâne în pagini. La pașii 3 și 4 fișierele sunt deja citite și nu mai este nimic de oprit."/>
                 </StackPanel>

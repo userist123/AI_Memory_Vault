@@ -113,11 +113,11 @@ public sealed class CollectAllTests : IDisposable
         Assert.Contains("CollectAllState.EmptyTitle", panel);
         Assert.Contains("Text=\"{Binding Status}\"", panel);   // the subtitle is the status line, which starts as EmptySubtitle
         Assert.NotEqual(CollectAllState.EmptyTitle, CollectAllState.EmptySubtitle);
-        Assert.Contains("Colectează acum", CollectAllState.EmptySubtitle);
+        Assert.Contains("Colectează tot", CollectAllState.EmptySubtitle);
         Assert.Contains("doar citire", CollectAllState.EmptySubtitle);
         Assert.Contains("CollectAllState.Command", panel);
         Assert.Contains("IsEmpty", panel);
-        Assert.Equal("Nu există încă date — Colectează acum", CollectAllState.EmptyText);
+        Assert.Equal("Nu există încă date — Colectează tot", CollectAllState.EmptyText);
         var main = File.ReadAllText(Path.Combine(dir, "MainWindow.xaml"));
         Assert.Contains("Content=\"Colectează tot\" Command=\"{x:Static services:CollectAllState.Command}\"", main);
     }

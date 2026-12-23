@@ -20,8 +20,37 @@ namespace LogAnalyzer.UI.Services
         private readonly SessionActivity _activity = new();
         private LockedScreen? _screen;
 
+        /// <summary>The guard of this application; null before sign-in (and in tests).</summary>
+        private static SessionGuard? _current;
+        private bool _lockShown;
+
+        /// <summary>„Blochează acum” (header and Ctrl+Shift+L).</summary>
+        public static System.Windows.Input.ICommand LockCommand { get; } = new LockNowCommand();
+
+        private sealed class LockNowCommand : System.Windows.Input.ICommand
+        {
+            public event EventHandler? CanExecuteChanged { add { } remove { } }
+            public bool CanExecute(object? parameter) => true;
+            public async void Execute(object? parameter) { if (_current is { } guard) await guard.LockNowAsync(); }
+        }
+
+        private async Task LockNowAsync()
+        {
+            if (_lockShown || AuthApp.Session is not { Locked: false, Ended: false } s) return;
+            _timer.Stop();
+            await Guarded(() =>
+            {
+                // the audit entry could not be written: the lock stands all the same (as in Check)
+                try { AuthApp.Service.LockNow(s); }
+                catch (Exception) when (s.Locked) { }
+                Lock(s, SessionStatus.Locked);
+                return Task.CompletedTask;
+            }, ex => EndOnFailure(s, ex));
+        }
+
         public void Start()
         {
+            _current = this;
             // After the notification and not before the processing: only then has WPF said whether a key is repeating (KeyEventArgs.IsRepeat).
             // Input that a control handles is notified too.
             InputManager.Current.PostNotifyInput += OnInput;
@@ -41,6 +70,7 @@ namespace LogAnalyzer.UI.Services
             await Guarded(async () =>
             {
                 var status = await Task.Run(() => Check(s));
+                if (_lockShown) return;                  // „Blochează acum” while this check ran: its window is open and restarts the timer itself
                 if (status == SessionStatus.Active) { TellPages(); _timer.Start(); }
                 else Lock(s, status);
             }, ex => EndOnFailure(s, ex));
@@ -69,13 +99,14 @@ namespace LogAnalyzer.UI.Services
 
         private void Lock(AuthSession s, SessionStatus status)
         {
+            _lockShown = true;
             var window = new Views.SignInWindow(status == SessionStatus.Ended ? Views.SignInWindowMode.Ended : Views.SignInWindowMode.Unlock, s);
             var screen = _screen = new LockedScreen(window);
             // Done when the lock window closes and not when ShowDialog returns: a message box that background work opened meanwhile runs its own loop on top of
             // ShowDialog, which returns only after somebody has answered it.
             window.Closed += async (_, _) => await Guarded(() =>
             {
-                if (window.DialogResult == true && !s.Locked && !s.Ended) { screen.ShowAgain(); _timer.Start(); return Task.CompletedTask; }
+                if (window.DialogResult == true && !s.Locked && !s.Ended) { _lockShown = false; screen.ShowAgain(); _timer.Start(); return Task.CompletedTask; }
                 try { AuthApp.Service.SignOut(s); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }   // the application closes even when the audit cannot be written
                 screen.EndApplication();
@@ -148,11 +179,17 @@ namespace LogAnalyzer.UI.Services
         internal static string LockedText(string? reason) => reason switch
         {
             "idle" => "Sesiunea s-a blocat după inactivitate.",
+            AuthService.ManualLockReason => "Ați blocat sesiunea.",
+            AuthService.AuditUnreadableReason => "Jurnalul de audit nu a putut fi citit de mai multe ori la rând, așa că sesiunea s-a blocat. Deblocarea reușește după ce fișierul poate fi citit din nou.",
             "card_removed" => "Cardul nu mai este găsit în cititor (a fost scos sau nu poate fi citit). Reintroduceți cardul și apăsați „Autentificare cu card”.",
             AuthService.AccountsUnreadableReason =>
                 "Lista conturilor nu a putut fi citită de mai multe ori la rând, așa că sesiunea s-a blocat. Deblocarea reușește după ce fișierul poate fi citit din nou.",
             _ => "Sesiunea este blocată.",
         };
+
+        /// <summary>Whose session is locked and since when: with several officers on a station the password alone does not say it (T9-17).</summary>
+        internal static string LockedHeading(string account, string person, DateTimeOffset at) =>
+            $"Sesiunea lui {account}" + (string.IsNullOrWhiteSpace(person) ? "" : $" ({person})") + $", blocată la {LogAnalyzer.Dfir.Language.StationClock.Romanian(at, "HH:mm")}.";
 
         /// <summary>Why the session was ended; "account_disabled" is also the reason for an account that is no longer in the list.</summary>
         internal static string EndedText(string? reason) => reason switch
