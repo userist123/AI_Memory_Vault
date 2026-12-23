@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Ce spune despre codul propriu este de la data cercetării. Clasele de parsere și servicii numite aici care nu mai sunt în surse (lista în `UNWIRED_COMPONENTS.md`; au fost eliminate) sunt istorie.
+
 # Cercetare: ce așteaptă practicienii de la un instrument de triaj DFIR pe Windows și ce lipsește din LogAnalyzer
 
 Data: 2026-10-11. Tip: cercetare web, fără modificări de cod. Statut: `DOCUMENT_VERIFIED` pentru afirmațiile cu

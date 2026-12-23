@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Cercetare datată: starea codului este cea de la data scrisă lângă fiecare punct. Cititoarele vechi din `LogAnalyzer.Infrastructure/Parsers` au fost eliminate (`36d3bf92b`).
+
 # Cercetare: ce mai lipsește aplicației (2026-11-09)
 
 Două cercetări pe web, cu sursele de mai jos. Fiecare propunere a fost verificată în cod, ca să rămână doar lipsurile reale. Sursele au fost citite din rezultatele căutării; ce nu s-a putut confirma este marcat NEVERIFICAT.
@@ -48,7 +50,7 @@ Există deja în cod:
 - istoricul PowerShell;
 - accesul la LSASS (GrantedAccess).
 
-**Corectură (2026-12-22).** Lista de mai sus număra și PCA, MPLog și cache-ul de imagini RDP. Nu era adevărat: cititoarele lor vechi (`AntiForensicsArtifactsParser` și `RdpBitmapCacheParser` din `LogAnalyzer.Infrastructure/Parsers`) sunt chemate doar de teste (vezi `UNWIRED_COMPONENTS.md`), iar primul punea ora analizei în locul orei pornirii. Starea de acum:
+**Corectură (2026-12-22).** Lista de mai sus număra și PCA, MPLog și cache-ul de imagini RDP. Nu era adevărat: cititoarele lor vechi (`AntiForensicsArtifactsParser` și `RdpBitmapCacheParser` din `LogAnalyzer.Infrastructure/Parsers`) erau chemate doar de teste și au fost eliminate în `36d3bf92b` (vezi `UNWIRED_COMPONENTS.md`), iar primul punea ora analizei în locul orei pornirii. Starea de acum:
 
 | Sursă | Citită de aplicație |
 |---|---|

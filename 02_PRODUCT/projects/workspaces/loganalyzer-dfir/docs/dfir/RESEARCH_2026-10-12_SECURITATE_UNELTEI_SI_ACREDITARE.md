@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Ce spune despre codul propriu este de la data cercetării; `RansomwareDetectionEngine` nu mai este în surse.
+
 # Research 2026-10-12: security of the tool itself, accreditation, privilege, supply chain and usability evidence
 
 Status: web research plus read-only inspection of the code (`CODE_VERIFIED` = found by grep/reading in this worktree on 2026-10-12;

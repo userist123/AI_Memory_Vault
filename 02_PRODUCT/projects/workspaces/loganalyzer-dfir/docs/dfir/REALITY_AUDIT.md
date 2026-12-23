@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Tot documentul este auditul din 2026-10-05, nu starea de azi. Clasele de parsere și servicii numite aici care nu mai sunt în surse (lista în `UNWIRED_COMPONENTS.md`; au fost eliminate) sunt istorie.
+
 # LogAnalyzer — Reality Audit (Faza 0)
 
 Data auditului: 2026-10-05. Bază: `main` după #208 și #210, plus commit-ul local `5a0c3dfb9` (BAM/ShimCache/Amcache).
