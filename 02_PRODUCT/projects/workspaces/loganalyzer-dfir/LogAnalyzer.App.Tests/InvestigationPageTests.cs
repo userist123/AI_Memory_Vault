@@ -108,7 +108,7 @@ public sealed class InvestigationPageTests : IDisposable
         // tester T4: six grave findings, the chain among the five and the last step, the copy to the stick, left out without a word
         var steps = Enumerable.Range(1, 5).Select(n => At("F" + n, Severity.High, n)).ToList();
         var six = InvestigationCasePage.Gravest([At("F9", Severity.High, 1, "INCIDENT-CHAIN", "F1", "F2", "F3", "F4", "F5"), .. steps]);
-        Assert.Equal(["RIDICATĂ · fraza F1", "RIDICATĂ · fraza F2", "RIDICATĂ · fraza F3", "RIDICATĂ · fraza F4", "RIDICATĂ · fraza F5", "A șasea constatare gravă este lanțul care le leagă (F9)."], six);
+        Assert.Equal(["RIDICATĂ · fraza F1", "RIDICATĂ · fraza F2", "RIDICATĂ · fraza F3", "RIDICATĂ · fraza F4", "RIDICATĂ · fraza F5", "A șasea constatare gravă, F9, leagă între ele constatările de mai sus: arată că s-au petrecut una după alta."], six);
         var seven = InvestigationCasePage.Gravest([.. steps, At("F6", Severity.High, 6), At("F7", Severity.High, 7)]);
         Assert.Equal("Din cele 7 constatări grave, aici sunt 5. Celelalte 2 sunt în „Constatări”: 2 de alt fel.", seven[^1]);
         Assert.Equal("RIDICATĂ · fraza F9", Assert.Single(InvestigationCasePage.Gravest([At("F9", Severity.High, 1, "INCIDENT-CHAIN")])));   // the chain alone is told

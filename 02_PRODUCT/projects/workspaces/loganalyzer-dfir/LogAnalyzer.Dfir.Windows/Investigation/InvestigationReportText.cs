@@ -777,11 +777,11 @@ public static class InvestigationReportText
         if (left.Count == 0) return "";
         var chains = left.Where(f => f.RuleId == "INCIDENT-CHAIN").ToList();
         if (left.Count == 1 && chains.Count == 1 && grave.Count < Ordinals.Length)
-            return $"{Ordinals[grave.Count]} constatare gravă este lanțul care {(told.All(f => chains[0].RelatedFindingIds.Contains(f.FindingId)) ? "le leagă" : "leagă constatări între ele")} ({chains[0].FindingId}).";
+            return $"{Ordinals[grave.Count]} constatare gravă, {chains[0].FindingId}, leagă între ele {(told.All(f => chains[0].RelatedFindingIds.Contains(f.FindingId)) ? "constatările de mai sus" : "mai multe constatări")}: arată că s-au petrecut una după alta.";
         int same = left.Count(f => f.RuleId != "INCIDENT-CHAIN" && told.Any(t => t.Title == f.Title)), other = left.Count - chains.Count - same;
         var parts = new List<string>();
-        if (chains.Count == 1) parts.Add($"lanțul care leagă constatări între ele ({chains[0].FindingId})");
-        if (chains.Count > 1) parts.Add($"{RoText.Count(chains.Count, "lanț", "lanțuri")} care leagă constatări între ele ({string.Join(", ", chains.Take(3).Select(c => c.FindingId))}{(chains.Count > 3 ? $" și încă {chains.Count - 3}" : "")})");
+        if (chains.Count == 1) parts.Add($"una care leagă între ele constatări petrecute una după alta ({chains[0].FindingId})");
+        if (chains.Count > 1) parts.Add($"{chains.Count} care leagă între ele constatări petrecute una după alta ({string.Join(", ", chains.Take(3).Select(c => c.FindingId))}{(chains.Count > 3 ? $" și încă {chains.Count - 3}" : "")})");
         if (same > 0) parts.Add($"{same} la fel cu cele de aici, în alt loc");
         if (other > 0) parts.Add($"{other} de alt fel");
         return $"Din cele {grave.Count} constatări grave, aici sunt {told.Count}. {(left.Count == 1 ? "Cealaltă este" : $"Celelalte {left.Count} sunt")} în secțiunile de mai jos: {(parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " și " + parts[^1])}.";

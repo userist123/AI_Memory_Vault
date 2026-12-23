@@ -70,7 +70,7 @@ public sealed class ReportDoesNotDenyTests(DemoFixture demo) : IClassFixture<Dem
         var times = summary.NamedFindings.Select(id => demo.Result.Findings.Single(f => f.FindingId == id).FirstSeenUtc!.Value).ToList();
         Assert.Equal(times.Order(), times);
         // four findings of high severity and the chain; the disguised name of the program is told by a finding of its own, which is not a step of the chain
-        Assert.Equal($"A cincea constatare gravă este lanțul care leagă constatări între ele ({chain.FindingId}).", summary.SeriousMore);
+        Assert.Equal($"A cincea constatare gravă, {chain.FindingId}, leagă între ele mai multe constatări: arată că s-au petrecut una după alta.", summary.SeriousMore);
         Assert.Contains(summary.SeriousMore, Page1);
     }
 
@@ -81,8 +81,8 @@ public sealed class ReportDoesNotDenyTests(DemoFixture demo) : IClassFixture<Dem
         var told = Enumerable.Range(1, 5).Select(n => F(n, "t" + n)).ToList();
         Assert.Equal("", InvestigationReportText.GraveLeftOut(told, told));
         var chain = F(9, "lanț", "INCIDENT-CHAIN", ["F-1", "F-2"]);
-        Assert.Equal("A șasea constatare gravă este lanțul care leagă constatări între ele (F-9).", InvestigationReportText.GraveLeftOut([.. told, chain], told));
-        Assert.Equal("Din cele 9 constatări grave, aici sunt 5. Celelalte 4 sunt în secțiunile de mai jos: lanțul care leagă constatări între ele (F-9), 2 la fel cu cele de aici, în alt loc și 1 de alt fel.",
+        Assert.Equal("A șasea constatare gravă, F-9, leagă între ele mai multe constatări: arată că s-au petrecut una după alta.", InvestigationReportText.GraveLeftOut([.. told, chain], told));
+        Assert.Equal("Din cele 9 constatări grave, aici sunt 5. Celelalte 4 sunt în secțiunile de mai jos: una care leagă între ele constatări petrecute una după alta (F-9), 2 la fel cu cele de aici, în alt loc și 1 de alt fel.",
             InvestigationReportText.GraveLeftOut([.. told, chain, F(6, "t1"), F(7, "t1"), F(8, "altul")], told));
         Assert.Equal("Din cele 6 constatări grave, aici sunt 5. Cealaltă este în secțiunile de mai jos: 1 de alt fel.", InvestigationReportText.GraveLeftOut([.. told, F(8, "altul")], told));
     }
