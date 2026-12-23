@@ -100,6 +100,7 @@ public sealed class BeginnerPath20261022Tests : IDisposable
             state.RecordControl("Control stație finalizat.");
             Assert.True(state.OfferHiddenOnHome);
             state.Clear();
+            (state.HasEarlierControls, state.HasSavedCases) = (false, false);      // a home page left by another test reads its list again when a control ends
             Assert.False(state.OfferHiddenOnHome);
         }
         finally { state.HasEarlierControls = had; state.HasSavedCases = cases; state.Clear(); }
