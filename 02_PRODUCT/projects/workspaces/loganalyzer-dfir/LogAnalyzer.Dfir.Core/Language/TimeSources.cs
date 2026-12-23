@@ -56,6 +56,7 @@ public static class TimeSources
         ["no time of its own: only the newest entry of the parent BagMRU key has the key's time"] = "fără oră proprie (numai cea mai nouă intrare a cheii părinte are ora ei)",
         ["RecentDocs key last written (time of the newest entry only)"] = "ultima scriere a cheii RecentDocs (ora doar a celei mai noi intrări)",
         ["no time of its own (only the newest entry of the key has the key's time)"] = "fără oră proprie (numai cea mai nouă intrare a cheii are ora cheii)",
+        ["no time of its own (the key does not say which entry is the newest)"] = "fără oră proprie (cheia nu spune care intrare este cea mai nouă)",
         ["MUICache values carry no time per program (the key's last write time is the last change of the whole list, shown only as ListLastModified)"] = "MUICache nu păstrează o oră pentru fiecare program (cheia are doar ora ultimei schimbări a listei)",
         ["last open by that Office application ([T] FILETIME, UTC)"] = "ultima deschidere în aplicația Office respectivă",
         ["file last-modified time recorded by the indexer's gatherer (SystemIndex_Gthr.LastModified)"] = "ora ultimei modificări a fișierului, reținută de indexatorul Windows Search",

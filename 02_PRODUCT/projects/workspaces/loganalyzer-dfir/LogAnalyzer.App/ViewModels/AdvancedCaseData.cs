@@ -126,6 +126,7 @@ namespace LogAnalyzer.UI.ViewModels
             "USB" => "Dispozitiv USB",
             "MountedVolume" => "Volum montat",
             "MountPoints2" => "Volum folosit de un cont",
+            LogAnalyzer.Dfir.RemoteTools.ConnectionsFromHere.EventSource => "Calculator la care s-a pornit o conexiune sau adresă salvată",
             "BAM" => "Program rulat (BAM)",
             "ShimCache" => "Program văzut de sistem (ShimCache: nu dovedește rularea)",
             "Amcache" => "Program inventariat (Amcache: nu dovedește rularea)",

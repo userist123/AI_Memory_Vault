@@ -554,6 +554,7 @@ public sealed partial class PiiMasker
             if (e.Host.Length > 0) m.KnownHost(e.Host);
             m.LearnFields(FieldsOf(e));
             if (e.Fields.Count == 0) m.LearnNamesIn(e.Summary);
+            m.LearnReached(e);
             m.LearnSerialsIn(e.Summary);
             m.LearnSerialsIn(e.Locator);
         }
@@ -653,6 +654,7 @@ public sealed partial class PiiMasker
         if (string.IsNullOrWhiteSpace(text)) return text;
         if (WholeNames(text) is { } names) return names;
         var s = NameSpelling.Composed(SecretMask.Apply(text));   // the password in a command leaves in no output, masked or not
+        s = HideTyped(s);
         Reserve(s, takeBack: false);
         // letters written by their number: read first, and printed so only when somebody is named there
         if (depth < DeepestCode && NameSpelling.Composed(WithLetters(s)) is var read && read != s && MaskAll(read, depth + 1) is var named && named != read) return named;
@@ -974,6 +976,7 @@ public sealed partial class PiiMasker
                       : HostFields.Contains(k, StringComparer.OrdinalIgnoreCase) ? MaskStation(v)
                       : IsSerialField(k) && v.Trim().Length > 0 && !IsIssued(v.Trim()) ? MaskSerial(v)
                       : IsProgramId(k, v) ? v
+                      : TypedFields.Contains(k) && v.Length > 0 ? TypedHidden
                       : MaskField(v);
         return new TimelineEvent
         {

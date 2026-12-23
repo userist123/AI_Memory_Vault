@@ -99,7 +99,7 @@ namespace LogAnalyzer.Core.Services.Details
         private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
         {
             // ---- the rows of the application
-            ["Accepted"] = "Acceptat", ["AccessedBy"] = "Accesat de", ["Accesses"] = "Accesări", ["Account"] = "Cont", ["AccountChangesMade"] = "Modificări de conturi făcute",
+            ["Accepted"] = "Acceptat", ["AccessedBy"] = "Accesat de", ["Accesses"] = "Accesări", ["Account"] = "Cont", ["ConnectionKind"] = "Felul urmei", ["RemoteAddress"] = "Adresa celuilalt calculator", ["RemoteUserName"] = "Numele de utilizator de acolo", ["SavedSession"] = "Sesiunea salvată", ["SavedPassword"] = "Parolă salvată", ["AccountChangesMade"] = "Modificări de conturi făcute",
             ["AcquiredAtUtc"] = "Ora colectării (UTC)", ["AcquisitionMethod"] = "Metoda de colectare", ["Action"] = "Acțiune", ["ActionText"] = "Acțiune", ["ActionType"] = "Felul acțiunii", ["Actions"] = "Acțiuni",
             ["ActiveHours"] = "Ore active", ["ActiveSeenUtc"] = "Văzut activ (UTC)", ["Activity"] = "Activitate", ["ActivityType"] = "Felul activității", ["Actor"] = "Cine", ["ActorName"] = "Numele grupului",
             ["After"] = "După", ["AfterText"] = "După", ["AirGap"] = "Stație izolată (air-gap)", ["AlertText"] = "Textul alertei", ["Algorithms"] = "Algoritmi", ["Aliases"] = "Alte nume",

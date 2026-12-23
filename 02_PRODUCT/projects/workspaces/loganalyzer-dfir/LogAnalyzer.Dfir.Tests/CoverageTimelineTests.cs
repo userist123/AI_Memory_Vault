@@ -1,6 +1,7 @@
 using LogAnalyzer.Dfir.Coverage;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.RemoteTools;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -57,7 +58,7 @@ public sealed class CoverageTimelineTests
         Assert.Equal("Jurnalul Windows „TaskScheduler/Operational”", TimelineSourceNames.Title("EventLog:Microsoft-Windows-TaskScheduler/Operational"));
         string[] ids = ["USN", "MFT", "I30", "Prefetch", "BAM", "ShimCache", "Amcache", "PCA", "SRUM", "USB", "SetupAPI", "MountPoints2", "MountedVolume", "LNK", "JumpList", "RecentDocs", "OfficeMRU",
             "OpenSaveMRU", "LastVisitedMRU", "CIDSizeMRU", "UserAssist", "MUICache", "ShellBags", "RecycleBin", "BrowserVisit", "BrowserDownload", "RunKey", "Winlogon", "IFEO", "Service", "ScheduledTask",
-            "TaskCache", "SystemConfig", "DeletedRegistryKey", "HostsFile", "PsReadLineHistory", "PowerShellTranscript", "WindowsSearch", "WindowsSearchGather", "BitLocker", "auditpol", "Conturi locale", "Cameră și microfon",
+            "TaskCache", "SystemConfig", "DeletedRegistryKey", "HostsFile", "PsReadLineHistory", "PowerShellTranscript", "WindowsSearch", "WindowsSearchGather", "BitLocker", "auditpol", "Conturi locale", "Cameră și microfon", ConnectionsFromHere.EventSource,
             "Firewall:pfirewall.log", "Zeek:conn", "Zeek:dns", "PCAP:flow", "PCAP:dns", "Memory:pslist", "Memory:netscan", "Artifact:AnyDeskTrace", "Artifact:AnyDeskConnectionTrace",
             "Artifact:TeamViewerConnections", "Artifact:TeamViewerLogfile", "Artifact:RustDeskLog", "Artifact:NotepadTabState", "Artifact:DefenderDetectionHistory", "EventLog:Security", "EventLog:System",
             "EventLog:Application", "EventLog:Microsoft-Windows-Sysmon/Operational", "EventLog:Microsoft-Windows-PowerShell/Operational", "EventLog:Windows PowerShell"];
