@@ -82,6 +82,17 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
+        public void A_slow_guessing_of_another_day_keeps_its_own_row_next_to_a_quick_one()
+        {
+            const int day = 24 * 60;
+            var slow = Enumerable.Range(0, 60).Select(i => LogonFailed("ana", "203.0.113.7", day + i * 4));
+            var rows = new UserBehaviorAnalyticsEngine().Evaluate([.. Failures("ana", "203.0.113.7", 6), LoggedOn("ana", 3, "203.0.113.7", 3), .. slow, LoggedOn("ana", 3, "203.0.113.7", day + 60 * 4)]).Where(r => r.Severity != "Info").ToList();
+            Assert.Equal(2, rows.Count);
+            Assert.Contains(rows, r => r.AnomalyType == Title && r.Description.Contains("după 6 parole greșite", StringComparison.Ordinal));
+            Assert.Contains(rows, r => r.Description.Contains("60 de autentificări eșuate", StringComparison.Ordinal));
+        }
+
+        [Fact]
         public void One_password_tried_on_many_accounts_names_the_account_that_got_in_from_the_same_source()
         {
             ParsedEvent[] tried = [.. Enumerable.Range(0, 12).Select(i => At(LogonFailed("cont" + i, "203.0.113.7"), i * 10))];

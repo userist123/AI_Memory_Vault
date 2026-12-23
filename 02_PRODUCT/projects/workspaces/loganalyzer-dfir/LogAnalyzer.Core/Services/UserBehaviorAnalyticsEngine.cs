@@ -62,11 +62,11 @@ namespace LogAnalyzer.Core.Services
         {
             foreach (var account in uses.GroupBy(u => (u.Station, u.Name, Source: u.Source.ToUpperInvariant())))
             {
-                if (account.Where(u => ended.ContainsKey(u.Event)).MaxBy(u => ended[u.Event].Failures.Count) is { } entry)
+                var entry = account.Where(u => ended.ContainsKey(u.Event)).MaxBy(u => ended[u.Event].Failures.Count);
+                if (entry is not null)
                 {
                     var told = FailedLogons.ThenEntered(ended[entry.Event]);
                     yield return Row(entry, told.Title, told.Severity, told.Explanation);
-                    continue;
                 }
                 var failed = new List<Use>();
                 (List<Use> Failed, Use Success, bool First)? most = null;
@@ -78,11 +78,12 @@ namespace LogAnalyzer.Core.Services
                         if (!FailedLogons.HadRightPassword(use.Event)) failed.Add(use);
                         continue;
                     }
-                    if (failed.Count > (most?.Failed.Count ?? 0) && use.At - failed[^1].At <= FailedLogons.Window) most = ([.. failed], use, !entered);
+                    if (failed.Count > (most?.Failed.Count ?? 0) && !ended.ContainsKey(use.Event) && use.At - failed[^1].At <= FailedLogons.Window) most = ([.. failed], use, !entered);
                     entered = true;
                     failed.Clear();
                 }
-                if (most is not { } row || row.Failed.Count < Few) continue;
+                // next to a serious row, another series is told only when it is as long as one
+                if (most is not { } row || row.Failed.Count < (entry is null ? Few : FailedLogons.SameAccount)) continue;
 
                 var source = row.Success.Source;
                 bool guessed = row.Failed.Count >= Many && source.Length > 0 && row.First;
