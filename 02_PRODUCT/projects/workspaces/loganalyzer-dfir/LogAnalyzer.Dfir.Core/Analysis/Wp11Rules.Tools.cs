@@ -591,7 +591,12 @@ public static partial class Wp11Rules
                 ClassificationReason = executed ? (realExec ? "Artefact de execuție (Prefetch/BAM/UserAssist/PCA/4688/Sysmon 1) pentru un executabil din lista de aplicații de acces de la distanță." : "Sesiune în jurnalul propriu al unei aplicații din lista de acces de la distanță (AnyDesk, TeamViewer, ScreenConnect); jurnalul poate fi falsificat, deci încrederea este Medie.") + (realExec && sessions.Count > 0 ? " Plus sesiuni în jurnalul propriu al uneltei." : "") : "Artefact de prezență (Amcache/ShimCache/MUICache/Windows Search/serviciu/instalare/log/DNS) pentru o aplicație din lista de acces de la distanță.",
                 SemanticType = executed ? SemanticType.Execution : SemanticType.Presence,
                 SupportingEvidence = evidence.Select(h => Ref(h.Event, $"{h.Kind} {tool.Name}")).ToList(),
-                AlternativeExplanations = ["Suport tehnic sau administrare legitimă; aplicația poate fi aprobată de organizație, dar netrecută în profil.", "O aplicație prezentă doar ca fișier descărcat sau instalată și nefolosită.", "Unealtă folosită legitim de departamentul IT.", "Software preinstalat pe stație."],
+                // „installed and unused” is not said of a tool that ran, and a session already in the case is not asked for again
+                AlternativeExplanations = executed
+                    ? ["Suport tehnic sau administrare legitimă; aplicația poate fi aprobată de organizație, dar netrecută în profil.", "Unealtă folosită legitim de departamentul IT."]
+                    : ["Suport tehnic sau administrare legitimă; aplicația poate fi aprobată de organizație, dar netrecută în profil.", "O aplicație prezentă doar ca fișier descărcat sau instalată și nefolosită.", "Unealtă folosită legitim de departamentul IT.", "Software preinstalat pe stație."],
+                RecommendedNextSteps = sessions.Count > 0 ? ["Confirmați cu utilizatorul și cu suportul IT.", "Comparați sesiunile din jurnalul uneltei, aflat în caz, cu cele pe care le recunoaște suportul IT."] : [],
+                MissingEvidence = sessions.Count > 0 ? ["Conexiunile de rețea, contul care a pornit unealta."] : [],
             });
         }
     }

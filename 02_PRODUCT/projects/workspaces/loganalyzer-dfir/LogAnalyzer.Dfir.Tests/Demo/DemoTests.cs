@@ -79,13 +79,28 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
     {
         foreach (var f in demo.Result.Findings) output.WriteLine($"{f.FindingId} {f.RuleId} {f.Severity} {f.Verification.State} | {f.Title}");
         var high = demo.Result.Findings.Where(f => f.Severity >= Severity.High).Select(f => f.RuleId).Order().ToArray();
-        Assert.Equal(["EXEC-FROM-REMOVABLE", "EXEC-USERPATH-CORRELATED", "INCIDENT-CHAIN", "MEDIA-COPY-COMMAND", "PERSIST-TASK", "REMOTE-TOOL-EXECUTED"], high);
+        Assert.Equal(["EXEC-DISGUISED-NAME", "EXEC-FROM-REMOVABLE", "EXEC-USERPATH-CORRELATED", "INCIDENT-CHAIN", "MEDIA-COPY-COMMAND", "PERSIST-TASK", "REMOTE-TOOL-EXECUTED"], high);
         // the task is one finding with both of its views: the creation (Security 4698) and the configuration in the registry
         var task = Assert.Single(demo.Result.Findings, f => f.RuleId.StartsWith("PERSIST-TASK", StringComparison.Ordinal));
         Assert.True(task.SupportingEvidence.Select(e => e.EvidenceId).Distinct().Count() > 1, string.Join(", ", task.SupportingEvidence.Select(e => $"{e.EvidenceId} {e.Locator}")));
         foreach (var rule in new[] { "MEDIA-UNKNOWN", "PERSIST-RUNKEY-USERPATH", "LOG-GAP", "HOSTS-REDIRECT", "MEDIA-AFTER-CONNECT", "MEDIA-FILE-ACTIVITY" })
             Assert.Contains(demo.Result.Findings, f => f.RuleId == rule);
         Assert.Empty(demo.Result.RejectedFindings);
+    }
+
+    /// <summary>Tester T5, points 7, 8, 9 and 12: what the demonstration says about one fact.</summary>
+    [Fact]
+    public void A_fact_is_told_once_and_nothing_in_the_case_is_asked_for()
+    {
+        var all = demo.Result.Findings;
+        var disguised = Assert.Single(all, f => f.RuleId == "EXEC-DISGUISED-NAME");
+        Assert.Contains("Numele se termină în „.pdf.exe”", disguised.PlainWhat);
+        var media = all.Where(f => f.RuleId.StartsWith("MEDIA-", StringComparison.Ordinal) && f.RuleId is not "MEDIA-USAGE").ToList();
+        Assert.DoesNotContain(media, f => f.PlainWhat.StartsWith("a conectat stick-ul", StringComparison.Ordinal));
+        Assert.Contains(media, f => f.PlainWhat.Contains("o conectare dovedită, de 37 de minute, pe 10 noiembrie 2026, la ora ", StringComparison.Ordinal));
+        var tool = Assert.Single(all, f => f.RuleId == "REMOTE-TOOL-EXECUTED");
+        Assert.DoesNotContain(tool.AlternativeExplanations, a => a.Contains("nefolosită", StringComparison.Ordinal) || a.Contains("preinstalat", StringComparison.Ordinal));
+        Assert.DoesNotContain(tool.RecommendedNextSteps, x => x.StartsWith("Obțineți jurnalele uneltei", StringComparison.Ordinal));
     }
 
     [Fact]
