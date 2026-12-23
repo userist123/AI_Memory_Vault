@@ -118,7 +118,7 @@ public static partial class Wp14Rules
     {
         foreach (var m in media.Where(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase)))
             foreach (var k in Connections(m))
-                if (k.ConnectUtc <= at && (k.DisconnectUtc is { } end ? at <= end : at - k.ConnectUtc <= OpenConnection)) return (m, k);
+                if (k.ConnectUtc <= at && (k.DisconnectUtc is { } end ? at <= end : at - k.ConnectUtc <= OpenConnection)) return LetterDenied(media, m, letter, at) ? null : (m, k);
         return null;
     }
 
