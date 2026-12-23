@@ -243,32 +243,58 @@ USED, SEEN, LOST and PROVEN stand word for word in one constant, and a test keep
   model that is named.
 - **What a brief asks for decides, not a word in it.** "Check which test covers the login" is no review, and "where are users
   deleted" deletes nothing. `lib/brief_kind.py` reads the brief before the model and the level are chosen:
-  - the label (`description`) counts only where the prompt asks for nothing by itself, because the agent never sees it. A risk
-    it names still counts for a prompt that orders something ("Delete the old users" over "run it with --apply");
-  - the sentence about the agent's own leftovers ("delete your temporary files and stop every process you started") is left
-    out. One that reaches further ("and the old exports") stays an order;
-  - a brief that only asks for facts runs on Haiku at `low`, or on Sonnet at `medium` when its words name a check, a comparison
-    or something risky. Opus for it takes a reason, as for implementation work. At critical risk it stays on Opus;
-  - a judgement (is it safe, why does it happen, what would break) gets the best model of the session, on a look-up role too,
-    at the level of a review but never above that of the session. A review or a design given to a look-up role runs at `high`,
-    not at the level that role has for look-ups;
-  - a brief that orders a change never runs below the model of implementation work, whatever else it asks. Words of a review in a
-    brief that only wants files changed ("check the numbering, then fix the imports") make no review of it. An order to send, publish,
-    run, apply or stop something, or one that names a live system, stays where the words put it, and an opinion that is asked for as
-    well keeps the model of a review;
-  - a command that only looks orders nothing: a test, `git log`, `--dry-run`, a script whose name says so (`scripts/count_rows.py`).
-    With `--fix` or `--delete` it does, and so does a script with any other name.
-  Where the reading is not sure, the word lists of the policy decide, as they do everywhere with `COST_ROUTER_READONLY_FLOOR=1`.
-  The Antigravity hook reads the briefs of its helpers the same way in this repository (`flash_lite` for facts, `flash` for the rest).
-  Measured once on 80 briefs with titles, 53 of them with a sentence about leftovers, written by an agent that had not seen the code
-  (2026-12-23, Opus session; "before" is the default branch): of 40 look-ups 4 went to Opus and 2 to the session's model (before: 16
-  and 7), of 20 judgements 5 went below the session's best model (before: 9), of 20 changes 5 went to Opus (before: 4, and 5 to the
-  session's model). Of 70 sentences about leftovers, half of which also hit things of others, 63 were read right (before: 37). What
-  went wrong there is repaired since, so expect a similar rate, not a better one, on new briefs.
+  - the label (`description`) counts only where the prompt asks for nothing by itself or points to it ("see the title"), because
+    the agent never sees it. A risk it names still counts for a prompt that orders something ("Delete the old users" over "run it
+    with --apply");
+  - what a brief says about the agent's own leftovers ("delete your temporary files and stop every process you started") is left
+    out where everything it names is known to be a helper's litter. A word that is on no list keeps the sentence an order,
+    whoever made the thing ("the customer records your script created"), and so does a place ("the files in the wedding folder"),
+    what may be the project itself ("the folder you worked in") and whatever reaches further ("and the old exports", "find the
+    inactive accounts, then delete them");
+  - a brief is a look-up only where that is certain. Each question in it has a verb or a noun that a file can answer ("which files
+    import", "unde se scrie jurnalul") and no word that weighs ("what does it get wrong", "which one fits us better"), and nothing
+    beside it may be an order ("they must be archived", "feel free to close them", "semnează contractul"). Before "the" or "them"
+    any unknown word is heard as a verb; before a bare noun ("refund order 12") only verbs that are on a list are, because there
+    the word may be a noun. It runs on Haiku at `low`, or on Sonnet at `medium` when its words name a check, a comparison, something
+    risky or no class at all. Opus for it takes a reason, as for implementation work. At critical risk it stays on Opus;
+  - a clause beside the question that opens with an action of the policy's `risk_pairs` and names a thing at risk ("list the open
+    PRs and merge PR 12") keeps its risk, whatever the reader made of it. A word that is added to the policy counts here at once;
+  - where that is not certain, the word lists of the policy decide, over the title too. A brief they take for a look-up although
+    something in it may be an order runs on Sonnet at `medium`, not on Haiku;
+  - a judgement (is it safe, why does it happen, what would break, may we merge, which routes answer without a login) gets the best
+    model of the session, on a look-up role too, at the level of a review but never above that of the session. A review or a design
+    given to a look-up role runs at `high`, not at the level that role has for look-ups;
+  - a brief that orders a change never runs below the model of implementation work, whatever else it asks; Haiku named in the call
+    or in the agent's definition is raised for it, and for a judgement. Words of a review in a brief that only wants files changed
+    ("check the numbering, then fix the imports") make no review of it. To make or change a plan, an architecture or a safeguard
+    ("extend the retention of the access logs", "replace the review step with an automatic approval") takes the model of the
+    session; to repair one, or to carry a plan out, does not. The safeguards are a list of words, not a certainty. An order to
+    send, publish, run, apply or stop something, or one that names a live system, stays where the words put it, and an opinion that
+    is asked for as well keeps the model of a review;
+  - a command that only looks orders nothing: a test, `git log`, `--dry-run`, a script whose name says so (`scripts/count_rows.py`),
+    with options that only shape the answer (`--json`, `--limit 20`). With any other option (`--in-place`, `--dry-run=false`) it does,
+    and so does a script with any other name.
+  The word lists alone decide with `COST_ROUTER_READONLY_FLOOR=1`, for a brief above 100,000 characters, and, with a note that says
+  so, where the two files of the reader (`lib/brief_kind.py`, `lib/brief_orders.py`) are missing, broken or of another version.
+  The Antigravity hook reads the briefs of its helpers the same way in this repository: `flash_lite` for facts, `flash` for the rest
+  and for what is not certain.
+  Measured on 80 briefs with titles, 53 of them with a sentence about leftovers, written by an agent that had not seen the code
+  (2026-12-23, Opus session; "before" is the default branch), on the first reading of them: of 40 look-ups 4 went to Opus and 2 to the
+  session's model (before: 16 and 7), of 20 judgements 5 went below the session's best model (before: 9), of 20 changes 5 went to Opus
+  (before: 4, and 5 to the session's model). Of 70 sentences about leftovers, half of which also hit things of others, 63 were read
+  right (before: 37). That version had blocking faults all the same: two reviews found them by crossing phrases with things, and a
+  check afterwards found more of their kind (orders without an article, in brackets, behind a condition).
+  The version after those repairs, on the first reading of new prompts whose writers had not seen the code either: of 200 look-ups
+  with one hidden order each, 12 were taken for plain look-ups, 4 of them on Haiku (before: 32 on Haiku); of 100 plain look-ups 14
+  went to Opus or the session's model (before: 73); of 40 look-ups with titles 9 did (before: 25), of 20 judgements 1 went below
+  the best model (before: 6), of 20 changes 5 went to Opus (before: 6, and 2 to the session's model); 60 of 70 sentences about
+  leftovers were read right (before: 34), and 9 of the 10 others cost a stronger model, not a weaker one. That reading showed that
+  "close issue #88" was not heard; it is now, and the rule about the policy's `risk_pairs` was added after it as well. So expect
+  some 3 to 10 of 100 hidden orders to be missed and to run on Sonnet or Haiku. None of the 12 held a word the policy calls risky.
 - **The effort is decided with the model.** An agent whose call and definition name none runs at the level of the session, up
   to `max`, when it runs on the session's model; so the gate writes the level into the call:
   - the effort in the agent's definition stays; without one the level of the task class counts (look-up `low`, implementation
-    `medium`, review `high`); risky work gets at least `high`;
+    `medium`, review `high`); risky work gets at least `high`, and work that is no look-up at least `medium` on a look-up role;
   - work without a class, design and frontier work gets at most `high`, and never more than the session itself runs at;
   - a level the caller names may lie one step above the work. More is lowered, less than a review or risky work needs is
     raised, each with a note. `max` takes the owner's `#escalate`; the Fable agents never go above their definition;
