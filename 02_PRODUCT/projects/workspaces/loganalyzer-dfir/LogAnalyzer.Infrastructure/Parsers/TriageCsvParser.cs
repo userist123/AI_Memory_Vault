@@ -19,6 +19,8 @@ namespace LogAnalyzer.Infrastructure.Parsers
     {
         public const string UnknownStation = "necunoscută";
         private const string NoZone = "Fișierul nu spune fusul orar; ora a fost citită ca oră a României.";
+        /// <summary>Said of a row whose table has no column for the time. The time of the file is when the table was made or copied, never the time of what the row says.</summary>
+        internal const string NoTime = "Fără oră în fișier: rândul nu apare în cronologie.";
 
         /// <summary>A time without a zone is the clock of the station, read as Romania's: the hour the autumn change makes twice is the first one, the hour spring skips is moved forward.</summary>
         private static DateTime FromStation(DateTime clock)
@@ -91,7 +93,6 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 }
             }
 
-            var time = file.LastWriteTimeUtc;
             string? dateTrouble = null;
             foreach (var cells in Data(filePath, table, report, ct))
             {
@@ -103,7 +104,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
                     continue;
                 }
                 var row = new CsvRow(table.Header, table.Columns, cells);
-                DateTime? at = time;
+                DateTime? at = null;
                 bool noZone = false;
                 if (timeColumn >= 0)
                 {
@@ -129,7 +130,13 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 foreach (var evt in table.Kind.Rows(row))
                 {
                     any = true;
-                    evt.TimeCreated = at.Value;
+                    evt.TimeCreated = at ?? default;
+                    if (at is null)
+                    {
+                        evt.OfficialDescription = $"{evt.OfficialDescription} {NoTime}".Trim();
+                        const string whole = "Tabelul nu are o coloană cu ora: rândurile lui sunt în „Jurnale Windows (EVTX)” fără oră și nu apar în cronologie.";
+                        if (!report.Notes.Contains(whole)) report.Notes.Add(whole);
+                    }
                     evt.MachineName = station.Length > 0 && station != "." ? station : UnknownStation;   // Get-Process and Get-Service write „.” for „this computer”
                     // a row states what the table says; its level comes only from the rules on its fields
                     if (table.Kind.Name != "alertele exportate de acest program" && EventRules.Judge(evt) is { } judged)

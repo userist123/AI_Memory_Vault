@@ -79,17 +79,18 @@ namespace LogAnalyzer.UI.ViewModels
         private void ReloadEvtxFromDb()
         {
             if (_showingRead) return;
-            var search = GetFilteredSearchText(SearchEventsText);
+            var (rows, text) = RowsFor(_searchedEvents, SearchEventsText);
+            var search = GetFilteredSearchText(text);
             var targetIds = SelectedProfile?.TargetEventIds ?? new List<int>();
             var page = EvtxCurrentPage;
             var order = EvtxOrder ?? EventOrder.NewestFirst;
             Pages.Read(EventsPage, stop =>
             {
-                int count = _databaseService.GetEventsCount(search, null!, targetIds, stop);
+                int count = rows.GetEventsCount(search, null!, targetIds, stop);
                 int pages = GridPaging.TotalPages(count, PageSize), shown = GridPaging.Clamp(page, pages);
-                return (Count: count, Pages: pages, Page: shown, Rows: order != EventOrder.NewestFirst && _databaseService is ISortedEvents sorted
+                return (Count: count, Pages: pages, Page: shown, Rows: order != EventOrder.NewestFirst && rows is ISortedEvents sorted
                     ? sorted.GetEvents(order, PageSize, (shown - 1) * PageSize, search, targetIds, stop).ToList()
-                    : _databaseService.GetEvents(PageSize, (shown - 1) * PageSize, search, null!, targetIds, stop).ToList());
+                    : rows.GetEvents(PageSize, (shown - 1) * PageSize, search, null!, targetIds, stop).ToList());
             },
             read => Show(() =>
             {
@@ -113,13 +114,15 @@ namespace LogAnalyzer.UI.ViewModels
         private void ReloadRegistryFromDb()
         {
             if (_showingRead) return;
-            var search = RegistrySearch(SelectedRegistryCategory, SearchArtifactsText);
+            var (rows, text) = RowsFor(_searchedRegistry, SearchArtifactsText);
+            var search = RegistrySearch(SelectedRegistryCategory, text);
+            var all = string.IsNullOrEmpty(RegistrySearch(SelectedRegistryCategory, SearchArtifactsText));
             var page = RegistryCurrentPage;
             Pages.Read(RegistryPage, stop =>
             {
-                int count = _databaseService.GetRegistryArtifactsCount(search, stop);
+                int count = rows.GetRegistryArtifactsCount(search, stop);
                 int pages = GridPaging.TotalPages(count, PageSize), shown = GridPaging.Clamp(page, pages);
-                return (Count: count, Pages: pages, Page: shown, Rows: _databaseService.GetRegistryArtifacts(PageSize, (shown - 1) * PageSize, search, stop).ToList());
+                return (Count: count, Pages: pages, Page: shown, Rows: rows.GetRegistryArtifacts(PageSize, (shown - 1) * PageSize, search, stop).ToList());
             },
             read => Show(() =>
             {
@@ -127,7 +130,7 @@ namespace LogAnalyzer.UI.ViewModels
                 RegistryCurrentPage = read.Page;
                 RegistryRowsText = GridPaging.RowsText(read.Page, PageSize, read.Count);
                 IsRegistryEmpty = read.Count == 0;
-                RegistryEmptyText = string.IsNullOrEmpty(search) ? (_workspaceCaseId.Length > 0 ? _caseRegistryEmptyText : NoRegistryLoaded) : NoRegistryMatch;
+                RegistryEmptyText = all ? (_workspaceCaseId.Length > 0 ? _caseRegistryEmptyText : NoRegistryLoaded) : NoRegistryMatch;
                 RegistrySourceLine = _workspaceCaseId.Length > 0 && read.Count > 0 ? $"Rândurile vin din fișierele de registru ale cazului {_workspaceCaseId}, așa cum le-au citit parserele lui." : "";
                 RegistryArtifacts.Clear();
                 RegistryArtifacts.AddRange(read.Rows);
@@ -147,14 +150,16 @@ namespace LogAnalyzer.UI.ViewModels
         private void ReloadTimelineFromDb()
         {
             if (_showingRead) return;
-            var search = GetFilteredSearchText(SearchEventsText);
+            var (rows, text) = RowsFor(_searchedEvents, SearchEventsText);
+            var search = GetFilteredSearchText(text);
+            var all = GetFilteredSearchText(SearchEventsText).Length == 0;
             var page = TimelineCurrentPage;
             var note = TimelineNoteNow();
             Pages.Read(TimelinePage, stop =>
             {
-                int count = _databaseService.GetTimelineCount(search, stop);
+                int count = rows.GetTimelineCount(search, stop);
                 int pages = GridPaging.TotalPages(count, PageSize), shown = GridPaging.Clamp(page, pages);
-                return (Count: count, Pages: pages, Page: shown, Rows: _databaseService.GetTimeline(PageSize, (shown - 1) * PageSize, search, stop).ToList());
+                return (Count: count, Pages: pages, Page: shown, Rows: rows.GetTimeline(PageSize, (shown - 1) * PageSize, search, stop).ToList());
             },
             read => Show(() =>
             {
@@ -162,7 +167,8 @@ namespace LogAnalyzer.UI.ViewModels
                 TimelineCurrentPage = read.Page;
                 TimelineRowsText = GridPaging.RowsText(read.Page, PageSize, read.Count);
                 TimelineFilterNote = note;
-                TimelineEmptyText = search.Length > 0 ? "Niciun eveniment nu trece căutarea și filtrele de pe pagina „Jurnale Windows”."
+                TimelineEmptyText = !all ? "Niciun eveniment nu trece căutarea și filtrele de pe pagina „Jurnale Windows”."
+                    : _workspaceCaseId.Length == 0 && _databaseService.KnownTotals is { Events: > 0 } ? "Rândurile încărcate nu au oră în fișier, deci nu au loc în cronologie. Ele sunt în „Jurnale Windows (EVTX)”."
                     : _workspaceCaseId.Length > 0 ? $"Cazul {_workspaceCaseId} nu are niciun eveniment în cronologie și nici citit din copii EVTX. Ce nu s-a putut citi este în „Investigație completă”, secțiunea „Surse lipsă sau incomplete”."
                     : "Nu este niciun eveniment în listă. Cronologia se completează din jurnalele încărcate în paginile avansate („Încarcă jurnale Windows” sau „Încarcă un folder de probe”, jos în bara din stânga).";
                 TimelineItems.Clear();

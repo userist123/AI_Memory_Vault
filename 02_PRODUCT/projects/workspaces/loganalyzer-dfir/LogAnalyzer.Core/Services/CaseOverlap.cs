@@ -18,7 +18,10 @@ namespace LogAnalyzer.Core.Services
             return events.Where(e => e.TimeCreated == default || !told.Contains(Key(e))).ToList();
         }
 
-        /// <summary>What the summary of the risk page adds with a case open: where the numbers come from.</summary>
+        /// <summary>The same place, when a case is open and the pages show loaded files instead of it.</summary>
+        public const string LoadedFiles = " Surse: fișierele încărcate în pagini, nu cazul deschis.";
+
+        /// <summary>What the summary of the risk page adds with a case on the pages: where the numbers come from.</summary>
         public static string Sources(int findings, int eventsInFindings) =>
             $" Surse: constatările cazului deschis ({findings:N0}) și analiza evenimentelor din copiile EVTX ale cazului. " +
             $"Evenimentele deja cuprinse într-o constatare ({eventsInFindings:N0}) nu sunt numărate a doua oară în scor.";

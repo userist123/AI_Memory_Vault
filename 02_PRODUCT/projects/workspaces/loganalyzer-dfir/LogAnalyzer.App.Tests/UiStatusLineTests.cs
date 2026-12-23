@@ -23,6 +23,18 @@ public class UiStatusLineTests
         Assert.Equal(gone ? MainViewModel.IdleLineElsewhere : line, vm.StatusMessage);
     }
 
+    /// <summary>T11-9: after an analysis the bar said „Nicio analiză în această sesiune” as soon as a filter was taken away.</summary>
+    [Fact]
+    public void After_a_filter_the_bar_says_again_what_the_last_analysis_said()
+    {
+        var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+        const string analysis = "Analiza s-a terminat: scor de risc 30 din 100.";
+        typeof(MainViewModel).GetField("_lastAnalysisLine", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, analysis);
+        vm.StatusMessage = MainViewModel.SearchedEventsLineStart + "AnyDesk”; celelalte filtre ale ei au fost scoase.";
+        typeof(MainViewModel).GetMethod("ForgetFilterLine", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(vm, [1, false]);     // the filter was taken away on the page
+        Assert.Equal(analysis, vm.StatusMessage);
+    }
+
     [Fact]
     public void The_sentences_the_bar_forgets_are_the_ones_the_window_writes()
     {

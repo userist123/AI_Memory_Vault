@@ -70,7 +70,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void PagesShowLoadedFiles()
         {
             _workspaceCaseId = "";
-            _currentSessionHashes = "";                  // of files whose rows are gone: no report may give them as its source
+            _currentSessionHashes = _lastAnalysisLine = "";      // of files whose rows are gone: no report may give them as its source
             WorkspaceSourceLine = ImportSourceLine("", OpenCaseId);
             if (OpenCaseId.Length > 0) ProvenanceStatusMessage = CustodyOfLoadedFiles;   // it was the result of the case
             _timelineHosts = null;
@@ -144,13 +144,16 @@ namespace LogAnalyzer.UI.ViewModels
                 return false;
             }
             if (_workspaceCaseId.Length > 0) return MayReplaceTheCase();
-            var from = (_currentSessionHashes ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Select(l => l.Split("|  ", 2)).Where(p => p.Length == 2).Select(p => p[1].Trim()).ToList();
+            // only the files something was read from: of the others the pages show nothing. Rows of an earlier session have no names
+            IReadOnlyList<string> from = string.IsNullOrEmpty(_currentSessionHashes) ? [] : _filesRead ?? [];
             if (Ask(unknown ? ImportOverUnknownQuestion : ImportOverFilesQuestion(shown.Events, shown.Registry, from), "Încărcarea fișierelor")) return true;
             _folderProblem = "";
             StatusMessage = NothingLoadedKept;
             return false;
         }
+
+        /// <summary>The files of the last import that gave rows, by name.</summary>
+        private IReadOnlyList<string>? _filesRead;
 
         internal const string ImportOverUnknownQuestion =
             "Baza de lucru nu a putut fi citită, deci nu se știe ce este încărcat acum. Încărcarea o golește și pune în ea numai fișierele alese.\n\nÎncărcați fișierele?";
@@ -240,7 +243,9 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task AnalyseThenSayAsync(string warning)
         {
             await RunAiAnalysis();
+            var ofTheAnalysis = StatusMessage == _lastAnalysisLine;
             StatusMessage = SayAfterAnalysis(StatusMessage, _activityLine, warning);
+            if (ofTheAnalysis) _lastAnalysisLine = StatusMessage;
         }
 
         internal static string ImportOverCaseQuestion(string caseId) =>
@@ -370,7 +375,7 @@ namespace LogAnalyzer.UI.ViewModels
                 {
                     if (run.EndsHere(n + batch.Count, bytesPerRow: bytesPerRow)) break;
                     batch.Add(ev);
-                    timelineBatch.Add(new TimelineItem
+                    if (ev.TimeCreated != default) timelineBatch.Add(new TimelineItem      // a row without a time has no place in a timeline
                     {
                         Timestamp = ev.TimeCreated,
                         Source = "TRIAGE",
@@ -432,20 +437,49 @@ namespace LogAnalyzer.UI.ViewModels
             MessageBox.Show(why, "Import incomplet", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
-        /// <summary>The files of a folder and of the folders in it. When the folders in it cannot be gone through, only its own files, and <paramref name="problem"/> says so.</summary>
+        /// <summary>
+        /// Every file of a folder and of the folders in it, also the hidden ones and those of Windows (a registry hive is both), each folder on its own: one that cannot be opened leaves out
+        /// only itself, and <paramref name="problem"/> names it. Links are not followed: they lead out of the folder, or round in it. The folder chosen must be readable.
+        /// </summary>
         internal static string[] FilesOf(string folder, out string problem)
         {
-            problem = "";
-            try
+            var files = new List<string>();
+            var closed = new List<string>();
+            var links = new List<string>();
+            var waiting = new Stack<string>([folder]);
+            while (waiting.TryPop(out var at))
             {
-                var files = new DirectoryInfo(folder).EnumerateFiles("*.*", new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true }).Select(f => f.FullName).ToArray();
-                if (files.Length > 0) return files;
+                try
+                {
+                    var own = new List<string>();
+                    foreach (var entry in new DirectoryInfo(at).EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = false, AttributesToSkip = 0 }).OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase))
+                    {
+                        if (IsLink(entry)) links.Add(entry.FullName);
+                        else if (entry is DirectoryInfo) own.Add(entry.FullName);
+                        else files.Add(entry.FullName);
+                    }
+                    for (var i = own.Count - 1; i >= 0; i--) waiting.Push(own[i]);
+                }
+                catch (Exception ex) when (at != folder && ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+                {
+                    closed.Add($"{Path.GetRelativePath(folder, at)} ({ErrorText.Of(ex).TrimEnd('.')})");
+                }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            string Named(List<string> names) => string.Join("; ", names.Take(LeftOutNamed)) + (names.Count > LeftOutNamed ? $"; și încă {names.Count - LeftOutNamed}" : "");
+            problem = string.Join(" ", new[]
             {
-                problem = $"{folder}: subfolderele nu au putut fi parcurse ({ErrorText.Of(ex).TrimEnd('.')}); s-au luat numai fișierele aflate direct în el.";
-            }
-            return Directory.GetFiles(folder);
+                closed.Count == 0 ? "" : $"{folder}: {RoText.Count(closed.Count, "folder nu a putut fi deschis", "foldere nu au putut fi deschise")}, iar fișierele din {(closed.Count == 1 ? "el" : "ele")} nu s-au citit: {Named(closed)}.",
+                links.Count == 0 ? "" : $"{folder}: {RoText.Count(links.Count, "legătură spre alt loc nu a fost urmată", "legături spre alte locuri nu au fost urmate")}: {Named([.. links.Select(l => Path.GetRelativePath(folder, l))])}.",
+            }.Where(t => t.Length > 0));
+            return [.. files];
+        }
+
+        /// <summary>A symbolic link or a junction. What OneDrive or the deduplication of a server keeps has the same attribute, but is the file itself.</summary>
+        private static bool IsLink(FileSystemInfo entry)
+        {
+            if (!entry.Attributes.HasFlag(FileAttributes.ReparsePoint)) return false;
+            try { return entry.LinkTarget is not null; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
         }
     }
 }

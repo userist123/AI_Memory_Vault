@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using LogAnalyzer.Core.Interfaces;
@@ -47,33 +49,65 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>At most this many rows of the timeline of the case are looked through; the note says when there are more.</summary>
         internal const int TimelineRows = 500_000;
 
-        // the ten words a client uses: what he may type, and what the same thing is called in findings and records
-        private static readonly (string[] Typed, string[] Searched)[] Words =
+        // the words a client uses: how what he types begins (without diacritics; a space at the end = the whole word), what the same thing is called where a person reads it, and what
+        // Windows writes for it
+        private static readonly (string[] Typed, string[] Forms, string[] Recorded)[] Names =
         [
-            (["șters", "șterse", "ștergere", "delete", "deleted", "eliminat", "eliminare"], ["șters", "șterg", "delet", "elimina"]),
-            (["copiat", "copiate", "copiere", "copy"], ["copia", "copie", "copy"]),
-            (["stick", "usb"], ["stick", "usb"]),
-            (["parolă", "parole", "password"], ["parol", "password"]),
-            (["conectare", "conectat", "autentificare", "logon", "login"], ["conect", "autentific", "logon"]),
-            (["golit", "golire", "cleared"], ["golit", "golire", "cleared"]),
-            (["oprit", "oprire", "shutdown"], ["oprit", "oprire", "shutdown", "stopped"]),
-            (["instalat", "instalare", "install"], ["instal"]),
-            (["descărcat", "descărcare", "download"], ["descărc", "download"]),
-            (["tipărit", "tipărire", "printat", "imprimat", "print"], ["tipări", "print", "imprim"]),
+            (["sters", "stears", "sterg", "delete", "elimin"], ["șters", "ștears", "șterg", "delet", "elimin"], []),
+            (["copia", "copie", "copy "], ["copia", "copie", "copy"], []),
+            (["stick", "usb "], ["stick", "usb"], []),
+            (["parol", "password "], ["parol", "password"], [WrongPassword]),
+            (["conect", "autentific", "logare", "logon ", "login "], ["conect", "autentific", "logon", "login", "log on", "logged on", "authenticat"], [WrongPassword]),
+            (["golit", "golir", "goli ", "cleared "], ["golit", "golire", "cleared"], []),
+            (["oprit", "oprir", "shutdown "], ["oprit", "oprire", "shutdown", "stopped"], []),
+            (["instal"], ["instal"], []),
+            (["descarc", "download"], ["descărc", "download"], []),
+            (["tipari", "printat", "print ", "imprim"], ["tipări", "print", "imprim"], []),
+            (["esua", "esuea", "esec", "nereusi", "refuz", "failed ", "failure "], ["eșua", "eșec", "nereuși", "nu a reușit", "refuz", "fail"], [WrongPassword]),
+            (["gresi", "incorect", "wrong "], ["greși", "incorect", "wrong", "eșua", "eșec", "nereuși", "refuz"], [WrongPassword, "bad password"]),
+            (["jurnal", "log ", "eventlog "], ["jurnal", "event log", "eventlog", "audit log", "log file"], []),
         ];
 
-        /// <summary>The text itself, and for one of the words above the other names of the same thing.</summary>
-        internal static IReadOnlyList<string> Forms(string text)
+        /// <summary>The status with which Windows records that the password of an existing account was wrong.</summary>
+        private const string WrongPassword = "0xc000006a";
+
+        // left out when another word stands beside them: every sentence has them. The note under the results names the words that were looked for
+        private static readonly HashSet<string> Between = ["de", "la", "in", "pe", "cu", "si", "sau", "a", "al", "ai", "ale", "un", "o", "din", "prin", "pentru", "care", "ce", "cine", "cand", "unde", "au", "fost", "este", "sunt", "s-a", "s-au"];
+
+        // what stands between quotes is one word, looked for as it is written
+        private static readonly Regex Typed = new("[„“”\"«]([^„“”\"«»]+)[“”\"»]|\\S+", RegexOptions.CultureInvariant);
+
+        /// <summary>The words of a typed text, each with the other names of the same thing. All of them have to be in what is found.</summary>
+        internal static SearchWords WordsOf(string text)
         {
-            var group = Words.FirstOrDefault(g => g.Typed.Any(w => CultureInfo.InvariantCulture.CompareInfo.Compare(w, text, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) == 0));
-            return group.Searched is null ? [text] : [text, .. group.Searched.Where(w => !Has(text, w) || !Has(w, text))];
+            var typed = Typed.Matches(text).Select(m => m.Groups[1].Success ? (Text: m.Groups[1].Value.Trim(), Whole: true) : (Text: m.Value.TrimStart('(', '„', '"').TrimEnd(')', ',', ';', '!', '?', '.', '”', '"') is { Length: > 0 } w ? w : m.Value, Whole: false))
+                .Where(w => w.Text.Length > 0).DistinctBy(w => Folded(w.Text)).ToList();
+            var own = typed.Where(w => w.Whole || !Between.Contains(Folded(w.Text))).ToList();
+            if (own.Count == 0) own = typed;
+            return new SearchWords(own.Count == 0 ? [new SearchWord(text, [], [])] : [.. own.Select(w => w.Whole ? new SearchWord(w.Text, [], []) : Word(w.Text))], EventSummary.Of);
+        }
+
+        private static SearchWord Word(string typed)
+        {
+            var folded = Folded(typed);
+            // a name, a path or a number has no other forms
+            var names = folded.All(c => char.IsLetter(c) || c == '-') ? Names.Where(n => n.Typed.Any(t => (folded + " ").StartsWith(t, StringComparison.Ordinal))).ToList() : [];
+            return new SearchWord(typed, [.. names.SelectMany(n => n.Forms).Where(f => Folded(f) != folded)], [.. names.SelectMany(n => n.Recorded)]);
+        }
+
+        /// <summary>How a searched text is looked for when it is not simply „holds this text”; said after the text in quotes.</summary>
+        internal static string Manner(string text)
+        {
+            var words = WordsOf(text).Words;
+            return words.Count > 1 ? " (toate cuvintele, în orice ordine)" : words[0].All.Count > 1 ? " sau o altă formă a cuvântului" : "";
         }
 
         public static SearchAnswer Find(SearchSource source, IDatabaseService database, CancellationToken stop)
         {
             var text = source.Text;
-            var forms = Forms(text);
-            bool Any(params string?[] texts) => forms.Any(f => Has(f, texts));
+            var words = WordsOf(text).Words;
+            string[][] folded = [.. words.Select(w => w.All.Select(Folded).ToArray())];
+            bool Any(params string?[] texts) => HoldsAll(folded, texts);
             var groups = new List<SearchGroup>();
             void Add(string what, int count, IEnumerable<SearchHit> first, SearchHit? all = null)
             {
@@ -91,32 +125,34 @@ namespace LogAnalyzer.UI.ViewModels
             }
 
             var from = source.RowsFrom.Length == 0 ? "" : ", " + source.RowsFrom;
-
-            // what the open case holds comes first: beside it the events may be those of other files
             var findings = source.Case?.Findings.ToList() ?? [];
+
+            // the alerts come first and the most serious of them on top, so that a mild finding with a calming sentence is never read as the answer while an alert says something else;
+            // with a case open the alerts of the advanced pages are its findings too, and those are listed as findings
+            var ids = findings.Select(f => f.FindingId).ToHashSet(StringComparer.Ordinal);
+            AddAll("Alerte" + from, source.Alerts.Where(a => !ids.Contains(a.Title.Split(" · ")[0]) && Any(a.Title, a.Plain, a.Explanation, a.MitreTechniqueId, a.MitreTacticName, a.ComplianceTag)).OrderByDescending(a => a.SeverityRank),
+                a => Line(SearchPlace.Alert, words, a.Title, Short(a.Plain.Length > 0 ? a.Plain : a.Explanation), a,
+                    [("textul alertei", a.Plain), ("explicația alertei", a.Explanation), ("tehnica MITRE", a.MitreTechniqueId), ("tactica MITRE", a.MitreTacticName), ("cerința de care ține", a.ComplianceTag)]));
+
+            // then what the open case holds: beside it the events may be those of other files
             if (findings.Count > 0)
-                AddAll("Constatările cazului deschis", findings.Where(f => Any(f.FindingId, f.Title) || Any([.. Places(f).Select(p => p.Text)])),
-                    f => Line(SearchPlace.Finding, forms, $"{f.FindingId} · {f.Title}", Short(new[] { f.PlainWhat, f.HumanSummary, f.Description }.First(t => t.Length > 0 || t == f.Description)), f, Places(f)));
+                AddAll("Constatările cazului deschis", findings.Where(f => Any([f.FindingId, f.Title, .. Places(f).Select(p => p.Text)])).OrderByDescending(f => f.Severity),
+                    f => Line(SearchPlace.Finding, words, $"{f.FindingId} · {f.Title}", Short(new[] { f.PlainWhat, f.HumanSummary, f.Description }.First(t => t.Length > 0 || t == f.Description)), f, Places(f)));
             if (source.Case is { } open)
             {
-                AddAll("Stick-uri și discuri USB din caz", Sticks(open.Timeline, text, stop), s => Line(SearchPlace.Stick, forms, s.Name, $"seria {s.Serial}", s.Serial, [("înregistrarea din caz", s.Record)]));
+                AddAll("Stick-uri și discuri USB din caz", Sticks(open.Timeline, folded, stop), s => Line(SearchPlace.Stick, words, s.Name, $"seria {s.Serial}", s.Serial, [("înregistrarea din caz", s.Record)]));
                 AddAll("Conturi din caz", (open.Identity?.Identities ?? []).Where(i => Any(i.DisplayName, i.NameHistory, i.Sid, i.Key)),
-                    i => Line(SearchPlace.Account, forms, i.DisplayName, Short(i.Hosts.Count == 0 ? "" : "pe " + string.Join(", ", i.Hosts)), i, [("numele avute de cont", i.NameHistory), ("identificatorul contului (SID)", i.Sid), ("cheia contului", i.Key)]));
+                    i => Line(SearchPlace.Account, words, i.DisplayName, Short(i.Hosts.Count == 0 ? "" : "pe " + string.Join(", ", i.Hosts)), i, [("numele avute de cont", i.NameHistory), ("identificatorul contului (SID)", i.Sid), ("cheia contului", i.Key)]));
             }
 
-            var events = database.GetEventsCount(text, null!, [], stop);
-            Add("Evenimente din jurnalele Windows" + from, events, events == 0 ? [] : database.GetEvents(Most, 0, text, null!, [], stop).Select(e => Line(SearchPlace.Event, [text], EventSummary.Of(e),
+            var (rows, filter) = SearchedRows.Of(database, text);
+            var events = rows.GetEventsCount(filter, null!, [], stop);
+            Add("Evenimente din jurnalele Windows" + from, events, events == 0 ? [] : rows.GetEvents(Most, 0, filter, null!, [], stop).Select(e => Line(SearchPlace.Event, words, EventSummary.Of(e),
                     string.Join(" · ", new[] { CaseClock.At(e.TimeCreated.Ticks == 0 ? null : new DateTimeOffset(StoredTime.ToUtc(e.TimeCreated), TimeSpan.Zero)), $"EID {e.EventId}", e.MachineName ?? "" }.Where(t => t.Length > 0)), e, Places(e), "Găsit în textul sau în câmpurile evenimentului.")),
                 new SearchHit(SearchPlace.AllEvents, events == 1 ? "Arată evenimentul în „Jurnale Windows (EVTX)”" : $"Arată toate cele {RoText.Count(events, "eveniment", "evenimente")} în „Jurnale Windows (EVTX)”", "", null));
 
-            // with a case open the alerts of the advanced pages are its findings, already listed
-            var ids = findings.Select(f => f.FindingId).ToHashSet(StringComparer.Ordinal);
-            AddAll("Alerte" + from, source.Alerts.Where(a => !ids.Contains(a.Title.Split(" · ")[0]) && Any( a.Title, a.Plain, a.Explanation, a.MitreTechniqueId, a.MitreTacticName, a.ComplianceTag)),
-                a => Line(SearchPlace.Alert, forms, a.Title, Short(a.Plain.Length > 0 ? a.Plain : a.Explanation), a,
-                    [("textul alertei", a.Plain), ("explicația alertei", a.Explanation), ("tehnica MITRE", a.MitreTechniqueId), ("tactica MITRE", a.MitreTacticName), ("cerința de care ține", a.ComplianceTag)]));
-
-            var values = database.GetRegistryArtifactsCount(text, stop);
-            Add("Artefacte de registru" + from, values, values == 0 ? [] : database.GetRegistryArtifacts(Most, 0, text, stop).Select(r => Line(SearchPlace.Registry, [text],
+            var values = rows.GetRegistryArtifactsCount(filter, stop);
+            Add("Artefacte de registru" + from, values, values == 0 ? [] : rows.GetRegistryArtifacts(Most, 0, filter, stop).Select(r => Line(SearchPlace.Registry, words,
                     Short(string.Join(" · ", new[] { r.Category, r.ValueName }.Where(t => !string.IsNullOrWhiteSpace(t))) is { Length: > 0 } name ? name : r.KeyPath), Short(r.KeyPath), r,
                     [("datele valorii", r.ValueData), ("calea cheii", r.KeyPath), ("numele valorii", r.ValueName)])),
                 new SearchHit(SearchPlace.AllRegistry, values == 1 ? "Arată artefactul în „Analiza registrului Windows”" : $"Arată toate cele {RoText.Count(values, "artefact", "artefacte")} în „Analiza registrului Windows”", "", null));
@@ -128,7 +164,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var by = typed is null ? null : words.Split(", ").FirstOrDefault(w => Has(typed, w));
                 return new SearchHit(SearchPlace.Page, p.Title, about, p.Tab, by is null ? "" : $"Găsit după cuvântul „{by}”.");
             });
-            AddAll("Reguli de detecție", source.Rules().Where(r => Any(r.RuleName, r.FileStem, r.Text)), r => Line(SearchPlace.Rule, forms, r.RuleName, "", r, [("numele fișierului regulii", r.FileStem), ("textul regulii", r.Text)]));
+            AddAll("Reguli de detecție", source.Rules().Where(r => Any(r.RuleName, r.FileStem, r.Text)), r => Line(SearchPlace.Rule, words, r.RuleName, "", r, [("numele fișierului regulii", r.FileStem), ("textul regulii", r.Text)]));
 
             // last: it is the longest list, and the findings above say what it means
             var timeline = source.Case?.Timeline;
@@ -143,21 +179,24 @@ namespace LogAnalyzer.UI.ViewModels
                     if (!Any(e.Summary, e.Path, e.RemoteIp)) continue;
                     count++;
                     if (first.Count >= Most) continue;
-                    // the filter of the timeline gets the text as the row writes it
-                    var shown = new[] { e.Summary, e.Path, e.RemoteIp }.SelectMany(t => forms.Select(f => (Text: t ?? "", Form: f))).First(p => p.Text.Length > 0 && At(p.Text, p.Form) >= 0);
-                    var at = At(shown.Text, shown.Form);
+                    // the filter of the timeline gets one text, as the row writes it: the longest of those found
+                    var shown = new[] { e.Summary, e.Path, e.RemoteIp }.Where(t => !string.IsNullOrEmpty(t))
+                        .SelectMany(t => words.SelectMany(w => w.All).Select(f => (Text: t!, Form: f, At: At(t!, f)))).Where(p => p.At >= 0).MaxBy(p => p.Form.Length);
                     first.Add(new SearchHit(SearchPlace.Timeline, Short(e.Summary is { Length: > 0 } s ? s : e.Path),
-                        string.Join(" · ", new[] { CaseClock.At(e.Time.Utc), e.Host ?? "" }.Where(t => t.Length > 0)), shown.Text.Substring(at, Math.Min(shown.Form.Length, shown.Text.Length - at))));
+                        string.Join(" · ", new[] { CaseClock.At(e.Time.Utc), e.Host ?? "" }.Where(t => t.Length > 0)), shown.Text is null ? text : shown.Text.Substring(shown.At, Math.Min(shown.Form.Length, shown.Text.Length - shown.At))));
                 }
                 Add("Cronologia cazului deschis", count, first);
             }
 
-            return Answer(source, groups, forms);
+            return Answer(source, groups, words);
         }
 
-        private static SearchAnswer Answer(SearchSource source, List<SearchGroup> groups, IReadOnlyList<string> forms)
+        private static SearchAnswer Answer(SearchSource source, List<SearchGroup> groups, IReadOnlyList<SearchWord> words)
         {
-            var also = forms.Count == 1 ? "" : $"S-au căutat și formele „{string.Join("”, „", forms.Skip(1))}”, în afară de evenimente și registru (acolo numai cuvântul scris). ";
+            var forms = words.SelectMany(w => w.Forms).Distinct(StringComparer.Ordinal).ToList();
+            var code = words.Any(w => w.Recorded.Count > 0) ? " și codul cu care Windows notează o parolă greșită" : "";
+            var also = (words.Count == 1 ? "" : $"S-a căutat ce are toate cuvintele: „{string.Join("”, „", words.Select(w => Short(w.Typed, 80)))}”. ")
+                + (forms.Count == 0 ? "" : $"S-au căutat și formele „{string.Join("”, „", forms)}” (la evenimente, în descrierea pe care o arată tabelul){code}. ");
             var quoted = $"„{Short(source.Text, 80)}”";
             var identities = source.Case is null || source.Case.Identity is not null;
             var where = "evenimentele din jurnalele Windows (textul, numărul, sursa, stația și câmpurile lor), alerte, artefacte de registru"
@@ -174,7 +213,7 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>The devices of the case whose records hold the text, each once, by serial number. The summary of a record („USB nume (serie): …”) says both, also after the case is reopened.</summary>
-        internal static IEnumerable<(string Serial, string Name, string Record)> Sticks(IReadOnlyList<TimelineEvent> timeline, string text, CancellationToken stop)
+        internal static IEnumerable<(string Serial, string Name, string Record)> Sticks(IReadOnlyList<TimelineEvent> timeline, string[][] words, CancellationToken stop)
         {
             var found = new Dictionary<string, (string Name, string Record)>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < timeline.Count; i++)
@@ -182,7 +221,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (i % 4096 == 0) stop.ThrowIfCancellationRequested();
                 var e = timeline[i];
                 if (e.Source != "USB" || UsbSummary.Match(e.Summary) is not { Success: true } m || found.ContainsKey(m.Groups[2].Value)) continue;
-                if ((Has(text, e.Summary) ? e.Summary : e.Fields.Values.FirstOrDefault(v => Has(text, v))) is { } record)
+                if ((HoldsAll(words, e.Summary) ? e.Summary : e.Fields.Values.FirstOrDefault(v => HoldsAll(words, v)) ?? (HoldsAll(words, [e.Summary, .. e.Fields.Values]) ? e.Summary : null)) is { } record)
                     found.Add(m.Groups[2].Value, (m.Groups[1].Value.Trim() is { Length: > 0 } name ? name : "Dispozitiv USB fără nume", record));
             }
             return found.Select(f => (f.Key, f.Value.Name, f.Value.Record));
@@ -226,9 +265,10 @@ namespace LogAnalyzer.UI.ViewModels
         private static readonly Regex Field = new(@"<Data Name=['""]([^'""<]{1,300})['""][^<>]*>([^<]*)|<([A-Za-z_][\w.:-]*)(?: [^<>]*)?>([^<]+)", RegexOptions.CultureInvariant);
         private static readonly Regex Writer = new(@"<Security UserID=['""]([^'""]+)['""]", RegexOptions.CultureInvariant);
 
-        private static SearchHit Line(SearchPlace place, IReadOnlyList<string> forms, string title, string detail, object? target, IEnumerable<(string Place, string? Text)> places, string otherwise = "")
+        private static SearchHit Line(SearchPlace place, IReadOnlyList<SearchWord> words, string title, string detail, object? target, IEnumerable<(string Place, string? Text)> places, string otherwise = "")
         {
-            if (forms.Any(f => Has(f, title, detail))) return new SearchHit(place, title, detail, target);
+            // the first word the line does not show
+            if (words.FirstOrDefault(w => !w.All.Any(f => Has(f, title, detail)))?.All is not { } forms) return new SearchHit(place, title, detail, target);
             foreach (var (where, whole) in places)
                 if (!string.IsNullOrEmpty(whole) && forms.Select(f => At(whole, f)).FirstOrDefault(i => i >= 0, -1) is var at and >= 0)
                 {
@@ -243,6 +283,34 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>One of the texts holds the searched one; capitals and diacritics do not matter („stefan” finds „Ștefan”).</summary>
         internal static bool Has(string text, params string?[] texts) => texts.Any(t => !string.IsNullOrEmpty(t) && At(t, text) >= 0);
+
+        /// <summary>Each word stands, in one of its forms, in one of the texts; the words are folded.</summary>
+        private static bool HoldsAll(string[][] words, params string?[] texts)
+        {
+            string[] folded = [.. texts.Where(t => !string.IsNullOrEmpty(t)).Select(t => Folded(t!))];
+            return folded.Length > 0 && Array.TrueForAll(words, forms => Array.Exists(forms, f => Array.Exists(folded, t => t.Contains(f, StringComparison.Ordinal))));
+        }
+
+        private static readonly ConcurrentDictionary<char, string> Letters = new();
+
+        /// <summary>Small letters without their marks, as the working database compares them: a long timeline is folded once, not compared again for every form.</summary>
+        internal static string Folded(string text)
+        {
+            if (Ascii.IsValid(text)) return text.ToLowerInvariant();
+            var folded = new StringBuilder(text.Length);
+            foreach (var c in text)
+                if (c < 128) folded.Append(char.ToLowerInvariant(c)); else folded.Append(Letters.GetOrAdd(c, Letter));
+            return folded.ToString();
+        }
+
+        private static string Letter(char c)
+        {
+            if (char.IsSurrogate(c)) return c.ToString();
+            string whole;
+            try { whole = c.ToString().Normalize(NormalizationForm.FormD); }
+            catch (ArgumentException) { return c.ToString(); }      // no character of Unicode
+            return string.Concat(whole.Where(p => CharUnicodeInfo.GetUnicodeCategory(p) != UnicodeCategory.NonSpacingMark).Select(char.ToLowerInvariant));
+        }
 
         private static string Short(string? text, int max = 200) => EventFacts.Shown(text, max);
     }

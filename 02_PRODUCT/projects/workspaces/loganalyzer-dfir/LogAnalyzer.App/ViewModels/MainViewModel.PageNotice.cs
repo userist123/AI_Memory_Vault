@@ -24,11 +24,14 @@ namespace LogAnalyzer.UI.ViewModels
         partial void OnFilterFailedLoginsChanged(bool oldValue, bool newValue) => ForgetFilterLine(SelectedTabIndex, resetToo: false);
         partial void OnFilterPrivEscChanged(bool oldValue, bool newValue) => ForgetFilterLine(SelectedTabIndex, resetToo: false);
 
+        /// <summary>What the bar said of the last analysis, control or case of this session; "" = there was none, or its data is gone.</summary>
+        private string _lastAnalysisLine = "";
+
         private void ForgetFilterLine(int tab, bool resetToo)
         {
             var line = StatusMessage ?? "";
             if (line.StartsWith(SearchedEventsLineStart, System.StringComparison.Ordinal) || (resetToo && line == FiltersResetLine))
-                StatusMessage = tab == HomeViewModel.HomeTabIndex ? IdleLineHome : IdleLineElsewhere;
+                StatusMessage = _lastAnalysisLine is { Length: > 0 } last ? last : tab == HomeViewModel.HomeTabIndex ? IdleLineHome : IdleLineElsewhere;
         }
 
         /// <summary>What Home says when a page that no edition of this posture has was asked for; null for a page it has (the licence is judged separately).</summary>

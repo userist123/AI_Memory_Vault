@@ -139,13 +139,13 @@ public sealed class SearchBoxTests : IDisposable
         var answer = SearchFor("  WhoAmI ");
         Assert.True(_vm.IsSearchOpen);
         Assert.Equal("Rezultate pentru „WhoAmI”", answer.Title);
-        // what the case holds first; the rest is of the files loaded beside it, and says so
-        Assert.Equal(["Constatările cazului deschis: 1", "Stick-uri și discuri USB din caz: 1", "Conturi din caz: 1", "Evenimente din jurnalele Windows, din fișierele încărcate, nu din caz: 30 (mai jos primele 20)",
-            "Alerte, din fișierele încărcate, nu din caz: 1", "Artefacte de registru, din fișierele încărcate, nu din caz: 1", "Reguli de detecție: 1", "Cronologia cazului deschis: 2"], answer.Groups.Select(g => g.Title));
+        // T11-1: the alerts first, so that a calming finding is never the answer beside them; then what the case holds. What is of the files loaded beside it says so
+        Assert.Equal(["Alerte, din fișierele încărcate, nu din caz: 1", "Constatările cazului deschis: 1", "Stick-uri și discuri USB din caz: 1", "Conturi din caz: 1",
+            "Evenimente din jurnalele Windows, din fișierele încărcate, nu din caz: 30 (mai jos primele 20)", "Artefacte de registru, din fișierele încărcate, nu din caz: 1", "Reguli de detecție: 1", "Cronologia cazului deschis: 2"], answer.Groups.Select(g => g.Title));
         Assert.Contains("artefacte de registru (toate din fișierele încărcate, nu din caz); constatările", answer.Note);
-        Assert.Equal(21, answer.Groups[3].Hits.Count);                  // twenty events and the line that shows all of them
-        Assert.Equal("Arată toate cele 30 de evenimente în „Jurnale Windows (EVTX)”", answer.Groups[3].Hits[^1].Title);
-        Assert.Contains("EID 4688", answer.Groups[3].Hits[0].Detail);
+        Assert.Equal(21, answer.Groups[4].Hits.Count);                  // twenty events and the line that shows all of them
+        Assert.Equal("Arată toate cele 30 de evenimente în „Jurnale Windows (EVTX)”", answer.Groups[4].Hits[^1].Title);
+        Assert.Contains("EID 4688", answer.Groups[4].Hits[0].Detail);
         Assert.Equal("Alertă din monitorizare", Hit(answer, SearchPlace.Alert).Title);
         Assert.Contains("În cronologia cazului s-a căutat în descrierea, calea și adresa rândurilor, nu în conținutul fișierelor.", answer.Note);
     }
@@ -192,7 +192,7 @@ public sealed class SearchBoxTests : IDisposable
         var answer = SearchFor("nu există așa ceva");
         Assert.Empty(answer.Groups);
         Assert.Equal("Nimic găsit pentru „nu există așa ceva” în evenimentele din jurnalele Windows (textul, numărul, sursa, stația și câmpurile lor), alerte, artefacte de registru; pagini și reguli.", answer.Title);
-        Assert.Equal("Nu este deschis niciun caz, deci nu s-a căutat în constatări, stick-uri și conturi.", answer.Note);
+        Assert.Equal("S-a căutat ce are toate cuvintele: „nu”, „există”, „așa”, „ceva”. Nu este deschis niciun caz, deci nu s-a căutat în constatări, stick-uri și conturi.", answer.Note);
         OpenCase();
         Assert.Contains("constatările, stick-urile și conturile cazului deschis", SearchFor("nu există așa ceva").Title);
     }
@@ -219,6 +219,24 @@ public sealed class SearchBoxTests : IDisposable
         HandleUntil(() => _vm.Events.Count == 100);
         Assert.Equal(("", ""), (_vm.SearchEventsText, _vm.SearchFilterLine));
         Assert.Equal("Rândurile 1-100 din 300", _vm.EvtxRowsText);
+    }
+
+    /// <summary>T11-1: the page shows the rows the list counted, found by words; the filter a person writes there himself stays exact, and an exported table holds the same rows.</summary>
+    [Fact]
+    public void The_page_opened_from_a_search_by_words_shows_the_rows_that_were_counted()
+    {
+        _db.SaveEvents([new ParsedEvent { EventId = 104, TimeCreated = new DateTime(2026, 12, 3, 8, 0, 0, DateTimeKind.Utc), Level = "Information", ProviderName = "Microsoft-Windows-Eventlog", MachineName = "LAB-PC", Message = "The System log file was cleared." }]);
+        var answer = SearchFor("jurnal golit");
+        Assert.Equal("Arată evenimentul în „Jurnale Windows (EVTX)”", Hit(answer, SearchPlace.AllEvents).Title);
+        _vm.OpenSearchResultCommand.Execute(Hit(answer, SearchPlace.AllEvents));
+        Assert.StartsWith("Pagina arată toate evenimentele care conțin „jurnal golit” (toate cuvintele, în orice ordine);", _vm.StatusMessage);
+        HandleUntil(() => _vm.EvtxRowsText == "Rândurile 1-1 din 1");
+        Assert.Equal(104, Assert.Single(_vm.Events).EventId);
+        Assert.Equal("Pagina arată numai rândurile care conțin „jurnal golit” (toate cuvintele, în orice ordine), din căutarea de sus.", _vm.SearchFilterLine);
+        _vm.SearchEventsText = "golit jurnal";                          // written on the page: this text and nothing else
+        _vm.EvtxCurrentPage = 2;
+        HandleUntil(() => _vm.Events.Count == 0);
+        Assert.Equal("", _vm.SearchFilterLine);
     }
 
     [Fact]

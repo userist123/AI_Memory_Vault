@@ -35,6 +35,11 @@ public sealed class CaseWorkspaceTests : IDisposable
     [Fact]
     public void The_alerts_are_the_case_findings_with_the_same_ids_and_severities()
     {
+        var stepped = new Finding { FindingId = "F-0009", RuleId = "R", Title = "t", Description = "d", Severity = Severity.High, Classification = Classification.Candidate, RecommendedNextSteps = ["Verificați contul.", "Păstrați jurnalul."] };
+        var withSteps = Assert.Single(MainViewModel.IssuesFromFindings([stepped]));      // T10-11: „Ce faceți” of the finding, also in the window of its alert
+        Assert.Equal(string.Join(Environment.NewLine, "1. Verificați contul.", "2. Păstrați jurnalul."), MainViewModel.StepsOf(withSteps));
+        Assert.Equal("", MainViewModel.StepsOf(new LogAnalyzer.Core.Models.DetectedIssue { Title = "din fișiere", Explanation = "Verificați." }));
+
         var issues = MainViewModel.IssuesFromFindings([F("F-0001", Severity.Critical), F("F-0002", Severity.High), F("F-0003", Severity.Info, "")]);
         Assert.Equal(["F-0001 · titlu F-0001", "F-0002 · titlu F-0002", "F-0003 · titlu F-0003"], issues.Select(i => i.Title));
         var d = SeverityDistribution.Count(issues);

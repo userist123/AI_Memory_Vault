@@ -68,6 +68,9 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>A file that gave rows to the pages.</summary>
         public void Loaded(string file) => _loaded.Add(Path.GetFileName(file));
 
+        /// <summary>The names of the files that gave rows to the pages, until now.</summary>
+        public IReadOnlyList<string> LoadedFiles => _loaded;
+
         public void Note(string file, string note)
         {
             if (!_notes.TryGetValue(note, out var files)) _notes[note] = files = [];

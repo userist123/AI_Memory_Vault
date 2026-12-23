@@ -116,6 +116,7 @@ namespace LogAnalyzer.UI.ViewModels
                     Plain = LogAnalyzer.Dfir.Language.PlainStory.Current(f),   // the same sentence as the investigation page
                     MitreTechniqueId = f.MitreTechniqueId ?? "",
                     MitreTacticName = LogAnalyzer.Dfir.Language.RoLabels.Category(f.Category ?? ""),
+                    RecommendedNextSteps = [.. f.RecommendedNextSteps],
                 };
                 var matches = new EventMatches();
                 foreach (var key in f.SupportingEvidence.Select(r => (r.EvidenceId, r.Locator)).Distinct())
@@ -134,6 +135,10 @@ namespace LogAnalyzer.UI.ViewModels
                 return issue;
             }).ToList();
         }
+
+        /// <summary>The steps of a finding as the window of its alert shows them under „Ce faceți”; "" = the alert has none of its own.</summary>
+        internal static string StepsOf(DetectedIssue alert) => alert.RecommendedNextSteps is not { Count: > 0 } steps ? ""
+            : steps.Count == 1 ? steps[0] : string.Join(Environment.NewLine, steps.Select((s, i) => $"{i + 1}. {s}"));
 
         internal static string CaseSourceLine(InvestigationResult r, int events, int problems, int timelineRows = 0, int timelineRecords = 0)
         {
