@@ -44,7 +44,8 @@ public sealed class OwnerActionsTests
     [Fact]
     public void Exact_ids_beat_prefixes_and_a_prefix_covers_an_unlisted_id_and_sentences_are_sentences_without_verdict_words()
     {
-        Assert.StartsWith("Readuceți la nivelul implicit setarea Control cont utilizator", OwnerActions.ForRule("CFG-UAC-NOPROMPT"));
+        Assert.StartsWith(ConfigurationSteps.Gate + "aflați cine a schimbat setarea", OwnerActions.ForRule("CFG-UAC-NOPROMPT"));
+        Assert.Contains("apoi readuceți la nivelul implicit setarea Control cont utilizator", OwnerActions.ForRule("CFG-UAC-NOPROMPT"));
         Assert.Contains("auditpol /set", OwnerActions.ForRule("CFG-AUDIT-NEW-SUBCATEGORY"));
         Assert.NotNull(OwnerActions.ForRule("CRED-NEW"));
         foreach (var s in Emitted.Select(i => OwnerActions.ForRule(i)!).Append(OwnerActions.Fallback))
@@ -53,6 +54,50 @@ public sealed class OwnerActionsTests
             Assert.DoesNotContain("conform", s, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("ş", s, StringComparison.Ordinal);   // cedilla forms are wrong; comma-below only
             Assert.DoesNotContain("ţ", s, StringComparison.Ordinal);
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Change = new(
+        @"(?<!\b[Nn]u )(?<!\bnu îl )(?<!\bnu o )\b(ștergeți|mutați|opriți|porniți|reporniți|dezactivați|activați|setați|schimbați|scoateți|instalați|readuceți|treceți|blocați|izolați|cereți semnarea|faceți parola|să pună)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Every sentence of the table, by its rule or its prefix.</summary>
+    private static List<(string Rule, string Text)> Table()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(ShippedData.ReadEmbedded("owner_actions.json"));
+        return new[] { "exact", "prefix" }.SelectMany(p => doc.RootElement.GetProperty(p).EnumerateObject().Select(x => (x.Name, x.Value.GetString()!)).ToList()).ToList();
+    }
+
+    /// <summary>Tester P3-10: „Ștergeți rândul din fișierul hosts” and „reporniți calculatorul” were said to the owner of an examined station as the first thing to do; what had to be kept came after.</summary>
+    [Fact]
+    public void A_step_that_changes_the_station_waits_for_the_specialist_and_says_first_what_to_check_or_save()
+    {
+        // it cuts a program that may be stealing data from the network and changes nothing else; and an advice for the day when the people change
+        string[] free = ["LIVE-UNSIGNED-USERPATH-NET", "CFG-PASSWORD-NEVER-EXPIRES"];
+        var changing = Table().Where(x => Change.IsMatch(x.Text) && !free.Contains(x.Rule)).ToList();
+        Assert.True(changing.Count >= 45, changing.Count.ToString());
+        Assert.All(changing, x => Assert.StartsWith(ConfigurationSteps.Gate, x.Text));
+        // what is checked, noted or copied stands before the first change; a password that everybody can read and one that is being guessed wait for nothing more
+        foreach (var (rule, text) in changing.Where(x => x.Rule is not ("CFG-AUTOLOGON" or "CRED-*")))
+        {
+            string after = text[ConfigurationSteps.Gate.Length..], before = after[..Change.Match(after).Index];
+            Assert.True(System.Text.RegularExpressions.Regex.IsMatch(before, "^(verificați|aflați|notați|deschideți) "), $"{rule}: {after}");
+        }
+        Assert.Contains("să îl opriți și anunțați un specialist", OwnerActions.ForRule("LIVE-UNSIGNED-USERPATH-NET"));
+    }
+
+    [Fact]
+    public void The_steps_of_a_configuration_finding_have_no_check_that_comes_after_the_change()
+    {
+        foreach (var rule in Emitted.Where(r => r.StartsWith("CFG-", StringComparison.Ordinal) || r.StartsWith("HOSTS-", StringComparison.Ordinal) || r == "SVC-UNQUOTED-PATH"))
+        {
+            var steps = ConfigurationSteps.For(rule, "faceți o nouă colectare.");
+            Assert.Equal(2, steps.Count);
+            Assert.StartsWith(OwnerActions.ForRule(rule), steps[0]);
+            Assert.EndsWith("Face: administratorul calculatorului.", steps[0]);
+            Assert.StartsWith("După remediere, verificați din nou: ", steps[1]);
+            // its checks are in its own sentence, not in the general one of the family
+            Assert.NotEqual(OwnerActions.ForRule("CFG-X-NEW"), OwnerActions.ForRule(rule));
         }
     }
 

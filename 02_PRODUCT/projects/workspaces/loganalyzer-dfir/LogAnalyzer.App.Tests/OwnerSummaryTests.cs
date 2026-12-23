@@ -63,9 +63,10 @@ public sealed class OwnerSummaryTests : IDisposable
     {
         var text = Print(ThreeMedium());
         var box = Box(text);
-        Assert.Contains("Medie · UAC nu cere confirmare → Ce faceți: Readuceți la nivelul implicit setarea Control cont utilizator", box);
-        Assert.Contains("Medie · Excluderi Defender → Ce faceți: Notați (sau fotografiați) lista de excluderi, apoi ștergeți-le pe cele pe care nu le recunoașteți.", box);
-        Assert.Contains("Medie · Auditul autentificarilor lipseste → Ce faceți: Porniți auditarea pentru autentificări", box);
+        Assert.Contains("Medie · UAC nu cere confirmare → Ce faceți: După ce un specialist a verificat constatările grave și a salvat probele: aflați cine a schimbat setarea", box);
+        Assert.Contains("apoi readuceți la nivelul implicit setarea Control cont utilizator", box);
+        Assert.Contains("Medie · Excluderi Defender → Ce faceți: După ce un specialist a verificat constatările grave și a salvat probele: notați sau fotografiați lista de excluderi și cereți justificarea fiecăreia, apoi ștergeți-le pe cele pe care nu le recunoașteți.", box);
+        Assert.Contains("Medie · Auditul autentificarilor lipseste → Ce faceți: După ce un specialist a verificat constatările grave și a salvat probele: notați setarea de acum (auditpol /get /category:*), apoi porniți auditarea pentru autentificări", box);
         Assert.Equal(3, Regex.Matches(box, "→ Ce faceți:").Count);
         Assert.True(text.IndexOf(InvestigationReportText.OwnerSummaryHeading + "\n", StringComparison.Ordinal) < text.IndexOf(". Ce trebuie explicat sau îndreptat\n", StringComparison.Ordinal));
         Assert.DoesNotContain("neconform", text, StringComparison.OrdinalIgnoreCase);
@@ -107,7 +108,7 @@ public sealed class OwnerSummaryTests : IDisposable
         var text = Print([F("F-0001", "CFG-UAC-NOPROMPT", Severity.Medium, "UAC", 1, "Pasul propriu al constatării.", "Al doilea pas.")]);
         var box = Box(text);
         Assert.Contains("→ Ce faceți: Pasul propriu al constatării.", box);
-        Assert.DoesNotContain("Readuceți la nivelul implicit", box);
+        Assert.DoesNotContain("eaduceți la nivelul implicit", box);
         Assert.DoesNotContain("Al doilea pas.", box);
         // the finding's own block carries its steps; the checklist only points to it
         Assert.Contains("Ce faceți: Pasul propriu al constatării. Apoi: Al doilea pas.", text);
