@@ -92,7 +92,7 @@ public sealed class UsabilityGlossaryTests : IDisposable
         Assert.Matches(@"<TextBlock Text=""\{Binding Status, Converter=\{x:Static local:ControlStatusTextConverter\.Instance\}\}""[^>]*local:TermTip\.Auto=""True""", xaml);
         Assert.StartsWith("DE VERIFICAT — ", (string)LogAnalyzer.UI.Views.TermTooltipConverter.Instance.Convert(
             LogAnalyzer.UI.Views.ControlStatusTextConverter.Instance.Convert(ControlStatus.DeVerificat, typeof(string), null, System.Globalization.CultureInfo.InvariantCulture), typeof(object), null, System.Globalization.CultureInfo.InvariantCulture)!);
-        Assert.Matches(@"Header=""Cod"" Binding=""\{Binding Id\}"" Width=""50""[^>]*>\s*<DataGridTextColumn\.ElementStyle><Style TargetType=""TextBlock""><Setter Property=""local:TermTip\.Auto"" Value=""True""/>", xaml);
+        Assert.Matches(@"Header=""Cod"" Binding=""\{Binding Id\}"" Width=""60""[^>]*>\s*<DataGridTextColumn\.ElementStyle><Style TargetType=""TextBlock""><Setter Property=""local:TermTip\.Auto"" Value=""True""/>", xaml);
         Assert.Contains("local:HelpButton Term=\"anchor_code\"", xaml);
         // the converter behind the tooltips: the enum the grid binds, a check id, and nothing for an ordinary word
         Assert.StartsWith("DE VERIFICAT — ", (string)LogAnalyzer.UI.Views.TermTooltipConverter.Instance.Convert(ControlStatus.DeVerificat, typeof(object), null, System.Globalization.CultureInfo.InvariantCulture)!);

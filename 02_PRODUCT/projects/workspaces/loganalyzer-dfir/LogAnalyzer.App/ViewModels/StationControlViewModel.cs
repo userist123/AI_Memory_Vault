@@ -1002,6 +1002,7 @@ namespace LogAnalyzer.UI.ViewModels
             try
             {
                 var live = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
+                ScopeAsked();   // the window of the scope may have come only now
                 if (live is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
                 dir = Path.Combine(live.Root, "Control");
                 Directory.CreateDirectory(dir);

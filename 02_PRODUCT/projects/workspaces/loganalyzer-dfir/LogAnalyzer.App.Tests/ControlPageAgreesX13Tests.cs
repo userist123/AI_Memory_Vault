@@ -1,14 +1,15 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
+using System.Threading;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.Dfir.Windows.Audit;
 using LogAnalyzer.UI.Services;
 using LogAnalyzer.UI.ViewModels;
-using LogAnalyzer.UI.Views;
 using Xunit;
 
 namespace LogAnalyzer.App.Tests;
@@ -30,6 +31,8 @@ public sealed class ControlPageAgreesX13Tests : IDisposable
 
     public void Dispose()
     {
+        // the re-check of the case a test opened ends first, so its files can be deleted
+        SpinWait.SpinUntil(() => LiveCase.IntegrityLine is null || !LiveCase.IntegrityLine.Contains("în curs"), TimeSpan.FromSeconds(20));
         LiveCase.ResetSessionScope();
         LiveCase.ScopePrompt = null; LiveCase.RootForTests = null; ReportMarking.Level = null;
         _nobodyRequired.Dispose(); _b.Dispose();
@@ -204,13 +207,15 @@ public sealed class ControlPageAgreesX13Tests : IDisposable
     public void The_place_of_the_saved_report_is_said_beside_the_button_and_on_the_home_page()
     {
         _b.Finish();
-        _b.Vm.SaveReportCommand.Execute(null);
+        typeof(StationControlViewModel).GetMethod("GenerateReport", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_b.Vm, null);
         var pdf = Assert.Single(_b.Reports);
-        Assert.Contains(pdf, _b.Vm.ReportAnswer);
-        Assert.False(_b.Vm.ReportAnswerIsAlert);
-
+        Assert.Equal("Raportul a fost salvat în caz: " + pdf, _b.Vm.Status);
+        Assert.False(StationControlViewModel.IsAlert("Raportul a fost salvat în caz: x.pdf"));   // a confirmation, not a warning
+        // the buttons open the file too; where nothing can open it (this test machine) they say that, with the place again
+        _b.Vm.SaveReportCommand.Execute(null);
+        Assert.Contains(_b.Reports[^1], _b.Vm.ReportAnswer);
         ((IStationQuickControl)_b.Vm).OpenReport();
-        Assert.Contains(pdf, _b.Vm.HomeStatus);
+        Assert.Contains(_b.Reports[^1], _b.Vm.HomeStatus);
 
         var page = Page("StationControlView.xaml");
         int button = page.IndexOf("Content=\"Raportul controlului (PDF)\" Command=\"{Binding SaveReportCommand}\"", StringComparison.Ordinal), place = page.IndexOf("{Binding SavedReportInfo, Mode=OneWay}", StringComparison.Ordinal);
@@ -293,8 +298,9 @@ public sealed class ControlPageAgreesX13Tests : IDisposable
         Assert.Contains("Un clic pe un rând îi arată detaliile.", vm.FinishedLine);
         Assert.Equal("", vm.ResultMessage);                                   // not said twice
 
-        vm.SignAsOfficerCommand.Execute(null);                                // no card: the refusal is beside the button
-        Assert.NotEqual("", vm.OfficerAnswer);
+        vm.SignReportFile = _ => throw new IOException("cardul a fost scos");
+        vm.SignAsOfficerCommand.Execute(null);                                // the refusal is beside the button
+        Assert.StartsWith("Raportul NU a fost semnat: ", vm.OfficerAnswer);
         Assert.StartsWith("Control finalizat: 95", vm.FinishedLine);
         Assert.Equal("", vm.ResultMessage);
         Assert.Equal("Control finalizat: 95 de verificări automate, 62 de acțiuni în cronologie.", vm.HomeStatus);
@@ -330,8 +336,9 @@ public sealed class ControlPageAgreesX13Tests : IDisposable
     [Fact]
     public void The_question_before_closing_a_measure_has_one_question_mark()
     {
-        var text = OfficerCloseWindow.QuestionText(new CorrectiveAction { CheckId = "M10", Title = "Procedura este la ultima versiune?" }, "Ion Popescu");
+        var text = StationControlViewModel.CloseQuestion(new CorrectiveAction { CheckId = "M10", Title = "Procedura este la ultima versiune?" }, "Ion Popescu");
         Assert.StartsWith("Închideți măsura M10 Procedura este la ultima versiune? Programul", text);
         Assert.DoesNotContain("??", text);
+        Assert.Contains("Question.Text = LogAnalyzer.UI.ViewModels.StationControlViewModel.CloseQuestion(measure, name);", Page("OfficerCloseWindow.xaml.cs"));
     }
 }

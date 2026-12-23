@@ -129,6 +129,10 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The window that asks for the reason and confirms; null = the person gave up. Replaceable by tests.</summary>
         internal Func<CorrectiveAction, string, string?> AskCloseReason { get; set; } = (measure, name) => LogAnalyzer.UI.Views.OfficerCloseWindow.Ask(measure, name);
 
+        /// <summary>What that window asks. The title of a measure of the controller is itself a question: one question mark, not two (T10-30).</summary>
+        internal static string CloseQuestion(CorrectiveAction measure, string name) =>
+            $"Închideți măsura {measure.CheckId} {measure.Title.TrimEnd('?', ' ')}? Programul nu a constatat remedierea: închiderea se face pe răspunderea dumneavoastră, se scrie cu numele {name} și rămâne în jurnalul de audit.";
+
         /// <summary>A measure the program cannot close (DE VERIFICAT, or a question of the controller) is closed by a person, with a reason, a name and an audit entry.</summary>
         [RelayCommand]
         private void CloseByOfficer(IList? selected)
@@ -197,6 +201,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (_report is null) { MeasuresStatus = "Rulați întâi controlul."; return; }
             if (!CorrectiveActionItems.Any(a => a.State == CorrectiveState.Deschisa)) { MeasuresStatus = "Nu există neconformități deschise de listat."; return; }
             var ws = LiveCase.GetConfirmed();
+            ScopeAsked();   // the window of the scope may have come only now
             if (ws is null) { MeasuresStatus = LiveCase.ScopeRequiredMessage; return; }
             var path = ControlWorkListPdf.PathFor(ws.Root, _report.Facts.Host, DateTimeOffset.Now);
             try
