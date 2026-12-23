@@ -44,7 +44,7 @@ namespace LogAnalyzer.Core.Services.Edition
         public static string Purpose(StationPosture p) => p switch
         {
             StationPosture.Standalone => "Control de conformitate și investigație pe un calculator izolat, fără nicio conexiune de rețea.",
-            StationPosture.IsolatedNetwork => "Control de conformitate și investigație pe stațiile unei rețele închise, cu domeniu, fără internet.",
+            StationPosture.IsolatedNetwork => "Control de conformitate și investigație pe stațiile unei rețele închise, fără internet.",
             _ => "Control de conformitate și investigație pe stații conectate, cu interconectare aprobată.",
         };
 
@@ -52,8 +52,8 @@ namespace LogAnalyzer.Core.Services.Edition
         /// The notice shown before sign-in (plan R3, model: notice and consent). It states only what the application really does (sign-ins and actions go to its
         /// sealed audit). The unit's own approved wording, from its security officer, replaces it when the procedure profile carries one.
         /// </summary>
-        public static string DefaultNotice(StationPosture p) =>
-            (p == StationPosture.Internet ? "Acest sistem este destinat activității de securitate a organizației. " : "Acest sistem prelucrează informații clasificate. ") +
+        public static string DefaultNotice(StationPosture p, bool classified = false) =>
+            (classified && p != StationPosture.Internet ? "Acest sistem prelucrează informații clasificate. " : "Acest sistem este destinat activității de securitate a organizației. ") +
             "Accesul este permis numai persoanelor autorizate. Autentificările și acțiunile sunt înregistrate în jurnalul sigilat al aplicației și pot fi verificate la control.";
 
         /// <summary>One page of the main window: its tab, the modules that have it, whether it needs the network mode, and its variant (one tab, two pages by mode).</summary>
@@ -112,6 +112,8 @@ namespace LogAnalyzer.Core.Services.Edition
             new("22", 22, "Acasă", All, false),
             new("23", 23, "Registrul de transferuri", All, false, Capability: LicenseFeatures.Registers),
             new("24", 24, "Setări", All, false),
+            // T6-21: on a network, tab 8 is Active Directory; a closed network without a domain needs the local accounts page too
+            new("25", 25, "Conturi locale și USB", Networked, true),
         ];
 
         /// <summary>
@@ -146,6 +148,7 @@ namespace LogAnalyzer.Core.Services.Edition
             ["22"] = ("Pagina de pornire, cu ce aveți de făcut.", "start, început, ajutor"),
             ["23"] = ("Transferurile de date pe medii de stocare.", "stick, stickuri, USB, copiere, CD, DVD, raport"),
             ["24"] = ("Toate opțiunile aplicației, fiecare cu valoarea de acum.", "licență, reînnoire, versiune, semnătură, rapoarte, siglă, asistență, suport, scurtături, afișare, mărime text, bază de date, preferințe"),
+            ["25"] = ("Sesiunile, conturile locale, mediile USB și programele rulate, din jurnalele încărcate.", "stick, stickuri, utilizatori, administratori, ore de lucru, blocări de ecran"),
         };
 
         /// <summary>What a page is for and its other words. The title tells apart the two pages of tab 8.</summary>
@@ -158,7 +161,7 @@ namespace LogAnalyzer.Core.Services.Edition
         /// </summary>
         private static readonly (string Section, string[] Keys)[] MenuLayout =
         [
-            ("Examinare", ["0", "4", "1", "2", "3", "5", "6", "10", "8.local"]),
+            ("Examinare", ["0", "4", "1", "2", "3", "5", "6", "10", "8.local", "25"]),
             ("Probe și colectare", ["16", "12", "9"]),
             ("Control stație", ["14", "19"]),
             ("Registre", ["23", "20"]),

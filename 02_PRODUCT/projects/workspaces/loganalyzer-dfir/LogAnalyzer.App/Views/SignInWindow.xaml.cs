@@ -103,7 +103,7 @@ namespace LogAnalyzer.UI.Views
             ModulePurposeText.Text = LogAnalyzer.Core.Services.Edition.ModuleCatalog.Purpose(posture);
             // HG 585 ID-03: the officer's text from the profile, else the module default; shown as is and hashed as is when accepted.
             _notice = LogAnalyzer.Dfir.Profile.SignInNoticeResolver.Resolve(LogAnalyzer.Dfir.Profile.ProfileProvider.Shared,
-                LogAnalyzer.Core.Services.Edition.ModuleCatalog.DefaultNotice(posture));
+                LogAnalyzer.Core.Services.Edition.ModuleCatalog.DefaultNotice(posture, LogAnalyzer.UI.Services.ReportMarking.Proposed.Length > 0));
             NoticeText.Text = _notice.Text;
             if (_notice.Remark is { } remark) { NoticeRemark.Text = remark; NoticeRemark.Visibility = Visibility.Visible; }
             string level = LogAnalyzer.Dfir.Profile.StationLevelRules.UndefinedText;
