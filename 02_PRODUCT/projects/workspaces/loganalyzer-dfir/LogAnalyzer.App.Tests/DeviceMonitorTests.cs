@@ -905,7 +905,7 @@ public sealed class DeviceMonitorTests
         var grid = page[page.IndexOf("x:Name=\"DevicesGrid\"", StringComparison.Ordinal)..];
         grid = grid[..grid.IndexOf("</DataGrid.Columns>", StringComparison.Ordinal)];
         var headers = System.Text.RegularExpressions.Regex.Matches(grid, "<DataGrid(?:Text|Template)Column Header=\"([^\"]*)\"").Select(m => m.Groups[1].Value).ToArray();
-        Assert.Equal(["Stare", "Nume", "Tip", "Producător", "Model", "VID", "PID", "Serie", "Capacitate", "Literă", "Etichetă", "Utilizator", "Prima apariție", "Ultima conectare", "Ultima deconectare", "Nr. de înregistrare", "Registru", "Alertă", ""], headers);
+        Assert.Equal(["Stare", "Nume", "Nr. de înregistrare", "Alertă", "Tip", "Producător", "Serie", "Capacitate", "Literă", "Etichetă", "Utilizator", "Prima apariție", "Ultima conectare", "Ultima deconectare", "Registru", "Model", "VID", "PID", ""], headers);
         Assert.DoesNotContain("Header=\"Starea\"", page);
         Assert.DoesNotContain("Header=\"VID/PID\"", page);
         Assert.Contains("Content=\"Istoric\"", page);

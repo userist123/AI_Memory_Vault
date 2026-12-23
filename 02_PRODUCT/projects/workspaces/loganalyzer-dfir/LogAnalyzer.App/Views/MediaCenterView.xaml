@@ -39,7 +39,7 @@
         <StackPanel Grid.Row="0">
         <StackPanel>
             <TextBlock Style="{StaticResource PageTitleStyle}" Text="Monitor dispozitive"/>
-            <TextBlock Style="{StaticResource PageLeadStyle}" views:SimpleLevel.OnlyInSimple="True" Text="Dispozitivele externe conectate la stație, câte un rând pe dispozitiv. Roșu = cere atenție."
+            <TextBlock Style="{StaticResource PageLeadStyle}" views:SimpleLevel.OnlyInSimple="True" Text="Dispozitivele externe conectate la stație, câte un rând pe dispozitiv. Roșu = cere atenție (de exemplu un mediu fără număr de înregistrare sau un dispozitiv nepermis). Cercul gri = dispozitiv scos."
 />
             <TextBlock Style="{StaticResource PageLeadStyle}" views:SimpleLevel.HideInSimple="True" Text="Aici apar mediile de stocare (stick USB, card, disc extern, unitate optică) și dispozitivele conectate extern (telefon, cameră, scaner, imprimantă, adaptor de rețea sau Wi-Fi USB, Bluetooth, tastatură și mouse externe, cititor de carduri). Componentele interne nu se arată. Aplicația doar citește; nu blochează și nu modifică nimic."
 />
@@ -100,7 +100,7 @@
                     <TextBlock Text="{Binding Summary}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Style.Triggers><DataTrigger Binding="{Binding SelectedTab}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                <Style.Triggers><DataTrigger Binding="{Binding SelectedTab}" Value="0"><Setter Property="Visibility" Value="Hidden"/></DataTrigger></Style.Triggers>
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
@@ -130,13 +130,13 @@
                             <TextBlock Text="{Binding Summary}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <TextBlock Text="{Binding Mode}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource TextSecondaryBrush}"/>
                             <TextBlock Text="{Binding Problem}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource WarningBrush}"/>
-                            <TextBlock Text="{Binding RadioNotice}" Style="{StaticResource OptionalLine}" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" AutomationProperties.HelpText="Radiouri oprite"/>
+                            <TextBlock Text="{Binding RadioNotice}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.HelpText="Radiouri oprite"/>
                             <TextBlock Text="{Binding SuppressedText}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource WarningBrush}" AutomationProperties.HelpText="Alerte suprimate"/>
                             <TextBlock Text="{Binding ExportNote}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource TextSecondaryBrush}" AutomationProperties.HelpText="Rezultatul exportului"/>
                         </StackPanel>
                     </DockPanel>
                     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" views:SimpleLevel.HideInSimple="True"
-                               Text="Orice dispozitiv conectat sau scos apare singur, fără niciun buton. Lista arată implicit dispozitivele care au fost conectate la stație ca medii de stocare sau dispozitive externe, conectate sau deconectate, câte un rând pe dispozitiv fizic; filtrul „Conectate acum” le arată doar pe cele prezente (nimic nu se șterge din jurnal). Cercul verde: conectat acum; roșu: deconectat (rândul rămâne și după repornire). Scrieți numărul de înregistrare al fiecărui mediu de stocare în coloana „Nr. de înregistrare” (se poate și pentru orice alt dispozitiv); fiecare schimbare se trece în jurnalul de audit al aplicației. Aplicația doar observă: nu blochează și nu schimbă nimic pe stație."/>
+                               Text="Orice dispozitiv conectat sau scos apare singur, fără niciun buton. Lista arată implicit dispozitivele care au fost conectate la stație ca medii de stocare sau dispozitive externe, conectate sau deconectate, câte un rând pe dispozitiv fizic; filtrul „Conectate acum” le arată doar pe cele prezente (nimic nu se șterge din jurnal). Cercul verde: conectat acum; gri: scos (rândul rămâne și după repornire); roșu, cu rândul scris în roșu: cere atenție (de exemplu un mediu fără număr de înregistrare sau un dispozitiv nepermis). Scrieți numărul de înregistrare al fiecărui mediu de stocare în coloana „Nr. de înregistrare” (se poate și pentru orice alt dispozitiv); fiecare schimbare se trece în jurnalul de audit al aplicației. Aplicația doar observă: nu blochează și nu schimbă nimic pe stație."/>
                     <Grid>
                     <DataGrid x:Name="DevicesGrid" AutomationProperties.Name="Dispozitivele văzute de monitor" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                               HeadersVisibility="Column" SelectionMode="Single" HorizontalScrollBarVisibility="Auto" FrozenColumnCount="2">
@@ -155,8 +155,8 @@
                                             <Ellipse Width="12" Height="12" Margin="4,0,6,0" VerticalAlignment="Center">
                                                 <Ellipse.Style>
                                                     <Style TargetType="Ellipse">
-                                                        <Setter Property="Fill" Value="{StaticResource CriticalBrush}"/>
-                                                        <Style.Triggers><DataTrigger Binding="{Binding Present}" Value="True"><Setter Property="Fill" Value="{StaticResource SuccessBrush}"/></DataTrigger></Style.Triggers>
+                                                        <Setter Property="Fill" Value="{StaticResource TextMutedBrush}"/>
+                                                        <Style.Triggers><DataTrigger Binding="{Binding Present}" Value="True"><Setter Property="Fill" Value="{StaticResource SuccessBrush}"/></DataTrigger><DataTrigger Binding="{Binding AlertIsCritical}" Value="True"><Setter Property="Fill" Value="{StaticResource CriticalBrush}"/></DataTrigger></Style.Triggers>
                                                     </Style>
                                                 </Ellipse.Style>
                                             </Ellipse>
@@ -166,25 +166,6 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Nume" Binding="{Binding Name, Mode=OneWay}" IsReadOnly="True" Width="1.5*" MinWidth="170" ElementStyle="{StaticResource MonitorCellWrap}"/>
-                            <DataGridTextColumn Header="Tip" Binding="{Binding ClassText, Mode=OneWay}" IsReadOnly="True" Width="1.1*" MinWidth="120" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Producător" views:SimpleLevel.HideInSimple="True" Binding="{Binding ManufacturerText, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="140">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MonitorCellTrim}">
-                                        <Setter Property="ToolTip" Value="{Binding ManufacturerCellTip}"/>
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTextColumn Header="Model" views:SimpleLevel.HideInSimple="True" Binding="{Binding Model, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="160" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="VID" views:SimpleLevel.HideInSimple="True" Binding="{Binding Vid, Mode=OneWay}" IsReadOnly="True" Width="64" MinWidth="64" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="PID" views:SimpleLevel.HideInSimple="True" Binding="{Binding Pid, Mode=OneWay}" IsReadOnly="True" Width="64" MinWidth="64" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Serie" Binding="{Binding Serial, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="170" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Capacitate" Binding="{Binding CapacityText, Mode=OneWay}" SortMemberPath="CapacityBytes" IsReadOnly="True" Width="130" MinWidth="130" ElementStyle="{StaticResource MonitorCellWrap}"/>
-                            <DataGridTextColumn Header="Literă" views:SimpleLevel.HideInSimple="True" Binding="{Binding Letter, Mode=OneWay}" IsReadOnly="True" Width="70" MinWidth="70" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Etichetă" views:SimpleLevel.HideInSimple="True" Binding="{Binding Label, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="110" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Utilizator" views:SimpleLevel.HideInSimple="True" Binding="{Binding ConnectedUser, Mode=OneWay}" IsReadOnly="True" Width="1.2*" MinWidth="150" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="{views:ClockHeader 'Prima apariție'}" views:SimpleLevel.HideInSimple="True" Binding="{views:TableTime FirstSeenUtc}" SortMemberPath="FirstSeenUtc" IsReadOnly="True" Width="190" MinWidth="190" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="{views:ClockHeader 'Ultima conectare'}" Binding="{views:TableTime LastConnectedUtc}" SortMemberPath="LastConnectedUtc" IsReadOnly="True" Width="205" MinWidth="205" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="{views:ClockHeader 'Ultima deconectare'}" views:SimpleLevel.HideInSimple="True" Binding="{views:TableTime LastDisconnectedUtc}" SortMemberPath="LastDisconnectedUtc" IsReadOnly="True" Width="220" MinWidth="220" ElementStyle="{StaticResource MonitorCellTrim}"/>
                             <DataGridTextColumn Header="Nr. de înregistrare" Binding="{Binding RegistrationNumber, UpdateSourceTrigger=LostFocus}" Width="170" MinWidth="170">
                                 <!-- row 12: only storage media have a registration number; for a mouse, keyboard or Bluetooth device the cell is read-only with a tooltip -->
                                 <DataGridTextColumn.CellStyle>
@@ -194,10 +175,29 @@
                                     </Style>
                                 </DataGridTextColumn.CellStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Registru" views:SimpleLevel.HideInSimple="True" Binding="{Binding RegistryCellText, Mode=OneWay}" IsReadOnly="True" Width="110" MinWidth="110" ElementStyle="{StaticResource MonitorCellTrim}"/>
                             <DataGridTextColumn Header="Alertă" Binding="{Binding AlertText, Mode=OneWay}" IsReadOnly="True" Width="1.3*" MinWidth="260">
                                 <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
+                            <DataGridTextColumn Header="Tip" Binding="{Binding ClassText, Mode=OneWay}" IsReadOnly="True" Width="1.1*" MinWidth="120" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Producător" views:SimpleLevel.HideInSimple="True" Binding="{Binding ManufacturerText, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="140">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MonitorCellTrim}">
+                                        <Setter Property="ToolTip" Value="{Binding ManufacturerCellTip}"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Serie" Binding="{Binding Serial, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="170" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Capacitate" Binding="{Binding CapacityText, Mode=OneWay}" SortMemberPath="CapacityBytes" IsReadOnly="True" Width="130" MinWidth="130" ElementStyle="{StaticResource MonitorCellWrap}"/>
+                            <DataGridTextColumn Header="Literă" views:SimpleLevel.HideInSimple="True" Binding="{Binding Letter, Mode=OneWay}" IsReadOnly="True" Width="70" MinWidth="70" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Etichetă" views:SimpleLevel.HideInSimple="True" Binding="{Binding Label, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="110" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Utilizator" views:SimpleLevel.HideInSimple="True" Binding="{Binding ConnectedUser, Mode=OneWay}" IsReadOnly="True" Width="1.2*" MinWidth="150" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="{views:ClockHeader 'Prima apariție'}" views:SimpleLevel.HideInSimple="True" Binding="{views:TableTime FirstSeenUtc}" SortMemberPath="FirstSeenUtc" IsReadOnly="True" Width="190" MinWidth="190" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="{views:ClockHeader 'Ultima conectare'}" Binding="{views:TableTime LastConnectedUtc}" SortMemberPath="LastConnectedUtc" IsReadOnly="True" Width="205" MinWidth="205" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="{views:ClockHeader 'Ultima deconectare'}" views:SimpleLevel.HideInSimple="True" Binding="{views:TableTime LastDisconnectedUtc}" SortMemberPath="LastDisconnectedUtc" IsReadOnly="True" Width="220" MinWidth="220" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Registru" views:SimpleLevel.HideInSimple="True" Binding="{Binding RegistryCellText, Mode=OneWay}" IsReadOnly="True" Width="110" MinWidth="110" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Model" views:SimpleLevel.HideInSimple="True" Binding="{Binding Model, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="160" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="VID" views:SimpleLevel.HideInSimple="True" Binding="{Binding Vid, Mode=OneWay}" IsReadOnly="True" Width="64" MinWidth="64" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="PID" views:SimpleLevel.HideInSimple="True" Binding="{Binding Pid, Mode=OneWay}" IsReadOnly="True" Width="64" MinWidth="64" ElementStyle="{StaticResource MonitorCellTrim}"/>
                             <!-- row action, not a data column -->
                             <DataGridTemplateColumn Header="" Width="80" MinWidth="80" CanUserSort="False">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -220,7 +220,7 @@
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <TextBlock Text="Conectate acum" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                     <StackPanel Grid.Row="1" Margin="0,4,0,12">
-                    <ItemsControl ItemsSource="{Binding MediumChecks}" AutomationProperties.Name="Verificarea suportului introdus">
+                    <ItemsControl Focusable="False" ItemsSource="{Binding MediumChecks}" AutomationProperties.Name="Verificarea suportului introdus">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock TextWrapping="Wrap" Margin="0,0,0,2">
@@ -236,7 +236,8 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <Button Content="Verifică suportul introdus" Command="{Binding InspectMediaCommand}" HorizontalAlignment="Left" Margin="0,2,0,6" AutomationProperties.Name="Verifică stick-urile conectate (autorun, foldere ascunse, scurtături)"/>
-                    <DataGrid AutomationProperties.Name="Dispozitive conectate acum" ItemsSource="{Binding ConnectedNow}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="220" Margin="0,4,0,0">
+                    <Grid>
+                        <DataGrid AutomationProperties.Name="Dispozitive conectate acum" ItemsSource="{Binding ConnectedNow}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="220" Margin="0,4,0,0">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Nume" Binding="{Binding Device.DisplayName}" Width="1.6*" MinWidth="60"/>
                             <DataGridTextColumn Header="Față de registru" Binding="{Binding MatchText}" Width="170" MinWidth="170" Visibility="{x:Static views:MediaRegisterUi.Visibility}"/>
@@ -247,9 +248,12 @@
                             <DataGridTextColumn Header="Capacitate" Binding="{Binding Device.CapacityText}" Width="100" MinWidth="100"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                        <TextBlock Tag="{Binding ConnectedNow.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun dispozitiv conectat în lista citită. Dacă ați conectat unul, apăsați „Reîmprospătează”; dacă citirea a eșuat, motivul este scris deasupra filelor."/>
+                    </Grid>
                     </StackPanel>
                     <TextBlock Grid.Row="2" Text="Ce s-a întâmplat (în timp real, de la deschiderea aplicației)" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                    <DataGrid Grid.Row="3" AutomationProperties.Name="Conectări și deconectări în timp real" ItemsSource="{Binding LiveFeed}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="0,4,0,0">
+                    <Grid Grid.Row="3">
+                        <DataGrid AutomationProperties.Name="Conectări și deconectări în timp real" ItemsSource="{Binding LiveFeed}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="0,4,0,0">
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                 <Style.Triggers><DataTrigger Binding="{Binding NeedsAttention}" Value="True"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger></Style.Triggers>
@@ -265,6 +269,8 @@
                             </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
+                        <TextBlock Tag="{Binding LiveFeed.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Nicio conectare sau scoatere de la deschiderea aplicației. Apare aici când conectați sau scoateți un dispozitiv cu supravegherea pornită."/>
+                    </Grid>
                 </Grid>
             </TabItem>
 
@@ -279,7 +285,8 @@
                             <ComboBox DockPanel.Dock="Right" AutomationProperties.Name="Ce dispozitive arată lista" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" Width="200" Margin="8,0,0,0"/>
                             <TextBlock Text="Dați clic pe un dispozitiv: în dreapta apar toate datele lui." Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </DockPanel>
-                        <DataGrid AutomationProperties.Name="Toate dispozitivele cunoscute de stație" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" SelectionMode="Single"
+                        <Grid>
+                            <DataGrid AutomationProperties.Name="Toate dispozitivele cunoscute de stație" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" SelectionMode="Single"
                                   AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" HorizontalScrollBarVisibility="Auto">
                             <DataGrid.RowStyle>
                                 <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
@@ -295,6 +302,8 @@
                                 <DataGridTextColumn Header="{views:ClockHeader 'Ultima conectare'}" Binding="{views:TableTime Device.LastConnectedUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="Device.LastConnectedUtc" Width="150" MinWidth="150"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                            <TextBlock Tag="{Binding Devices.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun dispozitiv pentru filtrul ales. Apăsați „Reîmprospătează” sau alegeți „Toate”; dacă citirea a eșuat, motivul este scris deasupra filelor."/>
+                        </Grid>
                     </DockPanel>
                     <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent"/>
                     <DockPanel Grid.Column="2" Margin="8,0,0,0">
@@ -303,7 +312,7 @@
                             <Button Content="Adaugă în registru ce lipsește" Command="{Binding AddToRegisterCommand}" Visibility="{x:Static views:MediaRegisterUi.Visibility}"/>
                         </StackPanel>
                         <ctrl:NoDataPanel DockPanel.Dock="Bottom"/>
-                        <ItemsControl ItemsSource="{Binding SelectedDetails}" AutomationProperties.Name="Datele dispozitivului ales">
+                        <ItemsControl Focusable="False" ItemsSource="{Binding SelectedDetails}" AutomationProperties.Name="Datele dispozitivului ales">
                             <ItemsControl.Template><ControlTemplate><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></ControlTemplate></ItemsControl.Template>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -327,7 +336,8 @@
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"
                                Text="Ce blochează sau înregistrează Windows însuși pe această stație. Aplicația nu schimbă aceste setări; ele se aplică prin politica de grup (GPO) de către administrator."/>
-                    <DataGrid AutomationProperties.Name="Protecțiile Windows pentru dispozitive" ItemsSource="{Binding Protections}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                    <Grid>
+                        <DataGrid AutomationProperties.Name="Protecțiile Windows pentru dispozitive" ItemsSource="{Binding Protections}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Protecție" Binding="{Binding Title}" Width="1.6*" MinWidth="100"/>
                             <DataGridTextColumn Header="Protejat?" Binding="{Binding ProtectedText}" Width="100" MinWidth="100"/>
@@ -340,6 +350,8 @@
                             </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
+                        <TextBlock Tag="{Binding Protections.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Protecțiile nu au fost citite. Apăsați „Reîmprospătează”; dacă rămâne gol, porniți aplicația ca administrator."/>
+                    </Grid>
                 </DockPanel>
             </TabItem>
 
@@ -466,7 +478,7 @@
                         <TextBlock Text="Limitări (ce confruntarea nu poate arăta)" FontSize="14" FontWeight="SemiBold" Margin="0,12,0,4" Foreground="{StaticResource TextPrimaryBrush}">
                             <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Limits.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                         </TextBlock>
-                        <ItemsControl ItemsSource="{Binding Limits}">
+                        <ItemsControl Focusable="False" ItemsSource="{Binding Limits}">
                             <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat=• {0}}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
