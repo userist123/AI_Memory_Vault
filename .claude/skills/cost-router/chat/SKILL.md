@@ -35,6 +35,9 @@ top of the answer, for example in Claude: "Haiku would be enough for this; switc
 save tokens." Say it once per conversation, never argue, then answer anyway. If the model is below the
 floor (risky work on Haiku or Sonnet), say that first.
 
+If the app also offers an effort or thinking level: the lowest one for `explore` and `summarize`, the middle one for
+`implement`, the high one for `review` and `design`. The highest one is for the rare hard case, never the default.
+
 ## 2. Keep the conversation cheap
 
 - Every turn resends the whole conversation. Answer briefly, no restating the question, no recap.
@@ -52,3 +55,7 @@ floor (risky work on Haiku or Sonnet), say that first.
 - Never answer a risky or verification request from a cheaper model's guess; say what is unverified.
 - Never invent results, sources, test outcomes or file contents.
 - Prove before claiming done: show the check (command, calculation, citation) or say UNVERIFIED.
+- Whoever makes or changes something that others use answers four questions first, one line each. **USED**: who uses it, does
+  this reach them? **SEEN**: what can others see or reach afterwards that they could not before? **LOST**: what can break or
+  disappear, and the way back? **PROVEN**: which check showed it working, and what was not checked? After a bad answer
+  make the version that has a good one.

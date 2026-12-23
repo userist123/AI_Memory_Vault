@@ -1,8 +1,49 @@
 # cost-router reference: enforcement and hook internals
 
-Loaded on demand from `SKILL.md` (sections 4A-4G and the token-lean defaults). The text below is the
-detail moved verbatim out of `SKILL.md`; only the duplicated headings were renumbered (4A.1, 4A.2).
+Loaded on demand from `SKILL.md` (the Fable guard of section 1, the four questions of 2B, sections 4A-4G and the token-lean
+defaults). The text below is the detail moved out of `SKILL.md`; only the duplicated headings were renumbered (4A.1, 4A.2).
 This file describes what the hooks enforce; the hooks are the source of truth.
+
+<a id="fable-guard"></a>
+## 1. The Fable guard (hook_agent_model.py)
+
+- **Who may run on Fable**: the exact `fable-consultant` definition, and `fable-executor` behind the gates of 4G. The hook finds
+  the agent by the `name` in its frontmatter, not by the file name, and refuses the start (exit 2) unless the consultant is
+  pinned to `claude-fable-5-2`, has exactly Read/Grep/Glob, denies execution, delegation, write, MCP and web tools, uses high
+  effort and plan mode, and carries no further capability field. A missing, ambiguous, unreadable, malformed or modified
+  definition, an unexpected error and a malformed payload are refused as well.
+- **Every other agent**: a Fable model it names, also with a provider prefix, becomes Opus. In a Fable session so do `inherit` (in the
+  call or the frontmatter) and no model at all (general-purpose, built-ins, project agents without `model:`). These starts
+  count as Fable-sensitive even with `COST_ROUTER_OFF=1`. Without an override the model ID of the frontmatter stays; an explicit
+  model other than Fable is respected.
+- **`CLAUDE_CODE_SUBAGENT_MODEL`** resolving to Fable is refused for every start except those two agents, because the variable may
+  win over any `model` in the call, so a rewritten one would not hold.
+- **Pins**: `fable-consultant`, `fable-executor` and `vault-reviewer` must match the sha256 in `agents.pinned.json` (written at
+  install, line endings normalized to LF first). Only files whose name or stem equals the agent that starts, plus the consultant
+  on a Fable-sensitive start, are compared; a file that differs blocks a Fable-sensitive start and adds a note to an Opus
+  reviewer; without `agents.pinned.json` the consultant is blocked.
+- **Names**: every file in a project `.claude/agents/` carries exactly one plain `name: <[A-Za-z0-9_-]+>` line (a trailing
+  `# comment` is allowed; no quotes, escapes, tags, anchors, block scalars, flow mappings, `? name`). One that does not may claim a
+  privileged name, so it blocks a Fable-sensitive start, and the refusal names the file.
+- **Two copies of the hook**: the installed one answers instead of the project's only where its blocking `PreToolUse`/`Agent|Task`
+  registration is present. A project copy whose release pin has a higher `seq` means a stale install (exit 2); the number decides,
+  never the bytes.
+
+<a id="questions"></a>
+## 2B. The four questions (lib/hook_shared.py, hook_enforce_route.py)
+
+USED, SEEN, LOST and PROVEN stand word for word in one constant, and a test keeps every copy equal to it.
+
+- **Who gets them, and when**: `vault-worker`, `workflow-step` and `fable-executor` carry them in their role, `test-author` writes
+  tests only and gets none; any other agent gets them once, with its first Edit, Write or NotebookEdit; the main session gets a
+  short form once per job (the same words typed again count as the same job). Codex and Gemini get the reminder at the end of
+  the route line (`; end with USED, SEEN, LOST, PROVEN`), and `AGENTS.md` states the rule for every program.
+- **Nothing is refused** for a missing answer: whoever gave the job reads the report. A change made through a shell command is not seen.
+- **Evidence** (2026-12-23; twelve small tasks, ten of them with a trap the brief does not mention; `vault-worker` on Sonnet at
+  medium; one run per task with the questions and one without; tasks and verdicts by the author of the rule). Both ways all
+  twelve were delivered and every trap was avoided. With the questions 12 of 12 agents started the changed program where it is
+  used, without them 3 of 12; the price was about 20% more per agent. A harder form ("stop when an answer is bad") delivered none
+  of its six trap tasks and was dropped. Not measured: the note from the hook, and a main session.
 
 <a id="4a-enforcement"></a>
 ## 4A. Enforcement (the route is binding, not advisory)
@@ -33,6 +74,9 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   takes a Workflow call as a delegation, but Claude Code sends it these two only where the matcher in the settings names
   them; the shipped matcher does not.
   A reviewer/verifier `subagent_type` is never below Opus.
+  A look-up may end in a change: when the route is explore or summarize, the first Edit, Write or NotebookEdit goes through and
+  ends that route, and so does a short prompt that orders one ("repara-le", "fix them"). The next words the owner types bring
+  a route of their own.
 - **Vault router in-hook**: inside the AI Memory Vault, an Agent spawn for an implement/review/design/
   frontier route first runs `routing.route_cli route --goal-stdin --subagent=<type> --host=claude_code` itself
   (`python -I`, package path from the vault root pinned at install time, 5 s timeout). The whole brief goes to standard
@@ -203,8 +247,14 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   - work without a class, design and frontier work gets at most `high`, and never more than the session itself runs at;
   - a level the caller names may lie one step above the work. More is lowered, less than a review or risky work needs is
     raised, each with a note. `max` takes the owner's `#escalate`; the Fable agents never go above their definition;
+  - an agent whose type says review, verification, security or architecture is a review whatever its brief says: it stays on Opus
+    when the call names it, at the level of a review at least;
   - nothing is written for a Claude Code before 2.1.292, which does not know the field, or when the transcript names no version.
   A Workflow starts its agents without this gate: name `model`, `effort` and `agentType` for each of them.
+  Two environment variables of Claude Code have a say as well. `CLAUDE_CODE_EFFORT_LEVEL` wins over every other source, so where it
+  is set each agent runs at that level: the gate writes none and says so once per session. `CLAUDE_CODE_SUBAGENT_EFFORT` (Claude
+  Code 2.1.315 or later) counts only where neither the call nor the definition names a level, which leaves the agents of a
+  Workflow; an owner who wants a ceiling for those sets it to `medium`.
 - R2-1: the agent default is read from the project `.claude/agents/<type>.md`, then the user `~/.claude/agents/<type>.md`
   (matched by directory listing; the type name is never a path). A plugin type (`a:b`), a path-like name, a non-built-in
   type with no agent file, an unreadable file or an unrecognised `model:` is UNKNOWN -> session tier + note, even with
