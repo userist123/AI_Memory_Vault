@@ -127,7 +127,7 @@ public sealed class WindowsHistoryTests : IDisposable
         Assert.False(h.Last!.Updated);
         Assert.DoesNotContain("actualizat", h.Last.Unconfirmed);
         var told = h.Last with { SupportedBy = "x" };
-        Assert.StartsWith("Windows a fost instalat pe 2026-10-14 09:15 UTC; o instalare începe din nou jurnalele Windows, deci lipsa de dinainte nu arată o curățare.", told.Because("jurnalele Windows"));
+        Assert.StartsWith("Windows a fost instalat pe 2026-10-14 09:15 UTC; o instalare începe din nou jurnalele Windows, deci lipsa de dinainte se explică prin instalare, dar nu se vede aici cine a instalat Windows atunci și de ce.", told.Because("jurnalele Windows"));
     }
 
     public static TheoryData<int, byte[], string> BadDates => new()

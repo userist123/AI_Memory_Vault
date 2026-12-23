@@ -21,6 +21,8 @@ public static class DeviceMigration
     /// <summary>The „Interface” field of these rows, and the meaning of their time (a reopened case keeps only the second).</summary>
     public const string Interface = "DeviceMigration", Meaning = "USB device last present before the Windows upgrade (DeviceMigration)";
     public const string Channel = "DeviceMigration (SYSTEM)";
+    /// <summary>The field that marks the row of a device which has a key now and was copied too: it is told from its key only, and the rules must still know what the list holds.</summary>
+    public const string Listed = "DeviceMigrationListed";
     /// <summary>Most instances read from one hive; the rest are reported as a gap.</summary>
     public const int MaxInstances = 20_000;
     private const string Devices = @"Control\DeviceMigration\Devices", InSetup = @"Setup\Upgrade\PnP\CurrentControlSet\" + Devices;
@@ -39,8 +41,13 @@ public static class DeviceMigration
         public bool WasConnected, BadDate;
     }
 
+    /// <summary>Marks the fields of a device with a key in Enum when Setup had copied it too.</summary>
+    /// <param name="withKey">What <see cref="Read"/> gave.</param>
+    public static void Mark(Dictionary<string, string> fields, string instance, IReadOnlySet<string> withKey) { if (withKey.Contains(Serial(instance))) fields[Listed] = "da"; }
+
     /// <summary>One row per device that has no key of its own in Enum. Returns how many there are.</summary>
-    public static int Read(RawRegistry reg, string controlSet, EvidenceItem item, IEventSink sink, ParseResult result, CancellationToken ct)
+    /// <param name="withKey">Receives the serials of the copied devices that have a key now, for <see cref="Mark"/>.</param>
+    public static int Read(RawRegistry reg, string controlSet, EvidenceItem item, IEventSink sink, ParseResult result, CancellationToken ct, ISet<string>? withKey = null)
     {
         var copies = new Dictionary<string, Copy>(StringComparer.OrdinalIgnoreCase);
         int read = 0, damaged = 0;
@@ -48,7 +55,8 @@ public static class DeviceMigration
             foreach (var bus in new[] { "USBSTOR", "USB", "SWD" })
                 if (read <= MaxInstances) Collect(reg, $@"{root}\{bus}", bus, copies, ref read, ref damaged, ct);
         if (copies.Count > 0)
-            foreach (var serial in InEnum(reg, controlSet, ct)) copies.Remove(serial);
+            foreach (var serial in InEnum(reg, controlSet, ct))
+                if (copies.Remove(serial)) withKey?.Add(serial);
 
         foreach (var (serial, c) in copies)
         {

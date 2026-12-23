@@ -121,26 +121,56 @@ public sealed record WindowsRefresh(DateTimeOffset At, bool Updated, string? Sup
     /// <summary>A trace from before the installation, whose absence it explains. Nothing is explained by a date that no other trace confirms, and nothing that happened after it.</summary>
     public bool Explains(DateTimeOffset? trace) => IsSupported && trace < Until;
 
+    /// <summary>
+    /// A deletion that can be of Windows itself: in the Windows.old folder of the root, in the weeks in which Windows removes it. It does so ten days after the update (the first versions of Windows 10 after thirty), when the
+    /// computer is on and nobody works at it; before that only somebody's order removes the folder.
+    /// </summary>
+    internal bool CanRemove(TimelineEvent e) => IsSupported && e.Time.Utc is { } t && t >= At + TimeSpan.FromDays(9) && t <= At + TimeSpan.FromDays(35) && InRoot(e, "Windows.old");
+
     /// <summary>„actualizat” only when the registry keeps the installation before this one, else „instalat” (a new computer, an image).</summary>
     public string Done => Updated ? "actualizat" : "instalat";
 
-    /// <summary>A log whose oldest record is <paramref name="start"/> begins with the installation: from the day before (the records of the setup itself) to two days after.</summary>
-    public bool Begins(DateTimeOffset? start) => start >= At - SameDay && start <= At + 2 * SameDay;
+    /// <summary>
+    /// A log whose oldest record is <paramref name="start"/> begins with the installation. The new Windows writes in its logs from its first start; the setup that follows, with its restarts, needs up to two hours on a
+    /// slow disk, and the date of the registry and the trace that confirms it are written in that time. No more is allowed: a log emptied by hand the next day begins with record 1 too.
+    /// </summary>
+    public bool Begins(DateTimeOffset? start) => start >= Until - SetupTime && start <= Until + SetupTime;
 
-    /// <summary>Why a log begins after the start of the period, as far as the installation explains it; "" when it does not. A log made anew begins with record 1; what is missing after the installation is never explained by it.</summary>
-    internal string StartOf(DateTimeOffset oldest, DateTimeOffset periodFrom, long firstRecord) =>
-        !IsSupported || At <= periodFrom || At > oldest + SameDay ? ""
-        : Begins(oldest) && firstRecord <= 1 ? Because("jurnalele Windows").TrimEnd('.')
-        : $"Windows a fost {Done} pe {CaseClock.At(At)}, iar atunci jurnalele încep din nou, ceea ce explică doar lipsa de dinaintea acelei zile; cea de după ea arată că jurnalul a fost suprascris (circular) sau golit";
+    /// <summary>In the days of the date: near enough to tell that nothing confirms it. It explains nothing.</summary>
+    internal bool Near(DateTimeOffset? start) => start >= At - SameDay && start <= At + 2 * SameDay;
 
-    /// <summary>„Windows a fost actualizat pe …; o astfel de actualizare reface …, deci lipsa de dinainte nu arată o curățare.”, with where the date comes from.</summary>
+    /// <summary>
+    /// Why a log begins after the start of the period, as far as the installation explains it; "" when it does not: the period begins after it, or the log has records from before it. Only what is missing from before
+    /// the installation is explained. A log that does not begin with record 1 lost its beginning since then; one that begins later with record 1 was emptied, or nothing was written in it until then: they look the same.
+    /// </summary>
+    internal string StartOf(DateTimeOffset oldest, DateTimeOffset periodFrom, long firstRecord)
+    {
+        if (!IsSupported || Until <= periodFrom || oldest < Until - SetupTime) return "";
+        if (Begins(oldest) && firstRecord == 1) return Because("jurnalele Windows").TrimEnd('.');
+        var (before, act) = Updated ? ("actualizării", "actualizarea") : ("instalării", "instalarea");
+        return $"Windows a fost {Done} pe {CaseClock.At(At)}, iar atunci jurnalele încep din nou, ceea ce explică doar lipsa de dinaintea {before}; " + (firstRecord > 1
+            ? "cea de după ea arată că jurnalul a fost suprascris (circular) sau golit"
+            : $"de atunci până la prima înregistrare păstrată jurnalul nu are nimic, iar {act} nu explică acest gol: jurnalul a fost golit ori în acel timp nu s-a scris nimic în el");
+    }
+
+    /// <summary>
+    /// „Windows a fost actualizat pe …; o astfel de actualizare reface …, deci lipsa de dinainte nu arată o curățare.”, with where the date comes from. An update comes by itself. An installation is an act of a person
+    /// that takes the older traces away: what is missing is explained by it, and nobody is told that it shows no cleaning.
+    /// </summary>
     /// <param name="what">What the update rebuilds, with the article: „jurnalele Windows”.</param>
     public string Because(string what) => Updated
         ? $"Windows a fost actualizat pe {CaseClock.At(At)}; o astfel de actualizare reface {what}, deci lipsa de dinainte nu arată o curățare. {Origin}"
-        : $"Windows a fost instalat pe {CaseClock.At(At)}; o instalare începe din nou {what}, deci lipsa de dinainte nu arată o curățare. {Origin}";
+        : $"Windows a fost instalat pe {CaseClock.At(At)}; o instalare începe din nou {what}, deci lipsa de dinainte se explică prin instalare, dar {WhoUnknown}. {Origin}";
 
-    /// <summary>Said beside an act from before the installation.</summary>
-    internal string BesideAnAct => $"Lipsa altor urme din acea zi nu arată o curățare: după faptă, pe {CaseClock.At(At)}, Windows a fost {Done}, iar atunci jurnalele, fișierele Prefetch, setupapi.dev.log, cheile dispozitivelor USB și evidența activităților planificate se fac din nou. {Origin}";
+    /// <summary>What is always said beside an installation.</summary>
+    internal const string WhoUnknown = "nu se vede aici cine a instalat Windows atunci și de ce";
+
+    /// <summary>The short form, beside a log that begins with it.</summary>
+    internal string LogsAnew => $"Windows a fost {Done} pe {CaseClock.At(At)}, iar atunci jurnalele încep din nou: lipsa de dinainte {(Updated ? "nu arată o curățare" : $"se explică prin instalare, dar {WhoUnknown}")}";
+
+    /// <summary>Said beside what happened before the installation, which can be on the same day.</summary>
+    internal string BesideAnAct =>
+        $"Lipsa altor urme din acea zi {(Updated ? "nu arată o curățare" : $"se explică prin instalarea Windows, dar {WhoUnknown}")}: mai târziu, pe {CaseClock.At(At)}, Windows a fost {Done}, iar atunci jurnalele, fișierele Prefetch, setupapi.dev.log, cheile dispozitivelor USB și evidența activităților planificate se fac din nou. {Origin}";
 
     /// <summary>For a date that nothing else confirms: it is told, and nothing is built on it.</summary>
     public string Unconfirmed => $"În registru, Windows apare {Done} pe {CaseClock.At(At)}, dar " +
@@ -149,7 +179,7 @@ public sealed record WindowsRefresh(DateTimeOffset At, bool Updated, string? Sup
 
     private string Origin => $"Data este din registru (InstallDate) și o confirmă altă urmă: {SupportedBy}.";
 
-    private static readonly TimeSpan SameDay = TimeSpan.FromDays(1), SetupDays = TimeSpan.FromDays(3);
+    private static readonly TimeSpan SetupTime = TimeSpan.FromHours(2), SameDay = TimeSpan.FromDays(1), SetupDays = TimeSpan.FromDays(3);
     private const int MinTasks = 30, MinSetupFiles = 20;
 
     /// <summary>

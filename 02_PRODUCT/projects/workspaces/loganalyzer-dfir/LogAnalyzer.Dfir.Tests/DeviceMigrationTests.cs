@@ -186,4 +186,55 @@ public sealed class DeviceMigrationTests : IDisposable
         Assert.Contains(Wp14Rules.TracesMayBeCleanedSignal, f.Signals!);           // connected after the update and without a key now
         Assert.Contains("prezent ultima dată înainte de actualizarea Windows la 2026-09-01 14:30 UTC", f.Description);
     }
+
+    /// <summary>
+    /// The list that Windows Setup kept holds other sticks and not this one (R27-8): its key may have been missing already when the update began, so the update does not explain that it is missing now.
+    /// </summary>
+    [Fact]
+    public void A_stick_that_is_not_in_the_list_kept_at_the_update_is_not_explained_by_the_update()
+    {
+        var windows = new WindowsRefresh(Update, true, "x");
+        TimelineEvent Logged(string serial) => Row("EventLog:Microsoft-Windows-Partition/Diagnostic", Update.AddDays(-20), "recorded", "1006" , ("SerialNumber", serial), ("BusType", "7"), ("Capacity", "32000000000"), ("Model", "Stick"));
+        var live = Row("USB", Update.AddDays(3), "", "", ("Serial", "LIVE01"), ("Interface", "USBSTOR"));
+        Finding Of(WindowsRefresh w, params TimelineEvent[] events) => Assert.Single(Rules(w, events), f => f.RuleId == "MEDIA-TRACES-DELETED");
+        const string one = "Windows a fost actualizat pe 2026-10-14 09:15 UTC, dar lista de dispozitive păstrată atunci, atât cât a putut fi citită, cuprinde alte dispozitive USB de stocare, niciunul cu seria DEMO0009. " +
+                           "Cheia lui putea lipsi încă dinainte de actualizare, de aceea lipsa ei nu este pusă pe seama actualizării. Ce copiază Windows în acea listă nu este documentat.";
+        void NotExplained(Finding f)
+        {
+            Assert.Equal(Severity.Medium, f.Severity);
+            Assert.Contains(Wp14Rules.TracesMayBeCleanedSignal, f.Signals!);
+            Assert.Contains(one, f.Description);
+            Assert.DoesNotContain("nu arată o curățare", f.Description);
+            Assert.Empty(AntiOverclaim.Violations(f));
+        }
+        var other = Copied("DEMO0001", new DateTimeOffset(Last));
+        NotExplained(Of(windows, Logged("DEMO0009"), live, other));
+        Assert.Contains("niciunul cu seriile DEMO0008, DEMO0009. Cheile lor puteau lipsi încă dinainte de actualizare, de aceea lipsa lor nu este pusă", Of(windows, Logged("DEMO0008"), Logged("DEMO0009"), live, other).Description);
+        // the one that the list has beside it stays explained
+        var mixed = Of(windows, Logged("DEMO0009"), Logged("DEMO0001"), live, other);
+        NotExplained(new Finding { FindingId = "F", RuleId = "R", Title = "t", Description = mixed.Description.Replace("deci lipsa de dinainte nu arată o curățare", ""), Severity = mixed.Severity, Signals = mixed.Signals });
+        Assert.Contains("Alte dispozitive fără cheie, conectate doar înainte de această dată: DEMO0001. Windows a fost actualizat", mixed.Description);
+
+        // in the list, or no list at all, or an installation (which keeps nothing of the Windows before it): as without the list
+        Assert.Equal(Severity.Info, Of(windows, Logged("DEMO0009"), live, other, Copied("DEMO0009", new DateTimeOffset(Last))).Severity);
+        Assert.Equal(Severity.Info, Of(windows, Logged("DEMO0009"), live).Severity);
+        Assert.DoesNotContain("lista de dispozitive", Of(windows with { Updated = false }, Logged("DEMO0009"), live, other).Description);
+        // seen after the update: that is already said, and the list adds nothing
+        Assert.DoesNotContain("lista de dispozitive", Of(windows, Row("EventLog:Microsoft-Windows-Partition/Diagnostic", Update.AddDays(2), "recorded", "1006", ("SerialNumber", "DEMO0009"), ("BusType", "7"), ("Capacity", "32000000000"), ("Model", "Stick")), live, other).Description);
+
+        // the usual case: every stick of the list was connected again since the update, so each has a key of its own and one row
+        const string uas = @"USB\VID_1234&PID_5678\DEMO0002";
+        foreach (var fill in new Action<RegfBuilder.Key>[]
+        {
+            k => { Copy(k, Setup + Stick, Last); k.Sub(@"ControlSet001\Enum\" + Stick).Value("FriendlyName", RegfBuilder.String, "Acme Stick"); },
+            k => { Copy(k, Setup + uas, Last); k.Sub(Setup + uas).Value("DriverInfName", RegfBuilder.String, "uaspstor.inf"); k.Sub(@"ControlSet001\Enum\" + uas).Value("Service", RegfBuilder.String, "UASPStor"); k.Sub(@"ControlSet001\Enum\" + Stick); },
+        })
+        {
+            var (usb, _) = Parse(fill);
+            Assert.DoesNotContain(usb, e => e.Fields["Interface"] == DeviceMigration.Interface);
+            NotExplained(Of(windows, [Logged("DEMO0009"), .. usb]));
+        }
+        var (noList, _) = Parse(k => k.Sub(@"ControlSet001\Enum\" + Stick).Value("FriendlyName", RegfBuilder.String, "Acme Stick"));
+        Assert.Equal(Severity.Info, Of(windows, [Logged("DEMO0009"), .. noList]).Severity);
+    }
 }

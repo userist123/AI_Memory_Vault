@@ -52,7 +52,8 @@ public sealed class UsbDevicesParser : EvidenceParserBase
         DeletedRegistryTraces.Emit(fullPath, "SYSTEM", item, sink, result, ct);
         // The devices that Windows Setup copied at an update: read before the return below, because the update makes USBSTOR anew.
         int copied = 0;
-        UserActivity.Guarded("DeviceMigration", result, () => copied = LogAnalyzer.Dfir.Devices.DeviceMigration.Read(reg, cs, item, sink, result, ct));
+        var copiedWithKey = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        UserActivity.Guarded("DeviceMigration", result, () => copied = LogAnalyzer.Dfir.Devices.DeviceMigration.Read(reg, cs, item, sink, result, ct, copiedWithKey));
         if (reg.OpenKey(usbstor) is null)
         {
             result.Gaps.Add(new EvidenceGap("USBSTOR", EvidenceStatus.Empty, $"cheia {usbstor} lipsește: niciun dispozitiv de stocare USB înregistrat sau cheia a fost ștearsă" +
@@ -118,6 +119,7 @@ public sealed class UsbDevicesParser : EvidenceParserBase
                     ["ContainerId"] = inst.Value("ContainerID")?.AsText ?? "",
                 };
                 fields["Interface"] = "USBSTOR";
+                LogAnalyzer.Dfir.Devices.DeviceMigration.Mark(fields, instance, copiedWithKey);
                 EmitTimes(reg, inst, $"{friendly} ({serial})", fields, item, sink, result);
             }
         }
@@ -141,6 +143,7 @@ public sealed class UsbDevicesParser : EvidenceParserBase
                     ["InstanceId"] = $@"USB\{Leaf(dev.Path)}\{serial}", ["FriendlyName"] = $"{vendor} {product}".Trim(), ["VidPid"] = Leaf(dev.Path),
                     ["DriveLetter"] = "", ["ContainerId"] = cid, ["Interface"] = "UAS",
                 };
+                LogAnalyzer.Dfir.Devices.DeviceMigration.Mark(fields, serial, copiedWithKey);
                 EmitTimes(reg, inst, $"{fields["FriendlyName"]} UAS ({serial})", fields, item, sink, result);
             }
 
