@@ -64,6 +64,11 @@ public static class RegisterImport
             var cells = RegisterRules.NormalizeDates(cols, map.Select(ix => ix >= 0 && ix < f.Count ? f[ix].Trim() : "").ToArray());
             if (f.Count > cols.Count && map.SequenceEqual(Enumerable.Range(0, cols.Count)))
                 issues.Add(new RegisterIssue(target.Title, lineNo, $"{f.Count} câmpuri în loc de {cols.Count}; câmpurile în plus ({string.Join(" | ", f.Skip(cols.Count))}) nu sunt folosite", false));
+            if (f.Any(RegisterText.Damaged))
+            {
+                issues.Add(new RegisterIssue(target.Title, lineNo, "rândul are caractere care nu au putut fi citite (codare greșită a fișierului); nu a fost adăugat"));
+                rejected++; continue;
+            }
             var problems = target.ValidateRow(cells, existing.Concat(accepted).ToList());
             foreach (var (msg, err) in problems) issues.Add(new RegisterIssue(target.Title, lineNo, msg, err));
             if (problems.Any(x => x.IsError)) { rejected++; continue; }
@@ -122,6 +127,8 @@ public static class RegisterStore
         sha256 = "";
         if (!OperatorIdentity.MayEditAdministration) return [new RegisterIssue(register.Title, 0, OperatorIdentity.AdministratorOnlyMessage)];
         var issues = register.Validate();
+        issues.AddRange(register.Cells().Select((r, i) => (Row: r, Line: i + 1)).Where(x => x.Row.Any(RegisterText.Damaged))
+            .Select(x => new RegisterIssue(register.Title, x.Line, "rândul are caractere care nu au putut fi citite („\uFFFD”); scrieți-l din nou")));
         if (issues.Any(i => i.IsError)) return issues;
         path ??= DefaultPath<T>();
         var before = File.Exists(path) ? Load<T>(path).Register?.Cells() ?? [] : [];

@@ -38,6 +38,34 @@ public sealed class RegisterHonestyTests : IDisposable
         Assert.Equal("", more.Sha256);
     }
 
+    [Theory]
+    [InlineData(1250)]
+    [InlineData(65001)]
+    [InlineData(1200)]
+    public void A_csv_keeps_the_romanian_names_in_every_encoding_excel_writes(int codePage)
+    {
+        const string name = "Ștefănescu Țuțu Mărgineanu Bălan";
+        var encoding = codePage == 1250 ? CodePagesEncodingProvider.Instance.GetEncoding(1250)! : codePage == 1200 ? Encoding.Unicode : new UTF8Encoding(false);
+        var csv = Path.Combine(_dir, "oameni.csv");
+        File.WriteAllBytes(csv, [.. (codePage == 1200 ? encoding.GetPreamble() : []), .. encoding.GetBytes($"Persoana;Conturi\n{name};ion\n")]);
+        var vm = Users();
+        vm.ImportFile(csv);
+        Assert.Equal(name, vm.Rows()[0][0]);
+        Assert.Contains(codePage == 1250 ? "citit ca Windows-1250" : codePage == 1200 ? "citit ca UTF-16" : "citit ca UTF-8", vm.Status);
+    }
+
+    [Fact]
+    public void A_character_that_was_not_read_never_enters_a_register()
+    {
+        var vm = Users();
+        vm.ImportText("Ion Popescu\tion\n\uFFFDtef\uFFFDnescu\tana", "test");
+        Assert.Single(vm.Rows());
+        Assert.Contains(vm.Issues, i => i.Contains("2") && i.Contains("nu au putut fi citite"));
+        var path = Path.Combine(_dir, "x.json");
+        Assert.Contains(RegisterStore.Save(Register(new UserRow { Person = "B\uFFFDlan", Accounts = "b" }), path, out _, who: "test"), i => i.IsError);
+        Assert.False(File.Exists(path));
+    }
+
     [Fact]
     public void Printing_with_unsaved_rows_asks_first()
     {

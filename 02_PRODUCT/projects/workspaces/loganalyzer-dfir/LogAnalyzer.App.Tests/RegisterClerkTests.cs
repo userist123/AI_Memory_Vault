@@ -113,7 +113,7 @@ public sealed class RegisterClerkTests : IDisposable
         var vm = Interventions();
         var header = string.Join(";", new InterventionRegister().Columns.Select(LogAnalyzer.UI.Views.ColumnLabels.For));
         vm.ImportText(header + "\n15.03.2026;;LAB-PC;software;x;y;ana;dan;;;;", "test");
-        Assert.Contains("1 rânduri adăugate, 0 respinse", vm.Status);
+        Assert.Contains("1 rând adăugat, 0 respinse", vm.Status);
 
         var users = Users();
         users.ImportText("ceva\nx", "test");

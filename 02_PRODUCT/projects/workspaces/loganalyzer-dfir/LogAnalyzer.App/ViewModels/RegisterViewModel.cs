@@ -60,7 +60,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (_filling) return;
             bool was = _dirty;
             _dirty = RowsKey() != _savedRows;
-            if (!_contentUnknown) Definition = Rows().Count is > 0 and var n ? $"definit ({n} rânduri)" : "nedefinit: nu există rânduri";
+            if (!_contentUnknown) Definition = Rows().Count is > 0 and var n ? $"definit ({LogAnalyzer.Dfir.Language.RoText.Count(n, "rând", "rânduri")})" : "nedefinit: nu există rânduri";
             if (_dirty && !was) Status = "";   // „Registru salvat…” is no longer true of what is in the table
             OnPropertyChanged(nameof(HasUnsavedChanges));
             OnPropertyChanged(nameof(UnsavedNotice));
@@ -302,7 +302,7 @@ namespace LogAnalyzer.UI.ViewModels
             Pull();
             var issues = _register.Validate();
             ShowIssues(issues);
-            Status = issues.Any(i => i.IsError) ? $"{issues.Count(i => i.IsError)} erori; corectați rândurile indicate înainte de salvare." : "Registrul este valid.";
+            Status = issues.Any(i => i.IsError) ? $"{LogAnalyzer.Dfir.Language.RoText.Count(issues.Count(i => i.IsError), "eroare", "erori")}; corectați rândurile indicate înainte de salvare." : "Registrul este valid.";
         }
 
         private void Save()
@@ -314,7 +314,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 var issues = RegisterStore.Save(_register, RegisterPath, out var sha, action: "save");
                 ShowIssues(issues);
-                if (issues.Any(i => i.IsError)) { Status = $"Nu s-a salvat nimic: {issues.Count(i => i.IsError)} erori (vezi lista, pe linii)."; return; }
+                if (issues.Any(i => i.IsError)) { Status = $"Nu s-a salvat nimic: {LogAnalyzer.Dfir.Language.RoText.Count(issues.Count(i => i.IsError), "eroare", "erori")} (vezi lista, pe linii)."; return; }
                 Sha256 = sha;
                 Push();       // the stored form of what was typed (dates, spaces)
                 Stored();
@@ -336,7 +336,9 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var dlg = new OpenFileDialog { Filter = "Registru JSON (*.json)|*.json|Toate fișierele|*.*", Title = "Importați un registru (format propriu)" };
             if (dlg.ShowDialog() != true) return;
-            ImportJsonText(File.ReadAllText(dlg.FileName), dlg.FileName);
+            var json = RegisterText.ReadFile(dlg.FileName, out var encoding);
+            if (RegisterText.Damaged(json)) { Status = $"Nu s-a importat nimic: {dlg.FileName} are caractere care nu pot fi citite."; return; }
+            ImportJsonText(json, $"{dlg.FileName} (citit ca {encoding})");
         }
 
         public void ImportJsonText(string json, string source)
@@ -348,13 +350,22 @@ namespace LogAnalyzer.UI.ViewModels
             _register = r.Register;
             Announce();
             Push();
-            Status = $"Importat din {source}: {r.RowsAccepted} rânduri valide, {r.RowsRejected} cu erori (rămân în tabel, marcate în listă; nu se salvează până nu sunt corectate).";
+            Status = $"Importat din {source}: {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsAccepted, "rând valid", "rânduri valide")}, {r.RowsRejected} cu erori (rămân în tabel, marcate în listă; nu se salvează până nu sunt corectate).";
         }
 
         private void ImportCsv()
         {
             var dlg = new OpenFileDialog { Filter = "CSV / text (*.csv;*.tsv;*.txt)|*.csv;*.tsv;*.txt|Toate fișierele|*.*", Title = $"Importați CSV în „{Title}”" };
-            if (dlg.ShowDialog() == true) ImportText(File.ReadAllText(dlg.FileName), dlg.FileName);
+            if (dlg.ShowDialog() == true) ImportFile(dlg.FileName);
+        }
+
+        /// <summary>A CSV file as Excel or a text editor saved it; the status says in which encoding it was read.</summary>
+        internal void ImportFile(string path)
+        {
+            string text, encoding;
+            try { text = RegisterText.ReadFile(path, out encoding); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = "Fișierul nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
+            ImportText(text, $"{path} (citit ca {encoding})");
         }
 
         private void Paste()
@@ -374,7 +385,7 @@ namespace LogAnalyzer.UI.ViewModels
             var r = RegisterImport.Text(_register, text, ReplaceOnImport, LogAnalyzer.UI.Views.ColumnLabels.For);
             Push();
             ShowIssues(r.Issues);
-            Status = $"{Title} din {source}: {r.RowsAccepted} rânduri adăugate, {r.RowsRejected} respinse" + (r.RowsRejected > 0 ? " (vezi lista, pe linii). Coloanele așteptate: " + Columns + "." : ".");
+            Status = $"{Title} din {source}: {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsAccepted, "rând adăugat", "rânduri adăugate")}, {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsRejected, "respins", "respinse")}" + (r.RowsRejected > 0 ? " (vezi lista, pe linii). Coloanele așteptate: " + Columns + "." : ".");
         }
     }
 
