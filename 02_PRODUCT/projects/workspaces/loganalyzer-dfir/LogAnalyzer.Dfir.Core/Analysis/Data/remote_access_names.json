@@ -1,5 +1,5 @@
 {
-"_comment":"REMOTE-TOOL-LISTED: programs of the public list LOLRMM (remote access and remote administration tools) that the curated catalogue remote_access_tools.json does not have, recognised only by file name. Made by eng/data/New-RemoteAccessNames.py, not written by hand. Licence and notice: THIRD_PARTY_NOTICES.md.",
+"_comment":"REMOTE-TOOL-LISTED: programs of the public list LOLRMM (remote access and remote administration tools) that the curated catalogue remote_access_tools.json does not have, recognised only by file name; knownFromAttacks = tools that their own entry does not describe as an honest product. Made by eng/data/New-RemoteAccessNames.py, not written by hand. Licence and notice: THIRD_PARTY_NOTICES.md.",
 "source":"https://github.com/magicsword-io/LOLRMM",
 "commit":"080b33950dfcbb52fcbcc107d3db60cd392326f0",
 "date":"2026-12-20",
@@ -12,13 +12,17 @@
 "allocentra-agent.exe"
 ],
 "Alpemix":[
-"alpemix.exe"
+"alpemix.exe",
+"alpemixservice.exe"
 ],
 "AnyViewer":[
 "anyviewer.exe"
 ],
 "Aspia":[
 "aspia_client.exe"
+],
+"AweRay":[
+"awesun.exe"
 ],
 "Beacon (Synertek)":[
 "beacon-agent.exe"
@@ -30,6 +34,13 @@
 "Bluetrait":[
 "bluetrait msp agent.exe"
 ],
+"CentraStage (Now Datto)":[
+"aemagent.exe",
+"cagservice.exe"
+],
+"Comodo RMM":[
+"itsmagent.exe"
+],
 "ControlR":[
 "controlr.agent.exe",
 "controlr.agent.installer.exe",
@@ -40,7 +51,9 @@
 "crossloopservice.exe"
 ],
 "DameWare":[
-"dameware remote support.exe"
+"dameware remote support.exe",
+"dwrcs.exe",
+"dwrcst.exe"
 ],
 "DesktopNow":[
 "desktopnow.exe"
@@ -73,9 +86,20 @@
 "fixmeit client.exe",
 "fixmeit expert setup.exe",
 "fixmeit unattended access setup.exe",
-"fixmeitclient.exe"
+"fixmeitclient.exe",
+"ticlientcore.exe",
+"tiexpertcore.exe"
+],
+"FleetDeck.io":[
+"fleetdeck-agent.exe",
+"fleetdeck_agent.exe",
+"fleetdeck_agent_svc.exe",
+"fleetdeck_commander_launcher.exe",
+"fleetdeck_commander_svc.exe",
+"fleetdeck_installer.exe"
 ],
 "GetScreen":[
+"getscreen-x86.exe",
 "getscreen.exe"
 ],
 "Gorelo RMM":[
@@ -84,6 +108,19 @@
 "GotoHTTP":[
 "gotohttp.exe",
 "gotohttp_x64.exe"
+],
+"GoToMyPC":[
+"g2comm.exe",
+"g2tray.exe",
+"gopcsrv.exe"
+],
+"Goverlan":[
+"goverrmc.exe",
+"govreachclient.exe",
+"govsrv.exe"
+],
+"GxM RMM Agent":[
+"gxm.agent.exe"
 ],
 "HelpU":[
 "helpu_install.exe",
@@ -102,7 +139,9 @@
 "i'm intouch go installer.exe"
 ],
 "ImmyBot":[
-"immybot.agent.ephemeral.exe"
+"immyagent.exe",
+"immybot.agent.ephemeral.exe",
+"immyupdater.exe"
 ],
 "Impero Connect":[
 "imperoclientsvc.exe"
@@ -122,6 +161,7 @@
 "itagentrmmsenderupdater.exe"
 ],
 "Itarian":[
+"comodoremotecontrol.exe",
 "itarianremoteaccesssetup.exe"
 ],
 "Ivanti Remote Control":[
@@ -152,12 +192,19 @@
 "LightRmmAgent":[
 "lightrmmagentservice.exe"
 ],
+"LiteManager":[
+"lmnoipserver.exe",
+"romfusclient.exe",
+"romserver.exe"
+],
 "LS RMM":[
 "ls rmm worker.exe",
 "ls rmm.exe"
 ],
 "Lunixar":[
-"lunixar.exe"
+"lunixar.exe",
+"lunixarremote.exe",
+"lunixarupdater.exe"
 ],
 "Mikogo":[
 "mikogo-service.exe",
@@ -185,6 +232,11 @@
 "myivomanager.exe",
 "myivomgr.exe"
 ],
+"Net Monitor for Employees":[
+"nmep_agtconfig.exe",
+"nmep_ctrlagent.exe",
+"nmep_ctrlagentsvc.exe"
+],
 "NetLock RMM":[
 "netlock_rmm_agent_installer.exe"
 ],
@@ -192,7 +244,11 @@
 "netmaster_client.exe"
 ],
 "Netop Remote Control (Impero Connect)":[
-"netop ondemand.exe"
+"netop ondemand.exe",
+"ngstw32.exe",
+"nhostsvc.exe",
+"nhstw32.exe",
+"nldrw32.exe"
 ],
 "Neturo":[
 "neturo.exe"
@@ -202,6 +258,11 @@
 ],
 "Nezha":[
 "nezha-agent.exe"
+],
+"NoMachine":[
+"nxservice.exe",
+"nxservice32.exe",
+"nxservice64.exe"
 ],
 "Obliance":[
 "obliance-agent.exe"
@@ -215,11 +276,25 @@
 "OpsBridge Agent":[
 "opsbridgeagent.exe"
 ],
+"Parallels Access":[
+"prl_deskctl_agent.exe"
+],
+"pcAnywhere":[
+"awhost32.exe",
+"awrem32.exe",
+"winaw32.exe"
+],
 "Pcvisit":[
 "pcvisit-easysupport.exe",
 "pcvisit.exe",
 "pcvisit_client.exe",
 "pcvisit_service_client.exe"
+],
+"PDQ Connect":[
+"pdq-connect-agent.exe"
+],
+"Ping32":[
+"nsecrts.exe"
 ],
 "Pocket Cloud (Wyse)":[
 "pocketcloudservice.exe"
@@ -230,8 +305,19 @@
 "ProxiPort":[
 "proxiport.exe"
 ],
+"Pulseway":[
+"pcmonitorsrv.exe"
+],
 "RAdmin":[
-"radmin.exe"
+"radmin.exe",
+"rserver3.exe"
+],
+"rdpwrap":[
+"rdpconf.exe",
+"rdpwinst.exe"
+],
+"Remcos":[
+"remcos.exe"
 ],
 "Remmon":[
 "remmon.exe"
@@ -278,6 +364,9 @@
 "Rodex RMM":[
 "rodexagent.exe"
 ],
+"RuDesktop":[
+"rudesktop.exe"
+],
 "Seetrol":[
 "seetrolcenter.exe",
 "seetrolclient.exe",
@@ -286,19 +375,30 @@
 "seetrolsetting.exe"
 ],
 "SetMe PRO":[
-"setme_client.exe"
+"setme_client.exe",
+"tinunattendedmodule.exe"
 ],
 "ShowMyPC":[
 "showmypc.exe"
 ],
+"SkyFex":[
+"deskroll.exe",
+"deskrollua.exe"
+],
 "Sorillus":[
 "sorillus launcher.exe"
+],
+"SunLogin":[
+"orayremoteservice.exe",
+"orayremoteshell.exe",
+"sunloginclient.exe"
 ],
 "SuperOps":[
 "superops.exe",
 "superopsticket.exe"
 ],
 "Syncro":[
+"kabuto.service.runner.exe",
 "syncro.app.runner.exe",
 "syncro.installer.exe",
 "syncro.overmind.service.exe",
@@ -319,7 +419,11 @@
 "todesk_setup.exe"
 ],
 "TrustConnect":[
+"docconnect.agent.exe",
 "trustconnectagent.exe"
+],
+"UniSystem RMM":[
+"unirmm.exe"
 ],
 "WebRDP":[
 "webrdp.exe"
@@ -327,6 +431,21 @@
 "Weezo":[
 "weezo.exe",
 "weezohttpd.exe"
+],
+"Xeox":[
+"xeox-agent_x64.exe",
+"xeox-agent_x86.exe",
+"xeox_service_windows.exe"
+],
+"Zecurit":[
+"zecuritagentservice.exe",
+"zecuritremotetools.exe"
 ]
-}
+},
+"knownFromAttacks":[
+"LightRmmAgent",
+"RemoteAgentAgent",
+"Rodex RMM",
+"TrustConnect"
+]
 }

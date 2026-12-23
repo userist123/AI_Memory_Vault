@@ -16,7 +16,8 @@ public class RemoteAccessNamesTests(ITestOutputHelper output)
 
     private static List<Finding> Remote(ProcedureProfile? profile, params TimelineEvent[] rows) => Run(rows, profile).Where(f => f.RuleId.StartsWith("REMOTE-TOOL-", StringComparison.Ordinal)).ToList();
     private static List<Finding> Remote(params TimelineEvent[] rows) => Remote(null, rows);
-    private static string List(string tools, string commit = Commit, string date = "2026-12-20") => "{\"commit\":\"" + commit + "\",\"date\":\"" + date + "\",\"tools\":{" + tools + "}}";
+    private static string List(string tools, string commit = Commit, string date = "2026-12-20", string attacks = "[]") =>
+        "{\"commit\":\"" + commit + "\",\"date\":\"" + date + "\",\"tools\":{" + tools + "},\"knownFromAttacks\":" + attacks + "}";
     private static string Tool(string name, params string[] files) => $"{JsonSerializer.Serialize(name)}:{JsonSerializer.Serialize(files)}";
 
     [Fact]
@@ -31,6 +32,7 @@ public class RemoteAccessNamesTests(ITestOutputHelper output)
             foreach (var file in t.Executables.Concat(t.ConditionalExecutables)) Assert.Null(list.ToolOf(file));
         foreach (var name in new[] { "agent", "client", "service", "setup", "update", "helper", "launcher", "server", "host", "remote", "ssh", "mstsc", "msra", "quickassist", "psexec", "svchost", "explorer", "dwm",
                      "chrome", "msedge", "firefox", "outlook", "winword", "excel", "teams", "ms-teams", "zoom", "webex", "webexmta", "atmgr", "skype", "slack", "acrobat", "acrord32", "putty", "plink", "winscp", "filezilla", "code",
+                     "rviewer", "remoteconsole", "accessserver", "intouch", "jumpclient", "romviewer", "breeze-agent", "remotedesktopmanager", "g2mcomm", "g2mlauncher", "xshell", "syncthing", "qqprotect",
                      "yandexdisk", "onedrive", "googledrivefs", "dropbox", "nvda", "ninite", "7zfm", "vlc", "notepad++", "iperius", "netviewer", "rdclient", "remoteview", "connect", "goto", "tailscale", "netbird", "parsecd", "veyon-master" })
             Assert.Null(list.ToolOf(name + ".exe"));
     }
@@ -73,6 +75,45 @@ public class RemoteAccessNamesTests(ITestOutputHelper output)
         Assert.Contains("trecut în lista publică LOLRMM din 20 decembrie 2026 la unealta „BeamYourScreen”", f.Description);
         Assert.Equal("Pe calculator este un program al cărui nume apare în lista publică a uneltelor de acces de la distanță „beamyourscreen.exe”; asta nu arată că a fost folosit", PlainRuleSentences.Of(f)!.Value.Text);
         Assert.StartsWith("Aflați ce program este", OwnerActions.ForRule("REMOTE-TOOL-LISTED"));
+    }
+
+    /// <summary>R28-6: programs whose file name does not contain the name of their tool, so the generator left them out.</summary>
+    [Theory]
+    [InlineData("rserver3.exe", "RAdmin")]
+    [InlineData("DWRCS.EXE", "DameWare")]
+    [InlineData("AweSun.exe", "AweRay")]
+    [InlineData("nxservice64.exe", "NoMachine")]
+    [InlineData("fleetdeck_agent_svc.exe", "FleetDeck.io")]
+    [InlineData("ROMServer.exe", "LiteManager")]
+    [InlineData("nhostsvc.exe", "Netop Remote Control (Impero Connect)")]
+    public void A_program_known_under_another_name_than_its_tool_is_recognised(string file, string tool)
+    {
+        var f = Assert.Single(Remote(Row("Amcache", 0, file, @"C:\ProgramData\Kit\" + file)));
+        Assert.Equal(("REMOTE-TOOL-LISTED", Severity.Low), (f.RuleId, f.Severity));
+        Assert.Contains($"la unealta „{tool}”", f.Description);
+        Assert.Contains("de obicei legitime (suport tehnic, administrare), dar le folosesc și atacatorii", f.Description);
+    }
+
+    /// <summary>The list itself describes a few tools as malware or as known only from an intrusion: such a one is never told as an honest product, and an approval by name does not silence it.</summary>
+    [Theory]
+    [InlineData("TrustConnectAgent.exe", "TrustConnect")]
+    [InlineData("DocConnect.Agent.exe", "TrustConnect")]
+    [InlineData("RemoteAgentAgent.exe", "RemoteAgentAgent")]
+    [InlineData("RodexAgent.exe", "Rodex RMM")]
+    [InlineData("LightRmmAgentService.exe", "LightRmmAgent")]
+    public void A_tool_that_the_list_knows_from_attacks_is_never_told_as_an_honest_one(string file, string tool)
+    {
+        var row = Row("Prefetch", 0, file, @"C:\Program Files\Kit\" + file);
+        var f = Assert.Single(Remote(row));
+        Assert.Equal((Severity.Medium, $"Program cu numele unei unelte cunoscute din atacuri (lista publică LOLRMM): {file.ToLowerInvariant()}"), (f.Severity, f.Title));
+        Assert.Equal($"A fost pornit un program cu numele de fișier „{file.ToLowerInvariant()}”, nume aflat în lista publică LOLRMM a uneltelor de acces de la distanță, la o unealtă cunoscută din atacuri; de verificat ce program este și dacă este aprobat", f.PlainWhat);
+        Assert.Contains($"la unealta „{tool}”; alt program poate avea același nume. Descrierea din listă nu arată un produs legitim, ci o unealtă cunoscută din atacuri; numele singur nu arată că este chiar ea.", f.Description);
+        foreach (var calm in new[] { "de obicei legitime", "nu spune că programul este dăunător" }) Assert.DoesNotContain(calm, f.Description);
+        Assert.DoesNotContain(f.AlternativeExplanations, a => a.Contains("legitim"));
+        Assert.StartsWith("Nu ștergeți nimic", OwnerActions.For(f));
+        var approved = Assert.Single(Remote(ProfileWithSoftware((tool, "Exemplu SRL", "", "")), row));
+        Assert.Equal(Severity.Medium, approved.Severity);
+        Assert.EndsWith("(aprobat în profil)", approved.Title);
     }
 
     [Fact]
@@ -131,6 +172,10 @@ public class RemoteAccessNamesTests(ITestOutputHelper output)
         { List(Tool("A", "anyviewer.exe") + "," + Tool("B", "ANYVIEWER.EXE")), "de două ori" },
         { List("\"A\":\"anyviewer.exe\""), "nu are fișiere" },
         { List(""), "nicio unealtă" },
+        { List(Tool("A", "anyviewer.exe"), attacks: "[\"B\"]"), "nu este între uneltele listei" },
+        { List(Tool("A", "anyviewer.exe"), attacks: "[\"A\",\"A\"]"), "nu este între uneltele listei" },
+        { List(Tool("A", "anyviewer.exe"), attacks: "[1]"), "nu este între uneltele listei" },
+        { List(Tool("A", "anyviewer.exe"), attacks: "{}"), "cunoscute din atacuri lipsesc" },
         { List(Tool("A", "anyviewer.exe"), commit: "main"), "versiunea listei" },
         { List(Tool("A", "anyviewer.exe"), date: "20.12.2026"), "data listei" },
         { "{\"commit\":\"" + Commit + "\",\"date\":\"2026-12-20\"}", "uneltele lipsesc" },

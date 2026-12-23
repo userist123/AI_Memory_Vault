@@ -128,21 +128,78 @@ def test_a_correction_that_no_longer_fits_the_list_stops_the_generator(tmp_path,
 
 # ---------------------------------------------------------------- the names of remote-access tools
 
-def tool(folder, file, name, files=(), paths=()):
+REMOTE = runpy.run_path(str(ROOT / "eng/data/New-RemoteAccessNames.py"))
+CHOSEN, ATTACKS = {k: v.split() for k, v in REMOTE["CHOSEN"].items()}, REMOTE["ATTACKS"]
+TABLES = {entry: f"Tabletool{n:02}" for n, entry in enumerate(sorted(CHOSEN.keys() | ATTACKS.keys()))}
+
+
+def tool(folder, file, name, files=(), paths=(), description=""):
     folder.mkdir(exist_ok=True)
     pe = "".join(f"        - Filename: '{f}'\n          OriginalFileName: ''\n" for f in files)
     places = "".join(f"        - '{p}'\n" for p in paths)
-    (folder / file).write_text(f"Name: {name}\nCategory: RMM\nDetails:\n    Website: x\n    PEMetadata:\n{pe}    InstallationPaths:\n{places}Artifacts:\n    Disk:\n        - File: other.exe\n", encoding="utf-8")
+    (folder / file).write_text(f"Name: {name}\nCategory: RMM\nDescription: >\n    {description}\nDetails:\n    Website: x\n    PEMetadata:\n{pe}    InstallationPaths:\n{places}Artifacts:\n    Disk:\n        - File: other.exe\n", encoding="utf-8")
+
+
+def tables(folder):
+    """The entries of the tables CHOSEN and ATTACKS as the generator expects them, under names made up here: without them it stops."""
+    for entry, name in TABLES.items():
+        if not (folder / entry).exists():
+            tool(folder, entry, name, [name + ".exe"], CHOSEN.get(entry, ()), ATTACKS.get(entry, ""))
 
 
 def names(tmp_path, folder):
+    """The output without the entries of the tables, and what was said."""
+    done, data = remote(tmp_path, folder)
+    return {**data, "tools": {k: v for k, v in data["tools"].items() if k not in TABLES.values()}}, done.stdout
+
+
+def remote(tmp_path, folder):
+    tables(folder)
     curated = tmp_path / "curated.json"
     curated.write_text(json.dumps({"tools": [{"name": "Known Tool", "aliases": ["knowntool"], "executables": ["knowntool.exe"], "conditionalExecutables": ["shared.exe"]}]}), encoding="utf-8")
     done = generate("New-RemoteAccessNames.py", folder, tmp_path / "out.json", str(curated))
-    assert done.returncode == 0, done.stderr
+    if done.returncode != 0:
+        return done, None
     assert generate("New-RemoteAccessNames.py", folder, tmp_path / "again.json", str(curated)).returncode == 0
     assert (tmp_path / "again.json").read_bytes() == (tmp_path / "out.json").read_bytes()
-    return json.loads((tmp_path / "out.json").read_text(encoding="utf-8")), done.stdout
+    return done, json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+
+
+def test_the_names_chosen_by_a_person_are_kept_and_the_tools_known_from_attacks_are_marked(tmp_path):
+    folder = tmp_path / "yaml"
+    tool(folder, "radmin.yaml", "RAdmin", [], ["C:\\Windows\\SysWOW64\\rserver30\\RServer3.exe"])          # only at the end of a path
+    tool(folder, "nomachine.yaml", "NoMachine", [], ["nxservice*.exe", "nxd.exe"])                            # only by a wildcard
+    _, data = remote(tmp_path, folder)
+    assert data["tools"]["RAdmin"] == ["rserver3.exe"] and data["tools"]["NoMachine"] == ["nxservice.exe", "nxservice32.exe", "nxservice64.exe"]
+    for entry, files in CHOSEN.items():
+        assert set(files) <= set(data["tools"][{"radmin.yaml": "RAdmin", "nomachine.yaml": "NoMachine"}.get(entry, TABLES[entry])]), entry
+    assert data["knownFromAttacks"] == sorted(TABLES[e] for e in ATTACKS)
+    # the list of the program is made with these tables, not with older ones
+    shipped = json.loads((ROOT / "LogAnalyzer.Dfir.Core/Analysis/Data/remote_access_names.json").read_text(encoding="utf-8"))
+    assert {f for files in CHOSEN.values() for f in files} <= {f for files in shipped["tools"].values() for f in files} and len(shipped["knownFromAttacks"]) == len(ATTACKS)
+
+
+@pytest.mark.parametrize("entry, files, description, said", [
+    ("radmin.yaml", None, "", "CHOSEN"),                                          # the entry is gone
+    ("radmin.yaml", ["radmin.exe"], "", "rserver3.exe"),                          # the entry no longer gives the name
+    ("radmin.yaml", ["*.exe", "C:\\Windows\\*", "r*.exe"], "", "rserver3.exe"),   # a wildcard that would fit any program is not the name
+    ("trustconnect.yaml", ["docconnect.agent.exe", "trustconnectagent.exe"], "A product of remote support.", "ATTACKS"),
+    ("light_rmm_agent.yaml", ["agent.exe"], ATTACKS["light_rmm_agent.yaml"], "ATTACKS"),   # no file of it is recognised any more: the mark would be lost
+])
+def test_a_table_of_names_that_no_longer_fits_the_list_stops_the_generator(tmp_path, entry, files, description, said):
+    folder = tmp_path / "yaml"
+    folder.mkdir()
+    tables(folder)
+    (folder / entry).unlink()
+    if files is not None:
+        tool(folder, entry, "Changed", [], files, description)
+    else:
+        tool(folder, "other.yaml", "Other", ["othertool.exe"])
+    curated = tmp_path / "curated.json"
+    curated.write_text(json.dumps({"tools": []}), encoding="utf-8")
+    done = generate("New-RemoteAccessNames.py", folder, tmp_path / "out.json", str(curated))
+    assert done.returncode != 0 and not (tmp_path / "out.json").exists()
+    assert (entry in done.stderr or "Changed" in done.stderr) and said in done.stderr and "citiți din nou" in done.stderr
 
 
 def test_only_a_file_name_that_says_its_tool_is_kept(tmp_path):
