@@ -12,13 +12,13 @@ public sealed class OtherHandsTests(DemoFixture demo) : IClassFixture<DemoFixtur
 {
     private const string Opening = "Fapta poate să nu fie a omului de la calculator: ";
 
-    private static Finding Act(double? minute, string user = @"FIRMA\ana.pop", string rule = "TEST", string what = "a șters un document", string process = "", string id = "F-0009") => new()
+    private static Finding Act(double? minute, string user = @"FIRMA\ana.pop", string rule = "TEST", string what = "a șters un document", string process = "", string id = "F-0009", string host = "") => new()
     {
-        FindingId = id, RuleId = rule, Title = "t", Description = "x", Severity = Severity.Medium, User = user, PlainWhat = what, Process = process, Limitations = ["altă limită"],
+        FindingId = id, RuleId = rule, Title = "t", Description = "x", Severity = Severity.Medium, User = user, Host = host, PlainWhat = what, Process = process, Limitations = ["altă limită"],
         FirstSeenUtc = minute is { } m ? T0.AddMinutes(m) : null, LastSeenUtc = minute is { } n ? T0.AddMinutes(n) : null,
     };
 
-    private static Finding Program(double minute, string user = "ana.pop", string what = "Fișierul „factura.pdf.exe” a rulat") => Act(minute, user, "EXEC-DISGUISED-NAME", what, @"C:\Users\user\Downloads\factura.pdf.exe", "F-0003");
+    private static Finding Program(double minute, string user = "ana.pop", string what = "Fișierul „factura.pdf.exe” a rulat", string host = "") => Act(minute, user, "EXEC-DISGUISED-NAME", what, @"C:\Users\user\Downloads\factura.pdf.exe", "F-0003", host);
     private static TimelineEvent Tool(double minute, string kind, string accepted = "da", string direction = "Incoming", string end = "") => Row("Artifact:AnyDeskTrace", minute, f: [("Tool", "AnyDesk"), ("Kind", kind), ("Direction", direction), ("Accepted", accepted), ("End Time UTC", end)]);
     private static TimelineEvent Rdp(double minute, string account, string id = "0x77") => Sec(4624, minute, ("TargetUserName", account), ("LogonType", "10"), ("TargetLogonId", id));
 
@@ -62,6 +62,9 @@ public sealed class OtherHandsTests(DemoFixture demo) : IClassFixture<DemoFixtur
         Assert.Equal("", Limit(Act(5), [Program(10)]));
         Assert.Equal("", Limit(Act(20, "ion.popescu"), [Program(10)]));
         Assert.Equal("", Limit(Act(20), [Program(10, what: "Pe un suport amovibil a fost văzut programul „factura.pdf.exe”; nu este dovedit că a rulat")]));
+        // the program of another computer of the case is not of this one
+        Assert.Equal("", Limit(Act(20, host: "LAB-WS01"), [Program(10, host: "LAB-WS02")]));
+        Assert.NotEqual("", Limit(Act(20, host: "LAB-WS01"), [Program(10, host: "lab-ws01")]));
         // the start of the same program is not an act of the program
         Assert.Equal("", Limit(Act(20, process: @"E:\factura.pdf.exe"), [Program(10)]));
     }

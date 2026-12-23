@@ -17,7 +17,7 @@ public static class OtherHands
     private static readonly HashSet<string> UnusualPlace = new(StringComparer.Ordinal) { "EXEC-FROM-REMOVABLE", "EXEC-USERPATH", "EXEC-USERPATH-CORRELATED", Wp14Rules.DisguisedRuleId };
 
     /// <param name="Account">The account of a Remote Desktop session; "" for a tool that shows the desktop of whoever is logged on.</param>
-    private sealed record Remote(string Tool, string Account, DateTimeOffset From, DateTimeOffset? To);
+    private sealed record Remote(string Tool, string Account, string Host, DateTimeOffset From, DateTimeOffset? To);
 
     public static void Say(IReadOnlyList<Finding> findings, IReadOnlyList<TimelineEvent> timeline)
     {
@@ -34,8 +34,8 @@ public static class OtherHands
     private static string Limit(Finding f, List<Remote> sessions, List<Finding> programs)
     {
         bool Around(DateTimeOffset from, DateTimeOffset? to) => f.FirstSeenUtc is not { } first || first > from && first <= (to ?? from + Reach);
-        var remote = sessions.Where(s => (s.Account.Length == 0 || SameAccount(s.Account, f.User)) && Around(s.From, s.To)).OrderBy(s => s.From).LastOrDefault();
-        var program = programs.FirstOrDefault(p => p != f && !Name(p).Equals(Name(f), StringComparison.OrdinalIgnoreCase) && SameAccount(p.User, f.User) && Around(p.FirstSeenUtc!.Value, null));
+        var remote = sessions.Where(s => Here(s.Host, f.Host) && (s.Account.Length == 0 || SameAccount(s.Account, f.User)) && Around(s.From, s.To)).OrderBy(s => s.From).LastOrDefault();
+        var program = programs.FirstOrDefault(p => p != f && Here(p.Host, f.Host) && !Name(p).Equals(Name(f), StringComparison.OrdinalIgnoreCase) && SameAccount(p.User, f.User) && Around(p.FirstSeenUtc!.Value, null));
         if (remote is null && program is null) return "";
         bool timed = f.FirstSeenUtc is not null;
         var who = new List<string>();
@@ -48,6 +48,9 @@ public static class OtherHands
     private static bool Told(Finding f) => What(f) is { Length: > 0 } what && char.IsLower(what[0]);
 
     private static string What(Finding f) => f.PlainWhat.Length > 0 ? f.PlainWhat : PlainStory.Fallback(f);
+
+    /// <summary>What another computer of the case shows says nothing about this one; a record without a computer is of the only one.</summary>
+    private static bool Here(string one, string other) => one.Length == 0 || other.Length == 0 || one.Equals(other, StringComparison.OrdinalIgnoreCase);
 
     private static string Name(Finding f) => WinPath.GetFileName((f.Process.Length > 0 ? f.Process : f.File).Trim('"'));
 
@@ -63,11 +66,11 @@ public static class OtherHands
     {
         // the logs of the remote tools: every parser writes the direction and whether the session was accepted; AnyDesk writes the end as a record of its own
         var closed = timeline.Where(e => F(e, "Kind") == "SessionEnded" && T(e) is not null).ToLookup(e => F(e, "Tool"), e => T(e)!.Value);
-        var found = timeline.Where(e => F(e, "Direction") == "Incoming" && F(e, "Accepted") == "da" && T(e) is not null).Select(e => new Remote(F(e, "Tool"), "", T(e)!.Value,
+        var found = timeline.Where(e => F(e, "Direction") == "Incoming" && F(e, "Accepted") == "da" && T(e) is not null).Select(e => new Remote(F(e, "Tool"), "", e.Host, T(e)!.Value,
             DateTimeOffset.TryParse(F(e, "End Time UTC"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var end) ? end : First(closed[F(e, "Tool")], T(e)!.Value))).ToList();
         var logoffs = timeline.Where(e => Ev(e, "Security", 4634, 4647) && T(e) is not null).ToLookup(e => F(e, "TargetLogonId"), e => T(e)!.Value, StringComparer.OrdinalIgnoreCase);
         found.AddRange(timeline.Where(e => Ev(e, "Security", 4624) && F(e, "LogonType") == "10" && T(e) is not null && F(e, "TargetUserName").Length > 0)
-            .Select(e => new Remote("Desktop la distanță", PlainPhrases.ShortAccount(F(e, "TargetUserName")), T(e)!.Value, F(e, "TargetLogonId") is { Length: > 0 } id ? First(logoffs[id], T(e)!.Value) : null)));
+            .Select(e => new Remote("Desktop la distanță", PlainPhrases.ShortAccount(F(e, "TargetUserName")), e.Host, T(e)!.Value, F(e, "TargetLogonId") is { Length: > 0 } id ? First(logoffs[id], T(e)!.Value) : null)));
         return found;
 
         static DateTimeOffset? First(IEnumerable<DateTimeOffset> ends, DateTimeOffset from) => ends.Where(t => t >= from).Select(t => (DateTimeOffset?)t).Min();
