@@ -6,7 +6,9 @@ namespace LogAnalyzer.Dfir.Windows.Investigation;
 public sealed record IncomingFamily(string Id, string HumanName, int Files, long Bytes)
 {
     public bool Present => Files > 0;
-    public string Text => Present ? $"{HumanName}: {LogAnalyzer.Dfir.Language.RoText.Count(Files, "fișier", "fișiere")} ({Bytes / 1024.0 / 1024.0:0.#} MB)" : $"{HumanName}: lipsește";
+    private static string Size(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / 1024.0 / 1024.0:0.#} MB"
+        : bytes >= 1024 ? $"{bytes / 1024.0:0.#} KB" : LogAnalyzer.Dfir.Language.RoText.Count((int)bytes, "octet", "octeți");
+    public string Text => Present ? $"{HumanName}: {LogAnalyzer.Dfir.Language.RoText.Count(Files, "fișier", "fișiere")} ({Size(Bytes)})" : $"{HumanName}: lipsește";
 }
 
 /// <summary>What a folder brought from another PC contains, before anything is imported (WP18 S4, "Primește probe de la o stație", step 2).</summary>

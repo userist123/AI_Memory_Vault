@@ -178,7 +178,7 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
     [Fact]
     public void Station_control_step_1_speaks_plainly_in_Simplu_and_keeps_the_technical_lines_in_Expert()
     {
-        Assert.Equal("Ediția: Standalone (stație izolată, fără rețea).", StationControlViewModel.PlainPostureLine(LogAnalyzer.Core.Services.Edition.StationPosture.Standalone));
+        Assert.Equal("Ediția: Insula (stație izolată, fără rețea).", StationControlViewModel.PlainPostureLine(LogAnalyzer.Core.Services.Edition.StationPosture.Standalone));
         var unknown = LogAnalyzer.Dfir.Registers.StationName.Parse("WS-01");
         Assert.Equal("", StationControlViewModel.PlainStationDescription(unknown));
         var good = LogAnalyzer.Dfir.Registers.StationName.Parse("1234DOC5143SV");

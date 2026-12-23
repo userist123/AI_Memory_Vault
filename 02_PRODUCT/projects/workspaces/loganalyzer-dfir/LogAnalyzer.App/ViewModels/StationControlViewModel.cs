@@ -42,9 +42,9 @@ namespace LogAnalyzer.UI.ViewModels
         public string PostureLineSimple => PlainPostureLine(Posture);
         public static string PlainPostureLine(LogAnalyzer.Core.Services.Edition.StationPosture p) => p switch
         {
-            LogAnalyzer.Core.Services.Edition.StationPosture.Standalone => "Ediția: Standalone (stație izolată, fără rețea).",
-            LogAnalyzer.Core.Services.Edition.StationPosture.IsolatedNetwork => "Ediția: Rețea air-gap (rețea închisă, fără internet).",
-            _ => "Ediția: Internet (stație conectată la internet).",
+            LogAnalyzer.Core.Services.Edition.StationPosture.Standalone => "Ediția: Insula (stație izolată, fără rețea).",
+            LogAnalyzer.Core.Services.Edition.StationPosture.IsolatedNetwork => "Ediția: Arhipelag (rețea închisă, fără internet).",
+            _ => "Ediția: Continent (stație conectată la internet).",
         };
         /// <summary>The application's naming format the station name is compared with, said once for the tooltip.</summary>
         public const string NamingRuleHelp = "Formatul de denumire cunoscut de aplicație: stație izolată = cod de unitate (cifre) + compartiment (litere) + număr de înregistrare (cifre) + clasificare (1–3 litere), de exemplu 1234DOC5143SV; stație în rețea = prefixul rețelei + WS + număr, de exemplu NETWS01. Doar informativ: nu schimbă controlul.";
@@ -545,7 +545,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var previousAnchor = PreviousAnchorCode;
                 var previousFromStation = PreviousCodeIsStationHint();
                 bool auditedStart = LogAnalyzer.UI.Services.AuthApp.Record(LogAnalyzer.Dfir.Auth.OperationAudit.ControlStarted,
-                    LogAnalyzer.Dfir.Auth.OperationAudit.ControlStartedDetail(LogAnalyzer.Core.Services.Edition.StationPostures.EditionLabel(posture), posture.ToString(),
+                    LogAnalyzer.Dfir.Auth.OperationAudit.ControlStartedDetail(LogAnalyzer.Core.Services.Edition.ModuleCatalog.ModuleName(posture), posture.ToString(),
                         new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator), PeriodDays, folders.Count, runId, LogAnalyzer.Dfir.Windows.Audit.ClassifiedFactCollector.AppSha256()));
                 // the programs the application starts during this control carry its id ("collector.exec"): only those are recognised later as its own
                 LogAnalyzer.Dfir.Auth.CollectorExec.CurrentRunId = runId;
