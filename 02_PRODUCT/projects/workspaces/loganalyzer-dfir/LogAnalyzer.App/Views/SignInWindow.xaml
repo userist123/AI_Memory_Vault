@@ -93,7 +93,7 @@
                             <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,4,0,10" Foreground="{StaticResource TextSecondaryBrush}"
                                        Text="Introduceți cardul (smart card cu contacte) în slotul tastaturii, apăsați butonul și introduceți PIN-ul în fereastra Windows / SafeNet. Aplicația nu vede, nu stochează și nu înregistrează PIN-ul."/>
                             <Grid>
-                            <ListBox x:Name="CardList" MinHeight="56" MaxHeight="120" BorderThickness="1" BorderBrush="{StaticResource BorderBrush}"
+                            <ListBox x:Name="CardList" MinHeight="56" MaxHeight="120" BorderThickness="1" BorderBrush="{StaticResource ControlBorderBrush}"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Carduri detectate">
                                 <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
                             </ListBox>

@@ -1,12 +1,27 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <!-- The edge of a text box, a list and a check box can be seen (T12): the keys the Fluent templates take it from. With the focus it is the accent, all around. -->
+    <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{StaticResource PrimaryAccentColor}"/>
+    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPressed" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseStroke" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseStrokePointerOver" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseStrokePressed" Color="{StaticResource ControlBorderColor}"/>
+
     <!--
         Date fields, "Dosar" theme (2026-11-11). Colours, border and height only: the Fluent template is kept (it has the calendar glyph, the popup and
         PART_Button, which DatePickerNames.Apply names for screen readers), so no behaviour changes. App.xaml adds the Romanian Language on top.
     -->
     <Style TargetType="DatePicker" BasedOn="{StaticResource {x:Type DatePicker}}">
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ControlBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>

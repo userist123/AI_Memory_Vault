@@ -39,6 +39,10 @@
     <Color x:Key="StrongBorderColor">#9EA8B5</Color>
     <SolidColorBrush x:Key="StrongBorderBrush" Color="{StaticResource StrongBorderColor}"/>
 
+    <!-- the edge of a control that can be used (button, text box, list, check box): at least 3:1 on every surface above and on the dark frame (T12); cards and separators stay hairline -->
+    <Color x:Key="ControlBorderColor">#7A8593</Color>
+    <SolidColorBrush x:Key="ControlBorderBrush" Color="{StaticResource ControlBorderColor}"/>
+
     <!-- Text -->
     <Color x:Key="TextPrimaryColor">#1C2024</Color>
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}"/>
