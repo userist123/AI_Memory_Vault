@@ -209,6 +209,12 @@ public sealed class WholeSessionSignsTests : IDisposable
         Assert.Contains(new KerberosAdAttackEngine().Analyze(few), f => f.MitreTechniqueId == "T1003.006" && f.TargetAccount == @"LAB\ana");
         Assert.Equal("", KerberosAdAttackEngine.Relevant(Log(49), limit: 50).Cut);
 
+        // a ticket is held without its message, which repeats the fields; the caller's event is left as it is
+        var said = Ticket(T0, "DC1.lab.local", "ana", "svc_1", "0x17");
+        said.Message = "A Kerberos service ticket was requested.";
+        Assert.Null(KerberosAdAttackEngine.Relevant([Ticket(T0, "DC1.lab.local", "x", "y$"), said])[1].Message);
+        Assert.Equal("A Kerberos service ticket was requested.", said.Message);
+
         // the replication of computers, which is ordinary, does not push out that of a person
         IEnumerable<ParsedEvent> replicated = [Replication(T0, "DC1.lab.local", "ana"), .. Enumerable.Range(1, 60).Select(i => Replication(T0.AddSeconds(i), "DC1.lab.local", "DC9$"))];
         var some = KerberosAdAttackEngine.Relevant(replicated, limit: 20);

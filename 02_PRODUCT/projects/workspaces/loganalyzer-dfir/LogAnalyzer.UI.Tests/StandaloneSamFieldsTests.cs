@@ -18,8 +18,23 @@ namespace LogAnalyzer.UI.Tests
         private const string DiskClass = "{4d36e967-e325-11ce-bfc1-08002be10318}", UsbClass = "{36fc9e60-c465-11cf-8056-444553540000}", WpdClass = "{eec5ad98-8080-425f-922a-dabf3de3f69a}";
         private const string Stick = @"USBSTOR\Disk&Ven_Contoso&Prod_Stick_3.0&Rev_PMAP\TESTSERIAL01&0";
 
-        private static List<StandaloneSamFinding> Findings(params ParsedEvent[] events) => new StandaloneSamAuditEngine().Analyze(events);
-        private static StandaloneSamSummary Summary(params ParsedEvent[] events) => new StandaloneSamAuditEngine().GetSummary(events);
+        // every log of these tests also goes the way of a session of any length: only the kinds that are asked from the database, reduced to the events that matter
+        private static RelevantEvents Matter(ParsedEvent[] events) => StandaloneSamAuditEngine.Relevant(events.Where(e => StandaloneSamAuditEngine.EventIds.Contains(e.EventId)),
+            events.Where(e => StandaloneSamAuditEngine.NamingEventIds.Contains(e.EventId)));
+
+        private static List<StandaloneSamFinding> Findings(params ParsedEvent[] events)
+        {
+            var rows = new StandaloneSamAuditEngine().Analyze(events);
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(rows), System.Text.Json.JsonSerializer.Serialize(new StandaloneSamAuditEngine().Analyze(Matter(events))));
+            return rows;
+        }
+
+        private static StandaloneSamSummary Summary(params ParsedEvent[] events)
+        {
+            var all = new StandaloneSamAuditEngine().GetSummary(events);
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(all), System.Text.Json.JsonSerializer.Serialize(new StandaloneSamAuditEngine().GetSummary(Matter(events))));
+            return all;
+        }
         private static string AllText(StandaloneSamFinding f) => $"{f.FindingType} | {f.TargetAccountOrResource} | {f.SourceProcessOrDevice} | {f.Description} | {f.RemediationActionRo}";
 
         private static ParsedEvent[] StickEvents(int minute = 0) =>

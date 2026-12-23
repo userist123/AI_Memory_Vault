@@ -11,8 +11,23 @@ namespace LogAnalyzer.UI.Tests
     /// <summary>The Kerberos and directory rows of the Active Directory page: read from the fields of 4768, 4769, 4662, 4742 and 5137, never from words of the message.</summary>
     public class DirectoryAttackFieldsTests
     {
-        private static List<KerberosAdFinding> Analyze(params ParsedEvent[] events) => new KerberosAdAttackEngine().Analyze(events);
-        private static AdAuditSummary Summary(params ParsedEvent[] events) => new KerberosAdAttackEngine().GetSummary(events);
+        // every log of these tests also goes the way of a session of any length: only the kinds that are asked from the database, reduced to the events that matter
+        private static RelevantEvents Matter(ParsedEvent[] events) => KerberosAdAttackEngine.Relevant(events.Where(e => KerberosAdAttackEngine.EventIds.Contains(e.EventId)));
+
+        private static List<KerberosAdFinding> Analyze(params ParsedEvent[] events)
+        {
+            var rows = new KerberosAdAttackEngine().Analyze(events);
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(rows), System.Text.Json.JsonSerializer.Serialize(new KerberosAdAttackEngine().Analyze(Matter(events))));
+            return rows;
+        }
+
+        private static AdAuditSummary Summary(params ParsedEvent[] events)
+        {
+            var (all, reduced) = (new KerberosAdAttackEngine().GetSummary(events), new KerberosAdAttackEngine().GetSummary(Matter(events)));
+            reduced.TotalAdEventsAnalyzed = all.TotalAdEventsAnalyzed;     // how many were read is the only difference
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(all), System.Text.Json.JsonSerializer.Serialize(reduced));
+            return all;
+        }
 
         // ---------------------------------------------------------------- service tickets
 

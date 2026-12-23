@@ -49,9 +49,13 @@ namespace LogAnalyzer.Core.Services
                 if (!EventFacts.From(e, "Security")) continue;
                 bool matters = Matters(e, controllers);
                 if (IsOfController(e) && controllers.Add(ShortName(e.MachineName))) yield return (e, RelevantEvents.NamesTheComputer);
-                else if (matters) yield return (e, e.EventId == 4662 && EventFacts.Actor(e)!.EndsWith('$') ? -4662 : e.EventId);
+                else if (matters) yield return (WithoutMessage(e), e.EventId == 4662 && EventFacts.Actor(e)!.EndsWith('$') ? -4662 : e.EventId);
             }
         }
+
+        /// <summary>A ticket without its message, which repeats the fields: of tickets, and only of them, hundreds of thousands may be held.</summary>
+        private static ParsedEvent WithoutMessage(ParsedEvent e) => e.EventId is 4768 or 4769 && EventFields.HasXml(e)
+            ? new() { EventId = e.EventId, ProviderName = e.ProviderName, MachineName = e.MachineName, TimeCreated = e.TimeCreated, XmlData = e.XmlData } : e;
 
         private static bool Matters(ParsedEvent e, HashSet<string> controllers) => e.EventId switch
         {
