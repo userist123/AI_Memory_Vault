@@ -35,8 +35,9 @@ Numai la „Expert” apar:
 - la „Monitor dispozitive”: filele „Acum”, „Toate dispozitivele”, „Protecțiile Windows” și „Confruntare între stații”, butoanele „Export CSV” și „Oprește supravegherea” și coloanele Producător, Model, VID, PID, Literă, Etichetă, Utilizator, Prima apariție, Ultima deconectare și Registru;
 - la „Politici”: filele „Conformitate”, „Neacceptate la import” și „Istoric ciclu de viață”;
 - la „Control stație”: „Avansat (parametrii controlului)”;
-- la registre și la „Profil de proceduri”: importul din fișiere, „Lipește în tabel” și „Validează”;
 - la „Investigație completă (caz)”: formularul complet, cu alegerea colectării („Profil:”).
+
+La registre și la „Profil de proceduri”, importul din fișiere, „Lipește în tabel” și „Validează” sunt la „Simplu” sub „Avansat”.
 
 ## Înainte de a controla o stație folosită de un angajat
 
@@ -188,7 +189,7 @@ Pe ecran apare doar **numele stației** (de exemplu `1234DOC5143SV` sau `NETWS01
    *De ce:* fără ele, Windows nu lasă citirea jurnalului Security și a politicii de audit.
 2. **Prima pornire pe o stație.** Aplicația cere crearea administratorului principal al aplicației: nume și prenume, cont, parolă și „Confirmare parolă”. Țineți parola într-un loc sigur.
 3. **Autentificarea** se face cu cardul în cititor (de obicei slotul tastaturii): apăsați „Autentificare cu card” și introduceți PIN-ul în fereastra Windows / SafeNet (aplicația nu vede și nu păstrează PIN-ul). Administratorul principal se poate autentifica și cu cont și parolă.
-   Înainte de autentificare citiți „Notificare de utilizare” din stânga ferestrei și bifați „Am citit și accept condițiile de utilizare”; până atunci butoanele de autentificare sunt inactive. Acceptarea se înregistrează în jurnalul sigilat. Textul îl stabilește ofițerul de securitate în profilul procedural (câmpul „Notificarea de utilizare”); dacă nu este completat, se folosește textul implicit al aplicației. La deblocarea unei sesiuni deschise nu vi se cere din nou.
+   Înainte de autentificare citiți „Notificare de utilizare” din stânga ferestrei și bifați „Am citit și accept condițiile de utilizare”; până atunci butoanele de autentificare sunt inactive. Acceptarea se înregistrează în jurnalul sigilat. Textul se scrie în [„Profil de proceduri”](#profil-de-proceduri-regulile-unitatii), la „Notificarea de utilizare”; dacă nu este completat, se folosește textul implicit al aplicației. La deblocarea unei sesiuni deschise nu vi se cere din nou.
 4. **Licență expirată: mod doar citire.** La pornire apare fereastra de activare, cu motivul. Dacă licența a expirat, dar este în rest valabilă (semnătura, modulul și stația se potrivesc), apăsați „Continuă în mod doar citire”, apoi autentificați-vă. Sus scrie „Licență expirată — mod doar citire (data expirării …)”.
    - **Puteți** deschide cazurile, citi rapoartele, verifica integritatea și vedea registrele.
    - **Nu puteți** colecta, face controlul stației, exporta „Raport pentru proces-verbal”, salva registre sau profilul, schimba un caz ori izola un program. Fiecare astfel de buton răspunde „Licență expirată — mod doar citire” și nu face nimic; refuzul se scrie în jurnalul sigilat.
@@ -301,7 +302,7 @@ Apăsați **„Raport pentru proces-verbal (PDF)”**.
 - Cu „Mai târziu” controlul poate rula, dar raportul nu se face până nu confirmați scopul.
 - Probele aduse de pe altă stație au scopul lor, scris la investigație.
 
-**Marcaj raport.** În aceeași fereastră scrieți, la „Marcaj raport”, marcajul de clasificare pe care îl cere unitatea (de exemplu SECRET DE SERVICIU). Dacă lipsește, aplicația propune „Nivelul stației” din „Profil de proceduri”. Îl vedeți și îl puteți schimba înainte de tipărire: la control, la pasul 4, în „Marcaj (nivel)”; la investigație, în formular; la registre, lângă butonul de tipărire. Aplicația îl tipărește exact cum l-ați scris, în antetul și în subsolul fiecărei pagini a rapoartelor (investigație, verificări, confruntare între stații, incident, control, transfer). Marcajul este introdus de dumneavoastră și **nu este verificat de aplicație** (nu se potrivește automat cu conținutul și nu se aplică pe paragrafe). Dacă goliți câmpul, raportul scrie „Fără marcaj introdus”; cuvinte precum „neclasificat” sau „NESECRET” nu sunt acceptate ca marcaj. Raportul de investigație poartă „Document în lucru — cazul nu este închis” până la închiderea cazului.
+**Marcaj raport.** În aceeași fereastră scrieți, la „Marcaj raport”, marcajul de clasificare pe care îl cere unitatea (de exemplu SECRET DE SERVICIU). Dacă lipsește, aplicația propune „Nivelul stației” din „Profil de proceduri”. Îl vedeți și îl puteți schimba înainte de tipărire: la control, la pasul 4, în „Marcaj (nivel)”; la investigație, în formular; la registre, lângă butonul de tipărire. Aplicația îl tipărește exact cum l-ați scris, în antetul și în subsolul fiecărei pagini a rapoartelor (investigație, verificări, confruntare între stații, incident, control, transfer). Marcajul **nu este verificat de aplicație** (nu se potrivește automat cu conținutul și nu se aplică pe paragrafe): dumneavoastră hotărâți dacă este cel corect. Dacă goliți câmpul, raportul scrie „Fără marcaj introdus”; cuvinte precum „neclasificat” sau „NESECRET” nu sunt acceptate ca marcaj. Raportul de investigație poartă „Document în lucru — cazul nu este închis” până la închiderea cazului.
 
 Raportul se salvează în cazul stației, cu amprenta lui; vi se oferă și salvarea unei copii unde doriți (originalul rămâne în caz). Raportul conține verificările, pe ce se bazează fiecare și golurile de probă (sursele care nu au putut fi citite și ce înseamnă asta pentru control). Prima pagină spune pe scurt dacă stația respectă regulile, ce nu este conform, cine răspunde de măsuri și până când, și ce nu s-a putut verifica.
 
@@ -509,7 +510,7 @@ Registrul arată numai ce s-a scris în el. Lipsa unui rând nu dovedește că o
 
 Stația se judecă după regulile scrise în această pagină. **Completați-o înainte de primul control.** O secțiune goală înseamnă „nedefinit”: verificările care depind de ea nu pot ieși CONFORM. Nimic de aici nu se aplică pe Windows. Salvează numai administratorul aplicației.
 
-1. La „Nivelul stației” alegeți nivelul de secretizare. De el depind verificarea A18 (cât timp se păstrează jurnalele de acces) și, în modulul Continent, N14 (dacă stația poate avea internet). El este și marcajul propus pe rapoarte.
+1. La „Nivelul stației” alegeți nivelul de secretizare. De el depind verificarea A18 (cât timp se păstrează jurnalele de acces) și, în modulul Continent, N14 (dacă stația poate avea internet). El este și marcajul propus pe rapoarte, când scopul cazului nu are altul.
 2. Completați filele:
 
 | Fila | Ce scrieți |
