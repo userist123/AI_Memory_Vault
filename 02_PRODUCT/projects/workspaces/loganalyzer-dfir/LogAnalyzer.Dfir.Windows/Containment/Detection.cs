@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
 using System.Net;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Native;
 using LogAnalyzer.Dfir.Language;
@@ -63,6 +64,7 @@ public static class SuspiciousProcessDetector
     /// </summary>
     public static string? RenamedWindowsProgram(string path)
     {
+        if (StationPath.OffStation(path).Length > 0) return null;
         try
         {
             var v = FileVersionInfo.GetVersionInfo(path);
@@ -99,6 +101,13 @@ public static class SuspiciousProcessDetector
                 bool internet = remotes is { Count: > 0 };
                 if (internet) reasons.Add("conexiuni către Internet");
                 if (!writable && !internet) continue; // keep the expensive signature check for candidates
+
+                // a program started from a share is listed and never opened: Windows would sign in there with the administrator's account (R18C-2)
+                if (StationPath.WhyNotOpened(path) is { Length: > 0 } notOpened)
+                {
+                    result.Add(new SuspectProcess(p.Id, p.ProcessName, path, [.. reasons, notOpened], remotes ?? [], HighConfidence: false));
+                    continue;
+                }
 
                 var sig = Authenticode.Verify(path);
                 bool unsigned = !sig.IsSigned || !sig.IsValid;

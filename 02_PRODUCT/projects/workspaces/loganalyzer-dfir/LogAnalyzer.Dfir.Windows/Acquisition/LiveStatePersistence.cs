@@ -1,6 +1,7 @@
 using System.Management;
 using System.Security.Cryptography;
 using LogAnalyzer.Dfir.FileSystem;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Containment;
 using LogAnalyzer.Dfir.Windows.Native;
@@ -96,7 +97,9 @@ public static class LiveStatePersistence
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { errors.Add($"foldere Startup ale utilizatorilor: {ErrorText.Of(ex)}"); }
         foreach (var (scope, dir) in dirs)
         {
-            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+            if (string.IsNullOrEmpty(dir)) continue;
+            if (StationPath.OffStation(dir) is { Length: > 0 } off) { errors.Add($"Startup {dir}: {off}: folderul nu a fost deschis"); continue; }
+            if (!Directory.Exists(dir)) continue;
             try
             {
                 foreach (var f in Directory.EnumerateFiles(dir))
@@ -111,9 +114,13 @@ public static class LiveStatePersistence
         return rows;
     }
 
-    private static StartupRow RowFor(string scope, string file)
+    internal static StartupRow RowFor(string scope, string file)
     {
         var fi = new FileInfo(file);
+        string Iso(DateTime t) => t.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture);
+        // the entry is itself a link that leaves the station: listed with its own times, never opened (R18C-2)
+        if (StationPath.WhyNotOpened(file) is { Length: > 0 } notOpened)
+            return new StartupRow(scope, file, fi.Name, fi.Length, "", Iso(fi.CreationTime), Iso(fi.LastWriteTime), Iso(fi.LastAccessTime), "", "", notOpened, SuspiciousProcessDetector.IsUserWritableLocation(file));
         string sha = "";
         if (fi.Length <= MaxHashBytes)
         {
@@ -127,12 +134,16 @@ public static class LiveStatePersistence
             var link = LnkParser.Decode(File.ReadAllBytes(file));
             target = link.Target.Length > 0 ? link.Target : link.EnvTarget;
             args = link.Arguments.Trim();
-            var exe = LiveStateCollector.ExePath(Environment.ExpandEnvironmentVariables(target));
+            var whole = Environment.ExpandEnvironmentVariables(target);
+            var exe = LiveStateCollector.ExePath(whole);
+            if (link.TargetSource == "RelativePath" && exe.Length > 0 && !exe.Contains('\0')) exe = Path.GetFullPath(exe, Path.GetDirectoryName(file)!);   // written from the shortcut's own folder
             writable = SuspiciousProcessDetector.IsUserWritableLocation(exe);
-            if (exe.Length > 0 && File.Exists(exe) && StartupRules.IsExecutable(exe)) signature = LiveStateCollector.Describe(Authenticode.Verify(exe));
+            // the target is text written by any user: on a share, the administrator's account would sign in there, so it is not even looked for
+            var why = exe.Length > 0 ? StationPath.WhyNotOpened(exe) : "";
+            if (why.Length > 0) signature = StartupRules.IsExecutable(whole) || StartupRules.IsScript(whole) ? why : "";
+            else if (StartupRules.IsExecutable(exe) && File.Exists(exe)) signature = LiveStateCollector.Describe(Authenticode.Verify(exe));
         }
         else if (StartupRules.IsExecutable(file)) signature = LiveStateCollector.Describe(Authenticode.Verify(file));
-        string Iso(DateTime t) => t.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture);
         return new StartupRow(scope, file, fi.Name, fi.Length, sha, Iso(fi.CreationTime), Iso(fi.LastWriteTime), Iso(fi.LastAccessTime), target, args, signature, writable);
     }
 }
@@ -160,6 +171,9 @@ public static class StartupRules
                        || r.Arguments.Contains("%TEMP%", StringComparison.OrdinalIgnoreCase) || r.Arguments.Contains("AppData", StringComparison.OrdinalIgnoreCase);
             if (Interpreters.Contains(host) && r.Arguments.Length > 0)
                 return (Severity.High, $"scurtătura pornește {host} cu argumente");
+            if (r.Signature.EndsWith(StationPath.NotOpened, StringComparison.Ordinal) || ((IsExecutable(host) || IsScript(host)) && StationPath.NamesAnotherComputer(r.Target)))
+                return (Severity.Medium, "scurtătura pornește la autentificare un program din afara discurilor acestei stații; "
+                    + (r.Signature.Length > 0 ? r.Signature : "pe rețea: " + StationPath.NotOpened));
             if ((r.UserWritable || env) && !IsSigned(r.Signature))
                 return (r.Arguments.Length > 0 ? Severity.High : Severity.Medium, "scurtătura indică o locație în care utilizatorii pot scrie" + (r.Signature.Length > 0 ? $" ({r.Signature})" : ", fără semnătură verificată"));
             return null;
