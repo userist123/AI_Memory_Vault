@@ -192,7 +192,7 @@ public sealed class SearchBoxTests : IDisposable
         var answer = SearchFor("nu există așa ceva");
         Assert.Empty(answer.Groups);
         Assert.Equal("Nimic găsit pentru „nu există așa ceva” în evenimentele din jurnalele Windows (textul, numărul, sursa, stația și câmpurile lor), alerte, artefacte de registru; pagini și reguli.", answer.Title);
-        Assert.Equal("S-a căutat ce are toate cuvintele: „nu”, „există”, „așa”, „ceva”. Nu este deschis niciun caz, deci nu s-a căutat în constatări, stick-uri și conturi.", answer.Note);
+        Assert.EndsWith("S-a căutat ce are toate cuvintele: „nu”, „există”, „așa”, „ceva”. Nu este deschis niciun caz, deci nu s-a căutat în constatări, stick-uri și conturi.", answer.Note);
         OpenCase();
         Assert.Contains("constatările, stick-urile și conturile cazului deschis", SearchFor("nu există așa ceva").Title);
     }

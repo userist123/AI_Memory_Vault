@@ -286,7 +286,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var count = search.Each![w] + rows.GetRegistryArtifactsCount(filter, stop)
                     + source.Alerts.Count(a => HoldsAll(one, a.Title, a.Plain, a.Explanation, a.MitreTechniqueId, a.MitreTacticName, a.ComplianceTag))
                     + findings.Count(f => HoldsAll(one, [f.FindingId, f.Title, .. Places(f).Select(p => p.Text)]));
-                if (count > 0) alone.Add($"„{Short(word.Typed.TrimEnd(), 80)}” singur: {RoText.Number(count)}");
+                if (count > 0 && word.Typed.Length > 2) alone.Add($"„{Short(word.Typed.TrimEnd(), 80)}” singur: {RoText.Number(count)}");
             }
             return alone.Count == 0 ? "" : $"Nu există rânduri cu toate cuvintele; {string.Join(", ", alone)}. ";
         }
