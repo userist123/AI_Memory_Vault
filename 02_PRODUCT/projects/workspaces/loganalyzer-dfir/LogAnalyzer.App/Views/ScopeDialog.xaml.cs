@@ -25,6 +25,13 @@ namespace LogAnalyzer.UI.Views
             }));
     }
 
+    /// <summary>T13 row 23: the isolated edition does not run on a station connected to the Internet, so „Conectat” (the last category) is not offered there.</summary>
+    internal static class ScopeNetworkChoices
+    {
+        internal static string[] For(LogAnalyzer.Core.Services.Edition.StationPosture posture) =>
+            posture == LogAnalyzer.Core.Services.Edition.StationPosture.Standalone ? ScopeForm.NetworkCategories[..2] : ScopeForm.NetworkCategories;
+    }
+
     /// <summary>
     /// Owner decision 28: the scope of the station's LIVE case, confirmed by the operator before the first LIVE use after each start (or right after an emergency
     /// containment that started on the provisional scope), and again from „Schimbă scopul…”. Only for this station's case: evidence brought from another station has its scope in
@@ -51,10 +58,10 @@ namespace LogAnalyzer.UI.Views
                 Intro.Text = "Izolarea a pornit pe scopul provizoriu. Completați acum scopul cazului: de ce, pentru ce perioadă, pe ce sisteme, cine aprobă. Până la confirmare, rapoartele și exporturile poartă mențiunea „scop provizoriu, neconfirmat”.";
             else if (LogAnalyzer.UI.Services.LiveCase.ScopeConfirmedThisSession)
                 Intro.Text = "Schimbați scopul confirmat al acestei stații. Ce confirmați acum se scrie în cazul stației, cu valorile vechi și noi în jurnalul de audit, și apare pe rapoartele făcute de acum; cele salvate înainte rămân așa cum au fost tipărite. Cu „Mai târziu” rămâne scopul confirmat înainte. Câmpurile marcate cu * sunt obligatorii.";
-            LegalBox.ItemsSource = ScopeForm.LegalBases; NetworkBox.ItemsSource = ScopeForm.NetworkCategories; ClassBox.ItemsSource = ScopeForm.ClassificationLevels;
+            LegalBox.ItemsSource = ScopeForm.LegalBases; NetworkBox.ItemsSource = ScopeNetworkChoices.For(LogAnalyzer.Core.Services.Edition.StationPostureContext.Current); ClassBox.ItemsSource = ScopeForm.ClassificationLevels;
             PurposeBox.Text = _form.Purpose; ApproverBox.Text = _form.Approver; SystemsBox.Text = _form.Systems; NotesBox.Text = _form.Notes; ActBox.Text = _form.AuthorizingAct; MarkingBox.Text = _form.Marking;
             FromPicker.SelectedDate = _form.PeriodFrom; ToPicker.SelectedDate = _form.PeriodTo;
-            LegalBox.SelectedIndex = _form.LegalBasisIndex; NetworkBox.SelectedIndex = _form.NetworkIndex; ClassBox.SelectedIndex = _form.ClassificationIndex;
+            LegalBox.SelectedIndex = _form.LegalBasisIndex; NetworkBox.SelectedIndex = _form.NetworkIndex < NetworkBox.Items.Count ? _form.NetworkIndex : -1; ClassBox.SelectedIndex = _form.ClassificationIndex;
             ShowPeriodWarning();
             ToPicker.SelectedDateChanged += (_, _) => ShowPeriodWarning();
             foreach (var box in new[] { PurposeBox, ApproverBox, SystemsBox, MarkingBox }) box.TextChanged += (_, _) => ShowMissingAgain();
