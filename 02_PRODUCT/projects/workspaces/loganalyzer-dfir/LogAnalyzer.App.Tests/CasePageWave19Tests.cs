@@ -128,4 +128,22 @@ public sealed class CasePageWave19Tests
         Assert.Contains(element.AncestorsAndSelf().Take(2).SelectMany(e => e.Elements().Where(c => c.Name.LocalName.EndsWith(".Style", StringComparison.Ordinal))).SelectMany(e => e.Descendants()),
             e => e.Name.LocalName == "DataTrigger" && Of(e, "Binding") == count && Of(e, "Value") == "0" && Of(e.Elements().Single(), "Value") == "Collapsed");
     }
+
+    // ---- T11-25
+
+    /// <summary>The names, the paths and the SIDs of the two tables were cut in the middle of a letter. A cell takes two lines, ends in „…” and has its whole text in the tooltip.</summary>
+    [Theory]
+    [InlineData("Identități", "Identitățile din caz", "Cont", "Nume în timp", "SID")]
+    [InlineData("Activitatea utilizatorului", "Activitatea utilizatorului", "Relevanță", "Sursă", "Cale", "Ce înseamnă ora", "Utilizator / SID", "Detalii")]
+    public void A_long_text_takes_two_lines_and_is_whole_in_its_tooltip(string section, string table, params string[] columns)
+    {
+        var grid = Section(section).Descendants().Single(e => e.Name.LocalName == "DataGrid" && Of(e, "AutomationProperties.Name") == table);
+        Assert.Equal("Auto", Of(grid, "HorizontalScrollBarVisibility"));
+        foreach (var header in columns)
+        {
+            var column = grid.Descendants().Single(e => Of(e, "Header") == header);
+            Assert.Equal("{StaticResource TwoLineCellTextStyle}", Of(column, "ElementStyle"));
+            Assert.True(double.Parse(Of(column, "MinWidth")!, CultureInfo.InvariantCulture) >= 110, header);
+        }
+    }
 }

@@ -811,14 +811,14 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
                         <DockPanel Grid.Column="0" Margin="0,0,8,0">
                             <DataGrid DockPanel.Dock="Top" ItemsSource="{Binding IdentityRows}" SelectedItem="{Binding SelectedIdentity}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single"
-                                  MaxHeight="170" Margin="0,0,0,6" AutomationProperties.Name="Identitățile din caz">
+                                  MaxHeight="190" Margin="0,0,0,6" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Identitățile din caz">
                             <DataGrid.RowStyle>
                                 <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name" Value="{Binding DisplayName}"/></Style>
                             </DataGrid.RowStyle>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Cont" Binding="{Binding DisplayName}" Width="2*" MinWidth="60"/>
-                                <DataGridTextColumn Header="Nume în timp" Binding="{Binding NameHistory}" Width="2*" MinWidth="120"/>
-                                <DataGridTextColumn Header="SID" Binding="{Binding Sid}" Width="3*" MinWidth="50"/>
+                                <DataGridTextColumn Header="Cont" Binding="{Binding DisplayName}" Width="2*" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Nume în timp" Binding="{Binding NameHistory}" Width="2*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="SID" Binding="{Binding Sid}" Width="3*" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridCheckBoxColumn Header="Privilegiat" Binding="{Binding Privileged}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Reușite" Binding="{Binding Logons}" Width="80" MinWidth="80"/>
                                 <DataGridTextColumn Header="Eșuate" Binding="{Binding FailedLogons}" Width="70" MinWidth="70"/>
@@ -874,15 +874,15 @@
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding UserActivitySummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding UserActivityTimeNote, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <DataGrid AutomationProperties.Name="Activitatea utilizatorului" ItemsSource="{Binding UserActivity}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" EnableRowVirtualization="True">
+                    <DataGrid AutomationProperties.Name="Activitatea utilizatorului" HorizontalScrollBarVisibility="Auto" ItemsSource="{Binding UserActivity}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" EnableRowVirtualization="True">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Relevanță" Binding="{Binding Relevance}" Width="1.6*" MinWidth="100"/>
-                            <DataGridTextColumn Header="Sursă" Binding="{Binding SourceLabel}" Width="1.3*" MinWidth="70"/>
-                            <DataGridTextColumn Header="Cale" Binding="{Binding Path}" Width="3*" MinWidth="60"/>
+                            <DataGridTextColumn Header="Relevanță" Binding="{Binding Relevance}" Width="1.6*" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Sursă" Binding="{Binding SourceLabel}" Width="1.3*" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Cale" Binding="{Binding Path}" Width="3*" MinWidth="170" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Ora" Binding="{Binding TimeText}" Width="150" MinWidth="150"/>
-                            <DataGridTextColumn Header="Ce înseamnă ora" Binding="{Binding TimeMeaning}" Width="3*" MinWidth="140"/>
-                            <DataGridTextColumn Header="Utilizator / SID" Binding="{Binding Who}" Width="1.4*" MinWidth="150"/>
-                            <DataGridTextColumn Header="Detalii" Binding="{Binding Detail}" Width="3*" MinWidth="80"/>
+                            <DataGridTextColumn Header="Ce înseamnă ora" Binding="{Binding TimeMeaning}" Width="3*" MinWidth="150" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Utilizator / SID" Binding="{Binding Who}" Width="1.4*" MinWidth="150" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Detalii" Binding="{Binding Detail}" Width="3*" MinWidth="150" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Probă" Binding="{Binding Origin.EvidenceId}" Width="85" MinWidth="85"/>
                         </DataGrid.Columns>
                     </DataGrid>
