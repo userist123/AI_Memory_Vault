@@ -384,7 +384,7 @@ def vault_project(tmp_path):
     cli.parent.mkdir(parents=True)
     (cli.parent / "__init__.py").write_text("", encoding="utf-8")  # regular package: wins over an editable install
     cli.write_text("", encoding="utf-8")
-    return tmp_path / "proj"
+    return iso.pin_vault(tmp_path, tmp_path / "proj")  # tmp_path is the HOME of these tests
 
 
 def agent_spawn(proj):
@@ -458,7 +458,7 @@ def fake_vault(tmp_path):
     pkg.mkdir(parents=True)
     (pkg / "__init__.py").write_text("", encoding="utf-8")
     (pkg / "route_cli.py").write_text(FAKE_ROUTER, encoding="utf-8")
-    return tmp_path / "proj"
+    return iso.pin_vault(tmp_path, tmp_path / "proj")
 
 
 def run_in_vault(hook, payload, home: Path, proj: Path, status="ROUTED", **extra):
@@ -595,10 +595,11 @@ def test_inhook_router_is_never_launched_through_a_shell(monkeypatch):
 
     monkeypatch.setattr(mod.subprocess, "Popen", fake)
     monkeypatch.setattr(mod.subprocess, "run", fake)
+    monkeypatch.setattr(route_state, "pinned_vault_root", lambda data=None: Path(".").resolve())  # a pinned root
     assert mod._run_vault_router(route_state, {"cwd": "."}, "do it") == (None, "OSError")
     assert seen
     for cmd, kw in seen:
-        assert isinstance(cmd, list) and not kw.get("shell")
+        assert isinstance(cmd, list) and not kw.get("shell") and "-I" in cmd
 
 
 # session model (O-1): delegation is advisory when it would not be cheaper ------------------
@@ -935,6 +936,22 @@ def test_read_only_clamp_never_applies_to_review_or_risky_briefs_or_reviewer_rol
     assert _agent_model(tmp_path, proj, "roaudit", CRIT_BRIEF) == "opus"
     out = json.loads(run(AGENT, agent_call(prompt=CRIT_BRIEF, subagent_type="vault-reviewer"), tmp_path).stdout)["hookSpecificOutput"]
     assert out["updatedInput"]["model"] == "opus"
+
+
+@pytest.mark.parametrize("stype", ["security-engineer", "software-architect", "Security-Auditor", "solution-ARCHITECT"])
+def test_security_and_architect_types_are_never_below_opus_even_on_an_explore_brief(tmp_path, stype):
+    bare = tmp_path / "bare"
+    bare.mkdir(exist_ok=True)
+    assert _agent_model(tmp_path, bare, stype, "List every package") == "opus"
+    assert _agent_model(tmp_path, bare, stype, "List every package", model="haiku") == "opus"
+    proj = _agent_project(tmp_path, stype.lower(), " Read, Grep, Glob")  # read-only: the explore clamp must not apply
+    assert _agent_model(tmp_path, proj, stype.lower(), IMPL_BRIEF) == "opus"
+
+
+def test_plain_explore_with_the_same_inventory_brief_still_gets_haiku(tmp_path):
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    assert _agent_model(tmp_path, bare, "Explore", "List every package") == "haiku"
 
 
 def test_agent_allow_context_only_when_verbose_and_prompt_is_never_touched(tmp_path):

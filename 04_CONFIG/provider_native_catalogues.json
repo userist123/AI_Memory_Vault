@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "note": "Native model catalogues of the runtimes that get a cost-router package. A package keeps the Claude routing of 04_CONFIG/claude_model_routing.json unchanged and ADDS native_model/native_runtime from tier_map. tier_map must name only native_models. No local-LLM runtime is listed on purpose.",
+  "runtimes": {
+    "codex": {
+      "skill_name": "cost-router",
+      "display": "Codex",
+      "native_models": ["codex-auto-review", "gpt-5.4-mini"],
+      "tier_map": {
+        "haiku": "gpt-5.4-mini",
+        "sonnet": "gpt-5.4-mini",
+        "opus": "codex-auto-review",
+        "fable": "codex-auto-review"
+      },
+      "sources": [
+        "~/.codex/config.toml: top-level model = codex-auto-review (the main chat model)",
+        "Codex cost-router SKILL.md: subagents run on gpt-5.4-mini"
+      ],
+      "discovery_dirs": ["~/.codex/skills"]
+    },
+    "gemini": {
+      "skill_name": "cost-router",
+      "display": "Gemini / Antigravity",
+      "native_models": [
+        "gemini-3.8-flash-medium",
+        "gemini-4-hydrogen-high",
+        "gemini-4-neon-high",
+        "gemini-4-argon-high"
+      ],
+      "tier_map": {
+        "haiku": "gemini-3.8-flash-medium",
+        "sonnet": "gemini-4-hydrogen-high",
+        "opus": "gemini-4-neon-high",
+        "fable": "gemini-4-argon-high"
+      },
+      "sources": [
+        "Antigravity model list: gemini-4-argon-high, gemini-4-hydrogen-high, gemini-4-neon-high, gemini-3.8-flash-medium"
+      ],
+      "discovery_dirs": ["~/.gemini/skills", "~/.gemini/config/skills"]
+    }
+  }
+}

@@ -107,12 +107,60 @@ def load_pin(path) -> dict:
 
 # ---- git plumbing ------------------------------------------------------------------------------------------------
 
+def _under(path: Path, base: Path) -> bool:
+    try:
+        p, b = path.resolve(), base.resolve()
+    except OSError:
+        return True  # cannot tell: treat as unsafe
+    return p == b or b in p.parents
+
+
+def git_exe() -> str | None:
+    """Absolute path of git from PATH. Refused: PATH entries that are relative (including ".") or that ARE the
+    current directory (CreateProcess and shutil.which on Windows consult the current directory first, so a git.exe
+    planted in a project root would otherwise run); a result whose parent directory is the current directory is
+    refused too. Entries merely located under the current directory are fine (cwd may be a drive root). Same logic
+    in release_pin.py, release_sig.py and skill_sync.py (each module stays self-contained)."""
+    try:
+        cwd = os.path.normcase(str(Path.cwd().resolve()))
+    except OSError:
+        return None
+    dirs = []
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        if not d or not Path(d).is_absolute():
+            continue
+        try:
+            here = os.path.normcase(str(Path(d).resolve()))
+        except OSError:
+            continue
+        if here != cwd:
+            dirs.append(d)
+    found = shutil.which("git", path=os.pathsep.join(dirs)) if dirs else None
+    if not found:
+        return None
+    p = Path(found)
+    if not p.is_absolute():
+        return None
+    try:
+        if os.path.normcase(str(p.resolve().parent)) == cwd:
+            return None
+    except OSError:
+        return None
+    return str(p)
+
+
 def _run(args: list[str], timeout: float, cwd: Path | None = None, lazy_fetch: bool = True) -> bytes:
+    git = git_exe()
+    if git is None:
+        raise FetchError("git not runnable")
+    if cwd is None:  # never the caller's directory (it may be an untrusted project); all paths passed are absolute
+        cwd = Path(tempfile.gettempdir())
+    args = [os.path.abspath(a) if i and args[i - 1] == "-C" else a for i, a in enumerate(args)]  # relative to the caller
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     if not lazy_fetch:
         env["GIT_NO_LAZY_FETCH"] = "1"  # never an implicit promisor fetch while reading (older git ignores it)
     try:
-        r = subprocess.run(["git", "-c", "protocol.ext.allow=never", *args], cwd=cwd, capture_output=True,
+        r = subprocess.run([git, "-c", "protocol.ext.allow=never", *args], cwd=cwd, capture_output=True,
                            timeout=max(1.0, timeout), stdin=subprocess.DEVNULL, env=env)
     except subprocess.TimeoutExpired as exc:
         raise FetchError("git timed out") from exc

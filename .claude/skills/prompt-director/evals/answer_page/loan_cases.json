@@ -1,0 +1,8 @@
+[
+  {"name": "100000 lei, 6%, 10 ani", "inputs": {"principal": 100000, "rate": 6, "years": 10},
+   "expect": {"out-payment": 1110.205, "out-total": 133224.6023, "out-interest": 33224.6023, "tol": 0.01}},
+  {"name": "250000 lei, 4.5%, 30 ani", "inputs": {"principal": 250000, "rate": 4.5, "years": 30},
+   "expect": {"out-payment": 1266.7133, "out-total": 456016.7788, "out-interest": 206016.7788, "tol": 0.01}},
+  {"name": "50000 lei, dobanda 0, 5 ani", "inputs": {"principal": 50000, "rate": 0, "years": 5},
+   "expect": {"out-payment": 833.3333, "out-total": 50000, "out-interest": 0, "tol": 0.01}}
+]

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Optional
@@ -127,6 +128,26 @@ class ClaudeModelPolicy:
                 raise ModelRoutingPolicyError(f"model '{alias}' is malformed: {exc}") from exc
         if not self.models:
             raise ModelRoutingPolicyError("policy defines no models")
+
+        # Historical model IDs remain priced for transcript reports, but are not routable.
+        self.historical_models: dict[str, tuple[str, ModelPrice]] = {}
+        for model_id, entry in raw.get("historical_models", {}).items():
+            try:
+                p = entry["usd_per_mtok"]
+                alias = str(entry["alias"]).strip()
+                if not model_id or not alias or model_id in {m.model_id for m in self.models.values()}:
+                    raise ValueError("historical model ID and alias must be non-empty and IDs must be unique")
+                self.historical_models[model_id] = (
+                    alias,
+                    ModelPrice(
+                        input=float(p["input"]), output=float(p["output"]),
+                        cache_read=float(p["cache_read"]),
+                        cache_write_5m=float(p["cache_write_5m"]),
+                        cache_write_1h=float(p["cache_write_1h"]),
+                    ),
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ModelRoutingPolicyError(f"historical model '{model_id}' is malformed: {exc}") from exc
 
         self.task_classes: dict[str, TaskClass] = {}
         for name, entry in raw.get("task_classes", {}).items():
@@ -251,6 +272,15 @@ def classify(policy: ClaudeModelPolicy, goal: str) -> tuple[Optional[TaskClass],
     return best, best_hits
 
 
+def classify_hits(tc: TaskClass, goal: str) -> tuple[str, ...]:
+    """Keywords of one class that match `goal` (the matching rule of classify())."""
+    text = " " + re.sub(r"\s+", " ", goal.lower()) + " "
+    return tuple(
+        kw for kw in tc.keywords
+        if (kw in text if (" " in kw or "-" in kw) else re.search(rf"\b{re.escape(kw)}\b", text))
+    )
+
+
 def _kw_hit(kw: str, text: str) -> bool:
     if " " in kw or "-" in kw:
         return kw in text
@@ -269,6 +299,132 @@ def detect_risk(policy: ClaudeModelPolicy, goal: str) -> tuple[str, tuple[str, .
         if found:
             best, hits = level, hits + found
     return best, hits
+
+
+# -- intent guard ------------------------------------------------------------
+# "find the files that implement the router" names an implement keyword but asks for a lookup.
+# Keyword detection (classify) is unchanged; route() downgrades implement -> explore only when ALL hold:
+#   1. the prompt starts with a read-only verb;
+#   2. EVERY implement-keyword match lies inside a relative clause (that/which/who/care/ce right after
+#      a noun phrase), within its first three words, and the clause ends at the next delimiter;
+#   3. no class other than explore/summarize matches a keyword.
+# Anything else keeps main's class, so a change request is never moved away from implement.
+_READ_ONLY_CLASSES = ("explore", "summarize")
+_READ_ONLY_START = re.compile(
+    r"^[\s\"'`(\[]*(?:find|locate|list|show|where is|which|search|grep|inspect|gaseste|cauta|"
+    r"unde e|unde este|arata|listeaza|care)(?![\w-])"
+)
+_REL_PRONOUNS = frozenset({"that", "which", "who", "whom", "care", "ce"})
+# a word before the pronoun that is not a noun phrase: the pronoun is then not a relative one
+_NOT_A_NOUN = frozenset({
+    "find", "locate", "list", "show", "search", "grep", "inspect", "is", "e", "este", "and", "or", "then", "to",
+    "please", "also", "i", "you", "we", "they", "it", "si", "sau", "apoi", "sa", "nu", "ca", "daca", "if", "so",
+    "but", "dar", "not", "now", "just", "can", "will", "should", "must", "do", "does", "unde", "where",
+})
+_CLAUSE_END = frozenset({
+    "and", "or", "then", "also", "but", "so", "plus", "please", "now", "after", "before", "afterwards",
+    "si", "sau", "apoi", "dar", "iar", "acum", "dupa",
+})
+# Words that can start a change request even when they are not implement keywords ("modify it",
+# "schimb-o", "delete the old ones"); folded, matched as a word prefix (stems) or exactly (short words).
+_CHANGE_STEMS = (
+    "fix", "repar", "modif", "schimb", "chang", "delet", "sterg", "remov", "edit", "updat", "actualiz",
+    "renam", "redenum", "rewrit", "rescri", "replac", "inlocu", "patch", "creat", "creez", "adaug", "writ",
+    "scri", "implement", "refactor", "migr", "apply", "aplic", "build", "construi", "insert", "elimin",
+    "corect", "optimi", "upgrad", "instal", "deploy", "move", "mut", "overwrit", "supraescri", "tweak",
+    "adjust", "ajust", "alter", "rotat", "reset", "resolv", "rezolv", "solv", "extend", "extind",
+)
+_CHANGE_WORDS = frozenset({"add", "make", "fa", "set", "put", "drop", "wipe", "kill", "push", "merge", "sterge"})
+# ALLOWLIST of what may follow a relative clause: closing punctuation, or exactly one of these read-only
+# continuations (folded text, optional surrounding punctuation). Any other tail keeps main's class.
+_TAIL_PUNCT = r"[\s.,;:!?)\]\"'`-]*"
+_READ_ONLY_TAIL = re.compile(
+    rf"^{_TAIL_PUNCT}(?:and list them|and show them|(?:and )?then summari[sz]e them|and explain them|"
+    rf"si listeaza-le|si arata-le|(?:si )?apoi rezuma-le){_TAIL_PUNCT}$"
+)
+_REL_WINDOW = 3  # an implement keyword must be one of the first words of its relative clause
+_REL_MAX_WORDS = 6
+
+
+def _fold(text: str) -> str:
+    """Lowercase and drop diacritics, so Romanian with and without diacritics is read identically."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+
+
+def _keyword_spans(kw: str, text: str) -> list[tuple[int, int]]:
+    """Character spans of `kw` in `text`, with the same boundary rules as classify()."""
+    if " " in kw or "-" in kw:
+        return [(m.start(), m.end()) for m in re.finditer(re.escape(kw), text)]
+    return [(m.start(), m.end()) for m in re.finditer(rf"\b{re.escape(kw)}\b", text)]
+
+
+def _is_change_word(word: str) -> bool:
+    return word in _CHANGE_WORDS or word.rstrip("s") in _CHANGE_WORDS or any(word.startswith(st) for st in _CHANGE_STEMS)
+
+
+def _words(fragment: str) -> list[str]:
+    return re.findall(r"[^\W_][\w'-]*", fragment)
+
+
+def _relative_clause_spans(text: str) -> list[tuple[int, int, str]]:
+    """(start, window end, text after the clause) of each relative clause in folded `text`.
+
+    The window covers the first words of the clause; the clause itself runs to the next delimiter,
+    a clause-ending word or the word cap, and the third item is everything after it.
+    """
+    words = [(m.group(), m.start(), m.end()) for m in re.finditer(r"[^\W_][\w'-]*|[^\w\s]", text)]
+    spans = []
+    for i, (w, _s, _e) in enumerate(words):
+        if w not in _REL_PRONOUNS or i == 0:
+            continue
+        prev = words[i - 1][0]
+        if not re.fullmatch(r"[^\W_][\w'-]*", prev) or prev in _NOT_A_NOUN or prev in _REL_PRONOUNS:
+            continue
+        # the pronoun must directly follow the noun phrase (only whitespace between)
+        if text[words[i - 1][2]:words[i][1]].strip():
+            continue
+        taken = []
+        for ww, ss, ee in words[i + 1:]:
+            if not re.fullmatch(r"[^\W_][\w'-]*", ww) or ww in _CLAUSE_END or len(taken) >= _REL_MAX_WORDS:
+                break
+            taken.append((ss, ee))
+        if taken:
+            clause = text[taken[0][0]:taken[-1][1]]
+            # a second change word inside the clause is a second imperative ("adds users fix it")
+            if sum(1 for cw in _words(clause) if _is_change_word(cw)) > 1:
+                continue
+            spans.append((taken[0][0], taken[min(_REL_WINDOW, len(taken)) - 1][1], text[taken[-1][1]:]))
+    return spans
+
+
+def _read_only_relative_clause(policy: "ClaudeModelPolicy", goal: str, impl: TaskClass) -> Optional[TaskClass]:
+    """The explore class when `goal` is a lookup whose only implement keywords sit in relative clauses."""
+    explore = policy.task_classes.get("explore")
+    if explore is None or impl.name != "implement":
+        return None
+    text = " " + re.sub(r"\s+", " ", _fold(goal)).strip() + " "
+    if not _READ_ONLY_START.match(text.strip()):
+        return None
+    clauses = _relative_clause_spans(text)
+    matches = [sp for kw in impl.keywords for sp in _keyword_spans(_fold(kw), text)]
+    if not matches or not clauses:
+        return None
+    if not all(any(cs <= s and e <= ce for cs, ce, _t in clauses) for s, e in matches):
+        return None
+    # nothing that could be a change request may follow the clause: only closing punctuation or one
+    # full match of the anchored read-only continuations (allowlist)
+    for _cs, _ce, tail in clauses:
+        if re.fullmatch(r"[\s.,;:!?)\]\"'`-]*", tail):
+            continue
+        if _READ_ONLY_TAIL.fullmatch(tail):
+            continue
+        return None
+    for tc in policy.task_classes.values():
+        if tc.name in _READ_ONLY_CLASSES or tc.name == impl.name:
+            continue
+        if any(_keyword_spans(_fold(kw), text) for kw in tc.keywords):
+            return None
+    return explore
 
 
 # -- routing ---------------------------------------------------------------
@@ -317,6 +473,10 @@ def route(
         raise ValueError("role must be None, 'implementer' or 'reviewer'")
     if requested_model is not None and requested_model not in policy.models:
         raise ModelRoutingPolicyError(f"requested model '{requested_model}' is not in the policy")
+    if requested_model == "fable" and policy.rules.get("fable_main_session_allowed") is False:
+        raise ModelRoutingPolicyError(
+            "Fable is reserved for the read-only fable-consultant subagent; main-session routing stays on Opus"
+        )
 
     applied: list[str] = []
     detected, risk_hits = detect_risk(policy, goal)
@@ -331,6 +491,12 @@ def route(
         rationale = "No task-class keyword matched; routed to the policy default rather than guessed cheaper."
         applied.append("unclassified->default")
     else:
+        if role != "implementer":
+            lookup = _read_only_relative_clause(policy, goal, tc)
+            if lookup is not None:
+                applied.append("intent:read_only_relative_clause(implement->explore)")
+                tc = lookup
+                hits = classify_hits(tc, goal)
         task_class, confidence = tc.name, "high" if len(hits) > 1 else "medium"
         model, effort, subagent, rationale = tc.model, tc.effort, tc.subagent, tc.rationale
 
@@ -372,7 +538,7 @@ def route(
             effort = "high"
             applied.append(f"risk_effort:{risk}->high")
 
-    # Fable is a main-session choice, never a subagent model.
+    # Generic routing never assigns Fable; the explicit consultant exception lives in the Agent hook.
     if for_subagent and policy.rules.get("fable_never_for_subagents") and model == "fable":
         applied.append("fable_never_for_subagents->opus")
         model = "opus"
@@ -409,7 +575,7 @@ def route(
     if for_subagent and escalate_to == "fable":
         escalate_to = None  # the main session, not a subagent, would take that step
     if escalate_to == "fable" and task_class != "frontier":
-        escalate_to = None  # owner rule: Opus is the ceiling; Fable only for frontier sessions
+        escalate_to = None  # generic routing never escalates to the read-only Fable consultant
 
     est = estimate_cost(policy, model, input_tokens, output_tokens)
     on_fable = estimate_cost(policy, "fable", input_tokens, output_tokens)

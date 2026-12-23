@@ -1,0 +1,329 @@
+{
+ "note": "provider-neutral routing vectors: every package (Claude, Codex, Gemini) must return exactly these Claude routing fields",
+ "vectors": [
+  {
+   "goal": "implement the router fix",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "implement",
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "verifier_model": null,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.24,
+    "confidence": "high"
+   }
+  },
+  {
+   "goal": "fix the failing pytest in test_router.py",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "implement",
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "verifier_model": null,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.24,
+    "confidence": "high"
+   }
+  },
+  {
+   "goal": "review the implementation",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "review",
+    "model": "opus",
+    "model_id": "claude-opus-5-5",
+    "effort": "high",
+    "subagent": "vault-reviewer",
+    "verifier_model": null,
+    "escalate_to": null,
+    "estimated_cost_usd": 0.16,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.16,
+    "confidence": "medium"
+   }
+  },
+  {
+   "goal": "find the files that implement the router",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "explore",
+    "model": "haiku",
+    "model_id": "claude-haiku-5-5",
+    "effort": "low",
+    "subagent": "Explore",
+    "verifier_model": null,
+    "escalate_to": "sonnet",
+    "estimated_cost_usd": 0.004,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.316,
+    "confidence": "medium"
+   }
+  },
+  {
+   "goal": "find the bug and rewrite the parser",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "implement",
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "verifier_model": null,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.24,
+    "confidence": "medium"
+   }
+  },
+  {
+   "goal": "where is the router defined",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "explore",
+    "model": "haiku",
+    "model_id": "claude-haiku-5-5",
+    "effort": "low",
+    "subagent": "Explore",
+    "verifier_model": null,
+    "escalate_to": "sonnet",
+    "estimated_cost_usd": 0.004,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.316,
+    "confidence": "medium"
+   }
+  },
+  {
+   "goal": "summarize the router module",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "summarize",
+    "model": "haiku",
+    "model_id": "claude-haiku-5-5",
+    "effort": "low",
+    "subagent": "Explore",
+    "verifier_model": null,
+    "escalate_to": "sonnet",
+    "estimated_cost_usd": 0.004,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.316,
+    "confidence": "medium"
+   }
+  },
+  {
+   "goal": "design the new router architecture",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "design",
+    "model": "opus",
+    "model_id": "claude-opus-5-5",
+    "effort": "xhigh",
+    "subagent": null,
+    "verifier_model": null,
+    "escalate_to": null,
+    "estimated_cost_usd": 0.16,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.16,
+    "confidence": "high"
+   }
+  },
+  {
+   "goal": "orchestrate the whole repository migration end-to-end",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "frontier",
+    "model": "opus",
+    "model_id": "claude-opus-5-5",
+    "effort": "xhigh",
+    "subagent": null,
+    "verifier_model": null,
+    "escalate_to": null,
+    "estimated_cost_usd": 0.16,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.16,
+    "confidence": "high"
+   }
+  },
+  {
+   "goal": "audit the security of the login",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "review",
+    "model": "opus",
+    "model_id": "claude-opus-5-5",
+    "effort": "high",
+    "subagent": "vault-reviewer",
+    "verifier_model": null,
+    "escalate_to": null,
+    "estimated_cost_usd": 0.16,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.16,
+    "confidence": "high"
+   }
+  },
+  {
+   "goal": "find the files that delete secrets in production",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "explore",
+    "model": "opus",
+    "model_id": "claude-opus-5-5",
+    "effort": "high",
+    "subagent": null,
+    "verifier_model": "opus",
+    "escalate_to": null,
+    "estimated_cost_usd": 0.16,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.16,
+    "confidence": "medium"
+   }
+  },
+  {
+   "goal": "găsește fișierele care implementează routerul",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "explore",
+    "model": "haiku",
+    "model_id": "claude-haiku-5-5",
+    "effort": "low",
+    "subagent": "Explore",
+    "verifier_model": null,
+    "escalate_to": "sonnet",
+    "estimated_cost_usd": 0.004,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.316,
+    "confidence": "medium"
+   }
+  },
+  {
+   "goal": "implementează reparația routerului",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "implement",
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "verifier_model": null,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.24,
+    "confidence": "medium"
+   }
+  },
+  {
+   "goal": "gaseste bug-ul si repara-l",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "implement",
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "verifier_model": null,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.24,
+    "confidence": "high"
+   }
+  },
+  {
+   "goal": "add a unit test for the parser",
+   "risk": "high",
+   "subagent": false,
+   "expect": {
+    "task_class": "implement",
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "high",
+    "subagent": "vault-worker",
+    "verifier_model": "opus",
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.24,
+    "confidence": "high"
+   }
+  },
+  {
+   "goal": "hello",
+   "risk": "medium",
+   "subagent": false,
+   "expect": {
+    "task_class": "unclassified",
+    "model": "opus",
+    "model_id": "claude-opus-5-5",
+    "effort": "medium",
+    "subagent": null,
+    "verifier_model": null,
+    "escalate_to": null,
+    "estimated_cost_usd": 0.16,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.16,
+    "confidence": "low"
+   }
+  },
+  {
+   "goal": "implement the router fix",
+   "risk": "medium",
+   "subagent": true,
+   "expect": {
+    "task_class": "implement",
+    "model": "sonnet",
+    "model_id": "claude-sonnet-5-5",
+    "effort": "medium",
+    "subagent": "vault-worker",
+    "verifier_model": null,
+    "escalate_to": "opus",
+    "estimated_cost_usd": 0.08,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.24,
+    "confidence": "high"
+   }
+  },
+  {
+   "goal": "find the callers of route",
+   "risk": "high",
+   "subagent": true,
+   "expect": {
+    "task_class": "explore",
+    "model": "opus",
+    "model_id": "claude-opus-5-5",
+    "effort": "high",
+    "subagent": null,
+    "verifier_model": "opus",
+    "escalate_to": null,
+    "estimated_cost_usd": 0.16,
+    "cost_on_fable_usd": 0.32,
+    "savings_vs_fable_usd": 0.16,
+    "confidence": "medium"
+   }
+  }
+ ]
+}
