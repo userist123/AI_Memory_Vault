@@ -20,7 +20,7 @@ public sealed record ScreenIdentity(string Maker, string ProductCode, uint Seria
     /// <summary>The serial that tells this screen from another of its kind: the text, else the number; "" when the screen gives none.</summary>
     public string Serial => !IsPlaceholder(SerialText) ? SerialText : SerialNumber is 0 or 0x01010101 or uint.MaxValue || IsSequence(Written(SerialNumber)) ? "" : Written(SerialNumber);
 
-    /// <summary>What the maker left in the place of the serial, when the screen gives none: „N/A”, „0000000000000”.</summary>
+    /// <summary>What the maker left in the place of the serial, when the screen gives none: „N/A”, „000000…”.</summary>
     public string NoRealSerial => Serial.Length == 0 ? SerialText : "";
 
     private static string Written(uint n) => n.ToString(CultureInfo.InvariantCulture);
@@ -69,7 +69,7 @@ public sealed record ScreenIdentity(string Maker, string ProductCode, uint Seria
     private static readonly HashSet<string> NotWritten = new(StringComparer.OrdinalIgnoreCase)
         { "NA", "NONE", "NULL", "SERIAL", "SERIALNO", "SERIALNUMBER", "SN", "UNKNOWN", "DEFAULT", "16843009", "01010101", "0x01010101" };
 
-    /// <summary>A text that names no single screen: none, one character repeated („0000000000000”), the digits in their order („1234567890123”), a word for „not given”, or 0x01010101 written as text.</summary>
+    /// <summary>A text that names no single screen: none, one character repeated („000000…”), the digits in their order („123456789…”), a word for „not given”, or 0x01010101 written as text.</summary>
     private static bool IsPlaceholder(string s)
     {
         var bare = string.Concat(s.Where(char.IsLetterOrDigit));

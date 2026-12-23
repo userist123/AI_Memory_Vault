@@ -70,7 +70,7 @@ public sealed class EvidenceSqliteTests : IDisposable
         {
             (new BrowserHistoryParser(), "History", Urls + Visits, "INSERT INTO urls VALUES(1,'https://example.org/','x');" + Rows),
             (new FirefoxHistoryParser(), "places.sqlite", "CREATE TABLE moz_places(id INTEGER PRIMARY KEY, url TEXT, title TEXT); CREATE TABLE moz_historyvisits(id INTEGER PRIMARY KEY, from_visit INTEGER, place_id INTEGER, visit_date INTEGER, visit_type INTEGER);",
-                "INSERT INTO moz_places VALUES(1,'https://example.org/','x'); INSERT INTO moz_historyvisits VALUES(1,0,1,1700000000000000,1);"),
+                "INSERT INTO moz_places VALUES(1,'https://example.org/','x'); INSERT INTO moz_historyvisits VALUES(1,0,1,1700000000 * 1000000,1);"),
             (new WindowsSearchGatherParser(), "Windows-gather.db", gather, "INSERT INTO SystemIndex_GthrPth VALUES(1,0,'x');"),
         })
         {

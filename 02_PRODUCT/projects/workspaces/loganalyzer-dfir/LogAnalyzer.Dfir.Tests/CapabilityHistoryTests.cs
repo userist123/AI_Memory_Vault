@@ -308,7 +308,7 @@ public sealed class CapabilityHistoryTests : IDisposable
             + "Arată programul, nu ce s-a filmat.", row.Summary);
         var facts = new AirGapFacts { EvidenceId = "EV-FACTS", CollectedUtc = T0, Hardware = [new() { Name = "Integrated Camera", PnpClass = "Camera", InstanceId = @"USB\VID_1\C", Enabled = true }] };
         var f = Assert.Single(Wp14Rules.Run(rows, () => "F-1", new Wp14Input { Scope = TestScopes.Valid(), Facts = facts }), f => f.RuleId == "AIRGAP-COVERT-HARDWARE");
-        Assert.Contains("apel.exe", f.Description);                                     // it does not leave the rule about cameras
+        Assert.Contains("camera a fost folosită sau numai cerută de apel.exe", f.Description);   // it does not leave the rule about cameras
     }
 
     // ---- the rule and the masked report ----
