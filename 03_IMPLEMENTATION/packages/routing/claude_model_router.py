@@ -740,12 +740,30 @@ _CLEANUP_NEXT = (
     r"|(?:ask|intreaba)(?: me| us|-ma)? (?:if|when|before|daca|cand|inainte)\b"
     r"|(?:leave (?:what|whatever|everything else)|lasa (?:ce|restul))\b"
     r"|(?:do not|don't|never|nu)(?: (?:face|faci|mai))? (?:commit|push|touch|modify|modifica|atinge)\b))")
+# "... and stop every process you started": the other half of that clause. It is told from "stop the backups" by its object, and
+# from "... you started and old invoices" by what comes after it.
+_CLEANUP_STOPS = (
+    r"(?:stop|close|opreste|inchide) (?:(?:the|all|any|every|each|your|own|toate|orice) ){0,3}(?:background )?"
+    r"(?:(?:process(?:es)?|programs?|servers?|shells?|browsers?|tabs?|watchers?|terminals?|procesele|proces|programele|serverele|serverul|browserul|browserele"
+    r"|taburile|tab-urile|terminalele) (?:(?:that |which )?you(?: have|'ve| had)? (?:started|opened|launched|spawned)"
+    r"|(?:pe care (?:le-ai|l-ai) )?(?:pornit|deschis|lansat)[ae]?(?: de tine)?)"
+    r"|(?:everything|anything|whatever|all) (?:that )?you(?: have|'ve| had)? (?:started|opened|launched|spawned)"
+    r"|(?:tot|orice) ce ai (?:pornit|deschis|lansat)"
+    r"|(?<=your )process(?:es)?|(?<=your own )process(?:es)?|procesele (?:tale|proprii))"
+    r"(?: (?:before (?:you |your )?(?:finish|end|report|stop|leave|return|reply|answer|final)\w*|when (?:you(?: are|'re)? )?(?:done|finish(?:ed)?|ready)"
+    r"|at the end|afterwards|once done|la final|la sfarsit|cand (?:termini|ai terminat|esti gata)|dupa ce (?:termini|ai terminat)"
+    r"|inainte (?:sa|de a) (?:termin|inchei|raspun|raport)\w*))?"
+    r"(?=[.;!](?:\s|$)|\n|$|,? (?:(?:and|then|si|apoi) ){0,2}(?:report|say|tell me|mention|raporteaza|spune|mentioneaza|noteaza)\b)")
+# After a comma as after "and": "delete your temporary files, stop the billing service" keeps the risk of its words.
+_CLEANUP_ACTS = (
+    rf" ?(?:(?:and|then|finally|si|apoi|la final) )*(?!{_CLEANUP_STOPS})(?:stop|close|run|opreste|inchide|ruleaza)\b"
+    r"(?! (?:(?:the|all|its|your|full|unit|toate) )*(?:tests?|checks?|test suite|suite|lint(?:er)?|testele|suita|verificarile)\b)")
 _CLEANUP_CLAUSE = re.compile(  # (?=(?P<what>...))(?P=what): the longest run of these words, never a shorter one
     r"\b(?:delete|remove|sterge|stergi|stergeti)"
     rf"(?=(?P<what>(?:(?:, ?| ?/ ?| )(?:{_CLEANUP_FILES}|{_CLEANUP_ALL}|of|and|or|your|own|temp|temporary|scratch|collected"
     r"|untracked|unused|you|have|that|which|created|made|generated|produced|left|behind|before|finishing|finish|when|done"
     r"|directly|si|sau|temporare|proprii|colectate|tale|pe|care|le-ai|creat|facut|generat|la|final)(?![\w-]))+))(?P=what)"
-    rf"(?P<end>[.;!)](?=\s|$)|, ?|(?=\n)|$|(?P<order>(?= {_CLEANUP_NEXT})))"  # "... and stop every process you started"
+    rf"(?P<end>[.;!)](?=\s|$)|, ?(?!{_CLEANUP_ACTS})|(?=\n)|$|(?P<order>(?= {_CLEANUP_STOPS})))"
 )
 # In the same paragraph every sentence must be such an order, and none may take the delete up again.
 _CLEANUP_NEXT_ORDER = re.compile(

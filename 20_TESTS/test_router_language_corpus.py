@@ -275,6 +275,8 @@ def test_hyphenated_names_are_not_risk_words():
     "Sterge fisierele temporare pe care le-ai creat si opreste procesele pornite.",
     "Șterge fișierele temporare pe care le-ai creat și oprește procesele pornite de tine.",
     "Delete the scratch files you created and close the browser you opened.",
+    "Delete your temporary files and stop your processes.",
+    "Șterge fișierele temporare pe care le-ai creat și oprește procesele tale.",
 ])
 def test_the_agents_own_cleanup_raises_no_risk(clause):
     for brief in ("Implement the parser helper.", "Find where the function foo is defined."):
@@ -321,6 +323,40 @@ def test_the_agents_own_cleanup_raises_no_risk(clause):
 ])
 def test_a_real_delete_beside_the_cleanup_clause_keeps_its_risk(goal):
     assert _level(goal) in RISKY
+
+
+OWN_PROCESSES = ["Delete your temporary files and stop every process you started", "Delete your temporary files and stop your processes",
+                 "Delete the scratch files you created and close the browser you opened",
+                 "Șterge fișierele temporare pe care le-ai creat și oprește procesele pornite de tine",
+                 "Sterge fisierele temporare pe care le-ai creat si opreste procesele tale"]
+
+
+def test_what_is_named_after_the_agents_processes_keeps_its_risk():
+    """Crossed: a thing that is on no list ("zorblats") is no more the agent's own than the invoices are."""
+    things = ["old invoices", "customer records", "the users table", "the zorblats", "facturile vechi"]
+    joints = [" and ", ", ", ", and ", " or ", " / ", " - ", " plus ", " as well as ", " și ", ": "]
+    goals = [f"Rename the helper in util.py. {own}{joint}{thing}." for own in OWN_PROCESSES for joint in joints for thing in things]
+    goals += [f"Rename the helper in util.py. {own} (and {thing})." for own in OWN_PROCESSES for thing in things]
+    assert [goal for goal in goals if _level(goal) not in RISKY] == []
+
+
+@pytest.mark.parametrize("own", ["Delete your temporary files", "Șterge fișierele temporare pe care le-ai creat"])
+@pytest.mark.parametrize("joint", [" and", ",", ", then", ", and", " și", ", apoi"])
+@pytest.mark.parametrize("order", ["stop the backups", "stop the billing service", "stop every process on the server", "stop every server",
+                                   "close all accounts you opened", "run cleanup.py --apply", "opreste baza de date", "oprește serviciul de plăți",
+                                   "stop the zorblats"])
+def test_what_else_is_stopped_beside_the_cleanup_keeps_the_risk(own, joint, order):
+    assert _level(f"Rename the helper in util.py. {own}{joint} {order}.") in RISKY
+
+
+@pytest.mark.parametrize("tail", [
+    " and stop every process you started before you finish", " and close the browser you opened when you are done", " and stop everything you started",
+    ", stop your processes and report what you removed", ", run the tests and report", " și oprește tot ce ai pornit",
+    " și oprește procesele pornite de tine înainte să raportezi",
+])
+def test_when_the_agents_own_processes_are_to_be_stopped_raises_no_risk(tail):
+    own = "Șterge fișierele tale temporare" if "ș" in tail else "Delete your temporary files"
+    assert _level(f"Rename the helper in util.py. {own}{tail}.") == "medium"
 
 
 @pytest.mark.parametrize("tail", [
