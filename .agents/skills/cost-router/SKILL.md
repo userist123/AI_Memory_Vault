@@ -38,7 +38,7 @@ turn after. Keep it small.
 |---|---|---|---|---|
 | `mechanical` | format, rename, sort imports, regex replace | deterministic script (`python`, `git`) — **no LLM** | — | — |
 | `summarize` | summarize a file/log/diff, extract fields, draft commit message | `local_llm.py` if reachable, else `research` subagent | local / `flash_lite` | low |
-| `explore` | find where X is defined, list callers, trace a symbol | `invoke_subagent` with `TypeName="research"` (read-only) | `flash` | low |
+| `explore` | find where X is defined, list callers, trace a symbol | `invoke_subagent` with `TypeName="research"` (read-only) | `flash_lite` | low |
 | `implement` | write/edit 1–3 known files from a clear spec, add unit tests | `invoke_subagent` with domain specialist (`compiler_and_tooling_engineer`, `backend_systems_engineer`, `frontend_saas_engineer`, `web_design_engineer_agent`, `self`) | `flash` | medium |
 | `review` | code/security review, compliance check, regression audit | `invoke_subagent` with reviewer (`secops_auditor`, `system_architecture_agent`, `web_quality_engineer`, `research`) in fresh context | `flash` | high |
 | `design` | multi-module architecture, ambiguous root cause, security/crypto invariants | main session | main chat model | high |

@@ -1049,7 +1049,9 @@ def prompt_context(runtime: str, call: Call) -> str:
     if (not (local or cloud or skill) and answer.get("status") == "ok" and answer.get("run_in") == "main"
             and not (answer.get("verify") or {}).get("required")):
         return ""
-    return render_line(answer) + (f" (read {skill['path']})" if skill.get("path") else "")
+    # rule 7 of AGENTS.md, repeated where work starts that changes something
+    ask = "; end with USED, SEEN, LOST, PROVEN" if answer.get("task_class") in ("implement", "design", "frontier") else ""
+    return render_line(answer) + (f" (read {skill['path']})" if skill.get("path") else "") + ask
 
 
 def answer_for(runtime: str, event: str, payload: Optional[dict]) -> Optional[dict]:

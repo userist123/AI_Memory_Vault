@@ -304,7 +304,10 @@ def _classify_subagent_entry(entry: dict, parent_state: dict | None) -> tuple[st
         except Exception:
             d = None
     if d:
-        return d.task_class, SUBAGENT_MODEL_BY_CLASS.get(d.task_class, "flash")
+        model = SUBAGENT_MODEL_BY_CLASS.get(d.task_class, "flash")
+        # a search for weak spots or open secrets is a look-up by its words only
+        risky = any(re.match(r"risk_(?:detected|floor\w*):(?:high|critical)\b", str(rule)) for rule in d.applied_rules)
+        return d.task_class, "flash" if risky and model == "flash_lite" else model
     if parent_state:
         t_cls = str(parent_state.get("task_class") or "implement")
         return t_cls, SUBAGENT_MODEL_BY_CLASS.get(t_cls, "flash")

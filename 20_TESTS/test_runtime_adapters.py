@@ -743,6 +743,20 @@ def test_a_route_that_says_nothing_adds_no_line(runtime):
     assert "skill=analist-juridic" in said("analizeaza conformitatea formularului cu GDPR")
 
 
+@pytest.mark.parametrize("runtime", ["codex", "gemini"])
+def test_whoever_changes_something_is_told_which_answers_end_the_work(runtime):
+    ask = "; end with USED, SEEN, LOST, PROVEN"
+
+    def said(prompt):
+        return context_of(runtime, vh.answer_for(runtime, PROMPT_EVENT[runtime], {"prompt": prompt}))
+
+    assert said("implement a parser for the log files in module X").endswith(ask)
+    assert said("find which files import the router module").startswith("vault-route: class=explore")
+    assert not said("find which files import the router module").endswith(ask)
+    rules = (REPO / "AGENTS.md").read_text(encoding="utf-8")
+    assert all(f"{word} (" in rules for word in ("USED", "SEEN", "LOST", "PROVEN")), "the line repeats rule 7 there"
+
+
 CONTRACT = "Summarize the signed contract in this folder and do not send it to any cloud service"
 
 

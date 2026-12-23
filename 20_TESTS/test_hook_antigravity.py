@@ -154,6 +154,17 @@ def test_hook_pre_tool_use_invoke_subagent_native_antigravity_format_forces_flas
     assert overwrite.get("Model") in {"flash", "flash_lite"}
 
 
+@pytest.mark.parametrize("prompt,model", [
+    ("Find all callers of symbol Q", "flash_lite"),
+    ("Find every place where a password is stored in the repository", "flash"),
+    ("Search the code for security vulnerabilities and list them", "flash"),
+])
+def test_a_look_up_for_weak_spots_does_not_get_the_lightest_model(prompt, model):
+    out = _run_hook("PreToolUse", {"session_id": "test-agy-sess-risk", "toolCall": {
+        "name": "invoke_subagent", "args": {"TypeName": "research", "Role": "Researcher", "Prompt": prompt, "Model": "inherit"}}})
+    assert out["decision"] == "allow" and out["overwrite"]["Model"] == model
+
+
 def test_hook_pre_tool_use_invoke_subagent_native_preserves_explicit_flash():
     payload = {
         "session_id": "test-agy-sess-5",
