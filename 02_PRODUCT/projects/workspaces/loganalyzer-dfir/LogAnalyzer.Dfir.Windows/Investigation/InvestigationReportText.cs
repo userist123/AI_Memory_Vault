@@ -22,6 +22,10 @@ public sealed record ReportSummary(
     public string SeriousMore { get; init; } = "";
     /// <summary>„Au plecat date?”: the commands that copy or pack files onto a removable medium, the allowed connections to outside addresses, and what they do not prove; empty when the case has neither.</summary>
     public IReadOnlyList<string> DataLeft { get; init; } = [];
+    /// <summary>„Ce s-a șters și de cine?”: what was deleted, when, under which account the record stands and which source says it; never empty, a case without deletions says where it was looked.</summary>
+    public IReadOnlyList<string> Deleted { get; init; } = [];
+    /// <summary>The same answer in at most <see cref="DeletionsText.BriefLines"/> lines, for a reader who is not a specialist.</summary>
+    public IReadOnlyList<string> DeletedShort { get; init; } = [];
 }
 
 /// <summary>
@@ -645,8 +649,10 @@ public static class InvestigationReportText
         if (h > 0 || rules > 0) steps.Add("Hotărâți măsurile (izolare, schimbarea parolelor, sesizare) doar după ce un specialist a verificat constatările.");
         if (steps.Count == 0) steps.Add("Nicio acțiune urgentă; păstrați cazul și lanțul de custodie.");
 
+        var deleted = Deletions.Of(r.Timeline);
         return new ReportSummary(RoText.FixSentences(verdict), serious, notChecked, meaning, steps, CanProveText, CannotProveText,
-            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more, DataLeft = DataLeft(all, zone, r.Timeline) };
+            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more, DataLeft = DataLeft(all, zone, r.Timeline),
+            Deleted = DeletionsText.Lines(deleted, all, zone, accountOfSid, r.Identity?.Sessions), DeletedShort = DeletionsText.Lines(deleted, all, zone, accountOfSid, r.Identity?.Sessions, brief: true) };
     }
 
     private static readonly string[] Ordinals = ["", "", "A doua", "A treia", "A patra", "A cincea", "A șasea"];
@@ -769,6 +775,10 @@ public static class InvestigationReportText
             return $"{DataLeftHeading} Probele citite nu răspund: nu s-a găsit nicio comandă de copiere pe un suport și nicio conexiune permisă cu o adresă din afara rețelei. Aceasta nu dovedește că nu au plecat date.";
         return $"{DataLeftHeading} Posibil: {string.Join(" și ", found)}. Nu se știe ce {(copies.Count > 0 ? outside.Count > 0 ? "a ajuns pe suport și nici ce s-a trimis" : "a ajuns pe suport" : "s-a trimis")}.{(lost.Length > 0 ? " " + lost : "")}";
     }
+
+    /// <summary>„Ce s-a șters și de cine?” in one line, for the page of the case.</summary>
+    public static string DeletedLine(IReadOnlyList<Finding> findings, IReadOnlyList<TimelineEvent> timeline, Func<string, string?>? accountOfSid = null) =>
+        DeletionsText.Line(Deletions.Of(timeline), findings, accountOfSid ?? AccountResolver.FromEvents(timeline));
 
     /// <summary>The line under the title of the report: the investigator named in the case and, apart from him, the account that made this document.</summary>
     public static string CaseLine(LogAnalyzer.Dfir.Model.CaseInfo info, string station, string printedBy)

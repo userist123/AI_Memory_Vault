@@ -80,6 +80,20 @@ public sealed class UsnJournalParser(TimeZoneInfo? zone = null) : EvidenceParser
         catch (Exception ex) when (ex is InvalidDataException or ArgumentOutOfRangeException) { return null; }
     }
 
+    /// <summary>What happened to the file, for the person who reads or searches the timeline: „creat”, „conținut schimbat”, „redenumit”, „șters”. The journal's own words stay beside it, and in the field Reason, which the rules read.</summary>
+    public static string InWords(string reason)
+    {
+        bool Has(params string[] words) => words.Any(w => reason.Contains(w, StringComparison.Ordinal));   // „Named data extend” is a stream beside the file, not its content
+        var said = new List<string>();
+        if (Has("File create")) said.Add("creat");
+        if (Has("Data overwrite", "Data extend", "Data truncation")) said.Add("conținut schimbat");
+        if (Has("Rename:")) said.Add("redenumit sau mutat");
+        if (Has("File delete")) said.Add("șters");
+        if (said.Count == 0 && Has("Security change")) said.Add("drepturi schimbate");
+        if (said.Count == 0 && Has("change", "Named data")) said.Add("proprietăți schimbate");
+        return said.Count == 0 ? "folosit" : string.Join(", ", said);
+    }
+
     protected override void ParseCore(EvidenceItem item, string fullPath, IEventSink sink, ParseResult result, CancellationToken ct)
     {
         var lines = File.ReadAllLines(fullPath, Encoding.UTF8);   // a UTF-16 export is recognised by its BOM
@@ -135,7 +149,7 @@ public sealed class UsnJournalParser(TimeZoneInfo? zone = null) : EvidenceParser
             sink.Add(new TimelineEvent
             {
                 Time = time, Source = "USN", EvidenceId = item.EvidenceId, Path = path, Process = "",
-                Summary = $"USN: {r[iName]} — {r[iReason]}", TimeSemantics = "change journal record (operation closed)",
+                Summary = $"USN: {r[iName]} — {InWords(r[iReason])} (în jurnal: {r[iReason]})", TimeSemantics = "change journal record (operation closed)",
                 TemporalType = TemporalType.Historical, Classification = Classification.Direct, Confidence = Confidence.High,
                 Locator = $"USN={r[iUsn]}",
                 Fields =
