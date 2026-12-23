@@ -8,7 +8,7 @@ Contractul (`LICENTA_UTILIZATOR_FINAL.md`) intră în pachet ca `LICENTA.html` �
 
 | Ce hotărâți | Ce scrie acum în contract | De ce contează |
 |---|---|---|
-| **Data de sfârșit a suportului pentru 1.0.0** (lună și an) | 11.2: data din anexă, nu înainte de expirarea licențelor cumpărate | Regulamentul (UE) 2024/2847 cere, pentru exemplarele puse pe piață din 11.12.2027, o perioadă de regulă de cel puțin 5 ani, cu data arătată la cumpărare. Propunere: aceeași dată pentru toți clienții, **decembrie 2031**. Promiteți numai ce puteți ține. |
+| **Data de sfârșit a suportului pentru 1.1.0** (lună și an) | 11.2: data din anexă, nu înainte de expirarea licențelor cumpărate | Regulamentul (UE) 2024/2847 cere, pentru exemplarele puse pe piață din 11.12.2027, o perioadă de regulă de cel puțin 5 ani, cu data arătată la cumpărare. Propunere: aceeași dată pentru toți clienții, **decembrie 2031**. Promiteți numai ce puteți ține. |
 | Ce cuprinde suportul | 11.1: corecții, anunțuri de securitate și răspunsuri la întrebări, fără plată separată | Vă obligă și în anul în care nu mai vindeți. Dacă nu vreți să promiteți c), ștergeți-l înainte de construirea pachetului. |
 | Ce nu cuprinde | 11.5: termen de răspuns, deplasări, instruire, recuperare de date, modificări, versiuni cu funcții noi | Se pot adăuga, contra cost, în anexă. |
 | Limita răspunderii | 9.2: suma din anexă sau, fără ea, prețul licențelor | |
@@ -21,7 +21,7 @@ După o schimbare în contract, reconstruiți pachetele.
 
 ## 2. Anexa de comandă (model)
 
-> **ANEXA DE COMANDĂ nr.** [ … ] din [data], la contractul de licență LogAnalyzer 1.0.0
+> **ANEXA DE COMANDĂ nr.** [ … ] din [data], la contractul de licență LogAnalyzer 1.1.0
 >
 > **Furnizor:** [denumire], CUI [ … ], sediul [ … ], reprezentat de [ … ].
 > **Beneficiar:** [denumire], CUI [ … ], sediul [ … ], reprezentat de [ … ].
@@ -30,7 +30,7 @@ După o schimbare în contract, reconstruiți pachetele.
 |---|---|
 | Licențe | câte una pe rând: Hardware ID, modulul (Insula / Arhipelag / Continent), drepturile (capabilitățile din contract, 2.2), data expirării |
 | Prețul și plata | [suma, moneda, TVA, termenul de plată] |
-| Data de sfârșit a suportului pentru 1.0.0 | [luna și anul; nu înainte de ultima expirare de mai sus] |
+| Data de sfârșit a suportului pentru 1.1.0 | [luna și anul; nu înainte de ultima expirare de mai sus] |
 | Contactul Furnizorului pentru suport | [adresă de e-mail, telefon, program] |
 | Persoana Beneficiarului pentru anunțuri de securitate | [funcția, telefon, adresă de corespondență]; o a doua cale de contact: [ … ] |
 | Cum ajung corecțiile la stațiile fără rețea | [mediu înregistrat, cine îl aduce, pe ce cale se dă amprenta SHA-256] |

@@ -45,5 +45,6 @@ Nu deschide issue-uri publice pentru vulnerabilități. Contactează direct furn
 
 | Versiune | Suport |
 |----------|--------|
+| 1.1.0 | remedieri de securitate până la data din Anexa de comandă a contractului (clauza 11) |
 | 1.0.0 | remedieri de securitate până la data din Anexa de comandă a contractului (clauza 11) |
 | versiunile anterioare (de dezvoltare și demonstrație) | fără suport |

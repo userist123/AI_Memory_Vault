@@ -9,10 +9,10 @@
     Company and Copyright are neutral defaults; override with -p:Company=... / -p:Copyright=... .
   -->
   <PropertyGroup>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
-    <InformationalVersion>1.0.0</InformationalVersion>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <InformationalVersion>1.1.0</InformationalVersion>
     <Product>LogAnalyzer DFIR</Product>
     <Company Condition="'$(Company)' == ''">LogAnalyzer</Company>
     <Copyright Condition="'$(Copyright)' == ''">Copyright © $(Company)</Copyright>

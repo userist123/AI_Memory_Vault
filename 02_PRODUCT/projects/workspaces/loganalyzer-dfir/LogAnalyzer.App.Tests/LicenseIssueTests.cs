@@ -27,7 +27,7 @@ public sealed class LicenseIssueTests : IDisposable
         {
             Assert.True(LicenseFeatures.IsAllowedFor("continent", f));   // compatibility
             Assert.DoesNotContain(f, LicenseFeatures.IssueDefaultFor("continent"));
-            Assert.EndsWith("(rezervat, fără funcție în versiunea 1.0)", LicenseFeatures.DisplayName(f), StringComparison.Ordinal);
+            Assert.EndsWith("(rezervat, fără funcție în această versiune)", LicenseFeatures.DisplayName(f), StringComparison.Ordinal);
             var choice = LicenseIssue.Choices("continent").Single(c => c.Id == f);
             Assert.True(choice.Allowed);
             Assert.False(choice.ByDefault);

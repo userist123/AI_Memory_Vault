@@ -22,7 +22,7 @@ public sealed class UsbDevicesParser : EvidenceParserBase
 
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "UsbDevicesParser", Version = "1.1", Artifact = "Hive SYSTEM — dispozitive de stocare USB (USBSTOR, USB, MountedDevices)",
+        ParserId = "UsbDevicesParser", Version = "1.2", Artifact = "Hive SYSTEM — dispozitive de stocare USB (USBSTOR, USB, MountedDevices)",
         SourceTypes = ["system_hive"], FileNames = ["SYSTEM", "SYSTEM.hiv", "HKLM_SYSTEM.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["Enum\\USBSTOR + Properties\\{83da6326-…}\\0064 – 0067 (Windows 8 – 11)", "Enum\\USB cu UASPStor (UAS) + Enum\\SCSI prin ContainerID", "MountedDevices (Unicode)"],

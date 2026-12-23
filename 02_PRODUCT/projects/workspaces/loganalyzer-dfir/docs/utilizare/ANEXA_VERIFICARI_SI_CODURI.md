@@ -60,7 +60,7 @@
 - **De ce contează:** Parolele scurte se ghicesc ușor.
 - **Cum verifică aplicația:** A citit politica de parole a stației (aceeași pe care o arată „net accounts”).
 - **Sursa tehnică:** `NetUserModalsGet (politica locală de parole)`
-- **Cum se citește rezultatul:** Conform = cel puțin 12. De verificat = 8–11. Neconform = sub 8.
+- **Cum se citește rezultatul:** Conform = cel puțin 12, minimul cerut de aplicație. De verificat = 8–11. Neconform = sub 8. Linia de bază de securitate Microsoft și regula STIG WN11-AC-000035 cer 14: la 12 și 13 rezultatul rămâne Conform și spune acest lucru, iar în lista STIG regula rămâne de stabilit de evaluator.
 
 ### P02
 
@@ -208,11 +208,11 @@
 
 ### P20
 
-- **Ce verificăm:** Dacă funcțiile Windows Recall (poze periodice ale ecranului) și Copilot (asistent) sunt oprite prin politică.
+- **Ce verificăm:** Dacă funcțiile Windows Recall (poze periodice ale ecranului) și Copilot (asistent) sunt oprite prin politică și dacă în profilurile stației au rămas poze salvate de Recall.
 - **De ce contează:** Recall păstrează pe disc imagini ale ecranului, adică copii ale documentelor care nu sunt în nicio evidență.
-- **Cum verifică aplicația:** A citit politicile care opresc Recall și Copilot (pentru Copilot și valoarea utilizatorului care a pornit aplicația).
-- **Sursa tehnică:** `HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI → DisableAIDataAnalysis, AllowRecallEnablement; WindowsCopilot → TurnOffWindowsCopilot`
-- **Cum se citește rezultatul:** Conform = ambele oprite. Neconform = cel puțin una permisă explicit. De verificat = nesetat; funcția poate lipsi pe această versiune de Windows. Calea politicii Copilot nu are încă o sursă oficială citată.
+- **Cum verifică aplicația:** A citit politicile care opresc Recall și Copilot (pentru Copilot și valoarea utilizatorului care a pornit aplicația). În fiecare profil a privit numai dacă folderul Windows Recall și folderul de poze din el (ImageStore) există și dacă sunt goale: nicio poză și nicio bază de date nu este deschisă sau copiată. Un profil la care nu a avut acces este numit.
+- **Sursa tehnică:** `HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI → DisableAIDataAnalysis, AllowRecallEnablement; WindowsCopilot → TurnOffWindowsCopilot; AppData\Local\CoreAIPlatform.00\UKP din fiecare profil`
+- **Cum se citește rezultatul:** Conform = ambele oprite și niciun folder Recall cu conținut. Neconform = cel puțin una permisă explicit sau un folder Recall care nu este gol, oricare ar fi politicile. De verificat = nesetat; funcția poate lipsi pe această versiune de Windows. Calea politicii Copilot nu are încă o sursă oficială citată.
 
 ### P21
 
@@ -852,7 +852,7 @@
 - **De ce contează:** Parolele scurte se ghicesc ușor.
 - **Cum verifică aplicația:** A citit politica de parole a domeniului.
 - **Sursa tehnică:** `LDAP: minPwdLength, pwdHistoryLength, maxPwdAge pe obiectul domeniului`
-- **Cum se citește rezultatul:** Conform = cel puțin 12 caractere. De verificat = 8–11. Neconform = sub 8.
+- **Cum se citește rezultatul:** Conform = cel puțin 12 caractere, minimul cerut de aplicație. De verificat = 8–11. Neconform = sub 8. Linia de bază de securitate Microsoft cere 14.
 
 ### DM31
 
@@ -898,8 +898,8 @@
 
 - **Ce verificăm:** Dacă stația are un adaptor care este de fapt un telefon folosit ca modem, un modem celular sau o placă Ethernet pe USB.
 - **De ce contează:** Aceste adaptoare dau stației o cale către internet sau către altă rețea, în afara rețelei ei, și nu se văd ca o placă de rețea obișnuită.
-- **Cum verifică aplicația:** A citit adaptoarele de rețea active și a stabilit tipul fiecăruia după clasa dispozitivului, identificatorii compatibili (de exemplu clasa RNDIS pentru tethering), serviciul și descrierea; adaptoarele virtuale nu se numără.
-- **Sursa tehnică:** `SetupAPI (dispozitivele prezente din clasa Net) → Service, CompatibleID, HardwareID`
+- **Cum verifică aplicația:** A citit adaptoarele de rețea active și a stabilit tipul fiecăruia după clasa dispozitivului, identificatorii compatibili (de exemplu clasa RNDIS pentru tethering), serviciul și descrierea; adaptoarele virtuale nu se numără. Separat, a căutat în profiluri fișierele unui telefon legat prin aplicația Windows „Legătura cu telefonul”: numai prezența lor, fără să le deschidă.
+- **Sursa tehnică:** `SetupAPI (dispozitivele prezente din clasa Net) → Service, CompatibleID, HardwareID; AppData\Local\Packages\Microsoft.YourPhone_8wekyb3d8bbwe\LocalCache\Indexed din fiecare profil`
 - **Cum se citește rezultatul:** Conform = niciunul dintre aceste tipuri. Neconform = pe stația izolată există telefon-modem sau modem celular. De verificat = placă Ethernet pe USB, sau stație neizolată; cereți aprobarea scrisă sau scoaterea dispozitivului.
 
 ### N06

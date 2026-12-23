@@ -17,7 +17,7 @@ public sealed class SystemHiveExecutionParser : EvidenceParserBase
 {
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "SystemHiveExecutionParser", Version = "1.0", Artifact = "Hive SYSTEM — BAM și ShimCache (AppCompatCache)",
+        ParserId = "SystemHiveExecutionParser", Version = "1.1", Artifact = "Hive SYSTEM — BAM, ShimCache (AppCompatCache) și instalările mai vechi de Windows",
         SourceTypes = ["system_hive"], FileNames = ["SYSTEM", "SYSTEM.hiv", "HKLM_SYSTEM.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["BAM: Windows 10 1709+ (bam\\State\\UserSettings) și bam\\UserSettings", "ShimCache: intrări 10ts (Windows 8.1 / 10 / 11), inclusiv valori big-data peste 16 KB", "BAM: căi de executabile și aplicații împachetate (UWP)"],

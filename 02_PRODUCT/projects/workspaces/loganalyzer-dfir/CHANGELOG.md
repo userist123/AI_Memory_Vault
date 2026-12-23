@@ -1,5 +1,26 @@
 # Jurnalul versiunilor
 
+## 1.1.0
+
+Surse noi de probă. Cazurile făcute cu 1.0.0 se deschid ca înainte. „Reanalizează cazul deschis” scoate urmele noi și din registrele și jurnalele colectate mai demult; istoricul camerei și telefoanele legate cer o colectare nouă.
+
+### Nou
+- Calculatoarele la care s-a pornit o conexiune de pe stație (Remote Desktop, unități de rețea, PuTTY), adresele salvate în PuTTY și WinSCP și textele căutate în File Explorer, din registrul fiecărui cont. Parolele salvate nu sunt citite.
+- Pe o stație declarată izolată, raportul pune lângă declarație calculatoarele la care s-a pornit o conexiune.
+- Istoricul unui stick arată, din jurnalul volumelor NTFS, litera, eticheta, cât a stat montat, cum a fost eliberat și cum s-a schimbat spațiul liber. Un suport FAT32 sau exFAT nu apare în acest jurnal.
+- Constatarea despre cine a folosit un suport spune și eticheta volumului, când registrul o leagă de suport prin serie.
+- Driverele cunoscute ca vulnerabile sau rău intenționate sunt recunoscute după amprentă (lista LOLDrivers), iar alte unelte de acces de la distanță după numele fișierului (lista LOLRMM), fără internet.
+- Autentificările și evenimentele Windows sunt numărate în două tabele noi, cu export CSV și cu un capitol în raport.
+- Cronologia arată ce a citit și a scris pe disc fiecare program, adunat pe cont și pe zi (SRUM).
+- Cronologia arată ecranele legate la stație, istoricul camerei, microfonului, locației și capturii de ecran (Windows 11), profilurile cu un telefon legat și programele folosite de pe bara de activități.
+- „Ce s-a șters și de cine?” ține seama și de numărătoarea ștergerilor făcută de Windows și de licența uneltei SDelete. Documentele numite în mesajele Office apar la „Activitatea utilizatorului”.
+- Aplicația arată de când este pe stație Windows-ul de acum și ce a fost înainte. Urmele refăcute de o actualizare nu mai sunt spuse ca posibilă curățare, dacă o a doua urmă confirmă data.
+- Controlul stației spune dacă Windows Recall a lăsat poze ale ecranului în profiluri, cât mai este valabilă acreditarea și că linia de bază Microsoft recomandă parole de cel puțin 14 caractere (minimul cerut de aplicație rămâne 12).
+
+### Reparat
+- Un rând din baza SRUM cu o dată care nu poate exista nu mai oprește citirea întregii baze: este lăsat deoparte, iar raportul spune câte sunt.
+- Un fișier al cărui nume conține caractere ascunse, care pe ecran l-ar arăta altfel decât este, apare în tabelele investigației și în fișa de detalii cu acele caractere scrise, de exemplu `raport⟨U+202E⟩fdp.exe`.
+
 ## 1.0.0
 
 Prima versiune destinată vânzării.

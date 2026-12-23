@@ -6,7 +6,7 @@ public static partial class ControlEvaluator
     internal const int RecommendedPasswordLength = 14;
 
     /// <summary>
-    /// Check P01 asks for 12 characters (owner decision). Below the recommendation the result says both numbers, so that a CONFORM at 12 or 13 is not read as if nobody asked for more.
+    /// Checks P01 (the station) and DM30 (the domain) ask for 12 characters (owner decision). Below the recommendation the result says both numbers, so that a CONFORM at 12 or 13 is not read as if nobody asked for more.
     /// The baseline is named, because the general Microsoft page of this policy speaks of 8 or more.
     /// </summary>
     internal static string PasswordLengthAdvice(int minLength) =>

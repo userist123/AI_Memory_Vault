@@ -28,7 +28,26 @@ public sealed class ReportTextSanitiserTests
     public void Ordinary_text_is_returned_unchanged(string input) => Assert.Same(input, ReportText.Clean(input));
 
     [Fact]
-    public void Null_becomes_empty() => Assert.Equal("", ReportText.Clean(null));
+    public void Null_becomes_empty()
+    {
+        Assert.Equal("", ReportText.Clean(null));
+        Assert.Equal("", ReportText.InPlace(null));
+    }
+
+    [Theory]
+    [InlineData("raport\u202Efdp.exe", "raport⟨U+202E⟩fdp.exe")]
+    [InlineData("\uFEFFad\u200Bmin", "⟨U+FEFF⟩ad⟨U+200B⟩min")]
+    [InlineData("a\uDB40\uDC41b", "a⟨U+E0041⟩b")]                          // a letter of the block Tag, two chars in the text
+    [InlineData("\uD83D\uDE00\u0007", "\uD83D\uDE00⟨U+0007⟩")]           // an ordinary character of two chars stays whole
+    [InlineData("rupt \uD83D\u202E", "rupt \uD83D⟨U+202E⟩")]              // half a character does not hide the one after it
+    public void On_a_screen_a_hidden_character_is_written_out_where_it_stands(string input, string expected) => Assert.Equal(expected, ReportText.InPlace(input));
+
+    [Theory]
+    [InlineData("Ștefan Ţară — C:\\Lucru\\a.txt")]
+    [InlineData("line1\r\nline2\tcol \uD83D\uDE00")]
+    [InlineData("\uD83D")]
+    [InlineData("")]
+    public void On_a_screen_ordinary_text_is_the_same_text(string input) => Assert.Same(input, ReportText.InPlace(input));
 
     [Fact]
     public void Csv_cells_are_sanitised()

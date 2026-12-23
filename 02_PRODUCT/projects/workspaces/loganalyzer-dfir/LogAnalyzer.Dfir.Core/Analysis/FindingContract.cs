@@ -83,7 +83,7 @@ public static class FindingContract
 
     /// <summary>"nu poate" for a singular label, "nu pot" for the plural ones ("Jurnalele …", "Transcrierile …").</summary>
     public static string CannotProveVerb(string label) => PluralLabels.Any(p => label.StartsWith(p, StringComparison.Ordinal)) ? "nu pot" : "nu poate";
-    private static readonly string[] PluralLabels = ["Jurnalele ", "Definițiile ", "Dispozitivele ", "Transcrierile ", "Conturile ", "Metadatele ", "Filele "];
+    private static readonly string[] PluralLabels = ["Jurnalele ", "Definițiile ", "Dispozitivele ", "Transcrierile ", "Conturile ", "Metadatele ", "Filele ", "Telefoanele ", "Ecranele "];
 
     public static string KeyBase(string ruleId) => "finding." + ruleId.ToLowerInvariant().Replace('-', '_');
 

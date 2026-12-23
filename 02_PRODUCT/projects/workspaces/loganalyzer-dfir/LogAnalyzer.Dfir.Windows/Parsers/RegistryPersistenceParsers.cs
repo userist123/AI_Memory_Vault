@@ -68,7 +68,7 @@ public sealed class UserHiveParser : EvidenceParserBase
 
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "UserHiveParser", Version = "1.2", Artifact = "Hive utilizator (NTUSER.DAT) — UserAssist, Run/RunOnce, RecentDocs, Office MRU, ShellBags (BagMRU), liste Deschide/Salvează (ComDlg32), ultima folosire a camerei și a microfonului (ConsentStore), conexiunile spre alte calculatoare (Remote Desktop, unități de rețea, PuTTY, WinSCP), căutările din File Explorer (WordWheelQuery)",
+        ParserId = "UserHiveParser", Version = "1.3", Artifact = "Hive utilizator (NTUSER.DAT) — UserAssist, Run/RunOnce, RecentDocs, Office MRU, ShellBags (BagMRU), liste Deschide/Salvează (ComDlg32), ultima folosire a camerei și a microfonului (ConsentStore), conexiunile spre alte calculatoare (Remote Desktop, unități de rețea, PuTTY, WinSCP), căutările din File Explorer (WordWheelQuery)",
         SourceTypes = ["ntuser_hive"], FileNames = ["NTUSER.DAT", "NTUSER*.hiv", "HKCU.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["UserAssist versiunea 5 (Windows 7 – 11, 72 de octeți) și versiunea 3 (XP, 16 octeți)", "Run / RunOnce (REG_SZ, REG_EXPAND_SZ neexpandat)", "RunMRU (ordinea din MRUList) și TypedPaths (url1 = cea mai nouă); doar intrarea cea mai nouă are ora cheii",
@@ -292,7 +292,7 @@ public sealed class SoftwareHiveParser : EvidenceParserBase
 
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "SoftwareHiveParser", Version = "1.1", Artifact = "Hive SOFTWARE — Run/RunOnce, Winlogon, IFEO Debugger, TaskCache (activități planificate), ultima folosire a camerei și a microfonului (ConsentStore), etichetele volumelor văzute de Windows (EMDMgmt, VolumeInfoCache)",
+        ParserId = "SoftwareHiveParser", Version = "1.2", Artifact = "Hive SOFTWARE — Run/RunOnce, Winlogon, IFEO Debugger, TaskCache (activități planificate), ultima folosire a camerei și a microfonului (ConsentStore), etichetele volumelor văzute de Windows (EMDMgmt, VolumeInfoCache)",
         SourceTypes = ["software_hive"], FileNames = ["SOFTWARE", "SOFTWARE.hiv", "*_SOFTWARE.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["Run / RunOnce (inclusiv WOW6432Node și Policies\\Explorer\\Run)", "Winlogon Shell / Userinit", "Image File Execution Options\\*\\Debugger", "Schedule\\TaskCache (Tree, Tasks, Plain, Logon, Boot, Maintenance; Actions și DynamicInfo versiunea 3)"],

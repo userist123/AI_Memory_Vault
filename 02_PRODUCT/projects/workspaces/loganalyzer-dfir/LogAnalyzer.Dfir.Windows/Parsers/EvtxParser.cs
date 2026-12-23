@@ -48,7 +48,7 @@ public sealed class EvtxParser : EvidenceParserBase
 
     private static ParserDescriptor Describe(bool withMotor) => new()
     {
-        ParserId = "EvtxParser", Version = "1.1", Artifact = "Jurnal de evenimente Windows (EVTX)",
+        ParserId = "EvtxParser", Version = "1.2", Artifact = "Jurnal de evenimente Windows (EVTX)",
         SourceTypes = ["evtx", "EventLog:*"], FileNames = [".evtx"], Fingerprints = ["evtx"],
         SupportedOs = withMotor
             ? "Windows (citește cu motorul rapid LogAnalyzer.Motor, într-un proces separat cu drepturi reduse; unde acesta nu poate citi, prin API-ul EventLog al Windows, PathType.FilePath)"

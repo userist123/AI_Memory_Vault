@@ -1,4 +1,4 @@
-# Contract de licență pentru utilizatorul final — LogAnalyzer 1.0.0
+# Contract de licență pentru utilizatorul final — LogAnalyzer 1.1.0
 
 **Părțile** sunt Furnizorul și Beneficiarul numiți în Anexa de comandă.
 
@@ -90,7 +90,7 @@ a) corectează vulnerabilitățile Software-ului și greșelile din cauza căror
 b) anunță persoana de contact din Anexa de comandă despre o vulnerabilitate care privește versiunea livrată și despre ce se poate face până la corecție;
 c) răspunde la întrebările despre instalare și folosire, la contactul din Anexa de comandă.
 
-11.2. **Până când.** Perioada de suport a versiunii 1.0.0 începe la livrare și se încheie la data (luna și anul) din Anexa de comandă. Ea nu se încheie înainte de expirarea licențelor cumpărate prin acea anexă.
+11.2. **Până când.** Perioada de suport a versiunii 1.1.0 începe la livrare și se încheie la data (luna și anul) din Anexa de comandă. Ea nu se încheie înainte de expirarea licențelor cumpărate prin acea anexă.
 
 11.3. **Cum vine o corecție.** Software-ul nu se actualizează singur și nu anunță singur o versiune nouă. Corecția este un pachet complet, cu amprentă SHA-256, pe care îl instalează Beneficiarul; pe o Stație fără rețea se aduce pe un suport înregistrat. Suportul se acordă pentru cea mai nouă versiune corectată care a fost livrată Beneficiarului.
 

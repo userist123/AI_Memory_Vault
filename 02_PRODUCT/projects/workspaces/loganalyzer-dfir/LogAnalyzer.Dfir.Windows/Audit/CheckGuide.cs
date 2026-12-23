@@ -470,7 +470,7 @@ public static class CheckGuides
           "Apare doar când există calculatoare: Neconform; fiecare trebuie actualizat, izolat sau scos din uz, cu o decizie scrisă."),
         G("DM30", "Câte caractere trebuie să aibă cel puțin o parolă în domeniu, câte parole vechi nu pot fi refolosite și când expiră parola.", "Parolele scurte se ghicesc ușor.",
           "A citit politica de parole a domeniului.", "LDAP: minPwdLength, pwdHistoryLength, maxPwdAge pe obiectul domeniului",
-          "Conform = cel puțin 12 caractere. De verificat = 8–11. Neconform = sub 8."),
+          "Conform = cel puțin 12 caractere, minimul cerut de aplicație. De verificat = 8–11. Neconform = sub 8. Linia de bază de securitate Microsoft cere 14."),
         G("DM31", "După câte parole greșite se blochează un cont din domeniu.", "Fără blocare, cineva poate încerca la nesfârșit parole până o nimerește.",
           "A citit pragul de blocare din politica domeniului.", "LDAP: lockoutThreshold pe obiectul domeniului",
           "Conform = blocare după cel mult 10 încercări. Neconform = conturile nu se blochează niciodată (0) sau pragul e prea mare."),

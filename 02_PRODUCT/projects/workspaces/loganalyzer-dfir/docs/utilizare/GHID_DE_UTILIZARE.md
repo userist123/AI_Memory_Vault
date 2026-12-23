@@ -4,7 +4,7 @@ Ghidul este pentru oamenii care fac controale pe stații și pentru cei care spr
 Textele în ghilimele „…” sunt exact cele de pe ecran. Codurile tehnice (evenimente Windows, chei de registru etc.) sunt explicate în
 [Anexa: verificările și codurile](ANEXA_VERIFICARI_SI_CODURI.md), generată din aceleași texte pe care le arată aplicația.
 
-> Ghid pentru versiunea 1.0.0. Pozele sunt din modulul „Insula”, de pe o stație de probă: la dumneavoastră numele, cifrele și unele pagini din meniu sunt altele. În aplicație îl deschideți din „Despre și licență” → „Ghid de utilizare” sau din „Ce înseamnă?” (tasta F1) → „Ghidul complet”. Instalare și activare: [ghidul de instalare și activare](GHID_DE_INSTALARE_SI_ACTIVARE.md).
+> Ghid pentru versiunea 1.1.0. Pozele sunt din modulul „Insula”, de pe o stație de probă: la dumneavoastră numele, cifrele și unele pagini din meniu sunt altele. În aplicație îl deschideți din „Despre și licență” → „Ghid de utilizare” sau din „Ce înseamnă?” (tasta F1) → „Ghidul complet”. Instalare și activare: [ghidul de instalare și activare](GHID_DE_INSTALARE_SI_ACTIVARE.md).
 
 Aplicația are trei module: „Insula — Stație izolată”, „Arhipelag — Rețea izolată” și „Continent — Rețea conectată”. Modulul apare în titlul ferestrei și în rapoarte. Numai fișierele programului poartă alt nume, al ediției: `Standalone` (Insula), `Retea` (Arhipelag) și `Internet` (Continent).
 
@@ -124,6 +124,8 @@ Dacă în scopul cazului stația este trecută ca izolată, dar probele arată o
 | auditul fișierelor (jurnalul Security, 4663 și 4660; Sysmon, 23 și 26) | ce, când, contul și programul | numai dacă a fost pornit înainte de ștergere, pentru folderul acela |
 | jurnalul de modificări al discului | ce și când, **fără cont** | la colectările „Standard” și „Complet” |
 | comenzile de ștergere | ce s-a cerut, nu și dacă a reușit | dacă Windows le-a păstrat |
+| numărătoarea făcută de Windows (jurnalul Ntfs, evenimentul 151) | câte fișiere s-au șters într-un interval și cu ce programe; **fără numele fișierelor și fără cont** | numai pe unele versiuni de Windows 10 și 11 |
+| licența uneltei SDelete, din registrul contului | că licența a fost acceptată în acel profil; nu ce s-a șters | la colectarea „Complet” |
 
 Răspunsul nu spune ce om era la tastatură, ci numai sub ce cont s-a lucrat. Dacă nu s-a găsit nimic, aceasta nu dovedește că nu s-a șters nimic. Dacă în caz lipsește sursa în care s-ar vedea contul, raportul o numește. Ca data viitoare contul să se vadă, cereți administratorului Windows să pornească auditul fișierelor pentru folderele importante.
 
@@ -140,6 +142,19 @@ Răspunsul nu spune ce om era la tastatură, ci numai sub ce cont s-a lucrat. Da
 | alt tip | deschideți-l separat, cu programul potrivit |
 
 Apoi faceți din nou analiza, cu fișierele bune. Rândul „Surse care nu au fost aduse” spune ce fel de urme lipsesc cu totul dintre fișierele aduse.
+
+**Istoricul unui stick.** Pentru un suport formatat NTFS, constatarea arată din jurnalul volumelor litera, eticheta, cât a stat montat, cum a fost eliberat și cum s-a schimbat spațiul liber. Un suport FAT32 sau exFAT, cum sunt cele mai multe stickuri noi, nu apare în acest jurnal.
+
+**Pe o stație declarată izolată**, raportul pune lângă declarație calculatoarele la care s-a pornit o conexiune de pe ea (Remote Desktop, unități de rețea, PuTTY). Registrul păstrează adresa, nu și dacă s-a reușit conectarea.
+
+**Drivere și programe cunoscute.** Driverele din caz sunt comparate, după amprentă, cu lista publică LOLDrivers (peste 2.000 de drivere vulnerabile sau folosite de atacatori), iar numele programelor cu lista publică LOLRMM a uneltelor de acces de la distanță. Listele sunt în program și nu cer internet; sunt din decembrie 2026, deci nu le cuprind pe cele apărute după aceea. O potrivire spune ce fișier este, nu că a fost folosit la un atac. Un driver fără amprentă în probe nu este comparat.
+
+**Când a fost instalat sau actualizat Windows.** Cronologia arată de când este pe stație Windows-ul de acum și ce versiuni au fost înainte. O actualizare mare reface singură multe urme (Prefetch, jurnalele, datele dispozitivelor USB). Când o a doua urmă confirmă data ei, lipsa celor mai vechi nu mai este spusă ca posibilă ștergere. Data vine din registru, care poate fi schimbat de un administrator.
+
+**Tabele cu numărători**, la nivelul „Expert”, fiecare cu „Exportă tabelul (CSV)…”:
+
+- „Identități” → „Autentificări pe cont și adresă”: de câte ori a intrat sau a încercat să intre fiecare cont, de unde și cum;
+- „Acoperire în timp” → „Câte evenimente din fiecare fel”: câte evenimente are fiecare jurnal Windows și ce înseamnă ele.
 
 **„Cronologie”.** Clic dreapta → „Exportă cronologia filtrată (CSV)”. Dacă textul unui eveniment este prea lung sau prea greu de citit, raportul îl numără la „Texte necitite de reguli”; citiți-l în cronologie.
 
@@ -328,6 +343,8 @@ Deschideți **„Control stație”** din meniu sau apăsați „Schimbă perioa
 3. **„Ce perioadă?”**: „De la ultimul control”, „Ultimele 30 de zile”, „Ultimele 90 de zile” sau „Interval ales de mine”. Fără un control anterior, aplicația verifică 90 de zile și vă spune asta. Când scopul are o perioadă care cuprinde ziua de azi, controlul începe în prima ei zi, la ora 00:00 (ora României); perioada unui ordin care s-a încheiat nu se preia.
 4. **„Ce proceduri?”**: secțiunile profilului de proceduri după care se judecă stația. O secțiune nedefinită nu poate da CONFORM ([cum se completează](#profil-de-proceduri-regulile-unitatii)). Tot aici completați cine controlează, funcția, numărul de înregistrare și „Marcaj (nivel)”, marcajul raportului ([secțiunea 4.5](#raportul-pentru-procesul-verbal)).
 
+La întrebarea M01, despre acreditare, puteți scrie lângă „Da” și data până la care este valabilă. O dată trecută în ziua controlului se socotește abatere, ca un răspuns „Nu”.
+
 La ultimul pas butonul devine **„Pornește controlul”**. Controlul durează de la câteva secunde la câteva minute.
 
 ### 4.2 Rezultatul
@@ -417,6 +434,10 @@ Raportul se salvează în cazul stației, cu amprenta lui; locul lui apare sub b
 
 - **Istoricul de navigare** (și la „Standard”) din Chrome, Edge, Brave și Firefox. Dintr-un fișier de istoric se citesc cel mult ultimele 300 000 de vizite și ultimele 300 000 de descărcări; dacă au fost mai multe, un gol spune câte au rămas necitite. Din fiecare adresă, titlu sau cale se păstrează cel mult 2 048 de caractere; ce a fost scurtat se termină cu „… (tăiat)”. O vizită arată că pagina a fost încărcată în browser, nu că omul a citit-o.
 - **Programe pornite și cameră/microfon.** Pe Windows 11 22H2 și mai nou (nu pe Server) se copiază, cu drepturi de administrator, și listele PCA din `C:\Windows\appcompat\pca`: ce programe au fost pornite din interfața Windows și când ultima dată, nu cine le-a pornit. Din registrul fiecărui cont colectat și din registrul stației se citește ultima folosire a camerei și a microfonului: programul și ora, nu ce s-a filmat sau înregistrat.
+- **Istoricul camerei și al microfonului** (și la „Standard”, pe Windows 11 22H2 și mai nou): aproximativ ultimele 30 de zile, din `CapabilityAccessManager.db`. Arată ce program a folosit camera, microfonul, locația sau captura de ecran și când; nu ce s-a filmat, s-a înregistrat sau se vedea pe ecran.
+- **Telefoanele legate** (și la „Standard”): pentru fiecare profil se notează dacă are un telefon legat prin „Legătura cu telefonul” din Windows. Mesajele, contactele și pozele nu se deschid și nu se copiază.
+- **Ecranele legate la stație** (și la „Standard”): producătorul, numele, seria și ultima conectare, din registrul stației. Nu arată ce s-a văzut pe ecran.
+- **Ce a citit și a scris pe disc fiecare program** (și la „Standard”), din SRUM: un rând pentru fiecare program, cont și zi. Nu arată ce fișiere au fost citite sau scrise.
 - **Cheile de registru șterse** se caută în fiecare fișier de registru. Dacă un fișier are peste 512 niveluri de chei, prea multe chei sau căutarea depășește 3 minute, cheile lui șterse nu se mai caută, iar raportul spune de ce.
 - **NTUSER.DAT** și **UsrClass.dat** (`AppData\Local\Microsoft\Windows`) ale fiecărui profil din lista de profiluri a Windows (cheia `ProfileList`): se copiază dintr-o copie de umbră (VSS) cu `esentutl /vss`, la fel ca Amcache. Baza SRUM și jurnalele ei se iau împreună, dintr-o singură copie de umbră făcută de aplicație. Profilurile de serviciu (S-1-5-18, 19, 20) se iau doar dacă au hive. Jurnalele de tranzacții ale hive-urilor (`.LOG1`, `.LOG2`) nu se copiază.
 - **Coșul de reciclare**: fișierele `$I` din `$Recycle.Bin\<SID>` de pe fiecare volum fix (ora ștergerii, calea inițială, dimensiunea). Pentru fiecare `$I` se notează doar **dacă fișierul `$R` (conținutul) exista și ce dimensiune avea** în momentul colectării; **conținutul `$R` nu se copiază niciodată**.
@@ -426,7 +447,7 @@ Raportul se salvează în cazul stației, cu amprenta lui; locul lui apare sub b
 
 ### 4.7 „Activitatea utilizatorului”: ce arată fila și ce înseamnă orele
 
-În pagina **„Investigație completă (caz)”**, secțiunea **„Activitatea utilizatorului”** listează urmele pe care Windows le păstrează în profilul fiecărui utilizator și în Coșul de reciclare: **ShellBags** (foldere afișate în Explorer), **RecentDocs** (documente recente), **Office MRU** (fișiere deschise recent în Word, Excel etc.) și **Coșul de reciclare ($I)** (elemente șterse). Ele apar doar dacă investigația a folosit profilul de colectare „Complet” (vezi 4.6) sau dacă ați importat hive-urile și fișierele `$I`; fără ele fila spune că nu există nicio urmă, ceea ce **nu dovedește** că nu s-a întâmplat nimic.
+În pagina **„Investigație completă (caz)”**, secțiunea **„Activitatea utilizatorului”** listează urmele pe care Windows le păstrează în profilul fiecărui utilizator și în Coșul de reciclare: **ShellBags** (foldere afișate în Explorer), **RecentDocs** (documente recente), **Office MRU** (fișiere deschise recent în Word, Excel etc.), **Mesaje Office** (documente numite în întrebările Office), **Conexiuni spre alte calculatoare** (Remote Desktop, unități de rețea, PuTTY, WinSCP), **Căutări în Explorer** (textele scrise în caseta de căutare) și **Coșul de reciclare ($I)** (elemente șterse). Mesajele Office vin din jurnalele Windows, care se colectează mereu; celelalte apar doar dacă investigația a folosit profilul de colectare „Complet” (vezi 4.6) sau dacă ați importat hive-urile și fișierele `$I`; fără ele fila spune că nu există nicio urmă, ceea ce **nu dovedește** că nu s-a întâmplat nimic.
 
 Coloanele sunt: **Relevanță** (folder clasificat din profilul de proceduri, volum amovibil sau „—”), **Sursă**, **Cale**, **Ora**, **Ce înseamnă ora**, **Utilizator / SID** (profilul, sau SID-ul proprietarului pentru Coș), **Detalii** și **Probă**. Rândurile din foldere clasificate sau de pe volume amovibile sunt primele. Deasupra tabelului sunt numărătorile și explicația orelor.
 
@@ -435,6 +456,9 @@ Coloanele sunt: **Relevanță** (folder clasificat din profilul de proceduri, vo
 - **ShellBags**: ultima actualizare a intrării folderului de către Explorer (ora cheii BagMRU). Nu este prima deschidere și nu dovedește că un fișier a fost citit, doar că Explorer a afișat folderul. Doar cea mai nouă intrare din cheie are ora cheii; celelalte apar „fără oră”. Orele din interiorul elementului (data DOS, rezoluție 2 secunde, ora locală fără fus) sunt ale folderului însuși și apar doar la Detalii.
 - **RecentDocs**: ora cheii, valabilă doar pentru cea mai nouă intrare. RecentDocs păstrează numai numele documentului, nu calea întreagă, deci nu poate fi legat de un folder.
 - **Office MRU**: ultima deschidere a fișierului de către aplicația Office (UTC).
+- **Mesaje Office**: ora la care Office a scris mesajul în jurnalul lui, de exemplu „Doriți să salvați modificările?”. Documentul poate să nu mai existe. Mesajul nu arată contul și nici răspunsul.
+- **Conexiuni spre alte calculatoare**: ultima scriere a cheii din registru, nu ora unei conexiuni. O adresă doar salvată în PuTTY sau WinSCP nu arată o conexiune. Parolele salvate nu sunt citite.
+- **Căutări în Explorer**: ora cheii, valabilă doar pentru cea mai nouă căutare. Textul nu arată ce s-a găsit și nici ce s-a deschis.
 - **Coș de reciclare**: ora ștergerii (UTC), calea inițială și dimensiunea. Dacă fișierul `$R` lipsește, textul spune „conținut golit sau eliminat”: asta nu înseamnă că elementul nu a existat. Ștergerea definitivă (Shift+Del) nu lasă urme în Coș.
 
 **Când deschideți din nou un caz:** folderele clasificate ale profilului folosit, literele suporturilor amovibile confirmate de stație și câmpurile proprii fiecărui fel de urmă se salvează în caz (`Analysis/user_activity.json`). Un caz mai vechi, fără acest fișier, arată „neevaluabil la redeschidere: profilul și literele confirmate nu au fost salvate cu acest caz”; rulați din nou investigația pentru a-l evalua. Răspunsul la „Ce s-a șters și de cine?” este în `Analysis/deletions.json`; fără acest fișier, el este refăcut din cronologie, care nu păstrează toate conturile și comenzile.

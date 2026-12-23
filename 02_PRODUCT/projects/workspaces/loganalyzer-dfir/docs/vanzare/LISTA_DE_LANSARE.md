@@ -1,6 +1,6 @@
-# Lista de lansare 1.0.0 — pentru proprietar
+# Lista de lansare 1.1.0 — pentru proprietar
 
-Intern. Nu se livrează clienților. Bifați în ordine; la o versiune nouă înlocuiți `1.0.0` cu numărul ei.
+Intern. Nu se livrează clienților. Bifați în ordine; la o versiune nouă înlocuiți `1.1.0` cu numărul ei.
 
 Explicațiile și comenzile sunt în alte pagini; cifra de după nume este secțiunea: **Ghid** = [ghidul furnizorului](GHID_FURNIZOR_EMITERE_LICENTE_SI_LIVRARE.md), **Hotărâri** = [ce hotărâți și ce completați](DE_COMPLETAT_DE_FURNIZOR.md), **Poartă** = [regulile porții de lansare](../dfir/RELEASE_GATE.md), în engleză.
 
@@ -24,10 +24,11 @@ Variabilele se pun la Settings → Secrets and variables → Actions; secretele 
 ## 3. Eticheta și poarta de lansare
 
 - [ ] La 1.0.0: cererea de unire (PR) #446 este unită în `main`. Cuprinde și tot ce era în #370, care se închide după aceea.
+- [ ] La 1.1.0: după #446, cererea de unire a versiunii 1.1 este unită și ea în `main`.
 - [ ] Pe `main`, ultimele rulări „LogAnalyzer DFIR Build & Package” și „LogAnalyzer customer run” sunt verzi; la fel ultima rulare „LogAnalyzer engine”, care pornește numai când se schimbă motorul.
 - [ ] Versiunea scrisă în program este cea pe care o puneți în etichetă (Ghid, 4). Altfel poarta oprește lansarea.
-- [ ] Derogarea `release-gate/waivers/1.0.0.json` este semnată de dumneavoastră și pusă în depozit (Ghid, 4; regulile: Poartă, 3). Fără ea, eticheta nu produce niciun pachet. Motivul scris în ea este public.
-- [ ] Eticheta `loganalyzer-v1.0.0` este pusă după derogare și trimisă (Ghid, 4).
+- [ ] Derogarea `release-gate/waivers/1.1.0.json` este semnată de dumneavoastră și pusă în depozit (Ghid, 4; regulile: Poartă, 3). Fără ea, eticheta nu produce niciun pachet. Motivul scris în ea este public.
+- [ ] Eticheta `loganalyzer-v1.1.0` este pusă după derogare și trimisă (Ghid, 4).
 - [ ] Dacă ați cerut aprobarea la mediul `loganalyzer-release`: ați aprobat cele trei pachete în pagina rulării („Review deployments”).
 - [ ] Rularea etichetei este verde, iar pasul „Release gate (enforce)” scrie `RELEASE READY`.
 - [ ] La pachete nu apar avertismentele „pachetul nu are contactul de suport” și, dacă semnați, „pachetul este NESEMNAT”.
@@ -37,7 +38,7 @@ Variabilele se pun la Settings → Secrets and variables → Actions; secretele 
 GitHub le șterge după **30 de zile** și pune fiecare artefact într-o arhivă a lui: ce predați este arhiva dinăuntru.
 
 - [ ] `LogAnalyzer-Standalone-win-x64` (Insula), `LogAnalyzer-Retea-win-x64` (Arhipelag), `LogAnalyzer-Internet-win-x64` (Continent): arhiva modulului și `.sha256`.
-- [ ] `LogAnalyzer-demonstratie-date-sintetice-1.0.0`: [demonstrația](GHID_DEMONSTRATIE.md), **numai pentru vânzător**.
+- [ ] `LogAnalyzer-demonstratie-date-sintetice-1.1.0`: [demonstrația](GHID_DEMONSTRATIE.md), **numai pentru vânzător**.
 - [ ] `loganalyzer-release-gate`: raportul porții, pentru dosarul dumneavoastră.
 - [ ] O copie a tuturor, pe un suport ținut deconectat.
 

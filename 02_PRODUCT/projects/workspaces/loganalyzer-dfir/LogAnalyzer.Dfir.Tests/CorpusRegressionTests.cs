@@ -53,7 +53,7 @@ public class CorpusRegressionTests
     public void Srum_resource_usage_is_read_beside_the_network_tables_and_summed_by_day()
     {
         var resources = new LogAnalyzer.Dfir.FileSystem.SrumResourceUse();
-        var (network, _, _, _) = SrumNetworkParser.ReadAllWithTables(Corpus.File("srum"), default, resources);
+        var (network, _, _, _, _) = SrumNetworkParser.ReadAllWithTables(Corpus.File("srum"), default, resources);
         Assert.True(network.Count > 1000);
         Assert.Equal("", resources.Error);
         var sink = new ListSink();

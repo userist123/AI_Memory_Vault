@@ -1,10 +1,10 @@
-# LogAnalyzer 1.0.0 — ghid de instalare și activare
+# LogAnalyzer 1.1.0 — ghid de instalare și activare
 
 Pentru operator și pentru administratorul stației. Textele în ghilimele „…” sunt cele de pe ecran.
 
 ## 1. Ce primiți
 
-Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64.zip`, și lângă ea fișierul `.sha256`.
+Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.1.0-win-x64.zip`, și lângă ea fișierul `.sha256`.
 
 | Modul (pe ecran și în rapoarte) | Ediție (numele din pachet) | Program | Pentru |
 |---|---|---|---|
@@ -47,7 +47,7 @@ cd "E:\livrare"
 1. Comparați arhiva cu amprenta primită. Lipiți amprenta între ghilimelele din dreapta și înlocuiți `Standalone` cu ediția dumneavoastră. Răspunsul trebuie să fie `True`. La `False`, nu instalați.
 
 ```powershell
-(Get-FileHash -Algorithm SHA256 .\LogAnalyzer-Standalone-1.0.0-win-x64.zip).Hash -eq "LIPIȚI-AMPRENTA-PRIMITĂ"
+(Get-FileHash -Algorithm SHA256 .\LogAnalyzer-Standalone-1.1.0-win-x64.zip).Hash -eq "LIPIȚI-AMPRENTA-PRIMITĂ"
 ```
 
 2. Extrageți arhiva într-un folder gol (clic dreapta, „Extract All…” / „Extragere totală…”). În PowerShell intrați în folderul extras, cu `cd`.
@@ -100,7 +100,7 @@ Nu rulați aplicația dintr-un folder în care orice utilizator poate scrie (Des
 
 Faceți întâi copia de siguranță (secțiunea 10). Închideți aplicația și rulați `Instaleaza.cmd` din pachetul nou, la fel ca la instalare. Fișierul `license.lic` se păstrează. Fișierele modificate de dumneavoastră care nu se reiau sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\LogAnalyzer.<Ediție>\`, într-un folder cu data și ora. Aplicația nu se actualizează singură și nu anunță singură o versiune nouă.
 
-**Până când primiți corecții.** Corecțiile pentru versiunea 1.0.0 se dau până la data de sfârșit a suportului, scrisă în Anexa de comandă a contractului (`LICENTA.html`, clauza 11), dar nu mai puțin decât ține licența cumpărată. După această dată programul nu se oprește: merge cât este valabilă licența, apoi în mod doar citire, dar o problemă de securitate găsită mai târziu poate rămâne necorectată. O licență de probă nu cuprinde suport. Dacă găsiți o problemă de securitate: [raportarea unei vulnerabilități](RAPORTAREA_UNEI_VULNERABILITATI.md).
+**Până când primiți corecții.** Corecțiile pentru versiunea 1.1.0 se dau până la data de sfârșit a suportului, scrisă în Anexa de comandă a contractului (`LICENTA.html`, clauza 11), dar nu mai puțin decât ține licența cumpărată. După această dată programul nu se oprește: merge cât este valabilă licența, apoi în mod doar citire, dar o problemă de securitate găsită mai târziu poate rămâne necorectată. O licență de probă nu cuprinde suport. Dacă găsiți o problemă de securitate: [raportarea unei vulnerabilități](RAPORTAREA_UNEI_VULNERABILITATI.md).
 
 ### Revenire la o versiune mai veche
 

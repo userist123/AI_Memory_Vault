@@ -6,8 +6,8 @@ Source of the rules: `CONTRACT_AUDIT_STAGE1.md` section 7 (WP12) and section 8, 
 ## 1. What a release needs today
 
 In enforce mode the gate fails unless every item is `PASS` or `WAIVED`. `real_corpus` and `differential` do not run in CI, and there is no
-waiver for 1.0.0 in `release-gate/waivers/`. So a `loganalyzer-v1.0.0` tag fails the gate until the owner signs and commits
-`release-gate/waivers/1.0.0.json`; the package job depends on that job, so no package is built from the tag. The waiver public key
+waiver for 1.1.0 in `release-gate/waivers/`. So a `loganalyzer-v1.1.0` tag fails the gate until the owner signs and commits
+`release-gate/waivers/1.1.0.json`; the package job depends on that job, so no package is built from the tag. The waiver public key
 (`release-gate/waiver-signer-public-key.b64`) and the findings register (`release-gate/findings-register.json`) are in the repository.
 The gate never turns a missing capability into a pass, and no waiver can cover a blocking item.
 
@@ -161,23 +161,23 @@ A waiver covers only a waivable item that did not run (`NOT_RUN`). An item that 
 pwsh release-gate/Sign-ReleaseWaiver.ps1 -NewKeyPair -KeyDir $HOME\.loganalyzer-waiver
 copy $HOME\.loganalyzer-waiver\waiver-signer-public-key.b64 release-gate\      # commit this one
 # per release: the version of the release (DfirInfo.ApplicationVersion)
-pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 1.0.0 -Waives real_corpus,differential -Signer owner `
+pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 1.1.0 -Waives real_corpus,differential -Signer owner `
      -Reason "Real corpus not available on the release machine; differential run postponed" `
      -PrivateKeyPath $HOME\.loganalyzer-waiver\waiver-signer-private-key.pkcs8.b64
 ```
 
 Limit: the private key is an unencrypted file; its protection is the owner's. A leaked key allows forged waivers (only of the two waivable items).
 
-### Version 1.0.0
+### Version 1.1.0
 
-The product version is 1.0.0 (`DfirInfo.ApplicationVersion` and `Directory.Build.props`; a test keeps them equal). There is **no waiver
-for 1.0.0**: `waivers/0.1.0-dfir.json` belongs to the demonstration version and stays as history; it does not cover 1.0.0. Until the
+The product version is 1.1.0 (`DfirInfo.ApplicationVersion` and `Directory.Build.props`; a test keeps them equal). There is **no waiver
+for 1.1.0**: `waivers/0.1.0-dfir.json` belongs to the demonstration version and stays as history; it does not cover 1.1.0. Until the
 evidence exists or the owner signs, the gate reports `real_corpus` and `differential` as `NOT_RUN` and an enforce run fails. To waive
 them, the owner runs (private key kept outside the repository; `-Reason` in the owner's own words), then commits
-`release-gate/waivers/1.0.0.json`:
+`release-gate/waivers/1.1.0.json`:
 
 ```powershell
-pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 1.0.0 -Waives real_corpus,differential -Signer owner `
+pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 1.1.0 -Waives real_corpus,differential -Signer owner `
      -Reason "<real explanation, at least 20 characters>" `
      -PrivateKeyPath $HOME\.loganalyzer-waiver\waiver-signer-private-key.pkcs8.b64
 ```

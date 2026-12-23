@@ -102,6 +102,34 @@ public sealed class SrumRecoveryTests : IDisposable
         Assert.Null(InvestigationPipeline.SrumSetKey(""));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(1e300)]
+    [InlineData(-657435.0)]
+    [InlineData(2958466.0)]
+    [InlineData(2958465.9999999995)]   // inside the range, but its last fraction of a millisecond rounds to the year 10000
+    public void A_row_whose_date_is_no_date_is_left_out_instead_of_losing_the_table(double? written) => Assert.Null(SrumNetworkParser.RowTime(written));
+
+    [Fact]
+    public void A_date_of_the_calendar_is_read_as_utc()
+    {
+        Assert.Equal(new DateTime(2026, 12, 23, 6, 0, 0, DateTimeKind.Utc), SrumNetworkParser.RowTime(46379.25));
+        Assert.Equal(DateTimeKind.Utc, SrumNetworkParser.RowTime(46379.25)!.Value.Kind);
+    }
+
+    [Theory]
+    [InlineData(1, "1 rând din tabelele de rețea nu are o dată care să poată exista și nu a fost folosit")]
+    [InlineData(20, "20 de rânduri din tabelele de rețea nu au o dată care să poată exista și nu au fost folosite")]
+    public void The_rows_left_out_for_their_date_are_said_in_a_gap(int rows, string reason)
+    {
+        Assert.Null(SrumNetworkParser.UndatedGap(0));
+        var gap = SrumNetworkParser.UndatedGap(rows)!;
+        Assert.Equal((LogAnalyzer.Dfir.Model.EvidenceStatus.Partial, reason), (gap.Status, gap.Reason));
+    }
+
     /// <summary>Owner machine only: LADFIR_SRUM_NO_NETWORK = a SRUDB.dat without the Network Data Usage table (Windows Server 2025 lab copy).</summary>
     [SrumNoNetworkFact]
     public void A_database_without_the_network_table_parses_with_an_explained_gap()
@@ -109,7 +137,7 @@ public sealed class SrumRecoveryTests : IDisposable
         var src = Environment.GetEnvironmentVariable("LADFIR_SRUM_NO_NETWORK")!;
         var copy = Path.Combine(_dir, "SRUDB.dat");
         File.Copy(src, copy);
-        var (net, _, _, netError) = SrumNetworkParser.ReadAllWithTables(copy);
+        var (net, _, _, netError, _) = SrumNetworkParser.ReadAllWithTables(copy);
         Assert.Empty(net);
         Assert.Contains("-1305", netError);
         var item = new LogAnalyzer.Dfir.Model.EvidenceItem { EvidenceId = "E-1", CaseId = "C-1", Source = copy, SourceType = "srum" };

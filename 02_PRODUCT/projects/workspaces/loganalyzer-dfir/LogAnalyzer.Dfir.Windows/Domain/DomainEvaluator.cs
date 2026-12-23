@@ -88,7 +88,8 @@ public static class DomainEvaluator
         if (d.Policy is { } p)
         {
             Add("DM30", "Politica de parole a domeniului", p.MinPasswordLength >= 12 ? ControlStatus.Conform : p.MinPasswordLength >= 8 ? ControlStatus.DeVerificat : ControlStatus.Neconform,
-                $"Lungime minimă {LogAnalyzer.Dfir.Language.RoText.Count(p.MinPasswordLength, "caracter", "caractere")}; {(p.PasswordHistory == 0 ? "fără istoric" : $"istoric {LogAnalyzer.Dfir.Language.RoText.Count(p.PasswordHistory, "parolă", "parole")}")}; expirare {(p.MaxPasswordAge is { } a ? "după " + LogAnalyzer.Dfir.Language.RoText.Days(a.TotalDays) : "niciodată")}.");
+                $"Lungime minimă {LogAnalyzer.Dfir.Language.RoText.Count(p.MinPasswordLength, "caracter", "caractere")}; {(p.PasswordHistory == 0 ? "fără istoric" : $"istoric {LogAnalyzer.Dfir.Language.RoText.Count(p.PasswordHistory, "parolă", "parole")}")}; expirare {(p.MaxPasswordAge is { } a ? "după " + LogAnalyzer.Dfir.Language.RoText.Days(a.TotalDays) : "niciodată")}." +
+                LogAnalyzer.Dfir.Windows.Audit.ControlEvaluator.PasswordLengthAdvice(p.MinPasswordLength));
             Add("DM31", "Blocarea conturilor în domeniu", p.LockoutThreshold is > 0 and <= 10 ? ControlStatus.Conform : ControlStatus.Neconform,
                 p.LockoutThreshold == 0 ? "Conturile nu se blochează niciodată." : $"Blocare după {LogAnalyzer.Dfir.Language.RoText.CountFem(p.LockoutThreshold, "încercare", "încercări")}.");
         }

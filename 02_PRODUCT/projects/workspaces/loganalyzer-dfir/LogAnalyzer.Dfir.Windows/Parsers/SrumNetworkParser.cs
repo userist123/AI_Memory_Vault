@@ -48,21 +48,22 @@ public sealed class SrumNetworkParser : EvidenceParserBase
     /// <summary>Both SRUM network tables. <c>ConnectivityError</c> is "" when the Network Connectivity table was read, else why not (the usage rows are still returned).</summary>
     public static (List<SrumNetRow> Network, List<SrumConnRow> Connectivity, string ConnectivityError) ReadAll(string srudbPath, CancellationToken ct = default)
     {
-        var (net, conn, connError, _) = ReadAllWithTables(srudbPath, ct);
+        var (net, conn, connError, _, _) = ReadAllWithTables(srudbPath, ct);
         return (net, conn, connError);
     }
 
     /// <summary>
     /// As <see cref="ReadAll"/>, plus <c>NetworkError</c>: "" when the Network Data Usage table was read, else why it is absent
     /// (JET -1305, the table does not exist in this database: lab 2026-11-16, a Windows Server 2025 SRUDB.dat has no such table).
-    /// Any other error opening it still fails the read.
+    /// Any other error opening it still fails the read. <c>Undated</c>: rows of the two network tables that have no usable date (<see cref="RowTime"/>) and are not among the rows returned.
     /// </summary>
-    internal static (List<SrumNetRow> Network, List<SrumConnRow> Connectivity, string ConnectivityError, string NetworkError) ReadAllWithTables(string srudbPath, CancellationToken ct = default, SrumResourceUse? resources = null)
+    internal static (List<SrumNetRow> Network, List<SrumConnRow> Connectivity, string ConnectivityError, string NetworkError, int Undated) ReadAllWithTables(string srudbPath, CancellationToken ct = default, SrumResourceUse? resources = null)
     {
         var conn = new List<SrumConnRow>();
         string connError = "";
+        int undated = 0;
         _lastRecovery = "";
-        var (rows, netError) = ReadCore(srudbPath, ct, (db, names) =>
+        var (rows, netError, undatedUse) = ReadCore(srudbPath, ct, (db, names) =>
         {
             if (resources is not null) SrumResourceTable.Read(db, names, resources, ct);
             try
@@ -72,21 +73,37 @@ public sealed class SrumNetworkParser : EvidenceParserBase
                 foreach (var r in t.Rows())
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (r.Double(cTs) is not double oa) continue;
+                    if (RowTime(r.Double(cTs)) is not { } at) { undated++; continue; }
                     var start = r.Int64(cStart) is long ft && ft > 0 && ft < DateTime.MaxValue.ToFileTimeUtc() ? DateTime.FromFileTimeUtc(ft) : (DateTime?)null;
-                    conn.Add(new SrumConnRow(DateTime.SpecifyKind(DateTime.FromOADate(oa), DateTimeKind.Utc), r.Int64(cIf) ?? 0, r.Int32(cProf) ?? -1, r.Int32(cConn) ?? 0, start));
+                    conn.Add(new SrumConnRow(at, r.Int64(cIf) ?? 0, r.Int32(cProf) ?? -1, r.Int32(cConn) ?? 0, start));
                 }
             }
             catch (InvalidOperationException ex) { connError = ex.Message; }
         });
-        return (rows, conn, connError, netError);
+        return (rows, conn, connError, netError, undated + undatedUse);
     }
+
+    /// <summary>
+    /// The time written in a row, or null when the row has none or the number is no date at all (NaN, infinity, outside years 100 to 9999). The database is evidence that anyone could have
+    /// written: one such row is left out and counted, it does not lose the rest of the table.
+    /// </summary>
+    internal static DateTime? RowTime(double? ole)
+    {
+        if (ole is not { } v || !(v > -657435.0 && v < 2958466.0)) return null;   // the range of DateTime.FromOADate; the comparison is false for NaN
+        try { return DateTime.SpecifyKind(DateTime.FromOADate(v), DateTimeKind.Utc); }
+        catch (ArgumentException) { return null; }   // the last fraction of a millisecond of the range rounds out of it
+    }
+
+    /// <summary>What is said when rows of the network tables were left out for their date; null when none was.</summary>
+    internal static EvidenceGap? UndatedGap(int rows) => rows <= 0 ? null : new("SRUM (date imposibile)", EvidenceStatus.Partial,
+        $"{LogAnalyzer.Dfir.Language.RoText.Count(rows, "rând", "rânduri")} din tabelele de rețea {(rows == 1 ? "nu are o dată care să poată exista și nu a fost folosit" : "nu au o dată care să poată exista și nu au fost folosite")}",
+        "Volumul de date trimis sau primit și durata conectărilor pot fi mai mari decât arată aplicația", "o altă copie SRUDB.dat a aceleiași stații", "Posibil");
 
     /// <summary>True only for "the table does not exist" (JET_errObjectNotFound, -1305), as <see cref="EseReadOnlyDatabase.OpenTable"/> words it.</summary>
     internal static bool IsTableMissing(InvalidOperationException ex) =>
         ex.Message.StartsWith("JetOpenTable ", StringComparison.Ordinal) && ex.Message.Contains("(JET error -1305)", StringComparison.Ordinal);
 
-    private static (List<SrumNetRow> Rows, string NetworkError) ReadCore(string srudbPath, CancellationToken ct, Action<EseReadOnlyDatabase, IReadOnlyDictionary<int, string>> extra)
+    private static (List<SrumNetRow> Rows, string NetworkError, int Undated) ReadCore(string srudbPath, CancellationToken ct, Action<EseReadOnlyDatabase, IReadOnlyDictionary<int, string>> extra)
     {
         var work = LogAnalyzer.Dfir.IO.WorkFolders.NewWorkDirectory(srudbPath, "srum");   // security audit #14: never %TEMP%
         try
@@ -96,6 +113,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
             File.SetAttributes(copy, FileAttributes.Normal);
             var rows = new List<SrumNetRow>();
             string netError = "";
+            int undated = 0;
             using (var db = OpenOrRecover(copy, Path.GetDirectoryName(Path.GetFullPath(srudbPath))!, work, ct))
             {
                 var idmap = new Dictionary<int, string>();
@@ -120,15 +138,15 @@ public sealed class SrumNetworkParser : EvidenceParserBase
                     foreach (var r in t.Rows())
                     {
                         ct.ThrowIfCancellationRequested();
-                        if (r.Double(cTs) is not double oa) continue;
+                        if (RowTime(r.Double(cTs)) is not { } at) { undated++; continue; }
                         int app = r.Int32(cApp) ?? -1, user = r.Int32(cUser) ?? -1;
-                        rows.Add(new SrumNetRow(DateTime.SpecifyKind(DateTime.FromOADate(oa), DateTimeKind.Utc), app, idmap.GetValueOrDefault(app, ""),
+                        rows.Add(new SrumNetRow(at, app, idmap.GetValueOrDefault(app, ""),
                                                 user, idmap.GetValueOrDefault(user, ""), r.Int64(cIf) ?? 0, r.Int64(cSent) ?? 0, r.Int64(cRecv) ?? 0));
                     }
                 }
                 extra(db, idmap);
             }
-            return (rows, netError);
+            return (rows, netError, undated);
         }
         finally
         {
@@ -238,7 +256,9 @@ public sealed class SrumNetworkParser : EvidenceParserBase
     protected override void ParseCore(EvidenceItem item, string fullPath, IEventSink sink, ParseResult result, CancellationToken ct)
     {
         var resources = new SrumResourceUse();
-        var (network, connectivity, connError, netError) = ReadAllWithTables(fullPath, ct, resources);
+        var (network, connectivity, connError, netError, undated) = ReadAllWithTables(fullPath, ct, resources);
+        result.MalformedRecords += undated;
+        if (UndatedGap(undated) is { } leftOut) result.Gaps.Add(leftOut);
         if (netError.Length > 0) result.Gaps.Add(NetworkTableMissingGap(netError));
         if (_lastRecovery is { Length: > 0 } recovered)
             result.Gaps.Add(RecoveryGap(recovered, item.Notes ?? "", LogAnalyzer.Dfir.Windows.Acquisition.SrumCollector.FromOneMoment(item)));

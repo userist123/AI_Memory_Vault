@@ -58,6 +58,7 @@ public class DomainAndMailTests
         Assert.Contains(Check(c, "DM23").Evidence, e => e == "fost.admin");
         Assert.Equal(ControlStatus.Neconform, Check(c, "DM25").Status);   // Server 2012 R2
         Assert.Equal(ControlStatus.Neconform, Check(c, "DM30").Status);   // min length 7
+        Assert.EndsWith(" Recomandarea Microsoft (linia de bază de securitate) este 14.", Check(c, "DM30").Detail);   // the same words as P01 of the station
         Assert.Equal(ControlStatus.Neconform, Check(c, "DM31").Status);   // no lockout
     }
 
