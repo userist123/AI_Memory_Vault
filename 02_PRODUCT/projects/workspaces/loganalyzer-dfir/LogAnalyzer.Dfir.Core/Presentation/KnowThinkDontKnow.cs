@@ -56,8 +56,10 @@ public sealed record KnowThinkDontKnow(IReadOnlyList<KtdStatement> Know, IReadOn
         foreach (var a in f.AlternativeExplanations) think.Add(new(a, "explicație alternativă care nu poate fi exclusă cu probele din caz"));
 
         foreach (var m in f.MissingEvidence) dont.Add(new(m, m.StartsWith(MissingSourcePrefix, StringComparison.OrdinalIgnoreCase) ? "sursă lipsă (se poate colecta: vezi cum se pornește)" : "probă lipsă"));
+        var limit = "limita metodei: ce nu arată această sursă (sursele care completează sunt la „Surse lipsă sau incomplete”)";
         foreach (var l in f.Limitations.Where(l => l.Length > 0))
-            dont.Add(new(l, l.StartsWith(MissingSourcePrefix, StringComparison.OrdinalIgnoreCase) ? "sursă lipsă" : "limita metodei: ce nu arată această sursă (sursele care completează sunt la „Probe lipsă”)"));
+            if (l.StartsWith(MissingSourcePrefix, StringComparison.OrdinalIgnoreCase)) dont.Add(new(l, "sursă lipsă"));
+            else { dont.Add(new(l, limit)); limit = "limita metodei: ce nu arată această sursă"; }   // where to look is said once
 
         // EVTX completeness (owner directive 2026-10-16): for every event-log channel the finding rests on, the check says „complet” (a known fact)
         // or „incomplet (motiv, interval lipsă)” / undetermined with the missing source, instead of the blanket „nu pot dovedi că jurnalul e complet”.

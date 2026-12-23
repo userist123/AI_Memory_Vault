@@ -26,7 +26,29 @@ public static class InvestigationMasking
         // a reopened case has these accounts only in the kept answer: its timeline no longer has the fields
         if (r.DeletedFiles is { } deleted)
             foreach (var account in deleted.Files.Concat(deleted.FromBin).Select(f => f.Account).Concat(deleted.Commands.Select(c => c.Account)).Distinct(StringComparer.OrdinalIgnoreCase)) masker.KnownUser(account);
+        LearnKept(masker, r);
         return masker;
+    }
+
+    /// <summary>
+    /// The accounts and the stations that the other answers kept with the case name: the identities and their sessions, the changes of policy and of the clock, the checks for hidden traces, the rules
+    /// that matched. All of them are printed by the report, and the timeline of a reopened case no longer has the fields they come from.
+    /// </summary>
+    private static void LearnKept(PiiMasker masker, InvestigationResult r)
+    {
+        if (r.Identity is { } identity)
+        {
+            foreach (var host in identity.Identities.SelectMany(i => i.Hosts).Concat(identity.Sessions.SelectMany(s => new[] { s.Host, s.Workstation })).Concat(identity.DirectoryChanges.Select(c => c.Dc))
+                .Concat(identity.DomainControllers).Distinct(StringComparer.OrdinalIgnoreCase)) masker.KnownHost(host);
+            foreach (var account in identity.Identities.SelectMany(i => i.Names).Select(n => n.Domain.Length > 0 ? n.Domain + "\\" + n.Name : n.Name).Concat(identity.DirectoryChanges.Select(c => c.ActorName))
+                .Distinct(StringComparer.OrdinalIgnoreCase)) masker.KnownUser(account);
+        }
+        if (r.PolicyTimeline is { } policy)
+        {
+            foreach (var host in policy.Changes.Select(c => c.Host).Concat(policy.Applications.Select(a => a.Host)).Distinct(StringComparer.OrdinalIgnoreCase)) masker.KnownHost(host);
+            foreach (var account in policy.Changes.Select(c => c.Who).Concat(policy.Time.Jumps.Select(j => j.Actor)).Distinct(StringComparer.OrdinalIgnoreCase)) masker.KnownUser(account);
+        }
+        foreach (var quote in r.AntiForensics.SelectMany(c => c.Evidence).Select(e => e.Quote).Concat(r.Detections.Select(d => d.Match))) masker.LearnFrom(quote);
     }
 
     internal static void LearnRuns(PiiMasker masker, IReadOnlyList<AcquisitionRunRow> runs)
@@ -45,6 +67,8 @@ public static class InvestigationMasking
             // a SID is asked as itself and as the account the case's events give it (review round 2: a SID-only finding printed the register's surname in clear)
             var names = new List<string> { raw };
             if (AccountResolver.IsSid(raw) && accountOfSid(raw) is { Length: > 0 } resolved) names.Add(resolved);
+            // the events of a reopened case no longer say whose a SID is; the identities kept with it do
+            if (r.Identity is { } identity) names.AddRange(identity.Identities.Where(i => i.Sid.Equals(raw, StringComparison.OrdinalIgnoreCase)).SelectMany(i => i.Names).Select(n => n.Name));
             foreach (var account in names)
             {
                 var shortName = account.Contains('\\') ? account[(account.LastIndexOf('\\') + 1)..] : account;

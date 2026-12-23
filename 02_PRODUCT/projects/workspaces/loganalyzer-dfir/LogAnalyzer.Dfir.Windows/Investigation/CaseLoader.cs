@@ -220,12 +220,7 @@ public static class CaseLoader
         }
         if (File.Exists(Path.Combine(analysis, "timeline.csv"))) result.TimelineCsv = Path.Combine(analysis, "timeline.csv");
         result.Verification = verification;
-        if (verification is not null)
-        {
-            var verdicts = verification.ToContract();
-            foreach (var f in result.Findings)
-                if (verdicts.TryGetValue(f.FindingId, out var v)) f.Verification = v;
-        }
+        if (verification is not null) JoinVerdicts(result.Findings, ff?.Findings ?? [], verification, notes);
         (result.State, result.StateReason) = StateOf(run, ff is not null, Ours("run_state.json"));
         if (ff is not null && run is null && Ours("run_state.json")) notes.Add("Analysis/run_state.json lipsește: starea analizei este nedeterminată.");
         // an analysis that did not end leaves the findings of the one before it: they are said to be of that one
@@ -242,6 +237,27 @@ public static class CaseLoader
         var loaded = Describe(result, ws, lifecycle, reasons, notes);
         recent?.Record(ws.Root, ws.Info.Name, lifecycle);
         return new CaseLoadResult(loaded, null);
+    }
+
+    /// <summary>
+    /// Gives each finding the verdict that was made for it. The findings are numbered again at every analysis, so the number alone does not say it: the rule and the title must be the same too. When the
+    /// last analysis stopped before its verification, the case still holds the verdicts of the one before; those of other findings are left out, also of the counts on page 1 and on the first screen.
+    /// </summary>
+    /// <param name="saved">The findings as the file has them, in the same order: the title that is shown can have a password hidden in it.</param>
+    private static void JoinVerdicts(List<Finding> findings, List<Finding> saved, VerificationReport verification, List<string> notes)
+    {
+        var verdicts = verification.ToContract();
+        var made = verification.Findings.GroupBy(v => v.FindingId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var own = new List<FindingVerdict>();
+        foreach (var (f, title) in findings.Zip(saved, (f, s) => (f, s.Title)))
+            if (made.TryGetValue(f.FindingId, out var v) && v.RuleId == f.RuleId && v.Title == title) { f.Verification = verdicts[f.FindingId]; own.Add(v); }
+            else f.Verification = FindingVerification.NotAssessed("Constatarea este neverificată: verificarea automată păstrată în caz este a altei analize și nu a fost făcută pentru ea. Rulați din nou analiza.");
+        if (own.Count == findings.Count && own.Count == verification.Findings.Count) return;
+        verification.Findings = own;
+        verification.Counts = VerificationReport.CountVerdicts(findings.Select(f => f.Verification.State));
+        if (own.Count < findings.Count)
+            notes.Add($"Verificarea automată păstrată în caz este a altei analize: {RoText.CountFem(findings.Count - own.Count, "constatare", "constatări")} din {RoText.Number(findings.Count)} "
+                + $"{(findings.Count - own.Count == 1 ? "nu are verdictul ei și este arătată ca neverificată" : "nu au verdictul lor și sunt arătate ca neverificate")}. Rulați din nou analiza.");
     }
 
     private const string OlderFindings = "Constatările arătate sunt ale analizei dinainte.";

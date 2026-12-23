@@ -253,6 +253,19 @@ public class Wp6aFindingCardTests
         foreach (var heading in new[] { "CE ȘTIM", "CE SUSPECTĂM", "CE NU PUTEM DEMONSTRA" }) Assert.Contains(heading, src);
     }
 
+    /// <summary>T13-7: the card sent the reader to „Probe lipsă”, a section that does not exist, at every limitation.</summary>
+    [Fact]
+    public void The_finding_card_sends_to_a_section_that_exists_and_says_it_once()
+    {
+        var f = new Finding { FindingId = "F-1", RuleId = "X", Title = "constatare", Description = "d", Limitations = ["Nu arată cine a folosit programul.", "sursă lipsă: SRUM, nu a fost colectat", "Nu arată ce fișiere au fost copiate."] };
+        var limits = KnowThinkDontKnow.Build(f, EvidenceContext.Empty).DontKnow.Where(s => s.Basis.StartsWith("limita metodei", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, limits.Count);
+        Assert.DoesNotContain(limits, s => s.Basis.Contains("Probe lipsă", StringComparison.Ordinal));
+        Assert.Contains("„Surse lipsă sau incomplete”", Assert.Single(limits, s => s.Basis.Contains('„')).Basis);
+        // the name is the one the application shows
+        Assert.Contains("Surse lipsă sau incomplete", File.ReadAllText(Path.Combine(Wp6aXamlTests.AppDir(), "Views", "InvestigationView.xaml")));
+    }
+
     // ---- U4 finding card -------------------------------------------------------------------------------------------------
 
     [Fact]

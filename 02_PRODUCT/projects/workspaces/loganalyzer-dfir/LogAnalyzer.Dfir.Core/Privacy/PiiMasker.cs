@@ -222,6 +222,7 @@ public sealed partial class PiiMasker
         if (bare.Length >= 6 && bare.Any(char.IsDigit)) Alias(_serials, bare, p);
         if (VolumeSerialHex.IsMatch(bare)) Alias(_serials, bare[..4] + "-" + bare[4..], p);
         if (serial.Length >= 8 && serial.Any(char.IsLetter)) Alias(_serials, Rot13(serial), p);
+        if (bare.Length is >= 8 and <= 10 && bare.All(char.IsAsciiDigit)) Alias(_serials, ByThrees.Replace(bare, " "), p);   // AnyDesk and TeamViewer show the number of a station as „512 884 301”
         return this;
     }
 
@@ -244,7 +245,31 @@ public sealed partial class PiiMasker
         if (text.Contains('{')) { From(PrefetchVolume); From(VolumeGuid); }
         if (text.Contains("volum", StringComparison.OrdinalIgnoreCase)) From(VolumeIdentity);
         if (text.Contains("seri", StringComparison.OrdinalIgnoreCase) || text.Contains("medi", StringComparison.OrdinalIgnoreCase) || text.Contains("suport", StringComparison.OrdinalIgnoreCase)) From(SpokenSerial);
+        if (text.Contains("artener", StringComparison.Ordinal) || text.Contains("ID ", StringComparison.Ordinal) || text.Contains("distan", StringComparison.Ordinal)) From(SpokenPartner);
+        if (NamesRemoteTool(text)) From(RemoteToolNumber);
     }
+
+    // how the analysis names the other end of a remote session: „partener 512884301”, „, ID 512884301”, „la distanță 512884301”; the tools show the same number on the screen as „512 884 301”
+    private const string PartnerNumber = @"(?<s>\d{1,3}(?:[ \u00A0]\d{3}){2,3}|\d{6,12})(?![\p{L}\p{N}]|[ \u00A0]\d{3}(?!\d))";
+    private static readonly Regex SpokenPartner = Make(Left + @"(?:[Pp]artener(?:ul(?:ui)?)?|ID(?:-ul)?|la distan[țt][ăa])[ :]{1,2}" + PartnerNumber);
+
+    /// <summary>The tools that know a station by a number.</summary>
+    private static readonly System.Buffers.SearchValues<string> NumberedTools =
+        System.Buffers.SearchValues.Create(["AnyDesk", "TeamViewer", "RustDesk", "UltraViewer", "Supremo", "Ammyy", "AeroAdmin"], StringComparison.OrdinalIgnoreCase);
+    private static bool NamesRemoteTool(string text) => text.AsSpan().ContainsAny(NumberedTools);
+
+    /// <summary>
+    /// In a text that names such a tool any number that can be the one of a station is taken for one: typed in a command („AnyDesk.exe 512884301”), in an address or as the name of a file („peers\512884301.toml”).
+    /// Not a day (20261111), a size, the number of a record or a line, a part of a SID or of a GUID, the end of a Prefetch name.
+    /// </summary>
+    private static readonly Regex RemoteToolNumber = Make(@"(?<![\p{L}\p{N}]|\d[-.]|" + Left + @"(?:(?:(?:Event)?RecordID|USN|line|row|offset|frame)\s?[=:#]\s?|USN\s))(?!(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d))"
+        + @"(?<s>\d{1,3}(?:[ \u00A0]\d{3}){2,3}|\d{8,10})(?![\p{L}\p{N}]|[ \u00A0]\d{3}(?!\d)|-\d|-[0-9A-Fa-f]{4}-|\.pf|\s?(?:de\s)?(?:octe|byte|[KMG]?B" + Right + "))", RegexOptions.IgnoreCase);
+
+    private static readonly Regex ByThrees = Make(@"\B(?=(?:\d{3})+$)");
+
+    // the number or the name of a partner that the log writes in a way the analysis does not know („format necunoscut: contabil@ad”), and the name AnyDesk lets a station take instead of its number
+    private static readonly Regex UnknownPartner = Make(@"(?<pre>format necunoscut: )(?<s>[^,;()„”""\r\n]{2,200}?)(?=[,;()„”""\r\n]|\. |\.?\s*$)");
+    private static readonly Regex PartnerAlias = Make(@"(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?![\p{L}\p{N}.@-])");
 
     // how the analysis itself names a device by its serial in a sentence
     private static readonly Regex SpokenSerial = new(@"\b(?:seria|serie de volum|mediului|mediul|suportului|suportul)\s+[„""(]?(?<s>[A-Za-z0-9_-]{6,}(?:&[0-9])?)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, Rx);
@@ -310,7 +335,7 @@ public sealed partial class PiiMasker
         {
             foreach (var h in Names(f.Host)) KnownHost(h);
             foreach (var u in Names(f.User)) KnownUser(u);
-            foreach (var t in TextsOf(f)) { LearnSerialsIn(t); LearnPeopleIn(t); texts.Add(t); }
+            foreach (var t in TextsOf(f)) { LearnFrom(t); LearnPeopleIn(t); texts.Add(t); }
         }
         foreach (var e in evidence)
         {
@@ -527,26 +552,88 @@ public sealed partial class PiiMasker
         {
             if (e.User.Length > 0) m.KnownUser(e.User);
             if (e.Host.Length > 0) m.KnownHost(e.Host);
-            foreach (var k in UserFields) if (e.Fields.TryGetValue(k, out var v) && v.Length > 0) m.KnownUser(v);
-            if (e.Fields.TryGetValue("Partner Name", out var partner)) m.KnownAccountOrPerson(partner);   // the name that TeamViewer shows for the other end
-            foreach (var k in HostFields.Except(RemoteHostFields)) if (e.Fields.TryGetValue(k, out var v) && v.Length > 0) m.KnownHost(v);
-            foreach (var (k, v) in e.Fields)
-            {
-                if (IsSerialField(k)) m.KnownSerial(v);
-                else if (k.Equals("Other Remote Ids", StringComparison.OrdinalIgnoreCase)) foreach (var id in Names(v)) m.KnownSerial(id);
-                else m.LearnSerialsIn(v);
-            }
+            m.LearnFields(FieldsOf(e));
+            if (e.Fields.Count == 0) m.LearnNamesIn(e.Summary);
             m.LearnSerialsIn(e.Summary);
             m.LearnSerialsIn(e.Locator);
         }
-        foreach (var e in events)
-        {
-            foreach (var k in RemoteHostFields) if (e.Fields.TryGetValue(k, out var v) && v.Length > 0) m.KnownRemoteHost(v);
-            foreach (var k in DomainFields) if (e.Fields.TryGetValue(k, out var v) && v.Length > 0) m.KnownAccountDomain(v);
-        }
+        foreach (var e in events) m.LearnOtherEnds(FieldsOf(e));
         return m;
     }
 
+    private void LearnFields(IReadOnlyDictionary<string, string> fields)
+    {
+        foreach (var k in UserFields) if (fields.TryGetValue(k, out var v) && v.Length > 0) KnownUser(v);
+        foreach (var k in PartnerNameFields) if (fields.TryGetValue(k, out var v)) KnownAccountOrPerson(v);
+        foreach (var k in HostFields.Except(RemoteHostFields)) if (fields.TryGetValue(k, out var v) && v.Length > 0) KnownHost(v);
+        foreach (var (k, v) in fields)
+        {
+            if (IsSerialField(k)) KnownSerial(v);
+            else if (k.Equals("Other Remote Ids", StringComparison.OrdinalIgnoreCase)) foreach (var id in Names(v)) KnownSerial(id);
+            else LearnSerialsIn(v);
+        }
+    }
+
+    /// <summary>After the stations of all rows are known: what a field says about the other end is told apart from them.</summary>
+    private void LearnOtherEnds(IReadOnlyDictionary<string, string> fields)
+    {
+        foreach (var k in RemoteHostFields) if (fields.TryGetValue(k, out var v) && v.Length > 0) KnownRemoteHost(v);
+        foreach (var k in DomainFields) if (fields.TryGetValue(k, out var v) && v.Length > 0) KnownAccountDomain(v);
+    }
+
+    /// <summary>
+    /// The fields of a row. They are not kept with the case, so a row of a reopened case has none: then those that its summary still writes („… 4624: TargetUserName=popescu; WorkstationName=PC7”) are read from it.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string> FieldsOf(TimelineEvent e) => e.Fields.Count > 0 ? e.Fields : FieldsIn(e.Summary);
+
+    private static Dictionary<string, string> FieldsIn(string text)
+    {
+        var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (text.Contains('='))
+            foreach (var part in text.Split([';', '\n']))
+            {
+                int at = part.IndexOf('=');
+                if (at <= 0) continue;
+                var key = part[..at];
+                if (key.LastIndexOf(": ", StringComparison.Ordinal) is >= 0 and var colon) key = key[(colon + 2)..];
+                var value = part[(at + 1)..].Trim().TrimEnd('…');
+                if (value.Length > 0) fields.TryAdd(key.Trim(), value);
+            }
+        return fields;
+    }
+
+    /// <summary>What a text of the case names beside the name of a field („SubjectUserName=popescu; ClientName=TABLETA”), and the numbers and serials in it.</summary>
+    public PiiMasker LearnFrom(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return this;
+        Reserve(text);
+        LearnSerialsIn(text);
+        var fields = FieldsIn(text);
+        LearnFields(fields);
+        LearnOtherEnds(fields);
+        LearnNamesIn(text);
+        return this;
+    }
+
+    // the name that TeamViewer shows for the other end, and the account of the station that a session used
+    private static readonly string[] PartnerNameFields = ["Partner Name", "Remote Name", "Local Account"];
+
+    /// <summary>
+    /// The names and the serials that the sentences of the analysis give without the name of the field: „Shortcut către X; creat pe PC7”, „în profilul „popescu””, „Volumul {…} pe disc SN77 (MountedDevices)”,
+    /// „USB Marca Stick (SN77): …”, „intrare (sesiune), la distanță 512884301, cont local popescu, metodă parolă”.
+    /// </summary>
+    private void LearnNamesIn(string text)
+    {
+        if (!SpokenSigns.Any(sign => text.Contains(sign, StringComparison.Ordinal))) return;
+        foreach (Match m in SpokenName.Matches(text))
+            if (m.Groups["host"].Success) KnownHost(m.Groups["host"].Value);
+            else if (m.Groups["serial"].Success) KnownSerial(m.Groups["serial"].Value);
+            else KnownUser(m.Groups["account"].Value);
+    }
+
+    private static readonly string[] SpokenSigns = ["; creat pe ", "rofilul", " pe disc ", "USB ", ", cont local "];
+    private static readonly Regex SpokenName = Make(@"; creat pe (?<host>[^\s;,]{1,64})|[Pp]rofilul(?:ui)? „(?<account>[^”]{1,128})”|Volumul \S{1,80} pe disc (?<serial>[^()]{4,200}?) \(MountedDevices\)|^USB [^()]{0,200}\((?<serial>[^()]{4,200})\): "
+        + @"|(?:intrare|ieșire) \(.{1,200}?\)(?:, la distanță [^,;]{1,160})?, cont local (?<account>[^,;]{1,128}?)(?=, |; |\. |[.;]?$)");
     public static readonly string[] UserFields = ["TargetUserName", "SubjectUserName", "User", "UserName", "Account", "AccountName", "SamAccountName", "MemberName"];
     public static readonly string[] HostFields = ["Computer", "WorkstationName", "Workstation", "Hostname", "HostName", "ComputerName", "TargetServerName", "ClientName", "MachineId"];
 
@@ -574,6 +661,8 @@ public sealed partial class PiiMasker
         if (s.Contains('…')) s = CutWord.Replace(s, m => MaskCut(m.Value));
         // most texts hold few of the signs an identifier needs: a pattern whose sign is missing is not run
         if (s.Contains('@')) s = Email.Replace(s, m => Pseudo(_mails, m.Value, "email", "@mascat.invalid"));
+        if (s.Contains('@') && NamesRemoteTool(s)) s = PartnerAlias.Replace(s, m => Pseudo(_mails, m.Value, "email", "@mascat.invalid"));
+        if (s.Contains("format necunoscut: ", StringComparison.Ordinal)) s = UnknownPartner.Replace(s, m => m.Groups["pre"].Value + Pseudo(_serials, m.Groups["s"].Value, "Serial"));
         if (s.Contains("S-1-", StringComparison.OrdinalIgnoreCase)) s = Sid.Replace(s, m => Pseudo(_sids, m.Value, "SID"));
         LearnSerialsIn(s);
         // the whole identity of a volume is one pseudonym; where the policy leaves the serials readable, only the serial is taken and put back, so the time in front of it is not lost

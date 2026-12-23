@@ -219,6 +219,43 @@ public sealed class ReportStateAndClosureTests : IDisposable
         Assert.Contains("Jurnalul etapelor cazului este compromis (jurnal trunchiat)", Print(Result(ws)));
     }
 
+    /// <summary>R19B-7: page 1 wrote „6 decizii” after an analysis that left one of them, while the section said of the others that they do not count.</summary>
+    [Fact]
+    public void Page_1_says_how_many_decisions_still_count_as_the_section_does()
+    {
+        var ws = NewCase();
+        void Analysed(params Finding[] findings)
+        {
+            var path = Path.Combine(ws.Root, "Analysis", "findings.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonSerializer.Serialize(new LogAnalyzer.Dfir.IO.FindingsFile { SchemaVersion = LogAnalyzer.Dfir.IO.SchemaVersions.Findings, Findings = [.. findings] }));
+        }
+        InvestigationResult With(params Finding[] findings)
+        {
+            var r = new InvestigationResult { Case = ws, State = OperationState.Completed, StateReason = "Analiza s-a încheiat." };
+            r.Findings.AddRange(findings);
+            return r;
+        }
+        var first = Enumerable.Range(1, 6).Select(i => F($"F-000{i}", Severity.Low)).ToArray();
+        Analysed(first);
+        var wf = Team(ws, (Investigator, CaseRole.Investigator), (Reviewer, CaseRole.Reviewer), (Approver, CaseRole.Approver));
+        foreach (var f in first) Ok(wf.ReviewFinding(Reviewer, f, f.FindingId is "F-0001" or "F-0002" ? FindingDecision.FalsePositive : FindingDecision.Confirmed, "văzută"));
+        Assert.EndsWith(" 6 decizii asupra constatărilor (4 confirmate, 2 fals pozitive).", PageOne(With(first)));   // all of them count: nothing more is said
+
+        // the new analysis keeps one of the six under its number, gives two numbers to other findings and drops three
+        Finding[] second = [first[0], new() { FindingId = "F-0002", RuleId = "R", Title = "altă constatare", Description = "d" }, new() { FindingId = "F-0003", RuleId = "R2", Title = first[2].Title, Description = "d" }];
+        Analysed(second);
+        var printed = Print(With(second));
+        Assert.Equal(5, printed.Split('\n').Count(l => l.Contains("Nu se numără la constatarea din acest raport", StringComparison.Ordinal) || l.Contains("Constatarea cu acest număr nu mai este în raport.", StringComparison.Ordinal)));
+        Assert.EndsWith(" 6 decizii asupra constatărilor (4 confirmate, 2 fals pozitive). Numai una se mai numără la constatările din acest raport.", PageOne(With(second)));
+
+        Finding[] none = [new() { FindingId = "F-0001", RuleId = "R9", Title = "altceva", Description = "d" }];
+        Analysed(none);
+        Assert.EndsWith(" Niciuna nu se mai numără la constatările din acest raport.", PageOne(With(none)));
+    }
+
+    private string PageOne(InvestigationResult r) => Print(r, ReportAudience.Management).Split('\n').Single(l => l.StartsWith("Închiderea cazului: ", StringComparison.Ordinal)).TrimEnd();
+
     [Fact]
     public void A_case_whose_stages_were_never_started_has_no_section_about_its_closing()
     {
