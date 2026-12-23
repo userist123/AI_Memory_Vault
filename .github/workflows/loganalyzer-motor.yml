@@ -82,11 +82,13 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File check/Compare-WithWindows.ps1 -Engine "$env:RUNNER_TEMP/motor/LogAnalyzer.Motor.exe" -Report "$env:RUNNER_TEMP/motor/comparatie-windows.txt"
           exit $LASTEXITCODE
 
-      - name: Keep the program and the comparison
+      # The result only. The program is not kept: every package job builds and checks its own, and an unsigned copy under the name of the product would be
+      # taken for the delivered one.
+      - name: Keep the comparison
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: LogAnalyzer-Motor
-          path: ${{ runner.temp }}/motor/
-          if-no-files-found: error
+          name: LogAnalyzer-Motor-comparatie-windows
+          path: ${{ runner.temp }}/motor/comparatie-windows.txt
+          if-no-files-found: warn
           retention-days: 14

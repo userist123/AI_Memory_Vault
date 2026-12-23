@@ -393,7 +393,9 @@ function Write-Picture($Bitmap, [string] $Name) {
 }
 
 function Write-Report([string] $Path) {
-    if ((Split-Path $Path) -ne $OutputDirectory) { Copy-Item -LiteralPath $Path -Destination $OutputDirectory -ErrorAction SilentlyContinue }
+    if ((Split-Path $Path) -ne $OutputDirectory) {
+        try { Copy-Item -LiteralPath $Path -Destination $OutputDirectory } catch { Add-Problem "$(Split-Path $Path -Leaf) nu a ajuns în artefact: $($_.Exception.Message)" }
+    }
     if ($env:E2E_PRINT_PICTURES -ne 'true') { return }
     $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes($Path))
     for ($i = 0; $i -lt $text.Length; $i += 3000) { Write-Host ('FILE|{0}|{1}' -f [IO.Path]::GetFileName($Path), $text.Substring($i, [Math]::Min(3000, $text.Length - $i))) }
