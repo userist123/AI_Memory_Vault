@@ -91,7 +91,7 @@ public sealed class ReopenedMaskingTests(ITestOutputHelper output) : IDisposable
     [
         ("stație", Station), ("număr AnyDesk", "512884301"), ("număr AnyDesk scris pe grupe", "512 884 301"), ("număr AnyDesk din comandă", "1604223917"), ("nume AnyDesk în loc de număr", "contabil@ad"), ("număr TeamViewer", "734561208"),
         ("număr RustDesk din comandă", "387114209"), ("adresă RustDesk", "192.0.2.61"), ("adresă TeamViewer", "203.0.113.9"), ("cont local al sesiunii", "mihalache"),
-        ("cont care primește", "popescu.v"), ("cont care cere", "ionescu.d"), ("cont care șterge jurnalul", "tudorache"), ("cont nou", "georgescu"), ("domeniu", "MINISTERUL"), ("stația de unde se intră", "LAPTOP-CASA7"),
+        ("cont care primește", "popescu.v"), ("cont care cere", "ionescu.d"), ("cont care șterge jurnalul", "tudorache"), ("cont nou", "georgescu"), ("domeniu", "MINISTERUL"), ("stația de unde se intră", "LAPTOP-CASA7"), ("stația unei autentificări eșuate", "STATIE-STRAINA4"), ("cont care nu a intrat", "vasilescu"),
         ("clientul sesiunii la distanță", "TABLETA-ACASA3"), ("serverul cerut", "NAS-SEDIU"), ("adresă", "203.0.113.77"), ("adresă IPv6", "2001:db8:85a3::7334"), ("SID", "1111111111-2222222222"), ("e-mail", "ana.pop@"),
         ("MAC", "aa:bb:cc:dd:ee:01"), ("serie de dispozitiv", "SN77AB1234"), ("serie de volum", "1A2B-3C4D"),
         ("stația unei scurtături", "PC-ARHIVA9"), ("profilul care a montat un volum", "dumitrache"), ("profilul care a tastat o comandă", "stoenescu"), ("discul unui volum", "SN55CD6677"), ("seria unui ecran", "DEMO 0001"), ("un disc scos din registru", "0019E06B4521A2C1"),
@@ -134,6 +134,7 @@ public sealed class ReopenedMaskingTests(ITestOutputHelper output) : IDisposable
     private static List<Row> Rows() =>
     [
         new("Security", 4624, Audit, 1, F(("TargetUserName", "popescu.v"), ("TargetDomainName", "MINISTERUL"), ("LogonType", "10"), ("WorkstationName", "LAPTOP-CASA7"), ("IpAddress", "203.0.113.77"), ("TargetUserSid", Sid + "1107"), ("TargetLogonId", "0x3e901"))),
+        new("Security", 4625, Audit, 2, F(("TargetUserName", "vasilescu.m"), ("TargetDomainName", "MINISTERUL"), ("LogonType", "3"), ("WorkstationName", "STATIE-STRAINA4"), ("IpAddress", "-"), ("TargetUserSid", "S-1-0-0"))),
         new("Security", 4648, Audit, 2, F(("SubjectUserName", "ionescu.d"), ("SubjectDomainName", "MINISTERUL"), ("TargetUserName", "popescu.v"), ("TargetServerName", "NAS-SEDIU"), ("IpAddress", "2001:db8:85a3::7334"), ("ProcessName", @"C:\Windows\System32\mstsc.exe"))),
         new("Security", 4778, Audit, 3, F(("AccountName", "popescu.v"), ("AccountDomain", "MINISTERUL"), ("LogonID", "0x3e901"), ("SessionName", "RDP-Tcp#3"), ("ClientName", "TABLETA-ACASA3"), ("ClientAddress", "203.0.113.77"))),
         new("Security", 4720, Audit, 4, F(("TargetUserName", "georgescu"), ("TargetDomainName", Station), ("TargetSid", Sid + "1201"), ("SubjectUserName", "ionescu.d"), ("SubjectDomainName", "MINISTERUL"), ("SubjectLogonId", "0x3e901"))),

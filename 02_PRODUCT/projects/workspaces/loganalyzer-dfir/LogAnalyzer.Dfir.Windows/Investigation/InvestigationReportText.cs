@@ -1031,12 +1031,28 @@ public static class InvestigationReportText
                 + (i.Names.Count > 1 ? $" · nume în timp: {i.NameHistory}" : "") + (i.SidHistory.Count > 0 ? $" · istoric SID: {string.Join(", ", i.SidHistory)}" : "")));
         }
         if (privileged.Count > MaxIdentityRows) l.Add(new($"… și încă {privileged.Count - MaxIdentityRows} conturi privilegiate, în Analysis/identity.json."));
+        if (rep.EventsUsed > 0) l.AddRange(LogonLines(rep));
         var gpo = rep.DirectoryChanges.Where(c => c.IsGpo).OrderBy(c => c.Utc, StringComparer.Ordinal).ToList();
         if (gpo.Count > 0) l.Add(new("Modificări ale politicilor de grup", Heading: true));
         foreach (var c in gpo.Take(MaxIdentityRows))
             l.Add(new($"{(DateTimeOffset.TryParse(c.Utc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? CaseClock.At(at) : c.Utc)} · {c.Dc} · {c.Operation} · {(masked ? WithoutDomain(c.ObjectDn) : c.ObjectDn)}{(c.Attribute.Length > 0 ? $" · {c.Attribute}" : "")} · de {(c.ActorName.Length > 0 ? c.ActorName : c.ActorSid)} · {c.EvidenceId} {c.Locator}"));
         if (gpo.Count > MaxIdentityRows) l.Add(new($"… și încă {gpo.Count - MaxIdentityRows} modificări GPO, în Analysis/identity.json."));
         return l;
+    }
+
+    public const int MaxLogonRows = 10;
+
+    /// <summary>Who signed in, from where and how many times: the first rows of the table of the page „Identități”, then the rows that stand for many accounts.</summary>
+    private static IEnumerable<IdentityLine> LogonLines(LogAnalyzer.Dfir.Identity.IdentityReport rep)
+    {
+        var s = LogAnalyzer.Dfir.Identity.LogonSummary.Build(rep, LogAnalyzer.Dfir.Windows.Audit.CodeExplainer.LogonTypeWords, MaxLogonRows);
+        yield return new("Autentificări pe cont și adresă", Heading: true);
+        yield return new(s.Line, Warn: rep.LogonCounts is null);
+        foreach (var r in s.Rows)
+            yield return new((r.Count == 1 ? "O dată: " : $"De {RoText.Times(r.Count)}: ") + string.Join(" · ", new[] { r.Account, r.From, r.Kind, r.Result, CaseClock.Between(r.FirstUtc, r.LastUtc) }.Where(t => t.Length > 0)));
+        if (s.RowsLeft > 0) yield return new($"… și alte {RoText.Count(s.RowsLeft, "rând", "rânduri")}, în pagina Identități.");
+        foreach (var note in s.Notes) yield return new(note);
+        yield return new(LogAnalyzer.Dfir.Identity.LogonSummary.Legend);
     }
 
     /// <summary>A count in a sentence: „nicio sesiune” instead of „0 sesiuni”.</summary>

@@ -319,7 +319,11 @@ public static class CodeExplainer
         ["2"] = "la tastatura stației", ["3"] = "din rețea (de exemplu acces la un folder partajat)", ["4"] = "activitate planificată", ["5"] = "serviciu Windows",
         ["7"] = "deblocarea ecranului", ["8"] = "din rețea cu parola trimisă în clar", ["9"] = "cu alte credențiale (runas /netonly)",
         ["10"] = "de la distanță (Remote Desktop)", ["11"] = "cu parola păstrată local (fără server de domeniu)",
+        ["0"] = "pornirea sistemului", ["12"] = "de la distanță, cu parola păstrată local", ["13"] = "deblocarea ecranului, cu parola păstrată local",
     };
+
+    /// <summary>How a logon was made, in the words of <see cref="LogonType"/>, for a table; null for a number that has none.</summary>
+    public static string? LogonTypeWords(string code) => LogonTypes.GetValueOrDefault(code);
 
     public static CodeExplanation? LogonType(string code) => LogonTypes.TryGetValue(code, out var t)
         ? E($"Tip de logon {code}", "cod de autentificare", $"Autentificare {t}.", code == "10" ? "Pe o stație izolată, lucrul de la distanță nu ar trebui să existe." : "Arată cum a intrat persoana pe stație.")

@@ -694,6 +694,38 @@
                     <TextBlock DockPanel.Dock="Top" Text="{Binding CoverageLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding CoverageAxis}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6"/>
                     <TextBlock DockPanel.Dock="Top" Text="{x:Static cov:CoverageTimeline.Legend}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <Expander DockPanel.Dock="Bottom" Header="Câte evenimente din fiecare fel" Margin="0,6,0,0" AutomationProperties.Name="Câte evenimente din fiecare fel">
+                        <DockPanel Margin="0,4,0,0">
+                            <ScrollViewer DockPanel.Dock="Top" MaxHeight="72" VerticalScrollBarVisibility="Auto">
+                                <TextBlock Text="{Binding EventCountLine}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                            </ScrollViewer>
+                            <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                                <Button DockPanel.Dock="Left" Content="Exportă tabelul (CSV)…" Command="{Binding ExportEventCountsCommand}" Style="{StaticResource OutlineButtonStyle}" Padding="12,4" AutomationProperties.Name="Exportă felurile de evenimente (CSV)"/>
+                                <TextBlock Text="{Binding EventCountExportLine}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            </DockPanel>
+                            <Grid Margin="0,6,0,0">
+                                <DataGrid ItemsSource="{Binding EventCountRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single" VirtualizingPanel.ScrollUnit="Pixel"
+                                          MinHeight="110" MaxHeight="220" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Felurile de evenimente din jurnale">
+                                    <DataGrid.RowStyle>
+                                        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name" Value="{Binding Kind.EventId}"/></Style>
+                                    </DataGrid.RowStyle>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Jurnal" Binding="{Binding Kind.Log}" Width="1.4*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                        <DataGridTextColumn Header="Cine scrie" Binding="{Binding Kind.Provider}" Width="1.4*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                        <DataGridTextColumn Header="Număr" Binding="{Binding Kind.EventId}" SortMemberPath="Kind.Number" Width="75" MinWidth="75"/>
+                                        <DataGridTextColumn Header="Câte" Binding="{Binding Kind.CountText}" SortMemberPath="Kind.Count" Width="75" MinWidth="75"/>
+                                        <DataGridTextColumn Header="Ce înseamnă" Binding="{Binding Meaning}" Width="2.4*" MinWidth="160">
+                                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource TwoLineCellTextStyle}"><Setter Property="ToolTip" Value="{Binding WholeMeaning}"/></Style></DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Header="{local:ClockHeader Prima}" Binding="{local:TableTime Kind.FirstUtc, Format='yyyy-MM-dd HH:mm', Empty='—'}" SortMemberPath="Kind.FirstUtc" Width="120" MinWidth="120"/>
+                                        <DataGridTextColumn Header="{local:ClockHeader Ultima}" Binding="{local:TableTime Kind.LastUtc, Format='yyyy-MM-dd HH:mm', Empty='—'}" SortMemberPath="Kind.LastUtc" Width="125" MinWidth="125"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Tag="{Binding EventCountRows.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                                           Text="Niciun fel de eveniment de arătat. Numerele apar după ce cazul are jurnale Windows (.evtx) și este analizat."/>
+                            </Grid>
+                        </DockPanel>
+                    </Expander>
                     <DockPanel DockPanel.Dock="Bottom"><TextBlock DockPanel.Dock="Top" Text="{Binding CoverageGapTitle}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,2"/><ListBox ItemsSource="{Binding CoverageGapLines}" MaxHeight="120" Margin="0,6,0,0" AutomationProperties.Name="Lacune posibile în acoperire">
                         <ListBox.Style><Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}"><Style.Triggers><DataTrigger Binding="{Binding CoverageGapLines.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ListBox.Style>
                         <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate></ListBox.ItemTemplate>
@@ -804,6 +836,36 @@
                         <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <CheckBox DockPanel.Dock="Top" Content="Doar conturile privilegiate" IsChecked="{Binding IdentityPrivilegedOnly}" Margin="0,0,0,4" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    <Expander DockPanel.Dock="Bottom" Header="Autentificări pe cont și adresă" Margin="0,6,0,0" AutomationProperties.Name="Autentificări pe cont și adresă">
+                        <DockPanel Margin="0,4,0,0">
+                            <ScrollViewer DockPanel.Dock="Top" MaxHeight="72" VerticalScrollBarVisibility="Auto">
+                                <TextBlock Text="{Binding LogonLine}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                            </ScrollViewer>
+                            <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                                <Button DockPanel.Dock="Left" Content="Exportă tabelul (CSV)…" Command="{Binding ExportLogonsCommand}" Style="{StaticResource OutlineButtonStyle}" Padding="12,4" AutomationProperties.Name="Exportă autentificările pe cont și adresă (CSV)"/>
+                                <TextBlock Text="{Binding LogonExportLine}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            </DockPanel>
+                            <Grid Margin="0,6,0,0">
+                                <DataGrid ItemsSource="{Binding LogonRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single" VirtualizingPanel.ScrollUnit="Pixel"
+                                          MinHeight="110" MaxHeight="220" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Autentificările pe cont, adresă, fel și rezultat">
+                                    <DataGrid.RowStyle>
+                                        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name" Value="{Binding Account}"/></Style>
+                                    </DataGrid.RowStyle>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Cont" Binding="{Binding Account}" Width="1.6*" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                        <DataGridTextColumn Header="De unde" Binding="{Binding From}" Width="1.4*" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                        <DataGridTextColumn Header="Cum" Binding="{Binding Kind}" Width="2*" MinWidth="130" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                        <DataGridTextColumn Header="Rezultat" Binding="{Binding Result}" Width="1.1*" MinWidth="95" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                        <DataGridTextColumn Header="Câte" Binding="{Binding CountText}" SortMemberPath="Count" Width="75" MinWidth="75"/>
+                                        <DataGridTextColumn Header="{local:ClockHeader Prima}" Binding="{local:TableTime FirstUtc, Format='yyyy-MM-dd HH:mm', Empty='—'}" SortMemberPath="FirstUtc" Width="120" MinWidth="120"/>
+                                        <DataGridTextColumn Header="{local:ClockHeader Ultima}" Binding="{local:TableTime LastUtc, Format='yyyy-MM-dd HH:mm', Empty='—'}" SortMemberPath="LastUtc" Width="125" MinWidth="125"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Tag="{Binding LogonRows.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                                           Text="Nicio autentificare de arătat. Numerele apar după ce cazul are jurnalul Securitate (Security.evtx) și este analizat."/>
+                            </Grid>
+                        </DockPanel>
+                    </Expander>
                     <Expander DockPanel.Dock="Bottom" Header="Modificări de director și de politici de grup (GPO)" Margin="0,6,0,0" AutomationProperties.Name="Modificări de director și de politici de grup (GPO)">
                         <ListBox ItemsSource="{Binding IdentityDirectory}" MaxHeight="140" AutomationProperties.Name="Lista modificărilor de director" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate></ListBox.ItemTemplate>

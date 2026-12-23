@@ -799,6 +799,7 @@ namespace LogAnalyzer.UI.ViewModels
             FillMemoryImages();
             FillRedactionRecords();
             FillCoverageTimeline();
+            FillSummaries();
             AirGapFindings.Clear();
             foreach (var f in InvestigationCasePage.BySeverity(_result.Findings.Where(f => f.Category == LogAnalyzer.Dfir.Analysis.Wp14Rules.Category))) AirGapFindings.Add(f);
             SequenceFindings.Clear();
