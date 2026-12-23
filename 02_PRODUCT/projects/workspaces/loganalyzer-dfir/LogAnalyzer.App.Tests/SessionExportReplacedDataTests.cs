@@ -80,7 +80,7 @@ public sealed class SessionExportReplacedDataTests : IDisposable
         using (var connection = new SqliteConnection($"Data Source={Path.Combine(_dir, "LogAnalyzer.db")};Pooling=False"))
         {
             connection.Open();
-            foreach (var statement in new[] { $"PRAGMA key = \"x'{Convert.ToHexString(Key).ToLowerInvariant()}'\"", "DELETE FROM Events; DELETE FROM RegistryArtifacts; DELETE FROM Timeline;", "VACUUM;" })
+            foreach (var statement in new[] { DatabaseService.KeyOf(Key), "DELETE FROM Events; DELETE FROM RegistryArtifacts; DELETE FROM Timeline;", "VACUUM;" })
             {
                 using var command = connection.CreateCommand();
                 command.CommandText = statement;

@@ -32,17 +32,17 @@ Notices of the third-party code inside .NET itself: `third-party-licenses/Micros
 | `DiscUtils.Core` | 0.16.13 | © 2008-2011 Kenneth Bell, © 2014 Quamotion | MIT | Used by DiscUtils.Registry |
 | `DiscUtils.Registry` | 0.16.13 | © 2008-2011 Kenneth Bell, © 2014 Quamotion | MIT | Reading offline registry hives |
 | `DiscUtils.Streams` | 0.16.13 | © 2008-2011 Kenneth Bell, © 2014 Quamotion | MIT | Used by DiscUtils.Registry |
-| `Microsoft.Data.Sqlite.Core` | 9.0.0 | © Microsoft Corporation | MIT | SQLite data access |
+| `Microsoft.Data.Sqlite.Core` | 10.0.16 | © Microsoft Corporation | MIT | SQLite data access |
 | `Microsoft.Extensions.DependencyInjection` | 10.0.10 | © Microsoft Corporation | MIT | Application composition |
 | `Microsoft.Extensions.DependencyInjection.Abstractions` | 10.0.10 | © Microsoft Corporation | MIT | Application composition |
 | `Microsoft.Win32.Registry.AccessControl` | 5.0.0 | © Microsoft Corporation | MIT | Used by DiscUtils.Registry |
 | `QuestPDF` | 2026.7.2 | Marcin Ziąbek, QuestPDF contributors | **QuestPDF Community License** (dual-licensed: Community / Professional / Enterprise; not an OSI licence), see below | PDF reports |
 | `Registry` | 2026.5.0 | © 2015 Eric Zimmerman | MIT | Recovery of deleted keys and values in offline registry hives |
 | `Serilog` | 4.3.1 | © Serilog Contributors | Apache-2.0 | Logging abstraction required by Registry (no sinks are used) |
-| `SQLitePCLRaw.bundle_e_sqlcipher` | 2.1.10 | © 2014-2024 SourceGear, LLC | Apache-2.0 | Encrypted local database |
-| `SQLitePCLRaw.core` | 2.1.10 | © 2014-2024 SourceGear, LLC | Apache-2.0 | Encrypted local database |
-| `SQLitePCLRaw.lib.e_sqlcipher` | 2.1.10 | © 2014-2024 SourceGear, LLC | Apache-2.0; the native library inside it: next table | Encrypted local database |
-| `SQLitePCLRaw.provider.e_sqlcipher` | 2.1.10 | © 2014-2024 SourceGear, LLC | Apache-2.0 | Encrypted local database |
+| `SQLite3MC.PCLRaw.bundle` | 2.8.0 | © 2023-2026 Ulrich Telle, et al. | MIT | Encrypted local database |
+| `SQLite3MC.PCLRaw.lib` | 2.8.0 | © 2023-2026 Ulrich Telle, et al. | MIT; the native library inside it: next table | Encrypted local database |
+| `SQLite3MC.PCLRaw.provider` | 2.8.0 | © 2023-2026 Ulrich Telle, et al. | MIT | Encrypted local database |
+| `SQLitePCLRaw.core` | 3.0.2 | © 2014-2025 SourceGear, LLC | Apache-2.0 | Encrypted local database |
 | `System.CodeDom` | 10.0.10 | © Microsoft Corporation | MIT | Used by System.Management |
 | `System.Diagnostics.EventLog` | 10.0.10 | © Microsoft Corporation | MIT | Windows event log access |
 | `System.DirectoryServices` | 10.0.9 | © Microsoft Corporation | MIT | Directory queries (editions Rețea and Internet) |
@@ -53,15 +53,21 @@ Notices of the third-party code inside .NET itself: `third-party-licenses/Micros
 
 Projects: https://github.com/CommunityToolkit/dotnet, https://github.com/DiscUtils/DiscUtils, https://github.com/EricZimmerman/Registry
 (tag 2026.5.0), https://github.com/serilog/serilog (tag v4.3.1), https://github.com/ericsink/SQLitePCL.raw,
+https://github.com/utelle/SQLite3MultipleCiphers-NuGet,
 https://github.com/aaubry/YamlDotNet, https://www.questpdf.com/, https://dot.net/ (Microsoft packages).
 
 ## Native libraries and fonts inside those packages
 
 | Component | Version | File | Copyright | License |
 |---|---|---|---|---|
-| `SQLCipher` Community Edition | 4.5.2 | `e_sqlcipher.dll` | © 2008 ZETETIC LLC | BSD-3-Clause, text below |
-| `SQLite` | 3.39.2 | `e_sqlcipher.dll` | the authors disclaim copyright | public domain |
-| `LibTomCrypt` | 1.18.2 | `e_sqlcipher.dll` | Tom St Denis | public domain (the first of its two licences) |
+| `SQLite3 Multiple Ciphers` | 2.8.0 | `sqlite3mc.dll` | © 2006-2026 Ulrich Telle, © 2026 Markus Trossbach (part of the AES code) | MIT |
+| `SQLite` | 3.54.1 | `sqlite3mc.dll` | the authors disclaim copyright | public domain |
+| `Botan` (AES code) | copy inside the library | `sqlite3mc.dll` | © 1999-2026 The Botan Authors, © 2010, 2016, 2019 Jack Lloyd | BSD-2-Clause, text below |
+| SHA-2 code of Olivier Gay | copy inside the library | `sqlite3mc.dll` | © 2005, 2007 Olivier Gay | BSD-3-Clause, text below |
+| `libsodium` (ChaCha20 and Poly1305 code) | copy inside the library | `sqlite3mc.dll` | © 2013-2026 Frank Denis | ISC, text below |
+| `libaegis` | 0.10.7 | `sqlite3mc.dll` | © 2023-2026 Frank Denis | MIT |
+| `Argon2`, `Ascon`, `fastpbkdf2` | copies inside the library | `sqlite3mc.dll` | Daniel Dinu, Dmitry Khovratovich, Jean-Philippe Aumasson, Samuel Neves; the Ascon team; Joseph Birr-Pixton | CC0-1.0 (for `Argon2`, the first of its two licences) |
+| Rijndael, MD5 and SHA-1 code, code of `sqleet`, mathematical functions | copies inside the library | `sqlite3mc.dll` | Szymon Stefanek, Vincent Rijmen; Alexander Peslyak; Steve Reid; the sqleet project; Liam Healy | public domain |
 | `Skia` | milestone 150 | `QuestPdfSkia.dll` | © 2011 Google Inc. | BSD-3-Clause |
 | `HarfBuzz`, `expat`, `libgrapheme`, `libpng`, `libwebp`, `wuffs`, `zlib` | as built by QuestPDF | `QuestPdfSkia.dll` | in the files of the folder named below | MIT, ISC, libpng, BSD-3-Clause, Apache-2.0, zlib |
 | `libjpeg-turbo` | 3.1.0 | `QuestPdfSkia.dll` | © 1991-2024 The libjpeg-turbo Project and many others | IJG and BSD-3-Clause |
@@ -160,33 +166,86 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## SQLCipher: BSD-3-Clause
+## SHA-2 code inside `sqlite3mc.dll`: BSD-3-Clause
 
 ```text
-Copyright (c) 2008, ZETETIC LLC
+Copyright (C) 2005, 2007 Olivier Gay
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of the project nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE PROJECT AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE PROJECT OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+```
+
+## Botan, inside `sqlite3mc.dll`: BSD-2-Clause
+
+```text
+Copyright (C) 1999-2026 The Botan Authors
+Copyright (C) 2010, 2016, 2019 Jack Lloyd (aes_vperm.cpp)
 All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
-    * Redistributions of source code must retain the above copyright
-      notice, this list of conditions and the following disclaimer.
-    * Redistributions in binary form must reproduce the above copyright
-      notice, this list of conditions and the following disclaimer in the
-      documentation and/or other materials provided with the distribution.
-    * Neither the name of the ZETETIC LLC nor the
-      names of its contributors may be used to endorse or promote products
-      derived from this software without specific prior written permission.
 
-THIS SOFTWARE IS PROVIDED BY ZETETIC LLC ''AS IS'' AND ANY
-EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL ZETETIC LLC BE LIABLE FOR ANY
-DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions, and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions, and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+## libsodium, inside `sqlite3mc.dll`: ISC License
+
+```text
+ISC License
+
+Copyright (c) 2013-2026
+Frank Denis <j at pureftpd dot org>
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
 ## winpthreads: the part derived from the library of Lockless Inc.
@@ -298,7 +357,7 @@ authorization of the copyright holder.
 
 ## Apache License 2.0
 
-For Serilog, the SQLitePCLRaw packages, qpdf and `compiler_builtins`.
+For Serilog, `SQLitePCLRaw.core`, qpdf and `compiler_builtins`.
 
 ```text
 Apache License

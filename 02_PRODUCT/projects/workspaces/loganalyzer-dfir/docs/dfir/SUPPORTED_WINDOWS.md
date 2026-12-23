@@ -17,7 +17,7 @@ Cele trei ediții se publică `win-x64`, `SelfContained`, single-file (`Properti
 Nu cer .NET instalat. Ele NU includ componentele sistemului de operare: `wevtapi.dll`, `esent.dll`, `FirewallAPI.dll`, WMI, Windows PowerShell 5.1.
 Acestea există pe versiunile de mai jos.
 
-`LogAnalyzer.<Ediție>.exe --self-test [--self-test-out=<fișier>]` încarcă toate assembly-urile, creează și citește o bază SQLCipher,
+`LogAnalyzer.<Ediție>.exe --self-test [--self-test-out=<fișier>]` încarcă toate assembly-urile, creează și citește o bază criptată,
 randează un PDF cu QuestPDF, rulează de două ori pipeline-ul determinist pe un corpus mic încorporat (rezultate identice) și citește un jurnal de probă cu motorul;
 rândul `motor` spune și dacă motorul rulează izolat sau numai cu drepturi reduse.
 Cod de ieșire 0 = totul a mers. CI rulează comanda pe executabilul publicat, fără .NET în PATH și cu traficul de ieșire blocat.

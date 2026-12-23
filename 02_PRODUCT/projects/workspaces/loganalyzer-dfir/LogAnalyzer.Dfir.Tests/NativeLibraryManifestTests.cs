@@ -31,9 +31,9 @@ public sealed class NativeLibraryManifestTests : IDisposable
     [Fact]
     public void Matching_folder_passes()
     {
-        Dll("e_sqlcipher.dll", "native-1");
+        Dll("sqlite3mc.dll", "native-1");
         Dll("wpfgfx_cor3.dll", "native-2");
-        Manifest("e_sqlcipher.dll", "wpfgfx_cor3.dll");
+        Manifest("sqlite3mc.dll", "wpfgfx_cor3.dll");
         var r = NativeLibraryManifest.Verify(_dir);
         Assert.True(r.Ok, string.Join("; ", r.Problems));
     }
@@ -41,12 +41,12 @@ public sealed class NativeLibraryManifestTests : IDisposable
     [Fact]
     public void A_replaced_dll_fails_and_is_named()
     {
-        var p = Dll("e_sqlcipher.dll", "native-1");
-        Manifest("e_sqlcipher.dll");
+        var p = Dll("sqlite3mc.dll", "native-1");
+        Manifest("sqlite3mc.dll");
         File.WriteAllText(p, "planted");
         var r = NativeLibraryManifest.Verify(_dir);
         Assert.False(r.Ok);
-        Assert.Contains(r.Problems, x => x.Contains("e_sqlcipher.dll") && x.Contains("modificat"));
+        Assert.Contains(r.Problems, x => x.Contains("sqlite3mc.dll") && x.Contains("modificat"));
         Assert.Contains("Aplicația nu pornește", r.Message);
     }
 
@@ -81,17 +81,17 @@ public sealed class NativeLibraryManifestTests : IDisposable
     [Fact]
     public void The_embedded_manifest_is_used_and_a_rewritten_file_next_to_the_exe_does_not_override_it()
     {
-        var p = Dll("e_sqlcipher.dll", "native-1");
-        var embedded = ManifestText("e_sqlcipher.dll");
+        var p = Dll("sqlite3mc.dll", "native-1");
+        var embedded = ManifestText("sqlite3mc.dll");
         File.WriteAllText(p, "planted");
-        Manifest("e_sqlcipher.dll");   // the attacker also rewrites the text file
+        Manifest("sqlite3mc.dll");   // the attacker also rewrites the text file
         foreach (var debug in new[] { false, true })
             foreach (var singleFile in new[] { false, true })
             {
                 var r = NativeLibraryManifest.VerifyInstall(_dir, embedded, debugBuild: debug, singleFile: singleFile);
                 Assert.True(r.Checked);
                 Assert.False(r.Ok);
-                Assert.Contains(r.Problems, x => x.Contains("e_sqlcipher.dll") && x.Contains("modificat"));
+                Assert.Contains(r.Problems, x => x.Contains("sqlite3mc.dll") && x.Contains("modificat"));
             }
     }
 

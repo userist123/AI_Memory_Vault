@@ -20,11 +20,11 @@
       },
       "Microsoft.Data.Sqlite.Core": {
         "type": "Direct",
-        "requested": "[9.0.0, )",
-        "resolved": "9.0.0",
-        "contentHash": "cFfZjFL+tqzGYw9lB31EkV1IWF5xRQNk2k+MQd+Cf86Gl6zTeAoiZIFw5sRB1Z8OxpEC7nu+nTDsLSjieBAPTw==",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "urQtOA8DwfmcgTXWWyXznvk1UkVkYDz8it3AT/6G6EZ5CREjBnPUFnX0OTB43qVeLRYau5ns1CZy5xsi9VA5zw==",
         "dependencies": {
-          "SQLitePCLRaw.core": "2.1.10"
+          "SQLitePCLRaw.core": "2.1.14"
         }
       },
       "Microsoft.Extensions.DependencyInjection": {
@@ -48,14 +48,14 @@
         "resolved": "2026.7.2",
         "contentHash": "GSPOoErqB4Yh7mnbV4m/ykHOF6erHdm5qyMRHDr4sjk+fvrtkEL+RoG5YpOqiWrS833jEiktC1Uthyy5/QMNQA=="
       },
-      "SQLitePCLRaw.bundle_e_sqlcipher": {
+      "SQLite3MC.PCLRaw.bundle": {
         "type": "Direct",
-        "requested": "[2.1.10, )",
-        "resolved": "2.1.10",
-        "contentHash": "aWxuhHZjE27/u1S8/mJ+wwvKY6qJ83PGODTiftTWOh41+tGjstwIpPPnyvuYyZ9JXQlnErkTvQZziBeamj0DVg==",
+        "requested": "[2.8.0, )",
+        "resolved": "2.8.0",
+        "contentHash": "vAWi5bP1Mwil648X7cHnWdy72SFyXDHJm1HNqpA7HZuV2HCDpwboyey4TBRupCT5quh2Hnwr/HbVwynwUsBHfQ==",
         "dependencies": {
-          "SQLitePCLRaw.lib.e_sqlcipher": "2.1.10",
-          "SQLitePCLRaw.provider.e_sqlcipher": "2.1.10"
+          "SQLite3MC.PCLRaw.lib": "2.8.0",
+          "SQLite3MC.PCLRaw.provider": "2.8.0"
         }
       },
       "System.Diagnostics.EventLog": {
@@ -107,23 +107,23 @@
         "resolved": "4.3.1",
         "contentHash": "savYe7h5yRlkqBVOwP8cIRDOdqKiPmYCU4W87JH38sBmcKD5EBoXvQIw6bNEvZ/pTe1gsiye3VFCzBsoppGkXQ=="
       },
+      "SQLite3MC.PCLRaw.lib": {
+        "type": "Transitive",
+        "resolved": "2.8.0",
+        "contentHash": "xSx76PX8O8Zc7gtieUk4+4MTTF+cIWKA75LVte/2G+Thry/KVdS1WEjR7N3RRVVcRJuxcmRhLYu5CLwbaOuqKQ=="
+      },
+      "SQLite3MC.PCLRaw.provider": {
+        "type": "Transitive",
+        "resolved": "2.8.0",
+        "contentHash": "te0zl1gqq8xrqwl1E6yLPU7J2E9jiWb71wcelYAa4QOyHSZXR7QVv41GPZdnfloDMDGOfVv9kSHP0lW7hrqzyw==",
+        "dependencies": {
+          "SQLitePCLRaw.core": "3.0.2"
+        }
+      },
       "SQLitePCLRaw.core": {
         "type": "Transitive",
-        "resolved": "2.1.10",
-        "contentHash": "Ii8JCbC7oiVclaE/mbDEK000EFIJ+ShRPwAvvV89GOZhQ+ZLtlnSWl6ksCNMKu/VGXA4Nfi2B7LhN/QFN9oBcw=="
-      },
-      "SQLitePCLRaw.lib.e_sqlcipher": {
-        "type": "Transitive",
-        "resolved": "2.1.10",
-        "contentHash": "IPLfZkNN9qnlk8IH7L4Z5xB0gWdQm4HCftZ2LVE54h17tRxjzUbwvx+3MfPE5nR/OgoeiQE2rsYycESXUekPMQ=="
-      },
-      "SQLitePCLRaw.provider.e_sqlcipher": {
-        "type": "Transitive",
-        "resolved": "2.1.10",
-        "contentHash": "XH9rdwv2+vDdfDymKF49+o5s252L4gdCb4/volPO3IqRBlhIBWTpO7+bS3Ghgzv7Nqh36pgeUSQj3M33iuiRxg==",
-        "dependencies": {
-          "SQLitePCLRaw.core": "2.1.10"
-        }
+        "resolved": "3.0.2",
+        "contentHash": "tnbRf0muOOSJK1RLCfyYK13jynFScgL4xMj7yC3oy8lrrGKXTKmOoWjfdV+cFfBRdppm4qST31hvp8ihgIgvMQ=="
       },
       "System.IO.Hashing": {
         "type": "Transitive",
@@ -173,10 +173,10 @@
           "LogAnalyzer.Core": "[1.0.0, )",
           "LogAnalyzer.Dfir.Core": "[1.0.0, )",
           "LogAnalyzer.Verification": "[1.0.0, )",
-          "Microsoft.Data.Sqlite.Core": "[9.0.0, )",
+          "Microsoft.Data.Sqlite.Core": "[10.0.16, )",
           "QuestPDF": "[2026.7.2, )",
           "Registry": "[2026.5.0, 2026.5.0]",
-          "SQLitePCLRaw.bundle_e_sqlcipher": "[2.1.10, )",
+          "SQLite3MC.PCLRaw.bundle": "[2.8.0, )",
           "Serilog": "[4.3.1, 4.3.1]",
           "System.Management": "[10.0.10, )"
         }
@@ -187,8 +187,8 @@
           "DiscUtils.Registry": "[0.16.13, )",
           "LogAnalyzer.Core": "[1.0.0, )",
           "LogAnalyzer.Dfir.Core": "[1.0.0, )",
-          "Microsoft.Data.Sqlite.Core": "[9.0.0, )",
-          "SQLitePCLRaw.bundle_e_sqlcipher": "[2.1.10, )"
+          "Microsoft.Data.Sqlite.Core": "[10.0.16, )",
+          "SQLite3MC.PCLRaw.bundle": "[2.8.0, )"
         }
       },
       "loganalyzer.response": {
@@ -225,10 +225,10 @@
         "resolved": "10.0.10",
         "contentHash": "U13ksdXfQlF2WDdu3S4ZPVpikFs2HgV3dbJJZLeZpBIQ4z/xCmQnwEf6LsEEIC2zSamVVa1acA9RdVhZwnWKeA=="
       },
-      "SQLitePCLRaw.lib.e_sqlcipher": {
+      "SQLite3MC.PCLRaw.lib": {
         "type": "Transitive",
-        "resolved": "2.1.10",
-        "contentHash": "IPLfZkNN9qnlk8IH7L4Z5xB0gWdQm4HCftZ2LVE54h17tRxjzUbwvx+3MfPE5nR/OgoeiQE2rsYycESXUekPMQ=="
+        "resolved": "2.8.0",
+        "contentHash": "xSx76PX8O8Zc7gtieUk4+4MTTF+cIWKA75LVte/2G+Thry/KVdS1WEjR7N3RRVVcRJuxcmRhLYu5CLwbaOuqKQ=="
       }
     }
   }

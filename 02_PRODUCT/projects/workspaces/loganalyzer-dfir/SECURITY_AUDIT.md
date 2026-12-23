@@ -1,7 +1,7 @@
 # LogAnalyzer DFIR – Security audit (2026-10-12, read-only review)
 
 - **Scope:** `02_PRODUCT/projects/workspaces/loganalyzer-dfir` – the 16 projects in `LogAnalyzer.slnx` (App, App.Classified, Core, Infrastructure, Connectors, Response, Dfir.Core, Dfir.Windows, Verification, KeyGen, LicenseManager, Ai, plus tests). Legacy trees (`_recovered/`, root `App.xaml`/`Services`/`ViewModels`, `LogAnalyzer.UI/AirGapped/Network.csproj`) are not in the solution and were only grepped.
-- **Stack:** .NET 10 (SDK 10.0.405, runtime 10.0.16 since 2026-12-22; 10.0.402 / 10.0.13 before), WPF, SQLCipher (SQLitePCLRaw.bundle_e_sqlcipher 2.1.10), QuestPDF, System.Management, DiscUtils.Registry, Registry 2026.5.0, Serilog 4.3.1, YamlDotNet 18.1.2 (18.1.0 until 2026-12-22, GHSA-r5w3-c3gf-w53h).
+- **Stack:** .NET 10 (SDK 10.0.405, runtime 10.0.16 since 2026-12-22; 10.0.402 / 10.0.13 before), WPF, encrypted SQLite (SQLite3MC.PCLRaw.bundle 2.8.0 since 2026-12-23; SQLitePCLRaw.bundle_e_sqlcipher 2.1.10 before), QuestPDF, System.Management, DiscUtils.Registry, Registry 2026.5.0, Serilog 4.3.1, YamlDotNet 18.1.2 (18.1.0 until 2026-12-22, GHSA-r5w3-c3gf-w53h).
 - **Commit audited:** ff5be1e77 (branch claude/loganalyzer-dfir-roles-ui-0a71fb), clean tree. Audit performed by an independent reviewer agent; fixes tracked in the "Findings fixed" section as they land.
 - **Re-verified at:** `5c4a86095` (2026-12-23) for the findings of the reviews R13C L1 and R14–R17; the 19 checks at the same commit by review R18C, and its findings after their repair (see "Reviews R18", "Reviews R19" and "The 19 checks"). The other tables describe the commits that they name.
 - **Stage:** local testing; licences and accreditation before institutional use. Public repository.

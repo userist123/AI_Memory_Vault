@@ -425,7 +425,7 @@ namespace LogAnalyzer.Infrastructure.Services
 
         private void TakeOverSome(SqliteConnection connection)
         {
-            // the rows stay in the database, so SQLCipher does not have to write zeros where they lay (a third of the time); compacting gives those pages back
+            // the rows stay in the database, so SQLite does not have to write zeros where they lay (a third of the time); compacting gives those pages back
             DatabaseService.Execute(connection, "PRAGMA secure_delete = OFF");
             DatabaseService.InTransaction(connection, () =>
             {

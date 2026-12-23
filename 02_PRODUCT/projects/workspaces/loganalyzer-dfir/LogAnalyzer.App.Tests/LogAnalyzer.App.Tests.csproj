@@ -23,6 +23,10 @@
     <ProjectReference Include="..\LogAnalyzer.Dfir.ChainWorker\LogAnalyzer.Dfir.ChainWorker.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
+    <!-- DatabaseOfTheOldLibraryTests: a working database written by SQLCipher 4.5.2, with the key 1, 2, ... 32 and invented rows. -->
+    <EmbeddedResource Include="Fixtures\baza_sqlcipher_4_5_2.bin" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The window-free rules of the License Manager (the seller's tool; no application references it). -->
     <Compile Include="..\LogAnalyzer.LicenseManager\LicenseIssue.cs" Link="LicenseManager\LicenseIssue.cs" />
     <Compile Include="..\LogAnalyzer.LicenseManager\LicenseLedger.cs" Link="LicenseManager\LicenseLedger.cs" />

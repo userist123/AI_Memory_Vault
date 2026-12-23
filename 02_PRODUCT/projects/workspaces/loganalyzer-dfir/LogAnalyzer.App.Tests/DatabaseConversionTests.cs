@@ -67,7 +67,7 @@ public sealed class DatabaseConversionTests : IDisposable
     {
         var connection = new SqliteConnection($"Data Source={Path.Combine(directory, "LogAnalyzer.db")};Pooling=False");
         connection.Open();
-        Number(connection, $"PRAGMA key = \"x'{Convert.ToHexString(Key).ToLowerInvariant()}'\"");
+        Number(connection, DatabaseService.KeyOf(Key));
         return connection;
     }
 

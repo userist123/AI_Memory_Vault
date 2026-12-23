@@ -201,7 +201,7 @@ public sealed class ImportCutTests : IDisposable
         using (var connection = new SqliteConnection($"Data Source={Path.Combine(_dir, "LogAnalyzer.db")};Pooling=False"))
         {
             connection.Open();
-            foreach (var sql in new[] { $"PRAGMA key = \"x'{Convert.ToHexString(Key).ToLowerInvariant()}'\"", "DROP TABLE DataOrigin; UPDATE OlderTables SET SchemaVersion = (SELECT schema_version FROM pragma_schema_version)" })
+            foreach (var sql in new[] { DatabaseService.KeyOf(Key), "DROP TABLE DataOrigin; UPDATE OlderTables SET SchemaVersion = (SELECT schema_version FROM pragma_schema_version)" })
             {
                 using var command = connection.CreateCommand();
                 command.CommandText = sql;

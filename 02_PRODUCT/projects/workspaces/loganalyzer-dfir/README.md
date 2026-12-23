@@ -48,7 +48,7 @@ Licența este semnată ECDSA P-256, legată de Hardware ID, de modul și de capa
 - Detecție cu reguli Sigma, YARA și IOC (subsetul descris în `docs/dfir/DETECTION.md`), corelare și cronologie (în investigație orele sunt în fusul cazului, cu UTC; unele tabele arată UTC)
 - Raport de incident (PDF) din cazul deschis, care reverifică amprentele probelor; arhiva sigilată a cazului
 - Rapoarte de lucru din sesiune: PDF și CSV; STIX 2.1 și MISP numai în Arhipelag și Continent. Amprentele din ele sunt cele de la import, nereverificate
-- Baza de lucru a aplicației este criptată cu SQLCipher; secretele sunt protejate cu Windows DPAPI. Folderele de caz nu sunt criptate de aplicație
+- Baza de lucru a aplicației este criptată cu AES-256, în formatul SQLCipher 4; secretele sunt protejate cu Windows DPAPI. Folderele de caz nu sunt criptate de aplicație
 
 ## Roluri de stație și interfața simplă (WP18)
 

@@ -53,7 +53,7 @@ function Write-Manifest([string] $dir) {
 function New-Package([string] $name, [string] $version, [string] $content, [string] $edition = 'LogAnalyzer.Retea') {
     $dir = P $root $name
     Put (P $dir "$edition.exe") "exe $content"
-    Put (P $dir 'e_sqlcipher.dll') "dll $content"
+    Put (P $dir 'sqlite3mc.dll') "dll $content"
     Put (P $dir 'Categories/a.json') "categorii $content"
     Put (P $dir 'VERSIUNE.txt') "$version`n"
     Write-Manifest $dir
@@ -86,7 +86,7 @@ $actions = @{
             'timeout' { return [pscustomobject]@{ ExitCode = -1; TimedOut = $true } }
             'blocked' { throw 'blocat de politica stației' }
             'silent'  { return [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
-            'tamper'  { Put (P ([IO.Path]::GetDirectoryName($exe)) 'e_sqlcipher.dll') 'schimbat de probă' }
+            'tamper'  { Put (P ([IO.Path]::GetDirectoryName($exe)) 'sqlite3mc.dll') 'schimbat de probă' }
             'note'    { Put $report "LogAnalyzer self-test report`nOK   pdf 1`nNOTE motor motorul rapid nu poate fi folosit pe această stație: blocat (12 ms)`nSELF-TEST PASSED`n"; return [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
             'extra'   { Put (P ([IO.Path]::GetDirectoryName($exe)) 'nou.dll') 'x' }
         }
@@ -174,8 +174,8 @@ try {
     Tampered 'pachet: exe modificat' { param($d) Put (P $d 'LogAnalyzer.Retea.exe') 'rău' } 'diferit'
     Tampered 'pachet: DLL adăugat' { param($d) Put (P $d 'version.dll') 'x' } 'nu este în SHA256SUMS'
     Tampered 'pachet: fișier ascuns adăugat' { param($d) Put (P $d '.ascuns/x.dll') 'x' } 'nu este în SHA256SUMS'
-    Tampered 'pachet: fișier lipsă' { param($d) [IO.File]::Delete((P $d 'e_sqlcipher.dll')) } 'lipsește'
-    Tampered 'pachet: cale listată devenită folder' { param($d) [IO.File]::Delete((P $d 'e_sqlcipher.dll')); Put (P $d 'e_sqlcipher.dll/x') 'x' } 'lipsește|nu este'
+    Tampered 'pachet: fișier lipsă' { param($d) [IO.File]::Delete((P $d 'sqlite3mc.dll')) } 'lipsește'
+    Tampered 'pachet: cale listată devenită folder' { param($d) [IO.File]::Delete((P $d 'sqlite3mc.dll')); Put (P $d 'sqlite3mc.dll/x') 'x' } 'lipsește|nu este'
     Tampered 'pachet: license.lic nelistat' { param($d) Put (P $d 'license.lic') 'x' } 'license'
     Tampered 'pachet: license.lic listat' { param($d) Put (P $d 'license.lic') 'x'; Write-Manifest $d } 'license'
     Tampered 'pachet: fără SHA256SUMS' { param($d) [IO.File]::Delete((P $d 'SHA256SUMS')) } 'lipsește SHA256SUMS'
@@ -242,7 +242,7 @@ try {
     $script:signature = [pscustomobject]@{ Status = 'UnknownError'; Thumbprint = $other.Thumbprint; Subject = 'CN=Altcineva' }
     Refuses { Invoke-LaInstall -Source $signed -ProgramFiles $pfS -Actions $actions -ExpectedThumbprint $publisher.Thumbprint } 'alt certificat' 'instalare: executabil semnat de altcineva decât p7s'
     $bad = New-SignedPackage 'semnat modificat' '1.0' $publisher
-    Put (P $bad 'e_sqlcipher.dll') 'rescris'; Write-Manifest $bad
+    Put (P $bad 'sqlite3mc.dll') 'rescris'; Write-Manifest $bad
     Refuses { Invoke-LaInstall -Source $bad -ProgramFiles $pfS -Actions $actions } 'nu corespunde' 'instalare: SHA256SUMS rescris, p7s vechi (și fără amprentă cerută)'
     Check (-not [IO.Directory]::Exists((P $pfS 'LogAnalyzer'))) 'refuzurile de semnătură nu lasă niciun folder'
     $script:signature = [pscustomobject]@{ Status = 'UnknownError'; Thumbprint = $publisher.Thumbprint; Subject = 'CN=Furnizor de test' }
@@ -336,7 +336,7 @@ try {
     Refuses { Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $actions -ExpectedThumbprint ('AB' * 20) } 'semnătură' 'actualizare nesemnată cu amprentă cerută'
     Unchanged 'semnătură lipsă'
     # copia la destinație diferă de ce s-a verificat (sursa schimbată între verificare și copiere)
-    $script:swap = P $v2 'e_sqlcipher.dll'
+    $script:swap = P $v2 'sqlite3mc.dll'
     $toctou = $actions.Clone()
     $toctou.Running = { param($t, $e) Put $script:swap 'schimbat'; $false }
     Refuses { Invoke-LaInstall -Source $v2 -ProgramFiles $pf -Actions $toctou } 'diferă' 'TOCTOU: re-hash la destinație'

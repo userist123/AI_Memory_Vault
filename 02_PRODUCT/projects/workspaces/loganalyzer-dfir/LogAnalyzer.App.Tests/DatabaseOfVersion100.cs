@@ -20,7 +20,7 @@ namespace LogAnalyzer.App.Tests
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = $@"
-                    PRAGMA key = ""x'{Convert.ToHexString(key).ToLowerInvariant()}'"";
+                    {DatabaseService.KeyOf(key)}
                     PRAGMA journal_mode = WAL;
                     PRAGMA synchronous = NORMAL;
                     PRAGMA temp_store = MEMORY;

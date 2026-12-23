@@ -61,7 +61,7 @@ try {
             @{ Edition = 'LogAnalyzer.Standalone'; Collector = 'colectare'; Good = $false; What = '"Insula" with a collection script is refused' })) {
         Remove-Item -LiteralPath (Join-Path $tree 'publish') -Recurse -Force -ErrorAction SilentlyContinue
         $out = "publish/$($case.Edition)/win-x64"
-        foreach ($f in "$($case.Edition).exe", 'Categories/a.json', 'Rules/sigma/regula', 'Rules/yara/regula', 'native-libraries.sha256', 'e_sqlcipher.dll') { Set-File "$out/$f" 'x' }
+        foreach ($f in "$($case.Edition).exe", 'Categories/a.json', 'Rules/sigma/regula', 'Rules/yara/regula', 'native-libraries.sha256', 'sqlite3mc.dll') { Set-File "$out/$f" 'x' }
         if ($case.Collector) { Set-File "$out/Scripts/AuditCollector.ps1" $case.Collector }
         $env:EDITION = $case.Edition
         $log = & $pwsh -NoProfile -File (Join-Path $tree 'step.ps1') *>&1 | Out-String

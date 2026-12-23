@@ -290,7 +290,7 @@ public sealed class DatabaseBlocksTests : IDisposable
         var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(_dir, "LogAnalyzer.db")};Pooling=False");
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = $"PRAGMA key = \"x'{Convert.ToHexString(Key).ToLowerInvariant()}'\";";
+        command.CommandText = DatabaseService.KeyOf(Key);
         command.ExecuteNonQuery();
         return connection;
     }

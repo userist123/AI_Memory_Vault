@@ -36,7 +36,7 @@ public sealed class EventPagesTimeTests : IDisposable
         using var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(_dir, "LogAnalyzer.db")};Pooling=False");
         c.Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = $"PRAGMA key = \"x'{Convert.ToHexString(_key).ToLowerInvariant()}'\";";
+        cmd.CommandText = DatabaseService.KeyOf(_key);
         cmd.ExecuteNonQuery();
         cmd.CommandText = "INSERT INTO Events (EventId, TimeCreated, Level, Message) VALUES ($id, $t, 'Information', 'old')";
         cmd.Parameters.AddWithValue("$id", eventId);

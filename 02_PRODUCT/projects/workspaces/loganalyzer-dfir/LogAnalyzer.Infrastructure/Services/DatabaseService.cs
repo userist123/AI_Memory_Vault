@@ -738,6 +738,9 @@ namespace LogAnalyzer.Infrastructure.Services
         private byte[]? _cachedKey;
         private readonly object _keyLock = new();
 
+        /// <summary>The statements that give a connection its key. The database is written in the format of SQLCipher 4, so that one made before the change of library opens.</summary>
+        internal static string KeyOf(byte[] key) => $"PRAGMA cipher = 'sqlcipher'; PRAGMA legacy = 4; PRAGMA key = \"x'{Convert.ToHexString(key).ToLowerInvariant()}'\";";
+
         private void ApplyKey(SqliteConnection connection)
         {
             var key = GetOrCreateKey();
@@ -745,7 +748,7 @@ namespace LogAnalyzer.Infrastructure.Services
             {
                 using var command = connection.CreateCommand();
                 command.CommandText = $@"
-                    PRAGMA key = ""x'{Convert.ToHexString(key).ToLowerInvariant()}'"";
+                    {KeyOf(key)}
                     PRAGMA journal_mode = WAL;
                     PRAGMA synchronous = NORMAL;
                     PRAGMA temp_store = MEMORY;
@@ -789,7 +792,7 @@ namespace LogAnalyzer.Infrastructure.Services
 
         private const int KeyBytes = 32;
 
-        /// <summary>The key of this Windows account. A short or empty key is refused: SQLCipher would take the text itself as the password.</summary>
+        /// <summary>The key of this Windows account. A short or empty key is refused: the library would take the text itself as the password.</summary>
         private byte[] ReadKey()
         {
             try
@@ -810,18 +813,9 @@ namespace LogAnalyzer.Infrastructure.Services
             try
             {
                 using (var connection = OpenEncryptedConnection(temporaryPath))
-                using (var command = connection.CreateCommand())
                 {
-                    command.CommandText = "ATTACH DATABASE $legacyPath AS legacy KEY '';";
-                    command.Parameters.AddWithValue("$legacyPath", Path.GetFullPath(legacyDatabasePath));
-                    command.ExecuteNonQuery();
-                    command.Parameters.Clear();
-                    command.CommandText = "SELECT sqlcipher_export('main', 'legacy');";
-                    command.ExecuteNonQuery();
-                    command.CommandText = "DETACH DATABASE legacy;";
-                    command.ExecuteNonQuery();
-                    command.CommandText = "SELECT count(*) FROM sqlite_master;";
-                    command.ExecuteScalar();
+                    CopyPlain(connection, legacyDatabasePath);
+                    _ = Number(connection, "SELECT count(*) FROM sqlite_master");
                 }
 
                 File.Move(temporaryPath, _dbPath);
@@ -831,6 +825,30 @@ namespace LogAnalyzer.Infrastructure.Services
                 if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
                 throw new InvalidOperationException("The existing database could not be migrated. The original database was left unchanged.", ex);
             }
+        }
+
+        /// <summary>Writes into this empty database what a database without a key holds: its tables with their rows, then its indexes, views and triggers.</summary>
+        internal static void CopyPlain(SqliteConnection connection, string path)
+        {
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "ATTACH DATABASE $path AS legacy KEY ''";
+                command.Parameters.AddWithValue("$path", Path.GetFullPath(path));
+                command.ExecuteNonQuery();
+            }
+            InTransaction(connection, () =>
+            {
+                var objects = new List<(string Type, string Name, string Sql)>();
+                using (var command = connection.CreateCommand())
+                {
+                    command.CommandText = "SELECT type, name, sql FROM legacy.sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite~_%' ESCAPE '~' ORDER BY rowid";
+                    using var reader = command.ExecuteReader();
+                    while (reader.Read()) objects.Add((reader.GetString(0), reader.GetString(1).Replace("\"", "\"\""), reader.GetString(2)));
+                }
+                foreach (var table in objects.Where(o => o.Type == "table")) Execute(connection, $"{table.Sql}; INSERT INTO main.\"{table.Name}\" SELECT * FROM legacy.\"{table.Name}\"");
+                foreach (var other in objects.Where(o => o.Type != "table")) Execute(connection, other.Sql);
+            });
+            Execute(connection, "DETACH DATABASE legacy");
         }
 
         private SqliteConnection OpenEncryptedConnection(string path)

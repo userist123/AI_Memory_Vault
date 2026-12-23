@@ -11,7 +11,7 @@ namespace LogAnalyzer.Dfir.Windows.Investigation;
 
 /// <summary>
 /// `--self-test`: proves a published (self-contained, single-file) executable runs on a bare machine - no .NET installed, no
-/// network, no AI. It loads every LogAnalyzer assembly shipped with the application, opens an encrypted SQLCipher database,
+/// network, no AI. It loads every LogAnalyzer assembly shipped with the application, opens an encrypted database,
 /// renders a PDF with the bundled QuestPDF natives and runs the deterministic investigation pipeline on a tiny built-in
 /// corpus twice, requiring identical findings. Each line of the report is "OK name detail" or "FAIL name detail"; "NOTE motor detail"
 /// = the engine that reads logs is not used here (see <see cref="MotorSelfTest"/>), which the application can do without. A check that
@@ -70,10 +70,10 @@ public static class SelfTest
                 using (var c = new SqliteConnection(cs))
                 {
                     c.Open();
-                    using var k = c.CreateCommand(); k.CommandText = "PRAGMA key = 'self-test-key'"; k.ExecuteNonQuery();
-                    using var v = c.CreateCommand(); v.CommandText = "PRAGMA cipher_version";
+                    using var k = c.CreateCommand(); k.CommandText = "PRAGMA cipher = 'sqlcipher'; PRAGMA legacy = 4; PRAGMA key = 'self-test-key'"; k.ExecuteNonQuery();
+                    using var v = c.CreateCommand(); v.CommandText = "SELECT sqlite3mc_version()";
                     var version = v.ExecuteScalar() as string;
-                    if (string.IsNullOrEmpty(version)) throw new InvalidOperationException("the bundled SQLite is not SQLCipher (cipher_version is empty)");
+                    if (string.IsNullOrEmpty(version)) throw new InvalidOperationException("the bundled SQLite does not encrypt (sqlite3mc_version is empty)");
                     using var t = c.CreateCommand(); t.CommandText = "CREATE TABLE t(x TEXT); INSERT INTO t VALUES('ok')"; t.ExecuteNonQuery();
                 }
                 var head = new byte[16];
@@ -81,7 +81,7 @@ public static class SelfTest
                 if (Encoding.ASCII.GetString(head).StartsWith("SQLite format 3", StringComparison.Ordinal)) throw new InvalidOperationException("database is not encrypted");
                 using var c2 = new SqliteConnection(cs);
                 c2.Open();
-                using var k2 = c2.CreateCommand(); k2.CommandText = "PRAGMA key = 'self-test-key'"; k2.ExecuteNonQuery();
+                using var k2 = c2.CreateCommand(); k2.CommandText = "PRAGMA cipher = 'sqlcipher'; PRAGMA legacy = 4; PRAGMA key = 'self-test-key'"; k2.ExecuteNonQuery();
                 using var r = c2.CreateCommand(); r.CommandText = "SELECT x FROM t";
                 if ((string?)r.ExecuteScalar() != "ok") throw new InvalidOperationException("encrypted round trip failed");
                 return "encrypted database created and read back";

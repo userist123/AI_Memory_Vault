@@ -53,7 +53,7 @@ public sealed class OlderVersionOnTheSameDatabaseTests : IDisposable
         using var connection = new SqliteConnection($"Data Source={Path.Combine(_dir, "LogAnalyzer.db")};Pooling=False");
         connection.Open();
         object? answer = null;
-        foreach (var statement in new[] { $"PRAGMA key = \"x'{Convert.ToHexString(Key).ToLowerInvariant()}'\"", sql })
+        foreach (var statement in new[] { DatabaseService.KeyOf(Key), sql })
         {
             using var command = connection.CreateCommand();
             command.CommandText = statement;

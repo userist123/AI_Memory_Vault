@@ -444,7 +444,7 @@ jobs:
           if (Test-Path "$out/license.lic") { Write-Host "::error::license.lic nu trebuie livrat în pachet"; exit 1 }
           # Security audit #5: native libraries next to the exe (no self-extraction) and their SHA-256 manifest, checked at startup.
           if (-not (Test-Path "$out/native-libraries.sha256")) { Write-Host "::error::native-libraries.sha256 lipsește din $out"; exit 1 }
-          if (-not (Test-Path "$out/e_sqlcipher.dll")) { Write-Host "::error::e_sqlcipher.dll nu este lângă executabil (auto-extragere activă?)"; exit 1 }
+          if (-not (Test-Path "$out/sqlite3mc.dll")) { Write-Host "::error::sqlite3mc.dll nu este lângă executabil (auto-extragere activă?)"; exit 1 }
           # The engine is there and is the one whose SHA-256 the executable carries.
           ./eng/Assert-MotorInPackage.ps1 -PackageDirectory $out -Edition $env:EDITION
           exit $LASTEXITCODE
@@ -632,18 +632,18 @@ jobs:
             [IO.File]::WriteAllText((Join-Path $dir 'SHA256SUMS'), (($sums -join "`n") + "`n"))
             return $dir
           }
-          $installedHash = (Get-FileHash -LiteralPath (Join-Path $target 'e_sqlcipher.dll') -Algorithm SHA256).Hash
+          $installedHash = (Get-FileHash -LiteralPath (Join-Path $target 'sqlite3mc.dll') -Algorithm SHA256).Hash
           function MustKeep([string] $probe, [string] $dir, [string] $why, [string[]] $more) {
             if ((Install $more $dir) -eq 0) { Fail "Instalatorul a acceptat: $probe" }
             if ($script:installOutput -notmatch $why) { Fail "Refuz din alt motiv: $probe" }
-            if ((Get-FileHash -LiteralPath (Join-Path $target 'e_sqlcipher.dll') -Algorithm SHA256).Hash -ne $installedHash) { Fail "Versiunea instalată s-a schimbat: $probe" }
+            if ((Get-FileHash -LiteralPath (Join-Path $target 'sqlite3mc.dll') -Algorithm SHA256).Hash -ne $installedHash) { Fail "Versiunea instalată s-a schimbat: $probe" }
             if (@(Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name.StartsWith('.') }).Count -ne 0) { Fail "Au rămas foldere temporare: $probe" }
             Write-Host "OK, versiunea veche păstrată: $probe"
           }
           $older = NewVariant 'mai-vechi' { param($d) Set-Content -LiteralPath (Join-Path $d 'VERSIUNE.txt') -Value '0.0.1' }
           MustKeep 'versiune mai veche' $older '-AllowDowngrade' @('-SkipSelfTest')
           # A native library that does not match the manifest built into the executable, but is listed with its new hash.
-          $broken = NewVariant 'stricat' { param($d) Add-Content -LiteralPath (Join-Path $d 'e_sqlcipher.dll') -Value 'x' }
+          $broken = NewVariant 'stricat' { param($d) Add-Content -LiteralPath (Join-Path $d 'sqlite3mc.dll') -Value 'x' }
           MustKeep 'versiunea nouă nu trece proba' $broken 'nu trece proba' @()
           # The same for the engine: the executable carries its SHA-256, so another file in its place is refused even when SHA256SUMS lists it.
           $other = NewVariant 'motor-schimbat' { param($d) Add-Content -LiteralPath (Join-Path $d 'LogAnalyzer.Motor.exe') -Value 'x' }

@@ -6,7 +6,7 @@ Nu deschide issue-uri publice pentru vulnerabilități. Contactează direct furn
 
 ## Modelul de securitate al aplicației
 
-- **Date la rest**: baza de date de lucru este criptată cu SQLCipher; secretele sunt protejate cu Windows DPAPI (unele per utilizator Windows, cheia jurnalului de autentificare per calculator). Folderele de caz și rapoartele **nu** sunt criptate de aplicație; folosiți BitLocker.
+- **Date la rest**: baza de date de lucru este criptată cu AES-256, în formatul SQLCipher 4 (biblioteca SQLite3 Multiple Ciphers); secretele sunt protejate cu Windows DPAPI (unele per utilizator Windows, cheia jurnalului de autentificare per calculator). Folderele de caz și rapoartele **nu** sunt criptate de aplicație; folosiți BitLocker.
 - **Acces**: autentificare obligatorie (card și PIN; parolă numai pentru administratorul principal) și jurnal de autentificare înlănțuit și sigilat cu cheie.
 - **Integritatea probelor**:
   - SHA-256 la primire;

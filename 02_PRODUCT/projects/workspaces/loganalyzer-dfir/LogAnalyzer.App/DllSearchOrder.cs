@@ -4,7 +4,7 @@ namespace LogAnalyzer.UI
 {
     /// <summary>
     /// Review of the remediations #4: restricts the DLL search order of the whole process before any of this assembly's code runs (module
-    /// initializer: before <c>Main</c>, before the static constructor of <see cref="App"/> and before WPF or SQLCipher load a library). A library
+    /// initializer: before <c>Main</c>, before the static constructor of <see cref="App"/> and before WPF or SQLite load a library). A library
     /// loaded by name is then looked for only in the application folder (checked against the embedded manifest) and in System32, never in the
     /// current directory or a folder on PATH. LogAnalyzer.App.Classified compiles this file too (linked sources).
     /// </summary>

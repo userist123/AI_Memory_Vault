@@ -58,7 +58,7 @@ public class EventLevelTests
             {
                 c.Open();
                 using var cmd = c.CreateCommand();
-                cmd.CommandText = $"PRAGMA key = \"x'{Convert.ToHexString(key).ToLowerInvariant()}'\";";
+                cmd.CommandText = DatabaseService.KeyOf(key);
                 cmd.ExecuteNonQuery();
                 cmd.CommandText = "INSERT INTO Events (EventId, TimeCreated, Level) VALUES (1, '2026-12-01T10:00:00.0000000Z', $l)";   // as version 1.0.0 wrote it
                 cmd.Parameters.AddWithValue("$l", stored);

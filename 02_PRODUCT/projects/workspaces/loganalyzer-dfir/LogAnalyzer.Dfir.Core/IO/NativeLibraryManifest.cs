@@ -15,7 +15,7 @@ public sealed record NativeManifestCheck(bool Ok, IReadOnlyList<string> Problems
 }
 
 /// <summary>
-/// Security audit #5. The published executable is single-file WITHOUT native self-extraction: SQLCipher, WPF and QuestPDF native libraries sit next to
+/// Security audit #5. The published executable is single-file WITHOUT native self-extraction: SQLite, WPF and QuestPDF native libraries sit next to
 /// the exe, in the (administrator-only) install folder. At publish, <c>NativeLibraryManifest.targets</c> writes <see cref="FileName"/>
 /// ("SHA256  name.dll" per line, every *.dll in the publish folder). At startup the published app checks that every listed DLL is present and
 /// unchanged and that no other DLL was added (a planted DLL would be found first by the loader); any difference fails closed.
