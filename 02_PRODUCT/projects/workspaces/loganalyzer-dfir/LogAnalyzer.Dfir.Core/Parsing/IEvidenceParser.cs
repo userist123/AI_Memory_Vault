@@ -1,5 +1,6 @@
 using LogAnalyzer.Dfir.Integrity;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Parsing;
 
@@ -126,7 +127,7 @@ public abstract class EvidenceParserBase : IEvidenceParser
         catch (Exception ex)
         {
             r.Status = r.Records > 0 ? EvidenceStatus.Partial : EvidenceStatus.Failed;
-            r.Error = $"{ex.GetType().Name}: {ex.Message}";
+            r.Error = $"{ErrorText.Of(ex)}";
             return r;
         }
     }

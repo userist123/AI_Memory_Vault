@@ -13,6 +13,7 @@ using LogAnalyzer.Dfir.Registers;
 using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.UI.Services;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -105,7 +106,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (Draft.Count == 0 && _active.Usable) foreach (var e in _active.Doc!.Entries) Draft.Add(new MediaEnrollmentRow(e.Copy(), false));
             IReadOnlyList<DeviceRecord> devices;
             try { devices = _devices(); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Mediile conectate nu au putut fi citite: " + ex.Message; return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Mediile conectate nu au putut fi citite: " + ErrorText.Of(ex); return; }
             var connected = SignedMediaEnrollment.Connected(devices);
             int added = 0, noSerial = 0, known = 0;
             foreach (var d in connected)
@@ -166,7 +167,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
             {
-                Status = "Registrul NU a fost semnat: " + ex.Message;
+                Status = "Registrul NU a fost semnat: " + ErrorText.Of(ex);
             }
         }
 
@@ -190,7 +191,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 AuthApp.Record(OperationAudit.MediaRegisterRefused, OperationAudit.MediaRegisterDetail(0, "", "INVALID", false, "", ex.Message));
-                Status = "Registrul nu poate fi importat: " + ex.Message;
+                Status = "Registrul nu poate fi importat: " + ErrorText.Of(ex);
             }
         }
     }

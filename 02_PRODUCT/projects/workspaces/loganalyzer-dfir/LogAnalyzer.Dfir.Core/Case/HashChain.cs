@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LogAnalyzer.Dfir.IO;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Case;
 
@@ -628,7 +629,7 @@ public sealed class HashChain(string path)
     {
         if (WitnessOf() is not { } w) return default;
         try { return new WitnessRead(true, w.Read(), null); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException) { return new WitnessRead(true, null, e.Message); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException) { return new WitnessRead(true, null, ErrorText.Of(e)); }
     }
 
     private ChainVerification Verify(ChainVerification plain, Func<(long Seq, string Head)> headOf, Func<long, string, bool> contains, SealedHead? h, SealIntent? intent, string? lastPrevHash, WitnessRead witnessRead)

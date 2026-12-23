@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using LogAnalyzer.Dfir.IO;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Memory;
 
@@ -38,7 +39,7 @@ public sealed class VolatilityToolProfile
             if (!File.Exists(p)) return null;
             return JsonSerializer.Deserialize<Root>(File.ReadAllText(p))?.Volatility;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { problem = ex.Message; return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { problem = ErrorText.Of(ex); return null; }
     }
 
     private static readonly object RecognisedGate = new();
@@ -129,7 +130,7 @@ public static class FolderManifest
             return [$"Manifestul pentru {what} nu este cel aprobat: amprenta {actual.ToLowerInvariant()} diferă de cea din profil."];
         List<ManifestFile> listed;
         try { listed = JsonSerializer.Deserialize<List<ManifestFile>>(bytes) ?? []; }
-        catch (JsonException ex) { return [$"Manifestul pentru {what} nu poate fi citit: " + ex.Message]; }
+        catch (JsonException ex) { return [$"Manifestul pentru {what} nu poate fi citit: " + ErrorText.Of(ex)]; }
         var byPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in listed)
             if (f.Path.Length == 0 || f.Path.Split('/').Contains("..") || System.IO.Path.IsPathRooted(f.Path) || !byPath.TryAdd(f.Path, f.Sha256))

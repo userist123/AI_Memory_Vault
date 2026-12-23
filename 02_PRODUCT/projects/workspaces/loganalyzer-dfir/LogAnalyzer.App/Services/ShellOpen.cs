@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.Services
 {
@@ -43,7 +44,7 @@ namespace LogAnalyzer.UI.Services
             }
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
             {
-                return $"Nu s-a putut deschide: {ex.Message}";
+                return $"Nu s-a putut deschide: {ErrorText.Of(ex)}";
             }
         }
 
@@ -62,7 +63,7 @@ namespace LogAnalyzer.UI.Services
                 for (var current = path; current is not null; current = Path.GetDirectoryName(current))
                     if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return $"Calea nu a fost deschisă: conține o legătură: {current}.";
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"Nu s-a putut deschide: {ex.Message}"; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"Nu s-a putut deschide: {ErrorText.Of(ex)}"; }
             return null;
         }
 
@@ -88,7 +89,7 @@ namespace LogAnalyzer.UI.Services
             }
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
             {
-                return $"Nu s-a putut deschide: {ex.Message}";
+                return $"Nu s-a putut deschide: {ErrorText.Of(ex)}";
             }
         }
 

@@ -4,6 +4,7 @@ using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Containment;
 using LogAnalyzer.Dfir.Windows.Native;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -92,7 +93,7 @@ public static class LiveStatePersistence
                 dirs.Add(("utilizatorul " + name, Path.Combine(u, @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup")));
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { errors.Add($"foldere Startup ale utilizatorilor: {ex.Message}"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { errors.Add($"foldere Startup ale utilizatorilor: {ErrorText.Of(ex)}"); }
         foreach (var (scope, dir) in dirs)
         {
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
@@ -102,10 +103,10 @@ public static class LiveStatePersistence
                 {
                     if (Path.GetFileName(f).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
                     try { rows.Add(RowFor(scope, f)); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { errors.Add($"Startup {f}: {ex.Message}"); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { errors.Add($"Startup {f}: {ErrorText.Of(ex)}"); }
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { errors.Add($"Startup {dir}: {ex.Message}"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { errors.Add($"Startup {dir}: {ErrorText.Of(ex)}"); }
         }
         return rows;
     }

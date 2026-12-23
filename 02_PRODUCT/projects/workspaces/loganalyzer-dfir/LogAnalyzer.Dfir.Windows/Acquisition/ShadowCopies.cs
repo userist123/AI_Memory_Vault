@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Management;
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.Language;
 using EnumerationOptions = System.IO.EnumerationOptions;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
@@ -46,7 +47,7 @@ public static class ShadowCopies
         }
         catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or PlatformNotSupportedException)
         {
-            return new(ShadowListStatus.Failed, [], "Nedeterminat: copiile de umbră nu au putut fi citite prin WMI (" + ex.Message + ").");
+            return new(ShadowListStatus.Failed, [], "Nedeterminat: copiile de umbră nu au putut fi citite prin WMI (" + ErrorText.Of(ex).TrimEnd('.') + ").");
         }
     }
 

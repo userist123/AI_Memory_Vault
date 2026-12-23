@@ -157,7 +157,7 @@ namespace LogAnalyzer.UI.ViewModels
                 MeasuresStatus = $"Lista de lucru a fost salvată (nu este raportul pentru procesul-verbal): {path}";
                 OpenFile(path);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { MeasuresStatus = "Lista nu a fost salvată: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { MeasuresStatus = "Lista nu a fost salvată: " + ErrorText.Of(ex); }
         }
     }
 }

@@ -127,7 +127,7 @@ public sealed class DetectionEngine
         // one bad rule file never stops the analysis, whatever it throws, and is always listed as refused
         catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
         {
-            var reason = ex is FormatException or InvalidDataException ? ex.Message : $"fișierul regulii nu a putut fi citit sau prelucrat ({ex.GetType().Name})";
+            var reason = ex is FormatException or InvalidDataException ? ErrorText.Of(ex) : $"fișierul regulii nu a putut fi citit sau prelucrat ({ex.GetType().Name})";
             LoadErrors.Add(new EvidenceGap($"Regulă {Path.GetFileName(file)}", EvidenceStatus.Failed, $"regulă refuzată: {reason}",
                 "Regula nu a fost aplicată", "Corectați fișierul regulii", "Da"));
         }

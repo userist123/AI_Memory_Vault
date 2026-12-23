@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Case;
 
@@ -146,7 +147,7 @@ public static class AppInstallDate
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return AppInstall.Unknown($"sursă lipsă: {SourceName}, de ce lipsește: fișierul nu a putut fi citit ({ex.Message}), cum se pornește: rulați aplicația ca administrator pe stația pe care este instalată.");
+            return AppInstall.Unknown($"sursă lipsă: {SourceName}, de ce lipsește: fișierul nu a putut fi citit ({ErrorText.Of(ex).TrimEnd('.')}), cum se pornește: rulați aplicația ca administrator pe stația pe care este instalată.");
         }
 
         // Reinitialisations are reported whatever else is found.

@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.IO;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.HashSets;
 
@@ -79,7 +80,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { sets = []; probs = [$"Folderul seturilor de amprente nu poate fi citit: {ex.Message}"]; }
+            { sets = []; probs = [$"Folderul seturilor de amprente nu poate fi citit: {ErrorText.Of(ex)}"]; }
             problems = [.. probs];
             if (AclProblem.Length > 0) problems.Add(AclProblem);
             return [.. sets];
@@ -124,7 +125,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
                 candidates.Add(info);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
-            { problems.Add(Reason(info?.Name ?? file, file, $"metadate ilizibile sau în format greșit ({ex.GetType().Name}: {ex.Message})")); }
+            { problems.Add(Reason(info?.Name ?? file, file, $"metadate ilizibile sau în format greșit ({ErrorText.Of(ex).TrimEnd('.')})")); }
         }
         var audit = ReadAudit(out var auditError);
         // review of R7a, round 2: a set the audit says was imported (and not removed) whose files are gone is reported, never dropped silently
@@ -149,7 +150,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
                 sets.Add(set);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
-            { problems.Add(Reason(info.Name, file, $"{ex.GetType().Name}: {ex.Message}")); }
+            { problems.Add(Reason(info.Name, file, $"{ErrorText.Of(ex)}")); }
         }
         return (sets.OrderBy(s => s.Info.ImportedUtc).ToList(), problems);
     }
@@ -176,7 +177,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
         if (!File.Exists(path)) { error = "jurnalul de audit al seturilor lipsește (nu există intrare de import)"; return last; }
         byte[] bytes;
         try { bytes = File.ReadAllBytes(path); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { error = $"jurnalul de audit nu poate fi citit: {ex.Message}"; return last; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { error = $"jurnalul de audit nu poate fi citit: {ErrorText.Of(ex)}"; return last; }
         var v = new HashChain(path).Verify(bytes);
         if (v.Status != ChainStatus.Valid) { error = $"jurnalul de audit al seturilor nu este valid ({v.Message})"; return last; }
         foreach (var line in Encoding.UTF8.GetString(bytes).Split('\n'))
@@ -272,7 +273,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
             return "";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { return $"Folderul seturilor de amprente nu a putut fi restricționat (drepturi: numai Administrators și SYSTEM, cu control total): {ex.Message}. Verificați manual drepturile folderului {dir}."; }
+        { return $"Folderul seturilor de amprente nu a putut fi restricționat (drepturi: numai Administrators și SYSTEM, cu control total): {ErrorText.Of(ex).TrimEnd('.')}. Verificați manual drepturile folderului {dir}."; }
     }
 
     private void EnsureDirectory()
@@ -313,7 +314,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
         {
             // no audit entry means the set would be refused anyway; do not leave the files behind
             try { if (hashesPath is not null) File.Delete(hashesPath); if (metaPath is not null) File.Delete(metaPath); } catch (Exception) { }
-            return $"Setul nu a putut fi salvat: {ex.Message}";
+            return $"Setul nu a putut fi salvat: {ErrorText.Of(ex)}";
         }
         finally { Invalidate(); }
     }
@@ -351,7 +352,7 @@ public sealed class HashSetLibrary(string? dir = null, int maxTotalEntries = Has
             }
             return "";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"Setul nu a putut fi eliminat: {ex.Message}"; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"Setul nu a putut fi eliminat: {ErrorText.Of(ex)}"; }
         finally { Invalidate(); }
     }
 

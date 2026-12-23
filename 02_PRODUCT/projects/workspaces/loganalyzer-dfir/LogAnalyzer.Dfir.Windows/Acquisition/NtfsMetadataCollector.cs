@@ -6,6 +6,7 @@ using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.FileSystem.Ntfs;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Native;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -90,13 +91,13 @@ public sealed class NtfsMetadataCollector : ICollector
         var gaps = new List<string>();
 
         int? before = null, after = null;
-        try { before = _count(); } catch (Exception ex) when (ex is not OperationCanceledException) { o.Errors.Add($"numărul copiilor de umbră înainte nu a putut fi aflat ({ex.Message})"); }
+        try { before = _count(); } catch (Exception ex) when (ex is not OperationCanceledException) { o.Errors.Add($"numărul copiilor de umbră înainte nu a putut fi aflat ({ErrorText.Of(ex).TrimEnd('.')})"); }
 
         string? snapId = null, device = null;
         try { (snapId, device) = _snapshot.Create(_volumeRoot); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            o.Errors.Add($"copia de umbră nu a putut fi creată ({ex.Message}); nimic nu a fost copiat");
+            o.Errors.Add($"copia de umbră nu a putut fi creată ({ErrorText.Of(ex).TrimEnd('.')}); nimic nu a fost copiat");
             o.Status = EvidenceStatus.Failed;
             TryRemoveEmpty(outDir);
             return o;
@@ -174,14 +175,14 @@ public sealed class NtfsMetadataCollector : ICollector
                     catch (NtfsReadException ex)
                     {
                         TryDelete(path); taken++;
-                        dirs.Add(new DirRow(dir, "Error", null, null, null, ex.Message));
-                        o.Errors.Add($"{dir}: $I30 necopiat ({ex.Message})");
+                        dirs.Add(new DirRow(dir, "Error", null, null, null, ErrorText.Of(ex)));
+                        o.Errors.Add($"{dir}: $I30 necopiat ({ErrorText.Of(ex).TrimEnd('.')})");
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
                         TryDelete(path); taken++;
-                        dirs.Add(new DirRow(dir, "Error", null, null, null, ex.Message));
-                        o.Errors.Add($"{dir}: $I30 necopiat, scrierea în folderul cazului a eșuat ({ex.Message})");
+                        dirs.Add(new DirRow(dir, "Error", null, null, null, ErrorText.Of(ex)));
+                        o.Errors.Add($"{dir}: $I30 necopiat, scrierea în folderul cazului a eșuat ({ErrorText.Of(ex).TrimEnd('.')})");
                     }
                 }
                 usnManifest = _readUsn is null ? null : CollectUsn(outDir, written, evidencePending, gaps, o, ct);
@@ -197,7 +198,7 @@ public sealed class NtfsMetadataCollector : ICollector
         }
         catch (Exception ex) when (ex is NtfsReadException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            o.Errors.Add($"citirea brută a volumului a eșuat ({ex.Message}); {(mftSha is null ? "nu s-a copiat nimic" : "probele deja copiate rămân")}");
+            o.Errors.Add($"citirea brută a volumului a eșuat ({ErrorText.Of(ex).TrimEnd('.')}); {(mftSha is null ? "nu s-a copiat nimic" : "probele deja copiate rămân")}");
             if (mftSha is null) { foreach (var f in written) TryDelete(f); evidencePending.Clear(); written.Clear(); }   // without $MFT the rest has no moment of reference
         }
         finally
@@ -205,8 +206,8 @@ public sealed class NtfsMetadataCollector : ICollector
             // T4: the copy is deleted whatever happened above (an exception in the read, a cancellation)
             if (written.Count == 0) TryRemoveEmpty(outDir);
             try { _snapshot.Delete(snapId!); deleted = true; o.Commands.Add($"Win32_ShadowCopy {snapId}: șters"); }
-            catch (Exception ex) { o.Errors.Add($"copia de umbră {snapId} nu a putut fi ștearsă ({ex.Message}); ștergeți-o manual (vssadmin delete shadows /shadow={snapId})"); }
-            try { after = _count(); } catch (Exception ex) when (ex is not OperationCanceledException) { o.Errors.Add($"numărul copiilor de umbră după nu a putut fi aflat ({ex.Message})"); }
+            catch (Exception ex) { o.Errors.Add($"copia de umbră {snapId} nu a putut fi ștearsă ({ErrorText.Of(ex).TrimEnd('.')}); ștergeți-o manual (vssadmin delete shadows /shadow={snapId})"); }
+            try { after = _count(); } catch (Exception ex) when (ex is not OperationCanceledException) { o.Errors.Add($"numărul copiilor de umbră după nu a putut fi aflat ({ErrorText.Of(ex).TrimEnd('.')})"); }
         }
         if (before is int b && after is int a && a != b) o.Errors.Add($"numărul copiilor de umbră diferă: {b} înainte, {a} după; verificați cu „vssadmin list shadows”");
 
@@ -221,7 +222,7 @@ public sealed class NtfsMetadataCollector : ICollector
                 if (type == MftParser.SourceTypeName) mftItem = item; else if (type == BootSourceType) bootItem = item;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-            { o.Errors.Add($"{Path.GetFileName(file)}: nu a putut fi înregistrat ({ex.Message})"); }
+            { o.Errors.Add($"{Path.GetFileName(file)}: nu a putut fi înregistrat ({ErrorText.Of(ex).TrimEnd('.')})"); }
         }
 
         // manifest (after the deletion, so it states what really happened)
@@ -254,7 +255,7 @@ public sealed class NtfsMetadataCollector : ICollector
                 o.Evidence.Add(ctx.Case.RegisterStored(mpath, _volumeRoot + "$MFT+$I30", "NtfsMetadata", ManifestSourceType, TemporalType.Historical, Name, Version, notes: "Manifest: SHA-256 ale fișierelor, ID-ul copiei de umbră, ora (UTC) și fusul stației."));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-            { o.Errors.Add($"manifestul nu a putut fi scris ({ex.Message})"); }
+            { o.Errors.Add($"manifestul nu a putut fi scris ({ErrorText.Of(ex).TrimEnd('.')})"); }
         }
 
         bool core = mftItem is not null && bootItem is not null;
@@ -304,8 +305,8 @@ public sealed class NtfsMetadataCollector : ICollector
         catch (Exception ex) when (ex is NtfsReadException or IOException or UnauthorizedAccessException)
         {
             if (path is not null) { TryDelete(path); written.Remove(path); }
-            m = new Dictionary<string, object?> { ["status"] = "Error", ["error"] = ex.Message };
-            o.Errors.Add($"$LogFile necopiat ({ex.Message}); $MFT, $I30 și USN continuă");
+            m = new Dictionary<string, object?> { ["status"] = "Error", ["error"] = ErrorText.Of(ex) };
+            o.Errors.Add($"$LogFile necopiat ({ErrorText.Of(ex).TrimEnd('.')}); $MFT, $I30 și USN continuă");
         }
         return m;
     }
@@ -349,7 +350,7 @@ public sealed class NtfsMetadataCollector : ICollector
         catch (Exception ex)
         {
             if (dest is not null) { TryDelete(dest); written.Remove(dest); }
-            var why = ex is System.ComponentModel.Win32Exception { NativeErrorCode: 1179 } ? "volumul nu are jurnal USN activ (nu s-a creat unul)" : $"{ex.GetType().Name}: {ex.Message}";
+            var why = ex is System.ComponentModel.Win32Exception { NativeErrorCode: 1179 } ? "volumul nu are jurnal USN activ (nu s-a creat unul)" : $"{ErrorText.Of(ex)}";
             var e = $"jurnalul USN {letter}: nu a putut fi citit ({why}); $MFT și $I30 rămân valabile, dar regula NTFS-TIMESTOMP nu poate folosi calea cu jurnal";
             m["status"] = "Error"; m["error"] = e; o.Errors.Add(e);
         }

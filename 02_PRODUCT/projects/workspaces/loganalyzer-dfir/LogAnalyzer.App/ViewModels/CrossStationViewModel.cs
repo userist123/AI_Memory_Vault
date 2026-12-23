@@ -12,6 +12,7 @@ using LogAnalyzer.Dfir.Registers;
 using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.UI.Services;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -150,7 +151,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
             {
-                Status = "Raportul NU a fost scris: " + ex.Message;
+                Status = "Raportul NU a fost scris: " + ErrorText.Of(ex);
             }
         }
     }

@@ -1,6 +1,7 @@
 using LogAnalyzer.Core.Services.Edition;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Windows.Native;
+using LogAnalyzer.Dfir.Language;
 using Ro = LogAnalyzer.Dfir.Language.RoText;
 
 namespace LogAnalyzer.Dfir.Windows.Audit;
@@ -174,10 +175,10 @@ public static partial class ControlEvaluator
         catch (Exception ex)
         {
             // the analysis must never stop the control: an unexpected failure is a gap and the check says it could not be made
-            f.Gaps.Add(new LogAnalyzer.Dfir.Model.EvidenceGap("Analiza informațiilor clasificate", LogAnalyzer.Dfir.Model.EvidenceStatus.Failed, $"{ex.GetType().Name}: {ex.Message}",
+            f.Gaps.Add(new LogAnalyzer.Dfir.Model.EvidenceGap("Analiza informațiilor clasificate", LogAnalyzer.Dfir.Model.EvidenceStatus.Failed, $"{ErrorText.Of(ex)}",
                 "Accesul și ieșirile fișierelor clasificate nu au fost evaluate", "Repetați controlul; trimiteți eroarea dezvoltatorilor", "Posibil"));
             Add(r, "A15", "Audit", title, ControlStatus.Nedeterminat,
-                $"Analiza accesului la fișierele clasificate a eșuat ({ex.GetType().Name}: {ex.Message}), deci nu se poate spune nimic despre ieșiri. Restul controlului este valabil.", cause: UndeterminedCause.Necunoscuta);
+                $"Analiza accesului la fișierele clasificate a eșuat ({ErrorText.Of(ex).TrimEnd('.')}), deci nu se poate spune nimic despre ieșiri. Restul controlului este valabil.", cause: UndeterminedCause.Necunoscuta);
             return;
         }
         r.Classified = rep;

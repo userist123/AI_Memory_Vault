@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Privacy;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.AI;
 
@@ -138,7 +139,7 @@ public static class EvidenceReasoner
         var rejected = new List<RejectedStatement>();
         JsonNode? root;
         try { root = JsonNode.Parse(modelJson); }
-        catch (JsonException ex) { rejected.Add(new("*", modelJson.Length > 300 ? modelJson[..300] : modelJson, [], "răspunsul nu este JSON valid: " + ex.Message)); return (accepted, rejected); }
+        catch (JsonException ex) { rejected.Add(new("*", modelJson.Length > 300 ? modelJson[..300] : modelJson, [], "răspunsul nu este JSON valid: " + ErrorText.Of(ex))); return (accepted, rejected); }
         foreach (var section in Sections)
         {
             if (root?[section] is not JsonArray arr) { rejected.Add(new(section, "", [], "secțiunea lipsește din răspuns")); continue; }

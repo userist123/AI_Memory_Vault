@@ -6,6 +6,7 @@ using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Native;
 using LogAnalyzer.Dfir.Windows.Parsers;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Containment;
 
@@ -60,7 +61,7 @@ public sealed class ProcessScanner
     public bool RunDefenderScan { get; init; } = true;
 
     internal static string Reason(Exception ex) =>
-        ex is UnauthorizedAccessException ? "acces refuzat (necesită drepturi de administrator)" : ex.Message;
+        ex is UnauthorizedAccessException ? "acces refuzat (necesită drepturi de administrator)" : ErrorText.Of(ex);
     public TimeSpan DefenderTimeout { get; init; } = TimeSpan.FromMinutes(3);
 
     public ProcessScanReport Scan(string programPath, int? pid = null, CancellationToken ct = default)
@@ -146,7 +147,7 @@ public sealed class ProcessScanner
         catch (IOException ex)
         {
             sha = "";
-            gaps.Add(new EvidenceGap("SHA-256", EvidenceStatus.Failed, ex.Message, "Fișierul nu poate fi identificat prin hash", "Copie după oprirea procesului", "Da"));
+            gaps.Add(new EvidenceGap("SHA-256", EvidenceStatus.Failed, ErrorText.Of(ex), "Fișierul nu poate fi identificat prin hash", "Copie după oprirea procesului", "Da"));
         }
         var vi = FileVersionInfo.GetVersionInfo(path);
         return new FileIdentity(path, fi.Length, sha, fi.CreationTimeUtc, fi.LastWriteTimeUtc, Authenticode.Verify(path),
@@ -169,7 +170,7 @@ public sealed class ProcessScanner
         }
         catch (IOException ex)
         {
-            report.Gaps.Add(new EvidenceGap("Șiruri de caractere", EvidenceStatus.Failed, ex.Message, "IOC-urile din fișier nu au fost extrase", "Copie a fișierului", "Da"));
+            report.Gaps.Add(new EvidenceGap("Șiruri de caractere", EvidenceStatus.Failed, ErrorText.Of(ex), "IOC-urile din fișier nu au fost extrase", "Copie a fișierului", "Da"));
             return;
         }
 
@@ -262,7 +263,7 @@ public sealed class ProcessScanner
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                gaps.Add(new EvidenceGap($"Prefetch {System.IO.Path.GetFileName(pf)}", EvidenceStatus.Failed, ex.Message, "Rulările din acest fișier nu sunt cunoscute", "Amcache, BAM", "Posibil"));
+                gaps.Add(new EvidenceGap($"Prefetch {System.IO.Path.GetFileName(pf)}", EvidenceStatus.Failed, ErrorText.Of(ex), "Rulările din acest fișier nu sunt cunoscute", "Amcache, BAM", "Posibil"));
             }
         }
         return hits;
@@ -299,7 +300,7 @@ public sealed class ProcessScanner
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return new DefenderVerdict(EvidenceStatus.Failed, null, ex.Message, null);
+            return new DefenderVerdict(EvidenceStatus.Failed, null, ErrorText.Of(ex), null);
         }
     }
 
@@ -502,7 +503,7 @@ public static class PeReader
         }
         catch (Exception ex) when (ex is IOException or ArgumentOutOfRangeException or UnauthorizedAccessException)
         {
-            return Empty(ex is UnauthorizedAccessException ? "acces refuzat la fișier" : ex.Message);
+            return Empty(ex is UnauthorizedAccessException ? "acces refuzat la fișier" : ErrorText.Of(ex));
         }
     }
 

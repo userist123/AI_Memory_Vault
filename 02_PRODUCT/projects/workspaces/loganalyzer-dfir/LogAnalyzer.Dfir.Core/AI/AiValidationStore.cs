@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.AI;
 
@@ -46,7 +47,7 @@ public static class AiValidationStore
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            error = ex.Message;
+            error = ErrorText.Of(ex);
             return null;
         }
     }

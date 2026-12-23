@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Reporting;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.Services
 {
@@ -76,7 +77,7 @@ namespace LogAnalyzer.UI.Services
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
             {
-                return ActiveThreatIntel.None("pachetul de informații despre amenințări nu a putut fi citit: " + ex.Message);
+                return ActiveThreatIntel.None("pachetul de informații despre amenințări nu a putut fi citit: " + ErrorText.Of(ex));
             }
         }
     }

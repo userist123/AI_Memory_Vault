@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -42,7 +43,7 @@ public sealed class SetupApiLogCollector : ICollector
                 if (new FileInfo(f).Length > LogAnalyzer.Dfir.Devices.SetupApiLogParser.MaxLogBytes) { o.Errors.Add($"{Path.GetFileName(f)}: mai mare decât limita de citire, necopiat"); continue; }
                 o.Evidence.Add(ctx.Case.ImportFile(f, "SetupAPI", LogAnalyzer.Dfir.Devices.SetupApiLogParser.SourceTypeName, TemporalType.Historical, Name, Version));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ex.Message}"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ErrorText.Of(ex)}"); }
         }
         o.Status = o.Evidence.Count == 0 ? EvidenceStatus.Failed : o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;

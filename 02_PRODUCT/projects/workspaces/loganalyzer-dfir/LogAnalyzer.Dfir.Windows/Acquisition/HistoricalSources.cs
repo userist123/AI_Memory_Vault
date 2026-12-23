@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -104,7 +105,7 @@ public sealed class ArchivedLogsCollector : ICollector
                 o.Evidence.Add(ctx.Case.ImportFile(s.Path, "Historical:" + source, s.Kind == "evtx" ? "EventLog:" + source : s.Kind, TemporalType.Historical, Name, Version,
                     notes: $"Sursă istorică ({s.Origin}): {s.Path}"));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{System.IO.Path.GetFileName(s.Path)}: {ex.Message}"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{System.IO.Path.GetFileName(s.Path)}: {ErrorText.Of(ex)}"); }
         }
         o.Status = o.Evidence.Count == 0 ? EvidenceStatus.Failed : o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;

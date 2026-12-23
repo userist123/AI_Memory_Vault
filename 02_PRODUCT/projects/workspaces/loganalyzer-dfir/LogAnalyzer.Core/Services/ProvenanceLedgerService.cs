@@ -4,6 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services
 {
@@ -123,7 +124,7 @@ namespace LogAnalyzer.Core.Services
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                LastSaveError = $"{ex.GetType().Name}: {ex.Message}";
+                LastSaveError = $"{ErrorText.Of(ex)}";
             }
         }
 
@@ -141,7 +142,7 @@ namespace LogAnalyzer.Core.Services
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
                 // Never start a fresh chain over an unreadable ledger: that would overwrite the only copy of the history.
-                LoadError = $"Registrul existent {_ledgerFilePath} nu a putut fi citit ({ex.GetType().Name}: {ex.Message}); a fost păstrat neatins.";
+                LoadError = $"Registrul existent {_ledgerFilePath} nu a putut fi citit ({ErrorText.Of(ex).TrimEnd('.')}); a fost păstrat neatins.";
                 _ledgerFilePath = Path.Combine(Path.GetDirectoryName(_ledgerFilePath) ?? ".",
                     $"{Path.GetFileNameWithoutExtension(_ledgerFilePath)}.after-load-failure-{DateTime.UtcNow:yyyyMMddTHHmmssZ}.json");
             }

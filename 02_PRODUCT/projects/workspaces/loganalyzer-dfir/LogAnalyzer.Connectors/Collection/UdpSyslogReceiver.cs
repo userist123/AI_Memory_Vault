@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Services.Connectivity;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Connectors.Collection
 {
@@ -104,11 +105,11 @@ namespace LogAnalyzer.Connectors.Collection
                 }
                 catch (Exception ex) when (ex is SocketException or IOException or UnauthorizedAccessException or InvalidOperationException or ObjectDisposedException)
                 {
-                    logCallback($"[SYSLOG ERROR] {ex.Message}");
+                    logCallback($"[SYSLOG ERROR] {ErrorText.Of(ex)}");
                 }
                 finally
                 {
-                    try { ingest?.Dispose(); } catch (IOException ex) { logCallback($"[SYSLOG ERROR] jurnalul nu a putut fi închis: {ex.Message}"); }
+                    try { ingest?.Dispose(); } catch (IOException ex) { logCallback($"[SYSLOG ERROR] jurnalul nu a putut fi închis: {ErrorText.Of(ex)}"); }
                     _isActive = false;
                     _udpListener?.Close();
                     _udpListener = null;

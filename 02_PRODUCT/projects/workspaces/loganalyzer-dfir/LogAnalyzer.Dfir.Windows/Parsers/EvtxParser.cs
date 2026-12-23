@@ -249,7 +249,7 @@ public sealed class EvtxParser : EvidenceParserBase
                     read = ToEvent(course.Item, values);
                 }
                 catch (MotorException ex) { return ex.Message; }
-                catch (Exception ex) when (IsRecordError(ex)) { return $"o înregistrare dată de el nu a putut fi folosită ({(ex is InvalidDataException ? ex.Message : ex.GetType().Name)})"; }
+                catch (Exception ex) when (IsRecordError(ex)) { return $"o înregistrare dată de el nu a putut fi folosită ({(ex is InvalidDataException ? ErrorText.Of(ex) : ex.GetType().Name)})"; }
                 course.Add(values, read, byMotor: true);
             }
         }

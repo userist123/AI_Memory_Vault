@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.UI.Services;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -34,7 +35,7 @@ namespace LogAnalyzer.UI.ViewModels
                 devices = inv.Devices;
                 foreach (var p in inv.Problems) notes.Add("inventarul dispozitivelor: " + p);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Mediile stației nu au putut fi citite: " + ex.Message; return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Mediile stației nu au putut fi citite: " + ErrorText.Of(ex); return; }
             var doc = MediaHistoryFlows.FromControl(_report, devices, HardwareIdOrUnknown(), DateTimeOffset.UtcNow, notes);
             var cert = PickCardCertificate("Semnează exportul istoricului mediilor (ofițerul de securitate)");
             if (cert is null) return;
@@ -60,7 +61,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
             {
-                Status = "Istoricul mediilor NU a fost exportat: " + ex.Message;
+                Status = "Istoricul mediilor NU a fost exportat: " + ErrorText.Of(ex);
             }
         }
     }

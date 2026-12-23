@@ -13,6 +13,7 @@ using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.Dfir.Windows.Audit;
 using LogAnalyzer.UI.Services;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -136,7 +137,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var install = LogAnalyzer.Dfir.Windows.Acquisition.AppInstallTraces.ReadInstall();
                 return AnchorWriter.Write(log, AuthApp.Record, install.Utc, install.Basis, OfficerState.Current().Detail, reason);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new AnchorWriteResult(null, null, "Codul de ancorare nu a fost emis: " + ex.Message); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new AnchorWriteResult(null, null, "Codul de ancorare nu a fost emis: " + ErrorText.Of(ex)); }
         }
 
         [RelayCommand]
@@ -174,7 +175,7 @@ namespace LogAnalyzer.UI.ViewModels
                               "Ardeți folderul pe un CD-R (se scrie o singură dată), notați pe disc data și stația și predați-l ofițerului de securitate.";
                 Status = "Jurnalul aplicației a fost copiat pentru CD-R.";
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Copierea jurnalului nu s-a putut face: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Copierea jurnalului nu s-a putut face: " + ErrorText.Of(ex); }
         }
 
         /// <summary>The qualified signing certificate on the inserted card, picked when there are several; null with the reason in Status.</summary>
@@ -209,10 +210,10 @@ namespace LogAnalyzer.UI.ViewModels
             catch (SignedButNotVerifiedException ex)
             {
                 signedPath = ex.SignedPath;
-                notDone.Add("verificarea semnăturii nu s-a putut face: " + ex.Message);
+                notDone.Add("verificarea semnăturii nu s-a putut face: " + ErrorText.Of(ex));
                 notDone.Add("semnarea nu a fost trecută în jurnalul de audit (se trece după verificare: „Verifică raport semnat…”)");
             }
-            catch (Exception ex) when (SigningFailure(ex)) { Status = "Raportul NU a fost semnat: " + ex.Message; return; }
+            catch (Exception ex) when (SigningFailure(ex)) { Status = "Raportul NU a fost semnat: " + ErrorText.Of(ex); return; }
 
             // the signed file is on disk: what fails from here on is named apart and never takes the signature back
             _anchorAfterSigning = "";
@@ -262,10 +263,10 @@ namespace LogAnalyzer.UI.ViewModels
                 if (!RecordSigned(OperationAudit.ReportOfficerSigned, OperationAudit.OfficerSignedDetail(file, v.OriginalSha256, v.SignedSha256, v.SignerFingerprint, v.SignerName, v.VerdictWord)))
                     notDone.Add(NotAudited);
             }
-            catch (Exception ex) when (SigningFailure(ex)) { notDone.Add($"{NotAudited} ({ex.Message.TrimEnd('.')})"); }
+            catch (Exception ex) when (SigningFailure(ex)) { notDone.Add($"{NotAudited} ({ErrorText.Of(ex).TrimEnd('.')})"); }
             AnchorWriteResult? w;
             try { w = RecordAnchor("report.officer_signed"); }
-            catch (Exception ex) when (SigningFailure(ex)) { w = new AnchorWriteResult(null, null, ex.Message); }
+            catch (Exception ex) when (SigningFailure(ex)) { w = new AnchorWriteResult(null, null, ErrorText.Of(ex)); }
             if (w?.Anchor is not { } a) { notDone.Add("codul de ancorare de după semnare nu a fost emis" + (w?.Error is { } why ? $" ({why.TrimEnd('.')})" : " (jurnalul aplicației nu este disponibil)")); return notDone; }
             _anchorAfterSigning = a.Line;
             if (_report is not null) { _report.Anchor = a; _report.AnchoredState = w.Stored; OnPropertyChanged(nameof(AnchorLine)); OnPropertyChanged(nameof(HasAnchor)); }
@@ -294,7 +295,7 @@ namespace LogAnalyzer.UI.ViewModels
                 VerifyResult = v.ToPlainText() + (AnchorAfterSigningText() is { Length: > 0 } t ? Environment.NewLine + t : "")
                     + (notDone.Count == 0 ? "" : Environment.NewLine + "Verificarea de mai sus rămâne valabilă, dar nu s-au putut face: " + string.Join("; ", notDone) + ".");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { VerifyResult = "Fișierul nu poate fi citit: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { VerifyResult = "Fișierul nu poate fi citit: " + ErrorText.Of(ex); }
         }
 
         [RelayCommand]
@@ -314,7 +315,7 @@ namespace LogAnalyzer.UI.ViewModels
                     done.Add($"{Path.GetFileName(f)}: {kind}");
                     RecordOfficerEvent(OperationAudit.OfficerTrustImported, $"file={Path.GetFileName(f)}; kind={kind}; sha256={Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f)))}");
                 }
-                catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException) { done.Add($"{Path.GetFileName(f)}: NU — {ex.Message}"); }
+                catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException) { done.Add($"{Path.GetFileName(f)}: NU — {ErrorText.Of(ex)}"); }
             }
             OfficerInfo = "Import pentru verificarea semnăturii calificate:" + Environment.NewLine + string.Join(Environment.NewLine, done);
             Status = "Importul certificatelor CA / listelor de revocare s-a încheiat.";
@@ -386,7 +387,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException or FormatException)
             {
-                Status = "Ofițerul NU a fost înregistrat: " + ex.Message;
+                Status = "Ofițerul NU a fost înregistrat: " + ErrorText.Of(ex);
             }
         }
 

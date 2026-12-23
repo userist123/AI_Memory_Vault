@@ -6,6 +6,7 @@ using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Memory;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Acquisition;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Memory;
 
@@ -223,8 +224,8 @@ public static class VolatilityRunner
             using var doc = JsonDocument.Parse(s, new JsonDocumentOptions { MaxDepth = 256 });
             if (doc.RootElement.ValueKind != JsonValueKind.Array) return "Ieșirea nu este o listă JSON (formatul Volatility 3 cu -r json).";
         }
-        catch (JsonException ex) { return "Ieșirea nu este JSON valid: " + ex.Message; }
-        catch (IOException ex) { return "Ieșirea nu poate fi citită: " + ex.Message; }
+        catch (JsonException ex) { return "Ieșirea nu este JSON valid: " + ErrorText.Of(ex); }
+        catch (IOException ex) { return "Ieșirea nu poate fi citită: " + ErrorText.Of(ex); }
         return null;
     }
 }

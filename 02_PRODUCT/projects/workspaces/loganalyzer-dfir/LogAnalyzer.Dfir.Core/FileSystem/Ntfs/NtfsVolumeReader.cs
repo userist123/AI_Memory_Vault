@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.FileSystem.Ntfs;
 
@@ -110,7 +111,7 @@ public sealed class NtfsVolumeReader
         catch (NtfsReadException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ObjectDisposedException)
         {
-            throw new NtfsReadException($"eroare de I/O la offsetul {offset}: {ex.Message}", ex);
+            throw new NtfsReadException($"eroare de I/O la offsetul {offset}: {ErrorText.Of(ex)}", ex);
         }
     }
 

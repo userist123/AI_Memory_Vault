@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Reporting;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Detection;
 
@@ -33,7 +34,7 @@ public sealed class ThreatIntelManifest
     public static ThreatIntelManifest Parse(byte[] json)
     {
         try { return JsonSerializer.Deserialize<ThreatIntelManifest>(json) ?? throw new FormatException("manifest gol"); }
-        catch (JsonException ex) { throw new FormatException("manifest JSON invalid: " + ex.Message); }
+        catch (JsonException ex) { throw new FormatException("manifest JSON invalid: " + ErrorText.Of(ex)); }
     }
 
     private static readonly Dictionary<string, string> Allowed = new(StringComparer.OrdinalIgnoreCase) { ["ioc"] = ".csv", ["yara"] = ".yar", ["sigma"] = ".yml" };
@@ -214,14 +215,14 @@ public sealed class ThreatIntelStore
         var json = File.ReadAllBytes(mp);
         sha = Sha(json);
         try { m = ThreatIntelManifest.Parse(json); }
-        catch (FormatException ex) { lines.Add(new(false, ex.Message)); return Done(false, "manifestul nu este valid"); }
+        catch (FormatException ex) { lines.Add(new(false, ErrorText.Of(ex))); return Done(false, "manifestul nu este valid"); }
         var problems = m.Problems();
         if (problems.Count > 0) { lines.Add(new(false, string.Join("; ", problems) + ".")); return Done(false, "manifestul nu este valid"); }
         lines.Add(new(true, $"Pachetul „{m.PackageId}” versiunea {m.Version}, emis la {m.IssuedUtc:yyyy-MM-dd} de „{m.Publisher}”, {m.Files.Count} fișiere de reguli, SHA-256 {sha[..16]}…"));
 
         CmsResult c;
         try { c = verifier.Verify(File.ReadAllBytes(sp), json); }
-        catch (Exception ex) when (ex is CryptographicException or ArgumentException or FormatException) { c = new CmsResult(false, null, ex.Message); }
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException or FormatException) { c = new CmsResult(false, null, ErrorText.Of(ex)); }
         if (!c.Ok || c.Signer is null) { lines.Add(new(false, "Semnătura: " + (c.Problem.Length > 0 ? c.Problem : "nu se verifică") + ".")); return Done(false, "semnătura nu corespunde manifestului"); }
         fp = OfficerFingerprint.Of(c.Signer); name = OfficerFingerprint.CommonName(c.Signer);
         lines.Add(new(true, "Semnătura corespunde exact manifestului."));
@@ -284,7 +285,7 @@ public sealed class ThreatIntelStore
         catch (Exception ex) when (ex is not OutOfMemoryException and not SealingKeyUnavailableException)
         {
             if (Directory.Exists(StagingDir)) foreach (var d in Directory.GetDirectories(StagingDir).Where(d => !before.Contains(d))) DeleteTree(d);
-            return (new ThreatIntelCheck(ThreatIntelVerdict.Refused, "pachetul nu a putut fi citit: " + ex.Message, [new(false, ex.GetType().Name + ": " + ex.Message)], null, "", "", ""), null);
+            return (new ThreatIntelCheck(ThreatIntelVerdict.Refused, "pachetul nu a putut fi citit: " + ErrorText.Of(ex), [new(false, ErrorText.Of(ex))], null, "", "", ""), null);
         }
     }
 
@@ -428,7 +429,7 @@ public sealed class ThreatIntelStore
         // a file of the store that cannot be read is said as such, never as „no package”
         try { return LoadActiveCore(verifier, trust, trustedPublishers, snapshotRoot); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { return ActiveThreatIntel.None("pachetul de informații despre amenințări nu poate fi citit: " + ex.Message); }
+        { return ActiveThreatIntel.None("pachetul de informații despre amenințări nu poate fi citit: " + ErrorText.Of(ex)); }
     }
 
     private ActiveThreatIntel LoadActiveCore(ICmsDetachedVerifier verifier, QualifiedSignatureTrust trust, IReadOnlyList<string> trustedPublishers, string? snapshotRoot)

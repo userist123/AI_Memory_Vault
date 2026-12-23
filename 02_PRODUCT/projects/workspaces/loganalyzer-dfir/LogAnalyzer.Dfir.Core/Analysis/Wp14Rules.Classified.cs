@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 using static LogAnalyzer.Dfir.Analysis.Wp11Rules;
 
 namespace LogAnalyzer.Dfir.Analysis;
@@ -59,7 +60,7 @@ public static partial class Wp14Rules
             {
                 FindingId = c.NextId(), RuleId = ClassifiedAccessRuleId, Title = "Accesul la fișierele clasificate nu a putut fi analizat",
                 Severity = Severity.Info, Category = c.FindingCategory, Classification = Classification.Unproven, Confidence = Confidence.Low,
-                Description = $"Analiza accesului și a ieșirilor fișierelor clasificate a eșuat ({ex.GetType().Name}: {ex.Message}); nicio ieșire nu a fost evaluată.",
+                Description = $"Analiza accesului și a ieșirilor fișierelor clasificate a eșuat ({ErrorText.Of(ex).TrimEnd('.')}); nicio ieșire nu a fost evaluată.",
                 ClassificationReason = "Eroare la analiză, nu o observație.", SemanticType = SemanticType.Observation,
             });
             return;

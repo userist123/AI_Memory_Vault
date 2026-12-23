@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -52,7 +53,7 @@ public sealed class BitLockerCollector : ICollector
         try { snap = _read(); }
         catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Security.SecurityException or System.Runtime.InteropServices.COMException or InvalidOperationException)
         {
-            snap = new BitLockerSnapshot(Environment.MachineName, "", null, ex is UnauthorizedAccessException ? BitLockerFailure.AccessDenied : BitLockerFailure.Other, ex.Message);
+            snap = new BitLockerSnapshot(Environment.MachineName, "", null, ex is UnauthorizedAccessException ? BitLockerFailure.AccessDenied : BitLockerFailure.Other, ErrorText.Of(ex));
         }
         ct.ThrowIfCancellationRequested();
         if (snap.Volumes is null)
@@ -122,15 +123,15 @@ public sealed class BitLockerCollector : ICollector
         }
         catch (ManagementException ex) when (ex.ErrorCode is ManagementStatus.InvalidNamespace or ManagementStatus.InvalidClass or ManagementStatus.NotFound)
         {
-            return new BitLockerSnapshot(machine, systemDrive, null, BitLockerFailure.NamespaceMissing, ex.Message);
+            return new BitLockerSnapshot(machine, systemDrive, null, BitLockerFailure.NamespaceMissing, ErrorText.Of(ex));
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException || ex is ManagementException { ErrorCode: ManagementStatus.AccessDenied })
         {
-            return new BitLockerSnapshot(machine, systemDrive, null, BitLockerFailure.AccessDenied, ex.Message);
+            return new BitLockerSnapshot(machine, systemDrive, null, BitLockerFailure.AccessDenied, ErrorText.Of(ex));
         }
         catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException or InvalidOperationException)
         {
-            return new BitLockerSnapshot(machine, systemDrive, null, BitLockerFailure.Other, ex.Message);
+            return new BitLockerSnapshot(machine, systemDrive, null, BitLockerFailure.Other, ErrorText.Of(ex));
         }
     }
 

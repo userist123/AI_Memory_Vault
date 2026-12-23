@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.IO;
 
@@ -159,7 +160,7 @@ public static class NativeLibraryManifest
         var manifestPath = Path.Combine(directory, FileName);
         if (!File.Exists(manifestPath)) return new(false, [$"{FileName} lipsește"]);
         try { return VerifyText(directory, File.ReadAllText(manifestPath)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(false, ["manifestul nu poate fi citit: " + ex.Message]); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(false, ["manifestul nu poate fi citit: " + ErrorText.Of(ex)]); }
     }
 
     /// <param name="selfFileName">
@@ -193,7 +194,7 @@ public static class NativeLibraryManifest
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            problems.Add("folderul aplicației nu poate fi citit: " + ex.Message);
+            problems.Add("folderul aplicației nu poate fi citit: " + ErrorText.Of(ex));
         }
         return new(problems.Count == 0, problems);
     }

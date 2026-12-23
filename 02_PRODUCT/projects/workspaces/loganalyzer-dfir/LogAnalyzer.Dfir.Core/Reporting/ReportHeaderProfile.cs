@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Reporting;
 
@@ -37,7 +38,7 @@ public sealed class ReportHeaderProfile
             if (!File.Exists(p)) return new ReportHeaderProfile();
             return JsonSerializer.Deserialize<ReportHeaderProfile>(File.ReadAllText(p)) ?? new ReportHeaderProfile();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { problem = ex.Message; return new ReportHeaderProfile(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { problem = ErrorText.Of(ex); return new ReportHeaderProfile(); }
     }
 
     public static void Save(ReportHeaderProfile h, string? path)

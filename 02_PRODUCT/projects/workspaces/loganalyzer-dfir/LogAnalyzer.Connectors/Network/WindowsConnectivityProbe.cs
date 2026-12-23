@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services.Connectivity
 {
@@ -44,7 +45,7 @@ namespace LogAnalyzer.Core.Services.Connectivity
             }
             catch (NetworkInformationException ex)
             {
-                details.Add($"NetworkInterface indisponibil: {ex.Message}");
+                details.Add($"NetworkInterface indisponibil: {ErrorText.Of(ex)}");
                 return new ConnectivitySnapshot(ConnectivityState.Unknown, "none", details, DateTime.UtcNow);
             }
         }
@@ -71,7 +72,7 @@ namespace LogAnalyzer.Core.Services.Connectivity
         public static IReadOnlyList<string> OrReason(Func<IEnumerable<string>> describe)
         {
             try { return describe().ToList(); }
-            catch (NetworkInformationException ex) { return [$"NetworkInterface indisponibil: {ex.Message}"]; }
+            catch (NetworkInformationException ex) { return [$"NetworkInterface indisponibil: {ErrorText.Of(ex)}"]; }
         }
 
         private static IEnumerable<string> DescribeInterfaces()

@@ -141,7 +141,7 @@ namespace LogAnalyzer.UI.Services
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Problem = "fișierul nu poate fi scris: " + ex.Message;
+                Problem = "fișierul nu poate fi scris: " + ErrorText.Of(ex);
                 return false;
             }
         }

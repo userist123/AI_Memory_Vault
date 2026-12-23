@@ -125,7 +125,7 @@ public sealed class MotorProcess : IMotorReading
             while (open.TryPop(out var resource)) resource.Dispose();
             if (ex is MotorException or OperationCanceledException or OutOfMemoryException) throw;
             // any other error of these steps means the same: the engine does not run, and the caller goes on with the Windows reader
-            throw new MotorException($"nu a putut fi pregătit ({ex.GetType().Name}: {ex.Message})", ex);
+            throw new MotorException($"nu a putut fi pregătit ({LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')})", ex);
         }
     }
 

@@ -13,6 +13,7 @@ using LogAnalyzer.Infrastructure.Services;
 using LogAnalyzer.UI.ViewModels;
 using LogAnalyzer.UI.Services;
 using LogAnalyzer.UI.Views;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI
 {
@@ -211,7 +212,7 @@ namespace LogAnalyzer.UI
                     args.Handled = true;
                     if (decision == UnhandledDecision.ContinueWithMessage)
                     {
-                        MessageBox.Show($"Operația nu a putut fi finalizată:\n{StartupLog.Redact(args.Exception.Message)}\n\nAplicația continuă; repetați operația după ce cauza este înlăturată.",
+                        MessageBox.Show($"Operația nu a putut fi finalizată:\n{StartupLog.Redact(ErrorText.Of(args.Exception))}\n\nAplicația continuă; repetați operația după ce cauza este înlăturată.",
                             "LogAnalyzer", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
@@ -324,7 +325,7 @@ namespace LogAnalyzer.UI
                 catch (InvalidOperationException ex)
                 {
                     Step(debugLogPath, "Licence activation not recorded in the auth audit; shutting down.\n");
-                    MessageBox.Show(ex.Message + " Aplicația se închide.", "LogAnalyzer – licență", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(ErrorText.Of(ex) + " Aplicația se închide.", "LogAnalyzer – licență", MessageBoxButton.OK, MessageBoxImage.Error);
                     splash.Close();
                     this.Shutdown();
                     return;
@@ -389,7 +390,7 @@ namespace LogAnalyzer.UI
             catch (Exception ex)
             {
                 StartupLog.Append(crashLogPath, $"CRASH: {ex}", reset: true);
-                MessageBox.Show($"Eroare critică la pornire:\n\n{StartupLog.Redact(ex.Message)}\n\nDetaliile tehnice sunt în %LOCALAPPDATA%\\LogAnalyzer\\logs\\startup_crash.log.",
+                MessageBox.Show($"Eroare critică la pornire:\n\n{StartupLog.Redact(ErrorText.Of(ex))}\n\nDetaliile tehnice sunt în %LOCALAPPDATA%\\LogAnalyzer\\logs\\startup_crash.log.",
                     "Eroare LogAnalyzer", MessageBoxButton.OK, MessageBoxImage.Error);
                 try { splash?.Close(); } catch {}
                 this.Shutdown();

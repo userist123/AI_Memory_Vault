@@ -70,7 +70,7 @@ namespace LogAnalyzer.UI.Services
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                problem = "Lista fișierelor din pachet nu a putut fi citită: " + ex.Message;
+                problem = "Lista fișierelor din pachet nu a putut fi citită: " + ErrorText.Of(ex);
                 return (false, 0, []);
             }
 
@@ -96,7 +96,7 @@ namespace LogAnalyzer.UI.Services
                     if (!expected.ContainsKey(relative)) different.Add("nu era în pachet: " + relative);
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { different.Add("folderul programului nu a putut fi citit în întregime: " + ex.Message); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { different.Add("folderul programului nu a putut fi citit în întregime: " + ErrorText.Of(ex)); }
             return (different.Count == 0, expected.Count, different);
         }
 

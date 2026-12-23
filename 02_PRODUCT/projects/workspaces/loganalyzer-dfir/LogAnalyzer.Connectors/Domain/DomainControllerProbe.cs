@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using LogAnalyzer.Core.Services.Connectivity;
 using LogAnalyzer.Dfir.Windows.Audit;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Connectors.Domain;
 
@@ -76,7 +77,7 @@ public sealed class DomainControllerProbe : IDomainControllerProbe
         catch (TimeoutException) { return new(DcProbeOutcome.TimedOut, "", [], TimedOutText()); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return Cancelled("", []); }
         catch (Exception ex) when (ex is SocketException or System.ComponentModel.Win32Exception or ArgumentException or InvalidOperationException)
-        { return new(DcProbeOutcome.NotResolved, "", [], ex.Message); }
+        { return new(DcProbeOutcome.NotResolved, "", [], ErrorText.Of(ex)); }
         if (found is not { } dc || dc.Addresses.Count == 0)
             return new(DcProbeOutcome.NotResolved, found?.Name ?? "", [], "Localizatorul de domeniu al Windows (DsGetDcName) nu a găsit un controler." + Via(found?.Via));
 

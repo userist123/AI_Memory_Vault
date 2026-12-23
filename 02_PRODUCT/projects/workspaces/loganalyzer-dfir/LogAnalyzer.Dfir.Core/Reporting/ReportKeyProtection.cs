@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Reporting;
 
@@ -67,7 +68,7 @@ public static class ReportKeyProtection
                 return Convert.ToBase64String(plain);
             }
         }
-        catch (FormatException ex) { throw new CryptographicException("Fișierul cheii este deteriorat: " + ex.Message); }
+        catch (FormatException ex) { throw new CryptographicException("Fișierul cheii este deteriorat: " + ErrorText.Of(ex)); }
         throw new CryptographicException("Format de cheie necunoscut.");
     }
 

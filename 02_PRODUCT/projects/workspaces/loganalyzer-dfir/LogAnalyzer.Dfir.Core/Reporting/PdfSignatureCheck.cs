@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Reporting;
 
@@ -44,7 +45,7 @@ public sealed class PdfSignatureCheck
         try { r.Problem = r.Run(cms); }
         catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException or IndexOutOfRangeException or InvalidOperationException
                                        or NotSupportedException or System.Security.Cryptography.CryptographicException)
-        { r.Problem = "documentul semnat nu poate fi citit (" + ex.Message + ")"; r.Signer = null; }
+        { r.Problem = "documentul semnat nu poate fi citit (" + ErrorText.Of(ex).TrimEnd('.') + ")"; r.Signer = null; }
         return r;
     }
 

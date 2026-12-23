@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Case;
 
@@ -78,7 +79,7 @@ public static class AuditAnchor
         ChainVerification plain;
         try { entries = Entries(logPath); plain = new HashChain(logPath).VerifyPlainChain(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { return new(AnchorContinuityStatus.Unreadable, "Jurnalul aplicației nu a putut fi citit: " + ex.Message, code, null); }
+        { return new(AnchorContinuityStatus.Unreadable, "Jurnalul aplicației nu a putut fi citit: " + ErrorText.Of(ex), code, null); }
         if (plain.Status == ChainStatus.Broken)
             return new(AnchorContinuityStatus.Rewritten, $"Jurnalul aplicației are o verigă ruptă ({plain.Reason}), deci a fost modificat după scriere.", code, null);
         if (entries.Count > 0)

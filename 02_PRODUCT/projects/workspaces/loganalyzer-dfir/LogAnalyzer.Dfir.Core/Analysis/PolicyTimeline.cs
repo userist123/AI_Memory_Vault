@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Policy;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Analysis;
 
@@ -277,7 +278,7 @@ public static class PolicyTimeline
                 all.AddRange(ExpectedSetting.From(doc));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
-            { issues.Add($"{row.PolicyPath}: {ex.Message}"); }
+            { issues.Add($"{row.PolicyPath}: {ErrorText.Of(ex)}"); }
         }
         return all;
     }

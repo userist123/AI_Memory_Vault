@@ -7,6 +7,7 @@ using System.Text;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.Registers;
 using LogAnalyzer.Dfir.Reporting;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.Services
 {
@@ -86,7 +87,7 @@ namespace LogAnalyzer.UI.Services
                 try { json = File.ReadAllBytes(p); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    list.Add(new MediaHistoryCheck(false, name, "fișierul nu poate fi citit: " + ex.Message, [new VerificationLine(false, ex.Message)], null, "", "", ""));
+                    list.Add(new MediaHistoryCheck(false, name, "fișierul nu poate fi citit: " + ErrorText.Of(ex), [new VerificationLine(false, ErrorText.Of(ex))], null, "", "", ""));
                     continue;
                 }
                 var sig = p + MediaHistoryExport.SignatureExtension;

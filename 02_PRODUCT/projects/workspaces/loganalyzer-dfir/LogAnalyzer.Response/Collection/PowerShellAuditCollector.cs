@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Services.Connectivity;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Response.Collection
 {
@@ -85,7 +86,7 @@ namespace LogAnalyzer.Response.Collection
             if (BuildScriptSha256.Length != 64) return "[ERROR] Amprenta scriptului de colectare nu există în aplicație (resursă lipsă); colectarea nu pornește.";
             string actual;
             try { actual = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(scriptPath))); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"[ERROR] Scriptul de colectare nu poate fi citit ({ex.Message}); colectarea nu pornește."; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return $"[ERROR] Scriptul de colectare nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')}); colectarea nu pornește."; }
             return actual == BuildScriptSha256 ? null
                 : $"[ERROR] Scriptul de colectare a fost modificat după construirea aplicației: amprenta SHA-256 a fișierului este {actual}, cea a versiunii livrate este {BuildScriptSha256}. Colectarea nu pornește; reinstalați pachetul.";
         }
@@ -183,7 +184,7 @@ namespace LogAnalyzer.Response.Collection
                 }
                 catch (Exception ex)
                 {
-                    logCallback($"[ERROR] Excepție la rularea scriptului: {ex.Message}");
+                    logCallback($"[ERROR] Excepție la rularea scriptului: {ErrorText.Of(ex)}");
                 }
             });
         }

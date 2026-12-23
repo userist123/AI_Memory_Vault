@@ -93,7 +93,7 @@ namespace LogAnalyzer.UI.Services
                 var verdict = AuthApp.Service.VerifyAuditSnapshot(out var content);
                 return Read(verdict, content);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new("Jurnalul de audit nu a putut fi citit: " + ex.Message, false, []); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new("Jurnalul de audit nu a putut fi citit: " + ErrorText.Of(ex), false, []); }
         }
 
         /// <summary>The newest entries first. A journal that does not verify proves nothing, so none of its entries is shown.</summary>
@@ -179,7 +179,7 @@ namespace LogAnalyzer.UI.Services
                 return RoText.Count(cases, "caz", "cazuri") + ", " + Size(bytes)
                     + (unread > 0 ? $" (mărimea nu a putut fi citită pentru {RoText.CountMasc(unread, "caz", "cazuri")})" : "");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "folderul cazurilor nu a putut fi citit: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "folderul cazurilor nu a putut fi citit: " + ErrorText.Of(ex); }
         }
 
         private static readonly EnumerationOptions Every = new() { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint };

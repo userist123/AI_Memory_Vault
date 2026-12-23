@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Formats.Asn1;
 using System.Security.Cryptography;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Integrity;
 
@@ -54,7 +55,7 @@ public static class EmbeddedSignature
                 return new(false, Detail: "amprenta din semnătură nu corespunde conținutului fișierului");
             return new(true, signed.SignerThumbprint, signed.SignerName);
         }
-        catch (InvalidDataException ex) { return new(false, Detail: ex.Message); }
+        catch (InvalidDataException ex) { return new(false, Detail: ErrorText.Of(ex)); }
         catch (Exception ex) { return new(false, Detail: $"verificarea a eșuat ({ex.GetType().Name})"); }   // never an exception that skips the decision
     }
 

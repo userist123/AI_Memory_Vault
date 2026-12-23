@@ -11,6 +11,6 @@ public static class ReadFailure
         int code = ex.HResult & 0xFFFF;
         // Windows: sharing / lock violation. Elsewhere (tests): the advisory lock answers EWOULDBLOCK.
         if (code is 32 or 33 || (!OperatingSystem.IsWindows() && code == 11)) return "fișierul este ținut deschis de alt program";
-        return "fișierul nu poate fi citit: " + ex.Message;
+        return "fișierul nu poate fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
     }
 }

@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -36,7 +37,7 @@ public sealed class SoftwareHiveCollector : ICollector
         try { save = _run(ToolRunner.System32("reg.exe"), ["save", @"HKLM\SOFTWARE", dest, "/y"], logDir, "reg_save_software", TimeSpan.FromMinutes(10), ct); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            o.Errors.Add($"reg save SOFTWARE: nu a putut fi pornit sau scris ({ex.Message}); hive-ul SOFTWARE live lipsește din analiză");
+            o.Errors.Add($"reg save SOFTWARE: nu a putut fi pornit sau scris ({ErrorText.Of(ex).TrimEnd('.')}); hive-ul SOFTWARE live lipsește din analiză");
             o.Status = EvidenceStatus.Failed;
             return o;
         }

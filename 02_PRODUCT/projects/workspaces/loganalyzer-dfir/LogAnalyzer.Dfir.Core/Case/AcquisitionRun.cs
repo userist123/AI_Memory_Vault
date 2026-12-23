@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Case;
 
@@ -243,13 +244,13 @@ public static class AcquisitionRunVerifier
 
         string[] files;
         try { files = Directory.EnumerateFiles(dir, "*.json", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.Ordinal).ToArray(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new("folderul fișelor de colectare nu a putut fi citit: " + ex.Message, runs); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new("folderul fișelor de colectare nu a putut fi citit: " + ErrorText.Of(ex), runs); }
 
         IReadOnlyList<EvidenceItem>? store = null;
         string? storeProblem = null;
         try { store = ws.LoadEvidence(); }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
-        { storeProblem = "indexul probelor nu a putut fi citit: " + ex.Message; }
+        { storeProblem = "indexul probelor nu a putut fi citit: " + ErrorText.Of(ex); }
         var byId = new Dictionary<string, EvidenceItem>(StringComparer.Ordinal);
         foreach (var e in store ?? []) if (e.EvidenceId is not null) byId.TryAdd(e.EvidenceId, e);
 
@@ -262,7 +263,7 @@ public static class AcquisitionRunVerifier
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             foreach (var f in files) runs.Add(new(Path.GetFileName(f), Path.GetFileNameWithoutExtension(f), null, []));
-            return new("registrul rezultatelor nu a putut fi citit: " + ex.Message, runs);
+            return new("registrul rezultatelor nu a putut fi citit: " + ErrorText.Of(ex), runs);
         }
 
         foreach (var file in files)
@@ -323,7 +324,7 @@ public static class AcquisitionRunVerifier
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or NotSupportedException or IOException or UnauthorizedAccessException)
         {
-            problem = "fișa nu a putut fi citită: " + ex.Message;
+            problem = "fișa nu a putut fi citită: " + ErrorText.Of(ex);
             return null;
         }
     }
@@ -399,7 +400,7 @@ public static class AcquisitionRunVerifier
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return R(AcquisitionFindingKind.ItemUnreadable, $"nu a putut fi citit: {ex.Message}");
+            return R(AcquisitionFindingKind.ItemUnreadable, $"nu a putut fi citit: {ErrorText.Of(ex)}");
         }
     }
 }

@@ -1,5 +1,6 @@
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.Devices;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.IO;
 
@@ -420,5 +421,5 @@ public static class DataRootGuard
     internal static string Shown(string text) => text.Replace(@"\\?\", "", StringComparison.Ordinal);
 
     /// <summary>The reason of a failure as part of a sentence: what Windows says ends in a full stop, and may repeat a very long path.</summary>
-    internal static string Why(Exception ex) => Short(Shown(ex.Message).TrimEnd('.', ' '));
+    internal static string Why(Exception ex) => Short(Shown(ErrorText.Of(ex)).TrimEnd('.', ' '));
 }

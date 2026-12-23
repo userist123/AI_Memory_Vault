@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Privacy;
 
@@ -150,7 +151,7 @@ public static class Redactions
                 if (r is not null && IdRx.IsMatch(r.Id) && Path.GetFileNameWithoutExtension(f) == r.Id) list.Add(r);
                 else problems?.Add(Path.GetFileName(f) + ": nu este o înregistrare de redactare validă");
             }
-            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { problems?.Add(Path.GetFileName(f) + ": " + ex.Message); }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { problems?.Add(Path.GetFileName(f) + ": " + ErrorText.Of(ex)); }
         }
         return list.OrderByDescending(r => r.Id, StringComparer.Ordinal).ToList();
     }
