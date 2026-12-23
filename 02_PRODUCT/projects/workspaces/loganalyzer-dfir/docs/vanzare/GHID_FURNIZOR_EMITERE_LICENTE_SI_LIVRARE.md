@@ -31,10 +31,10 @@ LogAnalyzer.KeyGen license-keygen E:\chei\licenta.key E:\chei\licenta-publica.tx
 | Variabilă | Ce conține | Fără ea |
 |---|---|---|
 | `LOGANALYZER_LICENSE_PUBLIC_KEYS` | numai dacă pachetele trebuie construite cu altă cheie decât cea din depozit: cheia publică de licență (base64); mai multe chei pe linii separate sau cu `;` | se folosește cheia din `LogAnalyzer.Core/Licensing/license-public-keys.txt` |
-| `LOGANALYZER_EDITION_POLICY_PUBLIC_KEY` | cheia publică a politicii de stație (secțiunea 8) | Arhipelag și Continent nu acceptă nicio politică semnată; Continent rămâne în mod izolat |
-| `LOGANALYZER_SUPPORT_CONTACT` | contactul de suport încorporat la construire: apare în „Despre și licență”, iar pagina „Raportarea unei vulnerabilități” din pachet trimite la el | programul nu arată niciun contact; CI dă numai un avertisment. **Pentru pachetul de vânzare este obligatorie** |
+| `LOGANALYZER_EDITION_POLICY_PUBLIC_KEY` | cheia publică a politicii de stație (secțiunea 8) | Arhipelag și Continent nu acceptă nicio politică semnată; în Continent funcțiile de rețea rămân oprite |
+| `LOGANALYZER_SUPPORT_CONTACT` | contactul de suport încorporat la construire: apare în „Despre și licență”, iar pagina „Raportarea unei vulnerabilități” din pachet trimite la el. Un singur rând, cel mult 200 de caractere | programul nu arată niciun contact; CI dă numai un avertisment. **Pentru pachetul de vânzare este obligatorie** |
 
-Cheia publică de licență este în depozit, în `<W>/LogAnalyzer.Core/Licensing/license-public-keys.txt`, și intră în orice pachet construit, local sau în CI. Un pachet acceptă numai licențele semnate cu perechea ei privată. Verificați perechea înainte de prima livrare: Manager Licențe spune, când încărcați cheia privată, dacă aplicația o acceptă. La schimbarea cheii adăugați linia nouă lângă cea veche; licențele emise cu o cheie scoasă din fișier nu mai sunt acceptate de pachetele noi. Fără nicio cheie, pachetul refuză orice licență, iar o etichetă de versiune eșuează.
+Cheia publică de licență este în depozit, în `<W>/LogAnalyzer.Core/Licensing/license-public-keys.txt`, și intră în orice pachet construit, local sau în CI. Un pachet acceptă numai licențele semnate cu perechea ei privată. Verificați perechea înainte de prima livrare: emiteți o licență de probă cu Manager Licențe (secțiunea 6). Mesajul de după „Generează licența” spune dacă aplicația acceptă cheia. La schimbarea cheii adăugați linia nouă lângă cea veche; licențele emise cu o cheie scoasă din fișier nu mai sunt acceptate de pachetele noi. Fără nicio cheie, pachetul refuză orice licență, iar o etichetă de versiune eșuează.
 
 ## 3. Semnarea codului (opțională, dar recomandată)
 
@@ -60,7 +60,7 @@ Ce vede clientul în varianta B: Windows poate afișa „Editor necunoscut” la
 
 ## 4. Eticheta de versiune și poarta de lansare
 
-Eticheta `loganalyzer-v1.0.0` rulează poarta în mod **enforce**: fiecare punct trebuie să fie `PASS` sau `WAIVED`. Dacă poarta eșuează, pachetele nu se mai construiesc.
+Eticheta `loganalyzer-v1.0.0` rulează poarta în mod **enforce**: fiecare punct trebuie să fie `PASS` sau `WAIVED`. Dacă poarta eșuează, pachetele nu se mai construiesc. Numărul din etichetă trebuie să fie versiunea scrisă în program (`ApplicationVersion` din `LogAnalyzer.Dfir.Core/Model/CaseInfo.cs`, aceeași cu `<Version>` din `Directory.Build.props`); altfel poarta eșuează.
 
 Punctele `real_corpus` și `differential` nu rulează în CI. Pentru ca eticheta să treacă, aveți nevoie de o derogare semnată pentru versiunea 1.0.0. Numai aceste două puncte pot fi derogate. Depozitul conține o cheie publică de derogare (`release-gate/waiver-signer-public-key.b64`), dar nicio derogare pentru 1.0.0.
 
@@ -101,9 +101,9 @@ CI (`.github/workflows/loganalyzer-dfir-build.yml`) produce pentru fiecare modul
 Tot CI face arhiva demonstrației, `LogAnalyzer-demonstratie-date-sintetice-1.0.0.zip` + `.sha256`, **numai pentru vânzător** ([ghidul de demonstrație](GHID_DEMONSTRATIE.md)). Nu se dă clientului.
 
 Listă de verificare înainte de trimitere:
-- [ ] CI verde pentru etichetă; raportul porții arată READY.
+- [ ] CI verde pentru etichetă; raportul porții arată `RELEASE READY`, nu `NOT READY`.
 - [ ] Arhiva și `.sha256` corespund (`Get-FileHash -Algorithm SHA256`).
-- [ ] În arhivă: programul modulului, `LogAnalyzer.Motor.exe`, `SHA256SUMS`, SBOM (`.cdx.json`), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html`, `THIRD_PARTY_NOTICES.md`, folderul `third-party-licenses/`, `docs/` (numai pagini `.html`, care se deschid cu dublu clic).
+- [ ] În arhivă: programul modulului, `LogAnalyzer.Motor.exe`, `SHA256SUMS` (dacă semnați, și `SHA256SUMS.p7s`), SBOM (`.cdx.json`), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html`, `THIRD_PARTY_NOTICES.md`, folderul `third-party-licenses/`, `docs/` (numai pagini `.html`, care se deschid cu dublu clic).
 - [ ] `LICENTA.html` a fost revizuit de jurist (textul este în `docs/vanzare/LICENTA_UTILIZATOR_FINAL.md`; o schimbare cere reconstruirea). Pagina nu spune că ar fi un proiect, deci verificați aici.
 - [ ] Anexa de comandă este semnată și are **data de sfârșit a suportului** și persoana clientului pentru anunțuri de securitate ([modelul](DE_COMPLETAT_DE_FURNIZOR.md)).
 - [ ] „Despre și licență” arată contactul de suport.
@@ -168,7 +168,7 @@ Consola nu scrie în registrul de licențe emise: notați singur.
 
 ## 8. Politica de stație (rețea în Continent)
 
-Fără ea, Continent rămâne în mod izolat. Cheia politicii este **alta** decât cheia de licență.
+Fără ea, în Continent funcțiile de rețea rămân oprite. Cheia politicii este **alta** decât cheia de licență.
 
 ```powershell
 # o singură dată

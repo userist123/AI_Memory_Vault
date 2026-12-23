@@ -119,7 +119,7 @@ Clienții și cercetătorii au în pachet pagina „Raportarea unei vulnerabilit
 3. Scrieți în notele de lansare ce s-a corectat, fără pașii atacului.
 4. Dacă o cheie a fost compromisă: licență sau politică de stație — pereche nouă, pachete noi și licențe reemise; semnarea codului — revocați certificatul și anunțați amprenta celui nou pe altă cale.
 
-**Problemele din componentele altora.** Construirea se oprește dacă un pachet NuGet are o vulnerabilitate cunoscută, dar verificarea are loc **numai când rulează CI**. Porniți workflow-ul „LogAnalyzer DFIR Build & Package” de mână o dată pe săptămână și după fiecare actualizare de securitate .NET. Fișierul `.cdx.json` din pachet (SBOM) spune ce componente are fiecare versiune livrată.
+**Problemele din componentele altora.** Construirea se oprește dacă un pachet NuGet are o vulnerabilitate cunoscută, dar verificarea are loc **numai când rulează CI**. Porniți workflow-ul „LogAnalyzer DFIR Build & Package” de mână o dată pe săptămână și după fiecare actualizare de securitate .NET. Motorul (`LogAnalyzer.Motor.exe`) folosește numai biblioteca standard Rust, pe care CI nu o verifică: urmăriți dumneavoastră anunțurile Rust (versiunea este în `LogAnalyzer.Motor/rust-toolchain.toml`). Fișierul `.cdx.json` din pachet (SBOM) spune ce componente are fiecare versiune livrată.
 
 ## 8. Dosarul: ce se păstrează
 

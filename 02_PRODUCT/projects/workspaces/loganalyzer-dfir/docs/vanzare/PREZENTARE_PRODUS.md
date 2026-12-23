@@ -3,9 +3,9 @@
 Aplicație Windows pentru controlul stațiilor și analiza locală a probelor digitale, fără internet. Este pentru cei care fac controale pe stații, inclusiv izolate, cu informații clasificate, și pentru echipele de răspuns la incidente. Nivelul „Simplu” nu cere pregătire IT; „Expert” arată aceleași date, cu detalii. Aplicația arată fapte și posibilități; concluzia o trage un om.
 
 ## Ce probleme rezolvă
-- **„Este stația în regulă?”** Verifică setări, conturi, jurnale și suporturi conectate. Fiecare verificare are un rezultat, cu probe: CONFORM, NECONFORM, DE VERIFICAT sau NEDETERMINAT.
+- **„Este stația în regulă?”** Verifică setări, conturi, jurnale și suporturi conectate. Fiecare verificare are un rezultat, cu motivul lui: CONFORM, NECONFORM, DE VERIFICAT, NEDETERMINAT sau NU SE APLICĂ.
 - **„Cine a lucrat, când și cu ce suport?”** Autentificări, sesiuni cu drepturi de administrator, dispozitive conectate.
-- **„Ce s-a întâmplat?”** Adună probele într-un caz, le analizează și le leagă într-o cronologie. Raportul se scrie pentru cititorul lui: scurt pentru conducere, cu detalii pentru specialiști.
+- **„Ce s-a întâmplat?”** Adună probele într-un caz, le analizează și le leagă într-o cronologie. Rezumatul cazului răspunde și la „Au plecat date?” și „Ce s-a șters și de cine?”, atât cât arată urmele. Raportul se scrie pentru cititorul lui: scurt pentru conducere, cu detalii pentru specialiști.
 - **„Ce punem în procesul-verbal?”** Raport PDF, cu amprentă SHA-256 și, opțional, semnătură cu cardul ofițerului de securitate.
 
 ## Cele trei module
@@ -15,7 +15,7 @@ Aplicație Windows pentru controlul stațiilor și analiza locală a probelor di
 | Controlul stației și raportul pentru proces-verbal; monitor de dispozitive; registre (utilizatori, transferuri) | da | da | da |
 | Investigație completă: probe, custodie, jurnale Windows, registru, cronologie, detecții, MITRE ATT&CK | da | da | da |
 | Politici și profil de proceduri | verificare | verificare și aplicare | verificare și aplicare |
-| Scriptul de audit („Colectare date”) și colectarea la distanță | nu | da | da |
+| Scriptul de audit („Colectare date”); colectarea de pe altă stație, cu un script dus pe un suport | nu | da | da |
 | Active Directory, investigație domeniu și e-mail, monitorizare în timp real | nu | da | da |
 | Izolarea proceselor suspecte; informații despre amenințări, export STIX 2.1 și MISP | nu | da | da |
 | Explicații cu un model AI local (opțional; modelul nu este inclus) | nu | nu | da |
@@ -38,7 +38,7 @@ Programele se numesc `LogAnalyzer.Standalone.exe` (Insula), `LogAnalyzer.Retea.e
 - **Nu este certificat și nu este acreditat.** Nu înlocuiește acreditarea unui sistem și nu este o expertiză. O validare criminalistică independentă nu există încă.
 - Nu dovedește că o stație este curată: ce nu a fost găsit poate să fi existat.
 - Nu blochează dispozitive și nu este antivirus sau EDR (program care oprește atacuri în timp real).
-- Nu are un registru separat al mediilor de stocare: numărul de înregistrare al fiecărui mediu se scrie în „Monitor dispozitive”, iar evidența oficială rămâne a unității.
+- Nu ține locul evidenței oficiale a suporturilor de stocare, care rămâne a unității. În „Monitor dispozitive” se scrie numai numărul de înregistrare al fiecărui suport.
 - Nu citește jurnalele Linux sau macOS.
 - Nu are SIEM (centralizarea jurnalelor), funcții de cloud sau actualizare automată și nu primește jurnale prin syslog.
 - Nu produce notificări NIS2, fișiere CASE/UCO sau Plaso și nu convertește reguli în KQL sau SPL.
