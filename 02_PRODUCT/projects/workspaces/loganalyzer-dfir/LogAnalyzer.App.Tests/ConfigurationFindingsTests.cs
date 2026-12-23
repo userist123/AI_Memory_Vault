@@ -179,7 +179,7 @@ public sealed class ConfigurationFindingsTests : IDisposable
         string text = "";
         InvestigationReportPdf.TextObserver.Value = t => text = t;
         InvestigationReportPdf.Write(r, Path.Combine(_k.Dir, Guid.NewGuid().ToString("N") + ".pdf"), "investigator");
-        int start = text.IndexOf(". Greșeli găsite\n", StringComparison.Ordinal);
+        int start = text.IndexOf(". Ce trebuie explicat sau îndreptat\n", StringComparison.Ordinal);
         Assert.True(start >= 0);
         var next = Regex.Match(text[(start + 5)..], @"\n\d+\. ");
         var sec = next.Success ? text.Substring(start, next.Index + 5) : text[start..];
@@ -189,7 +189,7 @@ public sealed class ConfigurationFindingsTests : IDisposable
         Assert.Contains("sursa orei: ultima scriere a cheii de registru", sec);
         Assert.DoesNotContain("canal: Registry", sec);   // an internal name of the channel, not a Windows event log
         Assert.Contains(@"reg query ""HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"" /v EnableLUA", sec);
-        Assert.Contains("Greșeli găsite: 2 (", text);
+        Assert.Contains("De explicat sau de îndreptat: 2 (", text);
     }
     [Fact]
     public void The_autologon_password_appears_nowhere_in_the_findings_or_the_pdf_text()

@@ -317,8 +317,8 @@ public static class InvestigationReportPdf
                     }
                     if (showMistakes)
                     {
-                        P(sc, ruleMistakes.Count == 0 ? $"Greșeli găsite: {mistakeTotal} (vezi secțiunea „Greșeli găsite”)"
-                            : $"Greșeli găsite: {mistakeTotal} (din care {RoText.Count(ruleMistakes.Count, "potrivire de reguli", "potriviri de reguli")}) — vezi secțiunea „Greșeli găsite”").Bold().FontSize(9);
+                        P(sc, ruleMistakes.Count == 0 ? $"De explicat sau de îndreptat: {mistakeTotal} (vezi secțiunea „{InvestigationReportText.MistakesHeading}”)"
+                            : $"De explicat sau de îndreptat: {mistakeTotal} (din care {RoText.Count(ruleMistakes.Count, "potrivire de reguli", "potriviri de reguli")}) — vezi secțiunea „{InvestigationReportText.MistakesHeading}”").Bold().FontSize(9);
                         if (ruleMistakes.Count > 0) P(sc, InvestigationReportText.CountedAsEvents).FontSize(7.5f);
                     }
                     Sub("Ce poate și ce nu poate dovedi acest raport");
@@ -519,7 +519,7 @@ public static class InvestigationReportPdf
                     var told = mistakes.Select(f => f.FindingId).ToHashSet(StringComparer.Ordinal);
                     var rest = InvestigationReportText.GroupFindings(others.Where(f => !told.Contains(f.FindingId)));
                     if (told.Count > 0)
-                        P(col, $"Constatările din secțiunea „Greșeli găsite” sunt descrise o singură dată, acolo." + (rest.Count > 0 ? " Aici sunt celelalte (informative, inofensive sau contrazise)." : " Alte constatări nu există.")).FontSize(7.5f);
+                        P(col, $"Constatările din secțiunea „{InvestigationReportText.MistakesHeading}” sunt descrise o singură dată, acolo." + (rest.Count > 0 ? " Aici sunt celelalte (informative, inofensive sau contrazise)." : " Alte constatări nu există.")).FontSize(7.5f);
                     else if (rest.Count == 0) P(col, "Nicio constatare.").FontColor(Muted);
                     foreach (var g in rest) FindingCard(g);
 

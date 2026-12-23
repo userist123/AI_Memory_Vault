@@ -7,7 +7,7 @@ using Xunit;
 
 namespace LogAnalyzer.App.Tests;
 
-/// <summary>Planner #11 A7: high-level rule matches (Sigma, YARA, IOC) appear in "Greșeli găsite" with the same seven labels. Synthetic data only.</summary>
+/// <summary>Planner #11 A7: high-level rule matches (Sigma, YARA, IOC) appear in "Ce trebuie explicat sau îndreptat" with the same seven labels. Synthetic data only.</summary>
 public sealed class RuleMistakesTests : IDisposable
 {
     private readonly GapsTestKit _k = new();
@@ -34,7 +34,7 @@ public sealed class RuleMistakesTests : IDisposable
 
     private static string Section(string text)
     {
-        int start = text.IndexOf(". Greșeli găsite\n", StringComparison.Ordinal);
+        int start = text.IndexOf(". Ce trebuie explicat sau îndreptat\n", StringComparison.Ordinal);
         Assert.True(start >= 0, "section missing");
         var next = Regex.Match(text[(start + 5)..], @"\n\d+\. ");
         return next.Success ? text.Substring(start, next.Index + 5) : text[start..];
@@ -63,7 +63,7 @@ public sealed class RuleMistakesTests : IDisposable
         Assert.Contains(InvestigationReportText.RuleNotProven, sec);
         Assert.Contains("Scripturi administrative legitime", sec);
         Assert.Contains("nivelul regulii: ridicat", sec);
-        Assert.Contains("Greșeli găsite: 1 (din care 1 potrivire de reguli)", text);
+        Assert.Contains("De explicat sau de îndreptat: 1 (din care 1 potrivire de reguli)", text);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public sealed class RuleMistakesTests : IDisposable
         Assert.DoesNotContain("Fișier cu șiruri neobișnuite", sec);
         Assert.Contains("Valoare potrivită: „Security 4688: powershell -enc AAAA”", sec);
         foreach (var l in Labels) Assert.Equal(2, Regex.Matches(sec, "(?m)^" + Regex.Escape(l)).Count);
-        Assert.Contains("Greșeli găsite: 2 (din care 2 potriviri de reguli)", text);
+        Assert.Contains("De explicat sau de îndreptat: 2 (din care 2 potriviri de reguli)", text);
     }
 
     [Fact]
@@ -104,6 +104,6 @@ public sealed class RuleMistakesTests : IDisposable
         Assert.Contains("apare de 3 ori pe același element", sec);
         Assert.Contains("row=9", sec);
         Assert.Contains("row=10", sec);
-        Assert.Contains("Greșeli găsite: 2 (din care 2 potriviri de reguli)", text);
+        Assert.Contains("De explicat sau de îndreptat: 2 (din care 2 potriviri de reguli)", text);
     }
 }

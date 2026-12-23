@@ -156,7 +156,7 @@ public static class InvestigationReportText
 
     // ---- "Greșeli găsite" (planner #11 A3) ----
 
-    public const string MistakesHeading = "Greșeli găsite";
+    public const string MistakesHeading = "Ce trebuie explicat sau îndreptat";
     public const int MistakesCap = 50;
     /// <summary>
     /// A line of „Cine ce a făcut” with the mark of the automatic check: the sentence of a contradicted or rejected finding never reads like the others.
