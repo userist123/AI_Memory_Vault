@@ -71,7 +71,7 @@ namespace LogAnalyzer.UI.ViewModels
                 answer =>
                 {
                     _workbenchRules ??= rules;   // read once, away from the window
-                    SearchAnswer = answer;
+                    SearchAnswer = AlertsLoaded ? answer : answer with { Note = $"{answer.Note} {AlertsNotLoaded}".Trim() };
                 },
                 ex =>
                 {

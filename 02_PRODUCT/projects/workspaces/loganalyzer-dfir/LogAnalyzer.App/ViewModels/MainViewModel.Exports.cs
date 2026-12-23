@@ -251,10 +251,11 @@ namespace LogAnalyzer.UI.ViewModels
                 oldest = _databaseService.GetEvents(to - from, from, null!, null!, null!).Where(e => e.TimeCreated != default).Select(e => e.TimeCreated).DefaultIfEmpty().Min();
             }
             return SessionScopeLines(WorkspaceSourceLine, _currentSessionHashes, events, _databaseService.GetRegistryArtifactsCount(null!),
-                _databaseService.GetTimelineCount(null!), oldest, newest);
+                _databaseService.GetTimelineCount(null!), oldest, newest, _rulesOverStoredRows);
         }
 
-        internal static IReadOnlyList<string> SessionScopeLines(string sourceLine, string sessionHashes, int events, int registry, int timeline, DateTime oldest, DateTime newest)
+        /// <param name="rulesOverStoredRows">The rules were run in this session over rows that no import of this session brought.</param>
+        internal static IReadOnlyList<string> SessionScopeLines(string sourceLine, string sessionHashes, int events, int registry, int timeline, DateTime oldest, DateTime newest, bool rulesOverStoredRows = false)
         {
             var missing = MissingFromImport(sourceLine);
             bool fromCase = missing is null;
@@ -270,7 +271,8 @@ namespace LogAnalyzer.UI.ViewModels
                     : $"Perioada evenimentelor: {EventTimeText.Utc(oldest)} – {EventTimeText.Utc(newest)}.",
             };
             if (!string.IsNullOrEmpty(missing)) lines.Insert(1, missing);
-            if (!fromCase && files.Count == 0) lines.Add("Regulile de alertare nu au rulat în această sesiune asupra acestor date.");
+            if (!fromCase && files.Count == 0 && !rulesOverStoredRows) lines.Add("Regulile de alertare nu au rulat în această sesiune asupra acestor date.");
+            else if (!fromCase && rulesOverStoredRows) lines.Add("Regulile de alertare au rulat în această sesiune asupra datelor rămase în baza de lucru" + (events > 20000 ? "; au analizat cel mult cele mai noi 20 000 de evenimente de securitate." : "."));
             else if (!fromCase && events > 20000) lines.Add("Regulile de alertare de la import au analizat cel mult cele mai noi 20 000 de evenimente de securitate.");
             lines.Add("Alertele monitorizării în timp real nu sunt incluse.");
             return lines;

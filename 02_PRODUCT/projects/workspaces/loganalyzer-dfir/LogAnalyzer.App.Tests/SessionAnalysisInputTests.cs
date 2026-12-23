@@ -53,7 +53,7 @@ public sealed class SessionAnalysisInputTests : IDisposable
             throw new DirectoryNotFoundException("LogAnalyzer.App");
         }
         var import = Source("MainViewModel.cs");
-        Assert.Contains("var (eventsForAnalysis, registryForAnalysis) = SessionAnalysisInput();", import);
+        Assert.Contains("var found = SessionRules.Run(_databaseService, _analysisEngine);", import);
         Assert.Contains("+ _sessionAnalysisScope;", import);
         Assert.DoesNotContain("new List<int> { 1102", import);   // no second list of its own
         Assert.Contains("AnalysisEngine.EventIds", Source("MainViewModel.SessionAnalysis.cs"));

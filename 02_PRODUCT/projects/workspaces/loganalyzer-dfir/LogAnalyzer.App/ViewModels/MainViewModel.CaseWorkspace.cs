@@ -50,7 +50,7 @@ namespace LogAnalyzer.UI.ViewModels
         private const string LoadedEvents = "Total înregistrări încărcate";
         // What the cards say under their numbers, by where the numbers come from.
         [ObservableProperty] private string _eventsCaption = LoadedEvents;
-        [ObservableProperty] private string _alertsCaption = "Alerte generate din evenimentele încărcate";
+        [ObservableProperty] private string _alertsCaption = AlertsOfLoadedEvents;
         [ObservableProperty] private string _hostsCaption = "Stații distincte din evenimentele încărcate";
         [ObservableProperty] private string _timelineBadge = "Din jurnale";
         public TimelineSummary ShownTimelineSummary => AdvancedCaseData.PageSummary(TimelineItems.ToList());
@@ -62,7 +62,8 @@ namespace LogAnalyzer.UI.ViewModels
         {
             ShowStandaloneHints(noEvtx);
             EventsCaption = timelineRows > 0 ? $"Înregistrări de jurnal Windows din cronologia cazului (care are {LogAnalyzer.Dfir.Language.RoText.Count(timelineRows, "rând", "rânduri")})" : caseOpen ? "Total înregistrări din cazul curent" : LoadedEvents;
-            AlertsCaption = caseOpen ? "Constatările cazului deschis" : "Alerte generate din evenimentele încărcate";
+            _alertsSource = caseOpen ? "Constatările cazului deschis" : AlertsOfLoadedEvents;
+            ShowAlertsCaption();
             HostsCaption = timelineRows > 0 ? "Stații numite în cronologia cazului" : "Stații distincte din evenimentele încărcate";
             TimelineBadge = timelineRows > 0 ? "Din cronologia cazului" : "Din jurnale";
         }
@@ -171,6 +172,7 @@ namespace LogAnalyzer.UI.ViewModels
                 Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
                 _workspaceCaseId = ws.Info.CaseId;
                 _timelineHosts = null;
+                AlertsAre($"Se încarcă în paginile avansate cazul {ws.Info.CaseId}. Până se termină, alertele lui nu sunt încărcate.");
                 ShowSourceCaptions(caseOpen: true, 0);
                 var errors = new List<string>();
                 int timelineRows = 0, timelineRecords = 0, notWhole = 0;
@@ -210,6 +212,7 @@ namespace LogAnalyzer.UI.ViewModels
                     return n;
                 }, cts.Token);
                 if (cts.IsCancellationRequested) return;
+                AlertsAre("");
                 foreach (var i in IssuesFromFindings(r.Findings.OrderByDescending(f => f.Severity).ThenBy(f => f.FirstSeenUtc ?? DateTimeOffset.MaxValue).ToList(), r.Timeline)) DetectedIssues.Add(i);
                 ShowSourceCaptions(caseOpen: true, timelineRows, noEvtx: saved == 0);
                 if (errors.Count > 0) _auditService.LogAction("CASE_WORKSPACE_ERRORS", string.Join(" | ", errors));
@@ -225,6 +228,7 @@ namespace LogAnalyzer.UI.ViewModels
                 WorkspaceSourceLine = $"Cazul {ws.Info.CaseId} nu a putut fi încărcat în paginile avansate: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')}. Paginile avansate pot fi goale sau incomplete.";
                 // nothing of the case shown before stays on the pages under this one's name
                 _timelineHosts = null;
+                AlertsAre(AlertsOfCase(ws.Info.CaseId));
                 Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
                 try
                 {

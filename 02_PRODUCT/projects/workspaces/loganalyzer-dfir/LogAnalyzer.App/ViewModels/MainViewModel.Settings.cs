@@ -80,6 +80,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 await Task.Run(_databaseService.ClearDatabase);
                 PagesShowLoadedFiles();                      // and no report names the files whose rows are gone
+                AlertsAre("");
                 Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
                 ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats(); UpdateDatabaseSize();
                 await RunAnalysisAsync(announce: false);
