@@ -172,7 +172,8 @@ public static partial class Wp14Rules
             if (c.Events.Where(e => e.Source == CapabilityUse.EventSource && e.Time.IsKnown && e.Fields.TryGetValue(CapabilityUse.DeviceField, out var d) && d == device).MaxBy(e => e.Time.Utc) is not { } u) return "";
             usedRows.Add(u);
             // a case can hold the registry of several stations: whose row this is, and which evidence
-            return $"{said} de {(u.Process.Length > 0 ? u.Process : "un program al cărui nume nu este în evidență")} ({LogAnalyzer.Dfir.Language.CaseClock.At(u.Time.Utc)}; {(u.Host.Length > 0 ? $"{(FromHistory(u) ? "istoricul" : "registrul")} stației {u.Host}, " : "")}proba {u.EvidenceId})";
+            var unsure = u.Fields.GetValueOrDefault("AccessBlocked") != "?" ? "" : said.EndsWith('ă') ? " sau numai cerută" : " sau numai cerut";   // the row does not say whether Windows refused it
+            return $"{said}{unsure} de {(u.Process.Length > 0 ? u.Process : "un program al cărui nume nu este în evidență")} ({LogAnalyzer.Dfir.Language.CaseClock.At(u.Time.Utc)}; {(u.Host.Length > 0 ? $"{(FromHistory(u) ? "istoricul" : "registrul")} stației {u.Host}, " : "")}proba {u.EvidenceId})";
         }
         var used = new[] { LastUse(CapabilityUse.Camera, "camera a fost folosită"), LastUse(CapabilityUse.Microphone, "microfonul a fost folosit") }.Where(x => x.Length > 0).ToList();
         if (used.Count > 0) desc += $" Separat, {(usedRows.Exists(FromHistory) ? "urmele copiate" : "registrul copiat")} în caz arată ultima folosire notată de Windows: {string.Join("; ", used)}. Aceasta arată programul, nu ce s-a filmat sau s-a înregistrat.";

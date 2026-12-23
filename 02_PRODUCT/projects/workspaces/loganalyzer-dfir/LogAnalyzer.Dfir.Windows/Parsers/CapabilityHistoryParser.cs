@@ -100,7 +100,9 @@ public sealed class CapabilityHistoryParser : EvidenceParserBase
         if (wal.Exists && !tooLarge)
         {
             var pair = EvidenceSqlite.WorkingCopy(fullPath, Directory.CreateDirectory(Path.Combine(work, "pereche")).FullName, DatabaseFileName, result);
-            if (!File.Exists(pair + "-wal") || SearchSqliteCopy.QuickCheck(spec, pair, ct) is null) return pair;   // a -wal that could not be copied has its own gap
+            if (!File.Exists(pair + "-wal")) return Alone(pair);   // a -wal that could not be copied, or a damaged one, has its own gap
+            if (SearchSqliteCopy.QuickCheck(spec, pair, ct) is null) return pair;
+            result.Gaps.RemoveAll(g => g.Artifact == DatabaseFileName + "-wal");   // not even the part before its damage is applied
         }
         if (wal.Exists)
         {
@@ -114,9 +116,14 @@ public sealed class CapabilityHistoryParser : EvidenceParserBase
         var alone = Path.Combine(work, DatabaseFileName);
         File.Copy(fullPath, alone);
         File.SetAttributes(alone, FileAttributes.Normal);
-        if (SearchSqliteCopy.QuickCheck(spec, alone, ct, requireTables: false) is { } unsound)
-            result.Gaps.Add(new EvidenceGap(DatabaseFileName, EvidenceStatus.Partial, unsound, "Unele rânduri pot lipsi sau pot fi citite greșit", $"Alt exemplar al fișierului {DatabaseFileName}", "Posibil"));
-        return alone;
+        return Alone(alone);
+
+        string Alone(string copy)
+        {
+            if (SearchSqliteCopy.QuickCheck(spec, copy, ct, requireTables: false) is { } unsound)
+                result.Gaps.Add(new EvidenceGap(DatabaseFileName, EvidenceStatus.Partial, unsound, "Unele rânduri pot lipsi sau pot fi citite greșit", $"Alt exemplar al fișierului {DatabaseFileName}", "Posibil"));
+            return copy;
+        }
     }
 
     /// <summary>Written by the collector when the station had no -wal beside the database: then nothing is missing.</summary>
@@ -174,7 +181,7 @@ public sealed class CapabilityHistoryParser : EvidenceParserBase
         string where = $"WHERE h.Capability IN ({string.Join(", ", ids.Keys.Select(k => k.ToString(CultureInfo.InvariantCulture)))})";
         int badTimes = 0;
         EvidenceSqlite.ReadRows(c,
-            $"SELECT h.rowid, {EvidenceSqlite.NumberSql("h.LastUsedTimeStart")}, {EvidenceSqlite.NumberSql("h.LastUsedTimeStop")}, h.Capability, {EvidenceSqlite.NumberSql("h.AccessBlocked")}, " +
+            $"SELECT h.rowid, {EvidenceSqlite.NumberSql("h.LastUsedTimeStart")}, {EvidenceSqlite.NumberSql("h.LastUsedTimeStop")}, h.Capability, CASE typeof(h.AccessBlocked) WHEN 'integer' THEN h.AccessBlocked WHEN 'null' THEN NULL ELSE '?' END, " +
             $"{Name(names, nameColumn)}, {Name("Users", "UserSid")}, {Name("AppNames", "AppName")}, {Name("ServiceNames", "ServiceName")} FROM {table} h {where} ORDER BY h.rowid DESC",
             $"SELECT count(*) FROM {table} h {where}", DatabaseFileName, "folosire", "folosiri", _maxRows,
             r => Event(r, table, ids[r.GetInt64(3)], item, ref badTimes), sink, result, ct);
@@ -199,7 +206,9 @@ public sealed class CapabilityHistoryParser : EvidenceParserBase
     private static TimelineEvent Event(SqliteDataReader r, string table, string capability, EvidenceItem item, ref int badTimes)
     {
         var known = Known[capability];
-        bool packaged = table == "PackagedUsageHistory", blocked = !r.IsDBNull(4) && r.GetValue(4) is not 0L;
+        object refusal = r.IsDBNull(4) ? 0L : r.GetValue(4);
+        // only 1 is a refusal; a value that Windows does not write there says neither that the program used the device nor that it was refused
+        bool packaged = table == "PackagedUsageHistory", blocked = refusal is 1L, unread = refusal is not (0L or 1L);
         var (start, startBad, startWritten) = TimeOf(r, 1, "LastUsedTimeStart");
         var (stop, stopBad, stopWritten) = TimeOf(r, 2, "LastUsedTimeStop");
         if (startBad || stopBad) badTimes++;
@@ -229,21 +238,22 @@ public sealed class CapabilityHistoryParser : EvidenceParserBase
                 long minutes = (long)Math.Round((to - from).TotalMinutes);
                 return begun + $" până la {CaseClock.At(to)} ({((to - from).TotalMinutes < 1 ? "sub un minut" : RoText.Count(minutes, "minut", "minute"))})";
             }
-            said = $"{known.Used} de {who}, {account}, {When()}. Arată programul, {known.NotSaid}.";
+            var used = !unread ? known.Used : known.Used + (known.Used.EndsWith('ă') ? " sau numai cerută" : " sau numai cerut");
+            said = $"{used} de {who}, {account}, {When()}{(unread ? "; valoarea care spune dacă Windows a refuzat cererea (AccessBlocked) nu poate fi citită" : "")}. Arată programul, {known.NotSaid}.";
         }
         var e = new TimelineEvent
         {
-            Time = time, TimeSemantics = blocked ? "cerere refuzată, notată de Windows" : start.IsKnown ? "începutul unei folosiri, notat de Windows" : "sfârșitul unei folosiri, notat de Windows",
+            Time = time, TimeSemantics = blocked ? "cerere refuzată, notată de Windows" : unread ? "o folosire sau numai o cerere, notată de Windows" : start.IsKnown ? "începutul unei folosiri, notat de Windows" : "sfârșitul unei folosiri, notat de Windows",
             Source = known.Device.Length > 0 ? CapabilityUse.EventSource : OtherSource, EvidenceId = item.EvidenceId, Path = packaged ? "" : name, Process = name.Length == 0 ? "" : program,
             Summary = said, TemporalType = TemporalType.Historical, Classification = Classification.Direct, Confidence = Confidence.High,
             Locator = $"{table}.rowid={r.GetInt64(0).ToString(CultureInfo.InvariantCulture)}",
             Fields = new(StringComparer.OrdinalIgnoreCase)
             {
-                [CapabilityUse.HistoryField] = capability, ["Program"] = name, ["Sid"] = sid, ["AppName"] = app, ["ServiceName"] = service, ["AccessBlocked"] = blocked ? "true" : "false",
+                [CapabilityUse.HistoryField] = capability, ["Program"] = name, ["Sid"] = sid, ["AppName"] = app, ["ServiceName"] = service, ["AccessBlocked"] = blocked ? "true" : unread ? "?" : "false",
                 ["StartWritten"] = startWritten, ["StopWritten"] = stopWritten, ["StopUtc"] = stop.UtcIso,
             },
         };
-        // the rule about cameras and microphones counts uses by this field: a refused request is not one
+        // the rule about cameras and microphones counts uses by this field: a refused request is not one; a row that does not say it stays in the rule
         if (known.Device.Length > 0 && !blocked) e.Fields[CapabilityUse.DeviceField] = known.Device;
         return e;
     }

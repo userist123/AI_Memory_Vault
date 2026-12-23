@@ -230,6 +230,87 @@ public sealed class CapabilityHistoryTests : IDisposable
         Assert.Single(Parse(mine).Rows);
     }
 
+    private const int Frame = 24 + 4096;
+
+    /// <summary>SQLite leaves out, without a word, a -wal whose header or whose frames are damaged: the last uses would be missing from a history that is read as whole (R30-5).</summary>
+    [Theory]
+    [InlineData("antet", 1)]
+    [InlineData("suma antetului", 1)]
+    [InlineData("mărimea paginii", 1)]
+    [InlineData("tăiat la 1.000 de octeți", 1)]
+    [InlineData("numai o parte din antet", 1)]
+    [InlineData("sarea primului cadru", 1)]
+    [InlineData("conținutul primului cadru", 1)]
+    [InlineData("conținutul ultimului cadru", 3)]     // what is before it is applied
+    [InlineData("ultimul cadru tăiat", 3)]
+    public void A_damaged_wal_is_said(string what, int rows)
+    {
+        var pair = Pair(Schema() + Use(Ft(T0), Ft(T0)), string.Concat(Enumerable.Range(1, 3).Select(i => Use(Ft(T0.AddDays(i)), Ft(T0.AddDays(i))))));
+        Assert.Equal(4, Parse(pair).Rows.Count);
+        var wal = File.ReadAllBytes(pair + "-wal");
+        Assert.Equal((0, true), ((wal.Length - 32) % Frame, wal.Length > 32 + 2 * Frame));
+        switch (what)
+        {
+            case "antet": wal[0] ^= 0xFF; break;
+            case "suma antetului": wal[25] ^= 1; break;
+            case "mărimea paginii": wal[10] = 0x20; break;
+            case "tăiat la 1.000 de octeți": wal = wal[..1000]; break;
+            case "numai o parte din antet": wal = wal[..20]; break;
+            case "sarea primului cadru": wal[32 + 9] ^= 1; break;
+            case "conținutul primului cadru": wal[32 + 24 + 100] ^= 1; break;
+            case "conținutul ultimului cadru": wal[^100] ^= 1; break;
+            default: wal = wal[..^100]; break;
+        }
+        File.WriteAllBytes(pair + "-wal", wal);
+        var (read, r) = Parse(pair);
+        Assert.Equal((rows, EvidenceStatus.Partial), (read.Count, r.Status));
+        var gap = Assert.Single(r.Gaps, g => g.Artifact == Name + "-wal");
+        Assert.Contains("deteriorat", gap.Reason);
+        Assert.Contains("Ultimele înregistrări", gap.Impact);
+        Assert.Equal(wal, File.ReadAllBytes(pair + "-wal"));                            // the evidence stays as it was
+    }
+
+    [Fact]
+    public void An_empty_wal_and_the_frames_of_an_earlier_round_are_normal()
+    {
+        var closed = Database(Schema() + Use(Ft(T0), Ft(T0)));
+        File.WriteAllBytes(closed + "-wal", []);
+        var (rows, r) = Parse(closed);
+        Assert.Equal((1, EvidenceStatus.Success, 0), (rows.Count, r.Status, r.Gaps.Count));
+
+        // written, moved into the database, then begun again from the start of the file: the old frames stay behind the new ones
+        var live = Database(Schema());
+        using var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = live, Pooling = false }.ToString());
+        c.Open();
+        Do(c, "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;" + string.Concat(Enumerable.Range(1, 6).Select(i => Use(Ft(T0.AddDays(i)), Ft(T0.AddDays(i))))));
+        Do(c, "PRAGMA wal_checkpoint(RESTART);");
+        Do(c, Use(Ft(T0), Ft(T0)));
+        var copy = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "reluat")).FullName, Name);
+        foreach (var side in new[] { "", "-wal" })
+            using (var from = new FileStream(live + side, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var to = File.Create(copy + side)) from.CopyTo(to);
+        var wal = File.ReadAllBytes(copy + "-wal");
+        Assert.False(wal.AsSpan(16, 8).SequenceEqual(wal.AsSpan(wal.Length - Frame + 8, 8)));   // the last frame is of the earlier round
+        (rows, r) = Parse(copy);
+        Assert.Equal((7, 0), (rows.Count, r.Gaps.Count));
+    }
+
+    [Theory]
+    [InlineData("'x'")]
+    [InlineData("x'01'")]
+    [InlineData("0.5")]
+    [InlineData("7")]
+    public void A_value_of_the_refusal_that_cannot_be_read_is_not_a_refusal(string value)
+    {
+        var rows = Parse(Database(Schema() + Use(Ft(T0), Ft(T0.AddMinutes(3)), blocked: value))).Rows;
+        var row = Assert.Single(rows);
+        Assert.Equal($"Camera a fost folosită sau numai cerută de apel.exe, contul {Sid}, de la 2026-11-20 08:00 UTC până la 2026-11-20 08:03 UTC (3 minute); valoarea care spune dacă Windows a refuzat cererea (AccessBlocked) nu poate fi citită. "
+            + "Arată programul, nu ce s-a filmat.", row.Summary);
+        var facts = new AirGapFacts { EvidenceId = "EV-FACTS", CollectedUtc = T0, Hardware = [new() { Name = "Integrated Camera", PnpClass = "Camera", InstanceId = @"USB\VID_1\C", Enabled = true }] };
+        var f = Assert.Single(Wp14Rules.Run(rows, () => "F-1", new Wp14Input { Scope = TestScopes.Valid(), Facts = facts }), f => f.RuleId == "AIRGAP-COVERT-HARDWARE");
+        Assert.Contains("apel.exe", f.Description);                                     // it does not leave the rule about cameras
+    }
+
     // ---- the rule and the masked report ----
 
     [Fact]
