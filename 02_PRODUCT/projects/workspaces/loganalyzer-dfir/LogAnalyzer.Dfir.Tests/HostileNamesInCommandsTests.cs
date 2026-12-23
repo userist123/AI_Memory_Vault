@@ -23,6 +23,7 @@ public sealed class HostileNamesInCommandsTests
         "x\" /delete \"", "Ion Popescu\" /delete \"", "x\\", "a b\\", "\\", "%CMDCMDLINE:~0,1%&calc&", "%PATH%", "100% sigur", "%%", "x\" & calc & \"y",
         "x\rWrite-Host INJECTED", "x\nWrite-Host INJECTED", "x\r\nWrite-Host INJECTED\r\n", "x\0y", "x\u001b; Write-Host INJECTED", "x\u0085Write-Host INJECTED", "x\u2028Write-Host INJECTED", "x\u2029Write-Host INJECTED", "x\ty", "x\u0003y", "x\u007fy",
         "Serviciu cu spații", "ștergere", "x\u00a0y", "x\u200by", "x\u202ey", "Ion Popescu’s", "„Firmă” SRL", "日本", "\ud83d\ude00", "a.b-c_d:e", "Bob's $x",
+        new string('W', 70) + "“; Write-Host INJECTED; “", new string('a', 70) + "$(Write-Host INJECTED)", new string('a', 70) + "`", new string('a', 90), new string('a', 90) + "’b",
     ];
 
     /// <summary>Every kind of step that writes a name of the evidence, as the parsers write its place; „{0}” is the name.</summary>
@@ -166,6 +167,7 @@ public sealed class HostileNamesInCommandsTests
     [Theory]
     [InlineData("LocalAccounts[Ion Popescu\" /delete \"]", "Get-LocalUser | Format-List Name,Enabled,PasswordRequired,PasswordExpires,SID", "numele contului „Ion Popescu\" /delete \"”")]   // Windows PowerShell gives net.exe three arguments
     [InlineData("Services[x\u001b; calc]", "Get-CimInstance Win32_Service | Format-List Name,PathName,StartMode,State,StartName", "numele serviciului „x ; calc”")]
+    [InlineData("Services[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa“; calc; “]", "Get-CimInstance Win32_Service | Format-List Name,PathName,StartMode,State,StartName", "a“; calc; “”")]   // longer than a printed line
     [InlineData("Tasks[\\x\" /create]", "schtasks /query /v /fo LIST", "numele activității „\\x\" /create”")]
     [InlineData("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\%CMDCMDLINE:~0,1%&calc&", "reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\"", "numele valorii „%CMDCMDLINE:~0,1%&calc&”")]
     [InlineData("SYSTEM\\ControlSet001\\Services\\x\" y\\ImagePath", "reg query \"HKLM\\SYSTEM\\ControlSet001\\Services\"", "numele cheii „x\" y\\ImagePath”")]
@@ -183,6 +185,7 @@ public sealed class HostileNamesInCommandsTests
         string First(string locator) => ManualVerification.For(new EvidenceRef("E-0001", locator, "d"), null).First(s => s.IsCommand).Action;
         Assert.Equal("reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\" /v SecurityHealth", First(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run\SecurityHealth"));
         Assert.Equal("reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\" /v \"Some Value\"", First(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run\Some Value"));
+        Assert.Equal("reg query \"HKLM\\SYSTEM\\ControlSet001\\Services\\MSSQL`$SQLEXPRESS\\Parameters\" /v ServiceDll", First(@"SYSTEM\ControlSet001\Services\MSSQL$SQLEXPRESS\Parameters\ServiceDll"));
         Assert.Equal("net user \"ana\"", First("LocalAccounts[ana]"));
         Assert.Equal("net user \"Ștefan Popescu\"", First("LocalAccounts[Ștefan Popescu]"));
         Assert.Equal("schtasks /query /tn \"\\Backup 50%\" /v /fo LIST", First(@"Tasks[\Backup 50%]"));   // one „%” replaces nothing

@@ -392,8 +392,12 @@ public static class ManualVerification
 
     private static string Clean(string s) => string.Concat((s ?? "").Select(c => IsControl(c) ? ' ' : c));
 
-    /// <summary>A name that can be given to a PowerShell cmdlet, in quotation marks: any, without control characters (with a space in their place it would be another name).</summary>
-    private static bool InCmdlet(string name) => !name.Any(IsControl);
+    /// <summary>
+    /// A name that can be given to a PowerShell cmdlet, in quotation marks: any, without control characters (with a space in their place it would be another name). The printed report breaks a word
+    /// longer than its line anywhere, also between a backtick and the character it protects, and the copied command would run what follows: none is written that far in a word.
+    /// </summary>
+    private static bool InCmdlet(string name) => !name.Any(IsControl) && !FarInWord.IsMatch(name);
+    private static readonly Regex FarInWord = new("\\S{60}[`$\"\u201C\u201D\u201E]", RegexOptions.Compiled);
 
     /// <summary>
     /// A name that can be given to a program (reg, sc.exe, schtasks, net), which people also start from the command prompt. Windows PowerShell gives a program the „"” inside a name, and a „\” that
