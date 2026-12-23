@@ -488,7 +488,7 @@ public static class CaseLoader
     {
         var step = flow?.History.LastOrDefault(e => e.Kind == "stage" && e.Value == nameof(CaseStage.Closed));
         var (by, at) = closing is not null ? (closing.By, closing.At) : (step?.Actor ?? "", step?.TimestampUtc);
-        return "cazul a fost închis" + (by.Length > 0 ? $" de {by}" : "") + (at is null ? "" : $" la {CaseClock.At(at, CaseClock.Of(ws.Info).Zone)}") + "; în el nu se mai scrie nimic";
+        return "cazul a fost închis" + (by.Length > 0 ? $" de {by}" : "") + (at is null ? "" : $" la {CaseClock.At(at, CaseClock.Of(ws.Info).Zone)}") + "; nu i se mai schimbă probele, constatările și deciziile";
     }
 
     /// <summary>Null when <see cref="CaseWorkflow.Move"/> lets the approver reopen the closed case; else why it refuses.</summary>

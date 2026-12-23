@@ -191,7 +191,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Raised when the workflow closed or reopened the case shown here (tester T8-5): only what is written about its state changes.</summary>
         public event EventHandler<LogAnalyzer.Dfir.Case.CaseLifecycle>? LifecycleChanged;
 
-        private const string CaseStateMark = " · caz deschis, stare: ";
+        private const string CaseStateMark = " · stare: ";
 
         /// <summary>The way back from a closed case, only when the workflow would accept it; otherwise why there is none (R18B-4: the page promised a step that was then refused).</summary>
         private static string ReopenHint(LogAnalyzer.Dfir.Case.CaseWorkspace ws)
@@ -206,9 +206,13 @@ namespace LogAnalyzer.UI.ViewModels
             bool closed = state == LogAnalyzer.Dfir.Case.CaseLifecycle.Sealed;
             Summary = (Summary.IndexOf(CaseStateMark, StringComparison.Ordinal) is >= 0 and var at ? Summary[..at] : Summary) + CaseStateMark + LogAnalyzer.Dfir.Case.CaseLifecycleNames.Label(state);
             IsReadOnlyCase = closed;
-            ReadOnlyNotice = closed ? "Cazul este închis: în el nu se mai scrie nimic. " + ReopenHint(_result!.Case) : "";
+            ClosureText = "";   // the prints were taken in the state before (T13-1)
+            ReadOnlyNotice = closed ? "Cazul este închis. Probele, constatările și deciziile nu se mai schimbă; " + ClosedStillAudits + ReopenHint(_result!.Case) : "";
             LifecycleChanged?.Invoke(this, state);
         }
+
+        /// <summary>What a closed case still records (T13-2): the number of the closing in the paper register is smaller than the one printed on a report made after it.</summary>
+        private const string ClosedStillAudits = "deschiderile, reverificările și rapoartele se adaugă în jurnalul de audit, după înregistrarea închiderii. ";
 
         /// <summary>WP5: the existing case shown on this page (null for a result of a run made here).</summary>
         public LogAnalyzer.Dfir.Windows.Investigation.LoadedCase? Loaded { get; private set; }
@@ -238,7 +242,7 @@ namespace LogAnalyzer.UI.ViewModels
             OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[loaded.Result.State] + " — " + loaded.Result.StateReason;
             Summary += CaseStateMark + LogAnalyzer.Dfir.Case.CaseLifecycleNames.Label(loaded.Lifecycle);
             IsReadOnlyCase = loaded.ReadOnly;
-            ReadOnlyNotice = loaded.ReadOnly ? "Caz deschis doar pentru citire: " + string.Join("; ", loaded.ReadOnlyReasons) + (loaded.Workspace.IsReadOnlyBecauseClosed ? ". " + ReopenHint(loaded.Workspace) : "") : "";
+            ReadOnlyNotice = loaded.ReadOnly ? "Caz deschis doar pentru citire: " + string.Join("; ", loaded.ReadOnlyReasons) + (loaded.Workspace.IsReadOnlyBecauseClosed ? "; " + ClosedStillAudits + ReopenHint(loaded.Workspace) : "") : "";
             Log = $"Caz deschis: {loaded.Workspace.Info.CaseId} ({loaded.Workspace.Root}).{Environment.NewLine}" + string.Concat(loaded.Notes.Select(n => "Notă: " + n + Environment.NewLine));
             StateChanged?.Invoke(this, EventArgs.Empty);
             return true;
@@ -669,6 +673,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var verdict = (await Task.Run(() => checkedCase.Recheck(ct))).Summary;
                 if (!IsShown(checkedCase)) return;   // the verdict belongs to that case only
                 IntegrityLine = verdict;
+                RefreshWorkflow();   // the closing list was made before this verdict (T13-4)
                 OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[made.State] + " — " + made.StateReason;
                 Summary += $" · analiză: {LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[made.State].ToLower(Ro)} (nu verifică constatările)";
                 announced = true;
@@ -815,6 +820,7 @@ namespace LogAnalyzer.UI.ViewModels
             _result.Case.Audit("report.pdf", $"{dlg.FileName} · {LogAnalyzer.Dfir.Reporting.ReportAudiences.Label(audience)}");
             ReportStatus = SignReport(dlg.FileName, _result.Case);
             IntegrityLine = _result.Case.LastRecheck?.Summary ?? IntegrityLine;
+            RefreshWorkflow();   // the report re-checked the evidence: the closing list says the same verdict (T13-4)
             if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, /* UNC: just chosen in the dialog */ allowUnc: true) is { } notOpened) ReportStatus += " " + notOpened;
         }
 
@@ -872,18 +878,33 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Text shown at case close (owner decision 30): the final chain heads to record in the custody register.</summary>
         [ObservableProperty] private string _closureText = "";
 
-        /// <summary>"Amprente pentru registrul de custodie": audits the reading (never a closure) and shows the head hashes of the custody and audit chains; the operator copies them out of the case.</summary>
+        /// <summary>
+        /// "Amprente pentru registrul de custodie": audits the reading (never a closure) and shows the head hashes of the custody and audit chains; the operator copies them out of the case. In a closed
+        /// case it shows the codes of the closing again, read from the logs, and writes nothing in the case (tester T13-3: they were seen once).
+        /// </summary>
         [RelayCommand]
         private void CloseCase()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { ClosureText = licenseRefusal; return; }
             if (_result is null) { ClosureText = "Rulați întâi o investigație sau deschideți un caz: amprentele sunt ale cazului deschis."; return; }
-            if (IsReadOnlyCase) { ClosureText = "Cazul este deschis doar pentru citire: în el nu se mai scrie nimic, nici în jurnalul de audit."; return; }
-            var closure = LogAnalyzer.Dfir.Case.CaseClosure.RegisterPrints(_result.Case, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed);   // who works in the application, not the account of Windows (T10-14)
-            ClosureText = closure.RegisterText;
+            string prints;
+            if (IsReadOnlyCase)
+            {
+                (string? Text, string Reason) closing;
+                try { closing = new LogAnalyzer.Dfir.Case.CaseWorkflow(_result.Case).ClosingPrints(); }
+                catch (Exception ex) when (IsFileProblem(ex)) { closing = (null, "jurnalele cazului nu pot fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
+                if (closing.Text is null)
+                {
+                    ClosureText = $"Cazul este deschis doar pentru citire, deci amprente noi nu se iau: luarea lor se scrie în caz. Codurile închiderii nu se pot arăta: {closing.Reason}.";
+                    return;
+                }
+                prints = closing.Text;
+            }
+            else prints = LogAnalyzer.Dfir.Case.CaseClosure.RegisterPrints(_result.Case, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed).RegisterText;   // who works in the application, not the account of Windows (T10-14)
+            ClosureText = prints;
             try
             {
-                if (LogAnalyzer.UI.Services.ExportAudit.Clipboard(_result.Case.Info.CaseId, "closure_register", closure.RegisterText) is { } refused) ClosureText += Environment.NewLine + refused;
+                if (LogAnalyzer.UI.Services.ExportAudit.Clipboard(_result.Case.Info.CaseId, "closure_register", prints) is { } refused) ClosureText += Environment.NewLine + refused;
                 else ClosureText += Environment.NewLine + "(Copiat în clipboard.)";
             }
             catch (System.Runtime.InteropServices.COMException) { /* clipboard busy: the text stays on screen */ }
