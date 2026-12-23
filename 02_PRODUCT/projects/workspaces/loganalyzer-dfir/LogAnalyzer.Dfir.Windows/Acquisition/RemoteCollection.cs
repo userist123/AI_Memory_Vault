@@ -10,7 +10,9 @@ namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
 /// <summary>An authorized remote collection: who asked, why, for which station and which artifacts. Its SHA-256 binds the package.</summary>
 public sealed record RemoteCollectionRequest(
-    string RequestId, string CaseId, string TargetHost, string Operator, string Justification, IReadOnlyList<string> Artifacts, DateTimeOffset CreatedUtc);
+    string RequestId, string CaseId, string TargetHost, string Operator, string Justification, IReadOnlyList<string> Artifacts, DateTimeOffset CreatedUtc,
+    // the Windows account the application ran under; Operator is the person signed in to the application. Absent in older requests.
+    string? WindowsAccount = null);
 
 public sealed record RemoteStep(
     [property: JsonPropertyName("artifact")] string Artifact, [property: JsonPropertyName("startUtc")] string StartUtc,
@@ -59,7 +61,7 @@ public static class RemoteCollection
         // SMB-SERVER-AUTH-FAIL reads SMBServer/Security 551, SMB-CLIENT-SHARE-DENIED reads SmbClient/Security 31010
         "evtx:Microsoft-Windows-SMBServer/Security", "evtx:Microsoft-Windows-SmbClient/Security",
         "hive:SYSTEM", "hive:SOFTWARE", "prefetch", "tasks", "defender-history", "notepad-tabs", "remote-tool-logs", "search-index", NtfsMetadataArtifact,
-        AmcacheArtifact, SetupApiArtifact, FirewallLogArtifact,
+        AmcacheArtifact, SetupApiArtifact, FirewallLogArtifact, PcaArtifact,
     ];
 
     /// <summary>
@@ -90,6 +92,9 @@ public static class RemoteCollection
     /// <summary>The artifact names of Amcache.hve (+ .LOG1/.LOG2), setupapi.dev*.log and pfirewall.log (+ .old).</summary>
     public const string AmcacheArtifact = "amcache", SetupApiArtifact = "setupapi", FirewallLogArtifact = "firewall-log";
 
+    /// <summary>The lists of the Program Compatibility Assistant (Windows 11 22H2), the same three files as the live collector: <c>files/Pca/&lt;name&gt;</c>.</summary>
+    public const string PcaArtifact = "pca", PcaFolder = "Pca";
+
     /// <summary>The list a request carries: the default artifacts, plus the optional user hives and the personal history (SRUM, recent items) when the operator ticked them.</summary>
     public static IReadOnlyList<string> ArtifactsFor(bool includeUserHives, bool includePersonalHistory = false) =>
         [.. KnownArtifacts, .. (includeUserHives ? new[] { UserHivesArtifact } : []), .. (includePersonalHistory ? PersonalHistoryArtifacts : [])];
@@ -111,7 +116,7 @@ public static class RemoteCollection
     public static string RequestsDir(CaseWorkspace ws) => Path.Combine(ws.Root, "Remote", "requests");
 
     /// <summary>Records the authorization in the case. The target is a computer name (what the package compares with COMPUTERNAME).</summary>
-    public static (RemoteCollectionRequest Request, string Sha256) Authorize(CaseWorkspace ws, string targetHost, string operatorName, string justification, IEnumerable<string> artifacts)
+    public static (RemoteCollectionRequest Request, string Sha256) Authorize(CaseWorkspace ws, string targetHost, string operatorName, string justification, IEnumerable<string> artifacts, string? windowsAccount = null)
     {
         var host = targetHost.Trim();
         if (!HostName.IsMatch(host)) throw new ArgumentException($"„{targetHost}” nu este un nume de calculator (NetBIOS, cel mult 15 caractere: litere, cifre, cratimă).");
@@ -121,7 +126,7 @@ public static class RemoteCollection
         if (list.Count == 0) throw new ArgumentException("Nu a fost ales niciun artefact.");
         foreach (var a in list.Where(a => !IsAllowed(a))) throw new ArgumentException($"Artefact necunoscut: {a}.");
 
-        var r = new RemoteCollectionRequest(Guid.NewGuid().ToString(), ws.Info.CaseId, host.ToUpperInvariant(), operatorName.Trim(), justification.Trim(), list, DateTimeOffset.UtcNow);
+        var r = new RemoteCollectionRequest(Guid.NewGuid().ToString(), ws.Info.CaseId, host.ToUpperInvariant(), operatorName.Trim(), justification.Trim(), list, DateTimeOffset.UtcNow, windowsAccount);
         var dir = RequestsDir(ws);
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, r.RequestId + ".json");
@@ -129,7 +134,7 @@ public static class RemoteCollection
         File.WriteAllText(path, text, new UTF8Encoding(false));
         var item = ws.RegisterStored(path, "authorization", "remote-request", "remote collection request", TemporalType.CurrentSnapshot, CollectorName, DfirInfo.ApplicationVersion,
             action: "authorized", notes: $"{r.TargetHost}: {string.Join(", ", r.Artifacts)}; justificare: {r.Justification}");
-        ws.Audit("remote.authorized", $"{r.RequestId} host={r.TargetHost} operator={r.Operator} sha256={item.Sha256}");
+        ws.Audit("remote.authorized", $"{r.RequestId} host={r.TargetHost} operator={r.Operator} windows={r.WindowsAccount} sha256={item.Sha256}");
         return (r, item.Sha256);
     }
 
@@ -532,6 +537,33 @@ public static class RemoteCollection
                     }
     """;
 
+    /// <summary>PcaAppLaunchDic.txt and PcaGeneralDb0/1.txt, byte for byte.</summary>
+    private const string PcaBranch = """
+                } elseif ($a -eq 'pca') {
+                    # %SystemRoot%\appcompat\pca into files\Pca: the list of programs started from the Windows shell and the two compatibility notes. No component of the path may be
+                    # a link; at most 64 MiB per file. A Windows 11 22H2 client keeps the list of starts: there its absence is said, elsewhere it is only "absent".
+                    Step $a {
+                        $copied = 0; $failed = 0; $skipped = 0; $links = 0; $launch = $false
+                        $dir = Get-SafeItem $WinDir @('appcompat', 'pca')
+                        if ($dir.State -eq 'link') { $links++ } elseif ($dir.State -eq 'file') { $failed++ } elseif ($dir.State -eq 'dir') {
+                            foreach ($name in @('PcaAppLaunchDic.txt', 'PcaGeneralDb0.txt', 'PcaGeneralDb1.txt')) {
+                                $s = Get-SafeItem $WinDir @('appcompat', 'pca', $name)
+                                if ($s.State -eq 'absent') { continue }
+                                if ($name -eq 'PcaAppLaunchDic.txt') { $launch = $true }
+                                if ($s.State -eq 'link') { $links++; continue }
+                                if ($s.State -eq 'dir') { $failed++; continue }
+                                $r = @(Copy-GuardedFile $s.Obj (Join-Path (Join-Path $files 'Pca') $name) 64MB $false)[-1]
+                                switch ($r) { 'ok' { $copied++ } 'skipped' { $skipped++ } 'link' { $links++ } default { $failed++ } }
+                            }
+                        }
+                        if ($failed -gt 0 -or $skipped -gt 0 -or $links -gt 0) { throw "PCA: fișiere copiate: $copied; necopiate (acces refuzat sau loc insuficient): $failed; sărite (peste 64 MiB): $skipped; legături neurmate: $links" }
+                        $expected = $false
+                        try { $cv = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop; $expected = ([int]$cv.CurrentBuildNumber -ge 22621 -and $cv.InstallationType -eq 'Client') } catch { $expected = $false }
+                        if ($expected -and -not $launch) { throw "PcaAppLaunchDic.txt nu există pe stație, deși Windows 11 îl ține de la versiunea 22H2; fișiere PCA copiate: $copied" }
+                        if ($copied -eq 0) { return '__absent__:listele PCA nu există pe stație (apar de la Windows 11 22H2)' }
+                    }
+    """;
+
     /// <summary>The shortcuts and Jump Lists of every profile, as the live RecentItemsCollector takes them (profiles from Users, not from ProfileList).</summary>
     private const string RecentItemsBranch = """
                 } elseif ($a -eq 'recent-items') {
@@ -730,6 +762,7 @@ public static class RemoteCollection
         var sb = new StringBuilder();
         sb.AppendLine("# LogAnalyzer - pachet de colectare DFIR. Ruleaza pe statia tinta, local; nu foloseste reteaua.");
         sb.AppendLine($"# Cerere {r.RequestId} | caz {OneLine(r.CaseId)} | tinta {r.TargetHost} | operator {OneLine(r.Operator)}");
+        if (r.WindowsAccount is { Length: > 0 }) sb.AppendLine($"# Operator = persoana autentificata in aplicatie. Cont Windows al statiei pe care s-a creat cererea: {OneLine(r.WindowsAccount)}");
         sb.AppendLine("#Requires -Version 5.1");
         sb.AppendLine("$ErrorActionPreference = 'Continue'");
         sb.AppendLine($"$RequestId = {Q(r.RequestId)}");
@@ -926,7 +959,7 @@ public static class RemoteCollection
             }
             """);
         // the helpers of the steps that read files another process may hold open exist in the script only when a request asks for one of those steps
-        if (r.Artifacts.Any(a => a is UserHivesArtifact or AmcacheArtifact or SrumArtifact or RecentItemsArtifact or PsTranscriptsArtifact or SetupApiArtifact or FirewallLogArtifact))
+        if (r.Artifacts.Any(a => a is UserHivesArtifact or AmcacheArtifact or SrumArtifact or RecentItemsArtifact or PsTranscriptsArtifact or SetupApiArtifact or FirewallLogArtifact or PcaArtifact))
         {
             sb.AppendLine();
             sb.Append(SharedHelpers);
@@ -985,7 +1018,7 @@ public static class RemoteCollection
         // the user-hives branch exists in the script only when the operator asked for it: a default package contains no code to read user hives
         if (r.Artifacts.Contains(UserHivesArtifact)) sb.Append(UserHivesBranch);
         // every other branch below is emitted the same way: only for the artifacts the request carries
-        foreach (var (artifact, branch) in new[] { (AmcacheArtifact, AmcacheBranch), (SrumArtifact, SrumBranch), (SetupApiArtifact, SetupApiBranch), (FirewallLogArtifact, FirewallLogBranch), (RecentItemsArtifact, RecentItemsBranch), (PsTranscriptsArtifact, PsTranscriptsBranch) })
+        foreach (var (artifact, branch) in new[] { (AmcacheArtifact, AmcacheBranch), (SrumArtifact, SrumBranch), (SetupApiArtifact, SetupApiBranch), (FirewallLogArtifact, FirewallLogBranch), (RecentItemsArtifact, RecentItemsBranch), (PsTranscriptsArtifact, PsTranscriptsBranch), (PcaArtifact, PcaBranch) })
             if (r.Artifacts.Contains(artifact)) { sb.AppendLine(); sb.Append(branch); }
         sb.AppendLine();
         sb.Append("""
@@ -1183,7 +1216,7 @@ public static class RemoteCollection
         (UserHivesFolder, UserHivesArtifact), (RemoteToolLogsFolder, "remote-tool-logs"), (NotepadTabsFolder, "notepad-tabs"), (SearchIndexFolder, "search-index"),
         (DefenderHistoryFolder, "defender-history"), ("Prefetch", "prefetch"), ("Tasks", "tasks"), (NtfsFolder, NtfsMetadataArtifact),
         (AmcacheFolder, AmcacheArtifact), (SrumFolder, SrumArtifact), (SetupApiFolder, SetupApiArtifact), (FirewallFolder, FirewallLogArtifact), (RecentItemsFolder, RecentItemsArtifact),
-        (PsTranscriptsFolder, PsTranscriptsArtifact),
+        (PsTranscriptsFolder, PsTranscriptsArtifact), (PcaFolder, PcaArtifact),
     ];
 
     /// <summary>Null when the package file belongs to an artifact of the request; otherwise the reason it does not.</summary>
@@ -1358,6 +1391,9 @@ public static class RemoteCollection
     }
 
     internal static string ImportKind(string relativePath, string fullPath) =>
+        // the PCA lists: only the three exact names directly under files/Pca
+        relativePath.StartsWith("files/" + PcaFolder + "/", StringComparison.OrdinalIgnoreCase)
+            ? LogAnalyzer.Dfir.FileSystem.PcaLaunchParser.SourceTypeOf(relativePath[("files/" + PcaFolder + "/").Length..]) ?? "file" :
         // the folders of Amcache / SRUM / setupapi / firewall log / recent items first, for the same reason as the user hives (a profile named "Tasks", a stray .evtx or .hive)
         ExtraFolderKind(relativePath, fullPath) is { } extraKind ? extraKind :
         // the user hives: only the exact package path files/UserHives/<profile>/{NTUSER.DAT|UsrClass.dat} and only regf content; anything else under the folder stays "file"
