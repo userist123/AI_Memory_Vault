@@ -87,4 +87,17 @@ public sealed class CasePageWave19Tests
         Assert.True(ids.Count > 30, "the scan found only " + ids.Count);
         Assert.Empty(ids.Where(id => TimelineSourceNames.Of(id) == id));
     }
+
+    // ---- T11-21
+
+    /// <summary>„Cu” had 40 px on the graph („S…”, „U…”): the page did not say with whom the link is.</summary>
+    [Fact]
+    public void The_graph_says_with_whom_each_link_is()
+    {
+        var links = Page.Descendants().Single(e => Of(e, "AutomationProperties.Name") == "Legăturile entității alese");
+        Assert.Equal("Auto", Of(links, "HorizontalScrollBarVisibility"));      // the columns that do not fit are reached sideways, none is squeezed
+        var with = links.Descendants().Single(e => Of(e, "Header") == "Cu");
+        Assert.True(double.Parse(Of(with, "MinWidth")!, CultureInfo.InvariantCulture) >= 200);
+        Assert.Equal("{StaticResource OneLineCellTextStyle}", Of(with, "ElementStyle"));     // a longer name ends in „…” and is whole in the tooltip
+    }
 }
