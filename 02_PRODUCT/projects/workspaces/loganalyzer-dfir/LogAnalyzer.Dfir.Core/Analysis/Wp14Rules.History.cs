@@ -59,7 +59,8 @@ public static partial class Wp14Rules
             .OrderBy(t => t.WhenUtc).ToList();
 
     private static string TraceSource(TimelineEvent e) =>
-        e.Source == "USB" ? "registrul SYSTEM (USBSTOR / proprietăți dispozitiv)"
+        LogAnalyzer.Dfir.Devices.DeviceMigration.IsLastPresent(e) ? "registrul SYSTEM (dispozitive copiate la actualizarea Windows)"
+        : e.Source == "USB" ? "registrul SYSTEM (USBSTOR / proprietăți dispozitiv)"
         : e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) ? $"{e.Source["EventLog:".Length..]} {e.EventId}"
         : e.Source == LogAnalyzer.Dfir.Devices.SetupApiLogParser.SourceName ? "jurnalul de instalare a dispozitivelor (setupapi.dev.log)"
         : e.Source;

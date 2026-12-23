@@ -23,7 +23,7 @@ public static partial class Wp14Rules
 
         // Devices Windows logged as USB disks (bus type 7) with no device key left. Only judged when a SYSTEM hive was read, otherwise the registry says nothing.
         var hiveRead = c.Events.Any(e => e.Source is "USB" or "MountedVolume" || e.Source == "DeletedRegistryKey" && F(e, "Hive") == "SYSTEM");
-        var present = c.Events.Where(e => e.Source == "USB" && F(e, "Interface") != "MountedDevices only")
+        var present = c.Events.Where(e => e.Source == "USB" && F(e, "Interface") is not ("MountedDevices only" or LogAnalyzer.Dfir.Devices.DeviceMigration.Interface))
             .Select(e => MediaRegister.NormalizeSerial(F(e, "Serial"))).Where(s => s.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var missing = hiveRead
             ? ObservedUsb(c.Events).Where(m => m.Serial.Length > 0 && !present.Contains(m.Serial))
@@ -54,7 +54,7 @@ public static partial class Wp14Rules
         }
         if (missing.Count > 0)
         {
-            var list = missing.Take(10).Select(x => $"{x.Medium.Serial} (conectat prima dată în jurnal la {Time(T(x.Logged[0]))})");
+            var list = missing.Take(10).Select(x => $"{x.Medium.Serial} (conectat prima dată în jurnal la {Time(T(x.Logged[0]))}{(LogAnalyzer.Dfir.Devices.DeviceMigration.LastPresent(x.Medium.Events) is { } last ? $", prezent ultima dată înainte de actualizarea Windows la {Time(last)}" : "")})");
             lines.Add($"Dispozitive din jurnalul Partition/Diagnostic 1006 care nu mai au nicio cheie în registru (Enum\\USBSTOR): {string.Join("; ", list)}{(missing.Count > 10 ? $" și încă {missing.Count - 10}" : "")}. " +
                       "Semnal: este posibil ca urmele acestor dispozitive să fi fost curățate.");
         }

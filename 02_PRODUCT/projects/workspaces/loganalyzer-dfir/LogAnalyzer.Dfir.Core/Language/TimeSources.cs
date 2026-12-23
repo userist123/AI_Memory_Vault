@@ -48,6 +48,7 @@ public static class TimeSources
         ["USB device first install (DEVPKEY 0064)"] = "prima instalare a dispozitivului USB",
         ["USB device last arrival (DEVPKEY 0066)"] = "ultima conectare a dispozitivului USB",
         ["USB device last removal (DEVPKEY 0067)"] = "ultima scoatere a dispozitivului USB",
+        [LogAnalyzer.Dfir.Devices.DeviceMigration.Meaning] = "ultima prezență a dispozitivului USB dinaintea actualizării Windows",
         ["device instance key last written"] = "ultima scriere a cheii dispozitivului",
         ["ComDlg32 key last written: the moment of the most recent choice in this list (the value named first in MRUListEx)"] = "ultima scriere a cheii ComDlg32: momentul celei mai recente alegeri din această listă",
         ["no time of its own (only the newest entry of the key, the one named first in MRUListEx, has the key's time)"] = "fără oră proprie (numai cea mai nouă intrare a cheii are ora cheii)",

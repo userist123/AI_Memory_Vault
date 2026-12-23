@@ -255,7 +255,7 @@ public sealed record ParserCapabilities(
         C("UsbDevicesParser",
             ["Că un dispozitiv de stocare USB a fost recunoscut de sistem (identitate, ore de conectare/deconectare unde există)."],
             ["Că s-au copiat sau citit fișiere de pe/pe dispozitiv.", "Ce utilizator l-a folosit, dacă lipsesc alte surse."],
-            ["MountedDevices păstrează identitatea, nu momentul."],
+            ["MountedDevices păstrează identitatea, nu momentul.", "Dispozitivele copiate la o actualizare Windows (DeviceMigration) au doar data ultimei prezențe, care nu arată o conectare."],
             ["LNK, JumpList, EVTX (Kernel-PnP), ShellBags."]) with { About = [["USB", "MountedVolume", "MountPoints2"], ["USB", "MountedVolume", "MountPoints2"]] },
         C("LnkParser",
             ["Că există un shortcut către o țintă, cu metadatele țintei la crearea/modificarea lui."],

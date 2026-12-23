@@ -40,7 +40,7 @@ public static partial class Wp14Rules
     /// <summary>The times this medium arrived. A removal is not a connection; the registry key's own write time counts only when nothing better exists.</summary>
     internal static List<DateTimeOffset> ConnectionTimes(Observed m)
     {
-        var arrivals = m.Events.Where(e => T(e) is not null && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
+        var arrivals = m.Events.Where(e => T(e) is not null && !DeviceMigration.IsLastPresent(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
             && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102)).ToList();
         var exact = arrivals.Where(e => !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase)).ToList();
         return (exact.Count > 0 ? exact : arrivals).Select(e => T(e)!.Value).OrderBy(t => t).ToList();
@@ -57,7 +57,7 @@ public static partial class Wp14Rules
     /// </summary>
     internal static List<DateTimeOffset> InstallsApart(Observed m)
     {
-        var timed = m.Events.Where(e => T(e) is not null && !IsInstall(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
+        var timed = m.Events.Where(e => T(e) is not null && !DeviceMigration.IsLastPresent(e) && !IsInstall(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
             && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase) && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102)).ToList();
         if (!timed.Any(e => e.TimeSemantics.Contains("last arrival", StringComparison.OrdinalIgnoreCase) || Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006))) return [];
         return m.Events.Where(e => T(e) is not null && IsInstall(e)).Select(e => T(e)!.Value)
@@ -92,7 +92,7 @@ public static partial class Wp14Rules
     /// </summary>
     internal static (string Count, string Detail) Moments(Observed m)
     {
-        bool Proves(TimelineEvent e) => T(e) is not null && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
+        bool Proves(TimelineEvent e) => T(e) is not null && !DeviceMigration.IsLastPresent(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
             && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase) && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102);
         var apartAll = InstallsApart(m);
         var starts = m.Events.Any(Proves) ? Connections(m).Select(c => c.ConnectUtc).Where(t => !apartAll.Contains(t)).ToList() : [];
@@ -111,6 +111,7 @@ public static partial class Wp14Rules
             if (starts.Count > 1) parts.Add($"ultima conectare {PlainMoment(starts[^1])}");
         }
         if (removals.Count > 0) parts.Add($"ultima scoatere {PlainMoment(removals[^1])}");
+        if (DeviceMigration.LastPresent(m.Events) is { } present) parts.Add($"cunoscut dinainte de actualizarea Windows, prezent ultima dată {PlainMoment(present)}");
         var count = starts.Count switch
         {
             0 => "urme fără o oră de conectare dovedită",
