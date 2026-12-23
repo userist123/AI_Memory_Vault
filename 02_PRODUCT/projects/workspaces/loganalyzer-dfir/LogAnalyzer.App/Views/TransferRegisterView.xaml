@@ -37,6 +37,9 @@
                        local:SimpleLevel.OnlyInSimple="True"/>
         </StackPanel>
             <Border Style="{StaticResource PageRuleStyle}"/>
+            <TextBlock Text="{Binding IntegrityWarning}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" Margin="0,0,0,8">
+                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding IntegrityWarning}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+            </TextBlock>
         </StackPanel>
         <Grid Grid.Row="1" Margin="0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="4*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="5*"/></Grid.ColumnDefinitions>
@@ -55,8 +58,12 @@
                     <TextBlock Text="Direcție" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
                     <ComboBox ItemsSource="{Binding Directions}" SelectedItem="{Binding Direction}" AutomationProperties.Name="Direcția transferului" Margin="0,2,0,8"/>
         
-                    <TextBlock Text="Data transferului (gol = acum)" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
-                    <DatePicker SelectedDate="{Binding TransferDate}" AutomationProperties.Name="Data transferului" HorizontalAlignment="Left" Margin="0,2,0,8"/>
+                    <TextBlock Text="Data și ora transferului (goale = acum; pentru o zi trecută scrieți și ora, OO:MM)" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,8">
+                        <DatePicker SelectedDate="{Binding TransferDate}" AutomationProperties.Name="Data transferului" Margin="0,0,8,0"/>
+                        <TextBlock Text="Ora" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBox Text="{Binding TransferTime, UpdateSourceTrigger=PropertyChanged}" Width="70" AutomationProperties.Name="Ora transferului"/>
+                    </StackPanel>
 
                     <TextBlock Text="Mediul de stocare (conectat acum)" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
                     <ComboBox ItemsSource="{Binding Media}" SelectedItem="{Binding SelectedMedium}" DisplayMemberPath="Device.DisplayName" AutomationProperties.Name="Mediul folosit" Margin="0,2,0,2"/>
@@ -65,8 +72,24 @@
                         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding MediumType}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                         <Run Text="{Binding MediumType, Mode=OneWay}"/><Run Text=" · S/N "/><Run Text="{Binding MediumSerial, Mode=OneWay}"/><Run Text="{Binding MediumRegistrationText, Mode=OneWay}"/>
                     </TextBlock>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Tipul mediului" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>
+                            <TextBox Text="{Binding MediumType, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tipul mediului"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Seria mediului **" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>
+                            <TextBox Text="{Binding MediumSerial, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Seria mediului"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Număr de evidență **" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>
+                            <TextBox Text="{Binding MediumRegistration, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Numărul de evidență al mediului"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="* câmp obligatoriu · ** cel puțin unul dintre cele două" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,8"/>
         
-                    <TextBlock Text="Fișierele transferate" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                    <TextBlock Text="Fișierele transferate *" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,2,0,4">
                         <Button Content="Alege fișierele…" Command="{Binding ChooseFilesCommand}" Margin="0,0,8,0"/>
                         <Button Content="Tot conținutul mediului" Command="{Binding WholeMediumCommand}"/>
@@ -89,7 +112,7 @@
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Sursă (structura)" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                            <TextBlock Text="Sursă (structura) *" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
                             <ComboBox IsEditable="True" Text="{Binding Source, UpdateSourceTrigger=PropertyChanged}" ItemsSource="{Binding KnownDestinations}" AutomationProperties.Name="Sursa"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
@@ -101,7 +124,7 @@
                     <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Persoana care face transferul" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                            <TextBlock Text="Persoana care face transferul *" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
                             <TextBox Text="{Binding Person, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Persoana"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
@@ -134,6 +157,7 @@
                         </StackPanel>
                     </Expander>
                     <Button Content="Înregistrează transferul" Command="{Binding RegisterCommand}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                    <TextBlock Text="{Binding RegisterRefusal}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" Margin="0,6,0,0"/>
                     <!-- validation messages next to the form, in both levels (they used to sit bottom-right, away from the button that raises them) -->
                     <ItemsControl ItemsSource="{Binding Problems}" AutomationProperties.Name="Probleme găsite în registrul de transferuri" Margin="0,6,0,0">
                         <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource CriticalBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
@@ -147,8 +171,11 @@
                     <DatePicker SelectedDate="{Binding ReportFrom}" AutomationProperties.Name="Raport de la data" Margin="0,0,6,0"/>
                     <TextBlock Text="până la" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0"/>
                     <DatePicker SelectedDate="{Binding ReportTo}" AutomationProperties.Name="Raport până la data" Margin="0,0,10,0"/>
+                    <TextBlock Text="Marcaj (nivel)" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding Marking, UpdateSourceTrigger=PropertyChanged}" Width="180" AutomationProperties.Name="Marcajul raportului (nivel)" Margin="0,0,10,0"/>
                     <Button Content="Raportul registrului (PDF)" Command="{Binding ReportCommand}"/>
                 </WrapPanel>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding MarkingNote}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,6"/>
                 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <TextBlock Text="Conectări fără transfer înregistrat" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                     <TextBlock Text="{Binding UnregisteredSummary}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,4"/>
@@ -189,12 +216,26 @@
                     </ItemsControl>
                 </StackPanel>
                 </Expander>
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <TextBlock Text="Anulare: alegeți în tabel transferul greșit. Registrul nu șterge nimic; se adaugă o înregistrare de anulare." TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <WrapPanel Margin="0,4,0,0">
+                        <TextBlock Text="Motiv *" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBox Text="{Binding CancelReason, UpdateSourceTrigger=PropertyChanged}" Width="220" AutomationProperties.Name="Motivul anulării" Margin="0,0,10,0"/>
+                        <TextBlock Text="Martor *" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBox Text="{Binding CancelWitness, UpdateSourceTrigger=PropertyChanged}" Width="150" AutomationProperties.Name="Martorul anulării" Margin="0,0,10,0"/>
+                        <Button Content="Anulează transferul ales" Command="{Binding CancelCommand}"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding CancelStatus}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,2,0,0"/>
+                </StackPanel>
                 <TextBlock DockPanel.Dock="Top" Text="Transferurile înregistrate" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
                 <TextBlock DockPanel.Dock="Top" Text="{Binding TransfersEmptyText}" Style="{StaticResource EmptyHintStyle}" Margin="0,0,0,6"/>
                 <DataGrid ItemsSource="{Binding Transfers}" SelectedItem="{Binding SelectedTransfer, Mode=TwoWay}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" AutomationProperties.Name="Transferurile înregistrate"
                           HorizontalScrollBarVisibility="Auto" FrozenColumnCount="1">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Nr." Binding="{Binding RegistrationNumber}" Width="120" MinWidth="120"/>
+                        <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="190" MinWidth="120">
+                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                         <DataGridTextColumn Header="Data" Binding="{Binding DateTime, Converter={StaticResource TransferDate}}" Width="140" MinWidth="140"/>
                         <DataGridTextColumn Header="Direcție" Binding="{Binding Direction}" Width="100" MinWidth="100"/>
                         <DataGridTextColumn Header="Clasificare" Binding="{Binding Classification}" Width="*" MinWidth="130"/>
@@ -203,6 +244,9 @@
                         <DataGridTextColumn Header="Conținut" Binding="{Binding Content}" Width="1.6*" MinWidth="200"/>
                         <DataGridTextColumn Header="Martor" Binding="{Binding Witness}" Width="*" MinWidth="120"/>
                         <DataGridTextColumn Header="Copii" Binding="{Binding Copies}" Width="0.5*" MinWidth="80"/>
+                        <DataGridTextColumn Header="Persoană" Binding="{Binding Person}" Width="*" MinWidth="130"/>
+                        <DataGridTextColumn Header="Aprobare" Binding="{Binding Approver}" Width="*" MinWidth="120"/>
+                        <DataGridTextColumn Header="Observații" Binding="{Binding Notes}" Width="1.6*" MinWidth="220"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </DockPanel>

@@ -77,8 +77,7 @@ public static class RegisterReportPdf
         obs?.Invoke(printTitle); obs?.Invoke(period); obs?.Invoke(shaLine); obs?.Invoke(string.Join(" | ", columns));
         foreach (var r in rows) obs?.Invoke(string.Join(" | ", columns.Select((_, i) => i < r.Length ? r[i] : "")));
 
-        // column weights from header and content length, bounded so no column vanishes and none takes the page
-        var weights = columns.Select((h, i) => (float)Math.Clamp(Math.Max(h.Length * 0.6, rows.Count == 0 ? 0 : rows.Max(r => i < r.Length ? Math.Min(r[i].Length, 40) : 0) * 0.8), 5, 30)).ToArray();
+        var weights = ColumnWidths(columns, rows);
 
         Document.Create(doc => doc.Page(page =>
         {
@@ -99,16 +98,16 @@ public static class RegisterReportPdf
             {
                 col.Spacing(6);
                 col.Item().Text(shaLine).FontSize(7.5f).FontColor("#4b5563");
-                col.Item().Table(t =>
+                void Table(IContainer box, bool withHeader, IEnumerable<string[]> part) => box.Table(t =>
                 {
                     t.ColumnsDefinition(cd => { foreach (var w in weights) cd.RelativeColumn(w); });
-                    t.Header(hd => { foreach (var h in columns) hd.Cell().Background("#e5e7eb").Border(0.5f).BorderColor("#6b7280").Padding(3).Text(h).Bold().FontSize(7.5f); });
-                    foreach (var r in rows)
+                    if (withHeader)
+                        t.Header(hd => { foreach (var h in columns) hd.Cell().Background("#e5e7eb").Border(0.5f).BorderColor("#6b7280").Padding(3).Text(h).Bold().FontSize(7.5f); });
+                    foreach (var r in part)
                         for (int i = 0; i < columns.Count; i++)
                             t.Cell().Border(0.5f).BorderColor("#9ca3af").Padding(3).Text(i < r.Length ? r[i] : "");
                 });
-                if (rows.Count == 0) col.Item().Text("Nu există înregistrări" + (period.Length > 0 ? " în perioada aleasă." : ".")).FontColor("#4b5563");
-                col.Item().PaddingTop(28).ShowEntire().Row(rw =>
+                void Signatures(IContainer box) => box.PaddingTop(28).Row(rw =>
                 {
                     foreach (var s in new[] { "Întocmit", "Verificat", "Aprobat" })
                         rw.RelativeItem().PaddingHorizontal(10).Column(c =>
@@ -118,9 +117,38 @@ public static class RegisterReportPdf
                             c.Item().AlignCenter().Text("Grad, nume, semnătură, data").FontSize(7).FontColor("#4b5563");
                         });
                 });
+                if (rows.Count == 0)
+                {
+                    col.Item().Element(c => Table(c, true, rows));
+                    col.Item().Text("Nu există înregistrări" + (period.Length > 0 ? " în perioada aleasă." : ".")).FontColor("#4b5563");
+                    col.Item().ShowEntire().Element(Signatures);
+                    return;
+                }
+                if (rows.Count > 1) col.Item().Element(c => Table(c, true, rows.Take(rows.Count - 1)));
+                // the signatures never stand alone on a page: they stay with the last row (a huge one is let to break rather than not fit any page)
+                var tail = col.Item();
+                if (rows[^1].Sum(c => c.Length) <= 1500) tail = tail.ShowEntire();
+                tail.Column(k =>
+                {
+                    k.Item().Element(c => Table(c, rows.Count == 1, [rows[^1]]));
+                    k.Item().Element(Signatures);
+                });
             });
             ReportFooter.Compose(page.Footer(), FooterKind(register), $"LogAnalyzer {DfirInfo.ApplicationVersion}", null, markingLine);
         })).GeneratePdf(path);
+    }
+
+    /// <summary>
+    /// Column widths in points (A4 landscape, 798 pt): first each column gets what its longest word needs, so that no word is broken in the middle, then the rest
+    /// is shared by the length of the header and of the content.
+    /// </summary>
+    internal static float[] ColumnWidths(IReadOnlyList<string> columns, IReadOnlyList<string[]> rows)
+    {
+        static int Longest(string s) => s.Split([' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries).Select(w => w.Length).DefaultIfEmpty(0).Max();
+        var need = columns.Select((h, i) => Math.Min(22, Math.Max(Longest(h), rows.Count == 0 ? 0 : rows.Max(r => i < r.Length ? Longest(r[i]) : 0))) * 4.6f + 8f).ToArray();
+        var share = columns.Select((h, i) => (float)Math.Clamp(Math.Max(h.Length * 0.6, rows.Count == 0 ? 0 : rows.Max(r => i < r.Length ? Math.Min(r[i].Length, 40) : 0) * 0.8), 5, 30)).ToArray();
+        var rest = Math.Max(0f, 798f - need.Sum());
+        return need.Select((n, i) => n + rest * share[i] / share.Sum()).ToArray();
     }
 
     private static DateTime? ParseDate(string? s) =>

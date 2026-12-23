@@ -64,6 +64,63 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _transfersEmptyText = "";
         /// <summary>Date of the transfer being recorded; empty = now. Pre-filled from an unregistered connection.</summary>
         [ObservableProperty] private DateTime? _transferDate;
+        /// <summary>Hour of the transfer (HH:mm); empty = now, and needed when the date is in the past.</summary>
+        [ObservableProperty] private string _transferTime = "";
+        /// <summary>Why the last press of „Înregistrează transferul” recorded nothing (shown beside the button).</summary>
+        [ObservableProperty] private string _registerRefusal = "";
+
+        private void Refuse(string why) => Status = RegisterRefusal = why;
+
+        /// <summary>The date and hour written in the register. A future one is refused; a past day without its hour too (an invented hour would be false).</summary>
+        internal static string? When(DateTime? date, string time, DateTime now, out string written)
+        {
+            written = "";
+            var day = (date ?? now).Date;
+            if (day > now.Date) return "data transferului este în viitor";
+            var at = now.TimeOfDay;
+            if (time.Trim().Length > 0)
+            {
+                if (!TimeSpan.TryParseExact(time.Trim(), [@"h\:mm", @"hh\:mm"], System.Globalization.CultureInfo.InvariantCulture, out at))
+                    return "ora transferului nu este în forma OO:MM (de exemplu 14:30)";
+                if (day + at > now) return "ora transferului este în viitor";
+            }
+            else if (day < now.Date) return "lipsește ora transferului: pentru o dată trecută scrieți ora (câmpul „Ora”)";
+            written = (day + at).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            return null;
+        }
+
+        // ---- marking of the printed register -------------------------------------------------------------------------------------------
+
+        /// <summary>The marking printed on every page: proposed by the application, changed or emptied by the person.</summary>
+        [ObservableProperty] private string _marking = "";
+        [ObservableProperty] private string _markingNote = "";
+        private string _proposedMarking = "";
+
+        private void ProposeMarking()
+        {
+            var next = LogAnalyzer.UI.Services.ReportMarking.Proposed;
+            if (Marking == _proposedMarking) Marking = next;
+            _proposedMarking = next;
+            NoteMarking();
+        }
+
+        partial void OnMarkingChanged(string value) => NoteMarking();
+        partial void OnReportFromChanged(DateTime? value) => NoteMarking();
+        partial void OnReportToChanged(DateTime? value) => NoteMarking();
+
+        private void NoteMarking() => MarkingNote = MarkingProblem(Marking, _register.Rows.Where(r =>
+            !TransferRegister.TryDateTime(r.DateTime, out var d) || ((ReportFrom is null || d >= ReportFrom) && (ReportTo is null || d < ReportTo.Value.Date.AddDays(1)))));
+
+        /// <summary>What must be said before the file is written: no marking, or a printed row with a higher level than the marking.</summary>
+        internal static string MarkingProblem(string marking, IEnumerable<TransferRow> printed)
+        {
+            var top = printed.Where(r => r.Level is not null).OrderByDescending(r => r.Level!.Rank).FirstOrDefault();
+            var row = top is null ? "" : $" Transferul {top.RegistrationNumber} are nivelul {top.Level!.Name}.";
+            if (marking.Trim().Length == 0) return "Marcajul este gol: pe fiecare pagină va scrie „Fără marcaj introdus”." + row;
+            if (top is null) return "";
+            if (!SecrecyLevels.TryParse(marking, out var level)) return $"Marcajul „{marking.Trim()}” nu este un nivel cunoscut, deci nu se poate compara cu nivelurile din rânduri." + row;
+            return top.Level!.Rank > level.Rank ? $"Marcajul „{marking.Trim()}” este sub nivelul unui rând din registru." + row : "";
+        }
 
         public sealed record HashedFile(string Name, string Sha256, long Bytes)
         {
@@ -170,8 +227,14 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The register's file; settable so tests do not touch the real one.</summary>
         private readonly string _path;
 
+        /// <summary>Set when the register file does not match the audit of the registers ("" = it does).</summary>
+        [ObservableProperty] private string _integrityWarning = "";
+        private TransferIntegrity _integrity = new(true, "", "");
+
         private void Reload()
         {
+            _integrity = TransferIntegrity.Check(_path);
+            IntegrityWarning = _integrity.Confirmed ? "" : _integrity.Text;
             var read = RegisterStore.Load<TransferRegister>(_path);
             var issues = read.Issues;
             _register = read.Register ?? new TransferRegister();
@@ -181,7 +244,7 @@ namespace LogAnalyzer.UI.ViewModels
             Problems.Clear();
             foreach (var i in issues) Problems.Add(i.ToString());
             Transfers.Clear();
-            foreach (var t in _register.Rows.OrderByDescending(r => r.DateTime, StringComparer.Ordinal)) Transfers.Add(t);
+            foreach (var t in _register.Rows.OrderByDescending(r => r.DateTime, StringComparer.Ordinal)) { t.State = _register.StateOf(t); Transfers.Add(t); }
             KnownDestinations.Clear();
             foreach (var d in _register.Rows.Select(r => r.Destination).Concat(_register.Rows.Select(r => r.Source)).Where(s => s.Length > 0).Distinct().Take(30)) KnownDestinations.Add(d);
             KnownWitnesses.Clear();
@@ -196,6 +259,7 @@ namespace LogAnalyzer.UI.ViewModels
                 : "Niciun transfer înregistrat încă. Completați formularul și apăsați „Înregistrează transferul”.";
             foreach (var f in TransferChecks.Check(_register, TransferChecks.CheckedAgainst(_media.Register.Snapshot()))) Problems.Add($"{f.RegistrationNumber}: {f.Message}");
             RefreshUnregistered();
+            ProposeMarking();
         }
 
         private void RefreshUnregistered()
@@ -205,7 +269,7 @@ namespace LogAnalyzer.UI.ViewModels
             var today = DateOnly.FromDateTime(DateTime.Now);
             var all = _media.AllDevices;
             var regOf = all.ToDictionary(a => a.Device.InstanceId, a => a.RegistrationNumber, StringComparer.OrdinalIgnoreCase);
-            var checks = TransferReconciliation.CheckUsbSessions(all.Select(a => a.Device), _register.Rows, today.AddDays(-ReconcileDays), today,
+            var checks = TransferReconciliation.CheckUsbSessions(all.Select(a => a.Device), _register.Effective, today.AddDays(-ReconcileDays), today,
                 d => regOf.TryGetValue(d.InstanceId, out var n) ? n : "");
             foreach (var c in checks.Where(c => c.Status == UsbSessionStatus.ToVerify).OrderByDescending(c => c.Connected)) UnregisteredConnections.Add(new UnregisteredConnection(c));
             UnregisteredSummary = all.Count == 0 ? "Mediile stației nu au fost citite încă (deschideți pagina „Monitor dispozitive”)."
@@ -223,7 +287,8 @@ namespace LogAnalyzer.UI.ViewModels
             MediumSerial = d.Serial;
             MediumRegistration = _media.AllDevices.FirstOrDefault(a => a.Device.InstanceId == d.InstanceId)?.RegistrationNumber ?? "";
             TransferDate = item.Check.Connected.ToLocalTime().DateTime.Date;
-            Status = $"Formularul este pregătit pentru mediul {d.DisplayName}, data {TransferDate:dd.MM.yyyy}. Alegeți fișierele, scrieți destinația și martorul.";
+            TransferTime = "";
+            Status = $"Formularul este pregătit pentru mediul {d.DisplayName}, data {TransferDate:dd.MM.yyyy}. Alegeți fișierele, scrieți destinația și martorul (pentru o zi trecută, și ora).";
         }
 
         [RelayCommand]
@@ -260,14 +325,18 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void Register()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.Registers, out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.Registers, out var licenseRefusal)) { Refuse(licenseRefusal); return; }
+            RegisterRefusal = "";
             if (_unreadable.Length > 0) Reload();   // the lock may have been released since
-            if (_unreadable.Length > 0) { Status = "Transferul NU a fost înregistrat. " + _unreadable; return; }
-            if (Files.Count == 0) { Status = "Ca să înregistrați transferul, alegeți întâi fișierele (amprentele lor intră în registru)."; return; }
+            if (_unreadable.Length > 0) { Refuse("Transferul NU a fost înregistrat. " + _unreadable); return; }
+            if (Files.Count == 0) { Refuse("Ca să înregistrați transferul, alegeți întâi fișierele (amprentele lor intră în registru)."); return; }
+            if (When(TransferDate, TransferTime, DateTime.Now, out var when) is { } wrong) { Refuse("Transferul NU a fost înregistrat: " + wrong + "."); return; }
+            if (Notes.TrimStart().StartsWith(TransferRegister.CancelPrefix, StringComparison.Ordinal))
+            { Refuse("Transferul NU a fost înregistrat: o anulare se face numai cu butonul „Anulează transferul ales”."); return; }
             var row = new TransferRow
             {
                 RegistrationNumber = NextNumber,
-                DateTime = TransferDate is { } td ? td.Date.Add(DateTime.Now.TimeOfDay).ToString("yyyy-MM-dd HH:mm") : DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
+                DateTime = when,
                 Classification = Classification == "nemarcat" ? "" : Classification,
                 Direction = Direction,
                 Source = Source, SourceStation = SourceStation, Destination = Destination, DestinationStation = DestinationStation,
@@ -287,8 +356,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (channel.NeedsConfirmation && _confirmedChannelDeviation != signature)
             {
                 _confirmedChannelDeviation = signature;
-                Status = "Transferul NU a fost încă înregistrat. " + channel.Message +
-                         " Dacă transferul are o aprobare specială, apăsați din nou „Înregistrează transferul”: abaterea va fi trecută la observații.";
+                Refuse("Transferul NU a fost încă înregistrat. " + channel.Message +
+                       " Dacă transferul are o aprobare specială, apăsați din nou „Înregistrează transferul”: abaterea va fi trecută la observații.");
                 return;
             }
             if (channel.NeedsConfirmation)
@@ -298,10 +367,13 @@ namespace LogAnalyzer.UI.ViewModels
             var errors = issues.Where(i => i.IsError).ToList();
             if (errors.Count > 0)
             {
-                Status = "Transferul NU a fost înregistrat: " + string.Join("; ", errors.Select(e => e.Message)) + ".";
+                Refuse("Transferul NU a fost înregistrat: " + string.Join("; ", errors.Select(e => e.Message).Distinct()) + ".");
                 return;
             }
             TransferDate = null;
+            TransferTime = "";
+            // a serial typed by hand belongs to this transfer only
+            if (SelectedMedium is null) MediumType = MediumSerial = MediumRegistration = "";
             Reload();
             Files.Clear();
             Destination = ""; DestinationStation = Direction == "intrare" ? Environment.MachineName : ""; Notes = "";
@@ -320,6 +392,35 @@ namespace LogAnalyzer.UI.ViewModels
             try { return LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.Current; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
         };
+
+        // ---- cancelling a transfer entered by mistake -------------------------------------------------------------------------------
+
+        [ObservableProperty] private string _cancelReason = "";
+        [ObservableProperty] private string _cancelWitness = "";
+        [ObservableProperty] private string _cancelStatus = "";
+
+        [RelayCommand]
+        private void Cancel()
+        {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.Registers, out var licenseRefusal)) { CancelStatus = licenseRefusal; return; }
+            var number = SelectedTransfer?.RegistrationNumber;
+            Reload();
+            if (_unreadable.Length > 0) { CancelStatus = "Nimic nu s-a anulat. " + _unreadable; return; }
+            var original = _register.Rows.FirstOrDefault(r => r.RegistrationNumber == number);
+            if (original is null) { CancelStatus = "Alegeți întâi în tabel transferul de anulat."; return; }
+            SelectedTransfer = original;
+            if (_register.IsVoid(original)) { CancelStatus = $"Transferul {original.RegistrationNumber} este deja anulat (sau este el însuși o anulare)."; return; }
+            var missing = new List<string>();
+            if (string.IsNullOrWhiteSpace(CancelReason)) missing.Add("motivul anulării");
+            if (string.IsNullOrWhiteSpace(CancelWitness)) missing.Add("martorul anulării");
+            if (missing.Count > 0) { CancelStatus = "Nimic nu s-a anulat. Scrieți " + string.Join(" și ", missing) + "."; return; }
+            var row = TransferRegister.CancellationOf(original, NextNumber, DateTime.Now, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified, CancelWitness, CancelReason);
+            var errors = TransferStore.Append(row, _path, out _).Where(i => i.IsError).ToList();
+            if (errors.Count > 0) { CancelStatus = "Nimic nu s-a anulat: " + string.Join("; ", errors.Select(e => e.Message).Distinct()) + "."; return; }
+            CancelReason = ""; CancelWitness = "";
+            Reload();
+            CancelStatus = $"Transferul {original.RegistrationNumber} a fost anulat prin înregistrarea {row.RegistrationNumber}. Ambele rămân în registru.";
+        }
 
         // ---- verification by content (research 2026-10-12, item 1) ------------------------------------------------------------------
 
@@ -359,8 +460,9 @@ namespace LogAnalyzer.UI.ViewModels
             if (_unreadable.Length > 0) Reload();
             if (_unreadable.Length > 0) { VerifySummary = "Verificarea nu s-a făcut. " + _unreadable; return; }
             if (_register.Rows.Count == 0) { VerifySummary = "Registrul nu are niciun transfer de verificat."; return; }
-            var scope = SelectedTransfer is { } t ? new List<TransferRow> { t } : _register.Rows.ToList();
-            var all = _register.Rows.ToList();
+            if (SelectedTransfer is { } chosen && _register.IsVoid(chosen)) { VerifySummary = $"Transferul {chosen.RegistrationNumber} este anulat (sau este o anulare): nu are ce să fie verificat."; return; }
+            var all = _register.Effective.ToList();
+            var scope = SelectedTransfer is { } t ? new List<TransferRow> { t } : all;
             var opts = new TransferVerifyOptions { ReportUnlisted = ReportUnlisted };
             IsVerifying = true;
             VerifyResults.Clear(); VerifyUnlisted.Clear();
@@ -383,25 +485,27 @@ namespace LogAnalyzer.UI.ViewModels
             finally { IsVerifying = false; VerifyProgress = ""; _verifyCts = null; }
         }
 
-        /// <summary>Planner #10 item 1: the marking of the confirmed scope of the current work (typed in the scope dialog); empty prints "fără marcaj introdus".</summary>
-        private static string CurrentMarking() => LogAnalyzer.UI.Services.LiveCase.CurrentScope is { IsConfirmed: true } s ? s.Marking : "";
+        /// <summary>Planner #10 item 1: what stands in the field „Marcaj (nivel)”; empty prints "fără marcaj introdus".</summary>
+        private string CurrentMarking() => Marking.Trim();
 
         [RelayCommand]
         private void Report()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
-            Reload();   // the report prints the register as it is on disk now
+            var shown = Marking;
+            Reload();   // the report prints the register as it is on disk now; a proposal that changed is shown first
             if (_unreadable.Length > 0) { Status = "Raportul nu s-a făcut: un registru necitit nu se tipărește ca registru gol. " + _unreadable; return; }
+            if (Marking != shown) { Status = $"Marcajul propus s-a schimbat în „{Marking}”. Verificați câmpul „Marcaj (nivel)” și apăsați din nou."; return; }
             var dlg = new SaveFileDialog { FileName = $"Registru_transferuri_{DateTime.Now:yyyyMMdd}.pdf", Filter = "PDF (*.pdf)|*.pdf", Title = "Raportul registrului de transferuri" };
             if (dlg.ShowDialog() != true) return;
             var findings = TransferChecks.Check(_register, TransferChecks.CheckedAgainst(_media.Register.Snapshot()));
             // F2: the declared SHA-256 are re-verified on the medium just before the report; F3: then the PDF is signed when a key is configured.
             var pre = LogAnalyzer.Dfir.Case.PreReportCheck.ForTransfer(_lastVerification, _register.Rows);
             if (LogAnalyzer.UI.Services.ExportAudit.Run(LogAnalyzer.UI.Services.ExportAudit.LiveCaseId, "pdf-transfers", _register.Rows.Count, dlg.FileName,
-                    () => TransferReportPdf.Write(dlg.FileName, _register, findings, _header, CurrentMarking(), AppModeContext.IsAirGapped, ReportFrom, ReportTo?.Date.AddDays(1).AddTicks(-1), _lastVerification, pre)) is { } refused)
+                    () => TransferReportPdf.Write(dlg.FileName, _register, findings, _header, CurrentMarking(), AppModeContext.IsAirGapped, ReportFrom, ReportTo?.Date.AddDays(1).AddTicks(-1), _lastVerification, pre, _integrity)) is { } refused)
             { Status = refused; return; }
             var signLine = LogAnalyzer.Dfir.Reporting.ReportSigningSettings.Load().SignIfConfigured(dlg.FileName);
-            Status = $"Raportul a fost salvat: {dlg.FileName}. {pre.Line} {signLine}";
+            Status = $"Raportul a fost salvat: {dlg.FileName}. {(_integrity.Confirmed ? "" : _integrity.Text + " ")}{(MarkingNote.Length > 0 ? MarkingNote + " " : "")}{pre.Line} {signLine}";
             if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, /* UNC: just chosen in the dialog */ allowUnc: true) is { } notOpened) Status += " " + notOpened;
         }
     }

@@ -105,7 +105,7 @@ public sealed class BeginnerRound4Tests
     public void Transfer_labels_use_the_same_wording()
     {
         var t = Src("Views", "TransferRegisterView.xaml");
-        Assert.Contains("Text=\"Sursă (structura)\"", t);
+        Assert.Contains("Text=\"Sursă (structura) *\"", t);   // required field, marked (T2-5)
         Assert.Contains("Text=\"Destinație (structura) *\"", t);
         Assert.DoesNotContain("structura / departamentul", t);
     }
