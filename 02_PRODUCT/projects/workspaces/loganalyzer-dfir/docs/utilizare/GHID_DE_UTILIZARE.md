@@ -266,8 +266,6 @@ Raportul pentru procesul-verbal nu se poate face cât timp o neconformitate nu a
 2. La **„Responsabil pentru mai multe rânduri”** și **„Termen pentru mai multe rânduri”** (sau **„30 / 60 / 90 de zile”**) scrieți o singură dată, apoi **„Aplică la rândurile necompletate”** sau **„Aplică la rândurile selectate”**. Un termen din trecut este refuzat.
 3. **„Lista neconformităților (document de lucru)”** tipărește neconformitățile, proba pe scurt, măsura propusă și loc pentru responsabil și termen. Pe fiecare pagină scrie **„DOCUMENT DE LUCRU — nu este raportul pentru procesul-verbal”**. Se salvează în caz, în folderul „Documente_de_lucru”, nu se semnează și nu ține locul raportului.
 
-**Versiuni Windows și sfârșitul suportului.** Edițiile LTSC/LTSB au datele lor de sfârșit de suport; o constatare apare când suportul s-a încheiat sau se încheie în cel mult 90 de zile după colectare.
-
 ### 4.3 Verificările: listă în stânga, explicație în dreapta
 
 În fila **„Verificări”** fiecare rând este o verificare (codul ei, de exemplu `P04`, titlul și ce s-a găsit). Prima verificare este deja aleasă; **dați clic pe oricare rând** și în dreapta apare:
@@ -282,6 +280,8 @@ Raportul pentru procesul-verbal nu se poate face cât timp o neconformitate nu a
 Butonul **„Copiază explicația (pentru procesul-verbal)”** copiază totul ca text, gata de lipit în document.
 
 Cu lista **„Filtru după rezultat”** vedeți doar NECONFORM, doar DE VERIFICAT etc.
+
+**Versiuni Windows și sfârșitul suportului.** Edițiile LTSC/LTSB au datele lor de sfârșit de suport; o constatare apare când suportul s-a încheiat sau se încheie în cel mult 90 de zile după colectare.
 
 ### 4.4 Celelalte file
 
@@ -339,9 +339,25 @@ Coloanele sunt: **Relevanță** (folder clasificat din profilul de proceduri, vo
 
 **La redeschiderea unui caz:** folderele clasificate ale profilului folosit, literele suporturilor amovibile confirmate de stație și câmpurile specifice parserelor se salvează în caz (`Analysis/user_activity.json`). Un caz mai vechi, fără acest fișier, arată „neevaluabil la redeschidere: profilul și literele confirmate nu au fost salvate cu acest caz”; rulați din nou investigația pentru a-l evalua.
 
-**Limită cunoscută la potrivirea cu folderele clasificate:** ShellBags păstrează căile ca Explorer le-a arătat („Documente\Clasificat”, „Desktop\…”, „Descărcări\…”, „Rețea\server\share\…”). Aplicația le rezolvă la calea absolută (de ex. `C:\Users\x\Documents\Clasificat`, `\\server\share`) numai dacă folderul profilului utilizatorului este cunoscut din nota probei „Profil `<SID>` (`<cale>`)” scrisă la colectarea de pe stație (calea este a stației). Un hive importat are calea originală pe mașina examinatorului, nu pe discul stației: pentru el rădăcinile cunoscute NU sunt rezolvate, rândul spune acest lucru, iar un folder clasificat poate lipsi din rezultat. Litera de unitate (și „posibil amovibil”) se ia numai din calea afișată de Explorer. Un folder cunoscut redirecționat (OneDrive, alt disc) este rezolvat la locul implicit din profil, deci poate să nu se potrivească; unde calea nu poate fi rezolvată, un folder clasificat poate lipsi din rezultat (fals negativ). RecentDocs păstrează doar numele și nu se potrivește niciodată cu un folder. Numele scurte 8.3 și legăturile simbolice nu sunt rezolvate.
+**Când un folder clasificat poate lipsi din rezultat:**
 
-**Regulile care citesc aceste urme** (apar la Constatări și în fila „Integritate air-gap”): `USER-ACTIVITY-CLASSIFIED` (un folder clasificat apare în ShellBags, Office MRU sau listele ferestrei Deschide/Salvează), `USER-ACTIVITY-REMOVABLE` (căi pe litera unui suport amovibil din istoricul dispozitivelor din caz, sau doar „posibil amovibilă” pentru alte litere decât C:, cu incertitudinea scrisă) și `USER-ACTIVITY-DELETED` (elemente din Coș șterse dintr-un folder clasificat sau de pe un volum amovibil). Sunt urme slabe și indirecte: rezultatul este **DE VERIFICAT**, niciodată NECONFORM din ele singure, iar severitatea este provizorie. Legătura cu un suport se face după **litera** unității, nu după seria volumului; o literă poate fi reutilizată. **Listele ferestrei Deschide/Salvează** (OpenSaveMRU: fișierul ales; LastVisitedMRU: ultimul folder folosit de un program) arată doar că un fișier sau folder a fost ales într-o fereastră a unui program, nu că a fost citit, scris sau copiat; ora cheii aparține numai celei mai recente alegeri din listă. Aceeași cale din lista „*” și din lista extensiei ei este numărată o singură dată.
+- ShellBags păstrează căile cum le-a arătat Explorer („Documente\Clasificat”, „Desktop\…”, „Descărcări\…”, „Rețea\server\share\…”). Aplicația le transformă în calea întreagă numai dacă știe folderul profilului, scris la colectarea de pe stație în nota probei „Profil `<SID>` (`<cale>`)”.
+- Un fișier de registru importat are calea de pe calculatorul pe care faceți investigația, nu de pe stație: căile lui nu se transformă, iar rândul spune asta.
+- Un folder mutat de la locul lui (OneDrive, alt disc) este căutat la locul obișnuit din profil și poate să nu se potrivească.
+- RecentDocs păstrează numai numele documentului: nu se potrivește niciodată cu un folder.
+- Numele scurte 8.3 și legăturile simbolice nu sunt rezolvate. Litera unității se ia numai din calea arătată de Explorer.
+
+**Regulile care citesc aceste urme** (apar la Constatări și în fila „Integritate air-gap”):
+
+| Regula | Ce caută |
+|---|---|
+| `USER-ACTIVITY-CLASSIFIED` | un folder clasificat în ShellBags, în Office MRU sau în listele ferestrei Deschide/Salvează |
+| `USER-ACTIVITY-REMOVABLE` | căi pe litera unui suport amovibil din istoricul dispozitivelor din caz; la alte litere decât C:, „posibil amovibilă”, cu incertitudinea scrisă |
+| `USER-ACTIVITY-DELETED` | elemente din Coș șterse dintr-un folder clasificat sau de pe un volum amovibil |
+
+Sunt urme slabe și indirecte: rezultatul este **DE VERIFICAT**, niciodată NECONFORM numai din ele, iar severitatea este provizorie. Legătura cu un suport se face după **litera** unității, care poate fi refolosită, nu după seria volumului.
+
+**Listele ferestrei Deschide/Salvează** (OpenSaveMRU: fișierul ales; LastVisitedMRU: ultimul folder folosit de un program) arată numai că un fișier sau un folder a fost ales într-o fereastră a unui program, nu că a fost citit, scris sau copiat. Ora aparține numai celei mai recente alegeri din listă. O cale aflată și în lista „*”, și în lista extensiei ei, se numără o singură dată.
 
 **În raport:** raportul investigației are, după constatări, un paragraf „Activitatea utilizatorului” (numărători, cele mai relevante urme, cu ora și ce înseamnă ea). Raportul de control nu cuprinde aceste urme: secțiunea 3b spune că activitatea utilizatorului nu a fost evaluată de acest raport. **Ce nu citește aplicația:** marcajul Zone.Identifier (Mark-of-the-Web) al fișierelor și jurnalele de tranzacții ale hive-urilor (`.LOG1`, `.LOG2`).
 
@@ -358,7 +374,17 @@ Coloanele sunt: **Relevanță** (folder clasificat din profilul de proceduri, vo
 
 ### 5.1 Cum verificați dumneavoastră o constatare
 
-Butonul „Verifică” de la o constatare arată verificarea automată, făcută de aplicație. Pentru o verificare a dumneavoastră, cu instrumente obișnuite din Windows, deschideți „Arată dovezile”: sub tabel apare „Cum se verifică”. Raportul de investigație (PDF) are aceiași pași la fiecare constatare, sub „Cum verificați”; pașii tipăriți deja la altă constatare nu se repetă, ci se spune unde sunt. Pentru fiecare dovadă primiți pași în ordine: instrumentul (Event Viewer, PowerShell, Registry Editor, Proprietăți fișier), comanda sau calea exactă și ce trebuie să comparați. De exemplu, pentru o înregistrare din jurnalul de evenimente: o comandă `Get-WinEvent` pe copia din caz, apoi, dacă jurnalul original este cunoscut, căutarea aceleiași înregistrări în Event Viewer (jurnalul de pe stație poate fi ciclat între timp, iar atunci contează copia din caz). Pentru orice fișier din caz: `Get-FileHash -Algorithm SHA256` trebuie să dea amprenta din raport. Comenzile doar citesc; singura excepție este încărcarea unui fișier de registru, care se face doar pe o copie de lucru, sub numele `LA_VERIFY`, și se descarcă la final. Procese și conexiuni din starea live sunt un instantaneu de la colectare: se pot reverifica doar din copia din caz. Dacă pentru o dovadă nu există procedură automată, apare „Verificare de specialist”, fără nicio comandă.
+Butonul „Verifică” de la o constatare arată verificarea automată, făcută de aplicație. Ca să verificați dumneavoastră, cu instrumente obișnuite din Windows:
+
+1. Deschideți „Arată dovezile”: sub tabel apare „Cum se verifică”. În raportul de investigație (PDF) aceiași pași sunt la fiecare constatare, sub „Cum verificați”; pașii tipăriți deja la altă constatare nu se repetă, ci se spune unde sunt.
+2. Urmați pașii în ordine. Fiecare numește instrumentul (Event Viewer, PowerShell, Registry Editor, Proprietăți fișier), comanda sau calea exactă și ce trebuie să comparați.
+
+Două exemple:
+
+- **Un fișier din caz:** `Get-FileHash -Algorithm SHA256` trebuie să dea amprenta din raport.
+- **O înregistrare din jurnalul de evenimente:** o comandă `Get-WinEvent` pe copia din caz, apoi, dacă jurnalul original este cunoscut, aceeași înregistrare în Event Viewer. Windows scrie peste înregistrările vechi: dacă ea nu mai este pe stație, contează copia din caz.
+
+Comenzile doar citesc. Singura excepție este încărcarea unui fișier de registru: se face numai pe o copie de lucru, sub numele `LA_VERIFY`, și se descarcă la final. Procesele și conexiunile sunt cele din momentul colectării și se pot reverifica numai din copia din caz. Dacă pentru o dovadă nu există procedură, apare „Verificare de specialist”, fără nicio comandă.
 
 ## 6. Mediile de stocare și dispozitivele
 
@@ -416,9 +442,12 @@ Aplicația **nu blochează** dispozitive; pentru blocare se folosesc politicile 
 Ofițerul de securitate urmărește un mediu de transfer pe toate stațiile:
 
 1. **Pe fiecare stație**, după control, apăsați **„Exportă istoricul mediilor pentru ofițer”** (pagina de control, lângă „Copiază jurnalul pentru CD-R”). Ofițerul, prezent, introduce cardul și semnează; exportul (mediile văzute, conectările, fișierele scrise sau citite de pe ele, rândurile din registrul de transferuri, codul de ancorare) se scrie pe mediul ofițerului. Exportul se trece întâi în jurnalul aplicației.
-2. **Pe stația ofițerului**, la nivelul „Expert”, „Monitor dispozitive” → **„Confruntare între stații”**: alegeți perioada, apăsați „Importă exporturile stațiilor…” și selectați toate fișierele. Un export modificat, nesemnat sau semnat de altcineva decât un ofițer de pe listă este **respins**. Opțional, scrieți codurile de ancorare de pe procesele-verbale ale stațiilor, câte unul pe rând (`STAȚIE = COD`): un cod diferit de cel din export arată că jurnalul aplicației stației a fost rescris. Fiecare export aduce și indicatorii de integritate ai stației (A05, A11, A12, A13, A16, A17, S05; un export mai vechi, fără A17, apare cu A17 „lipsă”, adică nu este socotit curat); dacă unul nu este CONFORM, tabelul spune că istoricul acelei stații poate fi incomplet. Atenție: indicatorii de integritate sunt calculați de stația verificată însăși, la export; un administrator care oprește serviciul de jurnale și șterge înregistrări individuale poate lăsa indicatorii curați; codul de ancorare tastat de pe procesul-verbal dovedește doar că jurnalul aplicației nu a fost rescris, nu că istoricul dispozitivelor din Windows este complet. Un cod scris pentru o stație al cărei nume nu se regăsește în exporturi apare ca „cod de pe procesul-verbal pentru o stație necunoscută” — verificați numele.
-3. Tabelul arată, în ordinea gravității: transferurile confirmate (mediul la sursă, la destinație, fișierele pe destinație), stațiile în care mediul a fost introdus fără un transfer aprobat (cu fișierele văzute acolo), posibilele clonări ale seriei (aceeași serie pe două stații în același timp sau prea aproape în timp) și stațiile care nu au predat exportul. Mediile neînregistrate nu se pot stabili din confruntare, iar raportul spune asta.
-4. **„Exportă raportul semnat (cardul ofițerului)”** scrie raportul PDF semnat cu cardul și tabelul CSV.
+2. **Pe stația ofițerului**, la nivelul „Expert”, „Monitor dispozitive” → **„Confruntare între stații”**: alegeți perioada, apăsați „Importă exporturile stațiilor…” și selectați toate fișierele. Un export modificat, nesemnat sau semnat de altcineva decât un ofițer de pe listă este **respins**.
+3. Opțional, scrieți codurile de ancorare de pe procesele-verbale ale stațiilor, câte unul pe rând (`STAȚIE = COD`). Un cod diferit de cel din export arată că jurnalul aplicației de pe acea stație a fost rescris. Dacă apare „cod de pe procesul-verbal pentru o stație necunoscută”, verificați numele scris.
+4. Tabelul arată, în ordinea gravității: transferurile confirmate (mediul la sursă, la destinație, fișierele pe destinație), stațiile în care mediul a fost introdus fără un transfer aprobat (cu fișierele văzute acolo), posibilele clonări ale seriei (aceeași serie pe două stații în același timp sau prea aproape în timp) și stațiile care nu au predat exportul. Mediile neînregistrate nu se pot stabili din confruntare, iar raportul spune asta.
+5. **„Exportă raportul semnat (cardul ofițerului)”** scrie raportul PDF semnat cu cardul și tabelul CSV.
+
+**Cât puteți crede un export.** El aduce și răspunsurile stației la verificările de integritate (A05, A11, A12, A13, A16, A17, S05). Dacă unul nu este CONFORM sau lipsește (un export mai vechi nu are A17), tabelul spune că istoricul acelei stații poate fi incomplet. Răspunsurile le calculează stația verificată însăși: un administrator care oprește serviciul de jurnale și șterge înregistrări le poate lăsa curate. Codul de ancorare dovedește numai că jurnalul aplicației nu a fost rescris, nu că istoricul dispozitivelor din Windows este complet.
 
 Raportul spune mereu ce nu poate arăta: stațiile fără export, exporturile mai vechi decât perioada, mediile fără serie, stațiile fără auditarea fișierelor.
 
