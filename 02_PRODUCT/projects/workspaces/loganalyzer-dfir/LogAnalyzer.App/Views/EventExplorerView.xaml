@@ -76,16 +76,16 @@
                     <WrapPanel x:Name="MoreFilters" Grid.Row="1" Margin="0,10,0,0">
                         <!-- Severity Toggles -->
                         <WrapPanel VerticalAlignment="Center" Margin="0,0,16,4">
-                            <TextBlock Text="Severitate:" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
+                            <TextBlock Text="Severitate:" FontSize="{StaticResource FontSizeMetadata}" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
                             <CheckBox IsChecked="{Binding FilterCritical}" Content="Critică" Foreground="{StaticResource CriticalBrush}" Margin="0,0,10,0"/>
                             <CheckBox IsChecked="{Binding FilterHigh}" Content="Ridicată" Foreground="{StaticResource HighBrush}" Margin="0,0,10,0"/>
                             <CheckBox IsChecked="{Binding FilterMedium}" Content="Medie" Foreground="{StaticResource MediumBrush}" Margin="0,0,10,0"/>
-                            <CheckBox IsChecked="{Binding FilterInfo}" Content="Informativă" Foreground="{StaticResource SuccessBrush}" Margin="0,0,10,0"/>
+                            <CheckBox IsChecked="{Binding FilterInfo}" Content="Informativă" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,10,0"/>
                         </WrapPanel>
                         
                         <!-- Quick Threat Use Cases -->
                         <WrapPanel VerticalAlignment="Center">
-                            <TextBlock Text="Filtre rapide:" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
+                            <TextBlock Text="Filtre rapide:" FontSize="{StaticResource FontSizeMetadata}" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
                             <CheckBox IsChecked="{Binding FilterFailedLogins}" Content="Autentificări eșuate (4625)" Margin="0,0,10,0"/>
                             <CheckBox IsChecked="{Binding FilterPrivEsc}" Content="Modificări de conturi (4720/4732)"/>
                         </WrapPanel>
@@ -138,6 +138,8 @@
                     <KeyBinding Key="Enter" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                 </DataGrid.InputBindings>
             </DataGrid>
+            <TextBlock Grid.Row="1" Tag="{Binding Events.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                       Text="Niciun eveniment în tabel. Aici apar evenimentele din jurnalele Windows încărcate în caz și care trec de filtrele de sus; încărcați jurnale sau schimbați filtrele."/>
             
             <!-- Paging Bar -->
             <DockPanel Grid.Row="2" Margin="0,8,0,8" LastChildFill="True">
@@ -152,8 +154,8 @@
                 </WrapPanel>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
                     <TextBlock Text="{Binding EvtxRowsText}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding EvtxOrderText, StringFormat='{}{0} Dublu clic sau Enter deschide evenimentul.'}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="HiddenColumns" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" Visibility="Collapsed"/>
+                    <TextBlock Text="{Binding EvtxOrderText, StringFormat='{}{0} Dublu clic sau Enter deschide evenimentul.'}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="HiddenColumns" Foreground="{StaticResource TextSecondaryBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap" Visibility="Collapsed"/>
                 </StackPanel>
             </DockPanel>
 
@@ -169,7 +171,7 @@
                             <HierarchicalDataTemplate DataType="{x:Type vm:ProcessNode}" ItemsSource="{Binding Children}">
                                 <StackPanel Orientation="Horizontal" Margin="2">
                                     <TextBlock Text="{Binding ProcessName}" FontWeight="SemiBold" Foreground="{Binding RiskColor}" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding PID, StringFormat=' [PID: {0}]'}" Foreground="{StaticResource TextMutedBrush}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding PID, StringFormat=' [PID: {0}]'}" Foreground="{StaticResource TextMutedBrush}" FontSize="{StaticResource FontSizeMetadata}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </HierarchicalDataTemplate>
                         </TreeView.Resources>
@@ -200,7 +202,7 @@
                             <TextBlock Text="{Binding SelectedEventThreatScenario, TargetNullValue='—'}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <TextBlock Text="Tehnica de atac asociată (MITRE ATT&amp;CK)" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
                             <TextBlock Text="{Binding SelectedEventMitreMapping, TargetNullValue='—'}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Asocierea nu înseamnă că a avut loc un atac; arată doar la ce să fiți atenți." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="Asocierea nu înseamnă că a avut loc un atac; arată doar la ce să fiți atenți." TextWrapping="Wrap" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0"/>
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
@@ -213,7 +215,7 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Câmpurile evenimentului" FontSize="11" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,6"/>
+                        <TextBlock Text="Câmpurile evenimentului" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,6"/>
                         <TextBlock Grid.Row="1" Tag="{Binding SelectedEventProperties.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Dați clic pe un eveniment din listă: aici apar câmpurile lui."/>
                         <DataGrid Grid.Row="1" AutomationProperties.Name="Câmpurile evenimentului" ItemsSource="{Binding SelectedEventProperties}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Background="Transparent" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Disabled">
                             <DataGrid.Columns>
@@ -231,8 +233,8 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Conținut brut și ScriptBlock" FontSize="11" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,6"/>
-                        <TextBox AutomationProperties.Name="Conținut brut și ScriptBlock" Grid.Row="1" Text="{Binding SelectedEvent.Message, Mode=OneWay, FallbackValue='Dați clic pe un eveniment din listă: aici apare mesajul lui complet.', TargetNullValue='Evenimentul nu are un mesaj.'}" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" FontFamily="{StaticResource CodeFontFamily}" FontSize="11.5" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+                        <TextBlock Text="Conținut brut și ScriptBlock" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,6"/>
+                        <TextBox AutomationProperties.Name="Conținut brut și ScriptBlock" Grid.Row="1" Text="{Binding SelectedEvent.Message, Mode=OneWay, FallbackValue='Dați clic pe un eveniment din listă: aici apare mesajul lui complet.', TargetNullValue='Evenimentul nu are un mesaj.'}" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" FontFamily="{StaticResource CodeFontFamily}" FontSize="{StaticResource FontSizeMetadata}" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
                     </Grid>
                 </TabItem>
             </TabControl>
@@ -249,9 +251,9 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Text="Ce faceți" FontSize="11" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="Ce faceți" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <TextBlock Text="{Binding SelectedEventMitigation, FallbackValue='Dați clic pe un eveniment ca să vedeți ce este de făcut.'}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding SelectedEventMitigation, FallbackValue='Dați clic pe un eveniment ca să vedeți ce este de făcut.'}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap"/>
                     </ScrollViewer>
                 </Grid>
             </Border>
