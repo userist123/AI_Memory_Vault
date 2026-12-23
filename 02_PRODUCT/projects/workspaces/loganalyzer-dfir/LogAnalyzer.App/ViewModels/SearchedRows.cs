@@ -20,7 +20,10 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>The rows with these words, and the text still to be given as a filter: none, or, over a database that cannot search by words, the whole typed text.</summary>
         public static (IDatabaseService Rows, string Text) Of(IDatabaseService database, string typed) =>
-            database is IWordSearch found ? (new SearchedRows(database, found, GlobalSearch.WordsOf(typed)), "") : (database, typed);
+            Of(database, GlobalSearch.RowWordsOf(typed), typed);
+
+        public static (IDatabaseService Rows, string Text) Of(IDatabaseService database, SearchWords words, string typed) =>
+            database is IWordSearch found ? (new SearchedRows(database, found, words), "") : (database, typed);
 
         public IReadOnlyList<ParsedEvent> GetEvents(EventOrder order, int limit, int offset, string? search, List<int>? targetEventIds, CancellationToken stop) =>
             _found.GetEvents(_words, order, limit, offset, search, targetEventIds, stop);

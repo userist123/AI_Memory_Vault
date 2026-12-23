@@ -16,6 +16,9 @@ namespace LogAnalyzer.Infrastructure.Services
     /// <param name="Line">Makes that line; null = the table has none.</param>
     internal sealed record BlockWords(string[][] Stored, string[][] Shown, Func<BlockRow, string>? Line)
     {
+        /// <summary>How many of the rows that pass the filters hold each word; null = not asked for.</summary>
+        public int[]? Each { get; init; }
+
         /// <summary>No filter by text has such a key: those begin with a severity or with „*”.</summary>
         public string Key { get; } = "\u0004" + string.Join('\u0005', Stored.Select(f => string.Join('\u0006', f))) + "\u0004" + string.Join('\u0005', Shown.Select(f => string.Join('\u0006', f))) + "\u0004";
     }
@@ -38,9 +41,14 @@ namespace LogAnalyzer.Infrastructure.Services
 
         private int[] Find(BlockSet set, BlockFilter filter, BlockWords words, CancellationToken stop)
         {
-            var key = words.Key + filter.Key;
+            var key = words.Key + filter.Key + (words.Each is null ? "" : "\u0004each");
+            var each = words.Each is null ? null : new int[words.Each.Length];
             lock (_gate)
-                if (_found.Find(f => ReferenceEquals(f.Set, set) && f.Key == key).Rows is { } known) return known;
+                if (_found.Find(f => ReferenceEquals(f.Set, set) && f.Key == key) is { Rows: { } known } kept)
+                {
+                    kept.Each?.CopyTo(words.Each!, 0);
+                    return known;
+                }
 
             LikePattern[][] stored = [.. words.Stored.Select(f => f.Select(t => new LikePattern(t)).ToArray())], shown = [.. words.Shown.Select(f => f.Select(t => new LikePattern(t)).ToArray())];
             // a number holds only digits
@@ -130,6 +138,9 @@ namespace LogAnalyzer.Infrastructure.Services
                     if (ownRest is not null) ArrayPool<byte>.Shared.Return(ownRest);
                 }
                 StillOpen();
+                if (each is not null)
+                    for (var w = 0; w < each.Length; w++)
+                        Interlocked.Add(ref each[w], Enumerable.Range(0, rows).Count(r => pass[r] && hits[w][r]));
                 for (var r = 0; r < rows; r++)
                     if (pass[r] && !open[r]) bits[b * 4 + (r >> 6)] |= 1UL << (r & 63);
             });
@@ -142,8 +153,9 @@ namespace LogAnalyzer.Infrastructure.Services
             lock (_gate)
             {
                 if (_found.Count == 4) _found.RemoveAt(0);
-                if (ReferenceEquals(_known, set)) _found.Add((set, key, found));
+                if (ReferenceEquals(_known, set)) _found.Add((set, key, found, each));
             }
+            each?.CopyTo(words.Each!, 0);
             return found;
         }
     }
