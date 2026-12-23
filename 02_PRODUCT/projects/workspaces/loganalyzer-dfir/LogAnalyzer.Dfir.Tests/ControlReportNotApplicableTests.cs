@@ -87,7 +87,8 @@ public class ControlReportNotApplicableTests
             Assert.Equal($"La controlul din 23.12.2026 răspunsul a fost „Nu se aplică”: {Reason}", ManualChecks.Recall("23.12.2026", compared.PreviousManual.Single(m => m.Id == "M04")));
             Assert.Equal("", ManualChecks.Recall("23.12.2026", compared.PreviousManual.Single(m => m.Id == "M05")));
 
-            // a file of a version before this answer: the three old answers and no name
+            // a file of a version before this answer: the three old answers and no name (the saved file is read-only; who changes it takes that off first)
+            File.SetAttributes(json, FileAttributes.Normal);
             File.WriteAllText(json, """{"Facts":{"Host":"LAB-PC","CollectedUtc":"2026-12-01T10:00:00+00:00"},"Checks":[],"ManualChecks":[{"Id":"M01","Answer":"Yes","Note":""},{"Id":"M02","Answer":"No","Note":"veche"},{"Id":"M03","Answer":"CannotCheck","Note":""}]}""");
             Assert.Equal([new("M01", ManualAnswer.Yes, ""), new("M02", ManualAnswer.No, "veche"), new("M03", ManualAnswer.CannotCheck, "")], Assert.Single(ControlArchive.List(root, out _)).Manual!);
 

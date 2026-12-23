@@ -759,10 +759,15 @@ public sealed class UserArtifactsCollectorTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_vol, "Users"));
         Assert.True(MakeJunction(_profile, outside), "the junction could not be created");
         var o = Collect(Collector());
-        Assert.Empty(_copies);
-        Assert.Equal(2, o.Errors.Count(e => e.Contains("reparse point") && e.Contains("nu este urmată")));
-        Assert.Empty(o.Evidence);
+        // the junction goes first: a failed check below must not leave it to the cleanup
         Directory.Delete(_profile);
+        Assert.Empty(_copies);
+        Assert.Empty(o.Evidence);
+        // both hives and every other source of this profile say why they were not taken: the link is asked about before the folder behind it is looked at (R19A-1)
+        var refused = o.Errors.Where(e => e.Contains("reparse point") && e.Contains("nu este urmată")).ToList();
+        Assert.Contains(refused, e => e.StartsWith("NTUSER.DAT (" + Sid + ")"));
+        Assert.Contains(refused, e => e.StartsWith("UsrClass.dat (" + Sid + ")"));
+        Assert.Equal(refused, o.Errors.Where(e => e.Contains(Sid)));
     }
 
     [Fact]

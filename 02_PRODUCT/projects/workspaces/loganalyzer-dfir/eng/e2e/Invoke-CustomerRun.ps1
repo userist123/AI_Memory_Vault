@@ -156,6 +156,13 @@ public static class LaDesk
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
     }
 
+    /// <summary>One turn of the mouse wheel at a point of the screen: below zero = down.</summary>
+    public static void Wheel(int x, int y, int delta)
+    {
+        SetCursorPos(x, y); System.Threading.Thread.Sleep(15);
+        mouse_event(0x0800, 0, 0, unchecked((uint)delta), UIntPtr.Zero); System.Threading.Thread.Sleep(25);
+    }
+
     public static Bitmap Picture(IntPtr window)
     {
         RECT r; GetWindowRect(window, out r);
@@ -532,13 +539,46 @@ function Complete-Scope($Dialog) {
 }
 
 # Opens every page once and says which one is empty, slow, or shows something it must not.
+# A turn of the mouse wheel, down and up, over the text fields and the lists of a page and over a few points of it. One turn over a text field closed the whole program
+# in a build whose pages were all opened here, but never scrolled (testers T16 and T17, 23.12.2026).
+function Invoke-Wheel($Main, [string] $Where) {
+    [LaDesk]::Front($Main.Handle)
+    $b = $Main.Bounds
+    $points = New-Object Collections.ArrayList
+    foreach ($kind in $Type::Edit, $Type::ComboBox) {
+        $found = (Get-Root $Main).FindAll($Below, (New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $kind)))
+        foreach ($e in $found) {
+            try {
+                $r = $e.Current.BoundingRectangle
+                if ($e.Current.IsOffscreen -or $r.IsEmpty -or $points.Count -ge 24) { continue }
+                [void]$points.Add([pscustomobject]@{ X = [int]($r.X + $r.Width / 2); Y = [int]($r.Y + $r.Height / 2); What = "$($kind.ProgrammaticName -replace '^ControlType\.', '') '$($e.Current.Name)'" })
+            } catch { }
+        }
+    }
+    $fields = $points.Count
+    foreach ($at in @(0.35, 0.4), @(0.75, 0.4), @(0.35, 0.8), @(0.75, 0.8)) {
+        [void]$points.Add([pscustomobject]@{ X = [int]($b.X + $b.Width * $at[0]); Y = [int]($b.Y + $b.Height * $at[1]); What = 'pagina' })
+    }
+    foreach ($p in $points) {
+        foreach ($delta in -120, 120) {
+            [LaDesk]::Wheel($p.X, $p.Y, $delta)
+            if (-not [LaDesk]::Responds($Main.Handle, 5000) -or $script:App.HasExited) {
+                Start-Sleep -Milliseconds 1500
+                if ($script:App.HasExited) { throw "aplicația s-a închis la o rotire a mausului peste $($p.What) (cod $($script:App.ExitCode))" }
+                Add-Problem "pagina '$Where': fereastra nu răspunde după o rotire a mausului peste $($p.What)"
+            }
+        }
+    }
+    return $fields
+}
+
 function Visit-Pages($Main, [string] $Prefix) {
     $radio = New-Object Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $Type::RadioButton)
     $names = @((Get-Root $Main).FindAll($Below, $radio) | Where-Object { $_.Current.BoundingRectangle.X -lt ($Main.Bounds.X + 260) -and $_.Current.Name -notmatch '^Limbaj' } |
         ForEach-Object { [pscustomobject]@{ Name = $_.Current.Name; Enabled = $_.Current.IsEnabled } })
     Write-Host "  $($names.Count) intrări în meniu: $(($names | ForEach-Object { $_.Name + $(if (-not $_.Enabled) { ' (indisponibilă)' }) }) -join '; ')"
     if ($names.Count -lt 12) { Add-Problem "meniul are numai $($names.Count) pagini" }
-    $seen = @{}
+    $seen = @{}; $turned = 0
     foreach ($page in $names) {
         if ($seen[$page.Name] -or -not $page.Enabled) { continue }
         $seen[$page.Name] = $true
@@ -552,9 +592,12 @@ function Visit-Pages($Main, [string] $Prefix) {
             $texts = @(Read-Page $page.Name $Main)
             if ($texts.Count -lt 8) { Add-Problem "pagina '$($page.Name)' este aproape goală ($($texts.Count) texte)" }
             Save-Picture $Main "$Prefix-$($page.Name)"
+            $turned += Invoke-Wheel $Main $page.Name
         } catch { Add-Problem "pagina '$($page.Name)': $($_.Exception.Message)" }
         if ($script:App.HasExited) { throw "aplicația s-a închis la pagina '$($page.Name)'" }
     }
+    Write-Host "  rotița mausului: $turned câmpuri și liste, pe $($seen.Count) pagini"
+    if ($turned -lt 10) { Add-Problem "rotița mausului a fost încercată numai peste $turned câmpuri" }   # the search field alone stands on every page
 }
 
 function Open-Expander($Window, [string] $Name) {

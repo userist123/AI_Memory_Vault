@@ -10,7 +10,7 @@ namespace LogAnalyzer.UI.Views.Controls
     /// The mouse wheel on every page, window and dialog. A table that can still move in that direction moves itself; else the turn goes to what is around it, so the
     /// page moves (the scroll viewer inside a table keeps every turn, also at its end). A closed list never takes the wheel: WPF would change the chosen value
     /// without a word (T15-1). Any other zone that scrolls (a password box, a list of cards, a panel) hands the turn on where it ends (T15-4). What is inside an
-    /// open drop-down stays as it is.
+    /// open drop-down stays as it is, and so does a text field: it moves its own text and gives the turn to the page by itself (T16-1, T17-1).
     /// </summary>
     internal static class TableWheel
     {
@@ -40,7 +40,10 @@ namespace LogAnalyzer.UI.Views.Controls
 
         private static void OnZoneWheel(object sender, MouseWheelEventArgs e)
         {
-            if (!e.Handled && sender is ScrollViewer zone && ZoneGivesWheelToPage(InDropDown(zone), e.Delta, zone.VerticalOffset, zone.ScrollableHeight)) PassOn(zone, e);
+            // The zone inside a text field is moved by the field, which sends it every turn that reaches the field: handed on from here, a turn came back without end and the
+            // program stopped with a full stack.
+            if (e.Handled || sender is not ScrollViewer { TemplatedParent: not TextBoxBase } zone) return;
+            if (ZoneGivesWheelToPage(InDropDown(zone), e.Delta, zone.VerticalOffset, zone.ScrollableHeight)) PassOn(zone, e);
         }
 
         /// <summary>A drop-down is its own window: the root of what is inside it belongs to a Popup.</summary>
@@ -50,11 +53,16 @@ namespace LogAnalyzer.UI.Views.Controls
             return at is FrameworkElement { Parent: Popup };
         }
 
+        /// <summary>The zones that are handing a turn on right now (wheel events come only on the thread of the windows).</summary>
+        private static readonly HashSet<UIElement> Passing = [];
+
         private static void PassOn(UIElement from, MouseWheelEventArgs e)
         {
-            if (VisualTreeHelper.GetParent(from) is not UIElement around) return;
+            // Any other control that sends the turn back to a zone inside it: the zone keeps it the second time, so that no turn of the wheel can ever go round.
+            if (VisualTreeHelper.GetParent(from) is not UIElement around || !Passing.Add(from)) return;
             e.Handled = true;
-            around.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = from });
+            try { around.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = from }); }
+            finally { Passing.Remove(from); }
         }
 
         private static void OnWheel(object sender, MouseWheelEventArgs e)
