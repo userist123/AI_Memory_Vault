@@ -152,7 +152,8 @@ public sealed class CapabilityUseTests : IDisposable
         Assert.EndsWith("nu ce s-a filmat sau s-a înregistrat.", f.Description);
         Assert.DoesNotContain("vechi.exe", f.Description);
         Assert.DoesNotContain("microfonul a fost folosit", f.Description);
-        Assert.Equal((without.Severity, without.SupportingEvidence.Count), (f.Severity, f.SupportingEvidence.Count));
+        // L2 (wave 14): the row the sentence speaks of is cited; it changes nothing else
+        Assert.Equal((without.Severity, without.SupportingEvidence.Count + 1), (f.Severity, f.SupportingEvidence.Count));
     }
 
     [Fact]

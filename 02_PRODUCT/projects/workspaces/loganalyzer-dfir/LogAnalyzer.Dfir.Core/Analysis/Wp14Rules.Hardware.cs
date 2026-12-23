@@ -165,15 +165,22 @@ public static partial class Wp14Rules
                    (exposed ? "Politica nu blochează accesul aplicațiilor la cel puțin unul dintre ele (control P19). " : "Politica P19 blochează accesul aplicațiilor, dar dispozitivele rămân prezente și pornite la nivel de driver. ") +
                    "O cameră poate fotografia ecranul, un microfon poate înregistra conversații din încăpere, iar difuzoarele pot transmite sunete în afara stației (canal acoustic). Lista arată ce echipament există, nu că a fost folosit; acoperirea fizică a camerei se verifică la control (verificarea manuală M09).";
         // one informational sentence, no weight: what Windows noted about the last use. Without such a row nothing is said, because the registry of an account may not be in the case.
-        string LastUse(string device, string said) => c.Events.Where(e => e.Source == CapabilityUse.EventSource && e.Time.IsKnown && e.Fields.TryGetValue(CapabilityUse.DeviceField, out var d) && d == device)
-            .MaxBy(e => e.Time.Utc) is { } u ? $"{said} de {u.Process} ({LogAnalyzer.Dfir.Language.CaseClock.At(u.Time.Utc)})" : "";
+        var usedRows = new List<TimelineEvent>();
+        string LastUse(string device, string said)
+        {
+            if (c.Events.Where(e => e.Source == CapabilityUse.EventSource && e.Time.IsKnown && e.Fields.TryGetValue(CapabilityUse.DeviceField, out var d) && d == device).MaxBy(e => e.Time.Utc) is not { } u) return "";
+            usedRows.Add(u);
+            // a case can hold the registry of several stations: whose row this is, and which evidence
+            return $"{said} de {u.Process} ({LogAnalyzer.Dfir.Language.CaseClock.At(u.Time.Utc)}; {(u.Host.Length > 0 ? $"registrul stației {u.Host}, " : "")}proba {u.EvidenceId})";
+        }
         var used = new[] { LastUse(CapabilityUse.Camera, "camera a fost folosită"), LastUse(CapabilityUse.Microphone, "microfonul a fost folosit") }.Where(x => x.Length > 0).ToList();
         if (used.Count > 0) desc += $" Separat, registrul copiat în caz arată ultima folosire notată de Windows: {string.Join("; ", used)}. Aceasta arată programul, nu ce s-a filmat sau s-a înregistrat.";
         var evidence = enabled.Where(x => x.K != HardwareKind.Sound).Take(10).Select(x => FactRef(c, $"hardware/{x.H.InstanceId}", $"{x.H.Name} ({x.H.PnpClass}), {(x.H.Enabled ? "activat" : "dezactivat")}")).ToList();
+        var usedRefs = usedRows.Select(u => Ref(u, $"Ultima folosire notată de Windows: {u.Process}")).ToList();
         o.Add(Chan(c, "AIRGAP-COVERT-HARDWARE", $"Cameră, microfon sau difuzoare active pe un sistem izolat: {cams.Count + mics.Count + spk.Count}", exposed ? Sev(c, Severity.Medium) : Sev(c, Severity.Low), "USB", "Inventar dispozitive (clase Camera, Image, MEDIA, AudioEndpoint)",
             string.Join("; ", parts), f.CollectedUtc, null, "necunoscut: inventarul nu conține contul", "camere, microfoane, difuzoare", "necunoscută: este echipament, nu un transfer", "mediul fizic din jurul stației",
             desc, "Dispozitive din clasele Camera, Image și AudioEndpoint (și din MEDIA, după nume) cu stare activată, comparate cu politica de acces la cameră și microfon.",
             ["Majoritatea laptopurilor și monitoarelor au cameră și microfon integrate; prezența lor este normală, iar acoperirea fizică și politica sunt măsurile.", "Difuzoarele sau căștile pot fi necesare pentru lucru (alarme, apeluri de serviciu).", "Un dispozitiv listat poate fi dezactivat în BIOS fără să dispară din listă."],
-            evidence.Count > 0 ? evidence : [FactRef(c, "hardware", "inventar echipamente")], enabled.Take(5).Select(x => $"airgap_facts hardware/{x.H.InstanceId}").ToList(), "", SemanticType.Configuration));
+            [.. evidence.Count > 0 ? evidence : [FactRef(c, "hardware", "inventar echipamente")], .. usedRefs], enabled.Take(5).Select(x => $"airgap_facts hardware/{x.H.InstanceId}").ToList(), "", SemanticType.Configuration));
     }
 }
