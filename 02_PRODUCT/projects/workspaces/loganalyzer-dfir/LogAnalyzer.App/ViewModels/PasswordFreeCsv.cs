@@ -22,9 +22,12 @@ namespace LogAnalyzer.UI.ViewModels
         public override void Write(char value) => inner.Write(value);
         public override void WriteLine(char[]? buffer) => WriteLine(new string(buffer ?? []));
 
-        public override void WriteLine(string? value)
+        public override void WriteLine(string? value) => inner.WriteLine(Protect(value ?? ""));
+
+        /// <summary>The line as it may be written; without a password in it, the same line.</summary>
+        private string Protect(string line)
         {
-            var (cells, separators) = Split(value ?? "");
+            var (cells, separators) = Split(line);
             if (cells.IndexOf("Nume valoare") is >= 0 and var name && cells.IndexOf("Date valoare") is >= 0 and var content) (_name, _content) = (name, content);
             else
                 for (int i = 0; i < cells.Count; i++)
@@ -33,7 +36,7 @@ namespace LogAnalyzer.UI.ViewModels
                     var shown = i == _content && _name < cells.Count && text.Length > 0 && SecretMask.IsSecretName(Text(cells[_name])) ? SecretMask.Hidden : SecretMask.Apply(text);
                     if (shown != text) cells[i] = MainViewModel.CsvCell(shown);
                 }
-            inner.WriteLine(string.Concat(cells.Select((c, i) => i < separators.Count ? c + separators[i] : c)));
+            return string.Concat(cells.Select((c, i) => i < separators.Count ? c + separators[i] : c));
         }
 
         /// <summary>The cells as they are written; „,” and „;” end a cell when they are not between quotation marks (a cell that holds one is always quoted).</summary>

@@ -1,5 +1,5 @@
 # todo-claude-loganalyzer-mvp
-STATUS: IN_PROGRESS        UPDATED: 2026-12-23T20:15:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-23T20:50:00Z
 TASK: owner order 2026-12-21: bring LogAnalyzer to a sellable MVP (protected, working, installable, documented); on 2026-12-22 he asked for heavy commands in Rust,
 a research of what each component lacks, a check of menu and options, and many parallel agents, with a pause whenever the 5-hour usage limit is hit.
 BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open) into `main`; it contains all of PR #370 (head e0f756996)    BASE: main f117fc1f5
@@ -24,9 +24,9 @@ BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open) into `main`; it conta
 - Register: 423 rows, 8 open, none critical or high, all for the owner. The 19 checks and the verdict: `SECURITY_AUDIT.md`.
 
 ## Verification
-- Windows CI on 1940a0306: all green (build and all tests, three packages with install, self-test and uninstall, demonstration, customer run in the three editions,
-  engine). The run on the last commit of the branch decides for the delivered packages.
-- Measured on Windows Server 2025, 4 processors, 150,000 events (64 MB): import 49 s to 7.1-10.1 s (six runs; 9.3 and 10.1 with the new database library); the window frozen at a search 3.8 s to 0.0 s; engine against the
+- Windows CI on 02f710fa0: 12,351 tests passed, none failed; `enforce`, `boundaries` and `zero-regression-gate` green for the first time. CodeQL raised one false alert
+  there (names, not data); the next commit puts the masking of an exported line in one function. The run on the last commit of the branch decides for the packages.
+- Measured on Windows Server 2025, 4 processors, 150,000 events (64 MB): import 49 s to 5.5-10.1 s (seven runs); the window frozen at a search 3.8 s to 0.0 s; engine against the
   Windows reader: 128 logs, 74,250 of 74,250 records identical; Security log of 15,579 records 0.04 s against 0.79 s.
 - Two speed tests failed once on Windows (811b158d3): the build machine was thirty times slower for a moment and the tests counted the waiting too. The tests that limit
   pure computation now use `LogAnalyzer.Dfir.Tests/WorkClock.cs` (processor time of the thread); under 40 busy loops the old clock failed 9 of 44, the new one none.

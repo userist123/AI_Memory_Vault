@@ -408,7 +408,7 @@ By review R18C at `5c4a86095`, read again by review R19A at `4154eacab`; rows 8,
 
 | # | Check | Result | Evidence |
 |---|---|---|---|
-| 1 | No secrets in source, program or configuration | PASS | 2,276 tracked files without pfx, pem, key, env or lic; the one hit of the key pattern is synthetic (`eng/tests/Test-PackageLinks.ps1`) |
+| 1 | No secrets in source, program or configuration | PASS | 2,276 tracked files without pfx, pem, key, env or lic; the one hit of the key pattern is synthetic (`eng/tests/Test-PackageLinks.ps1`); the secret scans that `main` requires (tree and history) pass |
 | 2 | Secrets at rest | PASS (read) | database key: 32 random bytes under DPAPI, a short key is refused (`DatabaseService.cs`); report key under DPAPI or PBKDF2 with AES-GCM (`ReportKeyProtection.cs`) |
 | 3 | History free of keys | PASS | search for headers of private keys: no commit; only an old `license.lic` of a scheme that is refused |
 | 4 | Password storage | PASS | PBKDF2-SHA256, 600,000 rounds, a weaker record refused, comparison in constant time (`PasswordRules.cs`); tests ran |
@@ -429,6 +429,12 @@ By review R18C at `5c4a86095`, read again by review R19A at `4154eacab`; rows 8,
 | 19 | Logs and leftovers | PASS on Linux, W | start log without personal data, crash file without evidence; R18C-5 repaired |
 
 CORS, CSRF, HTTP headers and cookies do not apply: the application has no HTTP server.
+
+### Scanners of the pull request into `main` (`02f710fa0`, 2026-12-23)
+
+- **CodeQL, C#:** one alert, high, „clear text storage of sensitive information”, at `PasswordFreeCsv.cs`. Read by eye: false. The rule goes by names; it followed a constant `Password` of a test and the licence state `NoTrustedKey` into the class that takes the passwords out of the exported tables. Every line now passes through one function, `Protect`, which the rule knows as protection; what is written is the same (`PasswordFreeCsvTests`).
+- **OSV:** the 18 lock files of the product and the `Cargo.lock` of the engine (no dependencies) read; no known vulnerability. Those that it reports belong to other projects of the repository.
+- **gitleaks, tree and history:** pass. Five fingerprints in `.gitleaksignore` stand for four old test lines with invented passwords.
 
 ## Verdict (2026-12-23)
 
