@@ -27,15 +27,17 @@ namespace LogAnalyzer.UI.Views
         {
             if (DevicesGrid.DataContext is not DeviceMonitorViewModel vm) return;
             var visible = CollectionViewSource.GetDefaultView(DevicesGrid.ItemsSource).Cast<object>().OfType<DeviceMonitorRow>().ToList();
+            if (vm.NothingToExport(visible.Count) is { Length: > 0 } nothing) { vm.ExportNote = nothing; return; }
+            var (from, to) = vm.ListPeriod();
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
-                FileName = $"Dispozitive_{DateTime.Now:yyyyMMdd_HHmm}.csv",
+                FileName = LogAnalyzer.Dfir.Devices.DeviceCsv.FileName(from, to),
                 Filter = "CSV (*.csv)|*.csv",
                 DefaultExt = ".csv",
             };
             if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
             var path = dlg.FileName;
-            var export = DeviceMonitorViewModel.PrepareCsv(visible);
+            var export = DeviceMonitorViewModel.PrepareCsv(visible, vm.CsvNote(visible.Count));
             try
             {
                 // audit-first like every export: the intent, then the note of the export (operator, rows, SHA-256, no path), then the file, then its outcome
@@ -43,7 +45,7 @@ namespace LogAnalyzer.UI.Views
                 {
                     if (vm.SealCsvExport(export) is { } refused) throw new IOException("nota exportului nu a putut fi trecută în jurnalul de audit — " + refused);
                     File.WriteAllBytes(path, export.Bytes);
-                }) ?? $"Exportat: {export.Rows} rânduri. Nota exportului (operator, număr de rânduri, SHA-256) este în jurnalul sigilat.";
+                }) ?? $"Exportat: {RoText.Count(export.Rows, "rând", "rânduri")}; perioada este scrisă în fișier, sub rânduri. Nota exportului (operator, număr de rânduri, SHA-256) este în jurnalul sigilat.";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

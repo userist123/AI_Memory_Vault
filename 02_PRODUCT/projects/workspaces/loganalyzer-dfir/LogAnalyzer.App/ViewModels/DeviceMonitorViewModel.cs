@@ -1097,11 +1097,32 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The CSV of the rows in view: the bytes of the file (UTF-8 with a byte-order mark), the number of rows and the SHA-256 of the bytes.</summary>
         public sealed record CsvExport(byte[] Bytes, int Rows, string Sha256);
 
+        /// <summary>Why „Export CSV” writes nothing ("" = there are rows). A file with a header alone would look like a proof that nothing was connected.</summary>
+        public string NothingToExport(int rows) =>
+            rows > 0 ? ""
+            : _failedToStart.Length > 0 ? "Nu s-a scris niciun fișier: monitorul nu a pornit, deci nu există o listă de exportat."
+            : "Nu s-a scris niciun fișier: lista afișată este goală." + (Filter != FilterAll && _rows.Count > 0 ? $" Alegeți „{FilterAll}” ca să exportați tot ce a văzut monitorul." : "");
+
+        /// <summary>The period of the list: from the first thing the journal knows (a run or a device) to now; to the last good reading when nobody reads the list now.</summary>
+        public (DateTimeOffset FromUtc, DateTimeOffset ToUtc) ListPeriod()
+        {
+            var to = _owner && _started && !_stopped && !_readings.Failing ? _clock() : _readings.LastGoodUtc ?? _readings.StartedUtc;
+            lock (_journal)
+                return (_journal.Runs.Select(r => r.StartUtc).Concat(_journal.Devices.Select(d => d.FirstSeenUtc)).Where(t => t > DateTimeOffset.MinValue && t < to).DefaultIfEmpty(to).Min(), to);
+        }
+
+        /// <summary>The line under the rows of the file: the period, the list and what is known to be missing from it.</summary>
+        public string CsvNote(int rows)
+        {
+            var (from, to) = ListPeriod();
+            return DeviceCsv.Note(from, to, rows, Filter, string.Join(" ", new[] { _unreadNote, _readings.Failing ? "La ora exportului lista dispozitivelor nu putea fi citită: " + _readings.Why.TrimEnd('.') + "." : "" }.Where(t => t.Length > 0)));
+        }
+
         /// <summary>„Export CSV”, step 1: the file as it would be written, for the rows in view in the order the operator sorted them.</summary>
-        public static CsvExport PrepareCsv(IEnumerable<DeviceMonitorRow> rows)
+        public static CsvExport PrepareCsv(IEnumerable<DeviceMonitorRow> rows, string note = "")
         {
             var list = rows.ToList();
-            var bytes = DeviceCsv.ToBytes(list.Select(r => r.CsvCells()));
+            var bytes = DeviceCsv.ToBytes(list.Select(r => r.CsvCells()), note);
             return new CsvExport(bytes, list.Count, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)));
         }
 
@@ -1111,6 +1132,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// </summary>
         public AuditRefusal? SealCsvExport(CsvExport export) =>
             _failedToStart.Length > 0 ? new AuditRefusal("monitorul nu a pornit, deci nu există o listă de exportat") :
+            export.Rows == 0 ? new AuditRefusal("lista este goală, deci nu există nimic de exportat") :
             _audit(OperationAudit.DeviceExportCsv, OperationAudit.DeviceExportCsvDetail(OperatorIdentity.Who, export.Rows, export.Sha256));
 
         private void Save()
