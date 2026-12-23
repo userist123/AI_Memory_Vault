@@ -27,8 +27,8 @@ namespace LogAnalyzer.UI.ViewModels
             [
                 name.Length == 0 ? $"Fișierul „{script}” este salvat în „{folder}”. Copiați-l pe un stick, dacă nu este deja pe el." : $"Copiați pe un stick tot folderul „{folder}” (în el este fișierul „{script}”).",
                 $"Duceți stickul la stația {host}. Acolo deschideți meniul Start, scrieți „PowerShell”, apăsați clic dreapta pe „Windows PowerShell” și alegeți „Executare ca administrator”.",
-                $"Scrieți comanda de mai jos, punând în loc de E: litera pe care o are stickul pe stația aceea, apoi apăsați Enter:{Environment.NewLine}powershell.exe -ExecutionPolicy Bypass -File \"E:\\{onStick.Replace('/', '\\')}\"{Environment.NewLine}" +
-                "(„-ExecutionPolicy Bypass” este nevoie pentru că Windows refuză de obicei scripturile; se aplică numai acestei porniri și nu schimbă setările stației.)",
+                $"Scrieți comanda de mai jos, punând în loc de E: litera pe care o are stickul pe stația aceea, apoi apăsați Enter:{Environment.NewLine}powershell.exe -ExecutionPolicy RemoteSigned -File \"E:\\{onStick.Replace('/', '\\')}\"{Environment.NewLine}" +
+                "(„-ExecutionPolicy RemoteSigned” este nevoie pentru că Windows refuză de obicei scripturile; lasă să pornească un script de pe stick, nu și unul descărcat din Internet, se aplică numai acestei porniri și nu schimbă setările stației.)",
                 $"Așteptați să se termine. Lângă script, pe stick, apare folderul „LA_{host}_” urmat de data și ora (UTC).",
                 "Aduceți stickul înapoi, apăsați aici „Verifică și importă pachetul…” și alegeți chiar folderul „LA_" + host + "_…” (cel care are în el fișierul manifest.json).",
             ];
