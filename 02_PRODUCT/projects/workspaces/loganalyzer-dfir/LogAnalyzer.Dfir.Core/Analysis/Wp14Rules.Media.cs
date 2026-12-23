@@ -19,6 +19,8 @@ public static partial class Wp14Rules
         public string Label { get; set; } = "";
         public string Letter { get; set; } = "";
         public List<TimelineEvent> Events { get; } = [];
+        /// <summary>The last installation of its driver, when the medium has a better trace (<see cref="SetReinstallsApart"/>): in no count and in no interval.</summary>
+        public List<TimelineEvent> Reinstalls { get; } = [];
         public List<string> Channels { get; } = [];
         public HashSet<string> Users { get; } = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>Volume serials of the file systems on this medium, read from the boot records logged in Partition/Diagnostic 1006 (the serial LNK files carry).</summary>
@@ -89,6 +91,7 @@ public static partial class Wp14Rules
                 AddObs(map, e, serial, "", "", "", (e.Source.Contains("Kernel-PnP", StringComparison.OrdinalIgnoreCase) ? "Kernel-PnP " : "DriverFrameworks-UserMode ") + e.EventId);
             }
         }
+        foreach (var o in map.Values) SetReinstallsApart(o);
         return map.Values.ToList();
     }
 

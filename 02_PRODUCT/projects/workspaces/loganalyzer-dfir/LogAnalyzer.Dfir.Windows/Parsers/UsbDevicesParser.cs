@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
@@ -9,22 +10,26 @@ namespace LogAnalyzer.Dfir.Windows.Parsers;
 
 /// <summary>
 /// USB storage devices from the SYSTEM hive: Enum\USBSTOR (vendor, product, revision, serial, friendly name) with the
-/// device property times (first install 0064, last arrival 0066, last removal 0067), the VID/PID from Enum\USB and the
+/// device property times (first install 0065, last install 0064, last arrival 0066, last removal 0067), the VID/PID from Enum\USB and the
 /// drive letter from MountedDevices.
 /// </summary>
 public sealed class UsbDevicesParser : EvidenceParserBase
 {
     private const string DevPropTimes = "{83da6326-97a6-4088-9453-a1923f573b29}";
 
+    /// <summary>0064 and 0065 of the same installation are written within moments of each other.</summary>
+    private static readonly TimeSpan SameInstall = TimeSpan.FromMinutes(1);
+
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "UsbDevicesParser", Version = "1.0", Artifact = "Hive SYSTEM — dispozitive de stocare USB (USBSTOR, USB, MountedDevices)",
+        ParserId = "UsbDevicesParser", Version = "1.1", Artifact = "Hive SYSTEM — dispozitive de stocare USB (USBSTOR, USB, MountedDevices)",
         SourceTypes = ["system_hive"], FileNames = ["SYSTEM", "SYSTEM.hiv", "HKLM_SYSTEM.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
-        FormatVersions = ["Enum\\USBSTOR + Properties\\{83da6326-…}\\0064/0066/0067 (Windows 8 – 11)", "Enum\\USB cu UASPStor (UAS) + Enum\\SCSI prin ContainerID", "MountedDevices (Unicode)"],
+        FormatVersions = ["Enum\\USBSTOR + Properties\\{83da6326-…}\\0064 – 0067 (Windows 8 – 11)", "Enum\\USB cu UASPStor (UAS) + Enum\\SCSI prin ContainerID", "MountedDevices (Unicode)"],
         Limitations =
         [
             "Doar ultima conectare și ultima deconectare per dispozitiv; conectările intermediare sunt în jurnalele Partition/Diagnostic și Kernel-PnP.",
+            "Data ultimei instalări (0064) se schimbă la fiecare actualizare a driverului, deci nu dovedește singură o conectare; prima instalare este în 0065.",
             "Litera de unitate din MountedDevices este ultima asociere, nu neapărat cea de la momentul de interes.",
             "Utilizatorul care a folosit dispozitivul nu este în SYSTEM (vezi MountPoints2 din NTUSER).",
             "Dispozitivele MTP (telefoane) nu apar în USBSTOR.",
@@ -153,23 +158,29 @@ public sealed class UsbDevicesParser : EvidenceParserBase
         }
     }
 
+    /// <summary>The moments Windows keeps of a device (<see cref="UsbDeviceTimes"/>); the last installation is told only when it is another moment than the first.</summary>
     private static void EmitTimes(RawRegistry reg, RawKey inst, string label, Dictionary<string, string> fields, EvidenceItem item, IEventSink sink, ParseResult result)
     {
         var props = $@"{inst.Path}\Properties\{DevPropTimes}";
         var times = new (string Id, string Semantics, string Label)[]
         {
-            ("0064", "USB device first install (DEVPKEY 0064)", "prima instalare"),
-            ("0066", "USB device last arrival (DEVPKEY 0066)", "ultima conectare"),
-            ("0067", "USB device last removal (DEVPKEY 0067)", "ultima deconectare"),
+            ("0065", UsbDeviceTimes.FirstInstall, "prima instalare"),
+            ("0064", UsbDeviceTimes.LastInstall, "ultima instalare"),
+            ("0066", UsbDeviceTimes.LastArrival, "ultima conectare"),
+            ("0067", UsbDeviceTimes.LastRemoval, "ultima deconectare"),
         };
         bool any = false;
+        DateTimeOffset? first = null;
         foreach (var (id, semantics, what) in times)
         {
             var data = reg.OpenKey($@"{props}\{id}")?.Value("")?.Data;
             if (data is not { Length: >= 8 }) continue;
             long ft = BinaryPrimitives.ReadInt64LittleEndian(data);
-            fields[$"Time{id}Utc"] = ft > 0 ? DateTime.FromFileTimeUtc(ft).ToString("o", CultureInfo.InvariantCulture) : "";
-            sink.Add(Event(item, Timestamp.FromFileTime(ft, $"DEVPKEY {id}"), semantics, $"USB {label}: {what}", $@"SYSTEM\{props}\{id}", fields));
+            var time = Timestamp.FromFileTime(ft, $"DEVPKEY {id}");
+            fields[$"Time{id}Utc"] = time.Utc is { } utc ? utc.UtcDateTime.ToString("o", CultureInfo.InvariantCulture) : "";
+            if (id == "0065") first = time.Utc;
+            if (id == "0064" && first is { } f && time.Utc is { } last && (last - f).Duration() <= SameInstall) continue;
+            sink.Add(Event(item, time, semantics, $"USB {label}: {what}", $@"SYSTEM\{props}\{id}", fields));
             any = true;
             result.Records++;
         }

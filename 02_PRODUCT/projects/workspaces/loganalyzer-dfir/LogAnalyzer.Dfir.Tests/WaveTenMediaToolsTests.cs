@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Investigation;
@@ -22,7 +23,7 @@ public class WaveTenMediaToolsTests
     }
 
     private static TimelineEvent Arrival(double minute) => Trace(minute, "USB device last arrival (DEVPKEY 0066)");
-    private static TimelineEvent Install(double minute) => Trace(minute, "USB device first install (DEVPKEY 0064)");
+    private static TimelineEvent Install(double minute) => Trace(minute, UsbDeviceTimes.FirstInstall);
     private static TimelineEvent Removal(double minute) => Trace(minute, "USB device last removal (DEVPKEY 0067)");
 
     private static TimelineEvent Logon(double minute, string user, string id) => Sec(4624, minute, ("TargetUserName", user), ("TargetLogonId", id), ("LogonType", "2"));

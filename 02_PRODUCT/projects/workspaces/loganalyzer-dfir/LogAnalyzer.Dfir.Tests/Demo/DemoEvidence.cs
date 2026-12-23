@@ -111,7 +111,7 @@ internal static class DemoEvidence
             var cls = $"Disk&Ven_Demo&Prod_{product}&Rev_1.00";
             var inst = Key(root, $@"ControlSet001\Enum\USBSTOR\{cls}\{serial}&0", arrival);
             inst.Value("FriendlyName", RegfBuilder.String, friendly);
-            foreach (var (id, when) in new[] { ("0064", first), ("0066", arrival), ("0067", removal) })
+            foreach (var (id, when) in new[] { ("0064", first), ("0065", first), ("0066", arrival), ("0067", removal) })
                 Key(root, $@"ControlSet001\Enum\USBSTOR\{cls}\{serial}&0\Properties\{DeviceTimes}\{id}", when).Value("", RegfBuilder.Binary, FileTime(when));
             Key(root, $@"ControlSet001\Enum\USB\VID_0000&PID_0000\{serial}", arrival).Value("Service", RegfBuilder.String, "USBSTOR");
         }

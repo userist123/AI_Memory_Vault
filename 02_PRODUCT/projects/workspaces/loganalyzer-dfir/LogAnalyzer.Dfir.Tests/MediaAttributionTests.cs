@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.Model;
 using Xunit;
 
@@ -64,10 +65,41 @@ public sealed class MediaAttributionTests
     [Fact]
     public void A_stick_connected_twice_gets_its_two_turns_and_not_the_one_between()
     {
-        List<TimelineEvent> events = [Usb(A, At(10, 8), semantics: "USB device first install (DEVPKEY 0064)"), Usb(B, At(11, 8)), Usb(A, At(12, 8)),
+        List<TimelineEvent> events = [Usb(A, At(10, 8), semantics: UsbDeviceTimes.FirstInstall), Usb(B, At(11, 8)), Usb(A, At(12, 8)),
             Usb(A, At(12, 10), semantics: "USB device last removal (DEVPKEY 0067)"), Lnk("a1.txt", At(10, 9)), Lnk("b.txt", At(11, 9)), Lnk("a2.txt", At(12, 9))];
         Assert.Equal(["a1.txt", "a2.txt"], FilesOf(A, events));
         Assert.Equal(["b.txt"], FilesOf(B, events));
+    }
+
+    /// <summary>
+    /// The driver of stick A was installed again (0064) after its removal: by an update, or because it was plugged in. It is no connection of A, and a file used after it is no longer surely
+    /// from the stick that connected before.
+    /// </summary>
+    [Theory]
+    [InlineData("E:")]
+    [InlineData("")]
+    public void A_driver_installed_again_is_no_connection_and_leaves_the_owner_of_a_file_open(string letterOfA)
+    {
+        List<TimelineEvent> events = [Usb(A, At(10, 8), letterOfA, UsbDeviceTimes.FirstInstall), Usb(A, At(10, 9), letterOfA), Usb(A, At(10, 10), letterOfA, UsbDeviceTimes.LastRemoval),
+            Usb(B, At(11, 8)), Lnk("b1.txt", At(11, 9)), Usb(A, At(11, 12), letterOfA, UsbDeviceTimes.LastInstall), Lnk("b2.txt", At(11, 13))];
+        Assert.Equal(["b1.txt"], FilesOf(B, events));
+        Assert.Empty(FilesOf(A, events));
+        var a = Wp14Rules.ObservedUsb(events).Single(m => m.Serial == A);
+        Assert.Equal([At(10, 8), At(10, 9)], Wp14Rules.ConnectionTimes(a));
+        Assert.Equal(("o conectare dovedită", At(10, 10)), (Wp14Rules.Moments(a).Count, a.Times.Max()));
+        // the history still has the date, with its meaning
+        var again = Assert.Single(Wp14Rules.History(events, A), t => t.WhenUtc == At(11, 12));
+        Assert.Contains("ultima instalare a dispozitivului USB (se schimbă la actualizarea driverului)", again.Text);
+    }
+
+    /// <summary>With nothing but the last installation, no connection is proved: also in a case where an older build called it the first one.</summary>
+    [Theory]
+    [InlineData(UsbDeviceTimes.LastInstall)]
+    [InlineData(UsbDeviceTimes.LastInstallBefore)]
+    public void The_last_installation_alone_proves_no_connection(string semantics)
+    {
+        var (count, detail) = Wp14Rules.Moments(Assert.Single(Wp14Rules.ObservedUsb([Usb(A, At(10, 8), semantics: semantics)])));
+        Assert.Equal(("urme fără o oră de conectare dovedită", $"ultima instalare a driverului, {Wp14Rules.PlainMoment(At(10, 8))}"), (count, detail));
     }
 
     [Fact]
