@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Reporting;
 
@@ -42,7 +43,7 @@ public static class PdfUpdateInspector
         try { return new(new Run(file, originalLength, roles).Go(), roles); }
         catch (Exception ex) when (ex is FormatException or NotSupportedException or ArgumentException or OverflowException or IndexOutOfRangeException
                                        or InvalidOperationException or KeyNotFoundException or InvalidDataException)
-        { return new("structura actualizării nu poate fi citită (" + ex.Message + ")", roles); }
+        { return new("structura actualizării nu poate fi citită (" + ErrorText.Of(ex).TrimEnd('.') + ")", roles); }
     }
 
     private sealed class Run(byte[] file, long originalLength, Dictionary<int, string> roles)
@@ -353,7 +354,7 @@ public static class PdfUpdateInspector
             if (t is null || Keys(t, FontFileKeys) is not null) return $"fluxul fontului ({role}) are chei nepermise";
             if (t["Filter"] is not (null or PdfName { Value: "FlateDecode" })) return $"fluxul fontului ({role}) folosește un filtru nepermis";
             try { Decode(_new[r.Num], t, FontProgramLimit); }
-            catch (Exception ex) when (ex is FormatException or InvalidDataException) { return $"fluxul fontului ({role}) este prea mare sau nu poate fi decomprimat ({ex.Message})"; }
+            catch (Exception ex) when (ex is FormatException or InvalidDataException) { return $"fluxul fontului ({role}) este prea mare sau nu poate fi decomprimat ({ErrorText.Of(ex).TrimEnd('.')})"; }
             return null;
         }
 

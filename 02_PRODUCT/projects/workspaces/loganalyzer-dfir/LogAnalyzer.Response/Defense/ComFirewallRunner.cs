@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Infrastructure.Services
 {
@@ -66,7 +67,7 @@ namespace LogAnalyzer.Infrastructure.Services
             }
             catch (Exception ex) when (ex is COMException or InvalidOperationException or NotSupportedException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
             {
-                return new CommandOutcome(-1, "Firewall COM indisponibil pe acest sistem: " + ex.Message);
+                return new CommandOutcome(-1, "Firewall COM indisponibil pe acest sistem: " + ErrorText.Of(ex));
             }
             finally
             {

@@ -7,6 +7,7 @@ using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Parsers;
 using LogAnalyzer.Verification;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Investigation;
 
@@ -47,7 +48,7 @@ public static class CaseLoader
     {
         string full;
         try { full = Path.GetFullPath(root); }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return Refuse("calea cazului nu este validă: " + ex.Message); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return Refuse("calea cazului nu este validă: " + ErrorText.Of(ex)); }
         if (!Directory.Exists(full)) return Refuse($"folderul cazului nu există: {full}");
         var caseJson = Path.Combine(full, "case.json");
         if (!File.Exists(caseJson)) return Refuse("folderul nu conține case.json: nu este un caz LogAnalyzer");
@@ -182,7 +183,7 @@ public static class CaseLoader
     }
 
     /// <summary>The cause in the reader's language: the JSON reader's own message is English and names positions no operator can use.</summary>
-    private static string Why(Exception ex) => ex is JsonException ? "fișierul nu are formatul așteptat (deteriorat sau modificat)" : ex.Message;
+    private static string Why(Exception ex) => ex is JsonException ? "fișierul nu are formatul așteptat (deteriorat sau modificat)" : ErrorText.Of(ex);
 
     private const long MaxDetectionFileBytes = 256L * 1024 * 1024;
 

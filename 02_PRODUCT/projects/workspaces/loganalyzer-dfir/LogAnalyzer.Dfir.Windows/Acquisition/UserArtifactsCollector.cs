@@ -4,6 +4,7 @@ using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.RemoteTools;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -132,7 +133,7 @@ public sealed class UserArtifactsCollector : ICollector
         try { profiles = _profiles(); }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
-            o.Errors.Add("Lista profilurilor (ProfileList) nu a putut fi citită: " + ex.Message + "; NTUSER.DAT și UsrClass.dat nu au fost colectate.");
+            o.Errors.Add("Lista profilurilor (ProfileList) nu a putut fi citită: " + ErrorText.Of(ex).TrimEnd('.') + "; NTUSER.DAT și UsrClass.dat nu au fost colectate.");
             return;
         }
         int taken = 0;
@@ -245,7 +246,7 @@ public sealed class UserArtifactsCollector : ICollector
                 catch (UnauthorizedAccessException ex)
                 {
                     TryDelete(dest);
-                    o.Errors.Add($"Notepad TabState ({sid}): {fi.Name} nu poate fi citit ({ex.Message}); accesul refuzat nu este ocolit prin copia de umbră.");
+                    o.Errors.Add($"Notepad TabState ({sid}): {fi.Name} nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')}); accesul refuzat nu este ocolit prin copia de umbră.");
                     continue;
                 }
                 // only a sharing violation (the tab is open in Notepad) falls back to the shadow copy: an access-denied file (deny ACE) is reported,
@@ -259,7 +260,7 @@ public sealed class UserArtifactsCollector : ICollector
                     if (run.ExitCode != 0 || !File.Exists(dest))
                     {
                         TryDelete(dest);
-                        o.Errors.Add($"Notepad TabState ({sid}): {fi.Name} nu a putut fi citit direct ({ex.Message}) și copierea din copia de umbră a eșuat (cod {run.ExitCode}).");
+                        o.Errors.Add($"Notepad TabState ({sid}): {fi.Name} nu a putut fi citit direct ({ErrorText.Of(ex).TrimEnd('.')}) și copierea din copia de umbră a eșuat (cod {run.ExitCode}).");
                         continue;
                     }
                     if (new FileInfo(dest).Length > MaxNotepadFileBytes) { TryDelete(dest); o.Errors.Add($"Notepad TabState ({sid}): {fi.Name} din copia de umbră depășește limita de {MaxNotepadFileBytes} octeți; necopiat."); continue; }
@@ -268,7 +269,7 @@ public sealed class UserArtifactsCollector : ICollector
                 catch (IOException ex)
                 {
                     TryDelete(dest);
-                    o.Errors.Add($"Notepad TabState ({sid}): {fi.Name} nu a putut fi copiat ({ex.Message}).");
+                    o.Errors.Add($"Notepad TabState ({sid}): {fi.Name} nu a putut fi copiat ({ErrorText.Of(ex).TrimEnd('.')}).");
                     continue;
                 }
                 // the entry was checked before the open: a file swapped for a link meanwhile is dropped, never registered
@@ -285,7 +286,7 @@ public sealed class UserArtifactsCollector : ICollector
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        { o.Errors.Add($"Notepad TabState ({sid}): folderul nu poate fi citit ({ex.Message})."); }
+        { o.Errors.Add($"Notepad TabState ({sid}): folderul nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')})."); }
     }
 
     // ---- remote-access tool session logs ----
@@ -367,7 +368,7 @@ public sealed class UserArtifactsCollector : ICollector
         IReadOnlyList<string> raw;
         try { raw = _transcriptDirs(); }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
-        { o.Errors.Add("Transcrieri PowerShell: directorul din politică nu a putut fi citit (" + ex.Message + ")."); return result; }
+        { o.Errors.Add("Transcrieri PowerShell: directorul din politică nu a putut fi citit (" + ErrorText.Of(ex).TrimEnd('.') + ")."); return result; }
         int scopeNo = 0;
         foreach (var value in raw.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -555,7 +556,7 @@ public sealed class UserArtifactsCollector : ICollector
             }
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
-        { o.Errors.Add("Jurnalele uneltelor de acces la distanță: lista profilurilor nu a putut fi citită (" + ex.Message + "); jurnalele din profiluri nu au fost colectate."); }
+        { o.Errors.Add("Jurnalele uneltelor de acces la distanță: lista profilurilor nu a putut fi citită (" + ErrorText.Of(ex).TrimEnd('.') + "); jurnalele din profiluri nu au fost colectate."); }
         work.AddRange(_remoteToolFolders());
         // the transcripts come last: the remote-tool logs are taken first when the file count cap is reached
         if (includeTranscripts) { transcriptWork.InsertRange(0, TranscriptPolicyFolders(o)); work.AddRange(transcriptWork); }
@@ -587,7 +588,7 @@ public sealed class UserArtifactsCollector : ICollector
                 long cap = MaxRemoteToolLogBytes(name);
                 long len;
                 try { len = new FileInfo(srcPath).Length; }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{label}: {name} nu poate fi citit ({ex.Message})."); continue; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{label}: {name} nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')})."); continue; }
                 if (len == 0) { o.Commands.Add($"{label}: {name} este gol, omis"); continue; }
                 if (len > cap) { o.Errors.Add($"{label}: {name} are {len} octeți, peste limita de {cap}; necopiat."); continue; }
 
@@ -614,7 +615,7 @@ public sealed class UserArtifactsCollector : ICollector
                 catch (UnauthorizedAccessException ex)
                 {
                     TryDelete(dest);
-                    o.Errors.Add($"{label}: {name} nu poate fi citit ({ex.Message}); accesul refuzat nu este ocolit prin copia de umbră.");
+                    o.Errors.Add($"{label}: {name} nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')}); accesul refuzat nu este ocolit prin copia de umbră.");
                     continue;
                 }
                 catch (IOException ex) when (ex is not FileNotFoundException and not DirectoryNotFoundException && (ex.HResult & 0xFFFF) is 32 or 33)
@@ -626,7 +627,7 @@ public sealed class UserArtifactsCollector : ICollector
                     if (run.ExitCode != 0 || !File.Exists(dest))
                     {
                         TryDelete(dest);
-                        o.Errors.Add($"{label}: {name} nu a putut fi citit direct ({ex.Message}) și copierea din copia de umbră a eșuat (cod {run.ExitCode}).");
+                        o.Errors.Add($"{label}: {name} nu a putut fi citit direct ({ErrorText.Of(ex).TrimEnd('.')}) și copierea din copia de umbră a eșuat (cod {run.ExitCode}).");
                         continue;
                     }
                     if (new FileInfo(dest).Length > cap) { TryDelete(dest); o.Errors.Add($"{label}: {name} din copia de umbră depășește limita de {cap} octeți; necopiat."); continue; }
@@ -635,7 +636,7 @@ public sealed class UserArtifactsCollector : ICollector
                 catch (IOException ex)
                 {
                     TryDelete(dest);
-                    o.Errors.Add($"{label}: {name} nu a putut fi copiat ({ex.Message}).");
+                    o.Errors.Add($"{label}: {name} nu a putut fi copiat ({ErrorText.Of(ex).TrimEnd('.')}).");
                     continue;
                 }
                 if (ReparseOnPath(srcPath).Length > 0)
@@ -686,7 +687,7 @@ public sealed class UserArtifactsCollector : ICollector
         try { volumes = _fixedVolumes(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            o.Errors.Add("Volumele fixe nu au putut fi listate: " + ex.Message + "; Coșul de reciclare nu a fost colectat.");
+            o.Errors.Add("Volumele fixe nu au putut fi listate: " + ErrorText.Of(ex).TrimEnd('.') + "; Coșul de reciclare nu a fost colectat.");
             return;
         }
         int total = 0;
@@ -703,7 +704,7 @@ public sealed class UserArtifactsCollector : ICollector
             List<FileSystemInfo> sids;
             try { sids = new DirectoryInfo(bin).EnumerateFileSystemInfos().Take(MaxSidFoldersPerVolume + 1).ToList(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            { o.Errors.Add($"Coșul de reciclare de pe {root} nu poate fi citit ({ex.Message})."); continue; }
+            { o.Errors.Add($"Coșul de reciclare de pe {root} nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')})."); continue; }
             if (sids.Count > MaxSidFoldersPerVolume)
             {
                 o.Errors.Add($"{bin}: peste {MaxSidFoldersPerVolume} de intrări; restul nu au fost cercetate.");
@@ -744,7 +745,7 @@ public sealed class UserArtifactsCollector : ICollector
 
                 byte[] first;
                 try { first = _readInfo(fi.FullName); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{fi.FullName}: nu poate fi citit ({ex.Message})."); continue; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{fi.FullName}: nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')})."); continue; }
                 if (first.Length > RecycleBinInfoParser.MaxInfoFileBytes)
                 { o.Errors.Add($"{fi.FullName}: a crescut peste limita unui $I ({RecycleBinInfoParser.MaxInfoFileBytes} octeți); necopiat."); continue; }
 
@@ -775,7 +776,7 @@ public sealed class UserArtifactsCollector : ICollector
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        { o.Errors.Add($"{sidDir.FullName}: folderul Coșului nu poate fi citit ({ex.Message})."); }
+        { o.Errors.Add($"{sidDir.FullName}: folderul Coșului nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')})."); }
         return total;
     }
 
@@ -862,7 +863,7 @@ public sealed class UserArtifactsCollector : ICollector
             return new(ProbeState.Exists, a.HasFlag(FileAttributes.Directory), a.HasFlag(FileAttributes.ReparsePoint), "");
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return new(ProbeState.Missing, false, false, ""); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return new(ProbeState.Unreadable, false, false, ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return new(ProbeState.Unreadable, false, false, ErrorText.Of(ex)); }
     }
 
     private static string Shorten(string s) => s.Length <= 120 ? s : s[..120] + "…";

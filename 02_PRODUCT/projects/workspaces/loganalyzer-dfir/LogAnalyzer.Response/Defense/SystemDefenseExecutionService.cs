@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Dfir.Response;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Infrastructure.Services
 {
@@ -122,7 +123,7 @@ namespace LogAnalyzer.Infrastructure.Services
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
                 Append(log, ex.ToString());
-                var why = $"{action} NU a fost aplicată: {ex.Message}";
+                var why = $"{action} NU a fost aplicată: {ErrorText.Of(ex)}";
                 return Result(DefenseActionResult.Failed, why, log, ResponseOutcome.NotAttempted(action, "apply", ResponseStatus.Failed, why));
             }
             // VERIFY: re-read the rule from the firewall; the exit code of the add is not evidence that it exists.
@@ -151,7 +152,7 @@ namespace LogAnalyzer.Infrastructure.Services
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
                 Append(log, ex.ToString());
-                var why = $"{action} a eșuat: {ex.Message}";
+                var why = $"{action} a eșuat: {ErrorText.Of(ex)}";
                 return Result(DefenseActionResult.Failed, why, log, ResponseOutcome.NotAttempted(action, "rollback", ResponseStatus.Failed, why));
             }
             // VERIFY the rollback: the rule must be re-read as absent.

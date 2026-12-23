@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.IO;
 
@@ -68,7 +69,7 @@ public static class TrustedDataFolder
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return new($"drepturile folderului nu pot fi verificate ({ex.GetType().Name}: {ex.Message}).", dir, false);
+            return new($"drepturile folderului nu pot fi verificate ({ErrorText.Of(ex).TrimEnd('.')}).", dir, false);
         }
     }
 

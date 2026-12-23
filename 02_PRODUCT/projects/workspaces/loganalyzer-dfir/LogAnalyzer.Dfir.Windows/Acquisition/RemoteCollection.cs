@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -1225,7 +1226,7 @@ public static class RemoteCollection
 
         RemoteManifest? m;
         try { m = JsonSerializer.Deserialize<RemoteManifest>(File.ReadAllText(mp)); }
-        catch (JsonException ex) { return new(false, [.. problems, "manifest.json nu poate fi citit: " + ex.Message], null, null, packageDir); }
+        catch (JsonException ex) { return new(false, [.. problems, "manifest.json nu poate fi citit: " + ErrorText.Of(ex)], null, null, packageDir); }
         if (m is null || m.Format != Format) return new(false, [.. problems, "format de manifest necunoscut"], m, null, packageDir);
 
         RemoteCollectionRequest? r = null;

@@ -1,3 +1,5 @@
+using LogAnalyzer.Dfir.Language;
+
 namespace LogAnalyzer.Dfir.Reporting;
 
 public enum OfficialVerdict { Oficial, ValidNeoficial, Invalid }
@@ -39,7 +41,7 @@ public static class OfficialReportVerifier
         catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException or IndexOutOfRangeException or InvalidOperationException
                                        or NotSupportedException or System.Security.Cryptography.CryptographicException)
         {
-            return new(OfficialVerdict.Invalid, "documentul nu poate fi verificat: " + ex.Message, [new(false, "Documentul nu poate fi citit: " + ex.Message + ".")], "", "", "", "", null) { Warnings = warnings };
+            return new(OfficialVerdict.Invalid, "documentul nu poate fi verificat: " + ErrorText.Of(ex), [new(false, "Documentul nu poate fi citit: " + ErrorText.Of(ex).TrimEnd('.') + ".")], "", "", "", "", null) { Warnings = warnings };
         }
     }
 

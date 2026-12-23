@@ -81,7 +81,7 @@ public static class AcquisitionRunOverview
             catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
             {
                 // review round 2: one odd record (e.g. sizes that overflow) must never stop the case from opening
-                row = Invalid(run.RunId, run.RunFile, "fișă invalidă: " + Clean(ex.Message) + when);
+                row = Invalid(run.RunId, run.RunFile, "fișă invalidă: " + Clean(ErrorText.Of(ex)) + when);
             }
             rows.Add(row);
         }

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LogAnalyzer.Dfir.Reporting;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Case;
 
@@ -208,7 +209,7 @@ public static class CaseArchive
         }
         catch (Exception ex) when (ex is CryptographicException or FormatException or IOException or UnauthorizedAccessException)
         {
-            note = "arhiva nu este semnată: cheia de semnare nu a putut fi citită (" + ex.Message + ")";
+            note = "arhiva nu este semnată: cheia de semnare nu a putut fi citită (" + ErrorText.Of(ex).TrimEnd('.') + ")";
             return null;
         }
         finally { try { Directory.Delete(tmp, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
@@ -333,7 +334,7 @@ public static class CaseArchive
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return new(false, "Arhiva nu poate fi citită: " + ex.Message, [ex.Message], "", 0, null);
+            return new(false, "Arhiva nu poate fi citită: " + ErrorText.Of(ex), [ErrorText.Of(ex)], "", 0, null);
         }
     }
 
@@ -414,7 +415,7 @@ public static class CaseArchive
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            bad.Add("extragerea a eșuat: " + ex.Message);
+            bad.Add("extragerea a eșuat: " + ErrorText.Of(ex));
         }
         if (bad.Count > 0)
         {

@@ -1,6 +1,7 @@
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Investigation;
 
@@ -155,7 +156,7 @@ public static class ConfigurationHiveReader
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException or OverflowException or IndexOutOfRangeException)
         {
-            return new ConfigHive { Hive = label, EvidenceId = item.EvidenceId, Sha256 = item.Sha256, Origin = origin, Error = $"hive-ul {label} din caz nu a putut fi citit: {ex.Message}" };
+            return new ConfigHive { Hive = label, EvidenceId = item.EvidenceId, Sha256 = item.Sha256, Origin = origin, Error = $"hive-ul {label} din caz nu a putut fi citit: {ErrorText.Of(ex)}" };
         }
     }
 

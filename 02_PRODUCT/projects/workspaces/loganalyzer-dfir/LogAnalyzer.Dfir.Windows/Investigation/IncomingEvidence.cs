@@ -1,3 +1,5 @@
+using LogAnalyzer.Dfir.Language;
+
 namespace LogAnalyzer.Dfir.Windows.Investigation;
 
 /// <summary>One family of evidence as the intake screen lists it: present (how many files) or missing.</summary>
@@ -55,13 +57,13 @@ public static class IncomingEvidence
         if (!Directory.Exists(folder)) { problems.Add("Folderul nu există sau nu poate fi citit."); return Result(); }
         List<string> files;
         try { files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToList(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add(ex.Message); return Result(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add(ErrorText.Of(ex)); return Result(); }
         foreach (var f in files)
         {
             string type;
             long size = 0;
             try { type = InvestigationPipeline.ImportType(f); size = new FileInfo(f).Length; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{f}: {ex.Message}"); continue; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{f}: {ErrorText.Of(ex)}"); continue; }
             var fam = Families.FirstOrDefault(x => x.Types.Contains(type) && x.Id != OtherFamily).Id
                       // "no dedicated parser" only for what no parser of the pipeline accepts, by its type or its name
                       ?? (LogAnalyzer.Dfir.Windows.Parsers.WindowsParsers.Registry.Candidates(new LogAnalyzer.Dfir.Model.EvidenceItem

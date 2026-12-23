@@ -3,6 +3,7 @@ using System.Diagnostics.Eventing.Reader;
 using System.Net;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Native;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Containment;
 
@@ -140,7 +141,7 @@ public static class BlockedConnectionLog
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            return (false, $"politica de audit nu poate fi citită ({ex.NativeErrorCode}: {ex.Message}); este necesar un cont de administrator");
+            return (false, $"politica de audit nu poate fi citită ({ex.NativeErrorCode}: {ErrorText.Of(ex).TrimEnd('.')}); este necesar un cont de administrator");
         }
     }
 

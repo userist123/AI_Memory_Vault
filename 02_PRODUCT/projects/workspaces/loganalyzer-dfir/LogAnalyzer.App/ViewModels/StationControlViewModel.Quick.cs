@@ -218,7 +218,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                Status = "Exportul pentru ofițer s-a oprit: " + ex.Message
+                Status = "Exportul pentru ofițer s-a oprit: " + ErrorText.Of(ex)
                     + (Directory.Exists(dest) ? $" Folderul {dest} este incomplet: nu îl predați ofițerului; ștergeți-l și repetați exportul." : " Nu s-a scris nimic.");
             }
         }

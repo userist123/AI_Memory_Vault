@@ -10,6 +10,7 @@ using System.Xml.Linq;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -98,7 +99,7 @@ namespace LogAnalyzer.UI.ViewModels
             RuleLabRun run;
             try { run = RuleLab.Test(kind, name, text, timeline, files, read, ct); }
             // the text is untrusted: the parser can fail in ways the engine does not turn into a load error
-            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { return new($"Refuzat: regula nu a putut fi citită ({ex.GetType().Name}: {ex.Message}).", corpus, true); }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { return new($"Refuzat: regula nu a putut fi citită ({ErrorText.Of(ex).TrimEnd('.')}).", corpus, true); }
             if (!run.Valid) return new("Refuzat: " + run.Summary + ".", corpus, true);
 
             var status = "Test: " + run.Summary + ".";

@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Dfir.HashSets;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -65,7 +66,7 @@ namespace LogAnalyzer.UI.ViewModels
             var gen = Interlocked.Increment(ref _generation);
             List<KnownHashSet> sets; List<string> problems;
             try { (sets, problems) = await Task.Run(() => { var s = _library.Load(out var p); return (s, p); }); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { sets = []; problems = [$"Seturile de amprente nu au putut fi încărcate: {ex.Message}"]; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { sets = []; problems = [$"Seturile de amprente nu au putut fi încărcate: {ErrorText.Of(ex)}"]; }
             if (gen == Volatile.Read(ref _generation)) Apply(sets, problems);
         }
 

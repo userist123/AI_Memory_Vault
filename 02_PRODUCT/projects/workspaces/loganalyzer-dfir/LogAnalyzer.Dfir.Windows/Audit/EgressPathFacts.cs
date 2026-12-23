@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Audit;
 
@@ -40,7 +41,7 @@ internal static class EgressPathCollector
                                       or System.Runtime.InteropServices.COMException or InvalidOperationException
                                       or ArgumentException or FormatException or IndexOutOfRangeException or OverflowException)
         {
-            unread.Add($"{source} ({ex.Message})");
+            unread.Add($"{source} ({ErrorText.Of(ex).TrimEnd('.')})");
         }
     }
 
@@ -236,7 +237,7 @@ internal static class EgressPathCollector
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
         {
-            unread.Add($"agenda de conexiuni VPN / acces la distanță ({owner}) nu a putut fi citită: {ex.Message}");
+            unread.Add($"agenda de conexiuni VPN / acces la distanță ({owner}) nu a putut fi citită: {ErrorText.Of(ex)}");
             return;
         }
         foreach (var name in PhonebookEntries(text))
@@ -256,7 +257,7 @@ internal static class EgressPathCollector
             if (ConfirmAbsent(dir, out reason)) return 0;
             return null;
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { reason = ex.Message; return null; }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { reason = ErrorText.Of(ex); return null; }
     }
 
     /// <summary>
@@ -280,7 +281,7 @@ internal static class EgressPathCollector
             return true;
         }
         catch (DirectoryNotFoundException) { return ConfirmAbsent(parent, out reason); }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { reason = ex.Message; return false; }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { reason = ErrorText.Of(ex); return false; }
     }
 
     /// <summary>Entry names of a rasphone.pbk text: the lines of the form [Name].</summary>

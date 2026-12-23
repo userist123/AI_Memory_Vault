@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
+using LogAnalyzer.Dfir.Language;
 using ezregistry::Registry;
 
 namespace LogAnalyzer.Dfir.Windows.Parsers;
@@ -119,7 +120,7 @@ public static class DeletedRegistryTraces
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             result.Gaps.Add(new EvidenceGap("Chei șterse din registry", EvidenceStatus.Partial,
-                $"recuperarea cheilor șterse din hive-ul {hive} a eșuat: {ex.Message}",
+                $"recuperarea cheilor șterse din hive-ul {hive} a eșuat: {ErrorText.Of(ex)}",
                 "Nu se poate spune dacă urmele de dispozitive au fost șterse; lipsa rezultatului nu înseamnă că nimic nu a fost șters",
                 "Hive-ul cu jurnalele de tranzacții (.LOG1/.LOG2), copie a hive-ului luată cu o altă unealtă", "Parțial"));
             return;

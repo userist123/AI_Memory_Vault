@@ -5,6 +5,7 @@ using System.Diagnostics.Eventing.Reader;
 using System.Security;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Models;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Infrastructure.Watchers
 {
@@ -72,7 +73,7 @@ namespace LogAnalyzer.Infrastructure.Watchers
             {
                 _isRunning = false;
                 OnErrorOccurred?.Invoke(ex);
-                OnStatusChanged?.Invoke($"Eroare pornire abonare live: {ex.Message}");
+                OnStatusChanged?.Invoke($"Eroare pornire abonare live: {ErrorText.Of(ex)}");
             }
         }
 
@@ -93,7 +94,7 @@ namespace LogAnalyzer.Infrastructure.Watchers
             catch (Exception ex)
             {
                 DisposeWatcher(ref watcher);
-                _missing.Add((channelName, ex.Message));
+                _missing.Add((channelName, ErrorText.Of(ex)));
             }
         }
 

@@ -5,6 +5,7 @@ using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Devices;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -45,7 +46,7 @@ public sealed class AirGapFactsCollector : ICollector
             var sw = System.Diagnostics.Stopwatch.StartNew();
             try { a(); }
             catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Security.SecurityException or IOException or System.Runtime.InteropServices.COMException or InvalidOperationException or EventLogException)
-            { f.Errors.Add($"{what}: {ex.Message}"); }
+            { f.Errors.Add($"{what}: {ErrorText.Of(ex)}"); }
             f.StepMs[what] = sw.ElapsedMilliseconds;
         }
         Try("adaptoare de rețea", () => f.Adapters.AddRange(ReadAdapters()));
@@ -677,7 +678,7 @@ public sealed class AirGapFactsCollector : ICollector
                 using var oldest = reader.ReadEvent();
                 e.OldestRecordNumber = oldest?.RecordId;
             }
-            catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or InvalidOperationException) { e.Error = ex.Message; }
+            catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or InvalidOperationException) { e.Error = ErrorText.Of(ex); }
             yield return e;
         }
     }

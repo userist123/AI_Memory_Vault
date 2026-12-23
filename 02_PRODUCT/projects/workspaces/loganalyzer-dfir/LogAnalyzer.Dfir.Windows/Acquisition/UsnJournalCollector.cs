@@ -1,6 +1,7 @@
 using System.Management;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Native;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -53,7 +54,7 @@ public sealed class UsnJournalCollector : ICollector
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             o.Status = EvidenceStatus.Failed;
-            o.Errors.Add("Volumele conectate nu au putut fi listate: " + ex.Message);
+            o.Errors.Add("Volumele conectate nu au putut fi listate: " + ErrorText.Of(ex));
             return o;
         }
         var targets = Targets(volumes, Environment.SystemDirectory, ctx.Case.Root, AppContext.BaseDirectory);
@@ -84,11 +85,11 @@ public sealed class UsnJournalCollector : ICollector
             catch (System.ComponentModel.Win32Exception ex)
             {
                 // 1179 = ERROR_JOURNAL_NOT_ACTIVE: the volume keeps no change journal (common on media formatted elsewhere)
-                o.Errors.Add(ex.NativeErrorCode == 1179 ? $"{letter}: volumul nu are jurnal USN activ; nu s-a creat unul (ar fi modificat suportul)." : $"{letter}: {ex.Message} (cod {ex.NativeErrorCode})");
+                o.Errors.Add(ex.NativeErrorCode == 1179 ? $"{letter}: volumul nu are jurnal USN activ; nu s-a creat unul (ar fi modificat suportul)." : $"{letter}: {ErrorText.Of(ex)} (cod {ex.NativeErrorCode})");
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                o.Errors.Add($"{letter}: jurnalul nu a putut fi citit ({ex.GetType().Name}: {ex.Message}).");
+                o.Errors.Add($"{letter}: jurnalul nu a putut fi citit ({ErrorText.Of(ex).TrimEnd('.')}).");
             }
         }
         o.Status = o.Evidence.Count == 0 ? EvidenceStatus.Failed : partial || o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;

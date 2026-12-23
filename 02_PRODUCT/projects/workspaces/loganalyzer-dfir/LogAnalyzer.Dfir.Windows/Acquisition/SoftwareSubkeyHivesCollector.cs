@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -111,7 +112,7 @@ public sealed class SoftwareSubkeyHivesCollector : ICollector
             try { save = _run(ToolRunner.System32("reg.exe"), ["save", key, dest, "/y"], logDir, label, TimeSpan.FromMinutes(2), ct); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
             {
-                o.Errors.Add($"reg save {key}: nu a putut fi pornit sau scris ({ex.Message}); setările din această cheie lipsesc din analiză");
+                o.Errors.Add($"reg save {key}: nu a putut fi pornit sau scris ({ErrorText.Of(ex).TrimEnd('.')}); setările din această cheie lipsesc din analiză");
                 continue;
             }
             o.Commands.Add(save.CommandLine);
@@ -145,7 +146,7 @@ public sealed class SoftwareSubkeyHivesCollector : ICollector
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
-            o.Errors.Add($"Versiunea Windows: nu a putut fi citită ({ex.Message}); CFG-OS-EOL nu poate fi evaluat");
+            o.Errors.Add($"Versiunea Windows: nu a putut fi citită ({ErrorText.Of(ex).TrimEnd('.')}); CFG-OS-EOL nu poate fi evaluat");
         }
     }
 
@@ -170,7 +171,7 @@ public sealed class SoftwareSubkeyHivesCollector : ICollector
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
-            o.Errors.Add($"Winlogon (logare automată): nu a putut fi citită ({ex.Message}); setarea lipsește din analiză");
+            o.Errors.Add($"Winlogon (logare automată): nu a putut fi citită ({ErrorText.Of(ex).TrimEnd('.')}); setarea lipsește din analiză");
         }
     }
 }

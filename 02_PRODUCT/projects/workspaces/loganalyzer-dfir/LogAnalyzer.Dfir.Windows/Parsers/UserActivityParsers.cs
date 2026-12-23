@@ -5,6 +5,7 @@ using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Parsers;
 
@@ -50,7 +51,7 @@ internal static partial class UserActivity
         catch (InvalidDataException ex)
         {
             result.MalformedRecords++;
-            result.Gaps.Add(new EvidenceGap(artifact, EvidenceStatus.Partial, $"structură coruptă în hive: {ex.Message}",
+            result.Gaps.Add(new EvidenceGap(artifact, EvidenceStatus.Partial, $"structură coruptă în hive: {ErrorText.Of(ex)}",
                 $"Intrările {artifact} citite după acest punct pot lipsi", "Alt exemplar al hive-ului (VSS, Windows.old, copie de rezervă)", "Posibil, din alt exemplar"));
         }
     }

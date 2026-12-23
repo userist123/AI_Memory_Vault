@@ -4,6 +4,7 @@ using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.Language;
 using Microsoft.Win32.SafeHandles;
 
 namespace LogAnalyzer.Dfir.IO;
@@ -235,13 +236,16 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
         throw Failure(error);
     }
 
+    /// <summary>A Windows error for a person: the words first, the number in brackets.</summary>
+    private static string Words(int error) => $"{ErrorText.Of(new Win32Exception(error)).TrimEnd('.')} (codul Windows {error})";
+
     /// <summary>The reason only: the caller names the item.</summary>
     private static Exception Failure(int error) => error switch
     {
-        FileNotFound or PathNotFound => new FileNotFoundException(new Win32Exception(error).Message),
-        AccessDenied => new UnauthorizedAccessException(new Win32Exception(error).Message),
+        FileNotFound or PathNotFound => new FileNotFoundException(Words(error)),
+        AccessDenied => new UnauthorizedAccessException(Words(error)),
         SharingViolation or LockViolation => new IOException("este ținut deschis de un program"),
-        _ => new IOException(new Win32Exception(error).Message),
+        _ => new IOException(Words(error)),
     };
 
     /// <summary>The real path of what the handle opened, in the form of <see cref="Long"/>.</summary>
@@ -259,12 +263,12 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
     }
 
     private static FileInformation Information(SafeFileHandle handle) =>
-        GetFileInformationByHandle(handle, out var info) ? info : throw new IOException(new Win32Exception(Marshal.GetLastWin32Error()).Message);
+        GetFileInformationByHandle(handle, out var info) ? info : throw new IOException(Words(Marshal.GetLastWin32Error()));
 
     private static RawSecurityDescriptor Descriptor(SafeFileHandle handle)
     {
         var error = GetSecurityInfo(handle, 1 /* SE_FILE_OBJECT */, OwnerInfo | DaclInfo, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out var descriptor);
-        if (error != 0) throw new IOException(new Win32Exception((int)error).Message);
+        if (error != 0) throw new IOException(Words((int)error));
         try
         {
             var bytes = new byte[GetSecurityDescriptorLength(descriptor)];
@@ -280,7 +284,7 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
         if (owner is not null) { ownerBytes = new byte[owner.BinaryLength]; owner.GetBinaryForm(ownerBytes, 0); }
         if (dacl is not null) { daclBytes = new byte[dacl.BinaryLength]; dacl.GetBinaryForm(daclBytes, 0); }
         var error = SetSecurityInfo(handle, 1, information, ownerBytes, IntPtr.Zero, daclBytes, IntPtr.Zero);
-        if (error != 0) throw new IOException("drepturile nu au putut fi schimbate: " + new Win32Exception((int)error).Message);
+        if (error != 0) throw new IOException("drepturile nu au putut fi schimbate: " + Words((int)error));
     }
 
     /// <summary>A copy of the process token with the three privileges on, for one thread.</summary>
@@ -289,7 +293,7 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
         using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Duplicate | TokenAccessLevels.Query);
         const TokenAccessLevels access = TokenAccessLevels.Query | TokenAccessLevels.Duplicate | TokenAccessLevels.Impersonate | TokenAccessLevels.AdjustPrivileges;
         if (!DuplicateTokenEx(identity.AccessToken, (uint)access, IntPtr.Zero, 2 /* SecurityImpersonation */, 2 /* TokenImpersonation */, out var token))
-            throw new IOException(new Win32Exception(Marshal.GetLastWin32Error()).Message);
+            throw new IOException(Words(Marshal.GetLastWin32Error()));
         foreach (var name in new[] { "SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege" })
         {
             if (!LookupPrivilegeValueW(null, name, out var luid)) continue;

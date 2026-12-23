@@ -3,6 +3,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services
 {
@@ -169,7 +170,7 @@ namespace LogAnalyzer.Core.Services
                 catch (Exception ex)
                 {
                     result.Success = false;
-                    result.ErrorMessage = ex.Message;
+                    result.ErrorMessage = ErrorText.Of(ex);
                 }
             }, cancellationToken);
 

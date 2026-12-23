@@ -1,6 +1,7 @@
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Detection;
 
@@ -109,7 +110,7 @@ public static class RuleLab
             if (e.Size > MaxFileBytes) { skipped.Add(tooLarge); continue; }
             byte[] data;
             try { data = read(e); }
-            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { skipped.Add($"{name} (nu a putut fi citit: {ex.Message})"); continue; }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException)) { skipped.Add($"{name} (nu a putut fi citit: {ErrorText.Of(ex).TrimEnd('.')})"); continue; }
             if (data.LongLength > MaxFileBytes) { skipped.Add(tooLarge); continue; }
             run.CorpusFiles++;
             keep(engine.Run([], [e], _ => data, ct: ct));

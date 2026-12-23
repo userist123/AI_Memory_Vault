@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -58,7 +59,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException)
             {
-                return (false, "Nota nu a fost salvată: jurnalul cazului nu a putut fi scris (" + ex.Message + "). Textul rămâne aici.");
+                return (false, "Nota nu a fost salvată: jurnalul cazului nu a putut fi scris (" + ErrorText.Of(ex).TrimEnd('.') + "). Textul rămâne aici.");
             }
         }
     }

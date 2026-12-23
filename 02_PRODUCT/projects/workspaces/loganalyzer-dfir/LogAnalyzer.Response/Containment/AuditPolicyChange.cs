@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using LogAnalyzer.Dfir.Response;
 using LogAnalyzer.Dfir.Windows.Containment;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Response.Containment;
 
@@ -64,7 +65,7 @@ public static class AuditPolicyChange
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            return (-1, ex.Message);
+            return (-1, ErrorText.Of(ex));
         }
     }
 

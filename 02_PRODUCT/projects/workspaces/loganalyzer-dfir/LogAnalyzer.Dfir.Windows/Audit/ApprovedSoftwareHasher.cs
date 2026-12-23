@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using LogAnalyzer.Dfir.Profile;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Audit;
 
@@ -67,7 +68,7 @@ public static class ApprovedSoftwareHasher
         }
         catch (DirectoryNotFoundException) { return Row([], "directorul " + Missing); }
         catch (UnauthorizedAccessException) { return Row([], "directorul: " + AccessDenied); }
-        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException) { return Row([], "directorul nu poate fi citit: " + ex.Message); }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException) { return Row([], "directorul nu poate fi citit: " + ErrorText.Of(ex)); }
         if (found.Count == 0) return Row([], "niciun fișier nu corespunde modelului");
         bool tooMany = found.Count > MaxMatches;
         found.Sort(StringComparer.OrdinalIgnoreCase);
@@ -90,6 +91,6 @@ public static class ApprovedSoftwareHasher
         catch (UnauthorizedAccessException) { return new(path, "", AccessDenied); }
         catch (FileNotFoundException) { return new(path, "", Missing); }
         catch (DirectoryNotFoundException) { return new(path, "", Missing); }
-        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException) { return new(path, "", "nu poate fi citit: " + ex.Message); }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException) { return new(path, "", "nu poate fi citit: " + ErrorText.Of(ex)); }
     }
 }

@@ -1,5 +1,6 @@
 using System.Text;
 using LogAnalyzer.Dfir.IO;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.HashSets;
 
@@ -50,7 +51,7 @@ public static class HashSetImporter
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new HashSetImportResult { Error = $"Fișierul nu poate fi citit: {ex.Message}" };
+            return new HashSetImportResult { Error = $"Fișierul nu poate fi citit: {ErrorText.Of(ex)}" };
         }
     }
 

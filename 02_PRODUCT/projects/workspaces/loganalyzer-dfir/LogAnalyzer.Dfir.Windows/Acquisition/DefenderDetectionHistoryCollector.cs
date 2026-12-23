@@ -1,5 +1,6 @@
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -51,7 +52,7 @@ public sealed class DefenderDetectionHistoryCollector : ICollector
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
         {
-            o.Errors.Add($"DetectionHistory nu a putut fi citit ({(ex is UnauthorizedAccessException ? "necesită administrator" : ex.Message)})");
+            o.Errors.Add($"DetectionHistory nu a putut fi citit ({(ex is UnauthorizedAccessException ? "necesită administrator" : ErrorText.Of(ex))})");
             return;
         }
         int copied = 0;
@@ -65,7 +66,7 @@ public sealed class DefenderDetectionHistoryCollector : ICollector
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
             {
-                o.Errors.Add($"{dir.Name}: nu a putut fi citit ({(ex is UnauthorizedAccessException ? "necesită administrator" : ex.Message)})");
+                o.Errors.Add($"{dir.Name}: nu a putut fi citit ({(ex is UnauthorizedAccessException ? "necesită administrator" : ErrorText.Of(ex))})");
                 continue;
             }
             foreach (var f in files)
@@ -79,7 +80,7 @@ public sealed class DefenderDetectionHistoryCollector : ICollector
                     o.Evidence.Add(ws.ImportFile(f.FullName, "DefenderDetectionHistory", DefenderDetectionHistoryParser.SourceTypeName, TemporalType.Historical, DefenderDetectionHistoryParser.CollectedBy, "1.0"));
                     copied++;
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{dir.Name}\\{f.Name}: {ex.Message}"); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{dir.Name}\\{f.Name}: {ErrorText.Of(ex)}"); }
             }
         }
     }

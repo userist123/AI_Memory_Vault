@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Serialization;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Response;
 
@@ -144,10 +145,10 @@ public static class ResponseVerifier
 
     private static string Describe(Exception ex) => ex switch
     {
-        UnauthorizedAccessException => $"acces refuzat ({ex.Message})",
-        NotSupportedException or PlatformNotSupportedException => $"nesuportat ({ex.Message})",
-        TimeoutException => $"timeout ({ex.Message})",
-        _ => $"{ex.GetType().Name}: {ex.Message}",
+        UnauthorizedAccessException => $"acces refuzat ({ErrorText.Of(ex).TrimEnd('.')})",
+        NotSupportedException or PlatformNotSupportedException => $"nesuportat ({ErrorText.Of(ex).TrimEnd('.')})",
+        TimeoutException => $"timeout ({ErrorText.Of(ex).TrimEnd('.')})",
+        _ => $"{ErrorText.Of(ex)}",
     };
 
     /// <summary>
@@ -158,7 +159,7 @@ public static class ResponseVerifier
     {
         if (caseAudit is null) { outcome.AuditError = "nu există un jurnal de caz în care să se scrie rezultatul"; return outcome; }
         try { caseAudit(AuditAction, outcome.Evidence()); }
-        catch (Exception ex) { outcome.AuditError = $"rezultatul nu a putut fi scris în jurnalul cazului: {ex.GetType().Name}: {ex.Message}"; }
+        catch (Exception ex) { outcome.AuditError = $"rezultatul nu a putut fi scris în jurnalul cazului: {ErrorText.Of(ex)}"; }
         return outcome;
     }
 }

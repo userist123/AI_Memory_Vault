@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -34,7 +35,7 @@ public sealed class RecentItemsCollector : ICollector
         IReadOnlyList<UserProfileEntry> profiles;
         try { profiles = UserArtifactsCollector.ReadProfileList(); }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
-        { return CollectorOutcome.NotAvailable("Lista profilurilor (ProfileList) nu a putut fi citită: " + ex.Message, "ProfileList"); }
+        { return CollectorOutcome.NotAvailable("Lista profilurilor (ProfileList) nu a putut fi citită: " + ErrorText.Of(ex), "ProfileList"); }
 
         foreach (var p in profiles.Where(p => UserArtifactsCollector.IsSid(p.KeyName) && !ServiceSids.Contains(p.KeyName, StringComparer.OrdinalIgnoreCase)).Take(MaxProfiles))
         {
@@ -65,7 +66,7 @@ public sealed class RecentItemsCollector : ICollector
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
             {
-                o.Errors.Add($"{sid}: {(folder.Length == 0 ? "Recent" : folder)} nu a putut fi citit ({(ex is UnauthorizedAccessException ? "necesită administrator" : ex.Message)})");
+                o.Errors.Add($"{sid}: {(folder.Length == 0 ? "Recent" : folder)} nu a putut fi citit ({(ex is UnauthorizedAccessException ? "necesită administrator" : ErrorText.Of(ex))})");
                 continue;
             }
             if (files.Count > maxCount) o.Errors.Add($"{sid}: {(folder.Length == 0 ? "Recent" : folder)} are {files.Count} fișiere; s-au copiat cele mai noi {maxCount}");
@@ -74,7 +75,7 @@ public sealed class RecentItemsCollector : ICollector
                 ct.ThrowIfCancellationRequested();
                 if (f.Length == 0 || f.Length > maxBytes) { if (f.Length > maxBytes) o.Errors.Add($"{sid}: {f.Name} depășește limita de citire, necopiat"); continue; }
                 try { o.Evidence.Add(ws.ImportFile(f.FullName, "Recent:" + sid, sourceType, TemporalType.Historical, Name, Version)); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{sid}: {f.Name}: {ex.Message}"); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{sid}: {f.Name}: {ErrorText.Of(ex)}"); }
             }
         }
     }

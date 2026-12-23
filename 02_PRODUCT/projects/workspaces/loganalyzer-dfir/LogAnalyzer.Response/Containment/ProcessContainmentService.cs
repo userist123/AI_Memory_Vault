@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Response;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Containment;
 
@@ -82,7 +83,7 @@ public sealed class ProcessContainmentService
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Runtime.InteropServices.COMException or ArgumentException)
             {
-                Record(incident, $"firewall.block.{dir.ToString().ToLowerInvariant()}", name, false, ex.Message);
+                Record(incident, $"firewall.block.{dir.ToString().ToLowerInvariant()}", name, false, ErrorText.Of(ex));
             }
         }
         // 2. Optional suspension (operator's choice). The identity is taken first so the re-check cannot confuse a reused PID, and the
@@ -98,7 +99,7 @@ public sealed class ProcessContainmentService
             else
             {
                 try { _suspend!(p); incident.ProcessSuspended = true; Record(incident, "process.suspend", p.ToString(), true, ""); }
-                catch (InvalidOperationException ex) { Record(incident, "process.suspend", p.ToString(), false, ex.Message); }
+                catch (InvalidOperationException ex) { Record(incident, "process.suspend", p.ToString(), false, ErrorText.Of(ex)); }
             }
         }
 
@@ -129,9 +130,9 @@ public sealed class ProcessContainmentService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             incident.Scan = new ProcessScanReport { Process = new ProcessIdentity(pid, Path.GetFileName(programPath), programPath, "", null, "", "", null, "") };
-            incident.Scan.Gaps.Add(new EvidenceGap("Scanarea programului", EvidenceStatus.Failed, $"scanarea a eșuat: {ex.Message}",
+            incident.Scan.Gaps.Add(new EvidenceGap("Scanarea programului", EvidenceStatus.Failed, $"scanarea a eșuat: {ErrorText.Of(ex)}",
                 "Detaliile programului lipsesc din incident; izolarea de rețea rămâne aplicată și verificată", "Reluați scanarea sau analizați programul separat", "Da, prin reluare"));
-            Record(incident, "scan", programPath, false, ex.Message);
+            Record(incident, "scan", programPath, false, ErrorText.Of(ex));
         }
 
         if (options.CopySampleIntoCase && File.Exists(programPath))
@@ -144,7 +145,7 @@ public sealed class ProcessContainmentService
                 incident.EvidenceIds.Add(ev.EvidenceId);
                 Record(incident, "evidence.sample", ev.EvidenceId, true, ev.Sha256);
             }
-            catch (IOException ex) { Record(incident, "evidence.sample", programPath, false, ex.Message); }
+            catch (IOException ex) { Record(incident, "evidence.sample", programPath, false, ErrorText.Of(ex)); }
         }
 
         incident.Findings.AddRange(BuildContractFindings(incident));
@@ -164,7 +165,7 @@ public sealed class ProcessContainmentService
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or EventLogException)
         {
-            Record(incident, "blocked.refresh", incident.ProgramPath, false, ex.Message);
+            Record(incident, "blocked.refresh", incident.ProgramPath, false, ErrorText.Of(ex));
         }
         incident.Findings.RemoveAll(f => f.RuleId == "CONTAIN-BLOCKED-ATTEMPTS");
         incident.Findings.AddRange(BuildContractFindings(incident).Where(f => f.RuleId == "CONTAIN-BLOCKED-ATTEMPTS"));
@@ -198,7 +199,7 @@ public sealed class ProcessContainmentService
             else
             {
                 try { _resume!(p); incident.ProcessSuspended = false; Record(incident, "process.resume", p.ToString(), true, reason); }
-                catch (InvalidOperationException ex) { Record(incident, "process.resume", p.ToString(), false, ex.Message); }
+                catch (InvalidOperationException ex) { Record(incident, "process.resume", p.ToString(), false, ErrorText.Of(ex)); }
             }
         }
         var targets = incident.FirewallRules.ToList();
@@ -212,7 +213,7 @@ public sealed class ProcessContainmentService
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
             {
-                Record(incident, "firewall.remove", rule, false, ex.Message);
+                Record(incident, "firewall.remove", rule, false, ErrorText.Of(ex));
             }
         }
         // VERIFY the rollback: every rule re-read as absent, the process re-enumerated.
@@ -258,7 +259,7 @@ public sealed class ProcessContainmentService
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return (null, $"lista proceselor nu poate fi citită ({ex.GetType().Name}: {ex.Message})");
+            return (null, $"lista proceselor nu poate fi citită ({ErrorText.Of(ex).TrimEnd('.')})");
         }
     }
 
@@ -276,7 +277,7 @@ public sealed class ProcessContainmentService
         try { return ProcessVerification.Compare(id, _processes.Observe(pid), _processes); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return (ProcessVerification.Match.Unknown, $"lista proceselor nu poate fi citită ({ex.GetType().Name}: {ex.Message})");
+            return (ProcessVerification.Match.Unknown, $"lista proceselor nu poate fi citită ({ErrorText.Of(ex).TrimEnd('.')})");
         }
     }
 

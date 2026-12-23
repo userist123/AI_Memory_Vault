@@ -11,6 +11,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using LogAnalyzer.Core.Services.Edition;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services
 {
@@ -494,14 +495,14 @@ namespace LogAnalyzer.Core.Services
             catch (InvalidOperationException ex)
             {
                 result = LicenseCheck.SaveFailed;
-                LastSaveError = ex.Message + " Licența nu a fost salvată.";
+                LastSaveError = ErrorText.Of(ex) + " Licența nu a fost salvată.";
                 return false;
             }
             try { WriteReplacing(_licenseFilePath, fullInput.Trim()); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 result = LicenseCheck.SaveFailed;
-                LastSaveError = $"Licența este validă, dar fișierul nu a putut fi salvat în {_licenseFilePath}: {ex.Message}";
+                LastSaveError = $"Licența este validă, dar fișierul nu a putut fi salvat în {_licenseFilePath}: {ErrorText.Of(ex)}";
                 return false;
             }
             _savedClaims = null; VerifiedClaims = claims; ExpiredClaims = null;
@@ -580,7 +581,7 @@ namespace LogAnalyzer.Core.Services
                 else ExpiredClaims = r == LicenseCheck.Expired && claims is not null && string.Equals(claims.Module, CompiledModule, StringComparison.Ordinal) ? claims : null;
                 return r;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _savedReadError = ex.Message; return LicenseCheck.Malformed; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _savedReadError = ErrorText.Of(ex); return LicenseCheck.Malformed; }
         }
 
         private LicenseClaims? _savedRefusalClaims;

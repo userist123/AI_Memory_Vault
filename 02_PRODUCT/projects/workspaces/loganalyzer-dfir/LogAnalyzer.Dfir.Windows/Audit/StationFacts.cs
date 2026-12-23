@@ -6,6 +6,7 @@ using System.Xml.Linq;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Native;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Audit;
 
@@ -1211,7 +1212,7 @@ public static class StationFactCollector
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or EventLogException or IOException)
             {
-                f.SecurityArchives.Add(new SecurityArchiveFact(Path.GetFileName(file), null, null, ex is UnauthorizedAccessException ? "acces refuzat (necesită administrator)" : ex.Message));
+                f.SecurityArchives.Add(new SecurityArchiveFact(Path.GetFileName(file), null, null, ex is UnauthorizedAccessException ? "acces refuzat (necesită administrator)" : ErrorText.Of(ex)));
             }
         }
         f.SecurityArchivesNotRead = Math.Max(0, all.Count - maxArchives);
@@ -1247,7 +1248,7 @@ public static class StationFactCollector
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or ArgumentException or NotSupportedException or InvalidOperationException)
             {
-                r.Add(new FolderAuditFact(path, true, null, "", ex is UnauthorizedAccessException ? "regulile de audit nu au putut fi citite (necesită administrator)" : ex.Message));
+                r.Add(new FolderAuditFact(path, true, null, "", ex is UnauthorizedAccessException ? "regulile de audit nu au putut fi citite (necesită administrator)" : ErrorText.Of(ex)));
             }
         }
         return r;

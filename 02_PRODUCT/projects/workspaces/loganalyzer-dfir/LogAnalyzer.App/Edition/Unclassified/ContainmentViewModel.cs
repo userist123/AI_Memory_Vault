@@ -15,6 +15,7 @@ using LogAnalyzer.Dfir.Privacy;
 using LogAnalyzer.Dfir.Windows.Containment;
 using LogAnalyzer.Dfir.Windows.Native;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -156,7 +157,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                Status = "Eroare: " + ex.Message;
+                Status = "Eroare: " + ErrorText.Of(ex);
             }
             finally { IsBusy = false; }
             // Owner decision 28: isolation may start on the provisional scope; the scope dialog opens right after it.
@@ -182,7 +183,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }
             }
             // Nothing awaits a timer tick: an exception let out of it would close the application while it watches the station. The next tick tries again.
-            catch (Exception ex) when (ex is not OutOfMemoryException) { Status = "Izolarea automată nu a putut verifica procesele la această trecere: " + ex.GetBaseException().Message; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Status = "Izolarea automată nu a putut verifica procesele la această trecere: " + ErrorText.Of(ex.GetBaseException()); }
         }
 
         [RelayCommand]
@@ -201,7 +202,7 @@ namespace LogAnalyzer.UI.ViewModels
                 Status = $"{System.IO.Path.GetFileName(s.Path)} marcat ca de încredere (SHA-256 {t.Sha256[..16]}…).";
                 await ScanSuspects();
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or LogAnalyzer.Dfir.Auth.HostChangeNotAuthorizedException) { Status = "Eroare: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or LogAnalyzer.Dfir.Auth.HostChangeNotAuthorizedException) { Status = "Eroare: " + ErrorText.Of(ex); }
         }
 
         [RelayCommand]
@@ -296,7 +297,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 // The release may have run partly (process resumed, rules removed) before the audit write failed: say what happened.
-                return $"{inc.IncidentId}: ridicarea a fost întreruptă: {ex.Message}. " +
+                return $"{inc.IncidentId}: ridicarea a fost întreruptă: {ErrorText.Of(ex).TrimEnd('.')}. " +
                        (suspendedBefore && !inc.ProcessSuspended ? "Procesul A FOST reluat. " : "") +
                        (ex is LogAnalyzer.Dfir.Auth.HostChangeNotAuthorizedException ? "" : "Jurnalul cazului NU a putut fi scris complet. ") +
                        $"Acțiuni făcute: {(inc.Actions.Count == 0 ? "niciuna" : string.Join("; ", inc.Actions.TakeLast(4).Select(a => $"{a.Action} {a.Target} {(a.Success ? "OK" : "EȘUAT")}")))}.";

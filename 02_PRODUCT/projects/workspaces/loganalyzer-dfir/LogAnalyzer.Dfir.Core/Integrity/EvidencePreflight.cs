@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Integrity;
 
@@ -282,11 +283,11 @@ public static class EvidencePreflight
         }
         catch (IOException ex) when (ex.HResult is SharingViolation or LockViolation)
         {
-            return new(item.EvidenceId, PreflightStatus.Locked, 0, "", item.Sha256, "", $"Fișierul este blocat de alt proces: {ex.Message}");
+            return new(item.EvidenceId, PreflightStatus.Locked, 0, "", item.Sha256, "", $"Fișierul este blocat de alt proces: {ErrorText.Of(ex)}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new(item.EvidenceId, PreflightStatus.Unreadable, 0, "", item.Sha256, "", $"{ex.GetType().Name}: {ex.Message}");
+            return new(item.EvidenceId, PreflightStatus.Unreadable, 0, "", item.Sha256, "", $"{ErrorText.Of(ex)}");
         }
 
         if (item.Sha256.Length > 0 && !sha.Equals(item.Sha256, StringComparison.OrdinalIgnoreCase))

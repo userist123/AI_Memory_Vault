@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using LogAnalyzer.Dfir.Profile;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -61,7 +62,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return $"Nu s-a salvat nimic: copia fișierului deteriorat nu a putut fi făcută ({ex.Message}).";
+                return $"Nu s-a salvat nimic: copia fișierului deteriorat nu a putut fi făcută ({ErrorText.Of(ex).TrimEnd('.')}).";
             }
             _confirm = "";
             _unread.Remove(path);

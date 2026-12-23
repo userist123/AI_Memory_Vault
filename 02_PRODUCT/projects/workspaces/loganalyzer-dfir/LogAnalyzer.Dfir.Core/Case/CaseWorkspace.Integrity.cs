@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Memory;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Case;
 
@@ -89,7 +90,7 @@ public sealed partial class CaseWorkspace
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            notes.Add("dependențele nu au putut fi citite: " + ex.Message);
+            notes.Add("dependențele nu au putut fi citite: " + ErrorText.Of(ex));
             return (null, "indisponibil (" + ex.GetType().Name + ")");
         }
     }
@@ -173,7 +174,7 @@ public sealed partial class CaseWorkspace
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            r.Notes.Add("fișele colectării nu au putut fi verificate: " + ex.Message);
+            r.Notes.Add("fișele colectării nu au putut fi verificate: " + ErrorText.Of(ex));
             acqModified++;
         }
         r.AcquisitionProblemsCount = acqModified + acqMissing + acqUnverified;
@@ -196,7 +197,7 @@ public sealed partial class CaseWorkspace
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            r.Notes.Add("rezultatul reverificării nu a putut fi scris în caz: " + ex.Message);
+            r.Notes.Add("rezultatul reverificării nu a putut fi scris în caz: " + ErrorText.Of(ex));
         }
         Audit("case.recheck", $"{r.Verdict} modified={r.ModifiedCount} missing={r.MissingCount} outputs_modified={r.OutputsModifiedCount} outputs_missing={r.OutputsMissingCount} " +
                               $"invalidated={r.InvalidatedCount} custody_head={r.Anchor.CustodySeq}:{r.Anchor.CustodyHead} audit_head={r.Anchor.AuditSeq}:{r.Anchor.AuditHead}");
@@ -217,7 +218,7 @@ public sealed partial class CaseWorkspace
                 string.Equals(actual, e.Sha256, StringComparison.OrdinalIgnoreCase) ? EvidenceCheckStatus.Intact : EvidenceCheckStatus.Modified);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { return new(e.EvidenceId, e.StoredPath, e.Sha256, null, EvidenceCheckStatus.Unreadable, ex.Message); }
+        { return new(e.EvidenceId, e.StoredPath, e.Sha256, null, EvidenceCheckStatus.Unreadable, ErrorText.Of(ex)); }
     }
 
     private OutputCheck CheckOutput(OutputRecord o, CancellationToken ct)

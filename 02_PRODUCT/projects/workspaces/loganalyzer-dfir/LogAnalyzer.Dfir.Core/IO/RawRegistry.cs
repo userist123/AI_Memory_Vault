@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.IO;
 
@@ -43,7 +44,7 @@ public sealed class RawRegistry
         try { return read(); }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or OverflowException or EndOfStreamException or FormatException)
         {
-            throw new InvalidDataException($"Hive corupt: {ex.GetType().Name}: {ex.Message}", ex);
+            throw new InvalidDataException($"Hive corupt: {ErrorText.Of(ex)}", ex);
         }
     }
 

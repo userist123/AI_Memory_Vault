@@ -5,6 +5,7 @@ using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Detection;
 
@@ -155,7 +156,7 @@ public sealed class SigmaLite
             {
                 var title = Regex.Match(segments[i], @"^title:[ \t]*(.{1,120}?)[ \t]*\r?$", RegexOptions.Multiline);
                 refused.Add(new RefusedDocument(name, title.Success ? $"„{title.Groups[1].Value}”" : $"documentul {i + 1}",
-                    ex is FormatException or InvalidDataException ? ex.Message : $"documentul nu a putut fi prelucrat ({ex.GetType().Name})"));
+                    ex is FormatException or InvalidDataException ? ErrorText.Of(ex) : $"documentul nu a putut fi prelucrat ({ex.GetType().Name})"));
             }
         }
         if (refused.Count == segments.Count) throw new FormatException(string.Join("; ", refused.Select(r => r.Reason)));

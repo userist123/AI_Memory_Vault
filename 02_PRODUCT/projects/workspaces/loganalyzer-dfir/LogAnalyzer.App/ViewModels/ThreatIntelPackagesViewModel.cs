@@ -8,6 +8,7 @@ using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.UI.Services;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -65,7 +66,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
             {
-                ActiveLine = "Pachetele nu au putut fi verificate: " + ex.Message;
+                ActiveLine = "Pachetele nu au putut fi verificate: " + ErrorText.Of(ex);
             }
         }
 
@@ -95,7 +96,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Status = "Pachetul nu a putut fi citit: " + ex.Message;
+                Status = "Pachetul nu a putut fi citit: " + ErrorText.Of(ex);
             }
             Refresh();
         }
@@ -113,7 +114,7 @@ namespace LogAnalyzer.UI.ViewModels
                 Status = r.Ok ? $"Aprobat și activat: „{p.PackageId}” versiunea {p.Version}. Analizele următoare îl folosesc." : "Refuzat: " + r.Reason;
                 if (r.Ok) Reason = "";
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { Status = "Aprobarea nu s-a putut face: " + ex.Message; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Status = "Aprobarea nu s-a putut face: " + ErrorText.Of(ex); }
             Refresh();
         }
 
@@ -123,7 +124,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (SelectedStaged is not { } p) { Status = "Alegeți un pachet din așteptare."; return; }
             try { var r = _store().Discard(p.Id, Me, Reason); Status = r.Ok ? "Pachetul a fost scos din așteptare." : "Refuzat: " + r.Reason; }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { Status = "Nu s-a putut renunța: " + ex.Message; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Status = "Nu s-a putut renunța: " + ErrorText.Of(ex); }
             Refresh();
         }
 
@@ -135,7 +136,7 @@ namespace LogAnalyzer.UI.ViewModels
             var parts = RollbackVersion.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length != 2 || !int.TryParse(parts[1].TrimStart('v', 'V'), out var v)) { Status = "Scrieți pachetul și versiunea, de exemplu: CERT-RO v3"; return; }   // ids are letters, digits, . _ - (no spaces)
             try { var r = _store().Rollback(parts[0], v, Me, Reason); Status = r.Ok ? $"Revenire făcută: „{parts[0]}” versiunea {v} este activă." : "Refuzat: " + r.Reason; if (r.Ok) Reason = ""; }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { Status = "Revenirea nu s-a putut face: " + ex.Message; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Status = "Revenirea nu s-a putut face: " + ErrorText.Of(ex); }
             Refresh();
         }
     }

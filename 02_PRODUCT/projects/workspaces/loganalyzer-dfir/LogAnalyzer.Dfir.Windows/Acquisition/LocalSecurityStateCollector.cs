@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Audit;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -88,7 +89,7 @@ public sealed class LocalSecurityStateCollector : ICollector
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
             {
-                o.Errors.Add($"auditpol: nu a putut fi pornit sau citit ({ex.Message}); politica de audit lipsește din analiză");
+                o.Errors.Add($"auditpol: nu a putut fi pornit sau citit ({ErrorText.Of(ex).TrimEnd('.')}); politica de audit lipsește din analiză");
             }
         }
 
@@ -108,7 +109,7 @@ public sealed class LocalSecurityStateCollector : ICollector
         }
         catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Security.SecurityException or IOException or System.Runtime.InteropServices.COMException or InvalidOperationException)
         {
-            o.Errors.Add($"Conturi locale și administratori: {ex.Message}; CFG-GUEST-ENABLED și CFG-EXTRA-ADMINS nu pot fi evaluate");
+            o.Errors.Add($"Conturi locale și administratori: {ErrorText.Of(ex).TrimEnd('.')}; CFG-GUEST-ENABLED și CFG-EXTRA-ADMINS nu pot fi evaluate");
         }
 
         o.Status = stored == 0 ? EvidenceStatus.Failed : o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
@@ -183,11 +184,11 @@ public sealed class LocalSecurityStateCollector : ICollector
             accounts = StationFactCollector.ReadAccounts().Select(a => new LocalAccountEntry(a.Name, a.Sid, RidOf(a.Sid), !a.Disabled, a.LastLogonUtc, a.Description,
                 a.PasswordRequired, a.PasswordExpires, a.PasswordChangeable, a.LockedOut)).ToList();
         }
-        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or InvalidOperationException) { accountsError = ex.Message; }
+        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or InvalidOperationException) { accountsError = ErrorText.Of(ex); }
 
         List<AdminMemberEntry>? admins = null; string adminsError = "";
         try { admins = ReadAdministrators(machine); }
-        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or InvalidOperationException) { adminsError = ex.Message; }
+        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or InvalidOperationException) { adminsError = ErrorText.Of(ex); }
         return new LocalSecuritySnapshot(machine, domain, interactive, accounts, accountsError, admins, adminsError);
     }
 

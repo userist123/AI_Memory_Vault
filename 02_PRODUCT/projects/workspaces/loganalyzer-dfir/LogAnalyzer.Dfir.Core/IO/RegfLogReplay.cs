@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.IO;
 
@@ -56,7 +57,7 @@ public static class RegfLogReplay
 
         byte[] hive;
         try { hive = ReadAll(hivePath); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { return Fail($"hive-ul nu a putut fi citit: {ex.Message}"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { return Fail($"hive-ul nu a putut fi citit: {ErrorText.Of(ex)}"); }
         if (hive.Length < BaseBlock || Encoding.ASCII.GetString(hive, 0, 4) != "regf") return Fail("nu este un hive (lipsește semnătura regf)");
 
         uint seq1 = U32(hive, 4), seq2 = U32(hive, 8);
@@ -73,7 +74,7 @@ public static class RegfLogReplay
             logs.Add(log);
             try { log.Data = ReadAll(p); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-            { log.Invalid = true; log.Note = $"nu a putut fi citit: {ex.Message}"; notes.Add($"{log.Name}: {log.Note}"); continue; }
+            { log.Invalid = true; log.Note = $"nu a putut fi citit: {ErrorText.Of(ex)}"; notes.Add($"{log.Name}: {log.Note}"); continue; }
             Scan(log, notes);
         }
         if (logs.Count == 0) return Fail("hive-ul este murdar, dar nu există niciun jurnal de tranzacții în caz");
@@ -142,7 +143,7 @@ public static class RegfLogReplay
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             try { if (File.Exists(destPath)) File.Delete(destPath); } catch (Exception) { /* a partial copy that cannot be removed is reported by the caller through the failure below */ }
-            return Fail($"copia recuperată nu a putut fi scrisă: {ex.Message}");
+            return Fail($"copia recuperată nu a putut fi scrisă: {ErrorText.Of(ex)}");
         }
         return new(HiveReplayOutcome.Replayed, $"{applied} intrări aplicate, secvențele {first}-{last}", applied, first, last, notes, invalidStop);
     }

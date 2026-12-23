@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Case;
 
@@ -470,7 +471,7 @@ public sealed class CaseWorkflow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Ok: the case IS closed; only the register text is missing, and the reason says so
-            return (new StateResult(true, "cazul este închis, dar capetele lanțurilor nu au putut fi citite pentru registru: " + ex.Message), list, null);
+            return (new StateResult(true, "cazul este închis, dar capetele lanțurilor nu au putut fi citite pentru registru: " + ErrorText.Of(ex)), list, null);
         }
     }
 }

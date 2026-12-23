@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Registers;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Analysis;
 
@@ -744,7 +745,7 @@ public static class ClassifiedAccess
             }
             catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or InvalidTimeZoneException)
             {
-                incompleteRows.Add($"{row.RegistrationNumber}: nu a putut fi evaluată ({ex.Message})");
+                incompleteRows.Add($"{row.RegistrationNumber}: nu a putut fi evaluată ({ErrorText.Of(ex).TrimEnd('.')})");
             }
         }
         if (unknownNotes.Count > 0) return new(null, string.Join(" ", unknownNotes), true);

@@ -3,6 +3,7 @@ using System.Xml.Linq;
 using LogAnalyzer.Core.Services.Connectivity;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Audit;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Domain;
 
@@ -51,7 +52,7 @@ public static class UserInvestigation
             }
             catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or NetworkBlockedException)
             {
-                r.Gaps.Add(new EvidenceGap($"Security pe {dc}", EvidenceStatus.NotAvailable, ex.Message,
+                r.Gaps.Add(new EvidenceGap($"Security pe {dc}", EvidenceStatus.NotAvailable, ErrorText.Of(ex),
                     "Autentificările înregistrate pe acest controler lipsesc", "Drepturi Event Log Readers pe DC sau export EVTX importat", "Da"));
             }
         }

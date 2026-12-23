@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LogAnalyzer.Dfir.Profile;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Audit;
 
@@ -100,7 +101,7 @@ public static class ControlArchive
                         damaged.Clear();
                         break;
                     }
-                    catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { damaged.Add($"{Path.GetFileName(json)}: {ex.Message}"); }
+                    catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { damaged.Add($"{Path.GetFileName(json)}: {ErrorText.Of(ex)}"); }
                 }
                 if (damaged.Count > 0) bad.Add($"{Path.GetFileName(folder)}: {string.Join("; ", damaged)}");
             }

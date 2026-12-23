@@ -5,6 +5,7 @@ using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Parsers;
 
@@ -234,7 +235,7 @@ public static class TaskCacheReader
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            gaps.Add("citirea TaskCache s-a oprit", "Activitățile rămase din cache nu au fost citite", $"{ex.GetType().Name}: {ex.Message}");
+            gaps.Add("citirea TaskCache s-a oprit", "Activitățile rămase din cache nu au fost citite", $"{ErrorText.Of(ex)}");
         }
         gaps.Flush(result);
     }
@@ -298,7 +299,7 @@ public static class TaskCacheReader
                 {   // one unreadable task (including a hostile value size) must not stop the others
                     string label = $"cheie la 0x{off:X}";
                     try { var id = Guid(reg.ChildName(off)); seenTaskIds.Add(id); label = id; } catch (Exception) { /* name unreadable too: the offset stays the label */ }
-                    gaps.Add("cheie Tasks ilizibilă", "Activitatea nu a fost citită; celelalte au fost citite", $"{label}: {ex.GetType().Name}: {ex.Message}");
+                    gaps.Add("cheie Tasks ilizibilă", "Activitatea nu a fost citită; celelalte au fost citite", $"{label}: {ErrorText.Of(ex)}");
                     continue;
                 }
                 var guid = Guid(task.Path[(task.Path.LastIndexOf('\\') + 1)..]);

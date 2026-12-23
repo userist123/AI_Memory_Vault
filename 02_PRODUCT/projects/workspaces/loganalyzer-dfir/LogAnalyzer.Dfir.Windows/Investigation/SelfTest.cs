@@ -5,6 +5,7 @@ using LogAnalyzer.Dfir.Windows.Acquisition;
 using Microsoft.Data.Sqlite;
 using QuestPDF.Fluent;
 using QuestPDF.Infrastructure;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Investigation;
 
@@ -39,7 +40,7 @@ public static class SelfTest
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             try { var detail = body(); steps.Add(new Step(name, true, detail, sw.ElapsedMilliseconds)); }
-            catch (Exception ex) { steps.Add(new Step(name, false, ex.GetType().Name + ": " + ex.Message, sw.ElapsedMilliseconds)); }
+            catch (Exception ex) { steps.Add(new Step(name, false, ErrorText.Of(ex), sw.ElapsedMilliseconds)); }
         }
 
         Do("assemblies", () =>
@@ -176,7 +177,7 @@ public static class SelfTest
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return refused + ex.Message;
+            return refused + ErrorText.Of(ex);
         }
     }
 

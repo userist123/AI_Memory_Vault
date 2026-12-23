@@ -8,6 +8,7 @@ using LogAnalyzer.Dfir.Windows.Audit;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Registers;
 
@@ -52,7 +53,7 @@ public static class RegisterReportPdf
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new("", "Fișierul registrului nu a putut fi citit pentru SHA-256: " + ex.Message);
+            return new("", "Fișierul registrului nu a putut fi citit pentru SHA-256: " + ErrorText.Of(ex));
         }
     }
 
