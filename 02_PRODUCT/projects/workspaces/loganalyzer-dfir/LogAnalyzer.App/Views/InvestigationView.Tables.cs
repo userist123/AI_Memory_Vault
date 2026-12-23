@@ -84,6 +84,24 @@ namespace LogAnalyzer.UI.Views
             });
         }
 
+        /// <summary>
+        /// The keyboard on the first row of „Constatări”, so the arrows and Enter act there. Left on „Vezi constatările”, at the top of the page, Tab went back up and Enter pressed
+        /// „Investigație nouă” (tester T12-5). A list with no row leaves the keyboard on its section.
+        /// </summary>
+        private void FocusFirstFinding() => Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>   // the command selects the section after the click, and it may be drawn only then
+        {
+            if (!FindingsGrid.IsVisible) return;
+            var column = FindingsGrid.Columns.Where(c => c.Visibility == Visibility.Visible).MinBy(c => c.DisplayIndex);
+            if (FindingsGrid.Items.Count == 0 || column is null) { (ResultSections.SelectedItem as TabItem)?.Focus(); return; }
+            var first = FindingsGrid.Items[0];
+            FindingsGrid.SelectedItem = first;
+            FindingsGrid.ScrollIntoView(first, column);
+            FindingsGrid.UpdateLayout();      // the row is made when it is drawn; only then is there a cell to take the keyboard
+            if (column.GetCellContent(first)?.Parent is not DataGridCell cell) { FindingsGrid.Focus(); return; }
+            FindingsGrid.CurrentCell = new DataGridCellInfo(cell);
+            cell.Focus();
+        });
+
         /// <summary>„Arată dovezile” and the buttons beside it open their part directly under their row: the row goes to the top of the sheet, so the part is on the screen at once.</summary>
         private void FindingSheet_Click(object sender, RoutedEventArgs e)
         {

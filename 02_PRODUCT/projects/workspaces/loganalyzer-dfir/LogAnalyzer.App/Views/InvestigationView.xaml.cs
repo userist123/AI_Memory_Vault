@@ -12,8 +12,8 @@ namespace LogAnalyzer.UI.Views
         /// <summary>The log follows its last line.</summary>
         private void OnProgressLogChanged(object sender, TextChangedEventArgs e) => (sender as TextBox)?.ScrollToEnd();
 
-        /// <summary>„Vezi constatările” also brings the list of sections into view (the command selects the section).</summary>
-        private void OnShowResults(object sender, System.Windows.RoutedEventArgs e) => ResultSections.BringIntoView();
+        /// <summary>„Vezi constatările” also brings the list of sections into view (the command selects the section) and takes the keyboard there.</summary>
+        private void OnShowResults(object sender, System.Windows.RoutedEventArgs e) { ResultSections.BringIntoView(); FocusFirstFinding(); }
     }
 
     /// <summary>„Autorizat?” in words; the column showed the enum name („Undefined”).</summary>
