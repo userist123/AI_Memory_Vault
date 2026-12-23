@@ -17,6 +17,7 @@ namespace LogAnalyzer.UI.Views
             InitializeComponent();
             _licenseService = licenseService;
             _audit = audit;
+            Closed += (_, _) => _answered = true;
             var posture = LogAnalyzer.Core.Services.Edition.StationPostureContext.Current;
             ModuleText.Text = LogAnalyzer.Core.Services.Edition.ModuleCatalog.DisplayName(posture);
             ModulePurposeText.Text = LogAnalyzer.Core.Services.Edition.ModuleCatalog.Purpose(posture);
@@ -66,7 +67,31 @@ namespace LogAnalyzer.UI.Views
             ShowError(reason + " Activați o licență nouă sau continuați în mod doar citire (cazurile, rapoartele și registrele se pot citi; nu se colectează și nu se scrie nimic).");
         }
 
-        private void ReadOnly_Click(object sender, RoutedEventArgs e) { ReadOnlyChosen = true; DialogResult = false; }
+        private void ReadOnly_Click(object sender, RoutedEventArgs e)
+        {
+            if (_answered) return;
+            ReadOnlyChosen = true;
+            CloseWith(false);
+        }
+
+        // The window has given its answer, or is gone. WPF refuses a second DialogResult with an exception, and at the first start that exception ended the application (T6-10).
+        private bool _answered;
+
+        private void CloseWith(bool result)
+        {
+            if (_answered) return;
+            _answered = true;
+            DialogResult = result;
+        }
+
+        /// <summary>The message belongs to this window, which is always on top: without an owner it opened behind it, and the button was pressed again. Until it is answered nothing here can be pressed.</summary>
+        private void Tell(string text, string title)
+        {
+            var page = (UIElement)Content;
+            page.IsEnabled = false;
+            try { MessageBox.Show(this, text, title, MessageBoxButton.OK, MessageBoxImage.Information); }
+            finally { page.IsEnabled = true; }
+        }
 
         private void CopyHwid_Click(object sender, RoutedEventArgs e)
         {
@@ -121,10 +146,11 @@ namespace LogAnalyzer.UI.Views
 
         private void TryActivate(string input)
         {
+            if (_answered || Content is UIElement { IsEnabled: false }) return;   // an activation is already being told, or the window is closing
             if (_licenseService.ValidateAndSaveKey(input, out var result))
             {
-                MessageBox.Show("Licența a fost verificată și activată pentru această stație.", "Activare reușită", MessageBoxButton.OK, MessageBoxImage.Information);
-                this.DialogResult = true;
+                Tell("Licența a fost verificată și activată pentru această stație.", "Activare reușită");
+                CloseWith(true);
             }
             else
             {
