@@ -168,4 +168,17 @@ public sealed class CasePageWave19Tests
         Assert.Equal("SheetRow", Of(rows[2], "Name"));
         Assert.Equal(CaseTableLayout.MinFindings, double.Parse(Of(rows[0], "MinHeight")!, CultureInfo.InvariantCulture));
     }
+
+    // ---- T10-28
+
+    /// <summary>The first sentence of the page said „le parsează … corelează”: words of a programmer, at „Simplu” too.</summary>
+    [Fact]
+    public void The_page_has_no_word_of_a_programmer()
+    {
+        var texts = Page.Descendants().SelectMany(e => e.Attributes()).Where(a => a.Name.LocalName is "Text" or "Content" or "Header" or "ToolTip" or "AutomationProperties.Name" or "AutomationProperties.HelpText"
+            && !a.Value.StartsWith('{')).Select(a => a.Value).ToList();
+        Assert.True(texts.Count > 100, "the scan found only " + texts.Count);
+        Assert.Empty(texts.Where(t => Regex.IsMatch(t, @"\bparse|\bcorelea|timeline\.csv", RegexOptions.IgnoreCase)));
+        Assert.Contains(texts, t => t.StartsWith("Adună probele (de pe stație sau din fișiere), le citește, le așază în ordinea timpului", StringComparison.Ordinal));
+    }
 }

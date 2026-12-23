@@ -143,7 +143,7 @@
         <DockPanel>
             <StackPanel>
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Investigație completă (caz)"/>
-                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Colectează (sau importă) probele, le parsează, construiește cronologia, corelează și reconstituie lanțul incidentului. Totul se păstrează într-un caz cu amprente de integritate (SHA-256) și cu istoricul fiecărei probe (lanț de custodie)."
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Adună probele (de pe stație sau din fișiere), le citește, le așază în ordinea timpului, caută legăturile dintre ele și reconstituie pașii incidentului. Totul se păstrează într-un caz cu amprente de integritate (SHA-256) și cu istoricul fiecărei probe (lanț de custodie)."
 />
             </StackPanel>
         </DockPanel>
