@@ -375,7 +375,7 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var row in rows) RedactionPreviewRows.Add(row);
             RedactionPreviewLine = RedactionPreviewRows.Count == 0
                 ? $"Previzualizare ({policy.Describe()}): nimic de înlocuit în primele rânduri. {RedactionPolicy.NotSeen}"
-                : $"Previzualizare ({policy.Describe()}): {(RedactionPreviewRows.Count == 1 ? "un singur rând se schimbă" : $"primele {RoText.Count(RedactionPreviewRows.Count, "rând", "rânduri")} care se schimbă")}. Probele și analiza cazului nu se modifică; se schimbă doar fișierul exportat. {RedactionPolicy.NotSeen}";
+                : $"Previzualizare ({policy.Describe()}): {(RedactionPreviewRows.Count == 1 ? "un rând care se schimbă" : $"primele {RoText.Count(RedactionPreviewRows.Count, "rând", "rânduri")} care se schimbă")}. Probele și analiza cazului nu se modifică; se schimbă doar fișierul exportat. {RedactionPolicy.NotSeen}";
             FillRedactionRecords();
         }
 
