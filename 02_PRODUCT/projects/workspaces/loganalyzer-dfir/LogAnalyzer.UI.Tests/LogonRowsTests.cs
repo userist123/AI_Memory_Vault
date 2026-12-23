@@ -85,15 +85,15 @@ namespace LogAnalyzer.UI.Tests
             Assert.Empty(Rows([.. Failures(8, "ana", "192.0.2.31"), LoggedOn("ana", 3, "192.0.2.31", 1, "SRV-FISIERE")]));
 
         [Fact]
-        public void A_program_with_the_old_password_next_to_its_owner_is_not_a_serious_finding()
+        public void A_program_with_the_old_password_next_to_its_owner_is_named_among_the_causes()
         {
-            // the station knocks at the server with the saved old password while its user enters with the new one
+            // the station knocks at the server with the saved old password while its user enters with the new one; the log shows only failures and then a logon (decision T11-8: one severity)
             var events = new List<ParsedEvent> { LoggedOn("ana", 3, "192.0.2.31", 0) };
             events.AddRange(Failures(40, "ana", "192.0.2.31", 1));
             events.Add(LoggedOn("ana", 3, "192.0.2.31", 3));
             var row = Assert.Single(Rows([.. events]));
-            Assert.Equal("Medium", row.Severity);
-            Assert.Contains("vech", row.Description);
+            Assert.Equal("High", row.Severity);
+            Assert.Contains("un program care o folosea pe cea veche", row.Description);
         }
 
         [Theory]
@@ -170,7 +170,7 @@ namespace LogAnalyzer.UI.Tests
         public void Five_failures_and_a_logon_are_a_question_for_the_owner_of_the_account()
         {
             var row = Assert.Single(Rows([.. Failures(5, "ana", "192.0.2.31"), LoggedOn("ana", 3, "192.0.2.31", 1)]));
-            Assert.Equal("Medium", row.Severity);
+            Assert.Equal("High", row.Severity);
             Assert.Contains("Întrebați titularul", row.Description);
         }
 

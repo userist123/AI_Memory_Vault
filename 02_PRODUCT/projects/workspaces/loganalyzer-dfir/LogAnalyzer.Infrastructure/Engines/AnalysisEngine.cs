@@ -48,7 +48,7 @@ namespace LogAnalyzer.Infrastructure
         public IEnumerable<DetectedIssue> AnalyzeEvents(IEnumerable<ParsedEvent> events)
         {
             var read = EventIds.ToHashSet();
-            var list = events.Where(e => e is not null && read.Contains(e.EventId)).ToList();
+            var list = OneLogon.Once(events.Where(e => e is not null && read.Contains(e.EventId)));
             var alerts = new AlertGroups();
             var issues = new List<DetectedIssue>();
 
