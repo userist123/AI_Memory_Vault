@@ -183,7 +183,7 @@ public sealed class BrowserHistoryParserTests : IDisposable
         var mine = sink.Events.Where(e => e.Source == "BrowserVisit" && e.Time.Utc >= from && e.Time.Utc < to).ToList();
         Assert.Equal(refVisits.Count, mine.Count);
 
-        // The manual extraction cut long URLs at a fixed length; the parser keeps them whole. A reference URL of that maximum
+        // The manual extraction cut long URLs at a fixed length; the parser keeps up to 2,048 characters. A reference URL of that maximum
         // length must be a prefix of the parser's URL at the same time; any shorter one must be identical.
         int cut = refVisits.Max(v => v.Url.Length);
         var pool = mine.GroupBy(e => e.Time.Utc!.Value).ToDictionary(g => g.Key, g => g.Select(e => e.Fields["Url"]).ToList());
