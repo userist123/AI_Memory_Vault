@@ -1,4 +1,4 @@
-using LogAnalyzer.Dfir.Model;
+﻿using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Registers;
 using static LogAnalyzer.Dfir.Analysis.Wp11Rules;
 
@@ -24,17 +24,21 @@ public static partial class Wp14Rules
             bool explorerOnly = b.NoCdBurningMachine == 1 || b.NoCdBurningUser == 1;
             var names = string.Join(", ", writers.Take(3).Select(w => w.Name + (w.Drive.Length > 0 ? " (" + w.Drive + ")" : "")));
             bool unread = b.CdDvdDenyWrite is null || b.AllStorageDenied is null;
-            const string Policies = "„CD și DVD: refuzare scriere” (Deny_Write) și „Toate clasele de stocare amovibilă: refuzare acces” (Deny_All)";
+            const string DenyWrite = "„CD și DVD: refuzare scriere” (Deny_Write)", DenyAll = "„Toate clasele de stocare amovibilă: refuzare acces” (Deny_All)";
             static string State(bool? v) => v is null ? "necitit" : "nesetat";
+            // only a policy that was read is told as not set; one that was not read leaves the answer open
+            var missing = b.CdDvdDenyWrite is null && b.AllStorageDenied is null ? $"Politicile de stocare amovibilă {DenyWrite} și {DenyAll} nu au putut fi citite"
+                        : b.CdDvdDenyWrite is null ? $"Politica de stocare amovibilă {DenyAll} nu este setată, iar politica {DenyWrite} nu a putut fi citită"
+                        : b.AllStorageDenied is null ? $"Politica de stocare amovibilă {DenyWrite} nu este setată, iar politica {DenyAll} nu a putut fi citită" : "";
             var desc = $"Stația are {LogAnalyzer.Dfir.Language.RoText.Count(writers.Count, "unitate care poate inscripționa discuri", "unități care pot inscripționa discuri")}: {names}. " +
-                       (explorerOnly
-                           ? "Politica NoCDBurning oprește doar inscripționarea din Explorer; ea nu oprește un program de inscripționare (ImgBurn, Nero, un script care folosește serviciul IMAPI). " +
-                             (unread ? $"Blocarea reală ar fi dată de politicile de stocare amovibilă {Policies}, care nu au putut fi citite: nu se știe dacă scrierea pe disc este oprită. "
-                                     : $"Scrierea pe disc rămâne posibilă: politicile de stocare amovibilă {Policies} nu sunt setate. ")
-                           : unread ? $"NoCDBurning nu este setat, iar politicile de stocare amovibilă {Policies} nu au putut fi citite: nu se știe dacă scrierea pe disc este oprită prin configurație. "
-                                    : $"Nici NoCDBurning, nici politicile de stocare amovibilă {Policies} nu sunt setate, deci scrierea pe disc nu este oprită prin configurație. ") +
+                       (explorerOnly ? "Politica NoCDBurning oprește doar inscripționarea din Explorer; ea nu oprește un program de inscripționare (ImgBurn, Nero, un script care folosește serviciul IMAPI). "
+                                     : "NoCDBurning nu este setat. ") +
+                       (unread ? $"{missing}: nu se știe dacă scrierea pe disc este oprită prin configurație. "
+                               : $"Politicile de stocare amovibilă {DenyWrite} și {DenyAll} nu sunt setate, deci " +
+                                 (explorerOnly ? "scrierea pe disc rămâne posibilă. " : "scrierea pe disc nu este oprită prin configurație. ")) +
                        "Constatarea arată o posibilitate, nu că un disc a fost scris; pentru scriere se caută IMAPI, instrumente de inscripționare executate sau fișiere în folderul de pregătire.";
-            o.Add(Chan(c, "AIRGAP-OPTICAL-WRITE-UNBLOCKED", explorerOnly ? "Inscripționare blocată doar în Explorer, nu la nivel de politică" : "Unitate de inscripționare fără blocare prin politică", c.AirGapScope ? Sev(c, Severity.High) : Sev(c, Severity.Medium),
+            o.Add(Chan(c, "AIRGAP-OPTICAL-WRITE-UNBLOCKED", unread ? (explorerOnly ? "Inscripționare blocată în Explorer; nu se știe dacă și prin politica de stocare amovibilă" : "Unitate de inscripționare; nu se știe dacă scrierea este blocată prin politică")
+                    : explorerOnly ? "Inscripționare blocată doar în Explorer, nu la nivel de politică" : "Unitate de inscripționare fără blocare prin politică", c.AirGapScope ? Sev(c, Severity.High) : Sev(c, Severity.Medium),
                 "OPTICAL MEDIA", "Win32_CDROMDrive / Explorer NoCDBurning / RemovableStorageDevices", $"{LogAnalyzer.Dfir.Language.RoText.Count(writers.Count, "unitate", "unități")} cu scriere; NoCDBurning={(b.NoCdBurningMachine?.ToString() ?? b.NoCdBurningUser?.ToString() ?? "nesetat")}; Deny_Write CD/DVD={State(b.CdDvdDenyWrite)}; Deny_All={State(b.AllStorageDenied)}",
                 c.Facts!.CollectedUtc, null, "necunoscut: configurația nu conține contul", names, "scriere pe disc posibilă", "disc CD/DVD", desc,
                 "Unitate optică cu capacitate de scriere (WMI Capabilities) fără o politică de refuzare a scrierii citită ca setată; NoCDBurning citit separat.",

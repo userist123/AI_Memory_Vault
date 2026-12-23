@@ -56,7 +56,12 @@ public static class DefenderPreferences
     private static string Item(string value)
     {
         var v = value.Trim().TrimStart('@', '(').Trim();
-        while (v.EndsWith(')') && v.Count(c => c == ')') > v.Count(c => c == '(') || v.EndsWith('}') && !v.Contains('{')) v = v[..^1].TrimEnd();
+        // counted once: the value is written by whoever ran the command, and may be nothing but brackets
+        int spare = v.Count(c => c == ')') - v.Count(c => c == '('), end = v.Length;
+        bool braceOpened = v.Contains('{');
+        while (end > 0 && (char.IsWhiteSpace(v[end - 1]) || v[end - 1] == ')' && spare > 0 || v[end - 1] == '}' && !braceOpened))
+            if (v[--end] == ')') spare--;
+        v = v[..end];
         return v.TrimStart('"', '\'').Split('"', '\'')[0].Trim();
     }
 

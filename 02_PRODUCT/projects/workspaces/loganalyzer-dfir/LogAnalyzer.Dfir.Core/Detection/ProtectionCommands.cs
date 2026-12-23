@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using LogAnalyzer.Dfir.Analysis;
 
 namespace LogAnalyzer.Dfir.Detection;
@@ -15,6 +15,11 @@ public sealed record ProtectionChange(ProtectionAct Act, string Parameter, IRead
 public static class ProtectionCommands
 {
     private const int MaxNesting = 3;
+    /// <summary>How much of one text is read for commands: the text is written by whoever runs it. What is longer is told by <see cref="IsCut"/>.</summary>
+    public const int MaxRead = 200_000;
+    public static bool IsCut(string text) => text.Length > MaxRead;
+    /// <summary>Programs whose arguments only name a command: what follows them in the same statement is not run.</summary>
+    private static readonly string[] Mentions = ["echo", "write-host", "write-output", "findstr", "find", "select-string", "help", "man", "get-help"];
     private static readonly string[] Commands = ["set-mppreference", "add-mppreference", "remove-mppreference", "sc", "net", "net1", "stop-service", "set-service", "netsh", "set-netfirewallprofile"];
     private static readonly string[] Shells = ["cmd", "powershell", "pwsh"];
 
@@ -85,21 +90,34 @@ public static class ProtectionCommands
     public static IReadOnlyList<ProtectionChange> InText(string text)
     {
         var found = new List<ProtectionChange>();
-        Scan(text, 0, found);
+        Scan(Cut(text), 0, found);
         return found;
     }
 
     private static void Scan(string text, int depth, List<ProtectionChange> found)
     {
+        var tried = new HashSet<string>(StringComparer.Ordinal);
         foreach (var words in Statements(text))
         {
-            bool shell = false;
+            bool shell = false, start = true;
+            tried.Clear();
             for (int i = 0; i < words.Count; i++)
             {
                 var name = Name(words[i]);
+                if (start && Mentions.Contains(name))
+                {
+                    // „Write-Host (Stop-Service x)” runs what stands in the brackets
+                    while (i + 1 < words.Count && !words[i + 1].StartsWith('(') && !words[i + 1].StartsWith("$(", StringComparison.Ordinal)) i++;
+                    start = false;
+                    continue;
+                }
+                // the next word is still where a program is named: after „cmd /c”, „powershell -Command”, „{”
+                start = Shells.Contains(name) || start && words[i].Length > 0 && words[i][0] is '-' or '/' || words[i][^1] is '{' or '(';
                 if (Commands.Contains(name))
                 {
-                    var changes = Read(name, words.Skip(i + 1).ToList());
+                    // a later word with the same name has only a part of these arguments, so it cannot ask for more: each name is read once
+                    if (!tried.Add(name)) continue;
+                    var changes = Read(name, new ArraySegment<string>(words.Array!, i + 1, words.Count - i - 1));
                     found.AddRange(changes);
                     if (changes.Count > 0) break;
                 }
@@ -111,36 +129,89 @@ public static class ProtectionCommands
         }
     }
 
-    /// <summary>The words of each statement: split at new lines, ";", "|" and "&amp;" outside quotation marks; a word keeps its quotation marks.</summary>
-    private static IEnumerable<List<string>> Statements(string text)
+    /// <summary>The text without its comments, one statement on a line and without those that only mention a command: what a wider pattern may be applied to.</summary>
+    public static string Acting(string text)
+    {
+        var acting = new StringBuilder();
+        foreach (var words in Statements(Cut(text)))
+        {
+            bool start = true, mention = false;
+            foreach (var w in words)
+            {
+                var name = Name(w);
+                if (mention = start && Mentions.Contains(name)) break;
+                start = Shells.Contains(name) || start && w[0] is '-' or '/';
+                if (!start) break;
+            }
+            if (!mention) acting.AppendJoin(' ', (IEnumerable<string>)words).Append('\n');
+        }
+        return acting.ToString();
+    }
+
+    private static string Cut(string text) => IsCut(text) ? text[..MaxRead] : text;
+
+    /// <summary>
+    /// The words of each statement: split at new lines, ";", "|" and "&amp;" outside quotation marks; a word keeps its quotation marks. Comments are left out:
+    /// „# …” and „&lt;# … #&gt;” of PowerShell (not on a line that starts cmd, where „#” is an ordinary sign), „rem …” and „:: …” of cmd.
+    /// </summary>
+    private static IEnumerable<ArraySegment<string>> Statements(string text)
     {
         var words = new List<string>();
         var word = new StringBuilder();
         char quote = '\0';
+        bool cmd = false, noBlockEnd = false;
         void End()
         {
-            if (word.Length > 0) words.Add(word.ToString());
+            if (word.Length == 0) return;
+            var done = word.ToString();
+            words.Add(done);
             word.Clear();
+            cmd = cmd || Name(done) == "cmd";
         }
-        foreach (var c in text.Replace("`\r\n", " ").Replace("`\n", " "))
+        var t = text.Replace("`\r\n", " ").Replace("`\n", " ");
+        for (int i = 0; i < t.Length; i++)
         {
+            var c = t[i];
             // a quotation mark that is never closed ends with its line
             if (quote != '\0' && c != '\n')
             {
                 word.Append(c);
                 if (c == quote) quote = '\0';
+                continue;
             }
-            else if (c is '"' or '\'') { quote = c; word.Append(c); }
+            if (word.Length == 0 && !cmd && c == '<' && !noBlockEnd && i + 1 < t.Length && t[i + 1] == '#')
+            {
+                int close = t.IndexOf("#>", i + 2, StringComparison.Ordinal);
+                if (close >= 0) { i = close + 1; continue; }
+                noBlockEnd = true;   // never closed: not a comment, and not searched again
+            }
+            bool first = words.Count == 0;
+            bool comment = word.Length == 0 && (c == '#' && !cmd
+                || first && c == ':' && i + 1 < t.Length && t[i + 1] == ':'
+                || first && c is 'r' or 'R' or '@' && IsRem(t, i));
+            if (comment)
+            {
+                while (i + 1 < t.Length && t[i + 1] is not ('\n' or '\r')) i++;
+                continue;
+            }
+            if (c is '"' or '\'') { quote = c; word.Append(c); }
             else if (c is '\n' or '\r' or ';' or '|' or '&')
             {
                 quote = '\0';
                 End();
-                if (words.Count > 0) { yield return words; words = new List<string>(); }
+                if (c is '\n' or '\r') cmd = false;
+                if (words.Count > 0) { yield return words.ToArray(); words.Clear(); }
             }
             else if (char.IsWhiteSpace(c)) End();
             else word.Append(c);
         }
         End();
-        if (words.Count > 0) yield return words;
+        if (words.Count > 0) yield return words.ToArray();
+    }
+
+    private static bool IsRem(string t, int i)
+    {
+        if (t[i] == '@') i++;
+        return i + 3 <= t.Length && t.AsSpan(i, 3).Equals("rem", StringComparison.OrdinalIgnoreCase) && (i + 3 == t.Length || char.IsWhiteSpace(t[i + 3]));
     }
 }

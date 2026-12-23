@@ -1,4 +1,4 @@
-using LogAnalyzer.Dfir.FileSystem;
+﻿using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Profile;
 
@@ -35,7 +35,17 @@ public static partial class Wp11Rules
     private static readonly TimeSpan ToolRxTimeout = TimeSpan.FromMilliseconds(200);
 
     /// <summary>An .exe path token of a command line: a quoted path (may contain spaces) or an unquoted one (no spaces).</summary>
-    private static readonly System.Text.RegularExpressions.Regex ToolExeToken = new(@"""[^""\r\n]{1,1024}?\.exe""|[^\s""',;]{1,1024}\.exe\b", ToolRx, ToolRxTimeout);
+    private static readonly System.Text.RegularExpressions.Regex ToolExeToken = new(@"""[^""\r\n]{1,1024}?\.exe""|[^\s""',;]+", ToolRx, ToolRxTimeout);
+
+    /// <summary>The unquoted token is cut after its last „.exe” that ends a word: found outside the pattern, which would try a long word again from each of its letters.</summary>
+    private static string? ToolExePath(string token)
+    {
+        if (token[0] == '"') return token.Trim('"');
+        for (int i = token.LastIndexOf(".exe", StringComparison.OrdinalIgnoreCase); i > 0; i = token.LastIndexOf(".exe", i - 1, StringComparison.OrdinalIgnoreCase))
+            if (i + 4 == token.Length || !char.IsLetterOrDigit(token[i + 4]) && token[i + 4] != '_')
+                return token[Math.Max(0, i - 1024)..(i + 4)];
+        return null;
+    }
 
     /// <summary>A launcher in front of the real program ("cmd /c x.exe", "rundll32 a.dll,f", "powershell -c …"), with or without .exe.</summary>
     private static readonly System.Text.RegularExpressions.Regex ToolWrapper = new(@"^(?:[^\s""]*\\)?(?:cmd|rundll32|powershell|pwsh|wscript|cscript|mshta|conhost)(?:\.exe)?(?:\s|$)", ToolRx, ToolRxTimeout);
@@ -132,7 +142,7 @@ public static partial class Wp11Rules
 
     private static string? ToolInnerExe(string commandLine, Func<string, bool> isTool)
     {
-        try { return ToolExeToken.Matches(commandLine).Select(m => m.Value.Trim('"')).FirstOrDefault(isTool); }
+        try { return ToolExeToken.Matches(commandLine).Select(m => ToolExePath(m.Value)).OfType<string>().FirstOrDefault(isTool); }
         catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return null; }
     }
 

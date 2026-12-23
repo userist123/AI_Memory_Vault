@@ -134,7 +134,7 @@ public static partial class Wp11Rules
 
     private static string ServiceExe(string imagePath)
     {
-        var m = FirstExe.Match(imagePath);
+        var m = FirstExe.Match(imagePath.TrimStart());   // leading blanks would make the pattern try the rest of the text after each of them
         return m.Success ? (m.Groups["q"].Success ? m.Groups["q"].Value : m.Groups["p"].Value).Trim() : imagePath.Trim();
     }
 

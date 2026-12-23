@@ -20,6 +20,8 @@ internal static class PlainRuleSentences
         // seen on the drive is not run from it
         if (f.RuleId == "EXEC-FROM-REMOVABLE" && f.Confidence != Confidence.High)
             (text, predicate) = ("Pe un suport amovibil a fost văzut programul{o}; nu este dovedit că a rulat", false);
+        if (f.RuleId == "AIRGAP-OPTICAL-WRITE-UNBLOCKED" && f.Title.Contains("nu se știe", StringComparison.Ordinal))
+            text = "Stația poate scrie CD sau DVD; nu se știe dacă scrierea este blocată prin politică, pentru că politica nu a putut fi citită";
         var at = f.Title.IndexOf(": ", StringComparison.Ordinal);
         var obj = at < 0 ? "" : PlainStory.WithoutTechnicalTerms(f.Title[(at + 2)..]);
         return (text.Replace("{o}", obj.Length == 0 ? "" : $" „{obj}”"), predicate);

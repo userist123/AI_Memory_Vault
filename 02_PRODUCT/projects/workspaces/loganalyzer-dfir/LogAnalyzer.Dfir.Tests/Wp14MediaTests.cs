@@ -165,6 +165,22 @@ public class Wp14MediaTests
     }
 
     [Fact]
+    public void An_observation_without_a_time_is_not_compared_with_the_dates_of_a_clearance()
+    {
+        var m = W14.Media(Row("AA001", cls: "NATO SECRET"));
+        var ion = new TimelineEvent
+        {
+            Time = Timestamp.Unknown(), Source = "EventLog:Security", EventId = "6416", EvidenceId = "EV-1", Locator = "row=1", Summary = "t",
+            Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["DeviceId"] = @"USBSTOR\DISK&VEN_K&PROD_D&REV_1\AA001&0", ["ClassName"] = "DiskDrive", ["SubjectUserName"] = "ion", ["SubjectDomainName"] = "CORP" },
+        };
+        var enough = Users(["Ion", @"CORP\ion", "", "STRICT SECRET", "2026-01-01", "2027-01-01", "", ""]);
+        var x = Only(Go([ion], media: m, users: enough), "MEDIA-REGISTERED");
+        Assert.Contains("nu se poate compara", x.Description);
+        var told = string.Join(" | ", x.Title, x.Description, x.PlainWhat, x.AirGap!.Observed);
+        Assert.False(told.Contains("nu se potrivesc"), told);
+    }
+
+    [Fact]
     public void A_classified_medium_whose_user_clearance_cannot_be_checked_is_registered_never_authorized()
     {
         // Decision 24: an unverifiable clearance is never treated as a confirmed one.
