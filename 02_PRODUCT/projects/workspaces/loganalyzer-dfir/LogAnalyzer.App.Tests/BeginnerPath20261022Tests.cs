@@ -475,14 +475,21 @@ public sealed class BeginnerPath20261022Tests : IDisposable
     // ───────── E: the first-run guide ─────────
 
     [Fact]
-    public void The_guide_has_three_screens_with_the_content_the_owner_asked_for()
+    public void The_guide_has_the_screens_with_the_content_the_owner_asked_for()
     {
         var s = FirstRunGuideViewModel.Screens;
-        Assert.Equal(3, s.Count);
+        Assert.Equal(7, s.Count);
         Assert.Contains("doar citește", string.Join(" ", s[0].Lines));
         Assert.Contains("nu modifică", string.Join(" ", s[0].Lines));
-        foreach (var w in new[] { "control", "raport", "procesul-verbal", "cod de ancorare" }) Assert.Contains(w, string.Join(" ", s[1].Lines), StringComparison.OrdinalIgnoreCase);
-        foreach (var w in new[] { "Ce înseamnă?", "Simplu", "Expert" }) Assert.Contains(w, string.Join(" ", s[2].Lines));
+        foreach (var w in new[] { "control", "raport", "procesul-verbal", "cod de ancorare" }) Assert.Contains(w, string.Join(" ", s[5].Lines), StringComparison.OrdinalIgnoreCase);
+        foreach (var w in new[] { "Ce înseamnă?", "Simplu", "Expert" }) Assert.Contains(w, string.Join(" ", s[6].Lines));
+        // T7-29: what stops a beginner, each with the button that leads there
+        foreach (var (i, word) in new[] { (1, "profil"), (2, "scop"), (3, "registrele"), (4, "măsur") })
+        {
+            Assert.Contains(word, s[i].Title + " " + string.Join(" ", s[i].Lines), StringComparison.OrdinalIgnoreCase);
+            Assert.NotEqual("", s[i].GoText);
+            Assert.True(s[i].GoTab >= 0);
+        }
         Assert.All(s, x => Assert.False(string.IsNullOrWhiteSpace(x.Title)));
     }
 
@@ -491,12 +498,12 @@ public sealed class BeginnerPath20261022Tests : IDisposable
     {
         var vm = new FirstRunGuideViewModel(new LanguagePreferences(_dir));
         Assert.Equal(0, vm.Index); Assert.False(vm.CanGoBack); Assert.False(vm.IsLast);
-        Assert.Equal("Ecranul 1 din 3", vm.Progress);
+        Assert.Equal("Ecranul 1 din 7", vm.Progress);
         Assert.Equal("Înainte", vm.NextText);
-        vm.Next(); vm.Next();
-        Assert.Equal(2, vm.Index); Assert.True(vm.IsLast); Assert.Equal("Am înțeles", vm.NextText);
+        for (var n = 0; n < 6; n++) vm.Next();
+        Assert.Equal(6, vm.Index); Assert.True(vm.IsLast); Assert.Equal("Am înțeles", vm.NextText);
         vm.Back();
-        Assert.Equal(1, vm.Index);
+        Assert.Equal(5, vm.Index);
         vm.Next();
         var closed = 0; vm.CloseRequested += () => closed++;
         vm.Next();                        // „Am înțeles”

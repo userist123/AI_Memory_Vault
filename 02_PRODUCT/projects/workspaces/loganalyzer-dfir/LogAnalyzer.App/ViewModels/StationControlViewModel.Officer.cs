@@ -70,7 +70,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         partial void OnPreviousAnchorCodeChanged(string value)
         {
-            if (!_applyingStationCode) _codeFromStation = false;
+            // what was said about the station's proposal is not true of a code written by hand
+            if (!_applyingStationCode) { _codeFromStation = false; StationAnchorHint = ""; }
             OnPropertyChanged(nameof(PlannedPeriod));   // the paper code moves the start of the one-click control's period
         }
 
@@ -87,10 +88,14 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var log = AuditLogPath();
             var code = log is null ? "" : AuditAnchor.LastRecorded(log);
-            if (code.Length == 0) { StationAnchorHint = "Stația nu are un cod propus (niciun control anterior înregistrat)."; return; }
+            if (code.Length == 0) { StationAnchorHint = NoStationCode(PreviousControls.Count); return; }
             ApplyStationCode(code);
             StationAnchorHint = $"S-a completat codul propus de stație (nesigur): {code}. Rezultatul A11 va spune că nu a fost tastat de pe procesul-verbal, iar A13 nu se poate stabili. Ca să fie sigur, scrieți codul de pe hârtie.";
         }
+
+        internal static string NoStationCode(int savedControls) => savedControls == 0
+            ? "Stația nu are un cod propus (niciun control anterior înregistrat)."
+            : "Jurnalul aplicației nu are un cod de ancorare de propus. Scrieți codul de pe procesul-verbal anterior.";
 
         /// <summary>True when the code to check came from the station's suggestion (explicit button), false when the officer typed it.</summary>
         private bool PreviousCodeIsStationHint() => _codeFromStation;
@@ -116,6 +121,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (_report is null) return null;
             var w = RecordAnchor("control");
             _report.Anchor = w?.Anchor;
+            if (w?.Anchor is not null && !_codeFromStation) StationAnchorHint = "";   // „stația nu are un cod” stopped being true
             _report.AnchoredState = w?.Stored;
             var officers = OfficerStore.Shared.TryLoad(out var officersProblem);
             if (officersProblem is not null) UnreadControlInputs.Record(_report.Facts, [new UnreadInput(UnreadControlInputs.Officers, officersProblem)]);
@@ -178,22 +184,26 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Copierea jurnalului nu s-a putut face: " + ErrorText.Of(ex); }
         }
 
+        internal const string NoCard = "Nu am găsit niciun card. Introduceți cardul în cititor și apăsați din nou.";
+
         /// <summary>The qualified signing certificate on the inserted card, picked when there are several; null with the reason in Status.</summary>
         private X509Certificate2? PickCardCertificate(string heading)
         {
             System.Collections.Generic.List<X509Certificate2> certs;
             try { certs = OfficerFlows.CardSigningCertificates(AuthApp.Cards, DateTimeOffset.UtcNow); }
-            catch (CardException ex) { Status = "Cardul nu poate fi citit: " + ex.Message; return null; }
+            catch (CardException ex) { Status = $"{NoCard} (Cauza tehnică: {ErrorText.Of(ex).TrimEnd('.')}.)"; return null; }
             if (certs.Count == 0)
             {
-                Status = "Pe cardul introdus nu s-a găsit un certificat de semnătură calificată (cu utilizarea „nerepudiere”). Introduceți cardul în cititorul tastaturii și încercați din nou.";
+                Status = NoCard + " (Dacă este introdus, pe el nu s-a găsit un certificat de semnătură calificată, cu utilizarea „nerepudiere”.)";
                 return null;
             }
             return LogAnalyzer.UI.Views.CertificatePickerWindow.Pick(heading, certs);
         }
 
         [RelayCommand]
-        private void SignAsOfficer()
+        private void SignAsOfficer() => AnswerBeside(officer: true, SignAsOfficerNow);
+
+        private void SignAsOfficerNow()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (_report is null) { Status = "Rulați întâi controlul."; return; }
@@ -327,7 +337,9 @@ namespace LogAnalyzer.UI.ViewModels
         /// PDF that was signed elsewhere (Adobe) completes it.
         /// </summary>
         [RelayCommand]
-        private void ManageOfficers()
+        private void ManageOfficers() => AnswerBeside(officer: true, ManageOfficersNow);
+
+        private void ManageOfficersNow()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (!MayChangeTrust) { Status = TrustRightNotice; return; }
@@ -338,12 +350,17 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 X509Certificate2? cert = null;
                 System.Collections.Generic.List<X509Certificate2> card = [];
-                try { card = OfficerFlows.CardSigningCertificates(AuthApp.Cards, DateTimeOffset.UtcNow); } catch (CardException) { }
+                var cardProblem = "";
+                try { card = OfficerFlows.CardSigningCertificates(AuthApp.Cards, DateTimeOffset.UtcNow); } catch (CardException ex) { cardProblem = ErrorText.Of(ex).TrimEnd('.'); }
+                // the officers the station knows are shown first: this is what most people open the button for
+                if (card.Count == 0) OfficerInfo = OfficersKnown(data, cardProblem);
                 if (card.Count > 0 && MessageBox.Show($"Înregistrați certificatul de semnătură de pe cardul introdus ({OfficerFingerprint.CommonName(card[0])})?\nNu = alegeți un fișier (certificat sau PDF semnat).",
                                                       "Ofițeri de securitate", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                     cert = LogAnalyzer.UI.Views.CertificatePickerWindow.Pick("Certificatul ofițerului care se înregistrează", card);
                 else
                 {
+                    if (!AskOfficerFile(OfficersKnown(data, cardProblem) + Environment.NewLine + Environment.NewLine + OfficerFileExplained))
+                    { Status = "Nu s-a înregistrat niciun ofițer; nu s-a schimbat nimic."; return; }
                     var dlg = new OpenFileDialog { Title = "Certificatul ofițerului (.cer) sau un PDF semnat de el; o cerere semnată se finalizează tot de aici",
                                                    Filter = "Certificat sau PDF semnat (*.cer;*.crt;*.der;*.pem;*.pdf)|*.cer;*.crt;*.der;*.pem;*.pdf|Toate fișierele|*.*" };
                     if (dlg.ShowDialog() != true) return;
@@ -390,6 +407,21 @@ namespace LogAnalyzer.UI.ViewModels
                 Status = "Ofițerul NU a fost înregistrat: " + ErrorText.Of(ex);
             }
         }
+
+        internal const string OfficerFileExplained =
+            "Ca să înregistrați un ofițer fără card, se cere un fișier: certificatul lui de semnătură (.cer) sau un PDF semnat de el. O cerere de înregistrare deja semnată se finalizează tot așa.";
+
+        internal static string OfficersKnown(OfficerStoreData data, string cardProblem)
+        {
+            var head = cardProblem.Length == 0 ? "Nu am găsit niciun card cu certificat de semnătură." : $"Cardul nu a putut fi citit ({cardProblem}).";
+            var list = data.Officers.Count == 0 ? "Stația nu cunoaște încă niciun ofițer de securitate."
+                : "Ofițeri de securitate cunoscuți de această stație:" + Environment.NewLine + string.Join(Environment.NewLine, data.Officers.Select(o => $"• {o.Name} · amprenta {o.Fingerprint}"));
+            return head + Environment.NewLine + list;
+        }
+
+        /// <summary>Said before the window that asks for a file; false = the person gave up. Replaceable by tests.</summary>
+        internal static Func<string, bool> AskOfficerFile { get; set; } = text =>
+            MessageBox.Show(text + Environment.NewLine + Environment.NewLine + "Alegeți acum un fișier?", "Ofițeri de securitate", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes;
 
         private void Complete(OfficerStore store, OfficerStoreData data, byte[] signedRequest)
         {

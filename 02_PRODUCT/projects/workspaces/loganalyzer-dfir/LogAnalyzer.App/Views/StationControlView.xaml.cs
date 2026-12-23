@@ -18,7 +18,7 @@ namespace LogAnalyzer.UI.Views
             InitializeComponent();
             // „Completează măsurile” (here or on Home): the page may be built only after the request, so it is also honoured when the page loads
             DataContextChanged += (_, _) => Hook();
-            Loaded += (_, _) => { Hook(); ShowMeasuresWhenAsked(); };
+            Loaded += (_, _) => { Hook(); ShowMeasuresWhenAsked(); _model?.RefreshMarkingProposal(); };
             LayoutUpdated += (_, _) => FitWithoutResult();
         }
 
@@ -37,10 +37,24 @@ namespace LogAnalyzer.UI.Views
         private void Hook()
         {
             if (ReferenceEquals(_model, DataContext)) return;
-            if (_model is not null) PropertyChangedEventManager.RemoveHandler(_model, OnModel, nameof(StationControlViewModel.MeasuresFocusRequest));
+            if (_model is not null)
+            {
+                PropertyChangedEventManager.RemoveHandler(_model, OnModel, nameof(StationControlViewModel.MeasuresFocusRequest));
+                PropertyChangedEventManager.RemoveHandler(_model, OnCheckSelected, nameof(StationControlViewModel.SelectedCheck));
+                PropertyChangedEventManager.RemoveHandler(_model, OnCompared, nameof(StationControlViewModel.ComparisonShownRequest));
+            }
             _model = DataContext as StationControlViewModel;
-            if (_model is not null) PropertyChangedEventManager.AddHandler(_model, OnModel, nameof(StationControlViewModel.MeasuresFocusRequest));
+            if (_model is null) return;
+            PropertyChangedEventManager.AddHandler(_model, OnModel, nameof(StationControlViewModel.MeasuresFocusRequest));
+            PropertyChangedEventManager.AddHandler(_model, OnCheckSelected, nameof(StationControlViewModel.SelectedCheck));
+            PropertyChangedEventManager.AddHandler(_model, OnCompared, nameof(StationControlViewModel.ComparisonShownRequest));
         }
+
+        /// <summary>The sheet of another check starts at its top (T7-23).</summary>
+        private void OnCheckSelected(object? sender, PropertyChangedEventArgs e) => CheckSheet.ScrollToTop();
+
+        private void OnCompared(object? sender, PropertyChangedEventArgs e) =>
+            Dispatcher.BeginInvoke(new System.Action(() => ComparisonSection.BringIntoView()), DispatcherPriority.ContextIdle);
 
         private void OnModel(object? sender, PropertyChangedEventArgs e) => ShowMeasuresWhenAsked();
 

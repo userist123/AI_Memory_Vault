@@ -276,7 +276,7 @@ namespace LogAnalyzer.UI.ViewModels
         public double ResultAreaMinHeight => HasResult ? 440 : 0;
         public string FlowNextText => _flow.IsLastStep ? "Pornește controlul" : "Înainte";
 
-        partial void OnPeriodChoiceChanged(ControlPeriodChoice value) { OnPropertyChanged(nameof(IsCustomPeriod)); OnPropertyChanged(nameof(PlannedPeriod)); }
+        partial void OnPeriodChoiceChanged(ControlPeriodChoice value) { _scopeFirstDay = null; OnPropertyChanged(nameof(IsCustomPeriod)); OnPropertyChanged(nameof(PlannedPeriod)); }
         partial void OnResultChanged(ControlResultScreen? value)
         {
             InvalidateSavedReport();   // the result screen (with the comparison) is printed
@@ -296,7 +296,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var days = ControlPeriods.Days(PeriodChoice, PreviousControls.FirstOrDefault(), CustomDays, DateTimeOffset.UtcNow, out var note);
             if (days <= 0) return note;
-            PeriodDays = days; PeriodNote = note;
+            PeriodDays = days; PeriodNote = _scopeFirstDay is { } first ? ScopePeriodText(first) + "." : note;
             return null;
         }
 
@@ -433,7 +433,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (_flow.StepIndex == 0)
             {
                 bool asked = !LogAnalyzer.UI.Services.LiveCase.ScopeConfirmedThisSession;
-                if (LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart() && asked) OfferScopePeriod(LogAnalyzer.UI.Services.LiveCase.CurrentScope, DateTimeOffset.UtcNow);
+                if (LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart() && (asked || PeriodChoice == ControlPeriodChoice.SinceLastControl)) OfferScopePeriod(LogAnalyzer.UI.Services.LiveCase.CurrentScope, DateTimeOffset.UtcNow);
                 ScopeAsked();
             }
             if (!_flow.Next()) { RaiseFlow(); return; }
@@ -449,15 +449,38 @@ namespace LogAnalyzer.UI.ViewModels
             }
         }
 
-        /// <summary>The period just typed in the scope window is offered at step 3 instead of being asked again; a period that already ended cannot be
-        /// said as „days back from today” and is not carried over.</summary>
+        /// <summary>The period of the scope (the one of the order) is offered at step 3 instead of being asked again: from its first day, Romania's calendar. A period that
+        /// ended before today cannot end where the order ends (the control reads until now) and is not carried over; neither is one that has not begun.</summary>
         internal void OfferScopePeriod(LogAnalyzer.Dfir.Model.CaseScope? scope, DateTimeOffset nowUtc)
         {
-            if (scope?.PeriodFromUtc is not { } from || scope.PeriodToUtc is not { } to || to < nowUtc) return;
-            var days = (int)Math.Ceiling((nowUtc - from).TotalDays);
-            if (days is < 1 or > ControlPeriods.MaxDays) return;
+            if (scope?.PeriodFromUtc is not { } from || scope.PeriodToUtc is not { } to) return;
+            // the scope holds the days the person chose, as dates
+            DateOnly first = DateOnly.FromDateTime(from.UtcDateTime), last = DateOnly.FromDateTime(to.UtcDateTime), today = RomanianDay(nowUtc);
+            if (first > today || last < today) return;
+            var days = Math.Max(1, today.DayNumber - first.DayNumber);
+            if (days > ControlPeriods.MaxDays) return;
             CustomDays = days;
             PeriodChoice = ControlPeriodChoice.Custom;
+            PeriodDays = days;
+            _scopeFirstDay = first;   // after the two setters above, which forget it
+            PeriodNote = ScopePeriodText(first) + ".";
+            OnPropertyChanged(nameof(PlannedPeriod));
+        }
+
+        /// <summary>The first day of the scope's period, while the choice offered from it stands; null once the person chooses another period.</summary>
+        private DateOnly? _scopeFirstDay;
+
+        private static DateOnly RomanianDay(DateTimeOffset t) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(t, LogAnalyzer.Dfir.Language.StationClock.Romania).DateTime);
+
+        private static string ScopePeriodText(DateOnly first) =>
+            $"Perioada din scopul cazului: de la {first.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)}, ora 00:00 (ora României), până în momentul controlului";
+
+        /// <summary>Where the control starts to read: the first moment of the scope's first day, or so many days back from now.</summary>
+        internal DateTimeOffset PeriodStart(DateTimeOffset nowUtc)
+        {
+            if (_scopeFirstDay is not { } first || PeriodDays != CustomDays) return nowUtc.AddDays(-PeriodDays);
+            var midnight = first.ToDateTime(TimeOnly.MinValue);
+            return new DateTimeOffset(midnight, LogAnalyzer.Dfir.Language.StationClock.Romania.GetUtcOffset(midnight)).ToUniversalTime();
         }
 
         [RelayCommand] private void FlowBack() { _flow.Back(); SetFlowHint(); RaiseFlow(); }
@@ -483,7 +506,9 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>"Compară cu controlul anterior": a difference against the selected (or the most recent) saved control.</summary>
         [RelayCommand]
-        private void CompareWithPrevious()
+        private void CompareWithPrevious() => AnswerBeside(officer: false, CompareNow);
+
+        private void CompareNow()
         {
             if (_report is null) { Status = "Rulați întâi controlul."; return; }
             var prev = SelectedPrevious is { } chosen && chosen.CollectedUtc != _report.Facts.CollectedUtc ? chosen : _previousAtRun;   // never this run against itself
@@ -493,7 +518,19 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var ch in Comparison.Worse.Concat(Comparison.Better).Concat(Comparison.New).Concat(Comparison.Removed).Concat(Comparison.ApplicabilityChanged)) ComparisonChanges.Add(ch);
             BuildResult();
             Status = Comparison.Summary;
+            // T7-19: the worsened check is named, its sheet is selected and the list of the differences is opened
+            if (Comparison.Worse.Count > 0)
+            {
+                var worst = Comparison.Worse[0];
+                Status += $" Înrăutățită: {worst.Id} {worst.Title}.";
+                SelectedCheck = System.Linq.Enumerable.FirstOrDefault(Checks, c => c.Id == worst.Id) ?? SelectedCheck;
+            }
+            ComparisonOpen = true;
+            ComparisonShownRequest++;
         }
+
+        [ObservableProperty] private bool _comparisonOpen;
+        [ObservableProperty] private int _comparisonShownRequest;
 
         private void BuildResult()
         {
@@ -537,7 +574,7 @@ namespace LogAnalyzer.UI.ViewModels
                 RunStarting?.Invoke();
                 LoadPreviousControls();
                 _previousAtRun = PreviousControls.FirstOrDefault();
-                var start = DateTimeOffset.UtcNow.AddDays(-PeriodDays);
+                var start = PeriodStart(DateTimeOffset.UtcNow);
                 var posture = Posture;
                 var (folders, updates, transfers, unread, profile) = ControlInputs();
                 // one id per control run: the start, the hashing window and the end carry it, so a hashing window is accepted only inside its own control
@@ -618,7 +655,8 @@ namespace LogAnalyzer.UI.ViewModels
                             foreach (var img in windows.Valid.Select(w => w.ImagePath).Append(facts.AppImagePath).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
                                 facts.ImageSha256[img] = Sha256OrEmpty(img);
                         }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                        // what could not be read is a gap under this source's name: the checks that need it are not green
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { facts.Gaps.Add(OwnAuditGap(ex)); }
                         try { LogAnalyzer.Dfir.Case.ClockMemory.RecordSeen(auditPath, facts.CollectedUtc, "raport de control stație"); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                         // The warning (and with it the confidence of timed findings) follows the chain at every report, not only the start.
                         try { LogAnalyzer.Dfir.Case.ClockMemory.Reevaluate(auditPath, facts.CollectedUtc, StationFactCollector.ReadInstallDate()); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -643,6 +681,8 @@ namespace LogAnalyzer.UI.ViewModels
                 foreach (var u in _report.Users) Users.Add(u);
                 Actions.Clear();
                 foreach (var a in _report.Actions.OrderByDescending(a => a.TimeUtc)) Actions.Add(a);
+                UsersEmptyText = Users.Count > 0 ? "" : EmptyListText(_report.Facts.Coverage.Where(x => x.Channel == "Security"), "Niciun utilizator de afișat");
+                ActionsEmptyText = Actions.Count > 0 ? "" : EmptyListText(_report.Facts.Coverage, "Nicio acțiune de afișat");
                 FillClassified();
                 RebuildCorrectiveActions();
                 Summary = $"NECONFORM {_report.Count(ControlStatus.Neconform)} · DE VERIFICAT {_report.Count(ControlStatus.DeVerificat)} · " +
@@ -675,6 +715,32 @@ namespace LogAnalyzer.UI.ViewModels
                 Status = FailedRunMessage(ex, audited);
             }
             finally { IsBusy = false; LogAnalyzer.Dfir.Auth.CollectorExec.CurrentRunId = ""; }
+        }
+
+        internal static LogAnalyzer.Dfir.Model.EvidenceGap OwnAuditGap(Exception ex) =>
+            new("Jurnalul de audit al aplicației (ancoră, ceas, activitatea proprie)", LogAnalyzer.Dfir.Model.EvidenceStatus.Failed, LogAnalyzer.Dfir.Language.ErrorText.Of(ex),
+                "Verificările care depind de această sursă sunt NEDETERMINATE", "Rulare ca administrator", "Posibil");
+
+        /// <summary>Which signature counts for the official report (T7-21). Without a key file nothing is missing from the official report, so it is not said as a lack;
+        /// a key that is there and did not sign, or an old signature left beside the file, stays said as before.</summary>
+        internal static string SignatureSentence(string signLine, LogAnalyzer.Dfir.Reporting.ReportSigningSettings settings, string pdf)
+        {
+            const string Official = "Pentru procesul-verbal contează semnătura ofițerului de securitate, făcută cu cardul. Semnătura cu fișierul-cheie arată doar că o ciornă nu a fost modificată";
+            bool noKey = settings.Problem is null && settings.PrivateKeyPath.Length == 0 && !File.Exists(LogAnalyzer.Dfir.Reporting.ReportSignature.SigPath(pdf));
+            return noKey ? Official + "; nu este aleasă o cheie, iar raportul oficial nu are nevoie de ea." : signLine + Environment.NewLine + Official + ".";
+        }
+
+        [ObservableProperty] private string _usersEmptyText = "";
+        [ObservableProperty] private string _actionsEmptyText = "";
+
+        /// <summary>Why a list of the result is empty (T7-22): a log that could not be read is never said as „nothing happened”.</summary>
+        internal static string EmptyListText(System.Collections.Generic.IEnumerable<ChannelCoverage> logs, string nothing)
+        {
+            var all = logs.ToList();
+            if (all.Count == 0) return nothing + ": nu se știe dacă jurnalele Windows au putut fi citite. Vedeți „Surse lipsă sau incomplete”, sub file.";
+            var unread = all.Where(x => !x.Readable).Select(x => x.Channel).ToList();
+            return unread.Count == 0 ? nothing + ": în jurnalele citite nu s-a găsit nimic pentru perioada controlului."
+                : $"{nothing}. Aceste jurnale nu au putut fi citite: {string.Join(", ", unread)}. Lista goală nu înseamnă că nu s-a întâmplat nimic.";
         }
 
         /// <summary>What a failed run says: Romanian, and only the button that is on the screen then.</summary>
@@ -745,7 +811,9 @@ namespace LogAnalyzer.UI.ViewModels
         /// path (the original always stays in the case); a copy elsewhere is the separate „Salvează o copie…”.
         /// </summary>
         [RelayCommand]
-        private void SaveReport()
+        private void SaveReport() => AnswerBeside(officer: false, SaveReportNow);
+
+        private void SaveReportNow()
         {
             var pdf = GenerateReport();
             if (pdf is not null) OpenFile(pdf);
@@ -863,7 +931,7 @@ namespace LogAnalyzer.UI.ViewModels
                               $"Unde: {pdf}{Environment.NewLine}" +
                               $"Datele controlului: {json}{Environment.NewLine}" +
                               $"Amprenta fișierului (SHA-256): {sha}{Environment.NewLine}" +
-                              $"{signLine}{Environment.NewLine}" +
+                              $"{SignatureSentence(signLine, LogAnalyzer.Dfir.Reporting.ReportSigningSettings.Load(), pdf)}{Environment.NewLine}" +
                               "Ce urmează: ofițerul de securitate semnează raportul cu certificatul calificat de pe card („Semnează ca ofițer de securitate”); tipăriți raportul, treceți amprenta și codul de ancorare în procesul-verbal. Dacă cineva modifică fișierul, amprenta nu se mai potrivește. " +
                               "Originalul rămâne în cazul stației; orice copie se verifică prin aceeași amprentă.";
             // a new file: no signature of an earlier version is shown beside it
