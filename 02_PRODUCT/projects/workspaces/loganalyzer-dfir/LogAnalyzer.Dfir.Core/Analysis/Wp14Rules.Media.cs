@@ -225,7 +225,7 @@ public static partial class Wp14Rules
 
     /// <param name="openAccounts">Real accounts open when the stick was connected, when the traces do not say who connected it: the sentence then is a clause of its own, never „cineva”.</param>
     private static string MediaStory(Observed m, ObservedMediaStatus status, List<Activity> activity, IReadOnlyList<TimelineEvent> events, IReadOnlyList<string>? openAccounts = null,
-        bool unattributed = false, bool sayUnattributed = false, bool registerInUse = true, bool differs = true)
+        bool unattributed = false, string elsewhere = "", bool registerInUse = true, bool differs = true)
     {
         var name = PlainName(Kind(m));
         var (count, detail) = Moments(m);
@@ -249,19 +249,37 @@ public static partial class Wp14Rules
                 : $"; {MediaWording.UnknownRecord}: comparați seria {m.Serial} cu această evidență",
         };
         if (m.Letter.Length == 0) return s + "; nu se poate spune ce fișiere s-au folosit pe el (nu se știe ce literă a primit)";
-        var files = FilesStory(name, m.Letter, activity, events, impersonal: openAccounts is { Count: > 0 });
+        var (files, traces) = FileStories(m.Letter, activity, events, impersonal: openAccounts is { Count: > 0 }, place: "de pe el");
         // „apoi” only when every trace is after the first connection; with unattributed traces on the letter, their absence cannot be claimed
         var after = ConnectionTimes(m) is [var first, ..] && activity.All(a => UsedAt(a.Event) is { } t && t >= first);
         s += files.Length > 0 ? (after ? "; apoi " : "; de asemenea ") + files
+            : traces.Length > 0 ? ""
             : unattributed ? "; nu se poate lega de el niciun fișier copiat sau deschis" : "; nu se vede să fi copiat sau deschis fișiere de pe el";
-        return sayUnattributed ? s + $"; pe unitatea {m.Letter}: s-au folosit și fișiere care nu pot fi legate de un anumit stick" : s;
+        if (traces.Length > 0) s += "; " + traces;
+        return s + elsewhere;
+    }
+
+    /// <summary>
+    /// The files used on the letter that no medium can be named for: named with their times and told apart from the traces of this stick when all of them are older than its first trace or
+    /// newer than its last removal (tester P3-14: a file of the day before was read as one of the unknown stick); otherwise only that no stick can be named for them.
+    /// </summary>
+    private static string Elsewhere(Observed m, IReadOnlyList<Activity> lost)
+    {
+        var files = lost.Select(a => (Name: WinPath.GetFileName(PathOf(a.Event).TrimEnd('\\')), At: UsedAt(a.Event))).Where(x => x.Name.Length > 0 && !IsFolderShellFile(x.Name))
+            .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.Key, First: g.Min(x => x.At), Last: g.Max(x => x.At), Timed: g.All(x => x.At is not null))).OrderBy(x => x.First).ToList();
+        if (files.Count == 0) return "";
+        var mine = m.Times.Concat(ConnectionTimes(m)).ToList();
+        var gone = RemovalTimes(m) is [.., var last] && !ConnectionTimes(m).Any(t => t > last) ? last : (DateTimeOffset?)null;
+        var place = files.Count > 3 || mine.Count == 0 || files.Any(x => !x.Timed) ? "" : files.All(x => x.Last < mine.Min()) ? "înainte de prima urmă a acestui stick" : files.All(x => x.First > gone) ? "după ultima scoatere a acestui stick" : "";
+        return place.Length == 0 ? $"; pe unitatea {m.Letter}: s-au folosit și fișiere care nu pot fi legate de un anumit stick"
+            : $"; pe unitatea {m.Letter}: {(files.Count == 1 ? "a mai fost folosit" : "au mai fost folosite")} {string.Join("; ", files.Select(x => $"{PlainPhrases.Q(x.Name)}, {PlainMoment(x.First!.Value)}"))}, {place}";
     }
 
     /// <summary>The file named by a trace on the medium (LNK target, 4663 object, USN path).</summary>
     private static string PathOf(TimelineEvent e) => e.Source is "LNK" or "JumpList" ? (e.Path.Length > 0 ? e.Path : F(e, "LnkTarget")) : Ev(e, "Security", 4663) ? F(e, "ObjectName") : e.Path;
 
     /// <summary>
-    /// What was written on the stick and what was opened from it, and where a file of the same name is on the computer. A matching name does NOT prove a copy:
+    /// What was written on the stick, what was read from it and what Windows kept a trace of, and where a file of the same name is on the computer. A matching name does NOT prove a copy:
     /// the sentence says „un fișier cu același nume se află și în …”; only when both sides are writes with known times, and the order fits (the stick write
     /// after the disk write: onto the stick; the disk write after the stick open: from the stick), it says „probabil copiat din/în … (același nume, scris după)”.
     /// Folder-shell files (desktop.ini, thumbs.db) are not content.
@@ -270,6 +288,18 @@ public static partial class Wp14Rules
     internal static readonly TimeSpan CopyWindow = TimeSpan.FromMinutes(30);
 
     internal static string FilesStory(string stick, string letter, List<Activity> activity, IReadOnlyList<TimelineEvent> events, bool impersonal = false)
+    {
+        var (acts, traces) = FileStories(letter, activity, events, impersonal);
+        return string.Join("; ", new[] { acts, traces }.Where(x => x.Length > 0));
+    }
+
+    /// <summary>
+    /// The two halves of the story: what an audited access (4663) or the journal of the volume shows as done, and what a shortcut or a recent files list only names. A shortcut does not prove
+    /// that the file was opened (<see cref="ParserCapabilities"/>), so the second half never says „a deschis” (tester P3-7).
+    /// </summary>
+    /// <param name="place">Where the named files are, after their names.</param>
+    /// <param name="moment">When the traces are from, with its own comma.</param>
+    private static (string Acts, string Traces) FileStories(string letter, List<Activity> activity, IReadOnlyList<TimelineEvent> events, bool impersonal, string place = "de pe stick", string moment = "")
     {
         // impersonal: after a sentence whose subject is the stick, the files must not read as the stick's (or an unproved person's) own act
         var prefix = letter + ":\\";
@@ -304,13 +334,36 @@ public static partial class Wp14Rules
         }
         var written = activity.Where(a => a.Write).Select(a => (Name: Name(PathOf(a.Event)), Time: UsedAt(a.Event))).Where(n => n.Name.Length > 0 && !IsFolderShellFile(n.Name))
             .GroupBy(n => n.Name, StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.Key, Time: g.Select(x => x.Time).Where(t => t is not null).OrderBy(t => t).FirstOrDefault())).ToList();
-        var opened = activity.Where(a => !a.Write).Select(a => (Name: Name(PathOf(a.Event)), Time: UsedAt(a.Event))).Where(n => n.Name.Length > 0 && !IsFolderShellFile(n.Name)
-                && !written.Any(w => w.Name.Equals(n.Name, StringComparison.OrdinalIgnoreCase)))
+        List<(string Name, DateTimeOffset? Time)> Named(IEnumerable<Activity> of, IEnumerable<string> told) => of.Select(a => (Name: Name(PathOf(a.Event)), Time: UsedAt(a.Event)))
+            .Where(n => n.Name.Length > 0 && !IsFolderShellFile(n.Name) && !told.Contains(n.Name, StringComparer.OrdinalIgnoreCase))
             .GroupBy(n => n.Name, StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.Key, Time: g.Select(x => x.Time).Where(t => t is not null).OrderBy(t => t).FirstOrDefault())).ToList();
+        string Told(List<(string Name, DateTimeOffset? Time)> of) => Files(of.Select(w => Same(w.Name, w.Time, false)).ToList());
+        var read = Named(activity.Where(a => !a.Write && Ev(a.Event, "Security", 4663)), written.Select(w => w.Name));
+        var traces = activity.Where(a => IsFileTrace(a.Event)).ToList();
+        var traced = Named(traces, written.Select(w => w.Name).Concat(read.Select(r => r.Name)));
+        var journal = Named(activity.Where(a => !a.Write && a.Event.Source == "USN"), written.Concat(read).Concat(traced).Select(x => x.Name));
         var parts = new List<string>();
         if (written.Count > 0) parts.Add($"{(!impersonal ? "a scris" : written.Count == 1 ? "s-a scris" : "s-au scris")} pe stick {Files(written.Select(w => Same(w.Name, w.Time, true)).ToList())}");
-        if (opened.Count > 0) parts.Add($"{(!impersonal ? "a deschis" : opened.Count == 1 ? "s-a deschis" : "s-au deschis")} de pe stick {Files(opened.Select(w => Same(w.Name, w.Time, false)).ToList())}");
-        return string.Join(" și ", parts);
+        if (read.Count > 0) parts.Add($"{(!impersonal ? "a accesat" : read.Count == 1 ? "s-a accesat" : "s-au accesat")} de pe stick {Told(read)}");
+        var rest = new List<string>();
+        if (traced.Count > 0)
+            rest.Add(TracesStory(traces.Where(a => traced.Any(t => t.Name.Equals(Name(PathOf(a.Event)), StringComparison.OrdinalIgnoreCase))).Select(a => a.Event).ToList(), Told(traced), traced.Count, place, moment));
+        if (journal.Count > 0) rest.Add($"jurnalul modificărilor de pe disc pomenește {Told(journal)} {place}, fără să arate o scriere");
+        return (string.Join(" și ", parts), string.Join("; ", rest));
+    }
+
+    /// <summary>A shortcut or an entry of a recent files list: it names a file and does not prove that somebody opened it.</summary>
+    internal static bool IsFileTrace(TimelineEvent e) => e.Source is "LNK" or "JumpList";
+
+    /// <summary>„urme din Windows (o scurtătură și lista de fișiere recente) trimit la fișierul „X” de pe stick; ele nu dovedesc singure că a fost deschis”. The account is told only when every trace carries it.</summary>
+    internal static string TracesStory(IReadOnlyList<TimelineEvent> traces, string files, int count, string place = "", string moment = "")
+    {
+        int shortcuts = traces.Count(e => e.Source == "LNK");
+        var kinds = string.Join(" și ", new[] { shortcuts > 0 ? LogAnalyzer.Dfir.Language.RoText.CountFem(shortcuts, "scurtătură", "scurtături") : "", traces.Count > shortcuts ? "lista de fișiere recente" : "" }.Where(x => x.Length > 0));
+        var accounts = traces.Select(e => PlainPhrases.ShortAccount(e.User)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        bool one = traces.Count == 1, named = accounts is [{ Length: > 0 } a] && !LogAnalyzer.Dfir.Language.AccountResolver.IsSid(a);
+        return $"{(one ? "o urmă" : "urme")} {(named ? $"{(one ? "a" : "ale")} contului {PlainPhrases.Q(accounts[0])}" : "din Windows")} ({kinds}) {(one ? "trimite" : "trimit")} la {files}{(place.Length > 0 ? " " + place : "")}{moment}; " +
+               $"{(one ? "ea nu dovedește singură" : "ele nu dovedesc singure")} că {(count == 1 ? "a fost deschis" : "au fost deschise")}";
     }
 
     private static string Files(List<string> names) =>
@@ -387,7 +440,7 @@ public static partial class Wp14Rules
                 FindingId = c.NextId(), RuleId = status switch { ObservedMediaStatus.Authorized => "MEDIA-AUTHORIZED", ObservedMediaStatus.Registered => "MEDIA-REGISTERED", ObservedMediaStatus.Unregistered => "MEDIA-UNREGISTERED", ObservedMediaStatus.Unauthorized => "MEDIA-UNAUTHORIZED", _ => "MEDIA-UNKNOWN" },
                 Title = $"Suport de stocare amovibil {(m.Serial.Length > 0 ? m.Serial : Kind(m))}: {status switch { ObservedMediaStatus.Authorized => "AUTORIZAT", ObservedMediaStatus.Registered => "ÎNREGISTRAT", ObservedMediaStatus.Unregistered => "NEÎNREGISTRAT", ObservedMediaStatus.Unauthorized => "NEAUTORIZAT", _ => "NEDETERMINAT" }}",
                 Severity = sev, Category = c.FindingCategory, Classification = Classification.Direct, Confidence = Confidence.High,
-                PlainWhat = MediaStory(m, status, activity, c.Events, openAccounts, unattributed, unattributed && said.Add(m.Letter), inUse, v.Differs),
+                PlainWhat = MediaStory(m, status, activity, c.Events, openAccounts, unattributed, unattributed && said.Add(m.Letter) ? Elsewhere(m, traces[m.Letter].Unattributed) : "", inUse, v.Differs),
                 // T1052.001 (exfiltration over a physical medium) only for statuses that indicate it; presence of an UNKNOWN / AUTHORIZED medium is not exfiltration.
                 MitreTechniqueId = status is ObservedMediaStatus.Registered or ObservedMediaStatus.Unregistered or ObservedMediaStatus.Unauthorized ? "T1052.001" : "",
                 FirstSeenUtc = times.Count > 0 ? times[0] : null, LastSeenUtc = times.Count > 0 ? times[^1] : null, User = users,
@@ -396,6 +449,12 @@ public static partial class Wp14Rules
                 SemanticType = SemanticType.Presence,
                 SupportingEvidence = m.Events.Take(20).Select(e => Ref(e, $"{(e.EventId.Length > 0 ? e.EventId + " " : "")}{e.Summary}".Trim())).ToList(),
                 AlternativeExplanations = ["Dispozitivul poate fi un suport legitim al unității a cărui înregistrare lipsește sau nu a fost actualizată.", "Prezența în registrul Windows nu arată dacă s-au citit sau scris fișiere."],
+                // what is missing depends on this medium: with its serial read, only the record to compare it with (tester P3-12: „Lipsește: seria suportului” beside the serial)
+                Limitations = status == ObservedMediaStatus.Unknown && m.Serial.Length == 0 ? ["Fără serie, suportul nu poate fi identificat."] : [],
+                MissingEvidence = status != ObservedMediaStatus.Unknown || m.Serial.Length == 0 ? []
+                    : [inUse ? $"Registrul de medii definit, în care să căutați seria {m.Serial}." : $"Evidența suporturilor ținută de unitate, în care să căutați seria {m.Serial}."],
+                RecommendedNextSteps = status != ObservedMediaStatus.Unknown || m.Serial.Length == 0 ? []
+                    : [inUse ? $"Definiți registrul de medii și căutați în el seria {m.Serial}." : $"Căutați seria {m.Serial} în evidența suporturilor ținută de unitate (pe hârtie sau în sistemul unității)."],
                 AirGap = new AirGapDetail("USB", string.Join("; ", m.Channels), auth,
                     status switch
                     {
@@ -419,20 +478,24 @@ public static partial class Wp14Rules
                 // when the files were used (a shortcut's event time is the target's write time); first and last seen also cover what the rows say, for the verifier
                 var actTimes = activity.Select(a => UsedAt(a.Event)).Where(t => t is not null).Select(t => t!.Value).OrderBy(t => t).ToList();
                 var rowTimes = activity.Select(a => T(a.Event)).Where(t => t is not null).Select(t => t!.Value).Concat(actTimes).OrderBy(t => t).ToList();
-                var whenUsed = "";
-                if (actTimes.Count == 0) whenUsed = "; ora folosirii nu este cunoscută";
+                string whenUsed = "", moment = "";
+                if (actTimes.Count == 0) whenUsed = moment = "; ora folosirii nu este cunoscută";
                 else
                 {
                     var span = LogAnalyzer.Dfir.Language.PlainStory.When(actTimes[0], actTimes[^1], LogAnalyzer.Dfir.Language.CaseClock.Zone);
-                    whenUsed = $"; urmele arată folosirea {char.ToLowerInvariant(span[0])}{span[1..]}" +
-                               (activity.Any(a => UsedAt(a.Event) is null) ? " (pentru o parte dintre urme ora nu este cunoscută)" : "");
+                    moment = $", {char.ToLowerInvariant(span[0])}{span[1..]}" + (activity.Any(a => UsedAt(a.Event) is null) ? " (pentru o parte dintre urme ora nu este cunoscută)" : "");
+                    whenUsed = "; urmele arată folosirea " + moment[2..];
                 }
+                var (acts, traceStory) = FileStories(m.Letter, activity, c.Events, impersonal: false, place: $"de pe unitatea {m.Letter}: (stick-ul {PlainPhrases.Q(PlainName(Kind(m)))})", moment: activity.All(a => IsFileTrace(a.Event)) ? moment : "");
                 o.Add(new Finding
                 {
                     FindingId = c.NextId(), RuleId = "MEDIA-FILE-ACTIVITY",
                     // who: the account of the 4663 accesses (the file trace that names the account that acted), and only when no trace carries one the medium's session users
                     User = string.Join(", ", activity.Select(a => F(a.Event, "SubjectUserName")).Where(u => u.Length > 0 && u != "-" && !PlainPhrases.IsStationAccount(u, hostName)).Distinct(StringComparer.OrdinalIgnoreCase)) is { Length: > 0 } fileUsers ? fileUsers : users,
-                    PlainWhat = (FilesStory(Kind(m), m.Letter, activity, c.Events) is { Length: > 0 } fs ? fs : $"a lucrat cu fișiere pe stick-ul „{PlainName(Kind(m))}”") + whenUsed,
+                    // traces alone are a clause of their own: nobody is said to have opened the file they name
+                    PlainWhat = acts.Length > 0 ? acts + whenUsed + (traceStory.Length > 0 ? "; " + traceStory : "")
+                        : traceStory.Length > 0 ? LogAnalyzer.Dfir.Language.RoText.Capitalize(traceStory) + (activity.All(a => IsFileTrace(a.Event)) ? "" : whenUsed)
+                        : $"a lucrat cu fișiere pe stick-ul „{PlainName(Kind(m))}”" + whenUsed,
                     Title = $"Urme de activitate pe unitatea {m.Letter}: a suportului {(m.Serial.Length > 0 ? m.Serial : Kind(m))}",
                     Severity = strong ? Severity.High : write && (c.AirGapScope || c.Classified || c.Input.Media is { IsDefined: true }) ? Severity.Medium : Severity.Low, // Planner #15 F1: on an Internet station with no media register, a write to a stick is ordinary use
                     Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Medium, MitreTechniqueId = "T1052.001",

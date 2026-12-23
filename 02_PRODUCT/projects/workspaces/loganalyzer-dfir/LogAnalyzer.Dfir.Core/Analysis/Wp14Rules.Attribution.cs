@@ -132,7 +132,10 @@ public static partial class Wp14Rules
         public List<Activity> Of(Observed m) => All.Where(a => ReferenceEquals(Owner(a.Event), m)).ToList();
 
         /// <summary>True when a file was used on the letter and no medium can be named for it.</summary>
-        public bool HasUnattributed => All.Any(a => Owner(a.Event) is null && !IsFolderShellFile(WinPath.GetFileName(PathOf(a.Event).TrimEnd('\\'))));
+        public bool HasUnattributed => Unattributed.Count > 0;
+
+        /// <summary>The traces of files used on the letter for which no medium can be named.</summary>
+        public List<Activity> Unattributed => All.Where(a => Owner(a.Event) is null && !IsFolderShellFile(WinPath.GetFileName(PathOf(a.Event).TrimEnd('\\')))).ToList();
 
         /// <summary>The medium a trace on this letter belongs to; null when it cannot be told.</summary>
         public Observed? Owner(TimelineEvent e)

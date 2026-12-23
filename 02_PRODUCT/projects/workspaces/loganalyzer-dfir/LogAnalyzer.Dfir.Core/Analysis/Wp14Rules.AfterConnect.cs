@@ -8,7 +8,7 @@ public enum AfterConnectKind { Execution, FileTouched, Download }
 /// <summary>One event in the window around a medium connection, with its score (higher = more likely related to the medium).</summary>
 public sealed record AfterConnectItem(DateTimeOffset WhenUtc, AfterConnectKind Kind, string What, string User, int Score, string Source, TimelineEvent Event)
 {
-    public string KindText => Kind switch { AfterConnectKind.Execution => "execuție", AfterConnectKind.FileTouched => "fișier deschis", _ => "descărcare" };
+    public string KindText => Kind switch { AfterConnectKind.Execution => "execuție", AfterConnectKind.FileTouched => Wp14Rules.IsFileTrace(Event) ? "urmă despre un fișier" : "fișier creat", _ => "descărcare" };
     public string Text => $"{LogAnalyzer.Dfir.Language.CaseClock.At(WhenUtc)} · {KindText} · {What}" + (User.Length > 0 ? $" · {User}" : "") + $" · {Source} (scor {Score})";
 }
 
@@ -18,9 +18,10 @@ public sealed record AfterConnectWindow(string Serial, DateTimeOffset ConnectUtc
     public bool Capped => Candidates > Items.Count;
     /// <summary>Every event of the window, shown or not: two overlapping windows hold the same event, which is counted once.</summary>
     public IReadOnlyList<TimelineEvent> CandidateEvents { get; init; } = [];
+    internal IReadOnlyList<AfterConnectItem> CandidateItems { get; init; } = [];
     public string Heading =>
         $"Conectare {LogAnalyzer.Dfir.Language.CaseClock.At(ConnectUtc)} (sesiune: {(SessionUser.Length > 0 ? SessionUser : "utilizator necunoscut")}): " +
-        $"{LogAnalyzer.Dfir.Language.RoText.Count(Candidates, "eveniment", "evenimente")} între −10 min și +2 h" + (Capped ? $", afișate primele {Items.Count} după scor" : "") +
+        $"{LogAnalyzer.Dfir.Language.RoText.CountFem(Candidates, "înregistrare", "înregistrări")} între −10 min și +2 h" + (Capped ? $", afișate primele {Items.Count} după scor" : "") +
         (ExcludedOtherUsers > 0 ? $"; {ExcludedOtherUsers} excluse (alți utilizatori sau conturi de sistem)" : "") + ".";
 }
 
@@ -92,7 +93,7 @@ public static class AfterConnect
             items.Add(new AfterConnectItem(t, kind.Value, what, user, score, source, e));
         }
         var shown = items.OrderByDescending(i => i.Score).ThenBy(i => i.WhenUtc).Take(Cap).OrderBy(i => i.WhenUtc).ToList();
-        return new AfterConnectWindow(serial, connectUtc, sessionUser, shown, items.Count, excluded) { CandidateEvents = items.Select(i => i.Event).ToList() };
+        return new AfterConnectWindow(serial, connectUtc, sessionUser, shown, items.Count, excluded) { CandidateEvents = items.Select(i => i.Event).ToList(), CandidateItems = items };
     }
 
     private static (AfterConnectKind? Kind, string What, string Source) Classify(TimelineEvent e)
@@ -143,25 +144,46 @@ public static partial class Wp14Rules
     internal static string AfterConnectStory(string stick, IReadOnlyList<AfterConnectWindow> windows)
     {
         var items = windows.SelectMany(w => w.Items).OrderByDescending(i => i.Score).ToList();
-        List<string> Names(AfterConnectKind k) => items.Where(i => i.Kind == k && !IsWindowsOwn(i.What)).Select(i => PlainPhrases.Leaf(i.What)).Where(n => n.Length > 0)
+        List<string> Names(AfterConnectKind k, bool traces = false) => items.Where(i => i.Kind == k && !IsWindowsOwn(i.What) && IsFileTrace(i.Event) == traces).Select(i => PlainPhrases.Leaf(i.What)).Where(n => n.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(5).Select(PlainPhrases.Q).ToList();
         var programs = Names(AfterConnectKind.Execution); var files = Names(AfterConnectKind.FileTouched); var downloads = Names(AfterConnectKind.Download);
+        // a shortcut or a recent files list names a file, it does not prove the opening (tester P3-7)
+        var traced = Names(AfterConnectKind.FileTouched, traces: true);
+        var traces = traced.Count == 0 ? "" : TracesStory(items.Where(i => IsFileTrace(i.Event) && traced.Contains(PlainPhrases.Q(PlainPhrases.Leaf(i.What)), StringComparer.OrdinalIgnoreCase)).Select(i => i.Event).ToList(),
+            $"{(traced.Count == 1 ? "fișierul" : "fișierele")} {PlainPhrases.List(traced)}", traced.Count);
         var parts = new List<string>();
         if (programs.Count > 0) parts.Add($"a pornit {(programs.Count == 1 ? "programul" : "programele")} {PlainPhrases.List(programs)}");
-        if (files.Count > 0) parts.Add($"a deschis {(files.Count == 1 ? "fișierul" : "fișierele")} {PlainPhrases.List(files)}");
+        if (files.Count > 0) parts.Add($"a creat {(files.Count == 1 ? "fișierul" : "fișierele")} {PlainPhrases.List(files)}");
         if (downloads.Count > 0) parts.Add($"a descărcat {PlainPhrases.List(downloads)}");
         var moment = windows.Count == 0 ? "" : windows.Count == 1 ? $" ({PlainMoment(windows[0].ConnectUtc)})"
             : $" (prima dintre conectările urmate de activitate: {PlainMoment(windows[0].ConnectUtc)}, ultima: {PlainMoment(windows[^1].ConnectUtc)})";
         var after = $"după ce a fost conectat stick-ul {PlainPhrases.Q(stick)}{moment}";
         // nothing of the user: a whole clause of its own (capital letter, no account needed); otherwise the account's actions come first and need the subject
+        if (parts.Count == 0 && traces.Length > 0) return $"După ce a fost conectat stick-ul {PlainPhrases.Q(stick)}{moment}, {traces}; legătura cu conectarea este doar în timp";
         return parts.Count == 0 ? $"După ce a fost conectat stick-ul {PlainPhrases.Q(stick)}{moment}, pe calculator au mai fost doar activități ale Windows; nimic al utilizatorului nu a putut fi legat de stick"
-            : PlainPhrases.List(parts) + " " + after + "; legătura este doar în timp și nu dovedește că aceste lucruri au de-a face cu stick-ul";
+            : PlainPhrases.List(parts) + " " + after + (traces.Length > 0 ? "; " + traces : "") + "; legătura este doar în timp și nu dovedește că aceste lucruri au de-a face cu stick-ul";
     }
 
     internal static IEnumerable<AfterConnectWindow> AfterConnectWindows(IReadOnlyList<TimelineEvent> events, Observed m)
     {
         // arrivals only: a removal is not a connection, and nothing „follows the connection” of it
         foreach (var c in Connections(m)) yield return AfterConnect.Window(events, m.Serial, c.ConnectUtc, null, m.Letter);
+    }
+
+    /// <summary>How many things the records tell: the same kind and file name at most two minutes apart is one (a start written by Security and by Prefetch; tester P3-19).</summary>
+    internal static int Facts(IEnumerable<AfterConnectItem> records)
+    {
+        int n = 0;
+        foreach (var g in records.GroupBy(i => (i.Kind, PlainPhrases.Leaf(i.What).ToLowerInvariant())))
+        {
+            DateTimeOffset? last = null;
+            foreach (var t in g.Select(i => i.WhenUtc).Order())
+            {
+                if (last is null || t - last > TimeSpan.FromMinutes(2)) n++;
+                last = t;
+            }
+        }
+        return n;
     }
 
     /// <summary>One MEDIA-AFTER-CONNECT finding per medium whose connections were followed by activity; linked both ways to the medium's own findings.</summary>
@@ -183,8 +205,10 @@ public static partial class Wp14Rules
             var seen = shownItems.Select(i => T(i.Event)).Where(t => t is not null).Select(t => t!.Value)
                 .Concat(windows.SelectMany(w => w.Items).Select(i => i.WhenUtc)).Append(windows[0].ConnectUtc).OrderBy(t => t).ToList();
             var id = c.NextId();
-            var distinct = windows.SelectMany(w => w.CandidateEvents).Distinct(ReferenceEqualityComparer.Instance).Count();
-            var title = $"Ce a urmat după conectarea suportului {m.Serial}: {LogAnalyzer.Dfir.Language.RoText.Count(distinct, "eveniment asociat în timp", "evenimente asociate în timp")}";
+            var records = windows.SelectMany(w => w.CandidateItems).DistinctBy(i => i.Event, ReferenceEqualityComparer.Instance).ToList();
+            var facts = Facts(records);
+            var title = $"Ce a urmat după conectarea suportului {m.Serial}: {LogAnalyzer.Dfir.Language.RoText.Count(facts, "fapt asociat în timp", "fapte asociate în timp")}" +
+                        (facts == records.Count ? "" : $" ({LogAnalyzer.Dfir.Language.RoText.Count(records.Count, "înregistrare", "înregistrări")})");
             var related = o.Where(f => f.RuleId.StartsWith("MEDIA", StringComparison.Ordinal) && f.RuleId != AfterConnectRuleId &&
                                        (f.Title.Contains(m.Serial, StringComparison.OrdinalIgnoreCase) || f.Description.Contains(m.Serial, StringComparison.OrdinalIgnoreCase))).ToList();
             foreach (var f in related)
@@ -202,7 +226,7 @@ public static partial class Wp14Rules
                 User = string.Join(", ", windows.Select(w => w.SessionUser).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)),
                 PlainWhat = AfterConnectStory(PlainName(Kind(m)), windows),
                 Description = desc,
-                ClassificationReason = "Asociere în timp între ora conectării (Partition/Diagnostic 1006 sau registrul USB) și execuțiile, fișierele deschise și descărcările din fereastră.",
+                ClassificationReason = "Asociere în timp între ora conectării (Partition/Diagnostic 1006 sau registrul USB) și programele pornite, urmele despre fișiere, fișierele create și descărcările din fereastră.",
                 SemanticType = SemanticType.Observation,
                 RelatedFindingIds = related.Select(f => f.FindingId).ToList(),
                 SupportingEvidence = shownItems.Select(i => Ref(i.Event, i.Text)).ToList(),

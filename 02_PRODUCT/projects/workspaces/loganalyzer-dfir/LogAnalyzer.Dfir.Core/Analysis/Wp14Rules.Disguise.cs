@@ -90,6 +90,20 @@ public static partial class Wp14Rules
             hits.Add((e, path, ran, what));
         }
 
+        // where it ran from: a letter other than that of Windows, and the stick that had it then (tester P3-11: page 1 did not say that the program came from a stick)
+        List<Observed>? media = null;
+        string RanFrom(IEnumerable<(TimelineEvent Event, string Path)> runs)
+        {
+            foreach (var (run, path) in runs)
+            {
+                if (PathLetter(path) is not { Length: > 0 } letter || letter.Equals("C", StringComparison.OrdinalIgnoreCase)) continue;
+                media ??= ObservedUsb(c.Events).Where(m => m.Letter.Length > 0).ToList();
+                var stick = run.Time.Utc is { } at ? ConnectedAt(media, letter, at)?.Medium : null;
+                return $" de pe unitatea {letter.ToUpperInvariant()}:" + (stick is null ? "" : $" (stick-ul {PlainPhrases.Q(PlainName(Kind(stick)))})");
+            }
+            return "";
+        }
+
         // the same name on two computers is two files; a record that does not name its computer goes with the only one that is named
         var stations = new RecordStations(c.Events);
         foreach (var g in hits.GroupBy(h => h.What.Name, StringComparer.OrdinalIgnoreCase)
@@ -106,7 +120,7 @@ public static partial class Wp14Rules
             bool opened = w.Run == "lnk" && target.Length == 0 && runs.Count > 0, executed = runs.Count > 0 && !opened;
             bool downloaded = all.Any(h => h.Event.Source == "BrowserDownload" && Unfinished(h.Event).Length == 0);
             var begun = all.All(h => Unfinished(h.Event).Length > 0) ? Unfinished(first.Event) : "";
-            var state = executed ? "a rulat"
+            var state = executed ? "a rulat" + RanFrom(runs.Select(h => (h.Event, h.Path)))
                 : downloaded ? "a fost descărcat din browser; în sursele analizate nu apare că a rulat"
                 : begun.Length > 0 ? $"are în istoricul browserului o {begun}; în sursele analizate nu apare că a rulat"
                 : "există pe stație; în sursele analizate nu apare că a rulat";
