@@ -95,6 +95,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LiveCase.EnsureScopeAtStart() && LiveCase.ScopePrompt is not null) Status = ScopeNotCompleted;
             ScopeAsked();   // one click skips step 4, where the marking field is: the report carries the proposal, said on the page
             if (PeriodChoice == ControlPeriodChoice.Custom && CustomDays <= 0) PeriodChoice = ControlPeriodChoice.SinceLastControl;
+            // the confirmed scope (the order) says the period, unless one was chosen by hand
+            if (PeriodChoice == ControlPeriodChoice.SinceLastControl && LiveCase.ScopeConfirmedThisSession) OfferScopePeriod(LiveCase.CurrentScope, DateTimeOffset.UtcNow);
             LoadProfileSections();
             // step through the flow with its validations (the period is computed by ValidatePeriod), stopping at the first refusal
             while (!_flow.Completed)
@@ -112,7 +114,7 @@ namespace LogAnalyzer.UI.ViewModels
             OnPropertyChanged(nameof(AnchorLine));
         }
 
-        partial void OnCustomDaysChanged(int value) => OnPropertyChanged(nameof(PlannedPeriod));
+        partial void OnCustomDaysChanged(int value) { _scopeFirstDay = null; OnPropertyChanged(nameof(PlannedPeriod)); }
 
         private ControlPeriodPlan QuickPlan() => ControlPeriodStart.From(AuditLogPath(), PreviousAnchorCode, DateTimeOffset.UtcNow);
 
@@ -125,13 +127,23 @@ namespace LogAnalyzer.UI.ViewModels
             get
             {
                 if (!_onlyMarkingChanged || _periodText.Length == 0)
-                    _periodText = PeriodChoice == ControlPeriodChoice.SinceLastControl
+                    _periodText = (_scopeFirstDay ?? (PeriodChoice == ControlPeriodChoice.SinceLastControl ? ConfirmedScopeFirstDay() : null)) is { } first
+                        ? "Perioada controlului: " + ScopePeriodText(first) + "."
+                        : PeriodChoice == ControlPeriodChoice.SinceLastControl
                         ? "Perioada controlului: " + QuickPlan().Basis + "."
                         : $"Perioada controlului: {ControlPeriods.Label(PeriodChoice)}" + (PeriodChoice == ControlPeriodChoice.Custom ? $" ({CustomDays} zile)" : "") + ", aleasă pe pagina „Control stație”.";
                 return _periodText + " " + ReportMarkingLine;
             }
         }
         private string _periodText = "";
+
+        /// <summary>The first day „Fă controlul stației” will read from when the confirmed scope has a period that covers today; null otherwise.</summary>
+        private static DateOnly? ConfirmedScopeFirstDay()
+        {
+            if (!LiveCase.ScopeConfirmedThisSession || LiveCase.CurrentScope is not { PeriodFromUtc: { } from, PeriodToUtc: { } to }) return null;
+            DateOnly first = DateOnly.FromDateTime(from.UtcDateTime), today = RomanianDay(DateTimeOffset.UtcNow);
+            return first <= today && DateOnly.FromDateTime(to.UtcDateTime) >= today ? first : null;
+        }
         /// <summary>True while a letter of the marking is being told to the page: the period did not change, and working it out reads the whole audit.</summary>
         private bool _onlyMarkingChanged;
 
