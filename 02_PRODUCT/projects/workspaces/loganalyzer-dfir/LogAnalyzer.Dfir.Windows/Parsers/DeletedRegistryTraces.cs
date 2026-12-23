@@ -212,7 +212,7 @@ public static class DeletedRegistryTraces
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             result.Gaps.Add(new EvidenceGap("Chei șterse din registry", EvidenceStatus.Partial,
-                ex is NotLookedForException ? $"cheile șterse nu au fost căutate în hive-ul {hive}: {ex.Message}" : $"recuperarea cheilor șterse din hive-ul {hive} a eșuat: {ErrorText.Of(ex)}",
+                (ex is NotLookedForException ? $"cheile șterse nu au fost căutate în hive-ul {hive}: " : $"recuperarea cheilor șterse din hive-ul {hive} a eșuat: ") + ErrorText.Of(ex),
                 "Nu se poate spune dacă urmele de dispozitive au fost șterse; lipsa rezultatului nu înseamnă că nimic nu a fost șters",
                 "Hive-ul cu jurnalele de tranzacții (.LOG1/.LOG2), copie a hive-ului luată cu o altă unealtă", "Parțial"));
             return;
