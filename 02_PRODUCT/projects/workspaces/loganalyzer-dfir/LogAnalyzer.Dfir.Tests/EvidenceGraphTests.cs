@@ -38,19 +38,23 @@ public sealed class EvidenceGraphTests
         var events = Incident();
         var g = EvidenceGraph.Build(events, Correlation.Run(events), "WS-01");
         var found = GraphExplorer.Search(g, "302044").Select(e => e.Type).ToList();
-        Assert.Contains("File", found);
+        Assert.Contains("Fișier", found);
         var zip = g.Find("File", "Tool_302044.zip")!;
         var rows = GraphExplorer.EdgesOf(g, zip.Id);
-        var dl = Assert.Single(rows, r => r.Relation == "DOWNLOADED" && r.OtherType == "Domain" && r.OtherLabel.Contains("tzd4is.cyou") && r.Reason.Contains("final"));
+        var dl = Assert.Single(rows, r => r.Relation == "sursă pentru" && r.OtherType == "Nume de internet" && r.OtherLabel.Contains("tzd4is.cyou") && r.Reason.Contains("final"));
         Assert.Equal(("←", "Observată direct", "EV-H · downloads.id=1"), (dl.Direction, dl.Classification, dl.Support));
-        var derived = Assert.Single(rows, r => r.Relation == "DERIVED_FROM");
+        var derived = Assert.Single(rows, r => r.Relation == "provine din");
         Assert.Equal(("←", "Asociată (în timp sau cale)"), (derived.Direction, derived.Classification));
-        Assert.StartsWith("derivat: DOWNLOAD-THEN-EXEC", derived.Support);
+        Assert.StartsWith("derivat: F-", derived.Support);
+        Assert.Contains("(DOWNLOAD-THEN-EXEC)", derived.Support);   // the title of the finding first, the code of the rule after it
 
         var domain = g.Find("Domain", "tzd4is.cyou")!;
         var setup = g.Find("File", @"TOOL_302044\SETUP.EXE")!;
         var path = GraphExplorer.PathBetween(g, domain.Id, setup.Id);
-        Assert.Equal(["DOWNLOADED", "DERIVED_FROM"], path.Select(p => p.Relation));
+        Assert.Equal(["sursă pentru", "provine din"], path.Select(p => p.Relation));
+        // no name from the code is on the screen: every type and relation of the graph has a Romanian one
+        Assert.All(Enum.GetValues<RelationType>(), t => Assert.NotEqual(t.ToString(), GraphExplorer.RelationLabel(t)));
+        Assert.All(g.Entities, e => Assert.NotEqual(e.Type, GraphExplorer.TypeLabel(e.Type)));
         Assert.Equal(setup.Id, path[^1].OtherId);
         Assert.Empty(GraphExplorer.PathBetween(g, domain.Id, "File:NU-EXISTA"));
         Assert.Equal(("Observată direct", "Indiciu – de confirmat", "Nedemonstrată"), (StateLabels.ForClassification(Classification.Direct), StateLabels.ForClassification(Classification.Candidate), StateLabels.ForClassification(Classification.Unproven)));
