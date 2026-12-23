@@ -215,7 +215,7 @@ Dacă o licență salvată nu este acceptată la pornire, fereastra de activare 
 
 ### Numai pentru „Continent”: politica stației
 
-În modulul Continent, funcțiile de rețea (Active Directory, monitorizare) rămân blocate până când stația primește o **politică semnată** de la furnizor. Administratorul copiază fișierul `LogAnalyzer.policy` în `%ProgramData%\LogAnalyzer\`, cu comanda din [secțiunea 10](#copie-de-siguranta-si-restaurare) (nu din Explorer), și repornește aplicația. Fără politică validă, ecranul arată „Mod: izolat (fără rețea)”.
+În modulul Continent, funcțiile de rețea (Active Directory, monitorizare) rămân blocate până când stația primește o **politică semnată** de la furnizor. Administratorul copiază fișierul `LogAnalyzer.policy` în `%ProgramData%\LogAnalyzer\`, cu comanda din [secțiunea 10](#copie-de-siguranta-si-restaurare) (nu din Explorer), și repornește aplicația. Fără politică validă, ecranul arată „Mod: funcțiile de rețea sunt oprite”.
 
 În Arhipelag funcțiile de rețea internă merg fără politică. Insula nu are funcții de rețea.
 
@@ -336,7 +336,7 @@ Nu există o parolă de rezervă, nici la furnizor. Este nevoie de un administra
 
 1. Închideți LogAnalyzer.
 2. Mutați `%ProgramData%\LogAnalyzer\auth\primary_password.json` într-un loc sigur.
-3. Porniți LogAnalyzer. Apare „Recuperare parolă”. Setați parola nouă. Conturile și cardurile rămân.
+3. Porniți LogAnalyzer. Apare „Recuperare parolă (procedura offline)”. Scrieți parola nouă și apăsați „Setează parola”. Conturile și cardurile rămân.
 
 ### „Lista conturilor există, dar nu poate fi folosită”
 
@@ -344,8 +344,18 @@ Aplicația se închide și nu scrie nimic peste listă.
 
 - Dacă alt program ținea fișierul deschis, porniți din nou aplicația.
 - Dacă fișierul este deteriorat, puneți la loc `accounts.json` din copia de siguranță, cu comanda din [secțiunea 10](#copie-de-siguranta-si-restaurare). Dacă lista se schimbase între timp, cardurile și schimbările de conturi sunt refuzate până când administratorul principal apasă „Acceptă starea curentă a conturilor (administrator principal)”, citește ce diferă și își scrie parola. Un jurnal de audit rupt se resigilează separat, cu butonul lui.
-- Dacă lipsește cheia cu care se sigilează jurnalul de audit, pe o stație folosită aplicația nu îl sigilează singură din nou: jurnalul apare rupt, iar cardurile sunt refuzate. Administratorul principal îl verifică, apoi îl resigilează cu parola lui și acceptă separat lista conturilor. Lipsa unui mesaj despre un jurnal anterior nu dovedește că stația este nouă: cine poate șterge tot folderul șterge și urmele lui.
 - Fără copie de siguranță: mutați `accounts.json` și `primary_password.json` în afara folderului și lăsați restul fișierelor. La pornire se creează din nou administratorul principal; celelalte conturi și cardurile se înregistrează din nou. Operația rămâne în jurnalul de audit.
+
+### Cheia jurnalului de audit lipsește
+
+Aplicația își trece acțiunile într-un jurnal de audit, sigilat cu o cheie din folderul `auth`. Pe o stație folosită, când cheia lipsește, fereastra de autentificare scrie „Cheia cu care se sigilează jurnalul de audit lipsea și a fost făcută din nou.” Aplicația nu sigilează singură jurnalul vechi cu cheia nouă: el apare rupt, iar cardurile sunt refuzate.
+
+1. Aflați întâi cine a umblat în folder. Copiați folderul `%ProgramData%\LogAnalyzer\auth` pe un suport, ca dovadă.
+2. Administratorul principal intră cu parola și deschide „Autentificare și conturi”. Sus scrie ce nu se verifică.
+3. În „Setări avansate”, la „Audit și integritate”, apasă „Resigilează jurnalul de audit (administrator principal)”, citește întrebarea și își scrie parola. Un jurnal din care s-au schimbat sau șters intrări nu se poate resigila.
+4. Verifică lista conturilor, apoi apasă „Acceptă starea curentă a conturilor (administrator principal)” și își scrie din nou parola. Resigilarea nu acceptă lista.
+
+**„Pe această stație a existat un jurnal de audit cu cel puțin … Acum lipsește, în întregime sau în parte.”** Aplicația a mai fost folosită aici, iar jurnalul ei a fost șters sau înlocuit. După o reinstalare făcută de dumneavoastră, continuați. Dacă nu știți de ce, nu creați alt administrator: închideți aplicația și anunțați persoana care răspunde de securitatea stației. Lipsa mesajului nu dovedește că stația este nouă: cine poate șterge tot folderul șterge și urmele lui.
 
 ### Drepturile folderului de date
 
