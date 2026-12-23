@@ -261,7 +261,7 @@ public sealed class StationScopeTests : IDisposable
         var vm = new StationControlViewModel();
         Assert.Equal("SECRET DE SERVICIU", vm.MarkingLevel);
         Assert.Contains("„SECRET DE SERVICIU”", vm.ReportMarkingLine);
-        Assert.Contains(vm.ReportMarkingLine, vm.PlannedPeriod);   // Acasă says it beside „Fă controlul stației”
+        Assert.Contains(vm.ReportMarkingLine, vm.PlannedPeriod);   // Acasă says it beside „Pornește controlul”
 
         Answer(Scope("Director", "Ordin 1", "SECRET"));
         await vm.FlowNextCommand.ExecuteAsync(null);

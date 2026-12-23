@@ -82,9 +82,11 @@ public sealed class TimelineNotebook
         var q = events;
         var t = (spec.Text ?? "").Trim();
         if (t.Length > 0)
-            q = q.Where(e => e.Summary.Contains(t, StringComparison.OrdinalIgnoreCase) || e.Path.Contains(t, StringComparison.OrdinalIgnoreCase) ||
-                             e.Process.Contains(t, StringComparison.OrdinalIgnoreCase) || e.User.Contains(t, StringComparison.OrdinalIgnoreCase) ||
-                             e.EventId == t || e.RemoteIp.Contains(t, StringComparison.OrdinalIgnoreCase) || e.Dns.Contains(t, StringComparison.OrdinalIgnoreCase));
+        {
+            var folded = LogAnalyzer.Dfir.Privacy.NameSpelling.Fold(t);   // „sters” finds „șters”
+            bool In(string s) => s.Contains(t, StringComparison.OrdinalIgnoreCase) || LogAnalyzer.Dfir.Privacy.NameSpelling.Fold(s).Contains(folded, StringComparison.Ordinal);
+            q = q.Where(e => In(e.Summary) || In(e.Path) || In(e.Process) || In(e.User) || e.EventId == t || In(e.RemoteIp) || In(e.Dns));
+        }
         if (spec.Sources is { Count: > 0 } src)
         {
             var set = new HashSet<string>(src, StringComparer.OrdinalIgnoreCase);

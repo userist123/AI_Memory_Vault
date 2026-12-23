@@ -161,8 +161,7 @@ public static class ManualVerification
         // planner #12 B3: audit policy, local accounts and local administrators (stored snapshots of live commands); every step only READS
         if (AuditPol.Match(loc) is { Success: true } ap)
         {
-            string sub = row is not null && row.Fields.TryGetValue("Subcategory", out var sn) && sn.Length > 0 && InProgram(sn) ? sn : "{" + ap.Groups["g"].Value + "}";
-            steps.Add(new("PowerShell (ca administrator)", $"auditpol /get /subcategory:{Dq(sub)}",
+            steps.Add(new("PowerShell (ca administrator)", AuditPolicyQuery(row is not null && row.Fields.TryGetValue("Subcategory", out var sn) ? sn : "", ap.Groups["g"].Value),
                 "coloana „Setting” (Success / Failure / No Auditing) cu setarea din citat. Comanda cere o consolă pornită ca administrator; politica de pe stația live poate fi diferită de cea de la colectare" + QuoteHint(reference), true));
             steps.Add(Snapshot("setările politicii de audit"));
             AddHash(steps, stored, sha, item);
@@ -392,18 +391,19 @@ public static class ManualVerification
 
     private static string Clean(string s) => string.Concat((s ?? "").Select(c => IsControl(c) ? ' ' : c));
 
-    /// <summary>
-    /// A name that can be given to a PowerShell cmdlet, in quotation marks: any, without control characters (with a space in their place it would be another name). The printed report breaks a word
-    /// longer than its line anywhere, also between a backtick and the character it protects, and the copied command would run what follows: none is written that far in a word.
-    /// </summary>
-    private static bool InCmdlet(string name) => !name.Any(IsControl) && !FarInWord.IsMatch(name);
-    private static readonly Regex FarInWord = new("\\S{60}[`$\"\u201C\u201D\u201E]", RegexOptions.Compiled);
+    // The printed report breaks a word longer than its line at any character, and the command is copied from it as two lines. In „'…'” that is never a new command: the two marks of a doubled one
+    // part into the end of a text and the beginning of the next. In „"…"” a break between a backtick and the character it protects ends the text or runs a „$(…)”.
+
+    /// <summary>A name that can be given to a PowerShell cmdlet, in quotation marks: any, without control characters (with a space in their place it would be another name).</summary>
+    private static bool InCmdlet(string name) => !name.Any(IsControl);
 
     /// <summary>
     /// A name that can be given to a program (reg, sc.exe, schtasks, net), which people also start from the command prompt. Windows PowerShell gives a program the „"” inside a name, and a „\” that
-    /// ends it, without protecting them: what follows would be other arguments (net user … /delete). The command prompt ends the text at „"” and puts another text in place of „%…%”.
+    /// ends it, without protecting them: what follows would be other arguments (net user … /delete). The command prompt ends the text at „"”, puts another text in place of „%…%” and does not know
+    /// „'…'”: the text stays in „"…"”, so nothing that needs a backtick there is written, except „$” before a letter (LAB-PC$, MSSQL$X), which at worst names something else.
     /// </summary>
-    private static bool InProgram(string name) => InCmdlet(name) && !name.Contains('"') && !name.EndsWith('\\') && name.Count(c => c == '%') < 2;
+    private static bool InProgram(string name) => InCmdlet(name) && !RunsInText.IsMatch(name) && !name.EndsWith('\\') && name.Count(c => c == '%') < 2;
+    private static readonly Regex RunsInText = new("[`\"\u201C\u201D\u201E]|\\$[({]", RegexOptions.Compiled);
 
     /// <summary>Said when the name is not in the command.</summary>
     private static string NotWritten(string what, string name, string shown) =>
@@ -419,7 +419,8 @@ public static class ManualVerification
 
     private static string DqBody(string s) => DoubleQuote.Replace(Clean(s), "`$0");
 
-    private static string DqParam(string s) => Dq(s);
+    /// <summary>The text given to a cmdlet: in „"…"”, or in „'…'” when it holds a character that „"…"” would have to protect with a backtick (see above).</summary>
+    private static string DqParam(string s) => DoubleQuote.IsMatch(s) ? Sq(s) : Dq(s);
 
     /// <summary>
     /// Without quotation marks only a short word of plain letters and digits. A command copied from the printed report comes as two lines when the paper was too narrow for it: a path or a
@@ -430,6 +431,9 @@ public static class ManualVerification
 
     /// <summary>The command that shows one local account, or all of them when its name cannot be written in a command; also for the sentences of a finding.</summary>
     public static string NetUser(string name) => InProgram(name) ? $"net user {Dq(name)}" : "Get-LocalUser | Format-List Name,Enabled,PasswordRequired,PasswordExpires,SID";
+
+    /// <summary>The command that shows one audit subcategory: by its name in the language of the examined Windows, or by its identifier when the name cannot be written in a command.</summary>
+    public static string AuditPolicyQuery(string name, string guid) => $"auditpol /get /subcategory:{Dq(name.Length > 0 && InProgram(name) ? name : "{" + guid.Trim('{', '}') + "}")}";
 
     /// <summary>The command that shows one registry value, or the closest key above when a name cannot be written in a command; also for the sentences of a finding.</summary>
     public static string RegQuery(string key, string value)

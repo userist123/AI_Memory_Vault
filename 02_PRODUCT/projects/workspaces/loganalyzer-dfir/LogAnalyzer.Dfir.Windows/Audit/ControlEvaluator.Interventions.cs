@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Registers;
 
 namespace LogAnalyzer.Dfir.Windows.Audit;
@@ -29,9 +30,7 @@ public static partial class ControlEvaluator
             Add(r, id, area, title, ControlStatus.Nedeterminat, "Registrul intervențiilor este gol (registru nedefinit): nu se poate verifica martorul și verificarea după intervenție." + limit, rec: rec, cause: UndeterminedCause.RegistrulInstitutiei);
             return;
         }
-        var start = DateOnly.FromDateTime(f.PeriodStartUtc.UtcDateTime);
-        var end = DateOnly.FromDateTime(f.PeriodEndUtc.UtcDateTime);
-        var today = DateOnly.FromDateTime(f.CollectedUtc.UtcDateTime);
+        DateOnly start = StationClock.Day(f.PeriodStartUtc), end = StationClock.Day(f.PeriodEndUtc), today = StationClock.Day(f.CollectedUtc);
         var bad = new List<string>(); var check = new List<string>(); var ok = new List<string>();
         var inPeriodDates = new List<DateOnly>();
         int inPeriod = 0;
@@ -56,14 +55,14 @@ public static partial class ControlEvaluator
             }
             if (!rowBad) ok.Add($"{label}: martor {row.Witness}" + (InterventionRegister.HasPostCheck(row) ? $", verificare după intervenție {row.PostCheckDate} ({row.PostCheckBy})" : ""));
         }
-        // Windows Installer operations (the S01 events) with no intervention row on the same day (+/- 1: the logs are UTC, the register is local).
+        // Windows Installer operations (the S01 events) with no intervention row on the same day (+/- 1: the work may be written the day after).
         // Main-session review 2026-11-19: a day covered by the offline updates register is already documented there (no second register row demanded).
         var updateDates = (f.OfflineUpdateRegister ?? [])
             .Select(u => DateOnly.TryParse(u.Date.Trim(), System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : (DateOnly?)null)
             .OfType<DateOnly>().ToList();
         bool Near(IEnumerable<DateOnly> days, DateOnly day) => days.Any(d => Math.Abs(day.DayNumber - d.DayNumber) <= 1);
         var uncovered = Logs(f, "Application", 11707, 11724, 1033, 1034)
-            .Where(l => { var day = DateOnly.FromDateTime(l.TimeUtc.UtcDateTime); return !Near(inPeriodDates, day) && !Near(updateDates, day); })
+            .Where(l => { var day = StationClock.Day(l.TimeUtc); return !Near(inPeriodDates, day) && !Near(updateDates, day); })
             .Select(l => $"DE VERIFICAT: operație Windows Installer fără intervenție în registru: {Ev(l)}: {string.Join(" ", l.Data.Values.Take(2))}").ToList();
         check.AddRange(uncovered);
         var counts = $"{LogAnalyzer.Dfir.Language.RoText.CountFem(inPeriod, "intervenție", "intervenții")} în perioadă, {(bad.Count == 1 ? "1 neconformă" : $"{bad.Count} neconforme")}, {check.Count} de verificat";

@@ -142,6 +142,51 @@ public sealed class HostileNamesInCommandsTests
         Assert.Contains(steps, s => s.IsCommand && s.Action == "reg query \"HKLM\\SYSTEM\\MountedDevices\" /v \"" + name + "\"");
     }
 
+    /// <summary>
+    /// Review r17a, 3: QuestPDF breaks a word longer than the line at any character, and the command copied from the paper comes in two lines. Wherever a text in quotation marks is broken, nothing
+    /// of the name becomes a command: no new sign outside the texts and no „$(…)” or „${…}” inside „"…"”.
+    /// </summary>
+    [Fact]
+    public void A_command_broken_in_two_by_the_printed_page_still_runs_nothing_of_the_name()
+    {
+        int tried = 0;
+        foreach (var place in Places)
+            foreach (var name in Names.Where(n => n.IndexOfAny(['"', '`', '$', '\'', '“', '”', '„', '‘', '’', '‚', '‛']) >= 0))
+                foreach (var step in Steps(place, name).Where(s => s.IsCommand && s.Tool != "PowerShell (ca administrator)"))
+                {
+                    var signs = Words(step.Action).Where(Sign).ToList();
+                    for (int at = 1; at < step.Action.Length; at++)
+                    {
+                        var broken = step.Action.Insert(at, "\n");
+                        if (Runs(broken) is not { } now) continue;   // a text that does not close runs nothing: PowerShell asks for its end
+                        tried++;
+                        Assert.True(now.SequenceEqual(signs), $"{place} cu „{name}”: {broken}");
+                    }
+                }
+        Assert.True(tried > 20_000, tried.ToString());
+    }
+
+    /// <summary>The signs outside the texts and every „$(”, „${” that PowerShell would run inside one; null when a text does not close.</summary>
+    private static List<string>? Runs(string command)
+    {
+        var signs = new List<string>();
+        for (int i = 0; i < command.Length; i++)
+        {
+            char c = command[i];
+            string quotes = Single.Contains(c) ? Single : Double.Contains(c) ? Double : "";
+            if (quotes.Length == 0) { if (";|&(){},<>`@#$".Contains(c)) signs.Add("semn " + c); continue; }
+            for (i++; ; i++)
+            {
+                if (i >= command.Length) return null;
+                if (quotes == Double && command[i] == '`') { i++; continue; }
+                if (quotes == Double && command[i] == '$' && i + 1 < command.Length && command[i + 1] is '(' or '{') signs.Add("rulat în text");
+                if (!quotes.Contains(command[i])) continue;
+                if (i + 1 < command.Length && quotes.Contains(command[i + 1])) i++; else break;
+            }
+        }
+        return signs;
+    }
+
     /// <summary>The findings say the same two commands in a sentence, outside a step.</summary>
     [Fact]
     public void The_command_for_an_account_and_the_one_for_a_value_are_those_of_the_steps()
@@ -180,15 +225,14 @@ public sealed class HostileNamesInCommandsTests
             var accounts = texts.Where(t => t.Contains("net user", StringComparison.Ordinal) && !t.Contains("net user \"nume\"", StringComparison.Ordinal) || t.Contains("Get-LocalUser", StringComparison.Ordinal)).ToList();
             Assert.NotEmpty(accounts);
             Assert.All(accounts, t => Assert.Contains(ManualVerification.NetUser(name), t));
-            Assert.All(texts.Where(t => t.Contains("/subcategory:", StringComparison.Ordinal) && !t.Contains("/subcategory:\"{", StringComparison.Ordinal)), t => Assert.Contains("/subcategory:" + ManualVerification.Dq(name), t));
+            Assert.All(texts.Where(t => t.Contains("/subcategory:", StringComparison.Ordinal) && !t.Contains("/subcategory:\"{", StringComparison.Ordinal)), t => Assert.Contains(ManualVerification.AuditPolicyQuery(name, "0CCE9215-69AE-11D9-BED3-505054503030"), t));
         }
     }
 
     [Theory]
-    [InlineData("Services[x”; Write-Host INJECTED; “y]", "Get-CimInstance Win32_Service -Filter \"Name='x`”; Write-Host INJECTED; `“y'\" | Format-List *")]
-    [InlineData(@"SYSTEM\ControlSet001\Services\x”; Write-Host INJECTED; “y", "reg query \"HKLM\\SYSTEM\\ControlSet001\\Services\\x`”; Write-Host INJECTED; `“y\"")]
-    [InlineData(@"SYSTEM\ControlSet001\Services\x”; Write-Host INJECTED; “y", "sc.exe qc \"x`”; Write-Host INJECTED; `“y\"")]
-    [InlineData(@"NTUSER\Software\Microsoft\Windows\CurrentVersion\Run\Upd”; Write-Host INJECTED; “y", "reg query \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v \"Upd`”; Write-Host INJECTED; `“y\"")]
+    [InlineData("Services[x”; Write-Host INJECTED; “y]", "Get-CimInstance Win32_Service -Filter 'Name=''x”; Write-Host INJECTED; “y''' | Format-List *")]
+    [InlineData("Services[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa“; calc; “]", "Get-CimInstance Win32_Service -Filter 'Name=''aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa“; calc; “''' | Format-List *")]
+    [InlineData("Services[MSSQL$X]", "Get-CimInstance Win32_Service -Filter 'Name=''MSSQL$X''' | Format-List *")]
     [InlineData(@"NTUSER\Software\Microsoft\Windows\CurrentVersion\Run\‘x", "reg query \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v \"‘x\"")]
     [InlineData(@"Startup[C:\Startup\x’; Write-Host INJECTED; ‘y.exe]", "Get-FileHash -LiteralPath 'C:\\Startup\\x’’; Write-Host INJECTED; ‘‘y.exe' -Algorithm SHA256")]
     public void The_commands_of_the_review_hold_the_name_as_text(string locator, string expected) =>
@@ -197,7 +241,8 @@ public sealed class HostileNamesInCommandsTests
     [Theory]
     [InlineData("LocalAccounts[Ion Popescu\" /delete \"]", "Get-LocalUser | Format-List Name,Enabled,PasswordRequired,PasswordExpires,SID", "numele contului „Ion Popescu\" /delete \"”")]   // Windows PowerShell gives net.exe three arguments
     [InlineData("Services[x\u001b; calc]", "Get-CimInstance Win32_Service | Format-List Name,PathName,StartMode,State,StartName", "numele serviciului „x ; calc”")]
-    [InlineData("Services[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa“; calc; “]", "Get-CimInstance Win32_Service | Format-List Name,PathName,StartMode,State,StartName", "a“; calc; “”")]   // longer than a printed line
+    [InlineData(@"NTUSER\Software\Microsoft\Windows\CurrentVersion\Run\Upd”; calc; “y", "reg query \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\"", "numele valorii „Upd”; calc; “y”")]   // the text of a program stays in „"…"”, for the command prompt too
+    [InlineData(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run\x$(calc)", "reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\"", "numele valorii „x$(calc)”")]
     [InlineData("Tasks[\\x\" /create]", "schtasks /query /v /fo LIST", "numele activității „\\x\" /create”")]
     [InlineData("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\%CMDCMDLINE:~0,1%&calc&", "reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\"", "numele valorii „%CMDCMDLINE:~0,1%&calc&”")]
     [InlineData("SYSTEM\\ControlSet001\\Services\\x\" y\\ImagePath", "reg query \"HKLM\\SYSTEM\\ControlSet001\\Services\"", "numele cheii „x\" y\\ImagePath”")]

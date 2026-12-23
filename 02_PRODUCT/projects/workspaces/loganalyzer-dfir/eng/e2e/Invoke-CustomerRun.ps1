@@ -644,7 +644,7 @@ function Complete-Measures($Main) {
     $before = Get-IdText $Main 'MeasuresMissingText'
     if (-not $before) { Write-Host '  nicio măsură de completat'; return }
     Write-Host "  $before"
-    Invoke-Click (Find-Element $Main 'Raport pentru proces-verbal (PDF)' $Type::Button); Start-Sleep -Seconds 2
+    Invoke-Click (Find-Element $Main 'Raportul controlului (PDF)' $Type::Button); Start-Sleep -Seconds 2
     Write-Host "  raportul cerut fără măsuri: $((Get-Texts $Main 200 | Where-Object { $_ -like 'Raportul nu poate fi făcut încă*' } | Select-Object -First 1))"
     foreach ($button in 'Completează măsurile propuse', 'Acceptă propunerile') {
         Invoke-Click (Find-Element $Main $button $Type::Button); Start-Sleep -Milliseconds 800
@@ -751,7 +751,7 @@ if ($ready) {
     [void](Step 'Controlul stației' {
         $since = Get-Date
         Invoke-Click (Find-Element $main 'Acasă' $Type::RadioButton); Start-Sleep -Seconds 1
-        Invoke-Click (Find-Element $main 'Fă controlul stației' $Type::Button)
+        Invoke-Click (Find-Element $main 'Pornește controlul' $Type::Button)
         Complete-Scope (Wait-Window 'Scopul cazului stației' 20)
         Wait-Idle $main {
             Assert-NoMessage 'control'
@@ -770,7 +770,7 @@ if ($ready) {
         $list = @(Get-NewFiles $since '*.pdf')
         if ($list.Count -eq 0) { Add-Problem "lista neconformităților nu a apărut: $(Get-IdText $main 'MeasuresStatusText')" }
         foreach ($p in $list) { Write-Host "  document de lucru: $($p.Name), $([int]($p.Length / 1KB)) KB"; Write-Report $p.FullName }
-        Invoke-Click (Find-Element $main 'Raport pentru proces-verbal (PDF)' $Type::Button)
+        Invoke-Click (Find-Element $main 'Raportul controlului (PDF)' $Type::Button)
         $until = (Get-Date).AddSeconds(90); $pdf = @()
         while ((Get-Date) -lt $until -and $pdf.Count -eq 0) {
             Start-Sleep -Seconds 1; Assert-NoMessage 'raportul controlului'

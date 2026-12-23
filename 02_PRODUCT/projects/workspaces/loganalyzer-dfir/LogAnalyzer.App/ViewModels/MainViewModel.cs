@@ -975,7 +975,7 @@ namespace LogAnalyzer.UI.ViewModels
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere HTML (*.html)|*.html",
-                FileName = $"Raport_executiv_AD_{DateTime.Now:yyyyMMdd_HHmmss}.html"
+                FileName = $"{(IsLocalAccountsReport ? "Raport_conturi_locale" : "Raport_executiv_AD")}_{DateTime.Now:yyyyMMdd_HHmmss}.html"
             };
 
             if (dialog.ShowDialog() == true)
@@ -1038,7 +1038,7 @@ namespace LogAnalyzer.UI.ViewModels
             var dialog = new SaveFileDialog
             {
                 Filter = "Fișiere PDF (*.pdf)|*.pdf",
-                FileName = $"Raport_executiv_AD_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
+                FileName = $"{(IsLocalAccountsReport ? "Raport_conturi_locale" : "Raport_executiv_AD")}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf"
             };
 
             if (dialog.ShowDialog() == true)
@@ -2000,6 +2000,7 @@ namespace LogAnalyzer.UI.ViewModels
                 SaveBatch();
                 if (_eventParser is EvtxParser repairedBy && repairedBy.LastRepairNote.Length > 0)
                     importErrors.Add($"{Path.GetFileName(file)} (EVTX): {repairedBy.LastRepairNote}.");
+                if (_eventParser is EvtxParser { LastOlderNote.Length: > 0 } round) run?.Note(file, round.LastOlderNote + ".");
                 if (_eventParser is EvtxParser legacy && legacy.LastMalformedRecords > 0)
                 {
                     if (n > 0) run?.ReadInPart(file, n, legacy.LastMalformedRecords);

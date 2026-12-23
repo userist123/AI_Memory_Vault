@@ -24,7 +24,6 @@ public sealed class RawErrorTextTests
         ("LogAnalyzer.App/ViewModels/MainViewModel.Search.cs", 1, "mesajul unui eveniment"),
         ("LogAnalyzer.App/ViewModels/RuleWorkbench.cs", 2, "mesajul unui eveniment"),
         ("LogAnalyzer.App/ViewModels/SignedMediaRegisterViewModel.cs", 2, "CardException: textul nostru"),
-        ("LogAnalyzer.App/ViewModels/StationControlViewModel.Officer.cs", 1, "CardException: textul nostru"),
         ("LogAnalyzer.App/ViewModels/TableCsv.cs", 1, "mesajul unui eveniment"),
         ("LogAnalyzer.App/Views/ActivationWindow.xaml.cs", 2, "HardwareIdUnavailableException: textul nostru"),
         ("LogAnalyzer.App/Views/SignInWindow.xaml.cs", 1, "CardException: textul nostru"),

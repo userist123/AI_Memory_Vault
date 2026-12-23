@@ -113,6 +113,9 @@ public static class CaseLoader
             return Refuse("cazul nu poate fi citit: " + Why(ex));
         }
 
+        // a verification that did not end at the last run left no verdict of its own
+        if (ff is not null && ff.Gaps.Any(g => g.Artifact == InvestigationPipeline.VerificationStep && g.Status == EvidenceStatus.Failed)) verification = null;
+
         // Open: audited as the signed-in account (OperatorIdentity), then re-checked.
         CaseWorkspace ws;
         try { ws = CaseWorkspace.Open(full, recheck: false); }
@@ -135,12 +138,19 @@ public static class CaseLoader
             try { result.PeTriage.AddRange(LogAnalyzer.Dfir.Detection.PeTriageFile.Read(Path.Combine(analysis, "pe_triage.json"))); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/pe_triage.json nu a putut fi citit: " + Why(ex)); }
             RestoreDetections(analysis, result, notes);
-            RestoreAntiForensics(analysis, result, notes);
-            RestorePolicyTimeline(analysis, result, notes);
+            // a step that did not end at the last run: a file under its name is not its result
+            bool Ended(string step) => !ff.Gaps.Any(g => g.Artifact == step && g.Status == EvidenceStatus.Failed);
+            if (Ended(InvestigationPipeline.AntiForensicsStep)) RestoreAntiForensics(analysis, result, notes);
+            else notes.Add(result.AntiForensicsNotKept = "Verificările de ascundere a urmelor nu s-au încheiat la ultima analiză: nu se știe ce ar fi găsit. Rulați din nou analiza.");
+            if (Ended(InvestigationPipeline.PolicyStep)) RestorePolicyTimeline(analysis, result, notes);
+            else notes.Add(result.PolicyTimelineNotKept = "Cronologia politicilor nu s-a încheiat la ultima analiză: nu se știe ce ar fi arătat. Rulați din nou analiza.");
+            if (Ended(InvestigationPipeline.IdentityStep))
+            {
             try { result.Identity = LogAnalyzer.Dfir.Identity.IdentityReport.Read(Path.Combine(analysis, "identity.json")); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/identity.json nu a putut fi citit: " + Why(ex)); }
             try { result.IdentityGraph = LogAnalyzer.Dfir.Identity.IdentityGraphReport.Read(Path.Combine(analysis, "identity_graph.json")); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { notes.Add("Analysis/identity_graph.json nu a putut fi citit: " + Why(ex)); }
+            }
         }
         result.Collection.AddRange(collection);
         if (rechecked is not null)

@@ -55,6 +55,7 @@ namespace LogAnalyzer.UI.ViewModels
             var lines = Gravest(r.Findings);
             if (LogAnalyzer.Dfir.Analysis.DeclaredIsolation.Doubt(r.Case.Info, r.Timeline) is { Length: > 0 } doubt) lines.Insert(0, doubt);
             lines.Add(InvestigationReportText.DataLeftLine(r.Findings, r.Timeline));
+            lines.Add(InvestigationReportText.DeletedLine(r.Findings, r.Timeline));
             return lines;
         }
 

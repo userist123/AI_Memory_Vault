@@ -24,9 +24,7 @@ public sealed class RegisterPrintTests : IDisposable
         Assert.Contains(text, l => l.Contains("2025-05-14 (EXPIRATĂ)"));
         Assert.Contains(text, l => l.Contains("2099-05-14") && !l.Contains("EXPIRATĂ"));
         Assert.Equal("2025-05-14", reg.Rows[0].ClearanceValidTo);
-        Assert.Contains("ora României", LogAnalyzer.Dfir.Language.RoText.ZoneName(
-            RegisterReportPdf.FooterZone(LogAnalyzer.Dfir.Language.StationClock.Find("FLE Standard Time", "Europe/Kyiv", "Europe/Helsinki")), DateTimeOffset.Now));
-        Assert.Equal(TimeZoneInfo.Utc, RegisterReportPdf.FooterZone(TimeZoneInfo.Utc));
+        Assert.Contains("ora României", LogAnalyzer.Dfir.Language.RoText.ZoneName(LogAnalyzer.Dfir.Language.StationClock.Romania, DateTimeOffset.Now));
     }
 
     [Theory]

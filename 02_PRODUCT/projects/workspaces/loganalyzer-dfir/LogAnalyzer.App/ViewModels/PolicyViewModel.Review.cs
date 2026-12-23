@@ -78,12 +78,14 @@ namespace LogAnalyzer.UI.ViewModels
             finally { IsBusy = false; }
         }
 
-        private static string SettingName(PolicyDocument p, string controlId, string otherwise = "")
+        /// <summary>The name of the setting; a title written by the author of the policy is followed by the setting itself, which it may not describe.</summary>
+        internal static string SettingName(PolicyDocument p, string controlId, string otherwise = "")
         {
             var c = p.Controls.FirstOrDefault(x => x.Id == controlId);
-            return c is null ? (otherwise.Length > 0 ? otherwise : controlId)
-                : LogAnalyzer.UI.Views.PolicyPlanTitleConverter.Title(new ControlPlan(c.Id, c.Title, c.Setting, c.Desired.Display, c.Desired.RemediationValue,
-                    null, null, ControlState.Unreadable, PlannedAction.None, "", c.Severity, c.Impact));
+            if (c is null) return otherwise.Length > 0 ? otherwise : controlId;
+            var name = LogAnalyzer.UI.Views.PolicyPlanTitleConverter.Title(new ControlPlan(c.Id, c.Title, c.Setting, c.Desired.Display, c.Desired.RemediationValue,
+                null, null, ControlState.Unreadable, PlannedAction.None, "", c.Severity, c.Impact));
+            return name == c.Title && !name.Contains(c.Setting.Display, StringComparison.OrdinalIgnoreCase) ? $"{name} ({c.Setting.Display})" : name;
         }
 
         /// <summary>The question before a cancellation: the day of the application and the settings, by name, with the value each returns to.</summary>

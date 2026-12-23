@@ -220,7 +220,7 @@ public static class InvestigationReportPdfShort
     /// <summary>A line of „Ce nu s-a putut verifica” for page 1: the number of missing sources without their technical reasons; a source the case must name stays named.</summary>
     public static string NotCheckedLine(string line, IEnumerable<EvidenceGap> gaps) =>
         GapCount.Match(line) is { Success: true } m
-            ? $"{m.Groups["n"].Value}{(ProfileUnread.In(gaps) ? $", între ele {SourceNames.Of(ProfileUnread.Artifact)}" : "")}: ce nu se știe din cauza lor este în secțiunea „Surse lipsă sau incomplete”."
+            ? $"{m.Groups["n"].Value}{(UnreadEvidence.Sentence(gaps) is { Length: > 0 } unread ? $" ({unread})" : "")}{(ProfileUnread.In(gaps) ? $", între ele {SourceNames.Of(ProfileUnread.Artifact)}" : "")}: ce nu se știe din cauza lor este în secțiunea „Surse lipsă sau incomplete”."
             : line;
 
     /// <summary>What each missing source leaves unknown, each thing once; the sources whose words are for specialists are counted, and the sentence says where they are told.</summary>

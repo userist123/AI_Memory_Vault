@@ -82,8 +82,9 @@ another account is deleted or, when its content is known to be good, given to Ad
 **Sealed audit head.** `auth_audit.jsonl.head` holds the last sequence number and hash of the auth audit with an HMAC-SHA256 made with
 `audit_chain.key` (32 random bytes, DPAPI LocalMachine, file DACL Administrators + SYSTEM only). Verification requires the chain to end exactly at the
 sealed head, so someone who can write the folder but cannot read the key can no longer append a recomputed entry (for example after editing
-`accounts.json`): the audit shows as broken and card sign-in is refused. On the first start with this version the existing intact chain is sealed once
-(`auth.chain_sealed`). After a break, only the primary administrator reseals it, with his password (`auth.audit_resealed`); this does not accept the list of accounts. Without a readable key (application
+`accounts.json`): the audit shows as broken and card sign-in is refused. On the first start the chain, in which only the start itself has written, is sealed once
+(`auth.chain_sealed`). A chain that was already used, or that stands next to a list of accounts, is never sealed by a start when its key is missing: whoever deleted the key could have written
+the list and the entry that vouches for it. After a break or a lost key, only the primary administrator reseals it, with his password (`auth.audit_resealed`); this does not accept the list of accounts. Without a readable key (application
 not started from an administrator account) nothing is written to the audit and sign-in fails with that cause.
 
 Every sign-in writes the auth audit, so LogAnalyzer is started from **Windows accounts in the local Administrators group** (live collection

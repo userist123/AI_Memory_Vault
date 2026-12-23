@@ -66,7 +66,7 @@ namespace LogAnalyzer.UI.Services
         public const string ScopeRequiredMessage = "Nu s-a salvat nimic: ca să lucrați pe această stație, scopul (de ce se face, perioada, ce sisteme, cine a aprobat) trebuie confirmat o dată la fiecare pornire a programului. Apăsați din nou butonul și confirmați fereastra care se deschide.";
 
         /// <summary>Shown when only the report needs the scope (2026-10-22 PC walkthrough). Use <see cref="ReportScopeMessage"/>: whether the control and anchor are saved depends on the real state.</summary>
-        public const string ReportScopeRequiredMessage = "Raportul nu s-a generat: completați scopul cazului (de ce se face, perioada, ce sisteme, cine a aprobat) în fereastra care se deschide, apoi apăsați din nou butonul raportului (de exemplu „Deschide raportul”).";
+        public const string ReportScopeRequiredMessage = "Raportul nu s-a generat: completați scopul cazului (de ce se face, perioada, ce sisteme, cine a aprobat) în fereastra care se deschide, apoi apăsați din nou butonul raportului (de exemplu „Raportul controlului (PDF)”).";
 
         /// <summary>Added only when the control was audited as finished and its anchor code was issued.</summary>
         public const string ControlAndAnchorSavedSuffix = " Controlul și codul de ancorare sunt deja salvate.";

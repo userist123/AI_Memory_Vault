@@ -11,7 +11,7 @@ namespace LogAnalyzer.Dfir.Case;
 /// <summary>WP3b: outputs in custody, dependency index, re-check on open, exact invalidation, head anchor.</summary>
 public sealed partial class CaseWorkspace
 {
-    private const string OutputAction = "output.written";
+    private const string OutputAction = "output.written", WithdrawnAction = "output.withdrawn";
     private const string DependsPrefix = "depends=";
 
     public string DependenciesPath => Path.Combine(Root, "Analysis", "dependencies.json");
@@ -48,6 +48,21 @@ public sealed partial class CaseWorkspace
         Custody(new CustodyEntry(DateTimeOffset.UtcNow, OperatorIdentity.Who, OutputAction, "", "", rel, sha, producer, version, "",
             deps.Count > 0 ? DependsPrefix + string.Join(";", deps) : ""));
         return new OutputRecord(rel, sha, size, producer, version, deps);
+    }
+
+    /// <summary>
+    /// Takes an output of an earlier run out of the case before the step that makes it runs again (action <c>output.withdrawn</c>): a step that then fails leaves nothing that would be read as
+    /// its result. Nothing happens when there is no such file. The re-check does not look for it any more.
+    /// </summary>
+    public void WithdrawOutput(string relPath, string producer, string version)
+    {
+        ThrowIfReadOnly();
+        var rel = RelativeInside(relPath);
+        var full = FullPath(rel);
+        if (!File.Exists(full)) return;
+        var sha = Hashing.Sha256File(full);
+        File.Delete(full);
+        Custody(new CustodyEntry(DateTimeOffset.UtcNow, OperatorIdentity.Who, WithdrawnAction, "", rel, "", sha, producer, version, "", ""));
     }
 
     /// <summary>Writes <paramref name="relManifestPath"/> listing <paramref name="relFiles"/> with SHA-256 and the current chain heads, then registers it as an output.</summary>
@@ -247,6 +262,7 @@ public sealed partial class CaseWorkspace
             try
             {
                 var o = JsonNode.Parse(line)!.AsObject();
+                if (o["action"]?.GetValue<string>() == WithdrawnAction && o["from"]?.GetValue<string>() is { } gone) { latest.Remove(gone); continue; }
                 if (o["action"]?.GetValue<string>() != OutputAction || o["to"]?.GetValue<string>() is not { Length: > 0 } to) continue;
                 var trans = o["transformation"]?.GetValue<string>() ?? "";
                 var deps = trans.StartsWith(DependsPrefix, StringComparison.Ordinal) ? trans[DependsPrefix.Length..].Split(';', StringSplitOptions.RemoveEmptyEntries) : [];

@@ -118,6 +118,17 @@ public class ProcedureProfileTests : IDisposable
     }
 
     [Fact]
+    public void A_line_that_cannot_be_read_as_one_row_is_refused_by_its_number_and_the_others_stay()
+    {
+        var p = new ProcedureProfile();
+        var r = ProfileImport.Text(p, ProfileTable.Zones, "Name,Description\n\"ROSU,desc\nALBASTRU,desc\nVERDE,etaj 1, birou\nGALBEN,\"etaj 1, birou\"");
+        Assert.Equal(["ALBASTRU", "GALBEN"], p.Zones.Select(z => z.Name));
+        Assert.Equal(2, r.RowsRejected);
+        Assert.Contains(r.Issues, i => i.IsError && i.Line == 2 && i.Message.Contains("ghilimea"));
+        Assert.Contains(r.Issues, i => i.IsError && i.Line == 4 && i.Message.Contains("3 valori, dar antetul are 2 coloane"));
+    }
+
+    [Fact]
     public void Replace_import_replaces_the_table()
     {
         var p = Full();

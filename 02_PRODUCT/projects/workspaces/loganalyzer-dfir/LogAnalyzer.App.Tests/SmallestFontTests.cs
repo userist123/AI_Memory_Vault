@@ -14,8 +14,6 @@ public class SmallestFontTests
     /// <summary>Files still with smaller letters, repaired by their owners: take a name out as its file is done; the list ends empty.</summary>
     private static readonly string[] NotYet =
     [
-        "MainWindow.xaml", "Views/AlertDetailWindow.xaml", "Views/AuthView.xaml", "Views/Controls/AnalystNotesDrawer.xaml", "Views/GenericDetailWindow.xaml",
-        "Views/KerberosAndLateralMovementView.xaml", "Views/PolicyView.xaml", "Views/SplashWindow.xaml", "Views/TransferRegisterView.xaml",
     ];
 
     [Fact]

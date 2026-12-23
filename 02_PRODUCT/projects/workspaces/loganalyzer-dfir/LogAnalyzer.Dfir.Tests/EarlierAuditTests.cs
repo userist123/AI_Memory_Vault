@@ -255,20 +255,69 @@ public sealed class EarlierAuditTests : IDisposable
         Assert.False(svc.AccountsIntegrityOk);
     }
 
-    /// <summary>The key and the seal lost, the audit whole: it is sealed again as before, and the entry says that a key was there.</summary>
+    /// <summary>The key and the seal lost, the audit whole: the start says so and seals nothing; the primary administrator does, with his password.</summary>
     [Fact]
-    public void A_whole_audit_that_lost_its_key_and_its_seal_is_sealed_again_and_says_so()
+    public void A_whole_audit_that_lost_its_key_and_its_seal_waits_for_the_primary_administrator()
     {
         Used();
         File.Delete(KeyPath);
         File.Delete(HashChain.HeadPath(AuditPath));
 
         var svc = Start();
-        Assert.StartsWith("Cheia cu care se sigilează jurnalul de audit lipsea și a fost făcută din nou.", svc.EarlierUseNotice);
+        Assert.StartsWith(KeyMadeAgain, svc.EarlierUseNotice);
         Assert.StartsWith("cheia de sigilare a auditului lipsea și a fost creată din nou", Audit[^1].Detail);
-        Assert.Equal(ChainStatus.Valid, svc.VerifyAudit().Status);
+        Assert.Equal(ChainStatus.Broken, svc.VerifyAudit().Status);
         Assert.Empty(svc.EarlierAudits);
-        Assert.Empty(Kept);
+        Assert.Equal(ChainStatus.Broken, Start().VerifyAudit().Status);                                // nor does the next start
+
+        svc = Start();
+        var admin = svc.SignInWithPassword(Admin, Pw).Session!;
+        Assert.True(svc.AcceptCurrentAccountsState(admin, Pw, svc.CheckAccounts().CurrentSha256).Ok);
+        Assert.True(svc.ResealAudit(admin, Pw).Ok);
+        Assert.Equal(ChainStatus.Valid, svc.VerifyAudit().Status);
+        Assert.True(svc.AccountsIntegrityOk);
+    }
+
+    private const string KeyMadeAgain = "Cheia cu care se sigilează jurnalul de audit lipsea și a fost făcută din nou.";
+
+    /// <summary>
+    /// R17A: a Windows administrator adds an administrator of his own to the list, chains an entry with the fingerprint of the edited list (the plain chain needs no key), then deletes the key
+    /// and the seal. The start sealed all of it and the edited list was the vouched one.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]                                                                          // the witness deleted too: there is nothing to compare with
+    [InlineData(false, true)]                                                                          // the list set aside during the first start, so that the audit looks alone
+    [InlineData(true, true)]
+    public void A_forged_list_with_its_forged_entry_is_not_made_good_by_deleting_the_key(bool withoutWitness, bool listSetAside)
+    {
+        Used();
+        File.Delete(KeyPath);
+        File.Delete(HashChain.HeadPath(AuditPath));
+        var list = File.ReadAllText(Path.Combine(AuthDir, "accounts.json"));
+        var forged = list.Replace("\"accounts\": [", "\"accounts\": [ { \"account\": \"intrus\", \"person\": \"Intrus\", \"role\": \"Administrator\", \"cards\": [] },");
+        Assert.NotEqual(list, forged);
+        File.WriteAllText(Path.Combine(AuthDir, "accounts.json"), forged);
+        // the entry is chained in a copy: in this process the audit's own path still has the key of the start before
+        var plain = Path.Combine(_root, "forged.jsonl");
+        File.Copy(AuditPath, plain);
+        new HashChain(plain).Append(new AuthAuditEntry("auth.integrity_accepted", Admin, Admin, "", "", "ok", "accepted", _now, "", Hashing.Sha256File(Path.Combine(AuthDir, "accounts.json"))));
+        File.Copy(plain, AuditPath, overwrite: true);
+        if (withoutWitness) File.Delete(Witness);
+        var aside = Path.Combine(_root, "accounts.aside");
+        if (listSetAside) File.Move(Path.Combine(AuthDir, "accounts.json"), aside);
+
+        var svc = Start();
+        Assert.Contains(KeyMadeAgain, svc.EarlierUseNotice);
+        Assert.Equal(ChainStatus.Broken, svc.VerifyAudit().Status);
+        if (listSetAside) { File.Move(aside, Path.Combine(AuthDir, "accounts.json")); svc = Start(); }
+        Assert.Equal(ChainStatus.Broken, svc.VerifyAudit().Status);
+        Assert.False(svc.AccountsIntegrityOk);
+        // sealed by the primary administrator, the audit still vouches for no list: he is asked about it separately
+        var admin = svc.SignInWithPassword(Admin, Pw).Session!;
+        Assert.True(svc.ResealAudit(admin, Pw).Ok);
+        Assert.Equal(ChainStatus.Valid, svc.VerifyAudit().Status);
+        Assert.False(svc.AccountsIntegrityOk);
     }
 
     /// <summary>A witness changed by hand is reported by the verification; its number is never repeated as a fact, not even after the reseal.</summary>

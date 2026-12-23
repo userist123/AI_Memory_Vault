@@ -24,6 +24,9 @@ public static class StationClock
         return Romania.IsAmbiguousTime(there.DateTime) ? $"{text} (+{there.Offset:hh\\:mm})" : text;
     }
 
+    /// <summary>The day of a moment in Romania's calendar, the one the registers and the orders are written in. 01.11, 00:00 in Romania is still 31.10 in UTC.</summary>
+    public static DateOnly Day(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, Romania).DateTime);
+
     /// <summary>The Romanian zone of this computer; where Windows has none, the same rule written here.</summary>
     public static TimeZoneInfo Find(params string[] ids)
     {

@@ -375,8 +375,10 @@ public static class Correlation
             if (read(() => unread?.Add(e)) is { Count: > 0 } changes) asked.Add((e, changes));
         }
         foreach (var p in Wp11Rules.ProcessStarts(events)) Ask(p.Event, unreadHere => ProtectionCommands.InCommandLine(p.CommandLine, p.Image, F(p.Event, "OriginalFileName"), unreadHere));
-        foreach (var e in events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104)))
-            Ask(e, unreadHere => ProtectionCommands.InScript(F(e, "ScriptBlockText"), int.TryParse(F(e, "MessageNumber"), out var part) && part > 1, unreadHere));
+        var blocks = events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104)).ToList();
+        var scriptParts = new ScriptParts(blocks);   // whether a later part of a long script begins inside a comment
+        foreach (var e in blocks)
+            Ask(e, unreadHere => ProtectionCommands.InScript(F(e, "ScriptBlockText"), int.TryParse(F(e, "MessageNumber"), out var part) && part > 1, unreadHere, scriptParts.InComment(e)));
         List<(TimelineEvent Event, IReadOnlyList<ProtectionChange> Changes)> Asking(params ProtectionAct[] acts) => asked.Where(a => a.Changes.Any(c => acts.Contains(c.Act))).ToList();
         // the start of the text and, when it does not show what is asked (an encoded command, a long script), the statement that asks it
         string Told(TimelineEvent e, params ProtectionAct[] acts)

@@ -56,7 +56,7 @@ Pe lângă mod, fiecare PC are un **rol de stație**, stabilit tot de politica s
 
 | Rol | Pentru cine | Ce oferă pe Acasă |
 |---|---|---|
-| **Stație de control** (implicit) | controalele pe linia protecției informațiilor clasificate, pe stații izolate | Verifică această stație · Verifică un suport · Cine a lucrat și când · Deschide un control anterior · Raport pentru proces-verbal |
+| **Stație de control** (implicit) | controalele pe linia protecției informațiilor clasificate, pe stații izolate | Verifică această stație · Verifică un suport · Cine a lucrat și când · Deschide un control anterior · Raportul controlului (PDF) |
 | **Stație de sprijin răspuns la incidente** (`csirt`) | centrul de răspuns la incidente de securitate cibernetică | Primește probe de la o stație · Ce s-a întâmplat? · Ce fac acum? · Raport de incident · Cazuri deschise |
 
 - Fără politică validă, rolul este „Stație de control”. Insula este mereu stație de control. Rolul nu se schimbă din aplicație.

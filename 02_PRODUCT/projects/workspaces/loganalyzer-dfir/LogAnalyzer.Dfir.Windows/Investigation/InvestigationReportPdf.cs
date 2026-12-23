@@ -98,7 +98,7 @@ public static class InvestigationReportPdf
         // the event id and time of an EVTX record come from its timeline row (one pass, only when a finding prints evidence lines)
         var EvtxRows = new Lazy<Dictionary<(string, string), TimelineEvent>>(() => r.Timeline.Where(t => t.Locator.StartsWith("EventRecordID=", StringComparison.Ordinal))
             .GroupBy(t => (t.EvidenceId, t.Locator)).ToDictionary(g => g.Key, g => g.First()));
-        var station = LogAnalyzer.Dfir.Analysis.StationIdentity.FromEvidence(r.Timeline, info.Host);   // the evidence's station, not the examiner's machine (review I1)
+        var station = LogAnalyzer.Dfir.Analysis.StationIdentity.FromEvidence(r.Timeline, info.Host, new EvidenceStations(r.Case, r.Timeline).CaseStation);   // the evidence's station, not the examiner's machine (review I1)
         var summary = InvestigationReportText.Summarize(r, integrity, zone, accountOfSid);
         var mistakes = InvestigationReportText.Mistakes(others);
         var ruleMistakes = InvestigationReportText.RuleMistakes(r.Detections, r.RulesUsed);   // planner #11 A7: high-level rule matches count as mistakes too

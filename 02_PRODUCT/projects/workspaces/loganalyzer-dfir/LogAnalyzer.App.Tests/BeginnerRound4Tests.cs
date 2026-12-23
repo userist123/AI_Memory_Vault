@@ -61,7 +61,7 @@ public sealed class BeginnerRound4Tests
         Assert.Contains("<ctrl:NoDataPanel HideInSimpleLevel=\"True\"/>", inv);
         var doc = XDocument.Parse(inv);
         // the case buttons' container (a WrapPanel since lab 2026-11-07, so it wraps at 1024 px)
-        var right = doc.Descendants().First(e => e.Name.LocalName is "StackPanel" or "WrapPanel" && e.Elements().Any(c => (string?)c.Attribute("Content") == "Folder caz"));
+        var right = doc.Descendants().First(e => e.Name.LocalName is "StackPanel" or "WrapPanel" && e.Elements().Any(c => (string?)c.Attribute("Content") == "Deschide folderul cazului"));
         var xml = right.ToString();
         Assert.Contains("IsSimple", xml);
         Assert.Contains("Binding HasResult", xml);

@@ -37,6 +37,7 @@ public sealed class InterventionRegisterTests : IDisposable
     {
         Posture = StationPosture.Standalone, IsAdministrator = true, InterventionRegister = rows, InterventionRegisterProblem = problem,
         CollectedUtc = Now, PeriodStartUtc = Now.AddDays(-31), PeriodEndUtc = Now,
+        Coverage = { new ChannelCoverage("Application", Now.AddDays(-90), 100, true, "") },
     };
 
     private static ControlCheck S08(StationFacts f) => ControlEvaluator.Evaluate(f).Checks.Single(c => c.Id == "S08");
@@ -282,7 +283,8 @@ public sealed class InterventionRegisterTests : IDisposable
         Assert.Contains("art. 277", g.Why);
         Assert.Contains("martor", g.What);
         Assert.NotNull(TermCatalog.Find("S08"));
-        var f = new StationFacts { Posture = posture, IsAdministrator = true, InterventionRegister = [Row()], CollectedUtc = Now, PeriodStartUtc = Now.AddDays(-31), PeriodEndUtc = Now };
+        var f = new StationFacts { Posture = posture, IsAdministrator = true, InterventionRegister = [Row()], CollectedUtc = Now, PeriodStartUtc = Now.AddDays(-31), PeriodEndUtc = Now,
+                                   Coverage = { new ChannelCoverage("Application", Now.AddDays(-90), 100, true, "") } };
         Assert.Equal(ControlStatus.Conform, ControlEvaluator.Evaluate(f).Checks.Single(x => x.Id == "S08").Status);
     }
 }

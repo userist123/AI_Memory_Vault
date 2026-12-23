@@ -163,7 +163,7 @@ namespace LogAnalyzer.Core.Services
             if (!read.SecurityLoaded) sb.AppendLine($"<p class=\"subtitle\">{HtmlText.Encode(AdReportScope.NotLoaded)} Rândurile matricei nu se sprijină pe evenimente de securitate.</p>");
             sb.AppendLine("<table>");
             sb.AppendLine("<tr><th style=\"width:180px;\">Cadru Reglementar</th><th style=\"width:150px;\">Articol / domeniu</th><th style=\"width:200px;\">Titlu Control</th><th style=\"width:110px;\">Status</th><th>Evidență Forensică Corelată</th><th style=\"width:240px;\">Acțiune sugerată</th></tr>");
-            var cList = complianceResults?.ToList() ?? new List<ComplianceCheckResult>();
+            var cList = complianceResults?.Where(c => AdAuditPdfReportService.Concerns(c.Framework, Edition.StationPostureContext.Current == Edition.StationPosture.Standalone)).ToList() ?? new List<ComplianceCheckResult>();
             if (cList.Count > 0)
             {
                 foreach (var cr in cList)

@@ -39,7 +39,7 @@ pwsh release-gate/Sign-EditionPolicy.ps1 -Mode connected -Role csirt -Version 2 
 | Verifică un suport (USB, CD/DVD) | Ce s-a întâmplat? |
 | Cine a lucrat și când | Ce fac acum? |
 | Deschide un control anterior | Raport de incident |
-| Raport pentru proces-verbal | Cazuri deschise |
+| Raportul controlului (PDF) | Cazuri deschise |
 
 ## 4. Limbajul
 
@@ -67,7 +67,7 @@ pwsh release-gate/Sign-EditionPolicy.ps1 -Mode connected -Role csirt -Version 2 
 
 ## 6. Rapoartele
 
-- **Raport pentru proces-verbal** (`ControlReportPdf` cu `ControlReportHeader`). Conținutul primei părți:
+- **Raportul controlului (PDF)**, pentru procesul-verbal (`ControlReportPdf` cu `ControlReportHeader`). Conținutul primei părți:
   - antetul unității: unitate, structură, stație, Hardware ID, perioadă, cine a controlat și funcția, rolul stației, numărul de înregistrare;
   - cele cinci răspunsuri;
   - golurile de probă și sursele necitite, puse **înaintea** verificărilor.

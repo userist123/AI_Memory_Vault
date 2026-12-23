@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Profile;
 using LogAnalyzer.Dfir.Registers;
 
@@ -30,7 +31,7 @@ public static partial class ControlEvaluator
         }
         int maxAge = ProcedureProfile.EffectiveBackupMaxAgeDays(f.BackupMaxAgeDays);
         int maxTestAge = ProcedureProfile.EffectiveBackupRestoreTestMaxAgeDays(f.BackupRestoreTestMaxAgeDays);
-        var today = DateOnly.FromDateTime(f.CollectedUtc.UtcDateTime);
+        var today = StationClock.Day(f.CollectedUtc);
         var latestAllowed = today.AddDays(BackupRegister.FutureToleranceDays);
         var check = new List<string>();
         DateOnly? newestCopy = null, newestTest = null;

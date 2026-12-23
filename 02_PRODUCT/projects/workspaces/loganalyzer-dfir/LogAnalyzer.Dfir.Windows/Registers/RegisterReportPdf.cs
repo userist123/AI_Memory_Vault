@@ -161,15 +161,8 @@ public static class RegisterReportPdf
                     k.Item().Element(Signatures);
                 });
             });
-            ReportFooter.Compose(page.Footer(), FooterKind(register), $"LogAnalyzer {DfirInfo.ApplicationVersion}", null, markingLine, FooterZone(TimeZoneInfo.Local));
+            ReportFooter.Compose(page.Footer(), FooterKind(register), $"LogAnalyzer {DfirInfo.ApplicationVersion}", null, markingLine, StationClock.Romania);
         })).GeneratePdf(path);
-    }
-
-    /// <summary>„FLE Standard Time” and the like keep Romania's time: the same offset in January and in July is said as „ora României”; another one stays itself.</summary>
-    public static TimeZoneInfo FooterZone(TimeZoneInfo station)
-    {
-        int year = DateTime.UtcNow.Year;
-        return new[] { 1, 7 }.All(m => station.GetUtcOffset(new DateTime(year, m, 15)) == StationClock.Romania.GetUtcOffset(new DateTime(year, m, 15))) ? StationClock.Romania : station;
     }
 
     /// <summary>How many of the last rows stay with the signatures: three, fewer when their text is so long that they would not fit a page together.</summary>

@@ -181,7 +181,10 @@ public sealed record ControlComparison(DateTimeOffset PreviousUtc, IReadOnlyList
             if (!before.TryGetValue(c.Id, out var b)) { @new.Add(new(c.Id, c.Title, null, c.Status, "nouă")); continue; }
             bool wasNa = b.Status == ControlStatus.NuSeAplica, isNa = c.Status == ControlStatus.NuSeAplica;
             if (wasNa != isNa) { applicability.Add(new(c.Id, c.Title, b.Status, c.Status, isNa ? NoLongerApplies : AppliesNow)); continue; }
-            if (Rank(c.Status) > Rank(b.Status)) worse.Add(new(c.Id, c.Title, b.Status, c.Status, "înrăutățită"));
+            // what could not be read last time and waits now for the organisation is verified, not worse: listed under „Verificate acum”
+            bool readNow = b.Status == ControlStatus.Nedeterminat && c.Status == ControlStatus.DeVerificat;
+            if (readNow) better.Add(new(c.Id, c.Title, b.Status, c.Status, "verificată acum"));
+            else if (Rank(c.Status) > Rank(b.Status)) worse.Add(new(c.Id, c.Title, b.Status, c.Status, "înrăutățită"));
             else if (Rank(c.Status) < Rank(b.Status)) better.Add(new(c.Id, c.Title, b.Status, c.Status, "îmbunătățită"));
             else same++;
         }
@@ -331,9 +334,17 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
     /// <summary>A step of the screen only: the saved report does not print it.</summary>
     public const string SaveStep = "Salvați raportul pentru procesul-verbal: PDF și JSON rămân în caz, cu amprentă de integritate.";
 
-    public static ControlResultScreen Build(ControlReport r, IReadOnlyList<SectionStatus> profile, ControlComparison? comparison = null)
+    /// <summary>How serious the headline is, for its colour: "Critical" (something is not in order), "High" (something is to be cleared up), "" (nothing found).</summary>
+    public string Level { get; init; } = "";
+
+    /// <param name="manual">The controller's answers: a „NU” is a deviation like a NECONFORM check, so the headline cannot say that nothing was found.</param>
+    public static ControlResultScreen Build(ControlReport r, IReadOnlyList<SectionStatus> profile, ControlComparison? comparison = null,
+        IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult>? manual = null)
     {
         var f = r.Facts;
+        var said = LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual ?? []);
+        int no = said.Count;
+        string deviations = LogAnalyzer.Dfir.Language.RoText.CountFem(no, "abatere constatată", "abateri constatate") + " de controlor", which = string.Join(", ", said.Select(d => d.Check.Id));
         int nc = r.Count(ControlStatus.Neconform), dv = r.Count(ControlStatus.DeVerificat), nd = r.Count(ControlStatus.Nedeterminat), ok = r.Count(ControlStatus.Conform);
         var unreadable = f.Coverage.Where(c => !c.Readable).Select(c => c.Channel).ToList();
         var readable = f.Coverage.Count(c => c.Readable);
@@ -343,38 +354,45 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
         // NU SE APLICĂ rows are not counted anywhere: only the checks that apply to the posture decide the headline
         int applicable = r.Applicable;
         bool allUndetermined = applicable > 0 && nd == applicable;
-        bool nothing = nc == 0 && dv == 0 && !allUndetermined && applicable > 0;
+        bool nothing = nc == 0 && no == 0 && dv == 0 && !allUndetermined && applicable > 0;
 
-        string headline = nc > 0 ? $"ATENȚIE — {LogAnalyzer.Dfir.Language.RoText.CountFem(nc, "verificare NECONFORMĂ", "verificări NECONFORME")}"
+        string headline = nc > 0 ? $"ATENȚIE — {LogAnalyzer.Dfir.Language.RoText.CountFem(nc, "verificare NECONFORMĂ", "verificări NECONFORME")}" + (no > 0 ? " și " + deviations : "")
+            : no > 0 ? "ATENȚIE — " + deviations
             : dv > 0 ? $"DE LĂMURIT — {LogAnalyzer.Dfir.Language.RoText.CountFem(dv, "verificare cere", "verificări cer")} confirmarea organizației"
             : allUndetermined ? "NEDETERMINAT — nicio verificare aplicabilă nu a putut fi făcută"
             : applicable == 0 ? "NICIO VERIFICARE EVALUATĂ — nicio verificare nu se aplică acestei ediții"
             : "NIMIC NECONFORM GĂSIT în sursele citite";
         string problem = nc > 0 ? $"Da. {LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nc, "verificare este NECONFORMĂ", "verificări sunt NECONFORME"))}" + (dv > 0 ? (dv == 1 ? " și una este DE VERIFICAT." : $" și {LogAnalyzer.Dfir.Language.RoText.Number(dv)} sunt DE VERIFICAT.") : ".")
+                + (no > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Capitalize(deviations)}: {which}." : "")
+            : no > 0 ? $"Da. {LogAnalyzer.Dfir.Language.RoText.Capitalize(deviations)}: {which}. Aplicația nu a găsit singură nicio neconformitate"
+                + (dv > 0 ? $"; {LogAnalyzer.Dfir.Language.RoText.CountFem(dv, "verificare este", "verificări sunt")} DE VERIFICAT." : ".")
             : dv > 0 ? $"De lămurit. {LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(dv, "verificare arată", "verificări arată"))} fapte pe care numai organizația le poate confirma ca autorizate (DE VERIFICAT)."
             : allUndetermined ? $"Nu se știe. Nicio verificare aplicabilă nu a putut fi făcută (NEDETERMINAT), deci nu se poate spune nici că totul este în ordine. {coverage}"
             : applicable == 0 ? $"Nu se știe. Nicio verificare nu a fost evaluată. {coverage}"
             : $"Nimic neconform găsit în sursele citite. {coverage}";
         var areas = r.Checks.Where(c => c.Status == ControlStatus.Neconform).Select(c => c.Area).Distinct().ToList();
         string causes = UndeterminedCauses.Describe(r.Checks);
-        string seriousness = nc > 0 ? $"Neconformitățile privesc: {string.Join(", ", areas)}. Aplicația nu le dă o notă de gravitate: fiecare este o regulă nerespectată, de remediat sau de justificat în scris." + (nd > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare este NEDETERMINATĂ", "verificări sunt NEDETERMINATE"))}: {causes}." : "")
+        string seriousness = nc == 0 && no > 0 ? "Un răspuns NU al controlorului este o regulă nerespectată, de remediat sau de justificat în scris. Aplicația nu îi dă o notă de gravitate."
+                + (nd > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare este NEDETERMINATĂ", "verificări sunt NEDETERMINATE"))}: {causes}." : "")
+            : nc > 0 ? $"Neconformitățile privesc: {string.Join(", ", areas)}. Aplicația nu le dă o notă de gravitate: fiecare este o regulă nerespectată, de remediat sau de justificat în scris." + (nd > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare este NEDETERMINATĂ", "verificări sunt NEDETERMINATE"))}: {causes}." : "")
             : nd > 0 ? $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare NEDETERMINATĂ", "verificări NEDETERMINATE"))}: {causes}, deci nu se poate spune nici că totul este în ordine."
             : ok > 0 ? $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(ok, "verificare CONFORMĂ", "verificări CONFORME"))}, {dv} DE VERIFICAT." : "Nu există verificări evaluate.";
         string trust = ControlTrust.Sentence(r);
         var top = r.Checks.Where(c => c.Status == ControlStatus.Neconform).Take(3).Select(c => ControlConclusion.Finding(c).TrimEnd('.')).ToList();
         // plain counts, no score (docs/dfir/RESEARCH_2026-10-11_UX_NESPECIALISTI.md R9); what could not be checked is never counted as „în regulă”
-        string found = $"{LogAnalyzer.Dfir.Language.RoText.CountFem(nc, "problemă", "probleme")} · {dv} de lămurit cu organizația · {(nd == 1 ? "1 nu s-a putut verifica" : $"{nd} nu s-au putut verifica")} · {ok} în regulă" + (top.Count > 0 ? $". De exemplu: {string.Join("; ", top)}." : ".")
+        string found = $"{LogAnalyzer.Dfir.Language.RoText.CountFem(nc + no, "problemă", "probleme")}{(no == 0 ? "" : nc == 0 ? (no == 1 ? " (constatată de controlor)" : " (constatate de controlor)") : $" ({no} de la controlor)")} · {dv} de lămurit cu organizația · {(nd == 1 ? "1 nu s-a putut verifica" : $"{nd} nu s-au putut verifica")} · {ok} în regulă" + (top.Count > 0 ? $". De exemplu: {string.Join("; ", top)}." : ".")
             + (comparison is null ? "" : " " + comparison.Summary);
 
         var steps = new List<string>();
         if (!f.IsAdministrator) steps.Add("Reporniți aplicația ca administrator și rulați controlul din nou, ca jurnalul de securitate să poată fi citit.");
         if (nc > 0) steps.Add("Deschideți fiecare verificare NECONFORMĂ și citiți dovezile ei înainte de a o trece în procesul-verbal.");
+        if (no > 0) steps.Add($"Scrieți măsura, responsabilul și termenul pentru fiecare răspuns NU al controlorului ({which}).");
         if (dv > 0) steps.Add("Confirmați cu organizația faptele DE VERIFICAT (cine a autorizat, pe ce bază).");
         var undefined = profile.Where(s => !s.Defined).Select(s => s.Section).ToList();
         if (undefined.Count > 0) steps.Add($"Completați profilul de proceduri ({string.Join(", ", undefined.Take(3))}{(undefined.Count > 3 ? "…" : "")}): fără el, verificările respective nu pot da CONFORM.");
         if (comparison is { Worse.Count: > 0 }) steps.Add((comparison.Worse.Count == 1 ? "Priviți întâi verificarea înrăutățită față de controlul anterior: " : $"Priviți întâi cele {LogAnalyzer.Dfir.Language.RoText.Count(comparison.Worse.Count, "verificare înrăutățită", "verificări înrăutățite")} față de controlul anterior: ")
             + string.Join("; ", comparison.Worse.Select(x => $"{x.Id} {x.Title}")) + ".");
         steps.Add(SaveStep);
-        return new ControlResultScreen(headline, problem, seriousness, trust, found, steps.Take(MaxNextSteps).ToList(), coverage, nothing);
+        return new ControlResultScreen(headline, problem, seriousness, trust, found, steps.Take(MaxNextSteps).ToList(), coverage, nothing) { Level = nc + no > 0 ? "Critical" : dv + nd > 0 ? "High" : "" };
     }
 }

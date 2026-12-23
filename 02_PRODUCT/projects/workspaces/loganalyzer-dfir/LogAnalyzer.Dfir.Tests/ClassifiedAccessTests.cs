@@ -247,7 +247,7 @@ public sealed class ClassifiedAccessTests
         Assert.Contains(f, x => x.RuleId == "CLASSIFIED-ACCESS");
         Assert.All(f.Where(x => x.RuleId.StartsWith("CLASSIFIED-")), x => Assert.NotNull(RuleContracts.For(x.RuleId)));
 
-        var reg = new LogAnalyzer.Dfir.Registers.TransferRegister { Rows = [new() { RegistrationNumber = "TR-1", DateTime = T0.ToString("yyyy-MM-dd HH:mm"), Direction = "ieșire", Content = "plan.docx", MediumSerial = "SN9", Approver = "sef" }] };
+        var reg = new LogAnalyzer.Dfir.Registers.TransferRegister { Rows = [new() { RegistrationNumber = "TR-1", DateTime = LogAnalyzer.Dfir.Language.StationClock.Romanian(T0, "yyyy-MM-dd HH:mm"), Direction = "ieșire", Content = "plan.docx", MediumSerial = "SN9", Approver = "sef" }] };
         var withMedium = events.Append(new TimelineEvent
         {
             Time = Timestamp.FromUtc(T0.AddMinutes(-5).UtcDateTime, "", "test"), Source = "EventLog:Microsoft-Windows-Partition/Diagnostic", EvidenceId = "EV-1", EventId = "1006", Summary = "1006", Locator = "RecordID=1",
@@ -256,9 +256,8 @@ public sealed class ClassifiedAccessTests
         var ok = Wp14Rules.Run(withMedium, () => $"F-{++n:D4}", new Wp14Input { Scope = scope, Profile = profile, Transfers = reg, StationZone = TimeZoneInfo.Utc });
         Assert.Single(ok, x => x.RuleId == "CLASSIFIED-EXPORT-APPROVED");
         Assert.DoesNotContain(ok, x => x.RuleId == "CLASSIFIED-EXPORT-UNJUSTIFIED");
-        // the case does not declare the station's time zone: the register's hand-typed time cannot be compared, so nothing is approved
-        var noZone = Wp14Rules.Run(withMedium, () => $"F-{++n:D4}", new Wp14Input { Scope = scope, Profile = profile, Transfers = reg });
-        Assert.DoesNotContain(noZone, x => x.RuleId == "CLASSIFIED-EXPORT-APPROVED");
+        // the register is written on Romania's clock whatever the zone of the station: a station on UTC, or one whose zone the case does not say, reads it the same
+        Assert.Single(Wp14Rules.Run(withMedium, () => $"F-{++n:D4}", new Wp14Input { Scope = scope, Profile = profile, Transfers = reg }), x => x.RuleId == "CLASSIFIED-EXPORT-APPROVED");
         // without classified folders in the profile the rules say nothing (A10 of the station control reports the missing table)
         Assert.DoesNotContain(Wp14Rules.Run(events, () => "F", new Wp14Input { Scope = scope }), x => x.RuleId.StartsWith("CLASSIFIED-"));
     }

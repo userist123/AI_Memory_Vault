@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Services.Edition;
 using LogAnalyzer.Dfir.Devices;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Native;
 using Ro = LogAnalyzer.Dfir.Language.RoText;
@@ -1952,7 +1953,7 @@ public static partial class ControlEvaluator
             Add(r, "S04", "Software", "Actualizări offline aplicate și registrul actualizărilor", ControlStatus.Nedeterminat, "Lista actualizărilor instalate nu a putut fi citită." + NoRead);
         else
         {
-            var inPeriod = installed.Where(u => u.InstalledOn is { } d && d >= f.PeriodStartUtc.UtcDateTime.Date).OrderBy(u => u.InstalledOn).ToList();
+            var inPeriod = installed.Where(u => u.InstalledOn is { } d && DateOnly.FromDateTime(d) >= StationClock.Day(f.PeriodStartUtc)).OrderBy(u => u.InstalledOn).ToList();
             var reg = f.OfflineUpdateRegister;
             var regKbs = reg?.SelectMany(x => x.KbNumbers).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
             var notInRegister = reg is { Count: > 0 } ? inPeriod.Where(u => u.HotFixId.StartsWith("KB", StringComparison.OrdinalIgnoreCase) && !regKbs.Contains(u.HotFixId.Trim())).ToList() : [];
@@ -1976,7 +1977,7 @@ public static partial class ControlEvaluator
     /// <summary>
     /// S06 (C8): every antivirus signature update Defender logged in the period (event 2000, one per signature type of the same package) and the
     /// signatures in force now, compared with the antivirus rows of the offline update register. A row that names a version (1.419.200.0) matches
-    /// only that version; a row without one matches an update on the same date (±1 day: the register date is local, the log time UTC).
+    /// only that version; a row without one matches an update on the same date (±1 day: the row may be written the day after).
     /// </summary>
     private static void AntivirusSignatures(ControlReport r, StationFacts f, Func<string, string> S)
     {
@@ -2014,7 +2015,7 @@ public static partial class ControlEvaluator
         var rows = avRows.Select(x => (Row: x, Versions: SignatureVersionRegex().Matches(x.Package + " " + x.Notes).Select(m => m.Value).ToHashSet(),
             Date: LogAnalyzer.Dfir.Profile.ProfileTables.TryParseDate(x.Date, out var d) ? d.ToDateTime(TimeOnly.MinValue) : (DateTime?)null)).ToList();
         bool Covers((LogAnalyzer.Dfir.Registers.UpdateRow Row, HashSet<string> Versions, DateTime? Date) x, string v, DateTimeOffset t) =>
-            x.Versions.Count > 0 ? x.Versions.Contains(v) : x.Date is { } rd && Math.Abs((rd.Date - t.UtcDateTime.Date).TotalDays) <= 1;
+            x.Versions.Count > 0 ? x.Versions.Contains(v) : x.Date is { } rd && Math.Abs(DateOnly.FromDateTime(rd).DayNumber - StationClock.Day(t).DayNumber) <= 1;
         var unmatched = updates.Where(u => !rows.Any(x => Covers(x, u.Version, u.TimeUtc))).ToList();
         // rows the station does not reflect: newer than the signatures in force and naming no version the station has had
         var seen = updates.Select(u => u.Version).Append(version).Where(v => v.Length > 0).ToHashSet();
@@ -2023,7 +2024,7 @@ public static partial class ControlEvaluator
         var logStart = f.Coverage.FirstOrDefault(c => c.Channel == StationFactCollector.DefenderChannel)?.OldestUtc;
         bool rotated = logReadable && logStart is { } ls && ls > f.PeriodStartUtc;
         var notArrived = refAt is { } now0
-            ? rows.Where(x => x.Date is { } rd && rd.Date > now0.UtcDateTime.Date.AddDays(1) && !x.Versions.Overlaps(seen)).ToList() : [];
+            ? rows.Where(x => x.Date is { } rd && DateOnly.FromDateTime(rd) > StationClock.Day(now0).AddDays(1) && !x.Versions.Overlaps(seen)).ToList() : [];
 
         var ev = updates.Select(u => $"Semnături {u.Version} actualizate {ReportClock.Stamp(u.TimeUtc)}" + (unmatched.Contains(u) ? " · NU este în registru" : " · în registru"))
             .Concat(notArrived.Select(x => $"Registru: {x.Row.Date} {x.Row.Package} · nu apare pe stație"))

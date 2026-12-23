@@ -65,7 +65,7 @@ namespace LogAnalyzer.UI.ViewModels
     public partial class StationControlViewModel : IStationQuickControl
     {
         /// <summary>The home page's own hint, in place of a wizard hint (2026-10-22 round 2: the home page said „Apăsați „Înainte”” and has no such button).</summary>
-        public const string HomeHint = "Apăsați „Fă controlul stației” ca să verificați stația. Controlul doar citește; nu modifică stația.";
+        public const string HomeHint = "Apăsați „Pornește controlul” ca să verificați stația. Controlul doar citește; nu modifică stația.";
 
         /// <inheritdoc cref="IStationQuickControl.HomeStatus"/>
         public string HomeStatus => Array.IndexOf(FlowHints, Status) >= 0 || Status.Contains("„Înainte”", StringComparison.Ordinal) ? ""   // the sentence under the main button already says what happens (2026-10-23 round 4)
@@ -84,7 +84,7 @@ namespace LogAnalyzer.UI.ViewModels
         partial void OnSummaryChanged(string value) => OnPropertyChanged(nameof(ResultCounts));
 
         /// <summary>
-        /// „Fă controlul stației” (Home): the guided flow with its defaults, without the three „Înainte” clicks. The case scope is still asked when it is missing
+        /// „Pornește controlul” (Home): the guided flow with its defaults, without the three „Înainte” clicks. The case scope is still asked when it is missing
         /// (it is the authorisation of the control), the period is „de la ultimul control” (90 days when there is none) and the procedures are the profile's.
         /// </summary>
         public async Task RunQuickAsync()
@@ -96,7 +96,7 @@ namespace LogAnalyzer.UI.ViewModels
             ScopeAsked();   // one click skips step 4, where the marking field is: the report carries the proposal, said on the page
             if (PeriodChoice == ControlPeriodChoice.Custom && CustomDays <= 0) PeriodChoice = ControlPeriodChoice.SinceLastControl;
             // the confirmed scope (the order) says the period, unless one was chosen by hand
-            if (PeriodChoice == ControlPeriodChoice.SinceLastControl && LiveCase.ScopeConfirmedThisSession) OfferScopePeriod(LiveCase.CurrentScope, DateTimeOffset.UtcNow);
+            if ((_scopeFirstDay is not null || PeriodChoice == ControlPeriodChoice.SinceLastControl) && LiveCase.ScopeConfirmedThisSession) OfferScopePeriod(LiveCase.CurrentScope, DateTimeOffset.UtcNow);
             LoadProfileSections();
             // step through the flow with its validations (the period is computed by ValidatePeriod), stopping at the first refusal
             while (!_flow.Completed)
@@ -119,7 +119,7 @@ namespace LogAnalyzer.UI.ViewModels
         private ControlPeriodPlan QuickPlan() => ControlPeriodStart.From(AuditLogPath(), PreviousAnchorCode, DateTimeOffset.UtcNow);
 
         /// <summary>
-        /// „Perioada controlului: …” — what „Fă controlul stației” will check, recomputed when the paper code or the chosen period changes. The marking of the report is said in the same
+        /// „Perioada controlului: …” — what „Pornește controlul” will check, recomputed when the paper code or the chosen period changes. The marking of the report is said in the same
         /// place, before and after the control: one click passes over the step where its field is.
         /// </summary>
         public string PlannedPeriod
@@ -142,14 +142,14 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (scope?.PeriodToUtc is not { } to) return "";
             var last = DateOnly.FromDateTime(to.UtcDateTime);
-            return last >= RomanianDay(nowUtc) ? "" : $" Atenție: perioada ordinului s-a încheiat la {last.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)}; controlul nu se oprește la acea zi, ci citește până azi. Dacă ordinul a fost prelungit sau înlocuit, apăsați „Schimbă scopul…”.";
+            return last >= LogAnalyzer.Dfir.Language.StationClock.Day(nowUtc) ? "" : $" Atenție: perioada ordinului s-a încheiat la {last.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)}; controlul nu se oprește la acea zi, ci citește până azi. Dacă ordinul a fost prelungit sau înlocuit, apăsați „Schimbă scopul…”.";
         }
 
-        /// <summary>The first day „Fă controlul stației” will read from when the confirmed scope has a period that covers today; null otherwise.</summary>
+        /// <summary>The first day „Pornește controlul” will read from when the confirmed scope has a period that covers today; null otherwise.</summary>
         private static DateOnly? ConfirmedScopeFirstDay()
         {
             if (!LiveCase.ScopeConfirmedThisSession || LiveCase.CurrentScope is not { PeriodFromUtc: { } from, PeriodToUtc: { } to }) return null;
-            DateOnly first = DateOnly.FromDateTime(from.UtcDateTime), today = RomanianDay(DateTimeOffset.UtcNow);
+            DateOnly first = DateOnly.FromDateTime(from.UtcDateTime), today = LogAnalyzer.Dfir.Language.StationClock.Day(DateTimeOffset.UtcNow);
             return first <= today && DateOnly.FromDateTime(to.UtcDateTime) >= today ? first : null;
         }
         /// <summary>True while a letter of the marking is being told to the page: the period did not change, and working it out reads the whole audit.</summary>
@@ -160,7 +160,7 @@ namespace LogAnalyzer.UI.ViewModels
         void IStationQuickControl.ExportForOfficer() => ExportForOfficer();
         void IStationQuickControl.ExportSignedMediaHistory() => ExportMediaHistory();
 
-        /// <summary>„Deschide raportul”: the report of this control, saved in the case the first time, then opened (no dialog).</summary>
+        /// <summary>„Raportul controlului (PDF)” on Acasă: the report of this control, saved in the case the first time, then opened (no dialog).</summary>
         private void OpenReport()
         {
             if (_report is null) { Status = "Rulați întâi controlul."; return; }

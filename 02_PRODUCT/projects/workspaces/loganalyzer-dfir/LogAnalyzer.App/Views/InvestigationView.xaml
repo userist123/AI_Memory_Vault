@@ -4,7 +4,8 @@
              xmlns:local="clr-namespace:LogAnalyzer.UI.Views"
              xmlns:ctrl="clr-namespace:LogAnalyzer.UI.Views.Controls"
              xmlns:views="clr-namespace:LogAnalyzer.UI.Views"
-             xmlns:services="clr-namespace:LogAnalyzer.UI.Services">
+             xmlns:services="clr-namespace:LogAnalyzer.UI.Services"
+             xmlns:cov="clr-namespace:LogAnalyzer.Dfir.Coverage;assembly=LogAnalyzer.Dfir.Core">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <!-- the one primary action of the moment: „Pornește analiza” while the form is shown, the report once there is a result (never both) -->
@@ -168,7 +169,7 @@
                         <ComboBox AutomationProperties.Name="Pentru cine este raportul" ItemsSource="{Binding ReportAudienceLabels}" SelectedIndex="{Binding ReportAudienceIndex}" ToolTip="{Binding ReportAudienceDescription}" Width="230" Margin="0,0,16,6"/>
                     </StackPanel>
                     <Button Content="Vezi constatările" Command="{Binding ShowFindingsCommand}" Click="OnShowResults" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.AutomationId="InvestigationShowFindings" Margin="0,0,6,6"/>
-                    <Button Content="Folder caz" Command="{Binding OpenCaseCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,6"/>
+                    <Button Content="Deschide folderul cazului" Command="{Binding OpenCaseCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,6"/>
                     <Button Content="Amprente pentru registrul de custodie" Command="{Binding CloseCaseCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,6"
                             ToolTip="Afișează amprentele (capetele) lanțurilor de custodie și de audit, de înscris în registrul de custodie cu semnătură și dată. Nu închide cazul."/>
                     <Button Content="Investigație nouă" Command="{Binding NewInvestigationCommand}" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.AutomationId="InvestigationNew" Margin="0,0,0,6"/>
@@ -662,6 +663,7 @@
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding CoverageLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding CoverageAxis}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{x:Static cov:CoverageTimeline.Legend}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <DockPanel DockPanel.Dock="Bottom"><TextBlock DockPanel.Dock="Top" Text="Lacune posibile:" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,2"/><ListBox ItemsSource="{Binding CoverageGapLines}" MaxHeight="120" Margin="0,6,0,0" AutomationProperties.Name="Lacune posibile în acoperire">
                         <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate></ListBox.ItemTemplate>
                     </ListBox></DockPanel>
@@ -1107,7 +1109,7 @@
                             </DataGrid.RowStyle>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Rezultat" Binding="{Binding Status, Converter={x:Static local:ChecklistStatusTextConverter.Instance}}" Width="90" MinWidth="90"/>
-                                <DataGridTextColumn Header="Condiție" Binding="{Binding Title}" Width="2*" MinWidth="90"/>
+                                <DataGridTextColumn Header="Condiție" Binding="{Binding Title}" Width="2*" MinWidth="90" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                                 <DataGridTextColumn Header="Detalii" Binding="{Binding Detail}" Width="3*" MinWidth="80"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                             </DataGrid.Columns>
                         </DataGrid>

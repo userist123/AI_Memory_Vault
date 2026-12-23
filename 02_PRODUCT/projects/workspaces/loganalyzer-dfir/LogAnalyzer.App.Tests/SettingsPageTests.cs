@@ -114,7 +114,7 @@ public sealed partial class SettingsPageTests : IDisposable
         Assert.Contains("<KeyBinding Key=\"OemComma\" Modifiers=\"Control\" Command=\"{Binding OpenSettingsCommand}\"/>", main);
         var tabs = Regex.Matches(main, "<TabItem><ctrl:LazyPage>.*?</ctrl:LazyPage></TabItem>", RegexOptions.Singleline);
         Assert.Contains("<views:SettingsView DataContext=\"{Binding Settings}\"/>", tabs[RoleProfiles.TabSettings].Value);
-        Assert.Equal(RoleProfiles.TabSettings, tabs.Count - 1);
+        Assert.Equal(RoleProfiles.TabLocalAccounts, tabs.Count - 1);   // the page added after the settings
     }
 
     [Fact]

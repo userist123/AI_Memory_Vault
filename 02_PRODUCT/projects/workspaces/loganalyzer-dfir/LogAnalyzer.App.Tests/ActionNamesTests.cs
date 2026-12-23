@@ -9,7 +9,7 @@ using Xunit;
 
 namespace LogAnalyzer.App.Tests;
 
-/// <summary>T9-23: one thing has one name. The pages are read as XML; another name is allowed only where the list below still holds it.</summary>
+/// <summary>T9-23: one thing has one name, on every page. The pages are read as XML.</summary>
 public sealed class ActionNamesTests
 {
     private static readonly Dictionary<string, string> OtherNames = new(StringComparer.Ordinal)
@@ -29,22 +29,6 @@ public sealed class ActionNamesTests
         ["HomeView.xaml|Deschide raportul"] = ActionNames.ControlReportPdf,
     };
 
-    /// <summary>Still to be renamed, "page|words". This list only gets shorter: remove the line together with the rename.</summary>
-    private static readonly string[] ToBeEmptied =
-    [
-        "HomeView.xaml|Fă controlul stației",
-        "HomeView.xaml|Semnează ca ofițer",
-        "HomeView.xaml|Deschide raportul",
-        "StationControlView.xaml|Verificator",
-        "StationControlView.xaml|Verificator:",
-        "StationControlView.xaml|Raport pentru proces-verbal (PDF)",
-        "StationControlView.xaml|Rulează controlul",
-        "StationControlView.xaml|Salvează raportul (PDF)",
-        "StationControlView.xaml|Folder rapoarte",
-        "InvestigationView.xaml|Folder caz",
-        "ChainOfCustodyView.xaml|Deschide dosarul cazului",
-    ];
-
     private static string App([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "..", "LogAnalyzer.App");
 
     [Fact]
@@ -58,7 +42,7 @@ public sealed class ActionNamesTests
                 .Select(a => Path.GetFileName(p) + "|" + a.Value.Replace("_", ""))
                 .Where(f => OtherNames.ContainsKey(f[(f.IndexOf('|') + 1)..]) || OtherNamesOnOnePage.ContainsKey(f)))
             .Distinct().ToList();
-        var added = found.Except(ToBeEmptied).Select(f => f + " -> " + (OtherNamesOnOnePage.TryGetValue(f, out var name) ? name : OtherNames[f[(f.IndexOf('|') + 1)..]])).ToList();
+        var added = found.Select(f => f + " -> " + (OtherNamesOnOnePage.TryGetValue(f, out var name) ? name : OtherNames[f[(f.IndexOf('|') + 1)..]])).ToList();
         Assert.True(added.Count == 0, "Alt nume pentru o acțiune care are deja unul: " + string.Join("; ", added));
     }
 }

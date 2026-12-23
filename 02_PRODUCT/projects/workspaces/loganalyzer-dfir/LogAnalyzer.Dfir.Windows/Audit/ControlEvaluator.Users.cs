@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Profile;
 using LogAnalyzer.Dfir.Registers;
 using Ro = LogAnalyzer.Dfir.Language.RoText;
@@ -35,7 +36,7 @@ public static partial class ControlEvaluator
         }
 
         int maxTraining = ProcedureProfile.EffectiveTrainingMaxAgeDays(f.TrainingMaxAgeDays);
-        var today = DateOnly.FromDateTime(f.CollectedUtc.UtcDateTime);
+        var today = StationClock.Day(f.CollectedUtc);
         var latestAllowed = today.AddDays(UsersRegister.FutureToleranceDays);
         var evidence = new List<string>();
         var nonConform = new List<string>();

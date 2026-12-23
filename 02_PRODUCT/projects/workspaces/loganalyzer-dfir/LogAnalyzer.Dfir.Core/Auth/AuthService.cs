@@ -179,9 +179,9 @@ public sealed partial class AuthService
     private bool _reportingMove;
 
     /// <summary>
-    /// Registers the audit head seal; when the key was just created, an existing intact chain is sealed once (trusted on first use): true. A witness says that it is not the first use: there
-    /// was a key and it is gone. When the audit does not have the entry that witness saw, it is another one: the witness is kept aside, and next to a list of accounts such an audit is not
-    /// sealed here but by the primary administrator (<see cref="ResealAudit"/>), or a rewritten audit would be made good by deleting its key.
+    /// Registers the audit head seal; when the key was just created, the audit that only the start itself has written in is sealed once: true. Any other audit without its key is left broken for
+    /// the primary administrator (<see cref="ResealAudit"/>), and so is one next to a list of accounts: who deleted the key could have written the list, the entry that vouches for it and an
+    /// approval (review R17A, 23.12.2026). A witness that saw an entry which this audit does not have belongs to another audit and is kept aside.
     /// </summary>
     private bool SealAudit()
     {
@@ -193,12 +193,12 @@ public sealed partial class AuthService
         {
             var chain = new HashChain(AuditPath);
             var seen = _witness?.Read();
-            bool sameAudit = seen is { } w && chain.Contains(w.Seq, w.Hash), sealedBefore = File.Exists(HashChain.HeadPath(AuditPath));
-            _keyMadeAgain = sealedBefore || sameAudit;
-            _sealOfAnotherKey = sealedBefore;
+            bool sameAudit = seen is { } w && chain.Contains(w.Seq, w.Hash), sealedBefore = File.Exists(HashChain.HeadPath(AuditPath)), used = File.Exists(AccountsPath) || !OnlyTheStartWrote();
+            _keyMadeAgain = sealedBefore || sameAudit || used;
+            _sealOfAnotherKey = sealedBefore || used;
             _witnessOfAnotherAudit = seen is not null && !sameAudit;
             if (_witnessOfAnotherAudit) _witness!.KeepAside(changedOutside: false);
-            if (sealedBefore || chain.Head().Seq == 0 || _witnessOfAnotherAudit && File.Exists(AccountsPath)) return false;     // left broken where there is something to break: VerifyAudit reports it
+            if (sealedBefore || used || chain.Head().Seq == 0) return false;     // left broken where there is something to break: VerifyAudit reports it
             chain.Reseal();
             return true;
         }
@@ -206,6 +206,21 @@ public sealed partial class AuthService
         // This process may not write the store (e.g. a standard user while the audit file was written by an administrator): the constructor must
         // not stop the application from starting. Nothing is hidden: the same write failure is raised by the first audited operation (sign-in).
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
+    }
+
+    /// <summary>What a start writes by itself, before anybody has an account.</summary>
+    private static readonly string[] WrittenByTheStart =
+        [AppInstallDate.FirstStartEvent, ClockMemory.Event, EditionPolicyVersionEvent, EarlierAudit.Event, "auth.chain_sealed", "auth.chain_key_made_again", "auth.witness_moved_aside"];
+
+    private bool OnlyTheStartWrote()
+    {
+        if (!File.Exists(AuditPath)) return true;
+        try
+        {
+            return HashChain.Lines(HashChain.ReadAllShared(AuditPath)).Where(l => !string.IsNullOrWhiteSpace(l))
+                .All(l => System.Text.Json.JsonSerializer.Deserialize<AuthAuditEntry>(l, Json.Line) is { AccountsSha256: null or "" } e && WrittenByTheStart.Contains(e.Event));
+        }
+        catch (System.Text.Json.JsonException) { return false; }
     }
 
     private void RecordFirstSeal()
@@ -243,7 +258,7 @@ public sealed partial class AuthService
             foreach (var e in _foundNow) Audit(EarlierAudit.Event, "aplicație", "", "warning", "earlier_audit", e.Detail);
             if (_sealOfAnotherKey)
             {
-                Audit("auth.chain_key_made_again", "aplicație", "", "warning", "key_missing", "cheia de sigilare a auditului lipsea și a fost creată din nou; sigiliul făcut cu cheia veche nu mai poate fi verificat");
+                Audit("auth.chain_key_made_again", "aplicație", "", "warning", "key_missing", "cheia de sigilare a auditului lipsea și a fost creată din nou; sigiliul vechi nu mai poate fi verificat");
                 _sealOfAnotherKey = false;
             }
         }

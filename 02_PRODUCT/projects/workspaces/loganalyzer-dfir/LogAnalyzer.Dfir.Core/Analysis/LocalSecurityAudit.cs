@@ -101,7 +101,7 @@ public static class LocalSecurityAudit
         if (F(row, "AuditSuccess") == "necunoscut" || F(row, "AuditFailure") == "necunoscut")
         {
             res.Gaps.Add(new EvidenceGap($"Politica de audit: {name}", EvidenceStatus.Failed, $"textul setării „{F(row, "Setting")}” nu a putut fi interpretat",
-                "Setarea nu poate fi evaluată: lipsa unei constatări nu înseamnă că auditarea este pornită", $"auditpol /get /subcategory:{MV.Dq(F(row, "Subcategory"))}", "Da, pe stație, cu drepturi de administrator"));
+                "Setarea nu poate fi evaluată: lipsa unei constatări nu înseamnă că auditarea este pornită", MV.AuditPolicyQuery(F(row, "Subcategory"), F(row, "SubcategoryGuid")), "Da, pe stație, cu drepturi de administrator"));
             return null;
         }
         return row;

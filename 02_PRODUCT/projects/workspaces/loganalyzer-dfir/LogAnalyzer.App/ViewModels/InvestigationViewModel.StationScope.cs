@@ -66,7 +66,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (LiveCase.CurrentScope is not { IsConfirmed: true } s) { ProposeScopeMarking(); return null; }
             var station = StationValues(s);
             var form = FormValues();
-            bool changed = _copiedFrom is { } old && ScopeForm.Changes(old, s).Count > 0;
+            bool changed = _copiedFrom is { } old && ScopeForm.Changes(old, s).Count > 0, first = _copiedFrom is null;
             // untouched: every field that says something says what was copied (or is the marking the application proposed)
             bool untouched = Enumerable.Range(0, form.Length).All(i =>
                 IsEmptyValue(form[i]) || Equals(form[i], _copied[i]) || i == MarkingField && ScopeMarking == _scopeMarkingProposed);
@@ -87,10 +87,10 @@ namespace LogAnalyzer.UI.ViewModels
                     if (IsEmptyValue(FormValues()[i]) && !IsEmptyValue(station[i])) { PutValue(i, station[i]); filled.Add(ScopeFieldNames[i]); }
             if (ScopeMarking.Length > 0 && ScopeMarking == _scopeMarkingProposed) _copied[MarkingField] = ScopeMarking;
             var added = filled.Count == 0 ? "" : "Am completat din scopul stației (fereastra „Scopul cazului stației”) numai câmpurile goale: " + string.Join(", ", filled) + ". ";
-            if (filled.Count > 0 || changed) _copiedFrom = s;
-            var differences = changed ? ScopeForm.Changes(BuildScope(), s) : [];
+            if (filled.Count > 0 || changed || first) _copiedFrom = s;
+            var differences = changed || first ? ScopeForm.Changes(BuildScope(), s) : [];
             if (differences.Count > 0)
-                return "Scopul stației este altul decât cel din formular (a fost schimbat după ce l-am copiat aici). Am păstrat ce ați scris dumneavoastră. " + added +
+                return $"Scopul stației este altul decât cel din formular ({(changed ? "a fost schimbat după ce l-am copiat aici" : "formularul a fost scris separat")}). Am păstrat ce ați scris dumneavoastră. " + added +
                        "Diferă (formular → stație): " + string.Join("; ", differences) + ". Nu s-a pornit nimic: verificați și apăsați din nou.";
             return filled.Count == 0 ? null : added + "Ce ați scris dumneavoastră a rămas. Nu s-a pornit nimic: verificați și apăsați din nou.";
         }

@@ -122,7 +122,8 @@ public static class CorrectiveActions
 
     /// <summary>
     /// The controller's answers in the register: a „NU” is a non-conformity that asks for a measure like a NECONFORM check. „Da” closes one carried from an
-    /// earlier control; any other answer leaves a carried one open. A row added at this control goes away when its answer is no longer „NU”.
+    /// earlier control; any other answer leaves a carried one open. A row added at this control goes away when its answer is no longer „NU”; one in which somebody
+    /// wrote stays, closed, and opens again with the next „NU”.
     /// </summary>
     public static void SyncManual(IList<CorrectiveAction> items, IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult> manual, DateTimeOffset collectedUtc)
     {
@@ -136,7 +137,15 @@ public static class CorrectiveActions
                 continue;
             }
             if (a.ClosedBy.Length > 0) continue;   // closed by the officer: his own act
-            if (a.CarriedFromUtc is null) { if (answer != LogAnalyzer.Dfir.Flow.ManualAnswer.No) items.Remove(a); continue; }
+            if (a.CarriedFromUtc is null)
+            {
+                bool no = answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No, written = (a.Measure + a.Responsible + a.Deadline).Trim().Length > 0;
+                if (!no && !written) { items.Remove(a); continue; }
+                a.State = no ? CorrectiveState.Deschisa : CorrectiveState.Inchisa;
+                a.ClosedUtc = no ? null : collectedUtc;
+                a.Note = no ? "" : $"Închisă: controlorul a schimbat răspunsul la întrebarea {q.Id}, care nu mai este NU.";
+                continue;
+            }
             bool yes = answer == LogAnalyzer.Dfir.Flow.ManualAnswer.Yes;
             a.State = yes ? CorrectiveState.Inchisa : CorrectiveState.Deschisa;
             a.ClosedUtc = yes ? collectedUtc : null;

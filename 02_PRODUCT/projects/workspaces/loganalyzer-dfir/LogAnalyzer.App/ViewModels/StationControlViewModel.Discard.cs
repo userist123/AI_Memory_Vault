@@ -87,7 +87,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>
         /// Leaves nothing of the previous control. What a person typed for a control whose report was SAVED (manual answers, notes, measures, registration number, marking) goes with
-        /// it, however the next one is started („Control nou”, Ctrl+Enter, „Rulează controlul”). What no saved report holds stays: a control that was only run is
+        /// it, however the next one is started („Control nou”, Ctrl+Enter, „Pornește controlul”). What no saved report holds stays: a control that was only run is
         /// repeated after a file is repaired, and an hour of answers must not be lost with it (review R11B, M3).
         /// </summary>
         private void DiscardControl()

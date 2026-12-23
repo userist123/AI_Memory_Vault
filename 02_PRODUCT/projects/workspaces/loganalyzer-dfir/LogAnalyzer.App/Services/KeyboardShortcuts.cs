@@ -23,7 +23,7 @@ namespace LogAnalyzer.UI.Services
             new("Esc, în căutarea din antet", "Închide lista cu ce s-a găsit.", "Escape"),
             new("Ctrl + Shift + L", "Blochează sesiunea acum; deblocarea cere cardul sau parola.", "L", "Control+Shift"),
             new("Ctrl + Enter", "Face controlul stației cu opțiunile obișnuite; rezultatul apare pe „Acasă”.", "Enter", "Control"),
-            new("Ctrl + O", "Deschide raportul controlului făcut.", "O", "Control"),
+            new("Ctrl + O", "Salvează raportul controlului (PDF) și îl deschide.", "O", "Control"),
             new("Ctrl + Shift + S", "Semnează raportul ca ofițer; Windows cere PIN-ul cardului.", "S", "Control+Shift"),
             new("Ctrl + E", "Exportă pentru ofițer raportul și jurnalul.", "E", "Control"),
         ];

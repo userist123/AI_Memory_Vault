@@ -42,7 +42,7 @@ Se parcurge în ordine, înainte de orice distribuție externă. Există trei ex
 - [ ] „Despre și licență” arată versiunea, modulul, titularul, expirarea și drepturile
 - [ ] Import EVTX și folder de probe; cronologia se populează
 - [ ] Sigma/YARA rulează pe cazul importat
-- [ ] „Raport de incident (PDF)” și „Raport pentru proces-verbal (PDF)” se generează corect
+- [ ] „Raport de incident (PDF)” și „Raportul controlului (PDF)” se generează corect
 - [ ] Export STIX 2.1 / MISP (Arhipelag, Continent): fișierul se deschide și conține indicatorii sesiunii
 - [ ] Chain of custody: SHA-256 la intake, probe read-only, jurnalul de custodie este complet
 

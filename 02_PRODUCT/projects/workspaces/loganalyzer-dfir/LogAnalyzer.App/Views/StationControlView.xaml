@@ -130,24 +130,15 @@
             </Expander>
         </Border>
 
-        <!-- T1-21: „Cine a lucrat și când” and „Raport pentru proces-verbal” on Acasă open this page; without a finished control it says why they are not here -->
-        <TextBlock Text="„Cine a lucrat și când” și „Raport pentru proces-verbal” se obțin dintr-un control încheiat. Încă nu este niciunul pe ecran: parcurgeți pașii de mai sus și apăsați „Pornește controlul”."
+        <!-- T1-21: „Cine a lucrat și când” and „Raportul controlului (PDF)” on Acasă open this page; without a finished control it says why they are not here -->
+        <TextBlock Text="„Cine a lucrat și când” și „Raportul controlului (PDF)” se obțin dintr-un control încheiat. Încă nu este niciunul pe ecran: parcurgeți pașii de mai sus și apăsați „Pornește controlul”."
                    TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12">
             <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasResult}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
         </TextBlock>
 
         <!-- T9-5: after a control the answer comes first: what was found, then the list; everything else is under the list -->
         <StackPanel x:Name="ResultHeadline" Margin="0,0,0,8" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
-            <TextBlock Text="{Binding Result.Headline}" FontSize="18" FontWeight="Bold" TextWrapping="Wrap">
-                <TextBlock.Style><Style TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding WorstState}" Value="Neconform"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/></DataTrigger>
-                        <DataTrigger Binding="{Binding WorstState}" Value="DeVerificat"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/></DataTrigger>
-                        <DataTrigger Binding="{Binding WorstState}" Value="Nedeterminat"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/></DataTrigger>
-                    </Style.Triggers>
-                </Style></TextBlock.Style>
-            </TextBlock>
+            <TextBlock Text="{Binding Result.Headline}" Style="{StaticResource AlarmTitleStyle}" Tag="{Binding Result.Level}"/>
             <TextBlock Text="{Binding Status}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
         </StackPanel>
         </StackPanel>
@@ -398,7 +389,7 @@
                 </Button>
                 <TextBlock Text="{Binding ReportMarkingLine}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.HelpText="Marcajul tipărit pe raport"/>
                 <WrapPanel Margin="0,12,0,0">
-                    <Button Content="Raport pentru proces-verbal (PDF)" Command="{Binding SaveReportCommand}" Margin="0,0,8,6"
+                    <Button Content="Raportul controlului (PDF)" Command="{Binding SaveReportCommand}" Margin="0,0,8,6"
                             ToolTip="Salvează raportul în cazul stației și îl deschide. O copie în alt loc: „Salvează o copie…”."/>
                     <Button Content="Salvează o copie…" Command="{Binding SaveReportCopyCommand}" Margin="0,0,8,6" ToolTip="O copie a raportului în alt folder (pornește din folderul folosit data trecută); originalul rămâne în caz."/>
                     <Button Content="Exportă pentru ofițer" Command="{Binding ExportForOfficerCommand}" Margin="0,0,8,6"
@@ -661,16 +652,16 @@
                 </StackPanel>
                 <TextBlock Text="{Binding PostureLine}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,16,0"/>
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Verificator:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBox AutomationProperties.Name="Verificator" Text="{Binding Inspector, UpdateSourceTrigger=PropertyChanged}" Width="170" Margin="0,0,16,0"/>
+                    <TextBlock Text="Cine controlează:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox AutomationProperties.Name="Cine controlează" Text="{Binding Inspector, UpdateSourceTrigger=PropertyChanged}" Width="170" Margin="0,0,16,0"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="Observații:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBox AutomationProperties.Name="Observații" Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,0,16,0"/>
                 </StackPanel>
-                <Button Content="Rulează controlul" Command="{Binding RunCommand}" Margin="0,0,6,0"/>
-                <Button Content="Salvează raportul (PDF)" Command="{Binding SaveReportCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                <Button Content="Folder rapoarte" Command="{Binding OpenCaseFolderCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
+                <Button Content="Pornește controlul" Command="{Binding RunCommand}" Margin="0,0,6,0"/>
+                <Button Content="Raportul controlului (PDF)" Command="{Binding SaveReportCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                <Button Content="Deschide folderul rapoartelor" Command="{Binding OpenCaseFolderCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="Motiv corectare ceas:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBox AutomationProperties.Name="Motiv corectare ceas" Text="{Binding ClockAckReason, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,6,0"/>

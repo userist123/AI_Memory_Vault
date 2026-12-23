@@ -1,8 +1,7 @@
 namespace LogAnalyzer.UI.Services
 {
     /// <summary>
-    /// One name for one thing (T9-23): the words of the actions that more than one page offers. A page writes exactly these words;
-    /// <c>ActionNamesTests</c> lists the places that still use another name.
+    /// One name for one thing (T9-23): the words of the actions that more than one page offers. A page writes exactly these words (<c>ActionNamesTests</c>).
     /// </summary>
     public static class ActionNames
     {

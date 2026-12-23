@@ -21,9 +21,12 @@ public static class TimelineCsv
     {
         using var w = new CsvWriter(path, Header);
         foreach (var e in events)
-            w.WriteRow(new object?[] { e.Time.Utc?.ToString("o") ?? "", e.TimeSemantics, e.Source, e.EventId, e.Provider, e.Host, e.User, e.Process, e.Pid, e.Path, e.RemoteIp, e.RemotePort, e.Dns, e.Summary, e.Classification.ToSpec(), e.EvidenceId, e.Locator, e.SourceSha256, e.ParserId, e.ParserVersion,
+        {
+            var (ip, port) = LogAnalyzer.Dfir.Analysis.OutsideConnections.Kept(e);
+            w.WriteRow(new object?[] { e.Time.Utc?.ToString("o") ?? "", e.TimeSemantics, e.Source, e.EventId, e.Provider, e.Host, e.User, e.Process, e.Pid, e.Path, ip, port, e.Dns, e.Summary, e.Classification.ToSpec(), e.EvidenceId, e.Locator, e.SourceSha256, e.ParserId, e.ParserVersion,
                                        e.Time.Raw, e.Time.ConversionMethod, e.TimeZoneBasis, e.TimeUncertainty, e.SemanticType.ToSpec(),
                                        LogAnalyzer.Dfir.Language.TimeSources.Ro(e.TimeSemantics) });
+        }
     }
 
     /// <summary>Reads a timeline.csv. A file without the mandatory columns (TimeUtc, Source, EvidenceId, Summary) is refused with the reason.</summary>

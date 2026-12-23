@@ -32,6 +32,6 @@ namespace LogAnalyzer.UI.ViewModels
             System.Environment.MachineName,
             LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(null, out _).Unit,
             LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified,
-            NetworkStation: !IsAirGappedMode);
+            NetworkStation: LogAnalyzer.Core.Services.Edition.StationPostureContext.Current != LogAnalyzer.Core.Services.Edition.StationPosture.Standalone);
     }
 }

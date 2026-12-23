@@ -201,16 +201,24 @@ public sealed class AuthStoreProtectionTests : IDisposable
         Assert.Equal(ChainStatus.Valid, svc.VerifyAudit().Status);
     }
 
-    [Fact]
-    public void An_existing_unsealed_chain_is_sealed_once_when_the_key_is_first_created_and_that_is_audited()
+    /// <summary>The first start of a station: the application writes its first record before the key exists. An audit that was used is another matter (EarlierAuditTests).</summary>
+    private void FirstStart()
     {
-        Activity(Plain());
+        Directory.CreateDirectory(_dir);
+        Assert.True(AppInstallDate.RecordFirstStart(AuditPath, T0));
+    }
+
+    [Fact]
+    public void The_record_of_the_first_start_is_sealed_when_the_key_is_first_created_and_that_is_audited()
+    {
+        FirstStart();
         Assert.False(File.Exists(HashChain.HeadPath(AuditPath)));
         _keyCreated = true;
         var svc = Svc();
         _keyCreated = false;
         Assert.Contains("auth.chain_sealed", File.ReadAllText(AuditPath));
         Assert.Equal(ChainStatus.Valid, svc.VerifyAudit().Status);
+        Activity(svc);
         Assert.True(svc.SignInWithPassword(Admin, Pw).Ok);
         Assert.Equal(ChainStatus.Valid, svc.VerifyAudit().Status);
     }
@@ -244,7 +252,7 @@ public sealed class AuthStoreProtectionTests : IDisposable
     [Fact]
     public void A_seal_that_could_not_be_recorded_is_reported_not_silent()
     {
-        Activity(Plain());
+        FirstStart();
         File.SetAttributes(AuditPath, FileAttributes.ReadOnly);
         try
         {

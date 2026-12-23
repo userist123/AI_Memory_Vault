@@ -62,7 +62,7 @@ public static class ControlReportPdf
                 h.Item().Text($"Perioada controlată: {L(f.PeriodStartUtc)} – {L(f.PeriodEndUtc)}  · colectat {L(f.CollectedUtc)} · " +
                               $"Modulul: {LogAnalyzer.Core.Services.Edition.ModuleCatalog.DisplayName(f.Posture)} · nivelul stației: {LogAnalyzer.Dfir.Profile.StationLevelRules.Describe(f.StationLevel)} · drepturi de administrator: {(f.IsAdministrator ? "da" : "NU (rezultate incomplete)")}")
                     .FontSize(7.5f).FontColor(Muted);
-                h.Item().Text($"Verificator: {inspector}").FontSize(7.5f).FontColor(Muted);
+                h.Item().Text($"Cine controlează: {inspector}").FontSize(7.5f).FontColor(Muted);
                 h.Item().PaddingTop(4).LineHorizontal(1).LineColor(Ink);
             });
 

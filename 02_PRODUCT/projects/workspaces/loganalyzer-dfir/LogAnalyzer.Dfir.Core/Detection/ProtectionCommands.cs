@@ -521,7 +521,6 @@ public static class ProtectionCommands
             if (s.Words.Count == 0 || IsMention(s, shell)) return;
             RunsKept(s, scope, depth);
             var tried = new HashSet<string>(StringComparer.Ordinal);
-            int again = 0;
             for (int i = shell == Shell.Cmd ? AfterIf(s.Words) : 0; i < s.Words.Count; i++)
             {
                 var w = s.Words[i];
@@ -540,9 +539,7 @@ public static class ProtectionCommands
                     return;
                 }
                 if (shell == Shell.PowerShell && name is "start-process" or "saps" or "start") { StartProcess(s, i, scope, depth); return; }
-                // „psexec -u sc sc stop x”: a later word with the same name can be the command. One is read too, not all: a text that is nothing but names would ask for all the words after
-                // each of them
-                if ((Commands.Contains(name) || ClearsLog(name)) && (tried.Add(name) || again++ == 0))
+                if ((Commands.Contains(name) || ClearsLog(name)) && tried.Add(name))
                 {
                     var (args, raw) = Arguments(s, i + 1, scope, name == "wevtutil" || ClearsLog(name));
                     var changes = Read(name, args, raw, () => Services(s, i, scope));

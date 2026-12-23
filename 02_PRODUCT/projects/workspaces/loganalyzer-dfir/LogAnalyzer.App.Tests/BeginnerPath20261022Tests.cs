@@ -422,7 +422,7 @@ public sealed class BeginnerPath20261022Tests : IDisposable
                     var offer = LogicalDescendants(panel).OfType<System.Windows.Controls.Button>().Single();
                     Assert.Equal(shown, EffectivelyVisible(offer));
                     // the one main action is there in both levels, with its one-line explanation
-                    Assert.True(EffectivelyVisible(FindByName<System.Windows.Controls.Button>(view, "Fă controlul stației")));
+                    Assert.True(EffectivelyVisible(FindByName<System.Windows.Controls.Button>(view, "Pornește controlul")));
                     Assert.True(EffectivelyVisible(LogicalDescendants(view).OfType<System.Windows.Controls.TextBlock>().Single(t => t.Text == HomeViewModel.WhatHappensQuickControlText)));
                     // the anchor code is not on Home any more
                     Assert.DoesNotContain(LogicalDescendants(view).OfType<System.Windows.Controls.TextBox>(), t => System.Windows.Automation.AutomationProperties.GetName(t).Contains("controlul anterior"));

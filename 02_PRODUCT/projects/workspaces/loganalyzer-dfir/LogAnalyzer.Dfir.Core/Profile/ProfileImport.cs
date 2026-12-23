@@ -80,10 +80,16 @@ public static class ProfileImport
         var zones = target.Zones.Select(z => z.Name.Trim()).ToList();
         if (table == ProfileTable.Zones) zones = [];
         int rejected = 0;
+        int named = first == 1 ? lines[0].Fields.Count : int.MaxValue;
         for (int i = first; i < lines.Count; i++)
         {
-            var (lineNo, f) = lines[i];
+            var (lineNo, f, _) = lines[i];
             if (f.All(string.IsNullOrWhiteSpace)) continue;
+            if (WhyMisread(lines[i], named, map[0]) is { } misread)
+            {
+                issues.Add(new ProfileIssue(table, lineNo, misread));
+                rejected++; continue;
+            }
             var cells = map.Select(ix => ix >= 0 && ix < f.Count ? f[ix].Trim() : "").ToArray();
             if (table is ProfileTable.Holidays or ProfileTable.MaintenanceWindows) { int at = table == ProfileTable.Holidays ? 0 : 1; cells[at] = ProfileTables.NormalizeDate(cells[at]); }
             if (f.Count > cols.Count && map.SequenceEqual(Enumerable.Range(0, cols.Count)))
@@ -105,20 +111,49 @@ public static class ProfileImport
 
     // ---- minimal RFC 4180 reader (quotes, embedded delimiters / newlines); delimiter = tab, semicolon or comma, whichever the header line uses ----
 
-    internal sealed record Record(int Line, List<string> Fields);
+    /// <param name="OpenQuote">A value began with „"” and does not end with one: the mark is kept as a character, so that the next lines stay lines.</param>
+    internal sealed record Record(int Line, List<string> Fields, bool OpenQuote = false);
+
+    /// <summary>
+    /// Why a line cannot be trusted to be one row with its values in their places; null when it can. A value that holds the delimiter without quotation marks moves the ones after it: with the
+    /// columns named in the first line (<paramref name="named"/> of them), one more value than names shows it.
+    /// </summary>
+    internal static string? WhyMisread(Record r, int named, int identity)
+    {
+        const string LeftOut = "; rândul nu a fost adăugat";
+        if (r.OpenQuote) return "o ghilimea (\") deschisă la începutul unei valori nu este închisă la sfârșitul ei" + LeftOut + ". Scoateți ghilimeaua sau închideți-o";
+        if (identity >= 0 && identity < r.Fields.Count && r.Fields[identity].Trim().Contains('\n'))
+            return $"prima valoare se întinde pe mai multe linii, până la linia {r.Line + r.Fields.Sum(x => x.Count(c => c == '\n'))}: o ghilimea (\") nu este la locul ei{LeftOut}, nici cele cuprinse în el";
+        if (r.Fields.Skip(named).Any(x => !string.IsNullOrWhiteSpace(x)))
+            return $"{r.Fields.Count} valori, dar antetul are {LogAnalyzer.Dfir.Language.RoText.CountFem(named, "coloană", "coloane")}: probabil o valoare cuprinde separatorul și nu este între ghilimele{LeftOut}";
+        return null;
+    }
+
+    /// <summary>The quotation mark that ends the value opened at <paramref name="open"/> stands right before a delimiter, the end of the line or of the text; -1 when there is none.</summary>
+    private static int ClosingQuote(string text, int open, char delimiter)
+    {
+        for (int k = open + 1; k < text.Length; k++)
+        {
+            if (text[k] != '"') continue;
+            if (k + 1 < text.Length && text[k + 1] == '"') { k++; continue; }
+            return k + 1 == text.Length || text[k + 1] == delimiter || text[k + 1] is '\r' or '\n' ? k : -1;
+        }
+        return -1;
+    }
 
     internal static List<Record> SplitRecords(string text, out char delimiter)
     {
         text = text.TrimStart('﻿');
         var firstLine = text.Split('\n', 2)[0];
         delimiter = firstLine.Contains('\t') ? '\t' : firstLine.Contains(';') && !firstLine.Contains(',') ? ';' : ',';
+        char between = delimiter;
         var records = new List<Record>();
         var fields = new List<string>();
         var sb = new StringBuilder();
-        bool quoted = false, any = false;
+        bool quoted = false, any = false, open = false;
         int line = 1, recordLine = 1;
         void EndField() { fields.Add(sb.ToString()); sb.Clear(); any = true; }
-        void EndRecord() { if (any || sb.Length > 0) { EndField(); records.Add(new Record(recordLine, fields)); } fields = []; any = false; recordLine = line; }
+        void EndRecord() { if (any || sb.Length > 0) { EndField(); records.Add(new Record(recordLine, fields, open)); } fields = []; any = open = false; recordLine = line; }
         for (int i = 0; i < text.Length; i++)
         {
             char c = text[i];
@@ -128,7 +163,11 @@ public static class ProfileImport
                 else if (c == '"') quoted = false;
                 else { sb.Append(c); if (c == '\n') line++; }
             }
-            else if (c == '"' && sb.Length == 0) { quoted = true; any = true; }
+            else if (c == '"' && sb.Length == 0)
+            {
+                if (ClosingQuote(text, i, between) >= 0) quoted = any = true;
+                else { open = true; sb.Append(c); }
+            }
             else if (c == delimiter) EndField();
             else if (c == '\r') { }
             else if (c == '\n') { line++; EndRecord(); }

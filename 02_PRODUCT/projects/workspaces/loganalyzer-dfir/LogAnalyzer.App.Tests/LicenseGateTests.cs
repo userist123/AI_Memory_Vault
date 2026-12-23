@@ -187,7 +187,7 @@ public sealed class LicenseGateTests : IDisposable
     {
         Start(Issue(Future, StationPosture.Standalone, LicenseFeatures.ControlStation, LicenseFeatures.CaseLocal, LicenseFeatures.Registers));
         var vm = new StationControlViewModel();
-        vm.SaveReportCommand.Execute(null);                                // "Raport pentru proces-verbal (PDF)"
+        vm.SaveReportCommand.Execute(null);                                // "Raportul controlului (PDF)"
         Assert.Equal(LicenseGate.NotLicensedMessage, vm.Status);
         vm.Status = "";
         vm.SaveReportCopyCommand.Execute(null);

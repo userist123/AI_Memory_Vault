@@ -135,7 +135,7 @@ public static class CustodyOverview
         "remote-collected" => "colectată de la distanță",
         "authorized" => "autorizare înregistrată",
         "parsed" => "prelucrată",
-        "output.written" => "rezultat înregistrat",
+        "output.written" => "rezultat înregistrat", "output.withdrawn" => "rezultat retras înainte de refacere",
         "state.transition" => "stare schimbată",
         "state.disposed" => "scoasă din uz",
         "warning.collector_admin" => "avertisment: colector administrator",

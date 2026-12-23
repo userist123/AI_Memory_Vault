@@ -85,7 +85,7 @@ public sealed class UiWalkthroughRound2Tests
         var home = File.ReadAllText(Path.Combine(AppDir(), "Views", "HomeView.xaml"));
         Assert.Contains("{Binding QuickControl.HomeStatus}", home);
         Assert.DoesNotContain("{Binding QuickControl.Status}", home);
-        Assert.Contains("Fă controlul stației", StationControlViewModel.HomeHint);
+        Assert.Contains("Pornește controlul", StationControlViewModel.HomeHint);
         Assert.DoesNotContain("Înainte", StationControlViewModel.HomeHint);
     }
 }

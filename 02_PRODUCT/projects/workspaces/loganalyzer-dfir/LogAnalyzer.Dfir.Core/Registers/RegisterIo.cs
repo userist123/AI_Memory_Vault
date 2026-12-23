@@ -75,17 +75,19 @@ public static class RegisterImport
         var existing = replace ? [] : target.Cells();
         var accepted = new List<string[]>();
         int rejected = 0;
+        int named = first == 1 ? lines[0].Fields.Count : int.MaxValue;
         for (int i = first; i < lines.Count; i++)
         {
-            var (lineNo, f) = lines[i];
+            var (lineNo, f, _) = lines[i];
             if (f.All(string.IsNullOrWhiteSpace)) continue;
             if (IsExample(f)) { issues.Add(new RegisterIssue(target.Title, lineNo, "rândul de exemplu din fișierul gol nu a fost importat", false)); continue; }
+            if (ProfileImport.WhyMisread(lines[i], named, map[0]) is { } misread) { issues.Add(new RegisterIssue(target.Title, lineNo, misread)); rejected++; continue; }
             var cells = RegisterRules.NormalizeDates(cols, map.Select(ix => ix >= 0 && ix < f.Count ? f[ix].Trim() : "").ToArray());
             if (f.Count > cols.Count && map.SequenceEqual(Enumerable.Range(0, cols.Count)))
                 issues.Add(new RegisterIssue(target.Title, lineNo, $"{f.Count} câmpuri în loc de {cols.Count}; câmpurile în plus ({string.Join(" | ", f.Skip(cols.Count))}) nu sunt folosite", false));
             if (f.Any(RegisterText.Damaged))
             {
-                issues.Add(new RegisterIssue(target.Title, lineNo, "rândul are caractere care nu au putut fi citite (codare greșită a fișierului); nu a fost adăugat"));
+                issues.Add(new RegisterIssue(target.Title, lineNo, RegisterText.DamagedRow));
                 rejected++; continue;
             }
             var problems = target.ValidateRow(cells, existing.Concat(accepted).ToList());

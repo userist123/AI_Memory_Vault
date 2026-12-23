@@ -156,6 +156,7 @@ internal static class PlainRuleSentences
         ["MEDIA-SAME-DROP"] = "Același fișier se află în mai multe locuri legate de suporturi amovibile{o}",
         ["EXEC-FROM-REMOVABLE"] = "a rulat de pe un suport amovibil programul{o}",
         ["MEDIA-COPY-COMMAND"] = "A fost dată o comandă care copiază sau împachetează fișiere pe o unitate folosită de suporturi amovibile{o}",
+        ["FILE-DELETE-COMMAND"] = "A fost dată o comandă care șterge fișiere ale unui utilizator{o}",
         ["PERSIST-STARTUP-FOLDER"] = "În folderul de pornire automată există o intrare care pornește la fiecare autentificare{o}",
         ["CLICKFIX-RUNMRU"] = "În istoricul ferestrei „Executare” apare o comandă suspectă, de felul celor cerute de paginile capcană{o}",
         ["MEDIA-HISTORY"] = "Istoricul conectărilor unui suport amovibil a fost reconstituit{o}",

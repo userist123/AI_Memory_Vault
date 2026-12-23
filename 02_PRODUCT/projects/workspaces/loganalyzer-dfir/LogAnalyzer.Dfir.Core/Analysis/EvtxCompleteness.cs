@@ -58,7 +58,7 @@ public static class EvtxCompleteness
         var evs = timeline.Where(e => ChannelOf(e).Equals(channel, StringComparison.OrdinalIgnoreCase)).ToList();
         if (evs.Count == 0)
             return new(channel, null, $"sursă lipsă: jurnalul {channel}, de ce lipsește: nu are nicio înregistrare în caz (canal necolectat, oprit sau gol), " +
-                                      $"cum se pornește: colectarea cu drepturi de administrator și activarea canalului (wevtutil sl \"{channel}\" /e:true)", []);
+                                      $"cum se pornește: colectarea cu drepturi de administrator și activarea canalului (wevtutil sl {LogAnalyzer.Dfir.Presentation.ManualVerification.Dq(channel)} /e:true)", []);
         var reasons = new List<string>();
         var missing = new List<string>();
         bool incomplete = false, undetermined = false;

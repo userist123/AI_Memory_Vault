@@ -5,7 +5,7 @@
              xmlns:local="clr-namespace:LogAnalyzer.UI.Views">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
-        <!-- one blue button at a time: „Completează măsurile” while measures miss, otherwise „Fă controlul stației” (T9-31) -->
+        <!-- one blue button at a time: „Completează măsurile” while measures miss, otherwise „Pornește controlul” (T9-31) -->
         <Style x:Key="HomeNextStepStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"/>
     </UserControl.Resources>
     <!-- one scroll area only: the page host (LazyPage) scrolls; the view asks for the height of its content (HomeView.xaml.cs) -->
@@ -116,12 +116,12 @@
                             <TextBlock Text="Alte acțiuni" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0"/>
                             <WrapPanel Margin="0,4,0,0">
                                 <Button Command="{Binding OpenControlReportCommand}" Margin="0,0,8,6"
-                                        AutomationProperties.Name="Deschide raportul" ToolTip="Salvează raportul pentru procesul-verbal în cazul stației și îl deschide. Tastatură: Ctrl+O.">
-                                    <AccessText Text="_Deschide raportul"/>
+                                        AutomationProperties.Name="Raportul controlului (PDF)" ToolTip="Salvează raportul pentru procesul-verbal în cazul stației și îl deschide. Tastatură: Ctrl+O.">
+                                    <AccessText Text="_Raportul controlului (PDF)"/>
                                 </Button>
-                                <Button Command="{Binding SignControlReportCommand}" Margin="0,0,0,6" AutomationProperties.Name="Semnează ca ofițer"
+                                <Button Command="{Binding SignControlReportCommand}" Margin="0,0,0,6" AutomationProperties.Name="Semnează ca ofițer de securitate"
                                         ToolTip="Ofițerul de securitate introduce cardul; Windows cere codul PIN. Doar raportul semnat astfel este oficial. Tastatură: Ctrl+Shift+S.">
-                                    <AccessText Text="_Semnează ca ofițer"/>
+                                    <AccessText Text="_Semnează ca ofițer de securitate"/>
                                 </Button>
                                 <local:HelpButton Term="officer_signature" Margin="4,0,8,6"/>
                                 <Button Command="{Binding ExportForOfficerCommand}" Margin="0,0,8,6" AutomationProperties.Name="Exportă pentru ofițer"
@@ -151,16 +151,16 @@
                         </WrapPanel>
                         <WrapPanel Margin="0,10,0,0">
                             <Button Command="{Binding RunStationControlCommand}" Padding="18,8" Margin="0,0,10,0"
-                                    AutomationProperties.Name="Fă controlul stației" AutomationProperties.AcceleratorKey="Ctrl+Enter"
+                                    AutomationProperties.Name="Pornește controlul" AutomationProperties.AcceleratorKey="Ctrl+Enter"
                                     ToolTip="Verifică stația de la ultimul control (ultimele 90 de zile la primul control). Aplicația doar citește; nu modifică nimic. Tastatură: Ctrl+Enter.">
                                 <Button.Style><Style TargetType="Button" BasedOn="{StaticResource HomeNextStepStyle}"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding QuickControl.HasMissingMeasures}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Button.Style>
-                                <AccessText Text="_Fă controlul stației" FontSize="15" FontWeight="SemiBold"/>
+                                <AccessText Text="_Pornește controlul" FontSize="15" FontWeight="SemiBold"/>
                             </Button>
                             <Button Command="{Binding RunStationControlCommand}" Padding="18,8" Margin="0,0,10,0"
-                                    AutomationProperties.Name="Fă controlul stației" AutomationProperties.AcceleratorKey="Ctrl+Enter"
+                                    AutomationProperties.Name="Pornește controlul" AutomationProperties.AcceleratorKey="Ctrl+Enter"
                                     ToolTip="Verifică stația de la ultimul control (ultimele 90 de zile la primul control). Aplicația doar citește; nu modifică nimic. Tastatură: Ctrl+Enter.">
                                 <Button.Style><Style TargetType="Button" BasedOn="{StaticResource OutlineButtonStyle}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding QuickControl.HasMissingMeasures}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style>
-                                <AccessText Text="_Fă controlul stației" FontSize="15" FontWeight="SemiBold"/>
+                                <AccessText Text="_Pornește controlul" FontSize="15" FontWeight="SemiBold"/>
                             </Button>
                             <ProgressBar Width="120" Height="4" IsIndeterminate="True" VerticalAlignment="Center" Visibility="{Binding QuickControl.IsBusy, Converter={StaticResource BoolToVis}}"/>
                         </WrapPanel>

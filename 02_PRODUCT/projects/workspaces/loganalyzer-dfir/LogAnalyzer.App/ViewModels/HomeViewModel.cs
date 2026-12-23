@@ -140,7 +140,7 @@ namespace LogAnalyzer.UI.ViewModels
             ExpertOnlyMoreIntents.Contains(i.Key) || (i.Intent.Source == IntentSource.None && mainMenu.Any(n => n.Tab == i.TargetTab));
 
         /// <summary>
-        /// What Home shows as the big actions. Owner decision 2026-10-22: in „Simplu” the big „Fă controlul stației” button is the one main action, so the card
+        /// What Home shows as the big actions. Owner decision 2026-10-22: in „Simplu” the big „Pornește controlul” button is the one main action, so the card
         /// „Verifică această stație” (the same action) is left out while that button exists; Expert shows both, as before. Without the quick control the card is the only way
         /// to the control and stays. <see cref="PrimaryIntents"/> keeps the role's full data.
         /// </summary>
@@ -222,7 +222,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The one-click panel shows when this PC offers „Verifică această stație” and the control is wired.</summary>
         public bool ShowQuickControl => QuickControl is not null && Profile.PrimaryIntents.Concat(Profile.MoreIntents).Any(i => i.Key == "check_station" && i.Enabled);
 
-        /// <summary>„Fă controlul stației” (Ctrl+Enter): the control with its defaults; the result and the follow-ups appear in the same panel.</summary>
+        /// <summary>„Pornește controlul” (Ctrl+Enter): the control with its defaults; the result and the follow-ups appear in the same panel.</summary>
         [RelayCommand]
         private async Task RunStationControl()
         {
@@ -232,9 +232,9 @@ namespace LogAnalyzer.UI.ViewModels
             RecordLiveCase();
         }
 
-        /// <summary>„Deschide raportul” (Ctrl+O).</summary>
+        /// <summary>„Raportul controlului (PDF)” (Ctrl+O).</summary>
         [RelayCommand] private void OpenControlReport() { if (QuickGate() is { } q) { q.OpenReport(); RecordLiveCase(); } }
-        /// <summary>„Semnează ca ofițer” (Ctrl+Shift+S): an authority action; Windows asks the card PIN.</summary>
+        /// <summary>„Semnează ca ofițer de securitate” (Ctrl+Shift+S): an authority action; Windows asks the card PIN.</summary>
         [RelayCommand] private void SignControlReport() { if (QuickGate() is { } q) q.SignAsOfficer(); }
         /// <summary>„Exportă pentru ofițer” (Ctrl+E).</summary>
         [RelayCommand] private void ExportForOfficer() { if (QuickGate() is { } q) q.ExportForOfficer(); }
@@ -378,7 +378,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!entry.Exists) { OpenStatus = $"Folderul cazului nu mai există: {entry.Entry.Path}. Intrarea rămâne în listă până o eliminați."; return; }
             if (!System.IO.File.Exists(System.IO.Path.Combine(entry.Entry.Path, "case.json")) && SamePlace(entry.Entry.Path, LiveCaseRoot))
             {
-                OpenStatus = "Cazul LIVE al stației nu are încă un raport sau un scop confirmat, deci nu poate fi deschis ca investigație. Se completează la primul raport de control (Acasă → Fă controlul stației → Deschide raportul).";
+                OpenStatus = "Cazul LIVE al stației nu are încă un raport sau un scop confirmat, deci nu poate fi deschis ca investigație. Se completează la primul raport de control („Acasă”: „Pornește controlul”, apoi „Raportul controlului (PDF)”).";
                 return;
             }
             await OpenFolder(entry.Entry.Path);

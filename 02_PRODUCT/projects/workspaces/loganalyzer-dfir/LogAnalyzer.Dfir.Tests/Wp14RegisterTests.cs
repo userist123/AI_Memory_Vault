@@ -96,6 +96,56 @@ public sealed class Wp14RegisterTests : IDisposable
         Assert.Equal(["M-9"], reg.Rows.Select(x => x.RegistrationNumber));
     }
 
+    private static RegisterImportResult<UsersRegister> People(string text) => RegisterImport.Text(new UsersRegister(), text);
+
+    [Theory]
+    [InlineData("Nume;Cont\nIon Popescu;ion\n\"Maria Ionescu;maria\nAna Dan;ana\nDan Pop;dan", 3)]                  // never closed
+    [InlineData("Nume;Cont\nIon Popescu;ion\n\"Maria Ionescu;maria\nAna Dan;\"ana\"\nDan Pop;dan", 3)]              // the next mark opens another value
+    [InlineData("Nume;Cont\nIon Popescu;ion\n\"Maria\" Ionescu;maria\nAna Dan;ana\nDan Pop;dan", 3)]                // text after the closing mark
+    public void A_quotation_mark_out_of_its_place_refuses_its_line_and_keeps_the_next_people(string csv, int line)
+    {
+        var r = People(csv);
+        Assert.Equal((3, 1), (r.RowsAccepted, r.RowsRejected));
+        Assert.Equal(["Ion Popescu", "Ana Dan", "Dan Pop"], r.Register!.Rows.Select(x => x.Person));
+        Assert.Contains(r.Issues, i => i.IsError && i.Line == line && i.Message.Contains("ghilimea"));
+    }
+
+    [Fact]
+    public void A_name_that_swallowed_the_next_lines_is_refused_with_the_last_of_them()
+    {
+        var r = People("Nume;Cont\n\"Ion Popescu;ion\nMaria Ionescu\";maria\nAna Dan;ana");
+        Assert.Equal(["Ana Dan"], r.Register!.Rows.Select(x => x.Person));
+        Assert.Contains(r.Issues, i => i.IsError && i.Line == 2 && i.Message.Contains("până la linia 3"));
+        // a note on more lines, as Excel writes it, is one value
+        var media = RegisterImport.Text(new MediaRegister(), "RegistrationNumber,Serial,Type,Status,Notes\nM-1,S1,USB,active,\"prima linie\na doua; \"\"cu ghilimele\"\"\"\nM-2,S2,USB,active,x");
+        Assert.Equal(2, media.RowsAccepted);
+        Assert.Equal("prima linie\na doua; \"cu ghilimele\"", media.Register!.Rows[0].Notes);
+    }
+
+    [Fact]
+    public void A_line_with_more_values_than_the_header_names_is_refused_because_its_values_moved()
+    {
+        var r = People("Nume;Cont;Autorizare;Valabila pana la\nIon Popescu;ion;ana;SECRET;2027-01-01\nMaria Ionescu;maria;SECRET;2027-01-01;\n");
+        Assert.Equal(["Maria Ionescu"], r.Register!.Rows.Select(x => x.Person));   // an empty value at the end moves nothing
+        Assert.Contains(r.Issues, i => i.IsError && i.Line == 2 && i.Message.Contains("5 valori, dar antetul are 4 coloane"));
+    }
+
+    [Theory]
+    [InlineData("?tefan Mo?;stefan", true)]
+    [InlineData("Ion Mo?;ion", true)]
+    [InlineData("Ion Popescu;ion;;;;;;;;;verificat ?", false)]
+    [InlineData("Ion Popescu;ion", false)]
+    public void A_letter_lost_in_a_file_without_diacritics_refuses_the_row(string line, bool lost)
+    {
+        var text = RegisterText.Decode(System.Text.Encoding.ASCII.GetBytes("Dan Pop;dan\n" + line), out var encoding);
+        Assert.Equal("UTF-8", encoding);
+        var r = People(text);
+        Assert.Equal(lost ? 1 : 2, r.RowsAccepted);
+        if (lost) Assert.Contains(r.Issues, i => i.IsError && i.Line == 2 && i.Message.Contains("CSV UTF-8"));
+        // a file that shows its diacritics lost none: „?” is what somebody wrote
+        Assert.DoesNotContain('\uFFFD', RegisterText.Decode(System.Text.Encoding.UTF8.GetBytes("Ștefan Moț;de verificat?"), out _));
+    }
+
     [Fact]
     public void A_pasted_row_that_duplicates_an_existing_registration_number_is_rejected()
     {

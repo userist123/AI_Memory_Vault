@@ -165,7 +165,7 @@ namespace LogAnalyzer.Core.Services.Edition
                     A(new("open_previous", "Deschide un control anterior",
                         "Deschide folderul unui caz salvat; probele se reverifică. Rapoartele controalelor făcute sunt fișiere PDF în folderul „Control” al cazului stației.",
                         TabHome, IntentSource.OpenExistingCase)),
-                    A(new("control_report", "Raport pentru proces-verbal",
+                    A(new("control_report", "Raportul controlului (PDF)",
                         "PDF cu verificările, pe ce se bazează fiecare și golurile de probă, salvat în caz cu amprentă SHA-256.",
                         TabStationControl)),
                 });

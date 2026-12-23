@@ -47,7 +47,7 @@ namespace LogAnalyzer.UI.Tests
         public void Control_profile_offers_the_control_intents_and_no_network_intent()
         {
             var p = RoleProfiles.For(StationRole.Control, P1, AppMode.AirGapped);
-            Assert.Equal(new[] { "Verifică această stație", "Verifică un suport (USB, CD/DVD)", "Cine a lucrat și când", "Deschide un control anterior", "Raport pentru proces-verbal" },
+            Assert.Equal(new[] { "Verifică această stație", "Verifică un suport (USB, CD/DVD)", "Cine a lucrat și când", "Deschide un control anterior", "Raportul controlului (PDF)" },
                 p.PrimaryIntents.Select(i => i.Title));
             Assert.All(p.PrimaryIntents, i => Assert.True(i.Enabled, i.Reason));
             Assert.DoesNotContain(p.PrimaryIntents.Concat(p.MoreIntents), i => i.Intent.RequiresNetwork);

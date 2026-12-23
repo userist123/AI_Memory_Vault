@@ -28,6 +28,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <TextBlock Text="{Binding PaletteMoreLine}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}"/>
                 <TextBlock Text="Nicio pagină din această ediție nu se potrivește. Aici se caută numai pagini; evenimentele, constatările, alertele și regulile se caută cu „Caută”, din antet." TextWrapping="Wrap" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">

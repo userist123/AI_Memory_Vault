@@ -56,7 +56,7 @@ public static class AppInstallDate
     /// Records the first start of the application in its audit chain, at the very beginning of the start and BEFORE licence activation, when the chain does
     /// not exist yet (review of PR #290, round 2): a normal deployment (start, read the Hardware ID, wait for the licence, configure) keeps its first run
     /// inside the chain, so Prefetch / 4688 runs of that first start are not "before the chain". The chain is created unsealed; the authentication service
-    /// seals an intact existing chain when it creates its key (trusted on first use, audited as auth.chain_sealed). Returns true when it wrote the record.
+    /// seals it when it creates its key, as long as only the start has written in it (audited as auth.chain_sealed). Returns true when it wrote the record.
     /// </summary>
     public static bool RecordFirstStart(string? auditPath = null, DateTimeOffset? nowUtc = null)
     {

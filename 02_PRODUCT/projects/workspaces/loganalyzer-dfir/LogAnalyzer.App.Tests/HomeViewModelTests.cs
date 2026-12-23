@@ -59,7 +59,7 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Equal(RoleProfiles.MaxPrimary, vm.Intents.Length);
         Assert.Contains("Verifică această stație", vm.Intents);
         Assert.Contains("Deschide un control anterior", vm.Intents);
-        Assert.Contains("Raport pentru proces-verbal", vm.Intents);
+        Assert.Contains("Raportul controlului (PDF)", vm.Intents);
         Assert.NotEmpty(vm.CoverageRows);
         Assert.All(vm.CoverageRows, r => Assert.NotEqual(CoverageState.Collected, r.State));
         foreach (var t in new[] { vm.AttentionLabel, vm.Problem, vm.Trust, vm.Found, string.Join(" ", vm.NextSteps) })

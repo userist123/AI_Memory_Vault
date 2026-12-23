@@ -592,7 +592,7 @@ public static class InvestigationReportText
 
         string verdict;
         if (!integrity.AllIntact) verdict = "Rezultatele nu pot fi folosite ca probă: " + integrity.Banner;
-        else if (all.Count == 0 && rules == 0) verdict = "Nu s-a constatat nimic în sursele analizate. Aceasta nu dovedește că sistemul este curat: vezi ce nu s-a putut verifica.";
+        else if (all.Count == 0 && rules == 0) verdict = UnreadEvidence.Verdict(r.Gaps) ?? "Nu s-a constatat nimic în sursele analizate. Aceasta nu dovedește că sistemul este curat: vezi ce nu s-a putut verifica.";
         else if (h == 0) verdict = $"Nu s-a stabilit o compromitere: {RoText.Count(all.Count, "constatare", "constatări")}, niciuna de severitate ridicată sau critică.";
         else
         {
@@ -636,7 +636,7 @@ public static class InvestigationReportText
                 ? "Constatările grave trebuie verificate de personalul de IT sau de securitate înainte de orice concluzie sau măsură. Până atunci nu reporniți, nu curățați și nu reinstalați stația, ca să nu se piardă urme."
                 : rules > 0
                     ? "Potrivirile de reguli trebuie verificate de personalul de IT sau de securitate înainte de orice concluzie sau măsură. Până atunci nu curățați și nu reinstalați stația, ca să nu se piardă urme."
-                    : "Pe baza surselor analizate nu este nevoie de o acțiune urgentă. Lipsa constatărilor nu dovedește lipsa activității, iar sursele lipsă limitează concluzia.";
+                    : UnreadEvidence.Meaning(r.Gaps) ?? "Pe baza surselor analizate nu este nevoie de o acțiune urgentă. Lipsa constatărilor nu dovedește lipsa activității, iar sursele lipsă limitează concluzia.";
 
         var steps = new List<string>();
         if (!integrity.AllIntact) steps.Add("Reachiziționați din sursa originală elementele de probă modificate sau lipsă și reluați analiza.");
@@ -805,7 +805,7 @@ public static class InvestigationReportText
     {
         if (rulesLoaded == 0) return "Nicio regulă de detecție nu a fost aplicată în această analiză: lipsa potrivirilor nu spune nimic.";
         if (notCheckable >= rulesLoaded)
-            return $"Niciuna dintre cele {rulesLoaded} reguli încărcate nu a avut ce verifica (jurnalele sau fișierele lor lipsesc din caz): lipsa potrivirilor nu spune nimic.";
+            return $"Niciuna dintre cele {rulesLoaded} reguli încărcate nu a avut ce verifica (jurnalele sau fișierele lor lipsesc din caz sau nu au fost citite): lipsa potrivirilor nu spune nimic.";
         return $"Nicio potrivire din {RoText.Count(rulesLoaded - notCheckable, "regulă aplicată", "reguli aplicate")}"
              + (notCheckable > 0 ? $"; alte {notCheckable} nu au avut ce verifica" : "")
              + ". Aceasta nu înseamnă „curat”: regulile caută doar tipare cunoscute.";

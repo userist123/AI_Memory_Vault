@@ -75,7 +75,7 @@ namespace LogAnalyzer.UI.ViewModels
                     if (e.PropertyName == nameof(ManualCheckItem.Answer)) {
                         ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList());
                         // a „NU” of the controller asks for its measure like a NECONFORM check (T7-2, T7-3)
-                        if (_report is not null) { CorrectiveActions.SyncManual(CorrectiveActionItems, ManualItems.Select(x => x.ToResult()).ToList(), _report.Facts.CollectedUtc); RefreshCorrectiveActionsMissing(); }
+                        if (_report is not null) { CorrectiveActions.SyncManual(CorrectiveActionItems, ManualItems.Select(x => x.ToResult()).ToList(), _report.Facts.CollectedUtc); RefreshCorrectiveActionsMissing(); BuildResult(); }
                     }
                 };
         }
@@ -86,11 +86,6 @@ namespace LogAnalyzer.UI.ViewModels
 
         public bool HasGaps => GapsText.Length > 0;
         partial void OnGapsTextChanged(string value) => OnPropertyChanged(nameof(HasGaps));
-
-        /// <summary>The colour of the headline: the worst state among the checks of the control on screen.</summary>
-        public string WorstState => Worst(_report?.Checks ?? (System.Collections.Generic.IEnumerable<ControlCheck>)Checks);
-        private static string Worst(System.Collections.Generic.IEnumerable<ControlCheck> checks) =>
-            new[] { ControlStatus.Neconform, ControlStatus.DeVerificat, ControlStatus.Nedeterminat }.Where(s => checks.Any(c => c.Status == s)).Select(s => s.ToString()).FirstOrDefault() ?? "";
 
         partial void OnStatusFilterChanged(string value) => FillChecks();
 
@@ -449,7 +444,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (_flow.StepIndex == 0)
             {
                 bool asked = !LogAnalyzer.UI.Services.LiveCase.ScopeConfirmedThisSession;
-                if (LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart() && (asked || PeriodChoice == ControlPeriodChoice.SinceLastControl)) OfferScopePeriod(LogAnalyzer.UI.Services.LiveCase.CurrentScope, DateTimeOffset.UtcNow);
+                if (LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart() && (asked || _scopeFirstDay is not null || PeriodChoice == ControlPeriodChoice.SinceLastControl)) OfferScopePeriod(LogAnalyzer.UI.Services.LiveCase.CurrentScope, DateTimeOffset.UtcNow);
                 ScopeAsked();
             }
             if (!_flow.Next()) { RaiseFlow(); return; }
@@ -469,9 +464,11 @@ namespace LogAnalyzer.UI.ViewModels
         /// ended before today cannot end where the order ends (the control reads until now) and is not carried over; neither is one that has not begun.</summary>
         internal void OfferScopePeriod(LogAnalyzer.Dfir.Model.CaseScope? scope, DateTimeOffset nowUtc)
         {
+            // the days taken from the order before this one leave with it, also when the new one has none that can be used
+            if (_scopeFirstDay is not null) { PeriodChoice = ControlPeriodChoice.SinceLastControl; PeriodNote = ""; }
             if (scope?.PeriodFromUtc is not { } from || scope.PeriodToUtc is not { } to) return;
             // the scope holds the days the person chose, as dates
-            DateOnly first = DateOnly.FromDateTime(from.UtcDateTime), last = DateOnly.FromDateTime(to.UtcDateTime), today = RomanianDay(nowUtc);
+            DateOnly first = DateOnly.FromDateTime(from.UtcDateTime), last = DateOnly.FromDateTime(to.UtcDateTime), today = LogAnalyzer.Dfir.Language.StationClock.Day(nowUtc);
             if (first > today || last < today) return;
             var days = Math.Max(1, today.DayNumber - first.DayNumber);
             if (days > ControlPeriods.MaxDays) return;
@@ -485,8 +482,6 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>The first day of the scope's period, while the choice offered from it stands; null once the person chooses another period.</summary>
         private DateOnly? _scopeFirstDay;
-
-        private static DateOnly RomanianDay(DateTimeOffset t) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(t, LogAnalyzer.Dfir.Language.StationClock.Romania).DateTime);
 
         private static string ScopePeriodText(DateOnly first) =>
             $"Perioada din scopul cazului: de la {first.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)}, ora 00:00 (ora României), până în momentul controlului";
@@ -560,11 +555,10 @@ namespace LogAnalyzer.UI.ViewModels
                 ComparisonChanges.Clear();
                 foreach (var ch in Comparison.Worse.Concat(Comparison.Better).Concat(Comparison.New).Concat(Comparison.Removed).Concat(Comparison.ApplicabilityChanged)) ComparisonChanges.Add(ch);
             }
-            var screen = ControlResultScreen.Build(_report, ProfileSections.ToList(), Comparison);
+            var screen = ControlResultScreen.Build(_report, ProfileSections.ToList(), Comparison, ManualItems.Select(x => x.ToResult()).ToList());
             var unreadLines = UnreadControlInputs.Sentences(_report.Facts).Select(x => x + " Reparați sau eliberați fișierul și repetați controlul.").ToList();
             screen = NamedOnce(screen, _report);
             Result = unreadLines.Count == 0 ? screen : screen with { NextSteps = [.. unreadLines, .. screen.NextSteps] };
-            OnPropertyChanged(nameof(WorstState));
         }
 
         /// <summary>T9-36: the sources that could not be read are named once, in the list under the checks; the summary gives their number.
@@ -840,7 +834,7 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>
-        /// „Raport pentru proces-verbal (PDF)”: writes the report into the case and opens it. Usability 2026-10-16: no "save a copy" dialog any more on this
+        /// „Raportul controlului (PDF)”: writes the report into the case and opens it. Usability 2026-10-16: no "save a copy" dialog any more on this
         /// path (the original always stays in the case); a copy elsewhere is the separate „Salvează o copie…”.
         /// </summary>
         [RelayCommand]
@@ -946,7 +940,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (ControlReportNotRegisteredException ex)
             {
                 Status = $"Raportul a fost salvat ({ex.Pdf}), dar NU a fost înregistrat în caz: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex.InnerException!).TrimEnd('.')}. " +
-                         "Nu îl folosiți; închideți programul care ține fișierele cazului și apăsați din nou „Raport pentru proces-verbal (PDF)”.";
+                         "Nu îl folosiți; închideți programul care ține fișierele cazului și apăsați din nou „Raportul controlului (PDF)”.";
                 LoadPreviousControls();
                 return null;
             }
@@ -979,7 +973,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void OpenSavedReport()
         {
             if (_lastReportPdf is { } pdf) { OpenFile(pdf); return; }
-            Status = "Raportul afișat nu mai corespunde cu ce este pe ecran: apăsați „Raport pentru proces-verbal (PDF)” ca să îl salvați din nou.";
+            Status = "Raportul afișat nu mai corespunde cu ce este pe ecran: apăsați „Raportul controlului (PDF)” ca să îl salvați din nou.";
         }
 
         [RelayCommand]

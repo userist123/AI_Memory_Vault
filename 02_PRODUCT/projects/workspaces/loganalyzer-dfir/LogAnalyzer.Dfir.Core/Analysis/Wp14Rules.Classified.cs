@@ -49,7 +49,7 @@ public static partial class Wp14Rules
             RemovableDrives = observed.Select(m => m.Letter).Where(x => x.Length > 0).Select(x => x + ":").ToHashSet(StringComparer.OrdinalIgnoreCase),
             Media = observed.SelectMany(m => ConnectionTimes(m).Select(t => new MediumSeen(t, m.Serial, Kind(m), m.Letter, RemovalTimes(m).Where(r => r > t).Select(r => (DateTimeOffset?)r).FirstOrDefault()))).ToList(),
             NetworkApplies = c.Scope.Network != NetworkCategory.StandalonePc,
-            RegisterZone = c.Input.StationZone,   // the station's declared zone, never the analysis machine's
+            RegisterZone = StationClock.Romania,   // the page of transfers writes Romania's time, on any station
         };
         ClassifiedAccessReport rep;
         try { rep = ClassifiedAccess.Analyze(input); }

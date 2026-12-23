@@ -81,7 +81,7 @@ public class PlainWhatRulesWave2Tests
     [Fact]
     public void CLASSIFIED_EXPORT_APPROVED_says_the_register_entry_covers_the_exit()
     {
-        var reg = new TransferRegister { Rows = [new() { RegistrationNumber = "TR-1", DateTime = C0.ToString("yyyy-MM-dd HH:mm"), Direction = "ieșire", Content = "plan.docx", MediumSerial = "SN9", Approver = "sef" }] };
+        var reg = new TransferRegister { Rows = [new() { RegistrationNumber = "TR-1", DateTime = LogAnalyzer.Dfir.Language.StationClock.Romanian(C0, "yyyy-MM-dd HH:mm"), Direction = "ieșire", Content = "plan.docx", MediumSerial = "SN9", Approver = "sef" }] };
         var f = One(Classified(CopyToStick(true), reg), "CLASSIFIED-EXPORT-APPROVED");
         Plain(f, "plan.docx", "corespunde unei intrări din registrul transferurilor", "TR-1");
     }
