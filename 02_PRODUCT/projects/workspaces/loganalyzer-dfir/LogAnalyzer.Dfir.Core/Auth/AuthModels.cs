@@ -149,7 +149,7 @@ public sealed class AuthSession
     public bool Locked { get; internal set; }
     public string LockReason { get; internal set; } = "";
     public bool Ended { get; internal set; }
-    /// <summary>Checks in a row that could not read the accounts file (<see cref="AuthService.CheckSession"/>).</summary>
+    /// <summary>Checks in a row that could not read the accounts file, or the audit that vouches for it (<see cref="AuthService.CheckSession"/>).</summary>
     internal int UnreadableChecks { get; set; }
     /// <summary>The list of accounts was found not to be the one the audit vouches for: the open pages say it.</summary>
     public bool AccountsMismatch { get; internal set; }

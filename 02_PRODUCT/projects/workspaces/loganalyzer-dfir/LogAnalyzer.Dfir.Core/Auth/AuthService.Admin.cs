@@ -48,7 +48,8 @@ public sealed partial class AuthService
     /// <summary>
     /// Called periodically by the UI. Ends the session if the account or the card was disabled (immediate), applies role changes, locks on inactivity
     /// (all sessions) and, for a card session only, when the card is no longer in the reader. A password session never locks on card removal.
-    /// A list of accounts that cannot be read is not a disabled account: the session goes on for a few checks and is then locked, not ended.
+    /// A list of accounts that cannot be read is not a disabled account: the session goes on for a few checks and is then locked, not ended. The same for an audit that
+    /// another program holds when it has to be asked about a changed list (R15A-3): the check did not happen, and until one does the list only takes rights away.
     /// A list that the audit does not vouch for (edited outside the application) can only take a right away, never give one.
     /// </summary>
     public SessionStatus CheckSession(AuthSession session, ICardProvider? provider = null)
@@ -57,8 +58,10 @@ public sealed partial class AuthService
         {
             if (session.Ended) return SessionStatus.Ended;
             var list = ReadList();
-            bool vouchedFor = list.File is not null && IsVouchedFor(session, ref list);
-            session.UnreadableChecks = list.Problem is null ? 0 : session.UnreadableChecks + 1;
+            bool vouchedFor = false, auditUnread = false;
+            try { vouchedFor = list.File is not null && IsVouchedFor(session, ref list); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { auditUnread = true; }
+            session.UnreadableChecks = list.Problem is null && !auditUnread ? 0 : session.UnreadableChecks + 1;
             if (list.Problem is null)
             {
                 var acc = list.File?.Accounts.FirstOrDefault(a => SameName(a.Account, session.Account));
@@ -70,13 +73,16 @@ public sealed partial class AuthService
             session.IdleLimitMs = IdleLimitMs();
             if (session.IdleMs >= session.IdleLimitMs) return LockSession(session, "idle");
             if (session.Mode == SignInMode.Card && provider is not null && !SafePresent(provider, session.CardThumbprint!)) return LockSession(session, "card_removed");
-            if (session.UnreadableChecks >= MaxUnreadableChecks) return LockSession(session, AccountsUnreadableReason);
+            if (session.UnreadableChecks >= MaxUnreadableChecks) return LockSession(session, auditUnread ? AuditUnreadableReason : AccountsUnreadableReason);
             return SessionStatus.Active;
         }
     }
 
-    /// <summary>How many checks in a row may find the accounts file unreadable before the session is locked (a check comes every two seconds).</summary>
+    /// <summary>How many checks in a row may find the accounts file, or the audit that vouches for it, unreadable before the session is locked (a check comes every two seconds).</summary>
     internal const int MaxUnreadableChecks = 5;
+
+    /// <summary>The reason a session is locked because the sealed audit could not be read when a changed list of accounts had to be compared with it.</summary>
+    public const string AuditUnreadableReason = "audit_unreadable";
 
     private static bool SafePresent(ICardProvider p, string thumb)
     {

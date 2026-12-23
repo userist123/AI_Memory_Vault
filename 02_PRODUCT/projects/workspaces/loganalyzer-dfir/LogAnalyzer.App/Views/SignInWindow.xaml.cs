@@ -48,6 +48,7 @@ namespace LogAnalyzer.UI.Views
         {
             InitializeComponent();
             _mode = mode; _locked = lockedSession;
+            Closed += (_, _) => _answered = true;
             ShowIdentity();
             Configure();
             ShowStoreProtection();
@@ -160,9 +161,7 @@ namespace LogAnalyzer.UI.Views
             if (_mode is SignInWindowMode.Unlock or SignInWindowMode.Ended) return;
             try
             {
-                var warnings = new List<string>();
-                if (AuthApp.Service.SealNotRecorded is not null) warnings.Add(LogAnalyzer.Dfir.Auth.AuthService.SealNotRecordedMessage);
-                if (AuthApp.Service.WitnessMovedAside is not null) warnings.Add(LogAnalyzer.Dfir.Auth.AuthService.WitnessMovedMessage);
+                var warnings = StartWarnings(AuthApp.Service);
                 if (warnings.Count > 0)
                 {
                     SealText.Text = string.Join(Environment.NewLine, warnings.Select(UiSentence.Start));
@@ -176,6 +175,16 @@ namespace LogAnalyzer.UI.Views
             if (store.Protected) return;
             StorePanel.Visibility = Visibility.Visible;
             StoreText.Text = UiSentence.Start(store.Message);
+        }
+
+        /// <summary>What this start found about the accounts and their audit. An earlier use of the station comes first: a window that says „Prima pornire” must not be the only one to speak.</summary>
+        internal static IReadOnlyList<string> StartWarnings(AuthService service)
+        {
+            var warnings = new List<string>();
+            if (service.EarlierUseNotice is { } earlier) warnings.Add(earlier);
+            if (service.SealNotRecorded is not null) warnings.Add(AuthService.SealNotRecordedMessage);
+            if (service.WitnessMovedAside is not null) warnings.Add(AuthService.WitnessMovedMessage);
+            return warnings;
         }
 
         private bool Acknowledged => StorePanel.Visibility == Visibility.Visible && StoreAck.IsChecked == true;
@@ -207,7 +216,7 @@ namespace LogAnalyzer.UI.Views
                 if (_mode == SignInWindowMode.Unlock)
                 {
                     var u = await Task.Run(() => AuthApp.Service.Unlock(_locked!, AuthApp.Cards));
-                    if (u.Ok) { DialogResult = true; return; }
+                    if (u.Ok) { CloseWith(true); return; }
                     StatusText.Text = UiSentence.Start(u.Message);
                     return;
                 }
@@ -256,7 +265,7 @@ namespace LogAnalyzer.UI.Views
                     case SignInWindowMode.Unlock:
                     {
                         var u = await Task.Run(() => AuthApp.Service.Unlock(_locked!, null, pw));
-                        if (u.Ok) DialogResult = true; else StatusText.Text = UiSentence.Start(u.Message);
+                        if (u.Ok) CloseWith(true); else StatusText.Text = UiSentence.Start(u.Message);
                         break;
                     }
                     default:
@@ -276,11 +285,31 @@ namespace LogAnalyzer.UI.Views
         private void Finish(SignInResult r)
         {
             if (!r.Ok) { StatusText.Text = UiSentence.Start(r.Message); return; }
-            if (r.AllWarnings.Count > 0) MessageBox.Show(string.Join("\n\n", r.AllWarnings), "Avertismente autentificare", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (_answered) return;                               // „Închide” was pressed while the card or the password was being checked
+            if (r.AllWarnings.Count > 0) Warn(string.Join("\n\n", r.AllWarnings), "Avertismente autentificare");
             Session = r.Session;
-            DialogResult = true;
+            CloseWith(true);
         }
 
-        private void Exit_Click(object sender, RoutedEventArgs e) => DialogResult = false;
+        /// <summary>As in the activation window (T6-10): the message belongs to this window and nothing here can be pressed until it is answered.</summary>
+        private void Warn(string text, string title)
+        {
+            var page = (UIElement)Content;
+            page.IsEnabled = false;
+            try { MessageBox.Show(this, text, title, MessageBoxButton.OK, MessageBoxImage.Warning); }
+            finally { page.IsEnabled = true; }
+        }
+
+        // The window has given its answer, or is gone: WPF refuses a second DialogResult with an exception.
+        private bool _answered;
+
+        private void CloseWith(bool result)
+        {
+            if (_answered) return;
+            _answered = true;
+            DialogResult = result;
+        }
+
+        private void Exit_Click(object sender, RoutedEventArgs e) => CloseWith(false);
     }
 }

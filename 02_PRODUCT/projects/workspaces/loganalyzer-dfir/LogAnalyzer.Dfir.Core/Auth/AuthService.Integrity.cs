@@ -243,6 +243,7 @@ public sealed partial class AuthService
                 Audit(AuditResealedEvent, session.Account, session.Account, "failed", "reseal", "jurnalul a rămas rupt");
                 return AuthResult.Fail("chain_broken", "jurnalul nu a putut fi resigilat: " + ErrorText.Of(ex));
             }
+            LookForEarlierAudits();                 // entries that the resealed audit does not have, by the witness that was just kept aside
             return AuthResult.Success(check.Accepted ? "" : "Lista conturilor nu este acceptată prin aceasta: hotărâți separat, cu „Acceptă starea curentă a conturilor”.");
         }
     }
