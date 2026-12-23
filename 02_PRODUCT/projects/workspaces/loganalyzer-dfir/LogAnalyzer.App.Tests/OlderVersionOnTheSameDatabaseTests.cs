@@ -195,6 +195,89 @@ public sealed class OlderVersionOnTheSameDatabaseTests : IDisposable
         Assert.Equal((0, 0, 2), Shown(Start()));
     }
 
+    /// <summary>
+    /// Version 1.0.0 empties its tables, hashes the files and only then stores rows. A page read in between finds nothing new; without a registry value of before, its first rows then look
+    /// like a further part of an import that was begun (review R13A, H1: 300 events of another station were shown together with the 5,000 of the case, without a word).
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_page_read_while_version_1_0_0_hashes_its_files_does_not_mix_the_two_imports(bool emptiedBefore)
+    {
+        var db = Start();
+        if (emptiedBefore) db.ClearDatabase();                      // as every import and every case does
+        db.SaveEvents(Events("caz", 5000));                         // a .evtx file: no registry value
+        db.SaveTimeline(Rows("caz", 5000));
+        _old.InitializeDatabase();
+        OldClears();
+        Assert.Equal((5000, 5000, 0), Shown(db));                   // it has stored nothing yet: what is here is still whole
+        Assert.False(db.OlderVersionReplacedTheData());
+        OldSaves("alta", 300);
+        Assert.Equal((300, 300, 0), Shown(db));
+        Assert.Equal("alta: 300", Imports(db));
+        Assert.True(db.OlderVersionReplacedTheData());
+        OldSaves("alta2", 200);                                     // the next part of its import belongs to the first one
+        Assert.Equal((500, 500, 0), Shown(db));
+        Assert.Equal("alta: 300, alta2: 200", Imports(Start()));
+        Assert.False(db.OlderVersionReplacedTheData());
+
+        OldClears();                                                // its next import, again with a page read before its first rows
+        Assert.Equal((500, 500, 0), Shown(db));
+        OldSaves("b", 40);
+        Assert.Equal((40, 40, 0), Shown(db));
+        Assert.Equal("b: 40", Imports(Start()));
+        Assert.True(db.OlderVersionReplacedTheData());
+    }
+
+    [Fact]
+    public void Registry_values_that_version_1_0_0_stored_after_such_a_read_are_not_shown_beside_the_events_of_before()
+    {
+        var db = Start();
+        db.ClearDatabase();
+        db.SaveEvents(Events("caz", 1000));
+        _old.InitializeDatabase();
+        OldClears();
+        Assert.Equal((1000, 0, 0), Shown(db));
+        Run("INSERT INTO RegistryArtifacts (KeyPath, ValueName) VALUES ('HKLM\\Software\\Exemplu', 'v1'), ('HKLM\\Software\\Exemplu', 'v2')");
+        Assert.Equal((0, 0, 2), Shown(db));
+        Assert.True(db.OlderVersionReplacedTheData());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void That_an_import_or_a_case_without_events_was_replaced_is_said_too(bool withRegistryValue)
+    {
+        var db = Start();
+        db.ClearDatabase();                                         // the pages say whose data they show, also when no event is in it
+        if (withRegistryValue) db.SaveRegistryArtifacts([new RegistryArtifact { KeyPath = "HKLM\\Software\\Exemplu", ValueName = "caz" }]);
+        Assert.Equal((0, 0, withRegistryValue ? 1 : 0), Shown(db));
+        _old.InitializeDatabase();
+        Assert.Equal((0, 0, withRegistryValue ? 1 : 0), Shown(db));
+        Assert.False(db.OlderVersionReplacedTheData());
+        OldClears();
+        OldSaves("alta", 300);
+        Assert.Equal((300, 300, 0), Shown(db));
+        Assert.True(db.OlderVersionReplacedTheData());
+    }
+
+    [Fact]
+    public void The_database_of_a_build_that_did_not_keep_whether_the_set_is_whole_keeps_its_rows_and_is_watched_from_then_on()
+    {
+        Import(Start(), "nou", 2000);
+        Run("ALTER TABLE OlderTables DROP COLUMN Whole; UPDATE OlderTables SET SchemaVersion = (SELECT schema_version FROM pragma_schema_version)");
+        var db = Start();
+        Assert.Equal((2000, 2000, 1), Shown(db));
+        Assert.False(db.OlderVersionReplacedTheData());
+        Assert.Equal(1L, Run("SELECT Whole FROM OlderTables"));
+        db.SaveRegistryArtifacts([new RegistryArtifact { KeyPath = "HKLM\\Software\\Exemplu", ValueName = "încă una" }]);
+        Assert.Equal((2000, 2000, 2), Shown(db));                   // what this version stores itself is no sign of an older one
+        Assert.False(db.OlderVersionReplacedTheData());
+        Run("INSERT INTO Events (EventId, TimeCreated, Message) VALUES (1, '2026-12-01T00:00:00.0000000Z', 'alta 1')");
+        Assert.Equal((1, 0, 2), Shown(db));
+        Assert.True(db.OlderVersionReplacedTheData());
+    }
+
     [Fact]
     public void The_part_already_converted_is_never_shown_as_everything_when_version_1_0_0_emptied_the_rest()
     {

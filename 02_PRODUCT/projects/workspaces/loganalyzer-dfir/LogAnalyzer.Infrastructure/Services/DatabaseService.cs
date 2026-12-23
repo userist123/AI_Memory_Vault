@@ -72,7 +72,7 @@ namespace LogAnalyzer.Infrastructure.Services
             {
                 using var connection = OpenEncryptedConnection(_dbPath);
                 _ = LayoutOf(connection);
-                if (Number(connection, "SELECT count(*) FROM sqlite_master") == 0) MakeTables(connection);
+                if (Number(connection, "SELECT count(*) FROM sqlite_master") == 0) MakeTables(connection, whole: false);
                 Volatile.Write(ref _origin, StoredOrigin(connection));
             }
             catch (SqliteException ex) when (DiskIsFull(ex, FreeOnDisk)) { throw new IOException(DiskFull, ex); }
@@ -88,25 +88,42 @@ namespace LogAnalyzer.Infrastructure.Services
 
         /// <summary>
         /// True when the tables are those of this version and no older one used the file since. That one makes its indexes at every start and compacts the file (which counts schema_version up) when
-        /// it empties its tables. Without one of these signs, rows that came to its tables belong to the import whose first part was taken over already.
+        /// it empties its tables. Without one of these signs, rows that came to its tables belong to the import whose first part was taken over already, unless the blocks hold a whole
+        /// set (OlderTables): then they are those of another one.
         /// </summary>
-        private static bool IsCurrent(SqliteConnection connection) => LayoutOf(connection) == Layout && Exists(connection, "OlderTables")
-            && Number(connection, $"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'idx_events_eid') OR SchemaVersion <> {SchemaVersionNow} FROM OlderTables") == 0;
+        internal static bool IsCurrent(SqliteConnection connection) => LayoutOf(connection) == Layout && KnowsWhole(connection)
+            && Number(connection, $"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'idx_events_eid') OR SchemaVersion <> {SchemaVersionNow} OR (Whole AND State <> {LeftInOlderTables}) FROM OlderTables") == 0;
 
         private static bool Exists(SqliteConnection connection, string name) => Number(connection, $"SELECT count(*) FROM sqlite_master WHERE name = '{name}'") > 0;
 
         // An older version that is started on this account works in the same file and sees only its own tables, which are still there. What this version left in them (the numbers they gave to
         // their rows, which are never given twice, and the last row of each) is kept in OlderTables with every change it makes there itself: the same again = nothing was stored since.
+        // Whole = the blocks hold a set to which nothing is added there: what this version stored, or an import of the older one that was over when it was started again or emptied its tables
+        // (every import and every case of it begins so, and the files are hashed before the first rows come). Whatever it stores after that takes the place of that set.
         private static readonly string LeftInOlderTables = string.Join(" || ' ' || ", new[] { "Events", "Timeline", "RegistryArtifacts" }.Select(table =>
             $"ifnull((SELECT seq FROM sqlite_sequence WHERE name = '{table}'), 0) || ' ' || ifnull((SELECT max(Id) FROM {table}), 0)"));
 
-        private static string WatchOlderTables(string schemaVersion) =>
-            $"DROP TABLE IF EXISTS OlderTables; CREATE TABLE OlderTables (State TEXT NOT NULL, SchemaVersion INTEGER NOT NULL); INSERT INTO OlderTables SELECT {LeftInOlderTables}, {schemaVersion}; ";
+        private static string WatchOlderTables(string schemaVersion, bool whole) =>
+            $"DROP TABLE IF EXISTS OlderTables; CREATE TABLE OlderTables (State TEXT NOT NULL, SchemaVersion INTEGER NOT NULL, Whole INTEGER NOT NULL); INSERT INTO OlderTables SELECT {LeftInOlderTables}, {schemaVersion}, {(whole ? 1 : 0)}; ";
+
+        /// <summary>False when the tables are not watched, or by a build that did not write yet whether the blocks hold a whole set.</summary>
+        private static bool KnowsWhole(SqliteConnection connection) => Number(connection, "SELECT count(*) FROM pragma_table_info('OlderTables') WHERE name = 'Whole'") > 0;
 
         private const string SchemaVersionNow = "(SELECT schema_version FROM pragma_schema_version)";
 
         /// <summary>To be called in the transaction in which this version changes a table of the older one.</summary>
         internal static void KeepOlderTables(SqliteConnection connection) => Execute(connection, "UPDATE OlderTables SET State = " + LeftInOlderTables);
+
+        /// <summary>To be called in the transaction in which this version stores rows of its own.</summary>
+        internal static void KeepAsWhole(SqliteConnection connection) => Execute(connection, "UPDATE OlderTables SET Whole = 1");
+
+        /// <summary>Stores rows of this version; anew, on a database that is opened anew, when an older one stored rows of its own after it was opened (<see cref="DataReplacedException"/>).</summary>
+        internal static void StoreUndisturbed(Action store)
+        {
+            while (true)
+                try { store(); return; }
+                catch (DataReplacedException) { }
+        }
 
         /// <summary>
         /// True when an older version that used the file emptied or filled its tables for data of its own: the blocks are not what the database holds any more. A build of this version that did
@@ -130,34 +147,36 @@ namespace LogAnalyzer.Infrastructure.Services
             Execute(connection, "PRAGMA secure_delete = OFF");   // what the indexes hold stays in the rows
             foreach (var index in new[] { "idx_events_time", "idx_events_machine", "idx_timeline_time", "idx_reg_key" })
                 Writing.WriteInBetween(() => Execute(connection, "DROP INDEX IF EXISTS " + index));
-            Writing.WriteInBetween(() => MakeTables(connection));
+            Writing.WriteInBetween(() => MakeTables(connection, whole: false));
         }
 
         /// <summary>
         /// The tables of this version, the blocks empty, unless they are there. SQLite tells by schema_version alone that the tables another connection knows are gone. An emptied file
         /// begins that number anew, so the same one would come back and a page that is being read or converted would go on in the places of the old tables: each time a new one is drawn.
         /// </summary>
-        private void MakeTables(SqliteConnection connection)
+        /// <param name="whole">An import or a case of this version begins with them: nothing an older version stores belongs to it.</param>
+        private void MakeTables(SqliteConnection connection, bool whole)
         {
             var replaced = false;
-            InTransaction(connection, () => replaced = MakeTablesUnlessCurrent(connection));
+            InTransaction(connection, () => replaced = MakeTablesUnlessCurrent(connection, whole));
             if (!replaced) return;
             lock (_totalsLock) _totals = null;                   // they are not those of the database any more
             Volatile.Write(ref _origin, null);                   // that of the rows that are gone
             Interlocked.Exchange(ref _olderVersionReplaced, 1);
         }
 
-        /// <summary>True when rows this version had stored gave way to what an older one imported.</summary>
-        private bool MakeTablesUnlessCurrent(SqliteConnection connection)
+        /// <summary>True when what the database held gave way to what an older version imported: rows, or an import or a case that had none.</summary>
+        private bool MakeTablesUnlessCurrent(SqliteConnection connection, bool whole)
         {
             if (IsCurrent(connection)) return false;             // asked here, where nobody else writes: made a second time (the application may be open twice) they would lose their rows
             var ofThisVersion = LayoutOf(connection) == Layout;
             if (ofThisVersion && !OlderVersionStored(connection))
             {
-                Execute(connection, "DROP INDEX IF EXISTS idx_events_eid; " + WatchOlderTables(SchemaVersionNow));   // it was only started
+                Execute(connection, "DROP INDEX IF EXISTS idx_events_eid; " + WatchOlderTables(SchemaVersionNow, whole: true));   // it was only started, or emptied its tables and stored nothing yet
                 return false;
             }
-            var replaced = ofThisVersion && Number(connection, $"SELECT {_events.HoldsRowsSql} OR {_timeline.HoldsRowsSql}") != 0;
+            var replaced = ofThisVersion && (Number(connection, $"SELECT {_events.HoldsRowsSql} OR {_timeline.HoldsRowsSql}") != 0
+                || (KnowsWhole(connection) && Number(connection, "SELECT Whole FROM OlderTables") != 0));
             var schemaVersion = RandomNumberGenerator.GetInt32(10_000_000, int.MaxValue / 2);
             Execute(connection, @"
                 CREATE TABLE IF NOT EXISTS Events (
@@ -194,7 +213,7 @@ namespace LogAnalyzer.Infrastructure.Services
                     Description TEXT
                 );
                 DROP INDEX IF EXISTS idx_events_eid;   -- the mark of version 1.0.0 (IsCurrent): it goes when the blocks are made anew, not before
-                " + _events.CreateSql + _timeline.CreateSql + WatchOlderTables(schemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)) + $@"
+                " + _events.CreateSql + _timeline.CreateSql + WatchOlderTables(schemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), whole) + $@"
                 DROP TABLE IF EXISTS DataOrigin;
                 " + MakeOrigin + $@"
                 DROP TABLE IF EXISTS DataSet;
@@ -348,7 +367,7 @@ namespace LogAnalyzer.Infrastructure.Services
                 try { Execute(connection, "VACUUM"); }
                 finally { raw.sqlite3_db_config(connection.Handle, raw.SQLITE_DBCONFIG_RESET_DATABASE, 0, out _); }
                 Volatile.Write(ref _origin, null);
-                MakeTables(connection);
+                MakeTables(connection, whole: true);
             }
             finally { Interlocked.Increment(ref _emptied); }
             Interlocked.Exchange(ref _olderVersionReplaced, 0);
@@ -411,7 +430,7 @@ namespace LogAnalyzer.Infrastructure.Services
             AddToTotals(saved, 0, hosts);
         }
 
-        public void SaveRegistryArtifacts(IEnumerable<RegistryArtifact> artifacts) => Write(() =>
+        public void SaveRegistryArtifacts(IEnumerable<RegistryArtifact> artifacts) => Write(() => StoreUndisturbed(() =>
         {
             using var connection = OpenConnection();
             
@@ -434,6 +453,7 @@ namespace LogAnalyzer.Infrastructure.Services
             var saved = 0;
             InTransaction(connection, () =>
             {
+                if (!IsCurrent(connection)) throw new DataReplacedException();   // KeepOlderTables would take the rows that came meanwhile for its own
                 foreach (var art in artifacts)
                 {
                     saved++;
@@ -447,9 +467,10 @@ namespace LogAnalyzer.Infrastructure.Services
                     command.ExecuteNonQuery();
                 }
                 KeepOlderTables(connection);
+                KeepAsWhole(connection);
             });
             AddToTotals(0, saved, []);
-        });
+        }));
 
         // What the database holds, as far as this process knows it without reading: from a clear on. Null = not known.
         private sealed record Totals(int Events, int RegistryValues, HashSet<string> Hosts);
