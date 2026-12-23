@@ -130,8 +130,8 @@ Fila **„Investigație completă (caz)”** (`LogAnalyzer.Internet.exe --tab=16
    - Prefetch, listele de programe din Windows 11 (PCA) și istoricul browserelor se copiază (istoricul, de la profilul „Standard”).
    - SRUM se copiază prin VSS, pentru că fișierul e blocat de sistem.
    - Se fotografiază starea live: procese cu părinte, linie de comandă și semnătură; conexiuni; servicii; task-uri; autostart.
-   - Pe lângă colectare sau în locul ei, se pot **importa** probe dintr-un folder (EVTX, `.pf`, `SRUDB.dat`, `.pcapng`), de exemplu de pe o stație izolată.
-   - În Arhipelag și Continent, „Colectare la distanță” scrie un script care se rulează pe altă stație, local și fără rețea; pachetul lui se verifică (cerere, stație, SHA-256) înainte de import.
+   - Pe lângă colectare sau în locul ei, se pot **importa** probe dintr-un folder (EVTX, `.pf`, `SRUDB.dat`, `.pcapng` și celelalte fișiere pe care le primește asistentul), de exemplu de pe o stație izolată. Formularul numește ce lasă afară și ce nu va fi citit.
+   - În Arhipelag și Continent, „Colectare de pe altă stație (cu un suport)” scrie un script care se rulează pe altă stație, local și fără rețea; pachetul lui se verifică (cerere, stație, SHA-256) înainte de import.
 2. **Parsare** cu parserele reale (EVTX, Prefetch MAM, SRUM ESE, PCA, PCAPNG și altele) într-o singură cronologie: `Analysis/timeline.csv`.
 3. **Corelare.** Fiecare constatare are clasificarea DIRECT / CORRELATED / CANDIDATE și probele pe care se sprijină (dovadă și locator):
    - detecții Defender și dezactivarea lui;
@@ -201,6 +201,6 @@ Un pachet publicat fără cheia publică de licență nu acceptă nicio licenț�
 - Versiunea 1.0.0.
 - Defectele cunoscute și încă deschise: `SECURITY_AUDIT.md` și `release-gate/findings-register.json`.
 - Validarea pe corpus real și comparația de laborator nu rulează în CI (cer rulare sau derogare semnată de proprietar).
-- Semnarea Authenticode, licența QuestPDF și cheia de licență de producție sunt decizii ale proprietarului.
+- Semnarea Authenticode și licența QuestPDF sunt decizii ale proprietarului. Tot el păstrează cheia privată a licențelor; cea publică este în cod.
 - Nu este certificată și nu este acreditată (ORNISS, ISO/IEC 27037, Common Criteria).
 - Vulnerabilități: `SECURITY.md`. Înainte de distribuție: `Documentation/RELEASE-CHECKLIST.md`.
