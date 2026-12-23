@@ -86,11 +86,12 @@ public sealed class BeginnerPath20261022Tests : IDisposable
     public void Earlier_controls_on_disk_hide_the_empty_offer_like_a_control_of_this_session()
     {
         var state = CollectAllState.Instance;
-        var had = state.HasEarlierControls;
+        var (had, cases) = (state.HasEarlierControls, state.HasSavedCases);   // the state is one for the whole program: a test that opened a case before this one leaves it with saved cases
         try
         {
             state.Clear();
             state.HasEarlierControls = false;
+            state.HasSavedCases = false;
             Assert.False(state.OfferHiddenOnHome);
             state.HasEarlierControls = true;
             Assert.True(state.OfferHiddenOnHome);      // „14 controale anterioare” and „Nu există încă date” no longer sit side by side
@@ -101,7 +102,7 @@ public sealed class BeginnerPath20261022Tests : IDisposable
             state.Clear();
             Assert.False(state.OfferHiddenOnHome);
         }
-        finally { state.HasEarlierControls = had; state.Clear(); }
+        finally { state.HasEarlierControls = had; state.HasSavedCases = cases; state.Clear(); }
         Assert.Contains("OfferHiddenOnHome", Src("Views", "Controls", "NoDataPanel.xaml"));
     }
 

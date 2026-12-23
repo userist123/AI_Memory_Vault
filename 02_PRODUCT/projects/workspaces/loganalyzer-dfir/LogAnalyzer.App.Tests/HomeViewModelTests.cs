@@ -59,7 +59,11 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Equal(RoleProfiles.MaxPrimary, vm.Intents.Length);
         Assert.Contains("Verifică această stație", vm.Intents);
         Assert.Contains("Deschide un control anterior", vm.Intents);
-        Assert.Contains("Raportul controlului (PDF)", vm.Intents);
+        // T8-15: before a control there is no report to open, so on this edition (Continent) its card gives the first line to the evidence brought from another station and waits under „Alte acțiuni”;
+        // after a control the button stands in the panel of its result (HomeOffersTests)
+        Assert.Contains("Analizează probe aduse de pe altă stație", vm.Intents);
+        Assert.DoesNotContain("Raportul controlului (PDF)", vm.Intents);
+        Assert.Contains("Raportul controlului (PDF)", vm.MoreIntents.Select(i => i.Title));
         Assert.NotEmpty(vm.CoverageRows);
         Assert.All(vm.CoverageRows, r => Assert.NotEqual(CoverageState.Collected, r.State));
         foreach (var t in new[] { vm.AttentionLabel, vm.Problem, vm.Trust, vm.Found, string.Join(" ", vm.NextSteps) })
