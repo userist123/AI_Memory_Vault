@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
 
 namespace LogAnalyzer.Verification;
@@ -139,24 +140,27 @@ public static class Checks
             foreach (var (label, t) in new[] { ("prima apariție", first), ("ultima apariție", last) })
                 if (t is { } tv && tv > acq + o.ClockSkewTolerance) bad.Add($"{label} ({T(tv)}) e după momentul achiziției cazului ({T(acq)})");
 
-        bool anyEventTime = false; int disputed = 0;
+        bool anyEventTime = false, ownTime = false; int disputed = 0;
+        var timeless = new List<string>();
         foreach (var r in refs)
         {
             if (r.Rows.Count == 0)
             {
-                if (r.Item?.SourceType is "live_snapshot" or "airgap_facts") continue;   // the snapshot time is the finding's own time; checked against the acquisition above
-                if (ArtifactKinds.IsDirectSetting(r)) continue;   // a setting read from its stored copy has no timeline row; its key time is checked against the acquisition above
+                if (r.Item?.SourceType is "live_snapshot" or "airgap_facts") { ownTime = true; continue; }   // the snapshot time is the finding's own time; checked against the acquisition above
+                if (ArtifactKinds.IsDirectSetting(r)) { ownTime = true; continue; }   // a setting read from its stored copy has no timeline row; its key time is checked against the acquisition above
                 if (facts.Timeline is null) unknown.Add($"timeline.csv lipsește: ora din proba {r.Ref.EvidenceId} ({r.Ref.Locator}) nu poate fi verificată");
                 else if (r.Item is not null) unknown.Add($"rândul {r.Ref.EvidenceId} {r.Ref.Locator} nu e în timeline.csv");
                 continue;
             }
-            var known = r.Rows.Where(x => x.Time is not null).ToList();
-            if (known.Count == 0)
-            {
-                var raw = r.Rows[0].TimeRaw;
-                unknown.Add($"evenimentul {r.Ref.EvidenceId} {r.Ref.Locator} are oră necunoscută" + (raw.Length > 0 ? $" (brut: „{raw}”)" : ""));
-                continue;
-            }
+            // a source that never writes a time supports the fact and says nothing about its moment; a time missing or doubtful in a source that writes it is unknown. The same rows
+            // lower the confidence (TimeReliability.Apply), so the state and the limit of a finding never disagree
+            var judged = r.Rows.Where(x => x.Time is not null || !TimeReliability.WritesNoTime(x.Source, x.TimeSemantics, x.TimeRaw)).ToList();
+            if (judged.Count == 0) { timeless.Add(ArtifactKinds.FamilyLabel(r.Family)); continue; }
+            if (judged.Find(x => x.Time is null || TimeReliability.IsAmbiguous(x.TimeUncertainty)) is { } doubtful)
+                unknown.Add($"evenimentul {r.Ref.EvidenceId} {r.Ref.Locator} are oră {(doubtful.Time is null ? "necunoscută" : "ambiguă (schimbarea orei de vară sau de iarnă)")}" +
+                            (doubtful.TimeRaw.Length > 0 ? $" (brut: „{doubtful.TimeRaw}”)" : ""));
+            var known = judged.Where(x => x.Time is not null).ToList();
+            if (known.Count == 0) continue;
             if (known.RemoveAll(x => IsDisputedTime(f, x)) is var removed and > 0)
             {
                 disputed += removed;
@@ -191,6 +195,8 @@ public static class Checks
         if (bad.Count > 0) return CheckResult.Fail(CheckIds.Temporal, StandardState.Contradicted, "Încălcări de ordine în timp: " + Few(bad) + ".", bad.Concat(unknown));
         if (first is null && last is null && !anyEventTime && f.SemanticType == SemanticType.Execution)
             return CheckResult.Unknown(CheckIds.Temporal, "O afirmație de execuție fără nicio oră (nici a constatării, nici a evenimentelor): momentul execuției nu e cunoscut.", unknown);
+        if (timeless.Count > 0 && unknown.Count == 0 && disputed == 0 && !anyEventTime && !ownTime && (first is not null || last is not null))
+            return CheckResult.Unknown(CheckIds.Temporal, $"Ora revendicată nu poate fi confirmată: nicio probă citată nu scrie ora ({Few(timeless, ", ")}).", timeless);
         if (unknown.Count > 0 && (first is not null || last is not null))
             return CheckResult.Unknown(CheckIds.Temporal, "Ora revendicată nu poate fi confirmată din toate probele: " + Few(unknown) + ".", unknown);
         if (disputed > 0 && !anyEventTime)
@@ -198,6 +204,7 @@ public static class Checks
         if (first is null && last is null && !anyEventTime)
             return CheckResult.NotApplicable(CheckIds.Temporal, "Constatarea nu revendică o oră.");
         return CheckResult.Pass(CheckIds.Temporal, "Ordinea în timp e consecventă: prima ≤ ultima, nicio oră după achiziție, evenimentele sunt în fereastră." +
+            (timeless.Count > 0 ? $" O sursă care nu scrie ora susține faptul, nu momentul lui: {Few(timeless, ", ")}." : "") +
             (unknown.Count > 0 ? " Ore necunoscute notate: " + Few(unknown) + "." : ""));
     }
 

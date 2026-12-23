@@ -530,6 +530,41 @@ public sealed class FindingContractTests : IDisposable
         Assert.Equal(Confidence.Low, list[0].Confidence);
     }
 
+    /// <summary>The limit „Ora nu este de încredere” follows the same rows as the TEMPORAL check of the verifier (review 2026-12-23).</summary>
+    [Theory]
+    [InlineData("ok,history", true, Confidence.High)]            // the command in the transcript (with an hour) and in the typed history, which never has one
+    [InlineData("ok,hosts", true, Confidence.High)]
+    [InlineData("ok,history,missing", true, Confidence.Medium)]  // the third source writes the time: here it is missing
+    [InlineData("ok,amb", true, Confidence.Medium)]
+    [InlineData("history", true, Confidence.Medium)]             // a claimed time that no row writes
+    [InlineData("history,hosts", false, Confidence.High)]        // nothing is claimed: there is no time to doubt
+    [InlineData("missing", false, Confidence.Medium)]
+    public void A_source_that_never_writes_a_time_does_not_lower_the_time_of_the_others(string rows, bool claimed, Confidence expected)
+    {
+        TimelineEvent Row(string locator, string source, Timestamp time, string semantics)
+        {
+            var e = new TimelineEvent { Time = time, TimeSemantics = semantics, Source = source, EvidenceId = "EV-1", Locator = locator, Summary = "s" };
+            TimeFacts.Annotate(e);
+            return e;
+        }
+        List<TimelineEvent> timeline =
+        [
+            Row("ok", "PowerShellTranscript", Timestamp.FromUtc(T0, "", "test"), "command time in the transcript"),
+            Row("history", "PsReadLineHistory", Timestamp.Unknown(), "PSReadLine nu scrie ora comenzii: fișierul nu are ore"),
+            Row("hosts", "HostsFile", Timestamp.Unknown(), "Fișierul hosts nu are ore"),
+            Row("missing", "EventLog:Security", Timestamp.Unknown(), "EVTX SystemTime"),
+            Row("amb", "USN", Timestamp.FromUtc(T0, "raw", "fsutil, ora locală convertită cu X (oră ambiguă la schimbarea orei)"), "USN record time"),
+        ];
+        var f = new Finding
+        {
+            FindingId = "F-9", RuleId = "DEF-DETECTION", Title = "t", Description = "d", Severity = Severity.High, Confidence = Confidence.High,
+            FirstSeenUtc = claimed ? new DateTimeOffset(T0, TimeSpan.Zero) : null, SupportingEvidence = rows.Split(',').Select(l => new EvidenceRef("EV-1", l, "x")).ToList(),
+        };
+        Assert.Equal(expected == Confidence.High ? 0 : 1, TimeReliability.Apply([f], timeline));
+        Assert.Equal(expected, f.Confidence);
+        Assert.Equal(expected != Confidence.High, f.Limitations.Any(l => l.StartsWith("Ora nu este de încredere", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void A_clock_change_near_the_finding_lowers_confidence_but_a_distant_one_does_not()
     {

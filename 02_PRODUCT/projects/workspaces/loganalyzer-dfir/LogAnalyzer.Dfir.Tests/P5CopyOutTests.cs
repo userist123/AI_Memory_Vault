@@ -102,6 +102,18 @@ public sealed class P5CopyOutTests
         Assert.Equal(Severity.Medium, Assert.Single(Run([.. Stick(), E("PowerShellTranscript", "Command", T0.AddMinutes(30), "line=20", "user", ("Command", Pack))], ClassificationLevel.Unclassified)).Severity);
     }
 
+    /// <summary>The typed history never writes an hour: it supports the act and leaves the hour of the transcript as sure as it was (review 2026-12-23).</summary>
+    [Fact]
+    public void The_typed_history_does_not_make_the_hour_of_the_transcript_doubtful()
+    {
+        List<TimelineEvent> events = [.. Stick(), E("PowerShellTranscript", "Command", T0.AddMinutes(30), "line=20", "user", ("Command", Pack)), E("PsReadLineHistory", "Command", null, "line=3", "user", ("RawLine", Pack))];
+        var f = Assert.Single(Run(events));
+        Assert.Equal(2, f.SupportingEvidence.Count);
+        Assert.Equal(0, TimeReliability.Apply([f], events));
+        Assert.Equal(Confidence.High, f.Confidence);
+        Assert.DoesNotContain(f.Limitations, l => l.Contains("Ora nu este de încredere", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void The_same_words_typed_by_two_people_are_two_findings()
     {

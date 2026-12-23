@@ -91,7 +91,7 @@ internal sealed class VerificationLab : IDisposable
         using var w = new CsvWriter(Analysis("timeline.csv"), header);
         foreach (var e in Events)
             w.WriteRow(new object?[] { e.Time.Utc?.ToString("o") ?? "", e.TimeSemantics, e.Source, e.EventId, e.Provider, e.Host, e.User, e.Process, e.Pid, e.Path, e.RemoteIp, e.RemotePort, e.Dns, e.Summary, "DIRECT", e.EvidenceId, e.Locator, "", "p", "1",
-                                   e.Time.Raw, e.Time.ConversionMethod, "", "", "OBSERVATION" });
+                                   e.Time.Raw, e.Time.ConversionMethod, "", e.TimeUncertainty, "OBSERVATION" });
     }
 
     public void WriteFindings(Action<JsonObject>? mutate = null)
