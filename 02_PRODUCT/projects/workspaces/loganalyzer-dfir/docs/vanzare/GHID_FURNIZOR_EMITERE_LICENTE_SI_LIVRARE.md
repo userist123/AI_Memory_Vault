@@ -3,7 +3,7 @@
 Intern. Nu se livrează clienților. `<W>` este folderul `02_PRODUCT/projects/workspaces/loganalyzer-dfir`.
 Pași, în ordine: 1. chei · 2. variabile de depozit · 3. semnare · 4. etichetă de versiune · 5. pachete · 6. licențe · 7. reînnoire.
 
-Alte două pagini, tot interne: [ce hotărâți și ce completați înainte de vânzare](DE_COMPLETAT_DE_FURNIZOR.md) (contractul, Anexa de comandă, data de sfârșit a suportului) și [procedura pentru vulnerabilități](PROCEDURA_VULNERABILITATI.md) (primul termen legal este de 24 de ore).
+Alte trei pagini, tot interne: lista de lansare, de bifat în ordine (`LISTA_DE_LANSARE.md`), [ce hotărâți și ce completați înainte de vânzare](DE_COMPLETAT_DE_FURNIZOR.md) (contractul, Anexa de comandă, data de sfârșit a suportului) și [procedura pentru vulnerabilități](PROCEDURA_VULNERABILITATI.md) (primul termen legal este de 24 de ore).
 
 ## 0. De ce aveți nevoie
 
@@ -97,6 +97,8 @@ CI (`.github/workflows/loganalyzer-dfir-build.yml`) produce pentru fiecare modul
 | Insula | `LogAnalyzer-Standalone-1.0.0-win-x64.zip` + `.sha256` |
 | Arhipelag | `LogAnalyzer-Retea-1.0.0-win-x64.zip` + `.sha256` |
 | Continent | `LogAnalyzer-Internet-1.0.0-win-x64.zip` + `.sha256` |
+
+Tot CI face arhiva demonstrației, `LogAnalyzer-demonstratie-date-sintetice-1.0.0.zip` + `.sha256`, **numai pentru vânzător** ([ghidul de demonstrație](GHID_DEMONSTRATIE.md)). Nu se dă clientului.
 
 Listă de verificare înainte de trimitere:
 - [ ] CI verde pentru etichetă; raportul porții arată READY.
