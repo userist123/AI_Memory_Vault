@@ -4,7 +4,7 @@
   file inside the package, with the same letter case, and every #anchor to an id of that page. No link to a .md file, no absolute path, no script.
   The only .md file a package holds is THIRD_PARTY_NOTICES.md (the application reads it). No file or folder of the vendor anywhere in the
   package: licence, private key (by its name and by its text, with a PEM header or in the vendor's own form), issuing tools, the vendor's documents, the demonstration (name with DEMONSTRATI
-  or DATE-SINTETICE); no debug symbols and no test library. Exit 1 otherwise. Run on the folder before it is signed and on the extracted archive.
+  or DATE-SINTETICE); no debug symbols, no test library and no path of the folder where the program was built. Exit 1 otherwise. Run on the folder before it is signed and on the extracted archive.
 .EXAMPLE
   ./eng/Test-PackageLinks.ps1 -PackageDirectory publish/LogAnalyzer.Retea/win-x64
 #>
@@ -46,26 +46,31 @@ $b64 = '[A-Za-z0-9+/]'
 $bareKey = "MI[GH]${b64}AgE(?:AMB[A-Z]G|BB[A-Z])|MII[A-P]${b64}[AQgw]IB(?:ADA[A-Z]|AAK[BC]|AzCC)|M[A-H]${b64}CAQ(?:AwEwYH|AwEAYH|AwBQYD|EEI)|SqGSIb3DQEFDT|YJKoZIhvcNAQUN|BgkqhkiG9w0BBQ0"
 $keyInText = [regex]::new("$keyHeader|LAPK1-[A-Z0-9]+:|$bareKey", 'CultureInvariant')
 $keyInProgram = [regex]::new($keyHeader + '\s+(?:[A-Za-z\-]+: [^\r\n]{0,200}\s+){0,4}[A-Za-z0-9+/=]{16}|LAPK1-[A-Z0-9]+:[A-Za-z0-9+/]{40}', 'CultureInvariant')
+# The path of this workspace on the machine that built the program: a library with debug information holds the full path of its .pdb, and on a developer's
+# machine that path has the name of the account in it. The paths that the makers of the native libraries left in them are not ours.
+$builtIn = [regex]::new(((@((Split-Path -Parent $PSScriptRoot) -split '[\\/]+') | ForEach-Object { [regex]::Escape($_) }) -join '[\\/]+') + '[\\/]', 'IgnoreCase, CultureInvariant')
 $buffer = [byte[]]::new(8MB)
-function Test-PrivateKey([string]$path) {
-    $pattern = if ($path -match '(?i)\.(exe|dll)$') { $keyInProgram } else { $keyInText }
+function Get-TextProblem([string]$path) {
+    $key = if ($path -match '(?i)\.(exe|dll)$') { $keyInProgram } else { $keyInText }
     $kept = 0
     $stream = [IO.File]::OpenRead($path)
     try {
         while (($read = $stream.Read($buffer, $kept, $buffer.Length - $kept)) -gt 0) {
             $size = $kept + $read
-            if ($pattern.IsMatch([Text.Encoding]::Latin1.GetString($buffer, 0, $size).Replace("`0", ''))) { return $true }
-            $kept = [Math]::Min($size, 2KB)      # a key cut between two pieces is found in the next one
+            $text = [Text.Encoding]::Latin1.GetString($buffer, 0, $size).Replace("`0", '')
+            if ($key.IsMatch($text)) { return 'conține o cheie privată' }
+            if ($builtIn.IsMatch($text)) { return 'conține calea folderului în care a fost compilat programul' }
+            $kept = [Math]::Min($size, 2KB)      # a key or a path cut between two pieces is found in the next one
             [Array]::Copy($buffer, $size - $kept, $buffer, 0, $kept)
         }
     } finally { $stream.Dispose() }
-    return $false
 }
 foreach ($item in @(Get-ChildItem -LiteralPath $root -Recurse -Force)) {
     $relative = [IO.Path]::GetRelativePath($root, $item.FullName).Replace('\', '/')
     if ($relative -match $vendor) { $broken += "$($relative): fișier al furnizorului, nu intră în pachetul clientului" }
     if ($relative -match $buildOnly) { $broken += "$($relative): fișier de test sau de depanare, nu intră în pachetul clientului" }
-    if (-not $item.PSIsContainer -and (Test-PrivateKey $item.FullName)) { $broken += "$($relative): conține o cheie privată" }
+    $problem = if (-not $item.PSIsContainer) { Get-TextProblem $item.FullName }
+    if ($problem) { $broken += "$($relative): $problem" }
 }
 foreach ($file in $files) {
     if ($file.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase) -and $file -cne $notices) { $broken += "$($file): în pachet intră numai pagina .html" }

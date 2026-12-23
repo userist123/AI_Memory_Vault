@@ -19,6 +19,16 @@
   </PropertyGroup>
 
   <!--
+    No delivered program carries a path of the machine that built it: a library compiled with debug information holds the full path of its .pdb, on a
+    developer's machine with the name of the account in it. The publish profile turns that off only for the application project, which has the file of the
+    profile; the libraries see just its name. eng/Test-PackageLinks.ps1 refuses a package in which the path remains.
+  -->
+  <PropertyGroup Condition="'$(PublishProfile)' != ''">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+  <!--
     Release signature self-check: the thumbprints (SHA-1, 40 hex, separated by ';') of the certificates allowed to sign the published
     executable, compiled into the three application assemblies. Empty (default): the check is reported as not configured.
     On the command line ';' must be written %3B (MSBuild splits -p: values on ';'); an environment variable needs no escaping.
