@@ -32,7 +32,7 @@ public static class SameObjectMerge
 
     /// <summary>The two records of one installation are written within this time of each other.</summary>
     private static readonly TimeSpan OneInstallation = TimeSpan.FromSeconds(10);
-    private const string Told = "Din vederea unită";
+    private const string Told = "Ce spune despre același element altă sursă";
 
     public sealed record Result(List<Finding> Findings, int Merged);
 

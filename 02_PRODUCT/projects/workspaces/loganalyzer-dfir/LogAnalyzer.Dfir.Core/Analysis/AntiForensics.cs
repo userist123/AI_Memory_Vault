@@ -118,7 +118,7 @@ public static class AntiForensics
         var evtxSources = events.Where(e => e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase)).ToList();
         var checks = new List<AntiForensicCheck>();
         bool anyEvtx = evtxFiles is { } files ? files > 0 : evtxSources.Count > 0;
-        const string NoEvtx = "Nedeterminat: niciun fișier EVTX în caz.";
+        const string NoEvtx = "Niciun fișier EVTX în caz.";   // printed after the result, which is the word „nedeterminat”
         void Add(string id, string technique, string attack, AntiForensicResult r, string reason, IEnumerable<EvidenceRef>? ev = null, string detail = "") =>
             checks.Add(new AntiForensicCheck(id, technique, attack, r, reason, (ev ?? []).Take(200).ToList(), detail));
         string Missing(params string[] s) => "lipsește " + string.Join(" și ", s.Where(x => !Has(x)).Select(x => x["EventLog:".Length..]));
@@ -248,7 +248,8 @@ public static class AntiForensics
                 var burst = pfDeleted.GroupBy(e => e.Time.Utc).OrderByDescending(g => g.Count()).First();
                 static string At(DateTimeOffset? t) => t is { } x ? LogAnalyzer.Dfir.Language.CaseClock.AtSeconds(x) : "la o oră necunoscută";
                 // only what says something: no "0 recreated", no "largest group of 1"
-                parts.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(pfDeleted.Count, "fișier .pf șters", "fișiere .pf șterse")} (jurnal USN)" +
+                var names = pfDeleted.Select(e => F(e, "FileName")).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                parts.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(pfDeleted.Count, "fișier .pf șters", "fișiere .pf șterse")}: {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" și încă {names.Count - 5}" : "")} (jurnal USN)" +
                           (pfDeleted.Count == 1 ? ", " + At(pfDeleted[0].Time.Utc) : "") +
                           (recreated > 0 ? $", din care {recreated} {(recreated == 1 ? "recreat" : "recreate")} ulterior cu același nume" : "") +
                           (burst.Count() > 1 ? $"; cel mai mare grup: {burst.Count()} în aceeași secundă, {At(burst.Key)}" : "") +

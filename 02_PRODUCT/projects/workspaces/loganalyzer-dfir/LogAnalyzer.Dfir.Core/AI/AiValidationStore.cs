@@ -93,6 +93,12 @@ public sealed record AiReportLine(string Text, ClaimState? State, bool Struck, b
 /// </summary>
 public static class AiValidationText
 {
+    // the edition for isolated stations is shipped without the AI module: a report of it does not speak of an analysis that it cannot make
+    private static readonly Lazy<bool> Shipped = new(() => Type.GetType("LogAnalyzer.Dfir.Windows.Investigation.AiCaseAnalysis, LogAnalyzer.Ai", throwOnError: false) is not null);
+
+    /// <summary>Set while something is written as an edition without the AI module writes it (the demonstration package); null = what is shipped decides.</summary>
+    internal static readonly AsyncLocal<bool?> ModuleHere = new();
+
     public static List<AiReportLine> Lines(string caseRoot, IAiCaseFacts current)
     {
         var saved = AiValidationStore.TryRead(caseRoot, out var error);
@@ -102,7 +108,7 @@ public static class AiValidationText
             if (error.Length > 0) return [new("Analiză AI: validarea afirmațiilor nu a putut fi citită (" + error + "); nicio afirmație AI nu este tipărită.", ClaimState.Neverificabil, false, true)];
             return aiPresent
                 ? [new("Analiză AI: există rezultate ale modelului în caz, dar fără validare la nivel de caz (Analysis/ai_validation.json lipsește); nicio afirmație AI nu este tipărită.", ClaimState.Neverificabil, false, true)]
-                : [new("Analiză AI: nerulată pentru acest caz.", null, false, false)];
+                : ModuleHere.Value ?? Shipped.Value ? [new("Analiză AI: nerulată pentru acest caz.", null, false, false)] : [];
         }
         return Render(saved.CheckAgainst(current));
     }
