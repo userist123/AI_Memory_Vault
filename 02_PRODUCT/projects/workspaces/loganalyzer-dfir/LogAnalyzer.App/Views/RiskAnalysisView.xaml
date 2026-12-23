@@ -153,7 +153,7 @@
             </Grid>
         </Border>
 
-        <!-- Scenarios made of several events (SigmaCorrelationEngine) -->
+        <!-- Scenarios made of several events, or of one that is enough (SigmaCorrelationEngine). A row is taller than the room of a low window: the table scrolls by pixels, not by whole rows -->
         <Border Grid.Row="4" Style="{StaticResource ObsidianCardStyle}" Margin="0,12,0,0">
             <Grid>
                 <Grid.RowDefinitions>
@@ -163,7 +163,7 @@
                 </Grid.RowDefinitions>
                 <TextBlock Text="Scenarii din mai multe evenimente" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
                 <TextBlock Grid.Row="1" Text="{Binding ScenarioNote}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                <DataGrid Grid.Row="2" AutomationProperties.Name="Scenarii din mai multe evenimente" ItemsSource="{Binding CorrelationScenarios}" AutoGenerateColumns="False" IsReadOnly="True" HorizontalScrollBarVisibility="Auto">
+                <DataGrid Grid.Row="2" AutomationProperties.Name="Scenarii din mai multe evenimente" ItemsSource="{Binding CorrelationScenarios}" AutoGenerateColumns="False" IsReadOnly="True" HorizontalScrollBarVisibility="Auto" VirtualizingPanel.ScrollUnit="Pixel">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Când" Binding="{Binding When}" Width="150" MinWidth="150" ElementStyle="{StaticResource WrapCell}"/>
                         <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityWordConverter.Instance}}" Width="110" MinWidth="110" ElementStyle="{StaticResource SeverityCellStyle}"/>

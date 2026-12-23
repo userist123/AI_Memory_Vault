@@ -1,3 +1,4 @@
+using System.IO;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.UI.Services;
 using LogAnalyzer.UI.ViewModels;
@@ -62,6 +63,14 @@ public sealed class Y2CopyAndScenarioTests
         Assert.Contains("Jurnalul de securitate nu a fost încărcat", none);
         Assert.StartsWith("Nu există evenimente analizate.", MainViewModel.ScenarioSentence(0, 0, analysed: false, securityRead: true));
         Assert.StartsWith("Nicio analiză", MainViewModel.ScenarioSentence(0, 5, analysed: false, securityRead: true));
+    }
+
+    /// <summary>Tester T14-8: a row of this table is taller than its place in a window of the usual size; a table that scrolls by whole rows never shows the end of it.</summary>
+    [Fact]
+    public void The_end_of_a_tall_scenario_can_be_scrolled_to()
+    {
+        var page = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "RiskAnalysisView.xaml"));
+        Assert.Matches(@"<DataGrid[^>]*ItemsSource=""\{Binding CorrelationScenarios\}""[^>]*VirtualizingPanel\.ScrollUnit=""Pixel""", page);
     }
 
     [Fact]
