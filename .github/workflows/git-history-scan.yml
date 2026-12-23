@@ -1,0 +1,49 @@
+name: Git history secret scan
+
+# Every branch and tag, once a day. The required check (r001-enforcement.yml) reads only the history that a pull request
+# would put on main; the scan on push skips commits that arrive through a merged side branch. A finding turns this run
+# red and stops no pull request.
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  every-branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout every branch and tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan the history of every branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global diff.renameLimit 100000
+          git config --global diff.renames true
+          mkdir -p "$RUNNER_TEMP/scan"
+          status=0
+          docker run --rm -w /repo -v "$PWD:/repo" -v "$RUNNER_TEMP/scan:/evidence" ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git --config=/repo/.gitleaks.toml --report-format json --report-path /evidence/findings.json --no-banner --redact --exit-code 2 || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "No findings on any branch." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Where each finding is, never the value: remove the secret on that branch and change it where it is used. A
+          # false match goes into .gitleaksignore as one exact fingerprint.
+          jq -r '.[] | [.Commit, .RuleID, "\(.File):\(.StartLine)", .Fingerprint] | @tsv' "$RUNNER_TEMP/scan/findings.json" |
+            while IFS=$'\t' read -r commit rule place fingerprint; do
+              printf -- '- %s in `%s`\n  - branches: %s\n  - fingerprint: `%s`\n' "$rule" "$place" \
+                "$(git for-each-ref --count=5 --contains "$commit" --format='%(refname:short)' refs/remotes refs/tags | paste -sd ' ')" "$fingerprint"
+            done | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
