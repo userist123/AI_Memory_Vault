@@ -62,14 +62,16 @@ namespace LogAnalyzer.Infrastructure.Parsers
             try
             {
                 using var json = JsonDocument.Parse(payload);
-                if (!json.RootElement.TryGetProperty("EventData", out var data) || !data.TryGetProperty("Data", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+                // TryGetProperty throws on what is not an object: {"EventData":""}, null, [], a number or a text is a payload without fields
+                if (json.RootElement.ValueKind != JsonValueKind.Object || !json.RootElement.TryGetProperty("EventData", out var data) || data.ValueKind != JsonValueKind.Object
+                    || !data.TryGetProperty("Data", out var list) || list.ValueKind != JsonValueKind.Array) return null;
                 var xml = new StringBuilder("<Event><EventData>");
                 foreach (var item in list.EnumerateArray())
                     if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty("@Name", out var name) && item.TryGetProperty("#text", out var text))
                         xml.Append($"<Data Name=\"{WebUtility.HtmlEncode(name.ToString())}\">{WebUtility.HtmlEncode(text.ToString())}</Data>");
                 return xml.Append("</EventData></Event>").ToString();
             }
-            catch (JsonException) { return null; }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return null; }
         }
 
         private static IEnumerable<ParsedEvent> Defender(CsvRow r)

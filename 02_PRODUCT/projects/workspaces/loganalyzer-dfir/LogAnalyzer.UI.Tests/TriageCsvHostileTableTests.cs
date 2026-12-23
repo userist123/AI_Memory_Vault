@@ -31,7 +31,7 @@ public class TriageCsvHostileTableTests
 
     private static string Told(ParsedEvent e)
     {
-        var said = ForensicEventKnowledgeService.Analyze(e);
+        var said = ForensicEventKnowledgeService.GetAssessment(e);
         return said.TitleRo + " " + said.ThreatScenarioRo;
     }
 
@@ -45,6 +45,36 @@ public class TriageCsvHostileTableTests
         Assert.DoesNotContain("grupului administratorilor", row.Message);
         Assert.DoesNotContain("drepturi depline", Told(row));
         Assert.DoesNotContain("grupul administratorilor", Told(row));
+    }
+
+    [Theory]
+    [InlineData("2026-12-22 15:15:04", "2026-12-22 13:15:04")]
+    [InlineData("2026-07-22 15:15:04", "2026-07-22 12:15:04")]
+    [InlineData("2026-10-25 03:30:00", "2026-10-25 00:30:00")]   // made twice in autumn: the first one
+    [InlineData("2026-03-29 03:30:00", "2026-03-29 01:30:00")]   // skipped in spring: moved forward
+    [InlineData("2026-12-22T15:15:04Z", "2026-12-22 15:15:04")]
+    public async Task A_time_without_a_zone_is_the_clock_of_Romania(string written, string utc)
+    {
+        var (rows, report) = await Read($"Level,Date and Time,Source,Event ID\nx,{written},s,1\n");
+        Assert.Equal(DateTime.Parse(utc, System.Globalization.CultureInfo.InvariantCulture), Assert.Single(rows).TimeCreated);
+        Assert.Equal(written.EndsWith('Z') ? 0 : 1, report.Notes.Count(n => n.Contains("ca oră a României")));
+    }
+
+    [Theory]
+    [InlineData("{\"\"EventData\"\":\"\"\"\"}")]
+    [InlineData("{\"\"EventData\"\":null}")]
+    [InlineData("{\"\"EventData\"\":[]}")]
+    [InlineData("{\"\"EventData\"\":7}")]
+    [InlineData("[]")]
+    [InlineData("7")]
+    [InlineData("\"\"text\"\"")]
+    [InlineData("{\"\"EventData\"\":{\"\"Data\"\":[{\"\"@Name\"\":\"\"a\"\",\"\"#text\"\":\"\"\\ud800\"\"}]}}")]
+    public async Task A_payload_without_fields_stops_nothing(string payload)
+    {
+        const string header = "TimeCreated,EventId,Level,Provider,Computer,Payload\n";
+        var (rows, report) = await Read(header + "2026-04-13 10:00:00,1,Info,p,LAB-PC,\n2026-04-13 10:00:01,2,Info,p,LAB-PC,\"" + payload + "\"\n2026-04-13 10:00:02,3,Info,p,LAB-PC,\n");
+        Assert.Equal(new[] { 1, 2, 3 }, rows.Select(r => r.EventId));
+        Assert.Null(report.Problem("a.csv"));
     }
 
     [Fact]

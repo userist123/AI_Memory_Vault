@@ -18,7 +18,18 @@ namespace LogAnalyzer.Infrastructure.Parsers
     public class TriageCsvParser : IArtifactParser
     {
         public const string UnknownStation = "necunoscută";
-        private const string NoZone = "Ora este cea scrisă în fișier; fișierul nu spune fusul orar.";
+        private const string NoZone = "Fișierul nu spune fusul orar; ora a fost citită ca oră a României.";
+
+        /// <summary>A time without a zone is the clock of the station, read as Romania's: the hour the autumn change makes twice is the first one, the hour spring skips is moved forward.</summary>
+        private static DateTime FromStation(DateTime clock)
+        {
+            if (clock.Year is <= 1 or >= 9999) return clock;   // the edge of the calendar: a hostile cell must not stop the file
+            var zone = StationClock.Romania;
+            var wall = DateTime.SpecifyKind(clock, DateTimeKind.Unspecified);
+            if (zone.IsInvalidTime(wall)) wall = wall.AddHours(1);
+            var offset = zone.IsAmbiguousTime(wall) ? zone.GetAmbiguousTimeOffsets(wall).Max() : zone.GetUtcOffset(wall);
+            return DateTime.SpecifyKind(wall - offset, DateTimeKind.Utc);
+        }
 
         public string ParserName => "Advanced Forensic Triage CSV Parser";
         public string SupportedFileExtension => ".csv";
@@ -99,6 +110,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
                                 : "Coloana de dată amestecă ziua-lună cu luna-zi.");
                         continue;
                     }
+                    if (noZone) at = FromStation(at.Value);
                 }
 
                 var station = row["computer", "computername", "machinename", "hostname", "pscomputername", "calculator", "statie"];
