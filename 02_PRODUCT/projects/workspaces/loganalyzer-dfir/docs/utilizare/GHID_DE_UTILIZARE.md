@@ -624,7 +624,7 @@ Pagina se deschide din butonul „Setări” al barei de sus (rotița, la ambele
 | „Securitate” | Blocarea după inactivitate, încercările greșite până la blocarea temporară, refuzul fără o listă la zi a cardurilor retrase. Le schimbă numai administratorul global; ceilalți văd valorile și motivul. Fiecare schimbare intră în jurnalul de audit. Administratorul vede aici și dacă jurnalul de audit se verifică și ultimele coduri de ancorare și semnături. |
 | „Date” | Folderul cu date, spațiul liber, câte cazuri sunt și cât ocupă, mărimea bazei de lucru. „Golește baza de lucru…” scoate datele arătate în paginile avansate, după o întrebare; cazurile, probele, rapoartele și registrele nu se ating. |
 | „Liste de detecție” | Ce liste și câte reguli se folosesc; aducerea unui pachet nou, dacă versiunea are cheia cu care se verifică. |
-| „Licență și versiune” | Versiunea, modulul, valabilitatea și starea licenței; la „Suport și corecții de securitate”, până când primiți corecții (data din Anexa de comandă, clauza 11 din `LICENTA.html`). „Verifică fișierele instalate” compară programul cu lista din pachetul de instalare. |
+| „Licență și versiune” | Versiunea, modulul, valabilitatea și starea licenței; la „Suport și corecții de securitate”, unde găsiți data până la care primiți corecții: în Anexa de comandă (clauza 11 din `LICENTA.html`). „Verifică fișierele instalate” compară programul cu lista din pachetul de instalare. |
 | „Asistență” | Pachetul pentru asistență, mai jos. |
 | „Scurtături de la tastatură” | Lista de mai jos. |
 
