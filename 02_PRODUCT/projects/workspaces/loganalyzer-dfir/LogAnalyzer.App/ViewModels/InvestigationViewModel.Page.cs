@@ -91,7 +91,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand] private void BackToResult() => FormOpen = false;
 
         /// <summary>
-        /// A new investigation: the assistant starts again with no files chosen; the case shown stays open until a new run produces its result. The act, the marking, the notes and the
+        /// A new investigation: the assistant starts again with no files chosen; the case shown stays open until a new run produces its result. The purpose, the act, the marking, the notes and the
         /// systems belong to the investigation before: they are emptied, so the next report never carries them unseen (lab T3, 22.12.2026).
         /// </summary>
         [RelayCommand]
@@ -101,6 +101,7 @@ namespace LogAnalyzer.UI.ViewModels
             IntakeRestart();
             ImportFiles.Clear();
             ForgetScope();
+            ScopePurpose = "";   // tester T8-20: the reason written for the client before is not the reason of this investigation
             CaseName = "";
             ProposeCaseName();
             Log = "";
@@ -132,7 +133,7 @@ namespace LogAnalyzer.UI.ViewModels
             // the closing text and the last export line are about one case: never shown under another one
             if (_cardCaseId != r.Case.Info.CaseId) { ClosureText = ""; ReportStatus = ""; _cardCaseId = r.Case.Info.CaseId; }
             CardTitle = $"Rezultatul cazului „{r.Case.Info.Name}”";
-            CardCounts = InvestigationCasePage.SeverityLine(r.Findings);
+            CardCounts = InvestigationCasePage.SeverityLine(r.Findings, r.Gaps);
             CardGravest.Clear();
             foreach (var s in InvestigationCasePage.Gravest(r)) CardGravest.Add(s);
             CardMore = InvestigationCasePage.MoreLine(r.Findings.Count);
