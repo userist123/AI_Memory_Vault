@@ -205,6 +205,7 @@ public static class DeletionsText
     private static string None(DeletionReport d) =>
         d.Lost > 0 ? "Nu se poate spune din ce păstrează cazul. " + Lost(d)
         : d.Counted.Told.Any(c => c.OfFolders || d.Read.Count == 0) ? "Nicio înregistrare din caz nu numește fișiere ale utilizatorilor care au fost șterse; Windows a numărat însă ștergeri, fără să le numească."
+        : d.Read.Count == 0 && d.Counted.Unusable + d.Counted.Unread > 0 ? "Nu se poate spune: singurele înregistrări din caz care arată ștergeri sunt numărători făcute de Windows, iar ele nu au putut fi folosite."
         : d.Read.Count == 0 ? "Nu se poate spune: cazul nu are nicio înregistrare dintr-o sursă care arată ștergeri."
         : $"Nu s-au găsit ștergeri de fișiere ale utilizatorilor în ce s-a putut citi: {string.Join(", ", d.Read)}. Aceasta nu dovedește că nu s-a șters nimic.";
 

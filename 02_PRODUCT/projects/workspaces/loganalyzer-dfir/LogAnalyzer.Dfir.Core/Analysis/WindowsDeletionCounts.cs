@@ -20,14 +20,20 @@ public sealed record CountedDeletions(DateTimeOffset? At, long Seconds, long Tot
 {
     /// <summary>The names as written, when the record does not show how many files each of them deleted.</summary>
     public string Names { get; init; } = "";
+    /// <summary>With <see cref="Names"/>: for how many of the files the record says that it wrote the program, when that is not all of them.</summary>
+    public long? Named { get; init; }
     /// <summary>„D:” when the files were on another volume than C:, else "".</summary>
     public string Volume { get; init; } = "";
+    /// <summary>„C:”, „D:”; "" when the record does not name a drive letter.</summary>
+    [JsonIgnore] public string Drive { get; init; } = "";
     /// <summary>The computer, only in a case with several.</summary>
     public string Station { get; init; } = "";
     /// <summary>The clock of the station was moved near the interval: its hours are told as approximate.</summary>
     public bool ClockMoved { get; init; }
-    /// <summary>How many of these deletions the other sources of the case have; null when what they saw cannot be compared with this count.</summary>
-    public long? Elsewhere { get; init; }
+    /// <summary>How many of these deletions the change journal of the same volume has, when it holds the whole interval; null when what it saw cannot be compared with this count.</summary>
+    [JsonPropertyName("InJournal")] public long? Elsewhere { get; init; }
+    /// <summary>No change journal of the case is known to hold the whole interval on that volume.</summary>
+    public bool NotCovered { get; init; }
     /// <summary>The first record of the count.</summary>
     [JsonIgnore] public TimelineEvent? Event { get; init; }
 
@@ -37,7 +43,7 @@ public sealed record CountedDeletions(DateTimeOffset? At, long Seconds, long Tot
     [JsonIgnore] public bool OfFolders => Folders.Count > 0;
 
     /// <summary>For an answer read back from a file.</summary>
-    internal static bool Whole(CountedDeletions? c) => c is { Programs: not null, Folders: not null, Names: not null, Volume: not null, Station: not null, Total: >= 0, Seconds: >= 0, ProgramCount: >= 0, Elsewhere: null or >= 0 }
+    internal static bool Whole(CountedDeletions? c) => c is { Programs: not null, Folders: not null, Names: not null, Volume: not null, Station: not null, Total: >= 0, Seconds: >= 0, ProgramCount: >= 0, Elsewhere: null or >= 0, Named: null or >= 0 }
         && c.Programs.Concat(c.Folders).All(p => p is { Name: not null, Files: >= 0 });
 }
 
@@ -48,6 +54,8 @@ public sealed record CountedDeletions(DateTimeOffset? At, long Seconds, long Tot
 public sealed record WindowsCounts(IReadOnlyList<CountedDeletions> Told, int More, int Unusable)
 {
     public static readonly WindowsCounts None = new([], 0, 0);
+    /// <summary>Records of this event whose fields are not the known ones.</summary>
+    public int Unread { get; init; }
 }
 
 /// <summary>
@@ -90,21 +98,23 @@ public static class WindowsDeletionCounts
     // ---- one record ----
 
     /// <param name="Total">Of the whole count: on Windows 10 the records of the other programs repeat it.</param>
+    /// <param name="Logged">„%7 of the deletions recorded their process names”: of the others the record knows no program.</param>
     /// <param name="AddsUp">False when a number cannot be real or two of them contradict each other.</param>
-    private sealed record Reading(long Seconds, long Total, List<CountedPart> Programs, List<CountedPart> Folders, string Names, bool OfOneProgram, bool AddsUp);
+    private sealed record Reading(long Seconds, long Total, long Logged, List<CountedPart> Programs, List<CountedPart> Folders, string Names, bool OfOneProgram, bool AddsUp);
 
     /// <summary>Reads the fields of one record; null when they are not those of this event, as in a timeline read back without its fields.</summary>
     private static Reading? Read(Func<string, string> field)
     {
         if (field("TotalCountDeleteFile").Trim() is not { Length: > 0 } total) return null;
         bool whole = One(total, out long all);
-        if (field("TotalCountDeleteFileLogged").Trim() is { Length: > 0 } logged) whole &= One(logged, out long named) && named <= all;
+        long named = all;
+        if (field("TotalCountDeleteFileLogged").Trim() is { Length: > 0 } logged) whole &= One(logged, out named) && named <= all;
         if (!One(field("SecondsElapsed").Trim(), out long seconds)) seconds = 0;   // told as an interval that is not known
         string process = field("ProcessName"), count = field("CountDeleteFile").Trim();
         if (process.Length > 0 || count.Length > 0)
         {
             whole &= One(count, out long own) && own <= all;
-            return new(seconds, all, [new(NameOf(process), own)], [], "", true, whole);
+            return new(seconds, all, named, [new(NameOf(process), own)], [], "", true, whole);
         }
 
         var lists = new List<(string Folder, List<long> Counts)>();
@@ -122,10 +132,10 @@ public static class WindowsDeletionCounts
         var folders = lists.Select(l => new CountedPart(l.Folder, l.Counts.Sum())).Where(f => f.Files > 0).ToList();
         whole &= folders.Sum(f => f.Files) <= all;
         var names = Inside(field("ProcessNamesArray"));
-        if (names.Length == 0) return new(seconds, all, [], folders, "", false, whole);
+        if (names.Length == 0) return new(seconds, all, named, [], folders, "", false, whole);
         var one = even && names.Length <= MaxText ? Names(names, lists[0].Counts.Count, between ?? "") : [];
-        return one.Count == 0 ? new(seconds, all, [], folders, NameOf(names, 160), false, whole)
-            : new(seconds, all, [.. one.Select((n, i) => new CountedPart(NameOf(n), lists.Sum(l => l.Counts[i])))], folders, "", false, whole);
+        return one.Count == 0 ? new(seconds, all, named, [], folders, NameOf(names, 160), false, whole)
+            : new(seconds, all, named, [.. one.Select((n, i) => new CountedPart(NameOf(n), lists.Sum(l => l.Counts[i])))], folders, "", false, whole);
     }
 
     /// <summary>A count: digits only, not over 2^31.</summary>
@@ -171,32 +181,47 @@ public static class WindowsDeletionCounts
 
     private static string NameOf(string written, int max = MaxName) => RemoteToolLogText.Sane(written, max) is { Length: > 0 } name ? name : NoName;
 
-    /// <summary>The volume, when it is not C:; "" for a text that is not a drive letter.</summary>
-    private static string VolumeOf(string written) => written.Trim() is { Length: 2 } v && char.IsAsciiLetter(v[0]) && v[1] == ':' && char.ToUpperInvariant(v[0]) != 'C' ? v.ToUpperInvariant() : "";
+    /// <summary>„c:” → „C:”; "" for a text that is not a drive letter.</summary>
+    private static string DriveOf(string written) => written.Trim() is { Length: 2 } v && char.IsAsciiLetter(v[0]) && v[1] == ':' ? v.ToUpperInvariant() : "";
+
+    /// <summary>
+    /// The count of a record, or of the records that Windows 10 wrote for it. The numbers of the programs can be over the number of the files whose program was recorded: then only that many files
+    /// are given to the program when it is one, and to several nothing is divided, because the record does not say whose the others are.
+    /// </summary>
+    private static CountedDeletions Made(DateTimeOffset? at, Reading r, IEnumerable<CountedPart> programs, string volume)
+    {
+        var all = programs.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Select(g => new CountedPart(g.Key, g.Sum(p => p.Files))).OrderByDescending(p => p.Files).ToList();
+        var names = r.Names;
+        if (all.Sum(p => p.Files) > r.Logged)
+        {
+            if (all.Count == 1 && r is { OfOneProgram: false, Logged: > 0 }) all = [all[0] with { Files = r.Logged }];
+            else { names = NameOf(string.Join(", ", all.Select(p => p.Name)), 160); all = []; }
+        }
+        var drive = DriveOf(volume);
+        return new(at, r.Seconds, r.Total, [.. all.Take(MaxPrograms)], all.Count, r.Folders)
+            { Names = names, Named = names.Length > 0 && r.Logged < r.Total ? r.Logged : null, Drive = drive, Volume = drive == "C:" ? "" : drive };
+    }
 
     // ---- the counts of a case ----
 
     /// <summary>
-    /// All the counts, the newest first, and how many records could not be used. The records that Windows 10 writes for the programs of one count become one count; a record imported twice is read once;
+    /// All the counts, the newest first, how many records could not be used and how many could not be read. The records that Windows 10 writes for the programs of one count become one count; a record imported twice is read once;
     /// the records of two computers are never put together.
     /// </summary>
-    internal static (List<CountedDeletions> Counts, int Unusable) Counts(IReadOnlyList<TimelineEvent> records, RecordStations stations)
+    internal static (List<CountedDeletions> Counts, int Unusable, int Unread) Counts(IReadOnlyList<TimelineEvent> records, RecordStations stations)
     {
-        int unusable = 0;
+        int unusable = 0, unread = 0;
         var rows = new List<(TimelineEvent Event, Reading Reading, string Volume, string Host)>();
         foreach (var e in records.DistinctBy(e => (e.Host.ToUpperInvariant(), e.Locator, e.Time.Utc, F(e, "ProcessName"), F(e, "ProcessNamesArray"), F(e, "CountDeleteFile"), F(e, "TotalCountDeleteFile"))))
         {
-            if (Read(k => F(e, k)) is not { } r) continue;
-            if (!r.AddsUp) unusable++;
-            else if (r.Total > 0) rows.Add((e, r, VolumeOf(F(e, "VolumeName")), stations.Several ? stations.Name(RecordStations.Of(e)) is { Length: > 0 } name ? name : UnknownStation : ""));
+            if (Read(k => F(e, k)) is not { } r) { if (!Deletions.LostItsFields(e)) unread++; }
+            else if (!r.AddsUp) unusable++;
+            else if (r.Total > 0) rows.Add((e, r, F(e, "VolumeName").Trim().ToUpperInvariant(), stations.Several ? stations.Name(RecordStations.Of(e)) is { Length: > 0 } name ? name : UnknownStation : ""));
         }
 
         var counts = new List<CountedDeletions>();
-        void Add((TimelineEvent Event, Reading Reading, string Volume, string Host) of, IEnumerable<CountedPart> programs)
-        {
-            var all = programs.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Select(g => new CountedPart(g.Key, g.Sum(p => p.Files))).OrderByDescending(p => p.Files).ToList();
-            counts.Add(new(T(of.Event), of.Reading.Seconds, of.Reading.Total, [.. all.Take(MaxPrograms)], all.Count, of.Reading.Folders) { Names = of.Reading.Names, Volume = of.Volume, Station = of.Host, Event = of.Event });
-        }
+        void Add((TimelineEvent Event, Reading Reading, string Volume, string Host) of, IEnumerable<CountedPart> programs) =>
+            counts.Add(Made(T(of.Event), of.Reading, programs, of.Volume) with { Station = of.Host, Event = of.Event });
         foreach (var row in rows.Where(r => !r.Reading.OfOneProgram)) Add(row, row.Reading.Programs);
         foreach (var same in rows.Where(r => r.Reading.OfOneProgram).GroupBy(r => (r.Host, r.Volume, r.Reading.Seconds, r.Reading.Total)))
         {
@@ -209,7 +234,7 @@ public static class WindowsDeletionCounts
                 if (run.Sum(r => r.Reading.Programs[0].Files) > run[0].Reading.Total) unusable += run.Count;
                 else Add(run[0], run.Select(r => r.Reading.Programs[0]));
         }
-        return ([.. counts.OrderByDescending(c => c.At ?? DateTimeOffset.MinValue)], unusable);
+        return ([.. counts.OrderByDescending(c => c.At ?? DateTimeOffset.MinValue)], unusable, unread);
     }
 
     /// <summary>First the counts that ask for a check, then those of the user's folders, then the largest.</summary>
@@ -220,16 +245,19 @@ public static class WindowsDeletionCounts
         var records = timeline.Where(Is).ToList();
         if (records.Count == 0) return WindowsCounts.None;
         var stations = new RecordStations(timeline);
-        var (counts, unusable) = Counts(records, stations);
+        var (counts, unusable, unread) = Counts(records, stations);
         var clock = ClockChanges(timeline);
         var told = ByWeight(counts).Take(MaxTold).OrderBy(c => c.At ?? DateTimeOffset.MaxValue).Select(c =>
         {
             if (c.At is not { } end || !c.HasInterval) return c;
             var start = Shift(end, -TimeSpan.FromSeconds(c.Seconds));
             bool moved = clock.Exists(x => x.From <= end && x.To >= start && !stations.Apart(x.Host, RecordStations.Of(c.Event!)));
-            return c with { ClockMoved = moved, Elsewhere = moved || stations.Several ? null : SeenElsewhere(c, start, end, timeline) };
+            c = c with { ClockMoved = moved };
+            // a count that has files without a known folder too is not of the same kind as what the journal can be asked for
+            if (moved || stations.Several || !c.OfFolders || c.Folders.Any(f => f.Name == OtherFolders) || c.Folders.Sum(f => f.Files) != c.Total) return c;
+            return JournalOver(c.Drive, start, end, timeline) is { } journal ? c with { Elsewhere = InJournal(c, journal, start - TimeSpan.FromSeconds(2), end, timeline) } : c with { NotCovered = true };
         }).ToList();
-        return new(told, counts.Count - told.Count, unusable);
+        return new(told, counts.Count - told.Count, unusable) { Unread = unread };
     }
 
     private static DateTimeOffset Shift(DateTimeOffset t, TimeSpan by) =>
@@ -253,49 +281,53 @@ public static class WindowsDeletionCounts
     }
 
     /// <summary>A file in a known folder of a user. The change journal seldom has the root of the disk: its path begins with „…”.</summary>
-    private static readonly Regex InKnownFolder = new(@"^(?:[A-Z]:|…)\\Users\\[^\\]+\\(?:OneDrive[^\\]*\\)?(?:Desktop|Documents|Downloads|Music|Pictures|Videos)\\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexDefaults.RuleMatchTimeout);
+    private static readonly Regex InKnownFolder = new(@"^(?:[A-Z]:|…)\\Users\\[^\\]+\\(?:OneDrive[^\\]*\\)?(Desktop|Documents|Downloads|Music|Pictures|Videos)\\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexDefaults.RuleMatchTimeout);
     /// <summary>A path from the root of the disk: any other place on it.</summary>
     private static readonly Regex FromRoot = new(@"^(?:[A-Z]:\\|…\\(?:Users|Windows|Program Files|Program Files \(x86\)|ProgramData|\$Extend|\$Recycle\.Bin|System Volume Information)\\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexDefaults.RuleMatchTimeout);
+    /// <summary>A place where no known folder of a user is moved to.</summary>
+    private static readonly Regex OfPrograms = new(@"^(?:[A-Z]:|…)\\(?:Users\\[^\\]+\\AppData|Windows|Program Files|Program Files \(x86\)|ProgramData|\$Extend|\$Recycle\.Bin|System Volume Information)\\", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexDefaults.RuleMatchTimeout);
 
     /// <summary>
-    /// The deletions that the change journal and Sysmon have in the interval, of files in the known folders of the same volume. Null when they are not of the same kind as the count: it has files without a
-    /// known folder, a record does not say the folder of its file, a file was sent to the Recycle Bin (whether Windows counts it is not known), the audit of files has deletions (it sees only the
-    /// folders it was set on), or the others have more than the count.
+    /// The change journal of that volume which holds the whole interval: one copy of one journal, with a record at its beginning or before it and one at its end or after it. Only the journal can say
+    /// that something was not deleted: Sysmon and the audit of files write what they were set to write. Null when there is none, or when it is not known of which volume a journal is.
     /// </summary>
-    private static long? SeenElsewhere(CountedDeletions c, DateTimeOffset start, DateTimeOffset end, IReadOnlyList<TimelineEvent> timeline)
+    private static (string Evidence, string Id)? JournalOver(string drive, DateTimeOffset start, DateTimeOffset end, IReadOnlyList<TimelineEvent> timeline) => drive.Length == 0 ? null
+        : timeline.Where(e => e.Source == "USN" && T(e) is not null && F(e, "Volume") == drive).GroupBy(e => (e.EvidenceId, F(e, "JournalId"))).Where(g => g.Min(T) <= start && g.Max(T) >= end)
+            .Select(g => ((string, string)?)g.Key).FirstOrDefault();
+
+    /// <summary>
+    /// The deletions that this journal has in the interval, of files in the known folders. Null when they are not of the same kind as the count: the journal has more than the count in one of the folders, a
+    /// record does not say the folder of its file, a file was sent to the Recycle Bin (whether Windows counts it is not known), the audit of files or Sysmon has deletions that the journal does not; and, unless
+    /// the numbers are equal, when a folder was deleted or a file from a place where the user's folder can have been moved.
+    /// </summary>
+    private static long? InJournal(CountedDeletions c, (string Evidence, string Id) journal, DateTimeOffset start, DateTimeOffset end, IReadOnlyList<TimelineEvent> timeline)
     {
-        if (!c.OfFolders || c.Folders.Any(f => f.Name == OtherFolders) || c.Folders.Sum(f => f.Files) != c.Total) return null;
-        var volume = c.Volume.Length > 0 ? c.Volume : "C:";
-        var seen = new List<(string Path, DateTimeOffset At)>();
+        var found = new List<(string Folder, string Path)>();
+        var sysmon = new List<string>();
+        bool unsure = false;
         foreach (var e in timeline)
         {
-            if (T(e) is not { } at || at < start || at > end) continue;
-            string path;
-            if (e.Source == "RecycleBin" || Ev(e, "Security", 4660, 4663)) return null;
-            if (e.Source == "USN")
+            bool ofIt = e.Source == "USN" && F(e, "Volume") == c.Drive && (e.EvidenceId, F(e, "JournalId")) == journal;
+            var reason = ofIt ? Deletions.Reason(e) : "";
+            bool deleted = Deletions.Says(reason, "File delete", "FILE_DELETE");
+            if (T(e) is not { } at) { if (deleted) return null; continue; }
+            if (at < start || at > end) continue;
+            if (e.Source == "RecycleBin" || Ev(e, "Security", 4660, 4663) || Deletions.Says(reason, "Rename: new name", "RENAME_NEW_NAME") && UsnJournalParser.IsInBin(WinPath.GetFileName(e.Path))) return null;
+            if (Ev(e, Sysmon, 23, 26)) sysmon.Add(F(e, "TargetFilename"));
+            if (!deleted) continue;
+            if (InKnownFolder.Match(e.Path) is not { Success: true } m)
             {
-                var reason = Deletions.Reason(e);
-                if (Deletions.Says(reason, "Rename: new name", "RENAME_NEW_NAME") && UsnJournalParser.IsInBin(WinPath.GetFileName(e.Path))) return null;
-                if (!Deletions.Says(reason, "File delete", "FILE_DELETE")) continue;
-                path = e.Path;
+                if (!FromRoot.IsMatch(e.Path)) return null;
+                unsure |= !OfPrograms.IsMatch(e.Path);
             }
-            else if (Ev(e, Sysmon, 23, 26)) path = F(e, "TargetFilename");
-            else continue;
-            if (InKnownFolder.IsMatch(path)) { if (path[0] == '…' || path.StartsWith(volume, StringComparison.OrdinalIgnoreCase)) seen.Add((path[path.IndexOf('\\')..], at)); }
-            else if (!FromRoot.IsMatch(path)) return null;
+            else if (F(e, "Attributes").Contains("Directory", StringComparison.OrdinalIgnoreCase)) unsure = true;
+            else found.Add((m.Groups[1].Value.ToLowerInvariant() switch { "desktop" => "Desktop", "documents" => "Documente", "downloads" => "Descărcări", "music" => "Muzică", "pictures" => "Imagini", _ => "Videoclipuri" }, Below(e.Path)));
         }
-        // one deletion told by two sources is one
-        long n = 0;
-        foreach (var of in seen.GroupBy(s => s.Path, StringComparer.OrdinalIgnoreCase))
-        {
-            DateTimeOffset? last = null;
-            foreach (var at in of.Select(s => s.At).Order())
-            {
-                if (last is null || at - last > TimeSpan.FromSeconds(5)) n++;
-                last = at;
-            }
-        }
-        return n <= c.Total ? n : null;
+        var paths = found.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (found.GroupBy(f => f.Folder).Any(g => g.Count() > (c.Folders.FirstOrDefault(f => f.Name == g.Key)?.Files ?? 0))
+            || sysmon.Exists(p => InKnownFolder.IsMatch(p) && p.StartsWith(c.Drive, StringComparison.OrdinalIgnoreCase) && !paths.Contains(Below(p)))) return null;
+        return unsure && found.Count < c.Total ? null : found.Count;
+        static string Below(string path) => path[path.IndexOf('\\')..];
     }
 
     // ---- the sentences ----
@@ -330,9 +362,14 @@ public static class WindowsDeletionCounts
 
     private static string By(CountedDeletions c, int max)
     {
-        if (c.Names.Length > 0) return $" de programele scrise astfel: „{c.Names}” (câte fișiere a șters fiecare nu se poate spune)";
+        long rest = c.Total - (c.Named ?? c.Programs.Sum(p => p.Files));
+        if (c.Names.Length > 0) return c.Named switch
+        {
+            null => $" de programele scrise astfel: „{c.Names}” (câte fișiere a șters fiecare nu se poate spune)",
+            0 => $"; înregistrarea scrie numele „{c.Names}”, dar și că pentru niciun fișier nu a notat programul",
+            { } n => $"; înregistrarea spune programul numai pentru {(n == 1 ? "unul" : RoText.Number(n))} dintre ele (scris astfel: „{c.Names}”), iar pentru {(rest == 1 ? "celălalt" : $"celelalte {RoText.Number(rest)}")} nu îl spune",
+        };
         if (c.Programs.Count == 0) return "; programul nu este scris";
-        long rest = c.Total - c.Programs.Sum(p => p.Files);
         if (c.ProgramCount == 1 && rest == 0) return $" de programul „{c.Programs[0].Name}”";
         return $" de {(c.ProgramCount == 1 ? "programul" : RoText.Count(c.ProgramCount, "program", "programe") + ":")} {List([.. c.Programs.Take(max).Select(p => $"„{p.Name}” ({RoText.Number(p.Files)})"), .. c.ProgramCount > max ? new[] { "altele" } : []])}"
             + (rest > 0 && c.ProgramCount == c.Programs.Count ? $"; pentru {Files(rest)} programul nu este scris" : "");
@@ -340,6 +377,18 @@ public static class WindowsDeletionCounts
 
     private static string Counted(CountedDeletions c, string interval, int max) =>
         $"{c.Station switch { "" => "Windows", UnknownStation => "Pe o stație necunoscută Windows", _ => $"Pe stația „{c.Station}” Windows" }} a numărat singur: {interval}, {Files(c.Total)} {(c.Total == 1 ? "a fost șters" : "au fost șterse")}{(c.Volume.Length > 0 ? $" de pe unitatea {c.Volume}" : "")}{From(c)}{By(c, max)}.";
+
+    /// <summary>What the change journal has beside the count. A difference is told with its ordinary explanations: it is never by itself the sign of a hidden deletion.</summary>
+    private static string Compared(CountedDeletions c, bool others)
+    {
+        var apart = others ? " Numărul nu se adună la ștergerile spuse mai sus: pot fi aceleași fișiere." : "";
+        if (c.NotCovered) return " Cazul nu are o altă sursă despre care se știe că acoperă tot acest interval, deci numărul nu se poate compara." + apart;
+        if (c.Elsewhere is not { } seen) return apart;
+        var deletions = RoText.CountFem(seen, "ștergere", "ștergeri");
+        return seen == c.Total ? $" Jurnalul de modificări al discului arată în același interval tot {deletions} din aceste foldere."
+            : $" Jurnalul de modificări al discului, care acoperă tot acest interval, {(seen == 0 ? "nu arată nicio ștergere" : $"arată {deletions}")} din aceste foldere. Diferența singură nu arată că s-a ascuns o ștergere: "
+                + "nu se știe exact ce numără Windows, iar fișierele dintr-un folder mutat sau redenumit după aceea apar în jurnal la locul lui nou.";
+    }
 
     private static string NotSaid(CountedDeletions c) => c.OfFolders ? "Înregistrarea nu spune ce fișiere și nici ce cont" : "Înregistrarea nu spune ce fișiere, din ce foldere și nici ce cont; pot fi și fișiere temporare ale Windows sau ale programelor";
 
@@ -356,17 +405,16 @@ public static class WindowsDeletionCounts
             var text = Counted(c, Interval(c, zone), brief ? 2 : 5) + (o.Count == 0 && c.ProgramCount + c.Names.Length > 0 ? " Windows scrie numele programelor scurtat la 14 litere." : "")
                 + $" {NotSaid(c)}{(brief || c.Event is not { EvidenceId.Length: > 0 } e ? "" : $" (jurnalul Ntfs, evenimentul {Id}, {e.EvidenceId})")}.";
             if (Unusual(c) is { } p) text += $" Programul „{p.Name}” a șters astfel {Files(p.Files)} din folderele utilizatorului: verificați ce program este și cine l-a pornit.";
-            if (!brief)
-                text += c.Elsewhere is not { } seen ? others ? " Numărul nu se adună la ștergerile spuse mai sus: pot fi aceleași fișiere." : ""
-                    : seen == 0 ? " Celelalte surse ale cazului nu arată nicio ștergere din aceste foldere în același interval."
-                    : $" Celelalte surse ale cazului arată în același interval {(seen == c.Total ? "tot " : "")}{RoText.CountFem(seen, "ștergere", "ștergeri")} din aceste foldere"
-                        + (seen == c.Total ? "." : $"; {(c.Total - seen == 1 ? "încă una nu apare" : $"alte {RoText.Number(c.Total - seen)} nu apar")} în nicio altă sursă.");
+            if (!brief) text += Compared(c, others);
             o.Add(text);
         }
         if (!brief && w.More > 0) o.Add($"{(w.More == 1 ? "Încă o numărătoare făcută de Windows este" : $"Încă {RoText.Count(w.More, "numărătoare făcută", "numărători făcute")} de Windows sunt")} în cronologia cazului.");
         if (!brief && w.Unusable > 0) o.Add(w.Unusable == 1
             ? $"O înregistrare în care Windows numără fișierele șterse (Ntfs {Id}) are numere care nu pot fi reale sau nu se potrivesc între ele: nu este folosită aici, dar este în cronologia cazului."
             : $"{RoText.Count(w.Unusable, "înregistrare", "înregistrări")} în care Windows numără fișierele șterse (Ntfs {Id}) au numere care nu pot fi reale sau nu se potrivesc între ele: nu sunt folosite aici, dar sunt în cronologia cazului.");
+        if (!brief && w.Unread > 0) o.Add(w.Unread == 1
+            ? $"O înregistrare în care Windows numără fișierele șterse (Ntfs {Id}) are alte câmpuri decât cele cunoscute și nu a putut fi citită: este în cronologia cazului."
+            : $"{RoText.Count(w.Unread, "înregistrare", "înregistrări")} în care Windows numără fișierele șterse (Ntfs {Id}) au alte câmpuri decât cele cunoscute și nu au putut fi citite: sunt în cronologia cazului.");
         return o;
     }
 
@@ -379,26 +427,55 @@ public static class WindowsDeletionCounts
     {
         if (id != Id || !provider.Equals("Microsoft-Windows-Ntfs", StringComparison.OrdinalIgnoreCase) || Read(k => field(k) ?? "") is not { } r) return null;
         if (!r.AddsUp) return "Windows a numărat fișiere șterse, dar numerele din înregistrare nu pot fi reale sau nu se potrivesc între ele.";
-        var c = new CountedDeletions(null, r.Seconds, r.Total, [.. r.Programs.OrderByDescending(p => p.Files).Take(MaxPrograms)], r.Programs.Count, r.Folders) { Names = r.Names, Volume = VolumeOf(field("VolumeName") ?? "") };
+        var c = Made(null, r, r.Programs, field("VolumeName") ?? "");
         var interval = c.HasInterval ? $"în {Before(c)}" : "într-un interval pe care înregistrarea nu îl spune corect";
-        return r.OfOneProgram
+        return r.OfOneProgram && c.Names.Length == 0
             ? $"Windows a numărat singur: {interval}, programul „{r.Programs[0].Name}” a șters {Files(r.Programs[0].Files)}{(c.Volume.Length > 0 ? $" de pe unitatea {c.Volume}" : "")}, din {RoText.Number(r.Total)} în total. {NotSaid(c)}."
             : $"{Counted(c, interval, 3)} {NotSaid(c)}.";
     }
 
     // ---- beside a command that deletes ----
 
-    /// <summary>For each command: the count of the same computer whose interval holds its hour and which names the program that ran it, in a sentence; "" when there is none or the hour is not known.</summary>
-    internal static Func<DateTimeOffset?, IEnumerable<string>, StationName, string> Beside(IReadOnlyList<TimelineEvent> timeline, RecordStations stations)
+    /// <summary>The disks that the text of a command names, none of them for a folder of another computer; null when a part of the text does not say its disk.</summary>
+    private static HashSet<string>? DisksOf(string target)
+    {
+        var disks = new HashSet<string>();
+        var parts = target.Split(", ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        foreach (var part in parts)
+        {
+            var path = part.Trim('"', '\'');
+            bool device = path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal);
+            if (device) path = path[4..];
+            if (path.Length > 1 && DriveOf(path[..2]) is { Length: > 0 } drive) disks.Add(drive);
+            else if (!(device ? path.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase) : path.StartsWith(@"\\", StringComparison.Ordinal))) return null;
+        }
+        return parts.Length == 0 ? null : disks;
+    }
+
+    /// <summary>„Desktop și Documente de pe unitatea C:”: of what the count is, because the file of the command can be elsewhere.</summary>
+    private static string About(CountedDeletions c)
+    {
+        var volume = c.Drive.Length > 0 ? $"unitatea {c.Drive}" : "un volum a cărui literă nu este scrisă";
+        return !c.OfFolders ? $"{volume} și nu spune ce fișiere și nici din ce foldere"
+            : $"{List([.. c.Folders.Select(f => f.Name), .. c.Folders.Sum(f => f.Files) < c.Total ? new[] { "foldere nescrise" } : []])} de pe {volume} și nu spune ce fișiere";
+    }
+
+    /// <summary>
+    /// For each command: the count of the same computer and of the same disk whose interval holds its hour and which names the program that ran it, in a sentence; "" when there is none or the hour is not
+    /// known. When the command does not say its disk, the sentence still says which one the count is of.
+    /// </summary>
+    internal static Func<DateTimeOffset?, IEnumerable<string>, string, StationName, string> Beside(IReadOnlyList<TimelineEvent> timeline, RecordStations stations)
     {
         var counts = Counts([.. timeline.Where(Is)], stations).Counts.Where(c => c is { At: not null, HasInterval: true }).ToList();
-        return (at, programs, host) =>
+        return (at, programs, target, host) =>
         {
-            if (at is not { } t) return "";
+            if (at is not { } t || counts.Count == 0) return "";
             var names = programs.Select(Cut).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var disks = DisksOf(target);
             foreach (var c in counts)
-                if (t <= c.At && t >= Shift(c.At!.Value, -TimeSpan.FromSeconds(c.Seconds)) && stations.Same(RecordStations.Of(c.Event!), host) && c.Programs.FirstOrDefault(p => names.Contains(p.Name)) is { } p)
-                    return $"Windows a numărat singur {Files(p.Files)} {(p.Files == 1 ? "șters" : "șterse")} de programul „{p.Name}” {Interval(c, null)}, interval în care s-a dat și comanda; nu spune ce fișiere ({c.Event!.EvidenceId}). ";
+                if (t <= c.At && t >= Shift(c.At!.Value, -TimeSpan.FromSeconds(c.Seconds)) && (disks is null || disks.Contains(c.Drive)) && stations.Same(RecordStations.Of(c.Event!), host)
+                    && c.Programs.FirstOrDefault(p => names.Contains(p.Name)) is { } p)
+                    return $"Windows a numărat singur {Files(p.Files)} {(p.Files == 1 ? "șters" : "șterse")} de programul „{p.Name}” {Interval(c, null)}, interval în care s-a dat și comanda; numărătoarea este despre {About(c)} ({c.Event!.EvidenceId}). ";
             return "";
         };
     }

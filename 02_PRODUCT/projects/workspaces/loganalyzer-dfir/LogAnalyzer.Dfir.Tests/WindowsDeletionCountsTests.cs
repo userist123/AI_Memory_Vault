@@ -2,6 +2,7 @@ using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Windows.Native;
 using LogAnalyzer.Dfir.Windows.Parsers;
 using Xunit;
 using static LogAnalyzer.Dfir.Tests.W11;
@@ -103,16 +104,96 @@ public sealed class WindowsDeletionCountsTests : IDisposable
 
     // ---- beside the other sources ----
 
-    private static TimelineEvent Usn(double minute, string path, string reason = "File delete | Close") => Row("USN", minute, path: path, f: [("FileName", path[(path.LastIndexOf('\\') + 1)..]), ("Reason", reason)]);
+    /// <summary>A row of the change journal as this application reads it: with the volume and the number of the journal.</summary>
+    private static TimelineEvent Usn(double minute, string path, string reason = "File delete | Close", string volume = "C:", string journal = "0x01dd6eca2b00544f", string evidence = "EV-2", string attributes = "Archive")
+    {
+        var e = Row("USN", minute, path: path, f: [("FileName", path[(path.LastIndexOf('\\') + 1)..]), ("Reason", reason), ("Volume", volume), ("JournalId", journal), ("Attributes", attributes)]);
+        return evidence == e.EvidenceId ? e : new() { Time = e.Time, Source = e.Source, EvidenceId = evidence, Path = e.Path, Locator = e.Locator, Summary = e.Summary, Fields = e.Fields };
+    }
     private static TimelineEvent Gone(double minute, string path) => Sysmon(23, minute, ("TargetFilename", path), ("Image", @"C:\Windows\explorer.exe"), ("User", @"FIRMA\ion.popescu"));
 
+    /// <summary>A record of the journal before the interval of a count made at minute 60, and one after it: the journal holds all of it.</summary>
+    private static readonly TimelineEvent[] Around = [Usn(-30, @"…\Windows\Temp\a.tmp"), Usn(75, @"…\Windows\Temp\b.tmp")];
+
+    private const string Alone = "Cazul nu are o altă sursă despre care se știe că acoperă tot acest interval, deci numărul nu se poate compara.";
+
     [Fact]
-    public void Other_sources_with_the_same_deletions_agree_or_miss_some()
+    public void A_journal_that_holds_the_whole_interval_agrees_or_has_fewer()
     {
-        TimelineEvent[] seen = [Usn(10, @"…\Users\user\Desktop\a.docx"), Usn(20, @"…\Users\user\Documents\b.docx"), Gone(20.01, @"C:\Users\user\Documents\b.docx"), Usn(30, @"…\Windows\Temp\x.tmp"), Usn(-30, @"…\Users\user\Desktop\inainte.docx")];
-        Assert.Contains("Celelalte surse ale cazului arată în același interval tot 2 ștergeri din aceste foldere.", All([.. seen, Eleven(60, "2", "explorer.exe", desktop: "1", documents: "1")]));
-        Assert.Contains("arată în același interval 2 ștergeri din aceste foldere; alte 5 nu apar în nicio altă sursă.", All([.. seen, Eleven(60, "7", "explorer.exe", desktop: "6", documents: "1")]));
-        Assert.Contains("nu arată nicio ștergere din aceste foldere în același interval", All(seen[4], Eleven(60, "7", "explorer.exe", desktop: "7")));
+        TimelineEvent[] seen = [.. Around, Usn(10, @"…\Users\user\Desktop\a.docx"), Usn(20, @"…\Users\user\Documents\b.docx"), Gone(20.01, @"C:\Users\user\Documents\b.docx"), Usn(30, @"…\Windows\Temp\x.tmp"), Usn(-20, @"…\Users\user\Desktop\inainte.docx")];
+        Assert.Contains(" Jurnalul de modificări al discului arată în același interval tot 2 ștergeri din aceste foldere.", All([.. seen, Eleven(60, "2", "explorer.exe", desktop: "1", documents: "1")]));
+        var fewer = All([.. seen, Eleven(60, "7", "explorer.exe", desktop: "6", documents: "1")]);
+        Assert.Contains(" Jurnalul de modificări al discului, care acoperă tot acest interval, arată 2 ștergeri din aceste foldere. Diferența singură nu arată că s-a ascuns o ștergere: ", fewer);
+        var none = All([.. Around, Usn(-20, @"…\Users\user\Desktop\inainte.docx"), Eleven(60, "7", "explorer.exe", desktop: "7")]);
+        Assert.Contains(" Jurnalul de modificări al discului, care acoperă tot acest interval, nu arată nicio ștergere din aceste foldere. Diferența singură nu arată că s-a ascuns o ștergere: ", none);
+        foreach (var text in new[] { fewer, none }) { Assert.DoesNotContain("nicio altă sursă", text); Assert.DoesNotContain(Alone, text); }
+    }
+
+    /// <summary>A change journal that was wrapped, or that is of another disk, is not a proof that something was hidden (R30-1).</summary>
+    [Fact]
+    public void A_source_that_does_not_hold_the_whole_interval_is_never_compared()
+    {
+        const string desk = @"…\Users\user\Desktop\a.docx";
+        foreach (var others in new TimelineEvent[][]
+        {
+            [],                                                                                        // only the count
+            [Usn(59, desk)],                                                                           // the journal begins in the last minute
+            [Usn(10, desk), Usn(75, @"…\Windows\Temp\b.tmp")],                                        // it begins after the interval does
+            [Usn(-30, @"…\Windows\Temp\a.tmp"), Usn(10, desk)],                                       // it ends before the interval does
+            [Gone(-30, @"C:\Users\user\Desktop\x.docx"), Gone(10, @"C:\Users\user\Desktop\a.docx"), Gone(75, @"C:\Users\user\Desktop\y.docx")],   // Sysmon writes only what its configuration asks
+            [Usn(-30, @"…\x.tmp", volume: "E:"), Usn(75, @"…\y.tmp", volume: "E:")],                   // the journal of a stick
+            [Usn(-30, @"…\x.tmp", volume: ""), Usn(10, desk, volume: ""), Usn(75, @"…\y.tmp", volume: "")],   // it is not known of which disk it is
+            [Usn(-30, @"…\x.tmp"), Usn(75, @"…\y.tmp", journal: "0x01dd6eca2b009999")],                // deleted and made again: two journals with a hole between them
+            [Usn(-30, @"…\x.tmp"), Usn(75, @"…\y.tmp", evidence: "EV-9")],                             // two copies made on two days
+        })
+        {
+            TimelineEvent[] t = [.. others, Eleven(60, "7", "explorer.exe", desktop: "7")];
+            var text = All(t);
+            Assert.Contains(Alone, text);
+            Assert.Null(One(t).Elsewhere);
+            Assert.DoesNotContain("nicio ștergere din aceste foldere", text);
+            Assert.DoesNotContain("nu apar", text);
+            Assert.DoesNotContain("Diferența", text);
+        }
+        Assert.Contains(Alone, All([.. Around, Eleven(60, "7", "explorer.exe", desktop: "7", volume: "D:")]));             // the count is of another disk than the journal
+        Assert.Contains(Alone, All([.. Around, Eleven(60, "7", "explorer.exe", desktop: "7", volume: @"\\?\Volume{1}")]));   // of a disk without a letter
+        Assert.DoesNotContain("se poate compara", All(Ten(60, "30", "svchost.exe", "30")));                              // a count of temporary files too: nothing is compared with it
+    }
+
+    [Fact]
+    public void Each_deletion_of_the_journal_is_counted_and_each_folder_is_compared_with_its_own_number()
+    {
+        // a program that writes and deletes the same file again and again within seconds
+        var again = Enumerable.Range(0, 5).Select(i => Usn(10 + i / 60.0, @"…\Users\user\Desktop\a.docx", "File create | File delete | Close"));
+        Assert.Equal(5, One([.. Around, .. again, Eleven(60, "5", "explorer.exe", desktop: "5")]).Elsewhere);
+        // the same total from other folders is not the same files
+        TimelineEvent[] desk = [.. Around, Usn(10, @"…\Users\user\Desktop\a.docx"), Usn(11, @"…\Users\user\Desktop\b.docx"), Usn(12, @"…\Users\user\Documents\c.docx")];
+        Assert.Null(One([.. desk, Eleven(60, "3", "explorer.exe", desktop: "1", documents: "2")]).Elsewhere);
+        Assert.Null(One([.. desk, Eleven(60, "7", "explorer.exe", desktop: "7")]).Elsewhere);   // the count has nothing from Documents, the journal has
+        // the record keeps whole seconds: a deletion of the first second is in the count too
+        Assert.Equal(1, One([.. Around, Usn(-0.01, @"…\Users\user\Desktop\a.docx"), Eleven(60, "1", "explorer.exe", desktop: "1")]).Elsewhere);
+        // the same journal copied twice into the case is read once
+        TimelineEvent[] copy = [.. Around, Usn(10, @"…\Users\user\Desktop\a.docx")];
+        Assert.Equal(1, One([.. copy, .. copy.Select(e => Usn((e.Time.Utc!.Value - T0).TotalMinutes, e.Path, evidence: "EV-9")), Eleven(60, "2", "explorer.exe", desktop: "2")]).Elsewhere);
+    }
+
+    /// <summary>The journal as the application writes and reads it, up to the sentence of the report.</summary>
+    [Fact]
+    public void The_journal_read_from_the_station_says_its_volume()
+    {
+        List<TimelineEvent> Read(string name)
+        {
+            UsnRecord R(long usn, string file, uint reason, double minute, ulong id, ulong parent) => new(usn, file, reason, new DateTimeOffset(T0.AddMinutes(minute)), 0x20, id, parent, 0, 0, 2, 0, 80);
+            var path = Path.Combine(_dir, name);
+            using (var w = new StreamWriter(path))
+                UsnJournalNative.WriteCsv(w, new UsnJournalInfo(7, 0, 900), [R(1, "Users", 0x80000100, -30, 10, 5), R(2, "user", 0x80000100, -29, 11, 10), R(3, "Desktop", 0x80000100, -28, 12, 11), R(4, "a.docx", 0x80000200, 10, 13, 12), R(5, "x.tmp", 0x80000100, 75, 14, 12)], TimeZoneInfo.Utc);
+            var sink = new ListSink();
+            new LogAnalyzer.Dfir.FileSystem.UsnJournalParser(TimeZoneInfo.Utc).Parse(new EvidenceItem { EvidenceId = "EV-U", CaseId = "C", Source = "USN", SourceType = "usn_journal", StoredPath = path }, path, sink, default);
+            return sink.Events;
+        }
+        Assert.Contains("tot o ștergere din aceste foldere", All([.. Read("usn_C.csv"), Eleven(60, "1", "explorer.exe", desktop: "1")]));
+        Assert.Contains(Alone, All([.. Read("usn_E.csv"), Eleven(60, "1", "explorer.exe", desktop: "1")]));
+        Assert.Contains(Alone, All([.. Read("export.csv"), Eleven(60, "1", "explorer.exe", desktop: "1")]));
     }
 
     [Fact]
@@ -128,11 +209,14 @@ public sealed class WindowsDeletionCountsTests : IDisposable
             [named, Eleven(60, "7", "explorer.exe", desktop: "5", other: "2")],            // folders that are not named
             [named, Eleven(60, "7", "explorer.exe", desktop: "7", seconds: "0")],
             [named, Usn(13, @"…\Users\user\Desktop\b.docx"), Eleven(60, "1", "explorer.exe", desktop: "1")],   // the others have more
-        })
+            [named, Usn(14, @"…\Users\user\OneDrive\Documente\b.docx"), count],          // Documents can have been moved there
+            [named, Usn(15, @"…\Users\user\Desktop\Vechi", attributes: "Directory"), count],   // whether Windows counts folders is not known
+            [named, Gone(16, @"C:\Users\user\Desktop\c.docx"), count],                    // Sysmon has one that the journal does not
+        }.Select(t => (TimelineEvent[])[.. Around, .. t]))
         {
             Assert.Null(One(t).Elsewhere);
             Assert.Contains("Numărul nu se adună la ștergerile spuse mai sus: pot fi aceleași fișiere.", All(t));
-            Assert.DoesNotContain("în nicio altă sursă", All(t));
+            Assert.DoesNotContain("Diferența", All(t));
         }
     }
 
@@ -145,10 +229,79 @@ public sealed class WindowsDeletionCountsTests : IDisposable
             Process = @"C:\Windows\System32\cmd.exe", Fields = { ["SubjectUserName"] = "ion.popescu", ["NewProcessName"] = @"C:\Windows\System32\cmd.exe", ["CommandLine"] = @"cmd /c del /q ""D:\Arhiva 2026\oferta.pdf""" },
         };
         string Said(params TimelineEvent[] t) => Assert.Single(DeletionFindings.Run(t, () => "F-0001")).Description;
-        Assert.Contains("Windows a numărat singur 9 fișiere șterse de programul „cmd.exe” în cele 60 de minute dinainte de 2026-10-01 11:00 UTC, interval în care s-a dat și comanda; nu spune ce fișiere (EV-1).", Said(Command(30), Eleven(60, "9", "cmd.exe", desktop: "9")));
-        Assert.DoesNotContain("numărat", Said(Command(-30), Eleven(60, "9", "cmd.exe", desktop: "9")));       // before the interval
-        Assert.DoesNotContain("numărat", Said(Command(30), Eleven(60, "9", "explorer.exe", desktop: "9")));   // another program
-        Assert.All(Assert.Single(DeletionFindings.Run([Command(30), Eleven(60, "9", "cmd.exe", desktop: "9")], () => "F-0001")).SupportingEvidence, r => Assert.Equal("EV-3", r.EvidenceId));   // it does not prove the command
+        Assert.Contains("Windows a numărat singur 9 fișiere șterse de programul „cmd.exe” în cele 60 de minute dinainte de 2026-10-01 11:00 UTC, interval în care s-a dat și comanda; numărătoarea este despre Desktop și Documente de pe unitatea D: și nu spune ce fișiere (EV-1).",
+            Said(Command(30), Eleven(60, "9", "cmd.exe", desktop: "8", documents: "1", volume: "D:")));
+        Assert.DoesNotContain("numărat", Said(Command(-30), Eleven(60, "9", "cmd.exe", desktop: "9", volume: "D:")));       // before the interval
+        Assert.DoesNotContain("numărat", Said(Command(30), Eleven(60, "9", "explorer.exe", desktop: "9", volume: "D:")));   // another program
+        Assert.All(Assert.Single(DeletionFindings.Run([Command(30), Eleven(60, "9", "cmd.exe", desktop: "9", volume: "D:")], () => "F-0001")).SupportingEvidence, r => Assert.Equal("EV-3", r.EvidenceId));   // it does not prove the command
+    }
+
+    /// <summary>A count of C: cannot hold a file that a command deleted on D: (R30-3).</summary>
+    [Fact]
+    public void A_count_of_another_disk_is_not_told_beside_a_command()
+    {
+        static string Said(string what, params TimelineEvent[] counts) => Assert.Single(DeletionFindings.Run([new()
+        {
+            Time = Timestamp.FromUtc(T0.AddMinutes(30), "", "test"), Source = "EventLog:Security", EventId = "4688", Provider = "Microsoft-Windows-Security-Auditing", EvidenceId = "EV-3", Locator = "EventRecordID=1", Summary = "t",
+            Process = @"C:\Windows\System32\cmd.exe", Fields = { ["SubjectUserName"] = "ion.popescu", ["NewProcessName"] = @"C:\Windows\System32\cmd.exe", ["CommandLine"] = $"cmd /c del /q {what}" },
+        }, .. counts], () => "F-0001")).Description;
+        var desk = Eleven(60, "9", "cmd.exe", desktop: "9");
+        Assert.DoesNotContain("numărat", Said(@"""D:\Arhiva 2026\oferta.pdf""", desk));
+        Assert.DoesNotContain("numărat", Said(@"""D:\Arhiva 2026\oferta.pdf""", Ten(60, "9", "cmd.exe", "9")));
+        Assert.DoesNotContain("numărat", Said(@"""\\srv01\date\oferta.pdf""", desk));                                   // the server counts what is deleted on it
+        Assert.DoesNotContain("numărat", Said(@"""C:\Acte\oferta.pdf""", Eleven(60, "9", "cmd.exe", desktop: "9", volume: "E:")));
+        Assert.Contains("numărătoarea este despre Desktop de pe unitatea C: și nu spune ce fișiere (EV-1).", Said(@"""C:\Acte\oferta.pdf""", desk));
+        Assert.Contains("numărătoarea este despre Desktop de pe unitatea C: și nu spune ce fișiere (EV-1).", Said("oferta.pdf", desk));   // the text does not say the disk
+        Assert.Contains("numărătoarea este despre unitatea C: și nu spune ce fișiere și nici din ce foldere (EV-1).", Said("oferta.pdf", Ten(60, "9", "cmd.exe", "9")));
+        Assert.Contains("unitatea D:", Said(@"""D:\Arhiva 2026\oferta.pdf""", desk, Eleven(60, "4", "cmd.exe", desktop: "4", volume: "D:")));   // of two counts, the one of its disk
+    }
+
+    // ---- the files whose program is written ----
+
+    /// <summary>TotalCountDeleteFileLogged: „%7 of the deletions recorded their process names”. The others are of nobody (R30-4).</summary>
+    [Fact]
+    public void Only_the_files_whose_program_is_written_are_given_to_a_program()
+    {
+        var text = All(Eleven(60, "500", "sterge.exe", desktop: "500", logged: "3"));
+        Assert.Contains("500 de fișiere au fost șterse din Desktop de programul „sterge.exe” (3); pentru 497 de fișiere programul nu este scris.", text);
+        Assert.DoesNotContain("verificați ce program", text);
+        Assert.Contains("Programul „sterge.exe” a șters astfel 150 de fișiere din folderele utilizatorului: verificați", All(Eleven(60, "500", "sterge.exe", desktop: "500", logged: "150")));
+
+        var none = All(Eleven(60, "500", "sterge.exe", desktop: "500", logged: "0"));
+        Assert.Contains("500 de fișiere au fost șterse din Desktop; înregistrarea scrie numele „sterge.exe”, dar și că pentru niciun fișier nu a notat programul.", none);
+        Assert.DoesNotContain("verificați ce program", none);
+
+        var two = All(Eleven(60, "500", "a.exe,b.exe", desktop: "300,200", logged: "3"));
+        Assert.Contains("500 de fișiere au fost șterse din Desktop; înregistrarea spune programul numai pentru 3 dintre ele (scris astfel: „a.exe, b.exe”), iar pentru celelalte 497 nu îl spune.", two);
+        Assert.DoesNotContain("verificați ce program", two);
+        Assert.Contains("numai pentru 3 dintre ele (scris astfel: „a.exe,b.exe”)", All(Eleven(60, "500", "a.exe,b.exe", desktop: "500", documents: "0,0", logged: "3")));   // lists of two lengths
+        Assert.Contains("de 2 programe: „a.exe” (3) și „b.exe” (1); pentru 6 fișiere programul nu este scris", All(Eleven(60, "10", "a.exe,b.exe", desktop: "3,1", logged: "4")));
+
+        // Windows 10: one record for each program
+        TimelineEvent Old(string own, string logged) => Ev(WindowsDeletionCounts.Channel, 151, 60, Provider, ("VolumeName", "C:"), ("SecondsElapsed", "3600"), ("TotalCountDeleteFile", "30"), ("TotalCountDeleteFileLogged", logged), ("ProcessName", "sterge.exe"), ("CountDeleteFile", own));
+        var row = Old("20", "3");
+        Assert.Contains("30 de fișiere au fost șterse; înregistrarea spune programul numai pentru 3 dintre ele (scris astfel: „sterge.exe”), iar pentru celelalte 27 nu îl spune.", All(row));
+        Assert.Contains("numai pentru 3 dintre ele", WindowsDeletionCounts.Row(Provider, 151, k => row.Fields.GetValueOrDefault(k)));
+        Assert.DoesNotContain("a șters 20", WindowsDeletionCounts.Row(Provider, 151, k => row.Fields.GetValueOrDefault(k)));
+        Assert.Contains("programul „sterge.exe” a șters 20 de fișiere", WindowsDeletionCounts.Row(Provider, 151, k => Old("20", "25").Fields.GetValueOrDefault(k)));
+        // and it is not told beside a command of that program
+        Assert.DoesNotContain("„sterge.exe” a șters", All(Eleven(60, "500", "sterge.exe", desktop: "500", logged: "0")));
+    }
+
+    /// <summary>The event is in the case, but this version does not know its fields: the case is not one without a source (R30-7).</summary>
+    [Fact]
+    public void A_record_with_other_fields_is_said_and_is_not_an_empty_case()
+    {
+        TimelineEvent[] t = [Ev(WindowsDeletionCounts.Channel, 151, 60, Provider, ("NumarDeFisiere", "12"), ("Volum", "C:"))];
+        var text = All(t);
+        Assert.StartsWith("Nu se poate spune: singurele înregistrări din caz care arată ștergeri sunt numărători făcute de Windows, iar ele nu au putut fi folosite.", text);
+        Assert.Contains("O înregistrare în care Windows numără fișierele șterse (Ntfs 151) are alte câmpuri decât cele cunoscute și nu a putut fi citită: este în cronologia cazului.", text);
+        Assert.DoesNotContain("nu are nicio înregistrare dintr-o sursă care arată ștergeri", text);
+        Assert.DoesNotContain("nu are nicio înregistrare dintr-o sursă care arată ștergeri", All(Eleven(60, "3", "explorer.exe", desktop: "9")));   // numbers that do not add up are a record too
+        // the reopened case says the same
+        var path = Path.Combine(_dir, "deletions.json");
+        SavedDeletions.From(Deletions.Of(t), t, _ => null)!.Write(path);
+        Assert.Equal(text, string.Join("\n", DeletionsText.Lines(SavedDeletions.ReadFile(path)!.Over(t)!, [], TimeZoneInfo.Utc)));
     }
 
     // ---- hostile records ----

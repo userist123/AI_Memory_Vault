@@ -34,6 +34,7 @@ public sealed class SavedDeletions
     public List<EraserRow> Erasers { get; set; } = [];
     public int CountedMore { get; set; }
     public int CountedUnusable { get; set; }
+    public int CountedUnread { get; set; }
 
     /// <param name="Row">The place of the record in the timeline, counted from 0.</param>
     /// <param name="Key">Source, evidence and locator of the record at that place.</param>
@@ -61,7 +62,7 @@ public sealed class SavedDeletions
             Commands = [.. d.Commands.Select(c => new CommandRow(place[c.Event], KeyOf(c.Event), c.Command.Kind, c.Command.Program, SecretMask.Apply(c.Command.Source),
                                                                  SecretMask.Apply(c.Command.Destination), c.Sure, Name(c.Account), c.At, c.Channel))],
             Other = d.Other, Unplaced = d.Unplaced, Restored = d.Restored, Lost = d.Lost, Read = [.. d.Read], Missing = [.. d.Missing.Select(m => new SourceRow(m.Source, m.Shows, m.Account))],
-            Counted = [.. d.Counted.Told.Select(c => new CountRow(place[c.Event!], KeyOf(c.Event!), c))], CountedMore = d.Counted.More, CountedUnusable = d.Counted.Unusable,
+            Counted = [.. d.Counted.Told.Select(c => new CountRow(place[c.Event!], KeyOf(c.Event!), c))], CountedMore = d.Counted.More, CountedUnusable = d.Counted.Unusable, CountedUnread = d.Counted.Unread,
             Erasers = [.. d.Erasers.Select(t => new EraserRow(place[t.Event!], KeyOf(t.Event!), t))],
         };
     }
@@ -82,7 +83,7 @@ public sealed class SavedDeletions
             && s.Read.All(x => x is not null) && s.Missing.All(m => m is { Source: not null, Shows: not null })
             && s.Counted is not null && s.Counted.All(c => c is { Key: not null } && CountedDeletions.Whole(c.Count))
             && s.Erasers is not null && s.Erasers.All(t => t is { Key: not null, Trace: { Tool: not null, Account: not null } })
-            && s is { Other: >= 0, Unplaced: >= 0, Restored: >= 0, Lost: >= 0, CountedMore: >= 0, CountedUnusable: >= 0 };   // „-3 înregistrări” is not an answer
+            && s is { Other: >= 0, Unplaced: >= 0, Restored: >= 0, Lost: >= 0, CountedMore: >= 0, CountedUnusable: >= 0, CountedUnread: >= 0 };   // „-3 înregistrări” is not an answer
         return whole ? s : throw new InvalidDataException("deletions.json are o intrare incompletă");
     }
 
@@ -94,6 +95,6 @@ public sealed class SavedDeletions
         DeletedFile File(FileRow f) => new(f.Path, f.At, f.Source, f.Account, f.Program, f.Confirmed, timeline[f.Row]) { ToBin = f.ToBin };
         return new([.. Files.Select(File)], [.. Commands.Select(c => new DeletionCommand(new(c.Kind, c.Program, c.Source, c.Destination), c.Sure, c.Account, c.At, c.Channel, timeline[c.Row]))],
             Other, Unplaced, [.. FromBin.Select(File)], Restored, Lost, Read, [.. Missing.Select(m => (m.Source, m.Shows, m.Account))])
-            { Counted = new([.. Counted.Select(c => c.Count with { Event = timeline[c.Row] })], CountedMore, CountedUnusable), Erasers = [.. Erasers.Select(t => t.Trace with { Event = timeline[t.Row] })] };
+            { Counted = new([.. Counted.Select(c => c.Count with { Event = timeline[c.Row] })], CountedMore, CountedUnusable) { Unread = CountedUnread }, Erasers = [.. Erasers.Select(t => t.Trace with { Event = timeline[t.Row] })] };
     }
 }

@@ -209,7 +209,7 @@ public static class Deletions
         F(e, "SubjectUserName") is not { Length: > 0 } name ? e.User : F(e, "SubjectDomainName") is { Length: > 1 } domain ? $@"{domain}\{name}" : name;
 
     /// <summary>Records that said more on the day of the analysis than timeline.csv keeps of them.</summary>
-    private static bool LostItsFields(TimelineEvent e) => e.Fields.Count == 0 || e.Fields.ContainsKey("_xml");
+    internal static bool LostItsFields(TimelineEvent e) => e.Fields.Count == 0 || e.Fields.ContainsKey("_xml");
 
     public static DeletionReport Of(IReadOnlyList<TimelineEvent> timeline)
     {
