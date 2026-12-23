@@ -21,6 +21,9 @@ Verificările de control se aplică după postură; ce nu se aplică apare ca �
 | Ce include versiunea și limitele ei | `docs/utilizare/NOTE_DE_LANSARE.md`, `CHANGELOG.md` |
 | Cumpărător | `docs/vanzare/PREZENTARE_PRODUS.md`, `docs/vanzare/LICENTA_UTILIZATOR_FINAL.md` (proiect, de revizuit de jurist) |
 | Furnizor: chei, licențe, livrare, poarta de lansare | `docs/vanzare/GHID_FURNIZOR_EMITERE_LICENTE_SI_LIVRARE.md` |
+| Accesibilitate: ce s-a verificat și ce nu | `docs/utilizare/DECLARATIE_DE_ACCESIBILITATE.md` |
+| Cum raportați o vulnerabilitate | `docs/utilizare/RAPORTAREA_UNEI_VULNERABILITATI.md` |
+| Furnizor: procedura pentru vulnerabilități, deciziile de dinaintea primei vânzări, demonstrația | `docs/vanzare/PROCEDURA_VULNERABILITATI.md`, `docs/vanzare/DE_COMPLETAT_DE_FURNIZOR.md`, `docs/vanzare/GHID_DEMONSTRATIE.md` |
 
 În pachet, documentele pentru cumpărător sunt pagini `.html` (`LICENTA.html`, `docs/*.html`), făcute la construire din fișierele de mai sus cu `eng/Convert-PackageDocuments.ps1`. În aplicație, ghidul se deschide din „Despre și licență” → „Ghid de utilizare”.
 
@@ -42,7 +45,7 @@ Licența este semnată ECDSA P-256, legată de Hardware ID, de modul și de capa
 
 - Controlul stației, raport pentru proces-verbal, monitor de dispozitive, registre, politici (verificare; aplicarea numai în Arhipelag și Continent)
 - Caz și probe cu statusuri explicite (SUCCESS / EMPTY / FAILED / NOT_AVAILABLE / PARTIAL / SKIPPED_BY_DESIGN); parsere: EVTX, registru, Prefetch, SRUM, LNK / Jump Lists, browsere, PCAPNG și altele
-- Detecție cu reguli Sigma, YARA și IOC (subsetul descris în `docs/dfir/DETECTION.md`), corelare și cronologie (orele în UTC)
+- Detecție cu reguli Sigma, YARA și IOC (subsetul descris în `docs/dfir/DETECTION.md`), corelare și cronologie (în investigație orele sunt în fusul cazului, cu UTC; unele tabele arată UTC)
 - Raport de incident (PDF) din cazul deschis, care reverifică amprentele probelor; arhiva sigilată a cazului
 - Rapoarte de lucru din sesiune: PDF și CSV; STIX 2.1 și MISP numai în Arhipelag și Continent. Amprentele din ele sunt cele de la import, nereverificate
 - Baza de lucru a aplicației este criptată cu SQLCipher; secretele sunt protejate cu Windows DPAPI. Folderele de caz nu sunt criptate de aplicație

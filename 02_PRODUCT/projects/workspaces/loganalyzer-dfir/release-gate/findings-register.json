@@ -16,7 +16,7 @@
           "926e0f235"
         ],
         "note": "",
-        "tests": "UI.Tests `HtmlReportEncodingTests` (4): `<script>`, `\"><img onerror>` and `'`-attribute payloads in every field of both reports come out encoded; CSP `default-src 'none'` present"
+        "tests": "UI.Tests `HtmlReportEncodingTests`: the forensic HTML report was removed; only the AD audit HTML test remains (payloads in every evidence field come out encoded, CSP present) and the HtmlText encoding test"
       }
     },
     {
@@ -121,7 +121,7 @@
           "019f72246"
         ],
         "note": "",
-        "tests": "UI.Tests `CsvFormulaNeutralisationTests` (2): `=1+1`, `+`, `-`, `@`, TAB, CR cells start with `'` in the super-timeline and timeline CSV"
+        "tests": "UI.Tests `CsvFormulaNeutralisationTests`: CsvWriter.Escape and AD audit CSV; the super-timeline exporter was removed"
       }
     },
     {

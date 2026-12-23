@@ -19,7 +19,7 @@ Aveți nevoie de aplicația instalată și activată ([ghidul de instalare](GHID
 3. **Alegeți probele:** „Această stație (colectez acum de aici)” sau „Un folder adus de la stația afectată” → „Alege folderul…”. Apăsați „Înainte”.
 4. **Citiți ce s-a găsit**: ce conține folderul, ce lipsește și ce nu este probă. Apăsați „Înainte”.
 5. **Completați scopul cazului** (toate câmpurile, în afară de numele cazului) și apăsați „Pornește analiza”. Cazul se creează și probele se importă cu amprentă SHA-256.
-6. **Citiți rezultatul.** După analiză (sau la deschiderea unui caz) pagina arată întâi un rezumat: câte constatări sunt pe fiecare severitate, regulile de detecție potrivite, cele mai grave cinci constatări, verdictul verificării probelor și ce nu s-a putut citi. „Vezi constatările” deschide lista; la clic pe o constatare vedeți de ce a apărut, dovezile și ce aveți de făcut. Orele din tabele sunt UTC.
+6. **Citiți rezultatul.** După analiză (sau la deschiderea unui caz) pagina arată întâi un rezumat: câte constatări sunt pe fiecare severitate, regulile de detecție potrivite, cele mai grave cinci constatări, verdictul verificării probelor și ce nu s-a putut citi. „Vezi constatările” deschide lista; la clic pe o constatare vedeți de ce a apărut, dovezile și ce aveți de făcut. Fusul orar se citește pe loc: unele coloane scriu „(UTC)” în titlu, altele arată ora cazului cu UTC în paranteză.
 7. **Exportați raportul:** alegeți „Pentru cine este raportul?” și apăsați „Raport de incident (PDF)”. Acest raport reverifică amprentele probelor din caz.
 8. **Predați cazul:** în lista din stânga, „Semnătură, arhivă, partajare” → „Exportă arhiva cazului…”. La nivelul „Simplu” bifați întâi „Arată toate secțiunile”.
 
@@ -122,6 +122,12 @@ Sub rezumat, lista din stânga grupează secțiunile: **Rezultatul** (Lanțul in
 
 **Rapoartele sesiunii** (PDF din „Firul atacului”, CSV, STIX, MISP) sunt rapoarte de lucru. Amprentele din ele sunt cele calculate la import și **nu sunt reverificate**. Raportul de caz din „Investigație completă (caz)” reverifică.
 
+**Tabelele de alerte, de evenimente și de chei de registru** și „Cronologia evenimentelor”: un clic selectează rândul, iar dublu clic sau Enter îl deschide. Clic dreapta arată meniul tabelului. În „Jurnale Windows (EVTX)”, nivelul „necunoscut” înseamnă că datele cazului nu păstrează nivelul evenimentului.
+
+**„Amenințări și detecții”.** Când o regulă Sigma își numește autorul, numele lui apare lângă potrivire („regula lui …”).
+
+**Parolele din comenzi.** Parolele scrise în comenzi nu se arată: în locul lor apare „•••”. Textul original rămâne neschimbat în probe (jurnalele și fișierele din care provine). Aplicația recunoaște formele obișnuite de scriere, nu orice formă: citiți un raport înainte de a-l da mai departe.
+
 **Notele analistului** se salvează în cazul deschis. Ele nu sunt tipărite în raportul de caz. Fără un caz deschis, nota nu se salvează și textul rămâne în casetă.
 
 **Orele lucrate** se calculează numai din perechi reale de evenimente de început și sfârșit; altfel apar ca „necunoscut”.
@@ -222,11 +228,11 @@ Sus apare fișa rezultatului, cu patru răspunsuri: „Există o problemă?”, 
 - **„Raport pentru proces-verbal (PDF)”**;
 - **„Compară cu controlul anterior”**: ce s-a schimbat de la ultimul control;
 - **„Deschide folderul rapoartelor”**;
-- **„Control nou”**: golește pagina pentru controlul următor (vedeți mai jos ce se pierde).
+- **„Control nou”**: golește pagina pentru controlul următor (vedeți mai jos ce rămâne completat).
 
 **„Sunt probele de încredere?”** spune doar ce s-a verificat: fie „Sursele citite acoperă toată perioada controlului (… zile).”, fie „Probe parțiale:” urmat de cel mult trei motive, cel mai important primul (fără drepturi de administrator, surse necitite, jurnale care acoperă doar o parte din perioadă, jurnale șterse, verificări nefăcute). La NEDETERMINAT aplicația spune și cauza: regula instituției necompletată în Profilul de proceduri, registru lipsă, sursă care nu a putut fi citită, control anterior făcut cu un cod mai vechi sau cauză necunoscută.
 
-**„Control nou” golește pagina imediat, fără întrebare.** Se pierd rezultatul de pe ecran, măsurile completate, răspunsurile și notele de la verificările manuale, observațiile, numărul de înregistrare și marcajul, ca să nu ajungă în raportul altui control. La fel se întâmplă când porniți alt control cu „Fă controlul stației” (Ctrl + Enter) sau, la nivelul „Expert”, cu „Rulează controlul”. Un control rămâne în caz numai dacă ați salvat raportul lui: apăsați întâi **„Raport pentru proces-verbal (PDF)”**. Ce ați scris înainte de a porni primul control rămâne.
+**„Control nou” și ce ați scris.** Dacă apăsați „Control nou” cât timp răspunsurile, observațiile, măsurile, numărul de înregistrare sau marcajul nu sunt într-un raport salvat, aplicația întreabă dacă le păstrați („Da” = rămân completate, „Nu” = se șterg, „Anulare” = rămâneți la controlul de pe ecran); la repetarea controlului ele rămân completate. După ce raportul a fost salvat, ce ați scris pentru el se golește la controlul următor, ca să nu ajungă în raportul altui control. Un control rămâne în caz numai dacă ați salvat raportul lui: apăsați întâi **„Raport pentru proces-verbal (PDF)”**.
 
 ### 4.2.1 Măsurile pentru neconformități
 
@@ -235,6 +241,8 @@ Raportul pentru procesul-verbal nu se poate face cât timp o neconformitate nu a
 1. **„Completează măsurile propuse”** completează doar măsurile goale, din recomandarea verificării. Fiecare rămâne marcată ca propunere până o acceptați (**„Acceptă”** pe rând sau **„Acceptă propunerile”**, care se consemnează în jurnalul aplicației) ori o modificați. O propunere neacceptată nu intră în raport ca măsură hotărâtă. O verificare fără recomandare rămâne goală și o scrieți dumneavoastră.
 2. La **„Responsabil pentru mai multe rânduri”** și **„Termen pentru mai multe rânduri”** (sau **„30 / 60 / 90 de zile”**) scrieți o singură dată, apoi **„Aplică la rândurile necompletate”** sau **„Aplică la rândurile selectate”**. Un termen din trecut este refuzat.
 3. **„Lista neconformităților (document de lucru)”** tipărește neconformitățile, proba pe scurt, măsura propusă și loc pentru responsabil și termen. Pe fiecare pagină scrie **„DOCUMENT DE LUCRU — nu este raportul pentru procesul-verbal”**. Se salvează în caz, în folderul „Documente_de_lucru”, nu se semnează și nu ține locul raportului.
+
+**Versiuni Windows și sfârșitul suportului.** Edițiile LTSC/LTSB au datele lor de sfârșit de suport; o constatare apare când suportul s-a încheiat sau se încheie în cel mult 90 de zile după colectare.
 
 ### 4.3 Verificările: listă în stânga, explicație în dreapta
 
@@ -268,12 +276,13 @@ Apăsați **„Raport pentru proces-verbal (PDF)”**.
 
 Raportul se salvează în cazul stației, cu amprenta lui; vi se oferă și salvarea unei copii unde doriți (originalul rămâne în caz). Raportul conține verificările, pe ce se bazează fiecare și golurile de probă (sursele care nu au putut fi citite și ce înseamnă asta pentru control). Prima pagină spune pe scurt dacă stația respectă regulile, ce nu este conform, cine răspunde de măsuri și până când, și ce nu s-a putut verifica.
 
-**Semnătura ofițerului.** Pe fiecare raport scrie: „Fără semnătura electronică calificată a ofițerului de securitate acesta NU este raport oficial”. Pentru semnare apăsați „Semnează ca ofițer de securitate”; ofițerul introduce cardul, iar Windows cere PIN-ul. „Exportă pentru ofițer” pune raportul și copia jurnalului pentru CD-R într-un folder nou. „Verifică raport semnat…” controlează un raport primit.
+**Semnătura ofițerului.** Pe fiecare raport scrie: „Fără semnătura electronică calificată a ofițerului de securitate acesta NU este raport oficial”. Pentru semnare apăsați „Semnează ca ofițer de securitate”; ofițerul introduce cardul, iar Windows cere PIN-ul. „Exportă pentru ofițer” pune raportul și copia jurnalului pentru CD-R într-un folder nou. „Verifică raport semnat…” controlează un raport primit. Dacă după semnare nu se poate scrie jurnalul sau codul de ancorare, raportul rămâne semnat, iar pagina spune unde este fișierul și ce nu s-a putut face.
 
 ### 4.6 Colectarea pentru investigație: ce aduce profilul „Complet”
 
 În ecranul de investigație, la nivelul „Expert”, câmpul „Profil:” alege ce se colectează; la „Simplu” se face colectarea „Standard (+ SRUM)”. Profilul „Complet (+ hive-uri utilizatori, Coș $I)” aduce, pe lângă ce aduce „Standard”, urmele de activitate ale **fiecărui profil de utilizator** de pe stație. Fișierele utilizatorilor doar se citesc; singura urmă lăsată pe stație este copia de umbră temporară, pe care o creează și o elimină `esentutl` (aplicația verifică după colectare că nu a rămas niciuna și raportează dacă a rămas). Este nevoie de drepturi de administrator: fără ele aplicația scrie că nu a colectat nimic și de ce.
 
+- **Programe pornite și cameră/microfon.** Pe Windows 11 22H2 și mai nou (nu pe Server) se copiază, cu drepturi de administrator, și listele PCA din `C:\Windows\appcompat\pca`: ce programe au fost pornite din interfața Windows și când ultima dată, nu cine le-a pornit. Din registrul fiecărui cont colectat și din registrul stației se citește ultima folosire a camerei și a microfonului: programul și ora, nu ce s-a filmat sau înregistrat.
 - **NTUSER.DAT** și **UsrClass.dat** (`AppData\Local\Microsoft\Windows`) ale fiecărui profil din lista de profiluri a Windows (cheia `ProfileList`): se copiază dintr-o copie de umbră (VSS) cu `esentutl /vss`, la fel ca Amcache și SRUM. Profilurile de serviciu (S-1-5-18, 19, 20) se iau doar dacă au hive. Jurnalele de tranzacții ale hive-urilor (`.LOG1`, `.LOG2`) nu se copiază.
 - **Coșul de reciclare**: fișierele `$I` din `$Recycle.Bin\<SID>` de pe fiecare volum fix (ora ștergerii, calea inițială, dimensiunea). Pentru fiecare `$I` se notează doar **dacă fișierul `$R` (conținutul) exista și ce dimensiune avea** în momentul colectării; **conținutul `$R` nu se copiază niciodată**.
 - **Filele din Notepad** (Windows 11): fișierele în care Notepad păstrează filele deschise, cu textul celor nesalvate.
@@ -400,6 +409,8 @@ Elementele pe care aplicația nu le poate citi din politică sunt listate în fi
 | „Calea nu a fost deschisă: este o cale de rețea” | Aplicația rulează ca administrator și nu deschide foldere de rețea, în afara celui ales chiar atunci într-un dialog. | Deschideți calea dintr-un Explorer pornit normal. |
 | „Calea nu a fost deschisă: are … de caractere” | Explorer acceptă cel mult 259 de caractere. | Fișierul există la calea scrisă în mesaj; mutați sau redenumiți folderele mai lungi. |
 | Monitorul spune că niște înregistrări „în așteptare” nu au fost trecute în audit | Au fost găsite în jurnalul monitorului, care nu este sigilat: îl pot modifica administratorii stației, iar la o versiune mai veche a aplicației îl putea modifica orice cont. În audit se trece doar numărul lor. | Verificați cine a avut acces la stație. |
+| „Baza de lucru locală nu mai poate fi citită” | Fișierul în care aplicația ține datele paginilor avansate este deteriorat sau nu mai poate fi deschis. Cazurile, rapoartele și registrele nu sunt atinse. | Răspundeți „Da”: fișierul vechi este pus deoparte, nu se șterge. Apoi încărcați din nou jurnalele sau deschideți cazul. La pornire, „Nu” închide aplicația fără să schimbe nimic. |
+| „O versiune mai veche a aplicației … a încărcat alte date” | O altă copie, mai veche, pornită cu același cont Windows, a folosit aceeași bază de lucru. | Închideți versiunea veche, apoi încărcați din nou jurnalele sau deschideți din nou cazul. |
 | Un cod din probe nu are explicație | Codul nu este încă în catalogul aplicației; nu i se inventează un sens. | Arătați înregistrarea unui specialist IT. |
 
 ## 10. „Setări”
