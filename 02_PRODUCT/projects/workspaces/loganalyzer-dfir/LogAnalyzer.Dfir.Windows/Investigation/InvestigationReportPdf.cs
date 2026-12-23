@@ -112,6 +112,9 @@ public static class InvestigationReportPdf
         var ownerGroups = InvestigationReportText.OwnerGroups(mistakes);
         var named = summary.NamedFindings.ToHashSet(StringComparer.Ordinal);
         var ownerSummary = InvestigationReportText.OwnerSummary(ownerGroups, named, r.Findings);
+        // the hours of the records that the findings cite: they say from which of them the hour written at a finding is
+        var citedRows = r.Findings.SelectMany(f => f.SupportingEvidence).Select(e => (e.EvidenceId, e.Locator)).ToHashSet();
+        var citedHours = r.Timeline.Where(e => citedRows.Contains((e.EvidenceId, e.Locator))).ToLookup(e => (e.EvidenceId, e.Locator), e => e.Time.Utc?.ToUnixTimeSeconds());
         var timelineIndex = new Lazy<Dictionary<(string EvidenceId, string Locator), TimelineEvent>>(() => LogAnalyzer.Dfir.Integrity.EvidenceQuote.Index(r.Timeline));
         bool showMistakes = S(LogAnalyzer.Dfir.Reporting.ReportSection.Findings);   // the line on page 1 exists only where the section is printed
         var numberOfTitle = InvestigationReportPdfShort.NumbersOfTitles(r.Findings);
@@ -249,7 +252,8 @@ public static class InvestigationReportPdf
                 {
                     var f = g.Lead;
                     var refs = InvestigationReportText.GroupEvidence(g).Where(e => f.SupportingEvidence.Contains(e)).ToList();
-                    var block = InvestigationReportText.MistakeBlockOf(f, zone, StepsFor(f.FindingId), refs, g.Members.Count - 1, Plain(f), id => evidence.GetValueOrDefault(id)?.OriginalName);
+                    var block = InvestigationReportText.MistakeBlockOf(f, zone, StepsFor(f.FindingId), refs, g.Members.Count - 1, Plain(f), id => evidence.GetValueOrDefault(id)?.OriginalName,
+                        (e, at) => citedHours.Contains((e.EvidenceId, e.Locator)) ? citedHours[(e.EvidenceId, e.Locator)].Contains(at.ToUnixTimeSeconds()) : null);
                     Card(block.Lines, f.FindingId);
                     MembersTable(g.Members);
                 }

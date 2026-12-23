@@ -61,6 +61,7 @@ public static partial class Wp14Rules
     private static string TraceSource(TimelineEvent e) =>
         e.Source == "USB" ? "registrul SYSTEM (USBSTOR / proprietăți dispozitiv)"
         : e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) ? $"{e.Source["EventLog:".Length..]} {e.EventId}"
+        : e.Source == LogAnalyzer.Dfir.Devices.SetupApiLogParser.SourceName ? "jurnalul de instalare a dispozitivelor (setupapi.dev.log)"
         : e.Source;
 
     /// <summary>
@@ -88,7 +89,7 @@ public static partial class Wp14Rules
             var first = traces[0];
             var fromOld = traces.Count(t => t.Origin.Length > 0);
             var sources = traces.Select(t => t.Source).Distinct().ToList();
-            var desc = $"Istoricul conectărilor suportului {m.Serial} din toate sursele ({sources.Count}: {string.Join(", ", sources)}): {LogAnalyzer.Dfir.Language.RoText.Count(traces.Count, "urmă datată", "urme datate")}. " +
+            var desc = $"Istoricul conectărilor suportului {m.Serial}, din {LogAnalyzer.Dfir.Language.RoText.CountFem(sources.Count, "sursă", "surse")} ({string.Join(", ", sources)}): {LogAnalyzer.Dfir.Language.RoText.Count(traces.Count, "urmă datată", "urme datate")}. " +
                        $"Cea mai veche dovadă: {first.Text}. " +
                        (fromOld > 0 ? $"{fromOld} urme provin din surse istorice (jurnale arhivate, Windows.old sau copii de umbră). " : "Nicio urmă din jurnale arhivate, Windows.old sau copii de umbră (nu au fost aduse sau nu conțin suportul). ") +
                        "Urme: " + string.Join("; ", traces.Take(20).Select(t => t.Text)) + (traces.Count > 20 ? $"; și încă {traces.Count - 20}." : ".");

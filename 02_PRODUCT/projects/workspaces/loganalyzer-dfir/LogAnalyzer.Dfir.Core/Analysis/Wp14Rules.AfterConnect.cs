@@ -207,8 +207,12 @@ public static partial class Wp14Rules
             var untimed = events.Count(e => e.Source is "LNK" or "JumpList" && UsedAt(e) is null && e.Path.StartsWith(letterPrefix, StringComparison.OrdinalIgnoreCase));
             if (untimed > 0) desc += $" Ora folosirii nu este cunoscută pentru {LogAnalyzer.Dfir.Language.RoText.Count(untimed, "urmă", "urme")} de fișier de pe litera suportului (Jump List personalizată): nu {(untimed == 1 ? "este" : "sunt")} în această listă.";
             var shownItems = windows.SelectMany(w => w.Items).OrderByDescending(i => i.Score).Take(15).ToList();
-            var seen = shownItems.Select(i => T(i.Event)).Where(t => t is not null).Select(t => t!.Value)
-                .Concat(windows.SelectMany(w => w.Items).Select(i => i.WhenUtc)).Append(windows[0].ConnectUtc).OrderBy(t => t).ToList();
+            // from the connection to the last use: a shortcut counts with the hour at which it was used, never with that of the last change of its document (review R19B, 4)
+            var seen = windows.SelectMany(w => w.Items).Select(i => i.WhenUtc).Append(windows[0].ConnectUtc).OrderBy(t => t).ToList();
+            var outside = shownItems.Where(i => !Between(i.Event, seen[0], seen[^1])).Select(i => i.Event).ToList();
+            desc += OtherHour(outside);
+            // the connection itself is a proof of the finding: its record has the hour with which „Când” begins
+            var connected = ArrivalRecord(m, windows[0].ConnectUtc).Select(e => Ref(e, $"conectarea suportului {m.Serial}"));
             var id = c.NextId();
             var records = windows.SelectMany(w => w.CandidateItems).DistinctBy(i => i.Event, ReferenceEqualityComparer.Instance).ToList();
             var facts = Facts(records);
@@ -234,7 +238,7 @@ public static partial class Wp14Rules
                 ClassificationReason = "Asociere în timp între ora conectării (Partition/Diagnostic 1006 sau registrul USB) și programele pornite, urmele despre fișiere, fișierele create și descărcările din fereastră.",
                 SemanticType = SemanticType.Observation,
                 RelatedFindingIds = related.Select(f => f.FindingId).ToList(),
-                SupportingEvidence = shownItems.Select(i => Ref(i.Event, i.Text)).ToList(),
+                SupportingEvidence = [.. connected, .. shownItems.Where(i => !outside.Contains(i.Event)).Select(i => Ref(i.Event, i.Text))],
                 AlternativeExplanations =
                 [
                     "Apropierea în timp nu dovedește legătura: activitatea putea avea loc și fără suport.",

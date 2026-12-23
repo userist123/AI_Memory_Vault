@@ -154,7 +154,10 @@ public sealed class VolumeSerialLinkTests : IDisposable
         Assert.Contains("1 de pe acest suport, după seria volumului", f.Description);
         Assert.Contains("A1B2C3D4", f.Description);
         Assert.DoesNotContain("nu este citită din sursele analizate", f.Description);
-        Assert.Contains(f.SupportingEvidence, r => r.EvidenceId == "EV-L-a");
+        // the record of this shortcut has the hour at which its document was last changed, which is no hour of the finding: it is named with its file, beside the proof of the connection
+        Assert.Contains("Ora folosirii pentru „raport.docx” (EV-L-a) este luată din scurtătură", f.Description);
+        Assert.Contains(f.SupportingEvidence, r => r.EvidenceId == "EV-V");
+        Assert.Equal<DateTimeOffset?>(Base, f.FirstSeenUtc);
     }
 
     [Fact]

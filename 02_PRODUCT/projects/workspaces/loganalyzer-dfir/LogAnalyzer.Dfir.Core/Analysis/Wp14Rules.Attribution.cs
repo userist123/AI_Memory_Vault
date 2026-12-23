@@ -22,6 +22,21 @@ public static partial class Wp14Rules
         return e.Source == "JumpList" && F(e, "JumpListKind") == "custom" ? null : T(e);
     }
 
+    /// <summary>The record has no hour, or one between the two (inclusive).</summary>
+    private static bool Between(TimelineEvent e, DateTimeOffset from, DateTimeOffset to) => T(e) is not { } t || t >= from && t <= to;
+
+    /// <summary>The record that gives the hour of a connection, to be cited beside what followed it.</summary>
+    private static IEnumerable<TimelineEvent> ArrivalRecord(Observed m, DateTimeOffset connectUtc) => m.Events.Where(e => T(e) == connectUtc).Take(1);
+
+    /// <summary>The shortcuts whose own record has an hour outside those of the finding: named with their file, not cited as if the finding had begun or ended then.</summary>
+    private static string OtherHour(IReadOnlyList<TimelineEvent> shortcuts)
+    {
+        static string Named(IEnumerable<TimelineEvent> of) => PlainPhrases.List(of.Select(e => $"{PlainPhrases.Q(MftParser.SafeText(WinPath.GetFileName(e.Path)))} ({e.EvidenceId})").Distinct().ToList(), 5);
+        var known = shortcuts.ToLookup(e => UsedAt(e) is not null);
+        return (known[true].Any() ? $" Ora folosirii pentru {Named(known[true])} este luată din scurtătură; în cronologie, rândul ei are ora ultimei modificări a documentului." : "")
+            + (known[false].Any() ? $" Pentru {Named(known[false])} ora folosirii nu este cunoscută; în cronologie, rândul are ora ultimei modificări a documentului." : "");
+    }
+
     /// <summary>The times this medium arrived. A removal is not a connection; the registry key's own write time counts only when nothing better exists.</summary>
     internal static List<DateTimeOffset> ConnectionTimes(Observed m)
     {

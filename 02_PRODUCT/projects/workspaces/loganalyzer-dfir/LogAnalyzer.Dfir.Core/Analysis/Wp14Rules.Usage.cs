@@ -184,10 +184,13 @@ public static partial class Wp14Rules
             cited.AddRange(c.Events.Where(e => e.Source == "MountedVolume" && volumes.Contains(F(e, "VolumeGuid"))).Take(5).Select(e => (e, e.Summary)));
             cited.AddRange(m.Events.Where(e => Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006)).Take(10).Select(e => (e, "Partition/Diagnostic 1006 (conectare)")));
             cited.AddRange(logonEvents.Where(e => T(e) >= arrivals[0] && T(e) <= arrivals[^1]).Take(10).Select(e => (e, $"{e.EventId} {F(e, "TargetUserName")} tip {F(e, "LogonType")} (sesiune la conectare)")));
-            cited.AddRange(links.Take(10).Select(l => (l.Item, $"{(l.Kind == FileLinkKind.OpenedFromMedium ? "legătură după serie" : OtherVolume(l) ? "aceeași literă, altă serie de volum" : "indiciu după literă")}: {l.Path}")));
+            // first and last seen cover everything the finding cites, a shortcut with the hour of its use, not with that of the last change of its document (review R19B, 4)
+            var seen = cited.Select(x => T(x.Event)).Where(t => t is not null).Select(t => t!.Value).Concat(links.Take(10).Select(l => l.WhenUtc)).Concat(arrivals).OrderBy(t => t).ToList();
+            var outside = links.Take(10).Where(l => !Between(l.Item, seen[0], seen[^1])).Select(l => l.Item).ToList();
+            desc = desc.TrimEnd() + OtherHour(outside);
+            cited.AddRange(links.Take(10).Where(l => !outside.Contains(l.Item)).Select(l => (l.Item, $"{(l.Kind == FileLinkKind.OpenedFromMedium ? "legătură după serie" : OtherVolume(l) ? "aceeași literă, altă serie de volum" : "indiciu după literă")}: {l.Path}")));
+            if (cited.Count == 0) cited.AddRange(ArrivalRecord(m, arrivals[0]).Select(e => (e, "conectarea suportului")));
             var refs = cited.Select(x => Ref(x.Event, x.What)).ToList();
-            // first and last seen cover everything the finding cites (a shortcut carries the time its target was written), else the verifier calls a true finding contradicted
-            var seen = cited.Select(x => T(x.Event)).Where(t => t is not null).Select(t => t!.Value).Concat(arrivals).OrderBy(t => t).ToList();
 
             o.Add(new Finding
             {
