@@ -186,27 +186,37 @@ namespace LogAnalyzer.UI.ViewModels
             return SavedIn("Raportul a fost salvat", pdf) + " " + line;
         }
 
-        /// <summary>„Verifică un raport”: VALID / MODIFIED / UNKNOWN KEY against the trusted keys configured here.</summary>
+        /// <summary>The verdict of the last „Verifică un raport…”, shown under the button on both pages that have it; "" = nothing was verified yet.</summary>
+        [ObservableProperty] private string _verifyStatus = "";
+        /// <summary>Its colour: „Good”, „Bad”, „Warn” (nothing is proven).</summary>
+        [ObservableProperty] private string _verifyTone = "";
+
+        /// <summary>„Verifică un raport”: against the trusted keys saved in „Setări”.</summary>
         [RelayCommand]
         private void VerifyReport()
         {
             var dlg = new OpenFileDialog { Title = "Raportul de verificat (fișierul .sig trebuie să fie alături)", Filter = "PDF (*.pdf)|*.pdf|Toate fișierele|*.*" };
             if (dlg.ShowDialog() != true) return;
-            ReportStatus = VerifyReportFile(dlg.FileName);
+            var (text, tone) = VerdictOf(dlg.FileName);
+            VerifyTone = tone;
+            VerifyStatus = $"{text} Fișierul verificat: {Path.GetFileName(dlg.FileName)}.";
         }
 
-        public string VerifyReportFile(string pdf)
+        public string VerifyReportFile(string pdf) => VerdictOf(pdf).Text;
+
+        internal static (string Text, string Tone) VerdictOf(string pdf)
         {
             var saved = SavedSigning();
             if (saved.Problem is { } unread)
-                return $"Raportul nu a fost verificat: setările semnăturii, cu cheile de încredere, există, dar nu pot fi citite ({unread.TrimEnd('.')}). Deschideți „Setări”, secțiunea „Rapoarte”.";
+                return ($"Raportul nu a fost verificat: setările semnăturii, cu cheile de încredere, există, dar nu pot fi citite ({unread.TrimEnd('.')}). Deschideți „Setări”, secțiunea „Rapoarte”.", "Warn");
             var r = ReportSignature.Verify(pdf, saved.TrustedPublicKeys);
-            return $"{r.Word}: {r.Message}" + r.Status switch
+            var tone = r.NotChecked ? "Warn" : r.Status switch { ReportSignatureStatus.Valid => "Good", ReportSignatureStatus.Modified or ReportSignatureStatus.Invalid => "Bad", _ => "Warn" };
+            return (r.Verdict + r.Status switch
             {
                 ReportSignatureStatus.Valid => " " + ReportSignature.Meaning,
                 ReportSignatureStatus.UnknownKey when saved.TrustedPublicKeys.Count == 0 => " Nu este salvată nicio cheie de încredere: cereți cheia publică celui care a semnat, pe altă cale decât raportul, și puneți-o în „Setări”, secțiunea „Rapoarte”.",
                 _ => "",
-            };
+            }, tone);
         }
 
         // ---- F10: export with personal data masked ----

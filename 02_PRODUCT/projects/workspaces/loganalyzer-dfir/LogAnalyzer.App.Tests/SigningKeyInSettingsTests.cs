@@ -146,14 +146,14 @@ public sealed class SigningKeyInSettingsTests : IDisposable
         // the receiver, on another station, has only the public key
         InvestigationViewModel.SigningSettingsPathOverride = Path.Combine(_dir, "alta statie", "report_signing.json");
         var receiver = new InvestigationViewModel();
-        Assert.StartsWith("UNKNOWN KEY", receiver.VerifyReportFile(pdf));
+        Assert.StartsWith("CHEIE NECUNOSCUTĂ: ", receiver.VerifyReportFile(pdf));
         receiver.TrustedKeysText = publicKey;
         receiver.SaveSigningSettingsCommand.Execute(null);
         var verdict = receiver.VerifyReportFile(pdf);
         Assert.StartsWith("VALID", verdict);
         Assert.Contains("Nu dovedește cine a semnat și nici când", verdict);
         File.AppendAllText(pdf, "x");
-        Assert.StartsWith("MODIFIED", receiver.VerifyReportFile(pdf));
+        Assert.StartsWith("MODIFICAT: ", receiver.VerifyReportFile(pdf));
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public sealed class SigningKeyInSettingsTests : IDisposable
         using (var k = ReportSignature.LoadPrivateKey(stranger)) ReportSignature.Sign(foreign, k, "Altcineva");
 
         vm.TrustedKeysText = strangerPublic; vm.SigningKeyPath = Path.Combine(_dir, "alta.key"); vm.SignerName = "Altcineva";
-        Assert.StartsWith("UNKNOWN KEY", vm.VerifyReportFile(foreign));   // typed, not saved
+        Assert.StartsWith("CHEIE NECUNOSCUTĂ: ", vm.VerifyReportFile(foreign));   // typed, not saved
         var own = Pdf("propriu.pdf");
         Assert.Contains("Raport semnat digital", vm.SignReport(own, null));
         Assert.DoesNotContain("Altcineva", File.ReadAllText(own + ".sig"));

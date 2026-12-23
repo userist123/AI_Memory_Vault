@@ -42,6 +42,20 @@
             <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
             <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
         </Style>
+        <!-- the verdict of „Verifică un raport…”: its colour goes with its words (Good, Bad, Warn) -->
+        <Style x:Key="VerdictStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}"/>
+            <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding VerifyTone}" Value="Good"><Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding VerifyTone}" Value="Bad"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding VerifyStatus}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
         <!-- one row of the list at the left; Tag = the group title printed above its first row -->
         <Style x:Key="NavItemStyle" TargetType="TabItem">
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
@@ -1143,11 +1157,12 @@
                         <TextBlock Text="Semnătura digitală a rapoartelor" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,6"
                                    Text="Fiecare raport PDF se semnează cu cheia aleasă în „Setări”, secțiunea „Rapoarte”; tot acolo sunt semnatarul și cheile publice de încredere. Semnătura se scrie alături, în fișierul .sig, cu amprenta raportului (SHA-256) și semnatarul."/>
-                        <WrapPanel Margin="0,0,0,12">
+                        <WrapPanel Margin="0,0,0,4">
                             <Button Content="Deschide „Setări”" Command="{Binding DataContext.OpenSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                             <Button Content="Verifică un raport…" Command="{Binding VerifyReportCommand}"/>
                         </WrapPanel>
-                        <TextBlock Text="Arhiva verificabilă a cazului" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBox Style="{StaticResource VerdictStyle}" IsReadOnly="True" Text="{Binding VerifyStatus, Mode=OneWay}" AutomationProperties.Name="Rezultatul verificării raportului"/>
+                        <TextBlock Text="Arhiva verificabilă a cazului" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,8,0,0"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,6"
                                    Text="ZIP cu tot cazul, manifest.json (SHA-256 al fiecărui fișier), amprenta manifestului (SHA-256) și README cu comenzile de verificare manuală (Get-FileHash, certutil), care merg fără LogAnalyzer. La import se verifică totul înainte."/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,2"
