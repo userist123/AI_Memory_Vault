@@ -150,7 +150,7 @@ Pe domenii, după ce se vede în program.
 - Cheile din schema veche nu sunt acceptate.
 
 ### Constatări deschise
-Șapte, niciuna critică sau mare: cinci așteaptă o hotărâre a proprietarului produsului, iar două sunt limite mici, cunoscute, ale mascării și ale citirii unui script. Lista: `SECURITY_AUDIT.md`.
+Opt, niciuna critică sau mare: cinci așteaptă o hotărâre a proprietarului produsului, iar trei sunt limite mici, cunoscute: ale mascării, ale citirii unui script și ora UTC din „Cronologia evenimentelor”. Lista: `release-gate/findings-register.json`; cele de securitate și de licență sunt descrise în `SECURITY_AUDIT.md`.
 
 ### Limite cunoscute
 - Produsul nu este certificat și nu este acreditat.
