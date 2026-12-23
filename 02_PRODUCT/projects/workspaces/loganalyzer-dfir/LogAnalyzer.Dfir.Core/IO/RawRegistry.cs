@@ -86,6 +86,40 @@ public sealed class RawRegistry
     /// <summary>Name of the subkey at <paramref name="offset"/> (from <see cref="ChildOffsets"/>) without reading its values, so a key whose values are damaged can still be named.</summary>
     public string ChildName(int offset) => Guard(() => KeyName(offset));
 
+    /// <summary>
+    /// The levels of keys under the root, and the characters of the paths of all keys together: what a reader that keeps the whole tree pays for. Without recursion; each key is counted
+    /// once and a branch that cannot be read is left out, so a looping or damaged hive ends too. The count stops one level over <paramref name="maxLevels"/> or once it is over
+    /// <paramref name="maxCharacters"/>.
+    /// </summary>
+    public (int Levels, long Characters) Extent(int maxLevels, long maxCharacters, CancellationToken ct = default)
+    {
+        var seen = new HashSet<int> { _rootCell };
+        var level = new List<(int Key, int Path)> { (_rootCell, 0) };
+        long characters = 0;
+        for (int levels = 0; ; levels++)
+        {
+            var next = new List<(int Key, int Path)>();
+            foreach (var (nk, above) in level)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var key = Cell(nk);
+                    Expect(key, "nk");
+                    int path = above + 1 + BinaryPrimitives.ReadUInt16LittleEndian(key.AsSpan(0x48));
+                    characters += path;
+                    if (characters > maxCharacters) return (levels, characters);
+                    if (BinaryPrimitives.ReadInt32LittleEndian(key.AsSpan(0x14)) == 0) continue;
+                    foreach (var child in ListOffsets(BinaryPrimitives.ReadInt32LittleEndian(key.AsSpan(0x1C)))) if (seen.Add(child)) next.Add((child, path));
+                }
+                catch (Exception ex) when (ex is InvalidDataException or ArgumentException or OverflowException or EndOfStreamException) { }
+            }
+            if (next.Count == 0) return (levels, characters);
+            if (levels == maxLevels) return (levels + 1, characters);
+            level = next;
+        }
+    }
+
     private int? Locate(string keyPath)
     {
         int nk = _rootCell;
