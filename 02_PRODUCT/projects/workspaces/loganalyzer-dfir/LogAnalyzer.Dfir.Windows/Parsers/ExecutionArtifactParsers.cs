@@ -142,7 +142,7 @@ public sealed class AmcacheParser : EvidenceParserBase
 {
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "AmcacheParser", Version = "1.0", Artifact = "Amcache.hve — inventarul fișierelor de aplicații",
+        ParserId = "AmcacheParser", Version = "1.1", Artifact = "Amcache.hve — inventarul fișierelor de aplicații și de drivere",
         SourceTypes = ["amcache"], FileNames = ["Amcache.hve"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["Root\\InventoryApplicationFile (Windows 10 / 11)", "Root\\InventoryDriverBinary (Windows 10 / 11)"],
@@ -154,7 +154,7 @@ public sealed class AmcacheParser : EvidenceParserBase
             "Un driver din inventarul de drivere (InventoryDriverBinary) a fost pe stație; inventarul nu arată că a fost și încărcat. Amprenta SHA-1 acoperă numai primii 31 MB ai fișierului.",
         ],
         Status = ParserMaturity.Validated,
-        Validation = "ExecutionArtifactParserTests: Amcache.hve real din corpus (peste 6000 de intrări) și hive sintetic",
+        Validation = "ExecutionArtifactParserTests: Amcache.hve real din corpus (peste 6000 de intrări) și hive sintetic; inventarul de drivere numai pe un hive sintetic (KnownDriversTests)",
     };
 
     protected override void ParseCore(EvidenceItem item, string fullPath, IEventSink sink, ParseResult result, CancellationToken ct)
