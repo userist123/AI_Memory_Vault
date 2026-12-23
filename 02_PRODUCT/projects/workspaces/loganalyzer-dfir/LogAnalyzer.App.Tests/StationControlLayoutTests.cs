@@ -54,7 +54,7 @@ public sealed class StationControlLayoutTests
         Assert.True(scrollsItself, "30 checks must scroll inside the list, not stretch the list to its whole content");
     }
 
-    /// <summary>Every page with a star-row area marked with PageFill (station control, investigation, policy, procedure profile, process containment, real-time monitoring, alerts and rules, domain and e-mail)
+    /// <summary>Every page with a star-row area marked with PageFill (station control, investigation, policy, procedure profile, process containment, real-time monitoring, alerts and rules, domain and e-mail, the tables of the device monitor and of the transfers)
     /// gives that area at least its minimum height on a wide and on a small monitor, and the page host scrolls over the grown page.</summary>
     [Theory]
     [InlineData(1920, 1080)]
@@ -91,7 +91,7 @@ public sealed class StationControlLayoutTests
             return (found, names);
         });
         Assert.True(problems.Count == 0, string.Join("\n", problems));
-        Assert.Equal(["AlertsAndRulesView", "DomainInvestigationView", "InvestigationView", "LiveSocView", "PolicyView", "ProcedureProfileView", "ProcessContainmentView", "StationControlView"], marked.Distinct().OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(["AlertsAndRulesView", "DomainInvestigationView", "InvestigationView", "LiveSocView", "MediaCenterView", "PolicyView", "ProcedureProfileView", "ProcessContainmentView", "StationControlView", "TransferRegisterView"], marked.Distinct().OrderBy(n => n, StringComparer.Ordinal));
     }
 
     private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject

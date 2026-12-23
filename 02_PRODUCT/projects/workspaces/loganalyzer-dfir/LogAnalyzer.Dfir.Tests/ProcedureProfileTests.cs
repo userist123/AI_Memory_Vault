@@ -129,6 +129,25 @@ public class ProcedureProfileTests : IDisposable
     }
 
     [Fact]
+    public void A_profile_row_that_swallowed_another_one_or_has_lost_letters_is_refused_and_an_uneven_one_is_named()
+    {
+        var p = new ProcedureProfile();
+        var r = ProfileImport.Text(p, ProfileTable.Zones, "Name;Description\nROSU;\"etaj 1\nALBASTRU;etaj 2\"\nVERDE;zon\uFFFD\nGALBEN\nALB;etaj 3");
+        Assert.Equal(["GALBEN", "ALB"], p.Zones.Select(z => z.Name));
+        Assert.Contains(r.Issues, i => i.IsError && i.Line == 2 && i.Message.Contains("până la linia 3"));
+        Assert.Contains(r.Issues, i => i.IsError && i.Line == 4 && i.Message.Contains("CSV UTF-8"));
+        Assert.Contains(r.Issues, i => !i.IsError && i.Message.Contains("antetul are 2 coloane, dar 1 rând adăugat are alt număr de valori: linia 5 (o valoare)."));
+    }
+
+    [Fact]
+    public void A_section_with_one_row_says_one_row()
+    {
+        Assert.Equal("definit (1 rând)", new SectionStatus("Zone", true, 1).Text);
+        Assert.Equal("definit (2 rânduri)", new SectionStatus("Zone", true, 2).Text);
+        Assert.Equal("definit (20 de rânduri)", new SectionStatus("Zone", true, 20).Text);
+    }
+
+    [Fact]
     public void Replace_import_replaces_the_table()
     {
         var p = Full();

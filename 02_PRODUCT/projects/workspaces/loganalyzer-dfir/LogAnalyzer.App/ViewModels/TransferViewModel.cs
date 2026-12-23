@@ -177,8 +177,14 @@ namespace LogAnalyzer.UI.ViewModels
 
         private string Prefix => LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName).UnitCode is { Length: > 0 } u ? u : "TR";
 
+        /// <summary>Classified files that leave: the form asks for the approval of the head of the structure, at both levels, exactly when the register will ask for it.</summary>
+        public bool ApprovalNeeded => TransferRegister.NeedsApproval(Classification, Direction);
+        partial void OnClassificationChanged(string value) { OnPropertyChanged(nameof(ApprovalNeeded)); OnPropertyChanged(nameof(AlsoWritten)); }
+
         partial void OnDirectionChanged(string value)
         {
+            OnPropertyChanged(nameof(ApprovalNeeded));
+            OnPropertyChanged(nameof(AlsoWritten));
             // for an outgoing transfer the source is this station; for an incoming one the destination is
             if (value == "intrare") { DestinationStation = Environment.MachineName; if (SourceStation == Environment.MachineName) SourceStation = ""; }
             else { SourceStation = Environment.MachineName; if (DestinationStation == Environment.MachineName) DestinationStation = ""; }
@@ -374,6 +380,8 @@ namespace LogAnalyzer.UI.ViewModels
                 Sha256 = string.Join(" ", Files.Select(f => f.Sha256)),
                 Witness = Witness, Approver = Approver, Notes = Notes, Copies = Copies.Trim(),
             };
+            // T11-14: everything the register would refuse is said now, not after the person confirmed a writing that cannot be undone
+            if (Refused(TransferStore.Check(row, _path)) is { } refusal) { Refuse(refusal); return; }
             // Control research P2: only the channels approved in the procedure profile (zone to zone, medium). A transfer outside them is stopped
             // once with a plain message; pressing again records it, with the deviation written in the notes for the controller.
             var profileProblem = ProfileUnreadable();
@@ -393,12 +401,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!Confirm(Confirmation(row))) { Refuse("Transferul NU a fost înregistrat: nu ați confirmat."); return; }
             _confirmedChannelDeviation = null;
             var issues = TransferStore.Append(row, _path, out _);
-            var errors = issues.Where(i => i.IsError).ToList();
-            if (errors.Count > 0)
-            {
-                Refuse("Transferul NU a fost înregistrat: " + string.Join("; ", errors.Select(problem => problem.Message).Distinct()) + ".");
-                return;
-            }
+            if (Refused(issues) is { } refusedNow) { Refuse(refusedNow); return; }
             TransferDate = null;
             TransferTime = "";
             // T6-1: what belongs to one act never passes silently to the next one
@@ -410,8 +413,14 @@ namespace LogAnalyzer.UI.ViewModels
             Files.Clear();
             Destination = ""; DestinationStation = Direction == "intrare" ? Environment.MachineName : ""; Notes = "";
             SourceStation = Direction == "intrare" ? "" : Environment.MachineName;
-            Status = $"Transferul {row.RegistrationNumber} a fost înregistrat. {channel.Message}" + (issues.Count > 0 ? " Atenție: " + string.Join("; ", issues.Select(i => i.Message)) : "");
+            // only what concerns this transfer (the last row of the register that was written), not what is missing in older ones
+            var ofThis = issues.Where(i => i.Line == _register.Rows.FindIndex(r => r.RegistrationNumber == row.RegistrationNumber) + 1).Select(i => i.Message).ToList();
+            Status = $"Transferul {row.RegistrationNumber} a fost înregistrat. {channel.Message}" + (ofThis.Count > 0 ? " Atenție: " + string.Join("; ", ofThis) + "." : "");
         }
+
+        /// <summary>The sentence of a transfer the register does not take; null when it takes it (warnings only).</summary>
+        internal static string? Refused(IEnumerable<RegisterIssue> issues) =>
+            issues.Where(i => i.IsError).Select(i => i.Message).Distinct().ToList() is { Count: > 0 } errors ? "Transferul NU a fost înregistrat: " + string.Join("; ", errors) + "." : null;
 
         /// <summary>The level of the chosen medium in the media register, else „nemarcat” (what a fresh form shows).</summary>
         private string MediumLevel() =>
@@ -430,8 +439,9 @@ namespace LogAnalyzer.UI.ViewModels
                 ("Tipul mediului", r.MediumType), ("Seria mediului", r.MediumSerial), ("Număr de evidență", r.MediumRegistration),
                 ("Număr de copii", r.Copies.Length > 0 ? r.Copies : "1"), ("Fișiere", Shortened(r.Content)), ("Observații", r.Notes),
             };
+            var warning = TransferRegister.NeedsApproval(r.Classification, r.Direction) && r.Approver.Trim().Length == 0 ? "\n\nAtenție: " + TransferRegister.ApprovalMissing + "." : "";
             return "Se scrie în registru (o înregistrare nu se mai poate șterge):\n\n" +
-                   string.Join("\n", fields.Select(f => $"{f.Name}: {(f.Value.Trim().Length > 0 ? f.Value.Trim() : "—")}")) + "\n\nÎnregistrați transferul?";
+                   string.Join("\n", fields.Select(f => $"{f.Name}: {(f.Value.Trim().Length > 0 ? f.Value.Trim() : "—")}")) + warning + "\n\nÎnregistrați transferul?";
         }
 
         private static string Shortened(string content)
@@ -441,7 +451,7 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>Said beside the button while „Mai multe detalii” is closed: the details that will be written without being seen.</summary>
-        public string AlsoWritten => Hidden(Approver, Copies, PersonFunction, SourceStation, DestinationStation, Notes);
+        public string AlsoWritten => Hidden(ApprovalNeeded ? "" : Approver, Copies, PersonFunction, SourceStation, DestinationStation, Notes);
 
         internal static string Hidden(string approver, string copies, string function, string sourceStation, string destinationStation, string notes)
         {
