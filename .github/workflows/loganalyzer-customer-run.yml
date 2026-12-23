@@ -18,6 +18,11 @@ on:
       - '02_PRODUCT/projects/workspaces/loganalyzer-dfir/**'
       - '.github/workflows/loganalyzer-customer-run.yml'
   workflow_dispatch:
+    inputs:
+      print_pictures:
+        description: 'Also print every picture and report in the log, for someone who cannot download the artifact (the log of a public repository is read by anyone)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -103,8 +108,8 @@ jobs:
       - name: Use the application
         shell: pwsh
         env:
-          # Only while the run is being written: the pictures are in the artifact.
-          E2E_PRINT_PICTURES: 'true'
+          # The pictures and the reports are in the artifact. In the log only when a person starts the run by hand and asks for them.
+          E2E_PRINT_PICTURES: ${{ github.event_name == 'workflow_dispatch' && inputs.print_pictures }}
         run: |
           & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -Command "Set-Culture ro-RO"
           $target = Join-Path $env:ProgramFiles "LogAnalyzer/$env:EDITION"

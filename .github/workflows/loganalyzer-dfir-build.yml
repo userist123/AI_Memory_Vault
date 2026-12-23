@@ -186,6 +186,11 @@ jobs:
         shell: pwsh
         run: ./eng/tests/Test-DemonstrationPackage.ps1
 
+      - name: Workflows self-test (rights, pinned actions, nothing hidden)
+        if: always()
+        shell: pwsh
+        run: ./eng/tests/Test-Workflows.ps1
+
       - name: Release gate self-test
         if: always()
         shell: pwsh
@@ -423,6 +428,12 @@ jobs:
           if (-not $exe) { Write-Host "::error::Nu există $env:EDITION.exe în $out"; exit 1 }
           Write-Host "OK: $($exe.Name) ($([math]::Round($exe.Length/1MB,1)) MB)"
           if (-not (Test-Path "$out/Categories")) { Write-Host "::error::Categories lipsește din $out"; exit 1 }
+          # The rules are read from here: a package without them would start and pass its self-test, and an investigation would run with none of them.
+          foreach ($kind in 'sigma', 'yara') {
+            $shipped = @(Get-ChildItem "$out/Rules/$kind" -File -ErrorAction SilentlyContinue).Count
+            $wanted = @(Get-ChildItem "LogAnalyzer.Dfir.Core/Rules/$kind" -File).Count
+            if ($wanted -eq 0 -or $shipped -ne $wanted) { Write-Host "::error::Rules/$($kind): $shipped fișiere în $out, $wanted în surse"; exit 1 }
+          }
           if (Test-Path "$out/license.lic") { Write-Host "::error::license.lic nu trebuie livrat în pachet"; exit 1 }
           # Security audit #5: native libraries next to the exe (no self-extraction) and their SHA-256 manifest, checked at startup.
           if (-not (Test-Path "$out/native-libraries.sha256")) { Write-Host "::error::native-libraries.sha256 lipsește din $out"; exit 1 }
