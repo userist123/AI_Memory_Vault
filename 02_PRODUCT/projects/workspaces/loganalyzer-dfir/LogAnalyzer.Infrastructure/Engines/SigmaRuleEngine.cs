@@ -110,8 +110,8 @@ level: low",
                 Title = "Comandă de ștergere a copiilor de umbră, cu vssadmin",
                 Severity = "High",
                 MitreTechnique = "T1490",
-                ComplianceTag = "ISO/IEC 27001:2013 - A.12.3.1",
-                Description = "Vssadmin a fost pornit cu cererea de a șterge copiile de umbră (copiile de siguranță făcute de Windows), fără să aleagă una anume. Pasul îl fac și programele care criptează fișierele, și uneori un administrator; evenimentul arată comanda, nu rezultatul ei.",
+                ComplianceTag = "ISO/IEC 27001:2022 - A.8.13",
+                Description = "Vssadmin a fost pornit cu cererea de a șterge copiile de umbră (copiile de siguranță făcute de Windows), fără să aleagă una anume. Pasul îl fac și programele care criptează fișierele, și uneori un administrator; evenimentul arată comanda, nu rezultatul ei. Verificați cine a dat comanda și dacă mai există copiile.",
                 YamlContent = @"title: Comandă de ștergere a copiilor de umbră, cu vssadmin
 id: a2b8d9c2-9014-41e9-9fa6-c00bb24e392a
 status: stable
