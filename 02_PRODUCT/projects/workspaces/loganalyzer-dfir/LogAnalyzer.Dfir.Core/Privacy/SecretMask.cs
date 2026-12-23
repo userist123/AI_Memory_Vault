@@ -31,6 +31,14 @@ public static partial class SecretMask
     private static string Cut(string open, string not) => $@"{open}(?>[^{not}…\r\n]+)(?:…|$)";
     private const string Word = "(?:password|passwd|passphrase|pwd|parola)";
 
+    /// <summary>
+    /// For the programs that take the password by its place among the words. A sentence about such a program („autologon.exe a fost pornit din …”) gives no password: its words are not its
+    /// arguments, and neither is an option, a file of the user („~/…”) or „-” (from the keyboard).
+    /// </summary>
+    private const string NotOfSentence = @"(?!(?:a|au|e|este|sunt|nu|s-a|din|pe|de|la|în|cu|și|si|sau|care|pentru|prin|ca|rulat|rulată|rulează|pornit|pornită|găsit|găsită|există|apare|was|is|has|ran|not|and|or|from|in|on|at|to|the|for)(?![\w.@-]))";
+    private const string OneWord = NotOfSentence + @"(?:""[^""\r\n]{1,200}""|'[^'\r\n]{1,200}'|[^\s""'&|;<>]{1,200})", AfterName = @"(?:\.exe)?[\\`]?[""'”]?";
+    private static readonly string ByPlace = "(?<v>" + Quoted + "|" + NotOfSentence + @"(?![-/~*•…])[^\s;&|<>""”]{0,512}[^\s;&|<>""'”])";
+
     internal static Regex Make(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(3));
 
     /// <summary>The group „v” is the password.</summary>
@@ -57,6 +65,17 @@ public static partial class SecretMask
         // what is sent through „|” to a program that waits for a password; „echo y | net use … /delete” is an answer
         Make(@"(?:(?<![\w-])(?:echo[.:(]?|Write-Output|Write-Host)[ \t]{1,8}(?:(?<v>" + Quoted + @")|(?<v>(?![•""']|(?:y|n|yes|no|d|da|nu)[ \t]{0,8}\|)[^\s|&<>][^|&<>\r\n]{0,255}?))|(?<v>" + Quoted + @"))[ \t]{0,8}\|"
             + @"(?=[^|&\r\n]{0,400}?(?:--?set-password\b|--password-stdin\b|\bnet1?(?:\.exe)?[""']?[ \t]{1,8}use\b|\bsudo[ \t]{1,8}-S\b|\bchpasswd\b))"),
+        // autologon.exe NAME DOMAIN PASSWORD (Sysinternals); without „.exe” or „64” the word is also a setting of Windows
+        Make(@"\bautologon(?:64a?(?:\.exe)?|\.exe)[\\`]?[""'”]?(?>(?:\s{1,8}[-/]accepteula)?)\s{1,8}" + OneWord + @"\s{1,8}" + OneWord + @"\s{1,8}" + ByPlace),
+        Make(@"\bvncpasswd" + AfterName + @"\s{1,8}" + ByPlace),
+        Make(@"\brclone" + AfterName + @"\s(?:[^\r\n&|;<>]{0,300}?\s)?(?:obscure\s{1,8}|config\s[^\r\n&|;<>]{0,400}?\spass(?:word)?2?(?:\s{1,8}|=))" + ByPlace),
+        // bitsadmin /setcredentials JOB SERVER|PROXY BASIC|… NAME PASSWORD
+        Make(@"\bbitsadmin" + AfterName + @"\s[^\r\n&|;<>]{0,200}?/setcredentials\s{1,8}" + OneWord + @"\s{1,8}(?:server|proxy)\s{1,8}(?:basic|digest|ntlm|negotiate|passport)\s{1,8}" + OneWord + @"\s{1,8}" + ByPlace),
+        // „-k” is the password and „-K” the key itself; „-pass pass:…” is read with the other options
+        Make(@"\bopenssl" + AfterName + @"\s[^\r\n&|;<>]{0,400}?(?<=\s)-k\s{1,8}" + ByPlace),
+        // sqlplus NAME/PASSWORD@base, right after its options; „userid=” of the programs that export and import data
+        Make(@"\b(?:sqlplusw?|expdp|impdp|sqlldr)" + AfterName + @"(?:(?:\s{1,8}-\w{1,15}(?:\s{1,8}(?:""[^""\r\n]{0,100}""|[\d.]{1,10}))?){0,8}\s{1,8}|[^\r\n&|;<>]{0,300}?\buserid=)"
+            + @"[\\`]?[""']?(?!(?:și|si|sau|and|or)/)[\w.$#\[\]-]{1,64}/(?<v>" + Quoted + @"|(?![•/\s])(?:[^\s;&|<>""'”]{1,256}(?=@)|[^\s@;&|<>""'”]{1,256}))"),
     ];
 
     // password=…, PGPASSWORD=…, "DefaultPassword"="…"; what stands before it is looked at in Assignments
