@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using LogAnalyzer.Core.Services;
+using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Investigation;
 using LogAnalyzer.UI.ViewModels;
@@ -47,6 +48,22 @@ public sealed class CaseWorkspaceTests : IDisposable
         Assert.Equal("descriere F-0001", issues[0].Explanation);
         Assert.Equal("T1059.001", issues[0].MitreTechniqueId);
         Assert.Equal("", issues[2].MitreTechniqueId);
+    }
+
+    /// <summary>T17-2: the advanced pages counted among the grave alerts a finding that the reviewer had rejected.</summary>
+    [Fact]
+    public void A_finding_rejected_by_the_reviewer_stays_an_alert_that_says_so_and_is_not_grave()
+    {
+        var findings = new[] { F("F-0001", Severity.High), F("F-0002", Severity.High) };
+        var rejected = new Dictionary<string, FindingReview> { ["F-0002"] = new("F-0002", FindingDecision.FalsePositive, "user.test", "", DateTimeOffset.UtcNow) };
+        var issues = MainViewModel.IssuesFromFindings(findings, rejected: rejected);
+        Assert.Equal([("F-0001 · titlu F-0001", "High"), ("F-0002 · titlu F-0002 (respinsă de revizor ca fals pozitiv: user.test)", "Info")], issues.Select(i => (i.Title, i.Severity)));
+        var d = SeverityDistribution.Count(issues);
+        Assert.Equal((1, 1), (d.High, d.LowOrInfo));
+        Assert.Equal(("F-0002 · titlu F-0002", "High"), MainViewModel.Told(findings[1], null));   // the decision taken back
+        // the alert is told again when the decision is recorded, not only when the case is opened again
+        Assert.Contains("Investigation.Decided += OnInvestigationDecided;", SmallScreenPagesTests.Source("ViewModels", "MainViewModel.cs"));
+        Assert.Contains("Decided?.Invoke(this, EventArgs.Empty);", SmallScreenPagesTests.Source("ViewModels", "InvestigationViewModel.Workflow.cs"));
     }
 
     [Fact]

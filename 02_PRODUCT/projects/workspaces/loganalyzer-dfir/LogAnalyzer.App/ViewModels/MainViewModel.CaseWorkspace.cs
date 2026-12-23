@@ -92,7 +92,8 @@ namespace LogAnalyzer.UI.ViewModels
         /// The case's findings as the alerts of the advanced pages (same ids, severity, technique and text as the case report). An alert carries the
         /// event-log records its finding names as evidence, read from the case timeline; a finding that names none gets none.
         /// </summary>
-        internal static List<DetectedIssue> IssuesFromFindings(IEnumerable<Finding> findings, IReadOnlyList<TimelineEvent>? timeline = null)
+        /// <param name="rejected">The findings the reviewer decided are „fals pozitiv”, with the decision (<see cref="ClosureSection.Rejected"/>).</param>
+        internal static List<DetectedIssue> IssuesFromFindings(IEnumerable<Finding> findings, IReadOnlyList<TimelineEvent>? timeline = null, IReadOnlyDictionary<string, LogAnalyzer.Dfir.Case.FindingReview>? rejected = null)
         {
             var list = findings.ToList();
             var named = list.SelectMany(f => f.SupportingEvidence).Select(r => (r.EvidenceId, r.Locator)).ToHashSet();
@@ -102,17 +103,11 @@ namespace LogAnalyzer.UI.ViewModels
 
             return list.Select(f =>
             {
+                var (title, severity) = Told(f, rejected);
                 var issue = new DetectedIssue
                 {
-                    Title = $"{f.FindingId} · {f.Title}",
-                    Severity = f.Severity switch
-                    {
-                        LogAnalyzer.Dfir.Model.Severity.Critical => "Critical",
-                        LogAnalyzer.Dfir.Model.Severity.High => "High",
-                        LogAnalyzer.Dfir.Model.Severity.Medium => "Medium",
-                        LogAnalyzer.Dfir.Model.Severity.Low => "Low",
-                        _ => "Info",
-                    },
+                    Title = title,
+                    Severity = severity,
                     Explanation = f.Description,
                     Plain = LogAnalyzer.Dfir.Language.PlainStory.Current(f),   // the same sentence as the investigation page
                     MitreTechniqueId = f.MitreTechniqueId ?? "",
@@ -135,6 +130,33 @@ namespace LogAnalyzer.UI.ViewModels
                 issue.LastSeenUtc = f.LastSeenUtc?.UtcDateTime;   // the finding knows it also for evidence that is no event-log record
                 return issue;
             }).ToList();
+        }
+
+        /// <summary>
+        /// The title and the severity of the alert of a finding. One that the reviewer rejected as „fals pozitiv” stays in the list and says it, but is informative: the pages that count the grave
+        /// alerts do not count it, as the result of the case and the report do not (T17-2).
+        /// </summary>
+        internal static (string Title, string Severity) Told(Finding f, IReadOnlyDictionary<string, LogAnalyzer.Dfir.Case.FindingReview>? rejected) =>
+            rejected?.GetValueOrDefault(f.FindingId) is { } decision ? ($"{f.FindingId} · {f.Title} ({ClosureSection.RejectedWords(decision)})", "Info")
+            : ($"{f.FindingId} · {f.Title}", f.Severity switch
+            {
+                LogAnalyzer.Dfir.Model.Severity.Critical => "Critical",
+                LogAnalyzer.Dfir.Model.Severity.High => "High",
+                LogAnalyzer.Dfir.Model.Severity.Medium => "Medium",
+                LogAnalyzer.Dfir.Model.Severity.Low => "Low",
+                _ => "Info",
+            });
+
+        /// <summary>A decision was recorded while the case stands on the advanced pages: its alert says it at once, and what is counted from the alerts is counted again.</summary>
+        private void OnInvestigationDecided(object? sender, EventArgs e)
+        {
+            if (Investigation.CurrentResult is not { Case: { } ws } r || _workspaceCaseId != ws.Info.CaseId || !AlertsLoaded) return;
+            var rejected = ClosureSection.Rejected(ws, r.Findings);
+            foreach (var f in r.Findings)
+                if (DetectedIssues.FirstOrDefault(i => i.Title.StartsWith(f.FindingId + " · ", StringComparison.Ordinal)) is { } alert) (alert.Title, alert.Severity) = Told(f, rejected);
+            ReloadDashboardStats();
+            ShowMitreCoverage();
+            UpdateStorylineAndAptAttribution();
         }
 
         /// <summary>The steps of a finding as the window of its alert shows them under „Ce faceți”; "" = the alert has none of its own.</summary>
@@ -213,7 +235,8 @@ namespace LogAnalyzer.UI.ViewModels
                 }, cts.Token);
                 if (cts.IsCancellationRequested) return;
                 AlertsAre("");
-                foreach (var i in IssuesFromFindings(r.Findings.OrderByDescending(f => f.Severity).ThenBy(f => f.FirstSeenUtc ?? DateTimeOffset.MaxValue).ToList(), r.Timeline)) DetectedIssues.Add(i);
+                var rejected = ClosureSection.Rejected(ws, r.Findings);
+                foreach (var i in IssuesFromFindings(r.Findings.OrderBy(f => rejected.ContainsKey(f.FindingId)).ThenByDescending(f => f.Severity).ThenBy(f => f.FirstSeenUtc ?? DateTimeOffset.MaxValue).ToList(), r.Timeline, rejected)) DetectedIssues.Add(i);
                 ShowSourceCaptions(caseOpen: true, timelineRows, noEvtx: saved == 0);
                 if (errors.Count > 0) _auditService.LogAction("CASE_WORKSPACE_ERRORS", string.Join(" | ", errors));
                 EvtxCurrentPage = 1; RegistryCurrentPage = 1; TimelineCurrentPage = 1;

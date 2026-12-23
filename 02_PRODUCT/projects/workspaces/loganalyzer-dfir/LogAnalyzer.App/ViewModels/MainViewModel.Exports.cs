@@ -301,8 +301,7 @@ namespace LogAnalyzer.UI.ViewModels
             };
             if (!string.IsNullOrEmpty(missing)) lines.Insert(1, missing);
             if (!fromCase && files.Count == 0 && !rulesOverStoredRows) lines.Add("Regulile de alertare nu au rulat în această sesiune asupra acestor date.");
-            else if (!fromCase && rulesOverStoredRows) lines.Add("Regulile de alertare au rulat în această sesiune asupra datelor rămase în baza de lucru" + (events > 20000 ? "; au analizat cel mult cele mai noi 20 000 de evenimente de securitate." : "."));
-            else if (!fromCase && events > 20000) lines.Add("Regulile de alertare de la import au analizat cel mult cele mai noi 20 000 de evenimente de securitate.");
+            else if (!fromCase && rulesOverStoredRows) lines.Add("Regulile de alertare au rulat în această sesiune asupra datelor rămase în baza de lucru.");
             if (kerberos.Length > 0) lines.Add(kerberos);
             lines.Add("Alertele monitorizării în timp real nu sunt incluse.");
             return lines;

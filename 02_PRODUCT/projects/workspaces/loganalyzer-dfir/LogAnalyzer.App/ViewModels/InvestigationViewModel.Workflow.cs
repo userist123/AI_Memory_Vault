@@ -398,7 +398,10 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 return StateResult.Success;
             }, $"Decizia pentru {string.Join(", ", _reviewRows.Select(r => r.FindingId))}: {CaseWorkflow.Label(d)}.", usesReason: true);
-            if (done.Count > 0) { TellGrave(_result!, again: true); RefreshPeopleStories(); }   // the result says the decision at once (T17-2)
+            if (done.Count == 0) return;
+            TellGrave(_result!, again: true);   // the result says the decision at once, and so do the pages that show the case (T17-2)
+            RefreshPeopleStories();
+            Decided?.Invoke(this, EventArgs.Empty);
         }
 
         [RelayCommand]

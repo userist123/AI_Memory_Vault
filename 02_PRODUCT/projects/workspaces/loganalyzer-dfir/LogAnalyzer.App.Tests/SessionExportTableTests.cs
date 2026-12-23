@@ -202,7 +202,7 @@ public sealed class SessionExportTableTests : IDisposable
         Assert.Contains("a.evtx", lines);
         Assert.Contains("25000 evenimente", lines);
         Assert.Contains("2026-03-01 10:00:00 UTC", lines);
-        Assert.Contains("20 000", lines);
+        Assert.DoesNotContain("20 000", lines);   // T16-2: the rules read all the events, so nothing is left to restrict
         Assert.Contains("nu sunt incluse", lines);
         Assert.DoesNotContain("Kerberos", lines);
         Assert.Contains("\nK.\n", string.Join("\n", MainViewModel.SessionScopeLines(MainViewModel.NoCaseSourceLine, "", 5, 0, 5, default, default, kerberos: "K.")));

@@ -192,6 +192,9 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Raised when the workflow closed or reopened the case shown here (tester T8-5): only what is written about its state changes.</summary>
         public event EventHandler<LogAnalyzer.Dfir.Case.CaseLifecycle>? LifecycleChanged;
 
+        /// <summary>Raised when the reviewer's decision on one or more findings was recorded.</summary>
+        public event EventHandler? Decided;
+
         private const string CaseStateMark = " · stare: ";
 
         /// <summary>The way back from a closed case, only when the workflow would accept it; otherwise why there is none (R18B-4: the page promised a step that was then refused).</summary>

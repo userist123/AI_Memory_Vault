@@ -76,8 +76,13 @@ public sealed class Y2CopyAndScenarioTests
         }]));
         Assert.Equal(1, MainViewModel.Row(command).Events);
         var one = MainViewModel.ScenarioSentence(1, 120, analysed: true, securityRead: true, ofOneEvent: true);
-        Assert.Equal("Scenarii găsite în cele 120 evenimente analizate: 1. Sunt de verificat, nu dovezi. Un scenariu cu un singur eveniment este o comandă care, și singură, șterge copiile de siguranță sau oprește recuperarea.", one);
+        Assert.Equal("Scenarii găsite în cele 120 de evenimente analizate: 1. Sunt de verificat, nu dovezi. Un scenariu cu un singur eveniment este o comandă care, și singură, șterge copiile de siguranță sau oprește recuperarea.", one);
         Assert.DoesNotContain("un singur eveniment", MainViewModel.ScenarioSentence(1, 120, analysed: true, securityRead: true));
+        // more events are loaded than were looked at: the sentence says which ones were (T16-2)
+        foreach (var part in new[] { MainViewModel.ScenarioSentence(1, 500, true, true, total: 900), MainViewModel.ScenarioSentence(0, 500, true, true, total: 900) })
+            Assert.Contains(" în cele mai noi 500 din 900 de evenimente", part);
+        Assert.Contains(" în cele 900 de evenimente analizate", MainViewModel.ScenarioSentence(1, 900, true, true, total: 900));
+        Assert.Contains(" în singurul eveniment analizat", MainViewModel.ScenarioSentence(0, 1, true, true));
         var page = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "RiskAnalysisView.xaml"));
         Assert.DoesNotContain("Text=\"Scenarii din mai multe evenimente\"", page);
         Assert.Contains("Text=\"Scenarii posibile de atac\"", page);

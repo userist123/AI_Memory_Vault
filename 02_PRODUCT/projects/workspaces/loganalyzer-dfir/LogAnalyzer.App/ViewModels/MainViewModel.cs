@@ -619,6 +619,7 @@ namespace LogAnalyzer.UI.ViewModels
             DomainInvestigation = featureViews.CreateViewModel(FeatureKeys.DomainInvestigation);
             Investigation = new InvestigationViewModel(inv => featureViews.CreateViewModel(FeatureKeys.AiAnalysis, inv));
             Investigation.StateChanged += OnInvestigationStateChanged;
+            Investigation.Decided += OnInvestigationDecided;
             Investigation.StateChanged += (_, _) => RaiseHasLoadedData();
             DetectedIssues.CollectionChanged += (_, _) => RaiseHasLoadedData();   // evaluation 2026-11-05: the advanced pages show the open case
             // The account's language level (default Simple) before any page reads a glossary term.
@@ -2292,7 +2293,7 @@ namespace LogAnalyzer.UI.ViewModels
                 ShowStandaloneTiles(eventsForAnalysis.Count > 0, bg.SecurityRead, bg.DeviceRead);
 
                 var multiCorrelations = bg.Multi;
-                ShowScenarios(multiCorrelations, eventsForAnalysis.Count, evidence);
+                ShowScenarios(multiCorrelations, eventsForAnalysis.Count, evidence, bg.Total);
 
                 // Matricea MITRE ATT&CK: detecțiile reale și acoperirea regulilor încărcate
                 PopulateMitreMatrix();
@@ -2311,7 +2312,7 @@ namespace LogAnalyzer.UI.ViewModels
                 StatusMessage = eventsForAnalysis.Count == 0 || !announce
                     ? NoAnalysisLine(LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity, LogAnalyzer.UI.Services.CollectAllState.Instance.HasEarlierControls, Home?.RecentList.Count ?? 0, SelectedTabIndex == HomeViewModel.HomeTabIndex)
                     : ofStoredRows ? (LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity is { Length: > 0 } activity ? activity : StoredRowsJudged)
-                    : AnalysisLine(AiRiskScore, ReportableIssues().Count, kerbFindings.Count, lolbas.Count, multiCorrelations.Count, MissingRows().Length > 0, _rulesOverStoredRows, partly) + (_rulesOverStoredRows ? _sessionAnalysisScope : "");
+                    : AnalysisLine(AiRiskScore, ReportableIssues().Count, AdKerberosAttacksCount, lolbas.Count, multiCorrelations.Count, MissingRows().Length > 0, _rulesOverStoredRows, partly) + (_rulesOverStoredRows ? _sessionAnalysisScope : "");
                 if (!AlertsLoaded && (asked || _rulesOwed)) StatusMessage = AlertsNotLoaded;
                 if (evidence) _lastAnalysisLine = StatusMessage;
                 UpdateStorylineAndAptAttribution();
