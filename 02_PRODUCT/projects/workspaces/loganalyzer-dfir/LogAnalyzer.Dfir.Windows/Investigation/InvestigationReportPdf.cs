@@ -294,6 +294,8 @@ public static class InvestigationReportPdf
                         Sub(InvestigationReportText.DataLeftHeading);
                         foreach (var s in summary.DataLeft) P(sc, "• " + Page1(s));
                     }
+                    Sub(DeletionsText.Heading);
+                    foreach (var s in brief ? summary.DeletedShort : summary.Deleted) P(sc, "• " + Page1(s));
                     Sub("Ce nu s-a putut verifica (surse lipsă sau incomplete)");
                     foreach (var s in summary.NotChecked) P(sc, "• " + (annexes ? s : InvestigationReportPdfShort.NotCheckedLine(s, r.Gaps))).FontSize(7.5f);
                     Sub("Ce înseamnă pentru dumneavoastră");

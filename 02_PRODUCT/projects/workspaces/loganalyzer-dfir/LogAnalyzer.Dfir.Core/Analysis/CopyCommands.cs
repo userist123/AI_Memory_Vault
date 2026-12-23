@@ -2,8 +2,8 @@ using System.Text;
 
 namespace LogAnalyzer.Dfir.Analysis;
 
-/// <summary>What the command does with the files: puts them in an archive, copies them, moves them.</summary>
-public enum CopyKind { Pack, Copy, Move }
+/// <summary>What the command does with the files: puts them in an archive, copies them, moves them; deletes them, or deletes them so that they cannot be recovered (<see cref="CopyCommands.ReadDeletions"/>).</summary>
+public enum CopyKind { Pack, Copy, Move, Delete, Wipe }
 
 /// <summary>One command that copies, packs or moves files, as it was written: <see cref="Program"/> is the command word, the paths are not resolved (a variable stays a variable).</summary>
 public sealed record CopyCommand(CopyKind Kind, string Program, string Source, string Destination)
@@ -16,6 +16,7 @@ public sealed record CopyCommand(CopyKind Kind, string Program, string Source, s
 /// <summary>
 /// Reads the commands that put files somewhere (Compress-Archive, Copy-Item, copy, xcopy, robocopy, 7z, rar, tar, zip, makecab and the move commands) out of a command line, a line of a
 /// PowerShell history or transcript, or a script. Only the word in command position counts, so „echo copy …” is no copy; a trial run (robocopy /L, -WhatIf) is none either.
+/// <see cref="ReadDeletions"/> reads the commands that delete files the same way (Remove-Item and its short names, del, erase, rmdir, sdelete, cipher /w).
 /// Pure text, one pass over at most <see cref="MaxText"/> characters: nothing is run and nothing is looked up on a disk.
 /// </summary>
 public static class CopyCommands
@@ -29,14 +30,44 @@ public static class CopyCommands
 
     public static bool MayHold(string? text) => text is { Length: > 3 } && text.Contains(':') && Words.Any(w => text.Contains(w, StringComparison.OrdinalIgnoreCase));
 
-    public static IReadOnlyList<CopyCommand> Read(string? text) => Read(text, 0);
+    private static readonly string[] DeleteWords = ["remove-item", "del ", "erase ", "rd ", "rmdir ", "rm ", "ri ", "sdelete", "cipher", "clear-recyclebin"];
+
+    /// <summary>The same cheap test for a command that deletes; a path without a drive letter („del contract.docx”) counts too.</summary>
+    public static bool MayDelete(string? text) => text is { Length: > 3 } && DeleteWords.Any(w => text.Contains(w, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The target of Clear-RecycleBin, which names none.</summary>
+    public const string RecycleBin = "Coșul de reciclare";
+
+    public static IReadOnlyList<CopyCommand> Read(string? text) => MayHold(text) ? [.. Read(text, 0).Where(c => !Deletes(c))] : [];
+
+    /// <summary>The commands that delete files: <see cref="CopyCommand.Source"/> is what they delete, there is no destination. A trial run (-WhatIf), a stream of a file (-Stream) and a registry key are none.</summary>
+    public static IReadOnlyList<CopyCommand> ReadDeletions(string? text) => MayDelete(text) ? [.. Read(text, 0).Where(Deletes)] : [];
+
+    private static bool Deletes(CopyCommand c) => c.Kind is CopyKind.Delete or CopyKind.Wipe;
 
     private static List<CopyCommand> Read(string? text, int depth)
     {
         var o = new List<CopyCommand>();
-        if (depth > 2 || !MayHold(text)) return o;
-        foreach (var statement in Statements(text!.Length > MaxText ? text[..MaxText] : text)) One(statement, depth, o);
+        if (depth > 2 || !MayHold(text) && !MayDelete(text)) return o;
+        string listed = "";   // the folder that the last Get-ChildItem listed: what a „| Remove-Item” after it deletes
+        foreach (var statement in Statements(text!.Length > MaxText ? text[..MaxText] : text))
+        {
+            if (Name(statement[0].Text) is "get-childitem" or "gci" or "dir" or "ls" or "get-item" or "gi") listed = Listed(statement);
+            int before = o.Count;
+            One(statement, depth, o);
+            for (int i = before; i < o.Count; i++)
+                if (Deletes(o[i]) && (o[i].Source.Length == 0 || o[i].Source.StartsWith("$_", StringComparison.Ordinal) || o[i].Source.StartsWith("$PSItem", StringComparison.OrdinalIgnoreCase))) o[i] = o[i] with { Source = listed };
+        }
+        o.RemoveAll(c => Deletes(c) && c.Source.Length == 0);   // what it deletes is not in the text
         return o;
+    }
+
+    private static string Listed(List<Tok> t)
+    {
+        for (int i = 1; i < t.Count; i++)
+            if (!IsDash(t[i]) && !IsSlash(t[i])) return t[i].Text;
+            else if (t[i].Text.ToLowerInvariant() is "-filter" or "-include" or "-exclude" or "-depth" or "-name" or "-erroraction") i++;
+        return "";
     }
 
     /// <summary>"E:\x" / "\\?\E:\x" -> "E"; "" for anything that does not name a drive.</summary>
@@ -231,6 +262,27 @@ public static class CopyCommands
             case "tar" or "bsdtar":
                 Tar(name, a, o);
                 return;
+            case "remove-item" or "ri" or "rm" or "del" or "erase" or "rd" or "rmdir":
+                Delete(name, a, o);
+                return;
+            case "clear-recyclebin":
+                if (!a.Any(IsTrial)) o.Add(new(CopyKind.Delete, name, RecycleBin, ""));
+                return;
+            case "sdelete" or "sdelete64":
+            {
+                var p = new List<string>();
+                for (int k = 0; k < a.Count; k++) if (!IsDash(a[k]) && !IsSlash(a[k])) p.Add(a[k].Text); else if (a[k].Text.ToLowerInvariant() is "-p" or "/p") k++;
+                if (p.Count > 0) o.Add(new(CopyKind.Wipe, name, string.Join(", ", p.Take(4)), ""));
+                return;
+            }
+            case "cipher":
+            {
+                int k = a.FindIndex(x => x.Text.StartsWith("/w", StringComparison.OrdinalIgnoreCase));   // it overwrites what was deleted before, so that it cannot be recovered
+                if (k < 0) return;
+                var folder = a[k].Text.Length > 3 && a[k].Text[2] == ':' ? a[k].Text[3..] : k + 1 < a.Count ? a[k + 1].Text : "";
+                if (folder.Length > 0) o.Add(new(CopyKind.Wipe, name, folder, ""));
+                return;
+            }
         }
     }
 
@@ -239,7 +291,7 @@ public static class CopyCommands
     {
         if (glued.Length > 0) rest = [new(glued, false), .. rest];
         if (rest.Count == 0) return;
-        if (rest[0].Text.Contains(' ') && MayHold(rest[0].Text) || rest[0].Quoted && rest.Count == 1) o.AddRange(Read(rest[0].Text, depth + 1));
+        if (rest[0].Text.Contains(' ') && (MayHold(rest[0].Text) || MayDelete(rest[0].Text)) || rest[0].Quoted && rest.Count == 1) o.AddRange(Read(rest[0].Text, depth + 1));
         else One(rest, depth + 1, o);
     }
 
@@ -272,6 +324,27 @@ public static class CopyCommands
         if (destination.Length == 0 && p.Count >= (source.Length == 0 ? 2 : 1)) { destination = p[^1]; p.RemoveAt(p.Count - 1); }
         if (source.Length == 0) source = string.Join(", ", p.Take(4));
         if (destination.Length > 0) o.Add(new(kind, name, source, destination));
+    }
+
+    private static bool IsTrial(Tok t) => IsDash(t) && t.Text[1..].ToLowerInvariant() is var key && (key == "wi" || key.Length > 1 && "whatif".StartsWith(key, StringComparison.Ordinal));
+
+    /// <summary>Remove-Item, by position or with -Path / -LiteralPath, and the old del and rmdir with their „/s /q”.</summary>
+    private static void Delete(string name, List<Tok> a, List<CopyCommand> o)
+    {
+        var p = new List<string>();
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (IsTrial(a[i])) return;
+            if (IsDash(a[i]))
+            {
+                var key = a[i].Text[1..].ToLowerInvariant();
+                if (key.StartsWith("st", StringComparison.Ordinal) && "stream".StartsWith(key, StringComparison.Ordinal)) return;   // only a stream of the file („Zone.Identifier”) goes
+                if (key.Length > 1 && ("filter".StartsWith(key, StringComparison.Ordinal) || "include".StartsWith(key, StringComparison.Ordinal) || "exclude".StartsWith(key, StringComparison.Ordinal) || "credential".StartsWith(key, StringComparison.Ordinal)
+                                       || CommonWithValue.Any(n => n.StartsWith(key, StringComparison.Ordinal)) || CommonAliases.Contains(key))) i++;
+            }
+            else if (!IsSlash(a[i])) p.Add(a[i].Text.Trim());
+        }
+        o.Add(new(CopyKind.Delete, name, string.Join(", ", p.Take(4)), ""));
     }
 
     private static void Tar(string name, List<Tok> a, List<CopyCommand> o)

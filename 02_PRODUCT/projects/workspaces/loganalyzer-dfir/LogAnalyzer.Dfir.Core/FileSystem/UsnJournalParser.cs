@@ -80,6 +80,30 @@ public sealed class UsnJournalParser(TimeZoneInfo? zone = null) : EvidenceParser
         catch (Exception ex) when (ex is InvalidDataException or ArgumentOutOfRangeException) { return null; }
     }
 
+    /// <summary>What happened to the file, for the person who reads or searches the timeline: „creat”, „conținut schimbat”, „redenumit”, „șters”. The journal's own words stay beside it, and in the field Reason, which the rules read.</summary>
+    public static string InWords(string reason)
+    {
+        bool Has(params string[] words) => words.Any(w => reason.Contains(w, StringComparison.Ordinal));   // „Named data extend” is a stream beside the file, not its content
+        var said = new List<string>();
+        if (Has("File create")) said.Add("creat");
+        if (Has("Data overwrite", "Data extend", "Data truncation")) said.Add("conținut schimbat");
+        if (Has("Rename:")) said.Add("redenumit sau mutat");
+        if (Has("File delete")) said.Add("șters");
+        if (said.Count == 0 && Has("Security change")) said.Add("drepturi schimbate");
+        if (said.Count == 0 && Has("change", "Named data")) said.Add("proprietăți schimbate");
+        return said.Count == 0 ? "folosit" : string.Join(", ", said);
+    }
+
+    /// <summary>True for the name a file has in the Recycle Bin: „$R”, six letters or digits, and the type of the file.</summary>
+    public static bool IsInBin(string name) => name.Length >= 8 && name.StartsWith("$R", StringComparison.OrdinalIgnoreCase) && name.AsSpan(2, 6).IndexOfAnyExcept(BinName) < 0 && (name.Length == 8 || name[8] == '.');
+
+    private static readonly System.Buffers.SearchValues<char> BinName = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+
+    /// <summary>The same for a rename, whose two names say more than the reason: a file deleted from the desktop is renamed into the Recycle Bin.</summary>
+    private static string InWords(string reason, string name, string old) =>
+        !reason.Contains("Rename: new name", StringComparison.Ordinal) || reason.Contains("File delete", StringComparison.Ordinal) ? InWords(reason)
+        : IsInBin(name) && !IsInBin(old) ? "șters (trimis în Coșul de reciclare)" : IsInBin(old) && !IsInBin(name) ? "scos din Coșul de reciclare" : InWords(reason);
+
     protected override void ParseCore(EvidenceItem item, string fullPath, IEventSink sink, ParseResult result, CancellationToken ct)
     {
         var lines = File.ReadAllLines(fullPath, Encoding.UTF8);   // a UTF-16 export is recognised by its BOM
@@ -115,10 +139,12 @@ public sealed class UsnJournalParser(TimeZoneInfo? zone = null) : EvidenceParser
             catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException) { }   // an unknown id is ignored, never guessed
         }
 
+        var oldNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // the record with the name before a rename is not a closed operation
         foreach (var r in rows.Skip(1))
         {
             ct.ThrowIfCancellationRequested();
             if (r.Length <= iParent) { result.MalformedRecords++; continue; }
+            if (r[iReason].Contains("Rename: old name", StringComparison.Ordinal)) oldNames.TryAdd(r[iId], r[iName]);
             if (!r[iReason].Contains("Close", StringComparison.Ordinal)) continue;
             Timestamp time;
             string timeSource;
@@ -132,10 +158,11 @@ public sealed class UsnJournalParser(TimeZoneInfo? zone = null) : EvidenceParser
             }
             else { time = Timestamp.Unknown(r[iTime]); timeSource = "necunoscută"; }
             var path = PathOf(r[iId]);
-            sink.Add(new TimelineEvent
+            var old = oldNames.Remove(r[iId], out var before) && before != r[iName] ? before : "";
+            var e = new TimelineEvent
             {
                 Time = time, Source = "USN", EvidenceId = item.EvidenceId, Path = path, Process = "",
-                Summary = $"USN: {r[iName]} — {r[iReason]}", TimeSemantics = "change journal record (operation closed)",
+                Summary = $"USN: {(old.Length > 0 ? old + " → " : "")}{r[iName]} — {InWords(r[iReason], r[iName], old)} (în jurnal: {r[iReason]})", TimeSemantics = "change journal record (operation closed)",
                 TemporalType = TemporalType.Historical, Classification = Classification.Direct, Confidence = Confidence.High,
                 Locator = $"USN={r[iUsn]}",
                 Fields =
@@ -144,7 +171,9 @@ public sealed class UsnJournalParser(TimeZoneInfo? zone = null) : EvidenceParser
                     ["Attributes"] = r[iAttr], ["FileId"] = r[iId], ["ParentFileId"] = r[iParent], ["JournalId"] = header.JournalId, ["TimeSource"] = timeSource,
                     ["FirstUsn"] = header.FirstUsn.ToString(CultureInfo.InvariantCulture), ["NextUsn"] = header.NextUsn.ToString(CultureInfo.InvariantCulture),
                 },
-            });
+            };
+            if (old.Length > 0) e.Fields["OldName"] = old;
+            sink.Add(e);
             result.Records++;
         }
     }

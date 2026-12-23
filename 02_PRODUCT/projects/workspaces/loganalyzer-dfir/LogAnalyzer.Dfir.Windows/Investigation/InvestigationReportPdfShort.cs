@@ -18,7 +18,8 @@ public static class InvestigationReportPdfShort
     public const string MeasuresIntro = "Fiecare măsură este scrisă o singură dată, cu numerele constatărilor la care se referă. Le face sau le verifică un specialist IT ori de securitate.";
     public const string GapsHeading = "Surse lipsă sau incomplete: ce nu se știe";
     public const string GapsIntro = "Aceste surse lipsesc sau au fost citite doar în parte. Ce ar fi arătat ele nu se știe, nici într-un sens, nici în celălalt.";
-    public const string SpecialistMeasure = "Cereți unui specialist IT să verifice constatarea și să facă îndreptarea; pașii exacți sunt în raportul complet, la același număr.";
+    /// <summary>It says who does the work, not „ask a specialist”: the reader can be the specialist (T8-21).</summary>
+    public const string SpecialistMeasure = "Un specialist IT verifică constatarea și face îndreptarea; pașii exacți sunt în raportul complet, la același număr.";
     public const string CardsIntro = "Pentru fiecare constatare: ce s-a întâmplat, când, cât de sigur este, o explicație nevinovată, dacă există, și ce faceți. Numărul este același în raportul complet.";
     public const string PeopleIntro = "Jurnalele arată contul folosit, nu omul de la tastatură: lista nu stabilește vinovăția nimănui.";
     public const string WhereHeading = "Unde sunt detaliile tehnice";
@@ -90,6 +91,8 @@ public static class InvestigationReportPdfShort
         // a step that sends to another finding by its title sends here to its number: the titles are not printed in a short report
         foreach (var (title, id) in numberOfTitle ?? new Dictionary<string, string>())
             if (step.Contains($"„{title}”", StringComparison.Ordinal)) { step = step.Replace($"„{title}”", id, StringComparison.Ordinal); break; }
+        // without the title, only the hours were left of what the other finding tells
+        step = step.Replace(" (între 10 minute înainte și 2 ore după conectări)", ": arată ce s-a pornit, s-a deschis și s-a descărcat pe stație de la 10 minute înainte până la 2 ore după conectarea suportului", StringComparison.Ordinal);
         step = step.Replace("din această constatare", "din constatarea indicată", StringComparison.Ordinal);
         return PlainOrEmpty(step) is { Length: > 0 } plain ? plain : SpecialistMeasure;
     }
