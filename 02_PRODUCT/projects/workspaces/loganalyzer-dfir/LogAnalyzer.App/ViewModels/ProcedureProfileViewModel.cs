@@ -151,6 +151,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         private bool MayDiscard(bool dirty, string what) => !dirty || Confirm($"{what} are modificări nesalvate. Dacă încărcați din nou, ele se pierd.\n\nContinuați?");
 
+        private bool MayReplaceRows() => !_profileDirty || Confirm("Profilul are modificări nesalvate. Importul le înlocuiește și se pierd.\n\nImportați?");
+
         /// <summary>„Șterge rândul” and the Delete key on the selected table: asks first, and names the row.</summary>
         [RelayCommand]
         private void DeleteRow(object? item)
@@ -453,6 +455,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (r.Issues.Any(i => i.Message == ProfileImport.OfficerEntriesIgnored) && LogAnalyzer.UI.Services.AuthApp.IsReady)
                 StationControlViewModel.RecordOfficerEvent(LogAnalyzer.Dfir.Auth.OperationAudit.OfficerImportIgnored, "source=" + Path.GetFileName(source));
             if (r.Profile is null) { Status = $"Importul din {source} a eșuat; nimic nu s-a schimbat."; return; }
+            if (!MayReplaceRows()) { Status = "Nu s-a importat nimic: modificările nesalvate au rămas pe pagină."; return; }
             _profile = r.Profile;
             Push();
             Status = $"Importat din {source}: {r.RowsAccepted} rânduri valide, {r.RowsRejected} cu erori (rămân în tabel, marcate în listă; nu se salvează până nu sunt corectate).";
@@ -481,6 +484,7 @@ namespace LogAnalyzer.UI.ViewModels
         public void ImportText(string text, string source)
         {
             if (SelectedTable is null) return;
+            if (ReplaceOnImport && !MayReplaceRows()) { Status = "Nu s-a importat nimic: modificările nesalvate au rămas pe pagină."; return; }
             Pull();
             var r = ProfileImport.Text(_profile, SelectedTable.Table, text, ReplaceOnImport, LogAnalyzer.UI.Views.ColumnLabels.For);
             Push();

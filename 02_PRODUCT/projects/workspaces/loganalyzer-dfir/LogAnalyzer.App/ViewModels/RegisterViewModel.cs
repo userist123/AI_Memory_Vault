@@ -54,6 +54,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         private bool MayDiscard() => !_dirty || Confirm($"{Title}: există modificări nesalvate. Dacă încărcați din nou, ele se pierd.\n\nContinuați?");
 
+        private bool MayReplaceRows() => !_dirty || Confirm($"{Title}: există rânduri nesalvate. Importul le înlocuiește și se pierd.\n\nImportați?");
+
         /// <summary>„Șterge rândul” and the Delete key: asks first, and names the row.</summary>
         private void DeleteRow(object? item)
         {
@@ -327,6 +329,7 @@ namespace LogAnalyzer.UI.ViewModels
             var r = RegisterImport.FromJson<T>(json);
             ShowIssues(r.Issues);
             if (r.Register is null) { Status = $"Importul din {source} a eșuat; nimic nu s-a schimbat."; return; }
+            if (!MayReplaceRows()) { Status = "Nu s-a importat nimic: rândurile nesalvate au rămas în tabel."; return; }
             _register = r.Register;
             Announce();
             Push();
@@ -351,6 +354,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>CSV / tab-separated text into the grid; the invalid lines are listed with their line numbers and are not added.</summary>
         public void ImportText(string text, string source)
         {
+            if (ReplaceOnImport && !MayReplaceRows()) { Status = "Nu s-a importat nimic: rândurile nesalvate au rămas în tabel."; return; }
             Pull();
             var r = RegisterImport.Text(_register, text, ReplaceOnImport, LogAnalyzer.UI.Views.ColumnLabels.For);
             Push();
