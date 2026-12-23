@@ -35,6 +35,19 @@ public static partial class SecretMask
     /// <summary>What a reference shows of the evidence; its place in the evidence stays as it is.</summary>
     public static EvidenceRef Of(EvidenceRef r) => Apply(r.Quote) is var q && Apply(r.Description) is var d && (q != r.Quote || d != r.Description) ? r with { Quote = q, Description = d } : r;
 
+    /// <summary>
+    /// A row of the timeline as it is written in a file that a person gives away: no password in its summary. The same object when there was none, else a copy: the case keeps its own rows,
+    /// which the rules and the filters read.
+    /// </summary>
+    public static TimelineEvent Of(TimelineEvent e)
+    {
+        var shown = Apply(e.Summary);
+        if (shown == e.Summary) return e;
+        var copy = (TimelineEvent)Clone.Invoke(e, null)!;
+        typeof(TimelineEvent).GetProperty(nameof(TimelineEvent.Summary))!.SetValue(copy, shown);
+        return copy;
+    }
+
     private static AirGapDetail Of(AirGapDetail g)
     {
         var shown = g with { Observed = Apply(g.Observed), ObjectName = Apply(g.ObjectName), Destination = Apply(g.Destination), Evidence = Masked(g.Evidence, Apply) ?? g.Evidence };

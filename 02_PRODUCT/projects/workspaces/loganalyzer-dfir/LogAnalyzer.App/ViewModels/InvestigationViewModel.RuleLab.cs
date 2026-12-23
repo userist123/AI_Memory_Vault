@@ -68,7 +68,7 @@ namespace LogAnalyzer.UI.ViewModels
             RuleLabLines.Clear();
             foreach (var g in _ruleRun.Matches.GroupBy(m => m.EvidenceId).OrderByDescending(g => g.Count()))
                 RuleLabLines.Add($"{g.Key}: {LogAnalyzer.Dfir.Language.RoText.Count(g.Count(), "potrivire", "potriviri")}");
-            foreach (var m in _ruleRun.Matches.Take(300)) RuleLabLines.Add($"{m.TimeUtc:yyyy-MM-dd HH:mm:ss}  {m.EvidenceId}  {m.Locator}  {m.Match}");
+            foreach (var m in _ruleRun.Matches.Take(300)) RuleLabLines.Add($"{m.TimeUtc:yyyy-MM-dd HH:mm:ss}  {m.EvidenceId}  {m.Locator}  {LogAnalyzer.Dfir.Privacy.SecretMask.Apply(m.Match)}");
             if (_ruleRun.Matches.Count > 300) RuleLabLines.Add($"… încă {_ruleRun.Matches.Count - 300} potriviri");
         }
 
@@ -88,8 +88,8 @@ namespace LogAnalyzer.UI.ViewModels
             var d = RuleLab.Diff(_ruleBaseline, _ruleRun);
             RuleLabSummary = "Comparație: " + d.Summary + ".";
             RuleLabLines.Clear();
-            foreach (var m in d.Added.Take(200)) RuleLabLines.Add($"+ nouă: {m.EvidenceId} {m.Locator} {m.Match}");
-            foreach (var m in d.Removed.Take(200)) RuleLabLines.Add($"− pierdută: {m.EvidenceId} {m.Locator} {m.Match}");
+            foreach (var m in d.Added.Take(200)) RuleLabLines.Add($"+ nouă: {m.EvidenceId} {m.Locator} {LogAnalyzer.Dfir.Privacy.SecretMask.Apply(m.Match)}");
+            foreach (var m in d.Removed.Take(200)) RuleLabLines.Add($"− pierdută: {m.EvidenceId} {m.Locator} {LogAnalyzer.Dfir.Privacy.SecretMask.Apply(m.Match)}");
         }
 
         [RelayCommand]

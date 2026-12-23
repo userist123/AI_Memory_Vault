@@ -74,6 +74,39 @@ public class AdvancedPagesCaseTests
         Assert.Contains("1 fișier de registru", AdvancedCaseData.NoRegistryText("C1", [hive], []));
     }
 
+    /// <summary>Review R13B: these pages and the timeline of a case showed the summary of an event with the password of its command in it.</summary>
+    [Fact]
+    public void The_pages_show_the_command_of_an_event_without_its_password()
+    {
+        const string command = @"C:\Windows\System32\net.exe use Z: \\10.0.0.5\d Wq7TopSecret /user:LAB\user", shown = @"use Z: \\10.0.0.5\d ••• /user:LAB\user";
+        var row = new TimelineEvent { Time = Timestamp.Unknown(), Source = "EventLog:Security", EventId = "4688", EvidenceId = "E1", Locator = "EventRecordID=1", Summary = "Proces pornit: " + command };
+        var run = new TimelineEvent { Time = Timestamp.Unknown(), Source = "RunKey", EvidenceId = "E1", Locator = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run\Demo", Summary = "Run Demo = " + command };
+        var start = new LogAnalyzer.Core.Models.ParsedEvent
+        {
+            EventId = 4688, ProviderName = "Microsoft-Windows-Security-Auditing", Message = "A new process has been created. Process Command Line: " + command,
+            XmlData = $"<Event><EventData><Data Name='SubjectUserName'>ana</Data><Data Name='NewProcessName'>C:\\Windows\\System32\\net.exe</Data><Data Name='CommandLine'>{command}</Data></EventData></Event>",
+        };
+        var service = new LogAnalyzer.Core.Models.ParsedEvent
+        {
+            EventId = 7045, ProviderName = "Service Control Manager", Message = "A service was installed in the system. Service File Name: " + command,
+            XmlData = $"<Event><System><Provider Name='Service Control Manager'/><EventID>7045</EventID></System><EventData><Data Name='ServiceName'>s</Data><Data Name='ImagePath'>{command}</Data></EventData></Event>",
+        };
+        foreach (var text in new[]
+                 {
+                     AdvancedCaseData.TimelineRow(row).Description, AdvancedCaseData.EventRecord(row)!.Message!, Assert.Single(AdvancedCaseData.RegistryRecords([run])).ValueData!,
+                     AdvancedCaseData.TimelineText(start), AdvancedCaseData.TimelineText(service),
+                     (string)LogAnalyzer.UI.Views.SecretFreeConverter.Instance.Convert(row.Summary, typeof(string), "", System.Globalization.CultureInfo.InvariantCulture),
+                 })
+        {
+            Assert.DoesNotContain("Wq7TopSecret", text);
+            Assert.Contains(shown, text);
+        }
+        Assert.EndsWith(command, row.Summary);       // the row keeps the original: the filter and the rules read it
+        var view = View("InvestigationView.xaml");
+        Assert.DoesNotContain("Header=\"Rezumat\" Binding=\"{Binding Summary}\"", view);
+        Assert.Equal(3, view.Split("{Binding Summary, Converter={x:Static local:SecretFreeConverter.Instance}}").Length);
+    }
+
     [Fact]
     public void A_process_start_gets_a_plain_line_first_and_an_unknown_event_keeps_its_text()
     {

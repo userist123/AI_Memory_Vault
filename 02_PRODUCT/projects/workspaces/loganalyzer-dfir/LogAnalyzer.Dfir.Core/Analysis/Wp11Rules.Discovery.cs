@@ -108,10 +108,10 @@ public static partial class Wp11Rules
                     Severity = station ? Severity.Low : Severity.Medium, Category = "Discovery", Classification = Classification.Correlated, Confidence = Confidence.Medium,
                     MitreTechniqueId = domain ? "T1087.002" : "T1082", SemanticType = SemanticType.Observation,
                     FirstSeenUtc = T(first.Event), LastSeenUtc = T(last.Event), User = who,
-                    PlainWhat = $"a rulat rapid {LogAnalyzer.Dfir.Language.RoText.Count(burst.Count, "comandă", "comenzi")} prin care a aflat cine este, ce drepturi are și ce calculatoare sunt în rețea ({Join(burst.Select(x => PlainPhrases.Cut(x.Start.CommandLine.Length > 0 ? x.Start.CommandLine : WinPath.GetFileName(x.Start.Image), 40)), 4)})",
+                    PlainWhat = $"a rulat rapid {LogAnalyzer.Dfir.Language.RoText.Count(burst.Count, "comandă", "comenzi")} prin care a aflat cine este, ce drepturi are și ce calculatoare sunt în rețea ({Join(burst.Select(x => PlainPhrases.Cut(ShownCommand(x.Start), 40)), 4)})",
                     Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(keys.Count, "comandă de recunoaștere diferită rulată", "comenzi de recunoaștere diferite rulate")} de {who} {LogAnalyzer.Dfir.Language.CaseClock.Between(T(first.Event), T(last.Event))}" +
                                   (domain ? ", inclusiv enumerarea domeniului (grupuri, controlere, stații)" : "") +
-                                  $": {Join(burst.Select(x => Trunc(x.Start.CommandLine.Length > 0 ? x.Start.CommandLine : WinPath.GetFileName(x.Start.Image), 120)), 8)}. " +
+                                  $": {Join(burst.Select(x => Trunc(ShownCommand(x.Start), 120)), 8)}. " +
                                   "Ce s-a întâmplat: cineva a aflat rapid cine este, ce drepturi are și ce mai este în rețea. De ce contează: este pasul obișnuit de după o compromitere, înainte de mișcarea laterală. " +
                                   "Ce verificați: dacă seria vine dintr-o sesiune de administrare cunoscută și ce a urmat (autentificări spre alte stații, unelte noi).",
                     ClassificationReason = $"Cel puțin {DiscoveryMinDistinct} comenzi de recunoaștere distincte (4688 / Sysmon 1) ale aceluiași cont în {DiscoveryWindow.TotalMinutes:0} minute.",
@@ -157,6 +157,9 @@ public static partial class Wp11Rules
         if (sid.Length > 0) return sid;
         return p.LogonId is { Length: > 0 } l && l != "0x0" ? "sesiunea " + l : "";
     }
+
+    /// <summary>The passwords are hidden before the text is cut: half of one is not recognised.</summary>
+    private static string ShownCommand(ProcStart p) => p.CommandLine.Length > 0 ? LogAnalyzer.Dfir.Privacy.SecretMask.Apply(p.CommandLine) : WinPath.GetFileName(p.Image);
 
     private static string Trunc(string s, int max) => s.Length <= max ? s : s[..max] + "…";
 }

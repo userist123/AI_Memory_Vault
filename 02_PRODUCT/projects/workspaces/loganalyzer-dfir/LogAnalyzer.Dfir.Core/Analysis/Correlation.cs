@@ -1916,5 +1916,6 @@ public static class Correlation
         return sb.ToString();
     }
 
-    private static string Trunc(string s, int n) { s = s.ReplaceLineEndings(" "); if (s.Length <= n) return s; if (char.IsHighSurrogate(s[n - 1])) n--; return s[..n] + "…"; }   // never splits a surrogate pair (review round 2)
+    /// <summary>For what a finding shows: the passwords are hidden before the cut (half of one is not recognised). Never for a text that a rule reads.</summary>
+    private static string Trunc(string s, int n) { s = LogAnalyzer.Dfir.Privacy.SecretMask.Apply(s).ReplaceLineEndings(" "); if (s.Length <= n) return s; if (char.IsHighSurrogate(s[n - 1])) n--; return s[..n] + "…"; }   // never splits a surrogate pair (review round 2)
 }

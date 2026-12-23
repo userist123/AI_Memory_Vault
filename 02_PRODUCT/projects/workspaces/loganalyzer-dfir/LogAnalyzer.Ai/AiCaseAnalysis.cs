@@ -20,10 +20,14 @@ public static class AiCaseAnalysis
         var integrity = ReportIntegrity.Check(r);
         if (!integrity.AllIntact)
             throw new InvalidOperationException("Probele nu mai corespund hash-urilor de la achiziție: analiza AI nu pornește pe probe neverificate.");
-        var (catalog, omitted) = EvidenceReasoner.BuildCatalog(r.Findings, r.Timeline, r.AntiForensics, r.Gaps, maxItems);
+        var (catalog, omitted) = Catalog(r, maxItems);
         var raw = await new LocalModelClient(endpoint, model).ReasonAsync(catalog, omitted, contextTokens, ct);
         return ValidateAndStore(r, raw, catalog);
     }
+
+    /// <summary>What the model is asked about. A note about how a source was read, with nothing missing because of it, is no gap.</summary>
+    public static (List<CatalogItem> Items, int Omitted) Catalog(InvestigationResult r, int maxItems = 80) =>
+        EvidenceReasoner.BuildCatalog(r.Findings, r.Timeline, r.AntiForensics, ReadingNotes.Missing(r.Gaps), maxItems);
 
     /// <summary>
     /// Validates the model's statements against the case, then writes the case files. Separated from the model call so the validation path is the same
