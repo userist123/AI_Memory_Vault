@@ -187,8 +187,8 @@ public sealed class P5ReportSaysTests(DemoFixture demo) : IClassFixture<DemoFixt
 
     [Fact]
     public void The_sources_of_the_registry_of_an_account_have_a_name_in_the_verification() =>
-        Assert.Equal(("registrul conexiunilor spre alte calculatoare", "căutările din File Explorer"),
-            (ArtifactKinds.FamilyLabel(LogAnalyzer.Dfir.RemoteTools.ConnectionsFromHere.EventSource), ArtifactKinds.FamilyLabel(UserActivityAnalysis.Searches)));
+        Assert.Equal(("registrul conexiunilor spre alte calculatoare", "căutările din File Explorer", "registrul etichetelor de volum"),
+            (ArtifactKinds.FamilyLabel(LogAnalyzer.Dfir.RemoteTools.ConnectionsFromHere.EventSource), ArtifactKinds.FamilyLabel(UserActivityAnalysis.Searches), ArtifactKinds.FamilyLabel(LogAnalyzer.Dfir.Devices.VolumeLabels.EventSource)));
 
     [Fact]
     public void A_parser_that_said_what_is_missing_is_not_repeated_in_general_words()

@@ -83,7 +83,7 @@ public sealed class UserHiveParser : EvidenceParserBase
             "RecentDocs nu păstrează calea completă (doar numele); doar cea mai nouă intrare dintr-o cheie are o oră. Ora [T] din Office MRU este ultima deschidere de către aplicația Office respectivă.",
             "Listele ComDlg32 (OpenSavePidlMRU, LastVisitedPidlMRU, CIDSizeMRU) arată că un fișier sau folder a fost ales într-o fereastră comună Deschide/Salvează sub acest cont, la un moment nedatat; nu dovedesc că fișierul a fost citit sau scris și nu arată cine era la tastatură. Doar intrarea cea mai nouă a unei chei primește ora cheii; datele de după nume din CIDSizeMRU nu sunt interpretate. O subcheie ComDlg32 deteriorată poate face ilizibile subcheile care urmează după ea în ordinea din registru (limitare a cititorului de registru); fiecare listă ilizibilă apare ca lipsă separată. Validate pe un hive real de laborator (comparat cu SHGetPathFromIDListW) și pe hive-uri sintetice.",
             CapabilityUseLimit,
-            "Conexiunile spre alte calculatoare (Remote Desktop, unități de rețea, PuTTY, WinSCP): registrul păstrează adresa, nu dacă s-a reușit și nici ce s-a făcut acolo; ora este a ultimei scrieri a cheii, nu a unei conexiuni; o sesiune doar salvată în PuTTY sau WinSCP nu arată o conexiune; parolele salvate nu sunt citite; verificat doar pe registre sintetice.",
+            "Conexiunile spre alte calculatoare (Remote Desktop, unități de rețea, PuTTY, WinSCP): registrul păstrează adresa, nu dacă s-a reușit și nici ce s-a făcut acolo; ora este a ultimei scrieri a cheii, nu a unei conexiuni; o sesiune doar salvată în PuTTY sau WinSCP nu arată o conexiune; la un profil mobil (roaming) urma poate veni de pe altă stație; parolele salvate nu sunt citite; verificat doar pe registre sintetice.",
             "Căutările din File Explorer (WordWheelQuery): textul scris în caseta de căutare, în ordinea din MRUListEx; numai cea mai nouă are ora cheii; nu arată ce s-a găsit sau s-a deschis; verificat doar pe registre sintetice.",
             "ShellBags din NTUSER.DAT (BagMRU) acoperă în principal Windows XP și locuri speciale; pe Windows 7+ folderele locale sunt în UsrClass.dat. Ora cheii BagMRU este ultima actualizare a intrării de către Explorer, nu prima deschidere, iar orele din elementul shell sunt DOS (oră locală fără fus orar, 2 s).",
         ],
@@ -288,7 +288,7 @@ public sealed class SoftwareHiveParser : EvidenceParserBase
 
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "SoftwareHiveParser", Version = "1.1", Artifact = "Hive SOFTWARE — Run/RunOnce, Winlogon, IFEO Debugger, TaskCache (activități planificate), ultima folosire a camerei și a microfonului (ConsentStore)",
+        ParserId = "SoftwareHiveParser", Version = "1.1", Artifact = "Hive SOFTWARE — Run/RunOnce, Winlogon, IFEO Debugger, TaskCache (activități planificate), ultima folosire a camerei și a microfonului (ConsentStore), etichetele volumelor văzute de Windows (EMDMgmt, VolumeInfoCache)",
         SourceTypes = ["software_hive"], FileNames = ["SOFTWARE", "SOFTWARE.hiv", "*_SOFTWARE.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["Run / RunOnce (inclusiv WOW6432Node și Policies\\Explorer\\Run)", "Winlogon Shell / Userinit", "Image File Execution Options\\*\\Debugger", "Schedule\\TaskCache (Tree, Tasks, Plain, Logon, Boot, Maintenance; Actions și DynamicInfo versiunea 3)"],
@@ -301,6 +301,7 @@ public sealed class SoftwareHiveParser : EvidenceParserBase
             "TaskCache: câmpul DynamicInfo de la octetul 28 are sens nedovedit și este emis sub nume neutru; rezultatul ultimei rulări este cel din cache (nu cel calculat de serviciu pentru activități în curs de rulare sau niciodată rulate).",
             "TaskCache: ora evenimentului este momentul înregistrării în cache din DynamicInfo (octetul 4; poate fi o reînregistrare la actualizare, nu crearea activității: pe stația de referință 194 din 226 de valori cad în același minut, deși activitățile au fost înregistrate între 2006 și 2021), altfel LastWriteTime al cheii; lipsa SD din Tree și același Id în mai multe căi din Tree sunt semnalate ca anomalii, fără atribuire.",
             "TaskCache: cel mult 50 000 de evenimente pe hive (și 200 000 de chei); peste limită citirea se oprește cu o lacună.",
+            "Etichetele de volum: EMDMgmt lipsește pe multe stații cu SSD, iar ora este a ultimei scrieri a cheii, nu a conectării; VolumeInfoCache nu păstrează seria volumului, deci nu spune ce suport a avut litera; verificat doar pe registre sintetice.",
             UserHiveParser.CapabilityUseLimit,
         ],
         Status = ParserMaturity.Validated,
@@ -317,6 +318,7 @@ public sealed class SoftwareHiveParser : EvidenceParserBase
             Hive.RunKey(reg, "SOFTWARE", key, item, sink, result);
 
         UserActivity.Guarded(CapabilityUse.EventSource, result, () => CapabilityUse.Read(reg, "SOFTWARE", CapabilityUse.MachineKey, null, false, item, sink, result, ct));
+        UserActivity.Guarded(VolumeLabels.EventSource, result, () => VolumeLabels.Read(reg, item, sink, result, ct));
 
         var wl = reg.OpenKey(Winlogon);
         if (wl is null)

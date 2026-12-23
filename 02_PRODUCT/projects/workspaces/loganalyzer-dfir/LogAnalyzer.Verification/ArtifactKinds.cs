@@ -141,6 +141,7 @@ public static class ArtifactKinds
         "BrowserDownload" or "BrowserVisit" or "chromium_history" or "firefox_places" => "istoricul browserului",
         "USB" => "registrul dispozitivelor USB",
         "MountedVolume" => "registrul MountedDevices",
+        "Etichete de volum" => "registrul etichetelor de volum",
         "MountPoints2" => "registrul MountPoints2",
         "UserAssist" => "UserAssist",
         "RecentDocs" => "lista documentelor recente",

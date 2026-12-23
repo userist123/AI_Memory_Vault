@@ -125,6 +125,7 @@ namespace LogAnalyzer.UI.ViewModels
             "SystemConfig" => "Configurație · setare de sistem",
             "USB" => "Dispozitiv USB",
             "MountedVolume" => "Volum montat",
+            LogAnalyzer.Dfir.Devices.VolumeLabels.EventSource => "Eticheta unui volum",
             "MountPoints2" => "Volum folosit de un cont",
             LogAnalyzer.Dfir.RemoteTools.ConnectionsFromHere.EventSource => "Calculator la care s-a pornit o conexiune sau adresă salvată",
             "BAM" => "Program rulat (BAM)",

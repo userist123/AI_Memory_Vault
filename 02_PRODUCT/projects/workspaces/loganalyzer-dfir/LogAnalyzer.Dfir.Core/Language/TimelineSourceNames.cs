@@ -29,7 +29,7 @@ public static class TimelineSourceNames
         ["BrowserVisit"] = "paginile vizitate în browser", ["BrowserDownload"] = "descărcările din browser",
         ["RunKey"] = "programele pornite automat (cheia Run)", ["Winlogon"] = "setările de intrare în Windows (Winlogon)", ["IFEO"] = "programele legate de pornirea altora (IFEO)",
         ["TaskCache"] = "activitățile planificate din registru (TaskCache)", ["SystemConfig"] = "setările de sistem din registru", ["DeletedRegistryKey"] = "cheile de registru șterse",
-        ["MountedVolume"] = "volumele cunoscute de stație", ["MountPoints2"] = "volumele folosite de un cont (MountPoints2)",
+        ["MountedVolume"] = "volumele cunoscute de stație", [Devices.VolumeLabels.EventSource] = "etichetele volumelor văzute de Windows", ["MountPoints2"] = "volumele folosite de un cont (MountPoints2)",
         [Analysis.UserActivityAnalysis.Searches] = "textele căutate în File Explorer (WordWheelQuery)",
         ["PCAP:flow"] = "conexiunile din captura de rețea", ["Cameră și microfon"] = "folosirea camerei și a microfonului",
         [RemoteTools.ConnectionsFromHere.EventSource] = "conexiunile pornite de pe stație spre alte calculatoare",
