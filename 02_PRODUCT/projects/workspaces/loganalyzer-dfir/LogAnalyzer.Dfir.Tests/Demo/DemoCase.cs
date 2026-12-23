@@ -25,7 +25,7 @@ internal static class DemoCase
         LegalBasis = LegalBasis.Control, Network = NetworkCategory.AirGappedNetwork, Classification = ClassificationLevel.Unclassified,   // synthetic data carry no classification level
     };
 
-    private static ParserRegistry Registry()
+    internal static ParserRegistry Registry()
     {
         // the registry does not expose its parsers: the shipped list is taken as it is, plus the parser of the synthetic events
         var field = typeof(ParserRegistry).GetField("_parsers", BindingFlags.NonPublic | BindingFlags.Instance)!;

@@ -29,6 +29,9 @@ public sealed record WorkflowEvent(DateTimeOffset TimestampUtc, string Actor, st
     /// <summary>On a decision: the rule and the title of the finding it was given for. A number is given again by every analysis, so alone it does not say which finding was meant (R18B-5).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Rule { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Title { get; init; }
+    /// <summary>On a decision: what the reviewer had seen of the finding, as <see cref="FindingPrint"/> computes it. Rule and title alone let a rejection hide new grave evidence (R21B-1).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EvidenceSha256 { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FindingSha256 { get; init; }
     /// <summary>On a participant added or taken out: whether the station had that account then. Null: not checked, or the log of an older version.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? AccountKnown { get; init; }
 }
@@ -37,16 +40,47 @@ public sealed record CaseParticipant(string Account, CaseRole Role, string Added
 
 public sealed record CaseTaskItem(string TaskId, string Title, string Assignee, CaseTaskStatus Status, string CreatedBy, DateTimeOffset CreatedUtc, string? FindingId);
 
+/// <summary>
+/// What a decision was given for, in two SHA-256 values, so that the page can say what changed: the evidence that the finding cites, and the rest of what the reviewer saw of it. A rule that cites
+/// only its first events changes the second one (description, times). Left out is what a new analysis of the same evidence may change: the confidence, the verification, the explanations and the
+/// trail with the time of the run.
+/// </summary>
+public static class FindingPrint
+{
+    public static string Evidence(Finding f) => Of(f.SupportingEvidence.Select(e => Joined(e.EvidenceId, e.Sha256, e.Locator, e.Description, e.Quote)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+
+    public static string Rest(Finding f) => Of([f.RuleId, f.Title, f.Severity.ToString(), f.Description, At(f.FirstSeenUtc), At(f.LastSeenUtc), f.Host, f.User]);
+
+    private static string At(DateTimeOffset? t) => t?.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    /// <summary>Each text with its length before it: moving a character from one text to the next gives another value.</summary>
+    private static string Joined(params IEnumerable<string?> texts) => string.Concat(texts.Select(t => $"{(t ?? "").Length}:{t}"));
+    private static string Of(IEnumerable<string?> texts) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Joined(texts))));
+}
+
 public sealed record FindingReview(string FindingId, FindingDecision Decision, string Reviewer, string Reason, DateTimeOffset AtUtc)
 {
     /// <summary>The finding the decision was given for; null in the logs written before 23.12.2026.</summary>
     public string? RuleId { get; init; }
     public string? Title { get; init; }
+    /// <summary>What the reviewer had seen (<see cref="FindingPrint"/>); null in the logs of older versions.</summary>
+    public string? EvidenceSha256 { get; init; }
+    public string? FindingSha256 { get; init; }
     /// <summary>The case was analysed again after the decision.</summary>
     public bool BeforeLastAnalysis { get; init; }
 
-    /// <summary>Whether it was given for this finding. An old decision, which does not name its finding, holds only until the case is analysed again: afterwards its number may be another finding's.</summary>
-    public bool IsFor(Finding f) => FindingId == f.FindingId && (RuleId is null ? !BeforeLastAnalysis : RuleId == f.RuleId && Title == f.Title);
+    public bool IsFor(Finding f) => FindingId == f.FindingId && NotFor(f) is null;
+
+    /// <summary>
+    /// Why the decision was not given for this finding, which has its number; null when it was. An old decision, which does not say what evidence the reviewer had seen, holds only until the case is
+    /// analysed again: afterwards its number may be another finding's, or the same finding may rest on other evidence.
+    /// </summary>
+    internal string? NotFor(Finding f) =>
+        RuleId is not null && (RuleId != f.RuleId || Title != f.Title) ? $"decizia dată era pentru altă constatare („{Title}”)"
+        : EvidenceSha256 is null || FindingSha256 is null
+            ? !BeforeLastAnalysis ? null : RuleId is null ? "decizia dată înaintea ultimei analize nu spune pentru care constatare a fost" : "decizia dată înaintea ultimei analize nu spune pentru ce probe a fost; hotărâți din nou"
+        : EvidenceSha256 != FindingPrint.Evidence(f) ? "decizia dată era pentru alte probe; hotărâți din nou"
+        : FindingSha256 != FindingPrint.Rest(f) ? "după decizie s-a schimbat constatarea (severitatea, orele, stația, persoana sau descrierea ei); hotărâți din nou"
+        : null;
 }
 
 public sealed record CaseNote(string Author, string Text, DateTimeOffset AtUtc);
@@ -74,11 +108,29 @@ public sealed class CaseWorkflowState
     public Dictionary<string, CaseTaskItem> Tasks { get; } = new(StringComparer.Ordinal);
     /// <summary>The latest decision per finding number; earlier ones stay in the log. After a new analysis the number may be another finding's: <see cref="ReviewOf"/> says what counts for a finding.</summary>
     public Dictionary<string, FindingReview> Reviews { get; } = new(StringComparer.Ordinal);
-    /// <summary>The decision given for this finding; null when there is none, or when the one under its number was given for another finding.</summary>
-    public FindingReview? ReviewOf(Finding f) => Reviews.TryGetValue(f.FindingId, out var r) && r.IsFor(f) ? r : null;
-    /// <summary>Why the decision under the number of this finding is not counted for it; null when it is, or when there is none.</summary>
-    public string? OtherDecision(Finding f) => !Reviews.TryGetValue(f.FindingId, out var r) || r.IsFor(f) ? null
-        : r.RuleId is null ? "decizia dată înaintea ultimei analize nu spune pentru care constatare a fost" : $"decizia dată era pentru altă constatare („{r.Title}”)";
+    /// <summary>
+    /// The decision that counts for this finding: the one rule of the closing list, of the report and of every page (R21B-2: the report took off its first page a finding whose rejection the closing
+    /// refused). Null when there is none, or when it does not count; <see cref="OtherDecision"/> says why.
+    /// </summary>
+    public FindingReview? ReviewOf(Finding f) => OtherDecision(f) is null ? Reviews.GetValueOrDefault(f.FindingId) : null;
+    /// <summary>
+    /// Why the decision under the number of this finding is not counted for it: the log cannot be relied on, it was given for something else, or, under four-eyes, by somebody who investigated the
+    /// case. Null when it counts, or when there is none.
+    /// </summary>
+    public string? OtherDecision(Finding f) => !Reviews.TryGetValue(f.FindingId, out var r) ? null
+        : Chain is { Status: ChainStatus.Broken } ? "jurnalul fluxului de lucru este compromis"
+        : r.NotFor(f) ?? (FourEyes && IsSubmitter(r.Reviewer) ? $"{r.Reviewer} a investigat cazul, iar asupra constatărilor hotărăște altă persoană" : null);
+
+    /// <summary>The setting under which the log was read.</summary>
+    internal WorkflowPolicy Policy { get; init; } = new();
+    /// <summary>Whether this case needs a second person: always with four-eyes on, unless solo cases are allowed and only one person takes part.</summary>
+    internal bool FourEyes => Policy.FourEyesClosure && !(Policy.SoloCaseAllowed && People <= 1);
+    /// <summary>
+    /// The investigation side of the case: whoever submitted it and whoever ever held the investigator role (review round 2, probe K: comparing only
+    /// with the person who clicked "submit" let an investigator review his own work once a colleague submitted it).
+    /// </summary>
+    internal bool IsSubmitter(string account) => (SubmittedBy is { } sub && Same(sub, account))
+        || History.Any(e => e.Kind == "participant.add" && e.Value == nameof(CaseRole.Investigator) && Same(e.Subject, account));
     public List<CaseNote> Notes { get; } = [];
     public List<WorkflowEvent> History { get; } = [];
     /// <summary>Who moved the case into Review the last time (the four-eyes rule compares the closer with this person).</summary>
@@ -186,7 +238,7 @@ public sealed class CaseWorkflow
     /// </summary>
     public CaseWorkflowState Load()
     {
-        var s = new CaseWorkflowState();
+        var s = new CaseWorkflowState { Policy = Policy };
         int audited = AuditedEvents(s);
         if (!File.Exists(LogPath))
         {
@@ -265,7 +317,7 @@ public sealed class CaseWorkflow
                 s.Reviews[e.Subject] = new FindingReview(e.Subject, d, e.Actor, e.Reason, e.TimestampUtc)
                 {
                     // the order in the audit chain, and the clock too: an event the audit does not hold (a stop between the two writes) is never taken for a later one
-                    RuleId = e.Rule, Title = e.Title, BeforeLastAnalysis = s.History.Count <= s.EventsBeforeAnalysis || e.TimestampUtc < s.LastAnalysisUtc,
+                    RuleId = e.Rule, Title = e.Title, EvidenceSha256 = e.EvidenceSha256, FindingSha256 = e.FindingSha256, BeforeLastAnalysis = s.History.Count <= s.EventsBeforeAnalysis || e.TimestampUtc < s.LastAnalysisUtc,
                 };
                 break;
             case "note":
@@ -409,9 +461,6 @@ public sealed class CaseWorkflow
                                                                        : $"până la numirea unui aprobator, participanții îi gestionează doar {s.Founder}, care a pornit fluxul");
     }
 
-    /// <summary>Whether this case needs a second person: always with four-eyes on, unless solo cases are allowed and only one person takes part.</summary>
-    private bool FourEyes(CaseWorkflowState s) => Policy.FourEyesClosure && !(Policy.SoloCaseAllowed && s.People <= 1);
-
     /// <summary>The refusal says where the role is given and by whom (T10-9): „nu are rolul de revizor” alone left the person without a next step.</summary>
     private static StateResult Needs(CaseWorkflowState s, string actor, CaseRole role)
     {
@@ -478,14 +527,15 @@ public sealed class CaseWorkflow
     /// A decision on one finding. A reviewer decides Confirmed / FalsePositive / NeedsMoreEvidence; only an approver records a waiver, and the
     /// investigator who submitted the case can neither review nor waive its findings under the four-eyes policy. Decisions are taken only in Review,
     /// once the submitter is known (review 2026-11-07, probe C: a decision taken before submitting escaped the check). A later decision replaces the
-    /// earlier one in the state; both stay in the log. The rule and the title are kept with the decision, so it is never counted for another finding (R18B-5).
+    /// earlier one in the state; both stay in the log. The rule, the title and what the reviewer saw are kept with the decision, so it is never counted for another finding (R18B-5) or for other
+    /// evidence (R21B-1).
     /// </summary>
-    public StateResult ReviewFinding(string actor, Finding finding, FindingDecision decision, string reason) => Review(actor, finding.FindingId, decision, reason, finding.RuleId, finding.Title);
+    public StateResult ReviewFinding(string actor, Finding finding, FindingDecision decision, string reason) => Review(actor, finding.FindingId, decision, reason, finding);
 
     /// <summary>A decision that names its finding by number alone, as older versions wrote it: it counts only until the case is analysed again.</summary>
-    public StateResult ReviewFinding(string actor, string findingId, FindingDecision decision, string reason) => Review(actor, findingId, decision, reason, null, null);
+    public StateResult ReviewFinding(string actor, string findingId, FindingDecision decision, string reason) => Review(actor, findingId, decision, reason, null);
 
-    private StateResult Review(string actor, string findingId, FindingDecision decision, string reason, string? rule, string? title) => Write(actor, $"finding.review {findingId} {decision}", s =>
+    private StateResult Review(string actor, string findingId, FindingDecision decision, string reason, Finding? seen) => Write(actor, $"finding.review {findingId} {decision}", s =>
     {
         if (string.IsNullOrWhiteSpace(findingId)) return StateResult.Refuse("constatarea lipsește");
         if (s.Stage != CaseStage.Review) return StateResult.Refuse($"deciziile asupra constatărilor se iau în etapa Revizuire (acum {Label(s.Stage)})");
@@ -493,22 +543,13 @@ public sealed class CaseWorkflow
         var role = decision == FindingDecision.Waived ? CaseRole.Approver : CaseRole.Reviewer;
         var who = Needs(s, actor, role);
         if (!who.Ok) return who;
-        if (FourEyes(s) && IsSubmitter(s, actor))
+        if (s.FourEyes && s.IsSubmitter(actor))
             return StateResult.Refuse("investigatorul care a trimis cazul la revizuire nu decide asupra propriilor constatări");
         return StateResult.Success;
-    }, _ => Ev("finding.review", findingId.Trim(), decision.ToString(), reason) with { Rule = rule, Title = title });
-
-    /// <summary>
-    /// The investigation side of the case: whoever submitted it and whoever ever held the investigator role (review round 2, probe K: comparing only
-    /// with the person who clicked "submit" let an investigator review his own work once a colleague submitted it).
-    /// </summary>
-    private static bool IsSubmitter(CaseWorkflowState s, string account) =>
-        (s.SubmittedBy is { } sub && string.Equals(sub, account, StringComparison.OrdinalIgnoreCase)) ||
-        s.History.Any(e => e.Kind == "participant.add" && e.Value == nameof(CaseRole.Investigator) && string.Equals(e.Subject, account, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>A decision that counts for the checklist: not "needs more evidence", and under four-eyes not taken by the submitter.</summary>
-    private bool Counts(CaseWorkflowState s, FindingReview r) =>
-        r.Decision != FindingDecision.NeedsMoreEvidence && !(FourEyes(s) && IsSubmitter(s, r.Reviewer));
+    }, _ => Ev("finding.review", findingId.Trim(), decision.ToString(), reason) with
+    {
+        Rule = seen?.RuleId, Title = seen?.Title, EvidenceSha256 = seen is null ? null : FindingPrint.Evidence(seen), FindingSha256 = seen is null ? null : FindingPrint.Rest(seen),
+    });
 
     public StateResult AddNote(string actor, string text) => Write(actor, "note", s =>
     {
@@ -557,7 +598,7 @@ public sealed class CaseWorkflow
         // master plan 6.11: a finding the verification contradicted or rejected is reviewed whatever its severity (a contradiction is a candidate
         // for review, never an automatic verdict: the reviewer decides, and the original claim stays)
         var mustReview = findings.Where(f => f.Severity >= Policy.ReviewFrom || f.Verification?.State is StandardState.Contradicted or StandardState.Rejected).ToList();
-        var pending = mustReview.Where(f => s.ReviewOf(f) is not { } r || !Counts(s, r)).ToList();
+        var pending = mustReview.Where(f => s.ReviewOf(f) is null or { Decision: FindingDecision.NeedsMoreEvidence }).ToList();
         Add("findings", $"Constatările de la «{Presentation.SeverityLabels.Romanian(Policy.ReviewFrom)}» în sus și cele contrazise de verificare au o decizie", pending.Count == 0 ? ChecklistStatus.Pass : ChecklistStatus.Fail,
             pending.Count == 0 ? $"Revizuite: {RoText.CountFem(mustReview.Count, "constatare", "constatări")}" : $"{pending.Count} din {mustReview.Count} fără decizie: " + string.Join(", ", pending.Take(8).Select(f => f.FindingId)) + (pending.Count > 8 ? " …" : "")
                 + string.Concat(pending.Take(8).Where(f => s.OtherDecision(f) is not null).Select(f => $"; {f.FindingId}: {s.OtherDecision(f)}")));
@@ -571,10 +612,10 @@ public sealed class CaseWorkflow
         if (!s.Holders(CaseRole.Approver).Any()) Add("approver", "Cazul are un aprobator", ChecklistStatus.Fail, "niciun aprobator desemnat");
         if (closer is not null)
         {
-            bool self = IsSubmitter(s, closer);
+            bool self = s.IsSubmitter(closer);
             Add("four-eyes", "Închiderea o face altă persoană decât investigatorul",
-                !self ? ChecklistStatus.Pass : FourEyes(s) ? ChecklistStatus.Fail : ChecklistStatus.Warn,
-                !self ? $"trimis de {s.SubmittedBy ?? "?"}, închis de {closer}" : FourEyes(s) ? "aceeași persoană a trimis și ar închide cazul" : "închis fără a doua persoană (caz cu un singur analist); raportul o spune");
+                !self ? ChecklistStatus.Pass : s.FourEyes ? ChecklistStatus.Fail : ChecklistStatus.Warn,
+                !self ? $"trimis de {s.SubmittedBy ?? "?"}, închis de {closer}" : s.FourEyes ? "aceeași persoană a trimis și ar închide cazul" : "închis fără a doua persoană (caz cu un singur analist); raportul o spune");
         }
         return new ClosureChecklist(items);
     }

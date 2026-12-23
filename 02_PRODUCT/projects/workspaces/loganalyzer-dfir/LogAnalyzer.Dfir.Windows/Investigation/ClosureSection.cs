@@ -53,8 +53,8 @@ public static class ClosureSection
         {
             var flow = new CaseWorkflow(ws);
             if (!File.Exists(flow.LogPath) || flow.Load() is not { Chain.Status: not ChainStatus.Broken } s) return rejected;
-            foreach (var f in findings)
-                if (s.ReviewOf(f) is { Decision: FindingDecision.FalsePositive } review) rejected[f.FindingId] = review;
+            foreach (var same in findings.GroupBy(f => f.FindingId, StringComparer.Ordinal))   // with two findings under one number, only a decision that counts for both
+                if (same.All(f => s.ReviewOf(f) is { Decision: FindingDecision.FalsePositive })) rejected[same.Key] = s.Reviews[same.Key];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { rejected.Clear(); }
         return rejected;
@@ -109,12 +109,12 @@ public static class ClosureSection
 
     private static Dictionary<string, Finding> ByNumber(IEnumerable<Finding> findings) => findings.GroupBy(f => f.FindingId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
-    /// <summary>How many of the decisions are for a finding of this report, by the rule that the section applies to each of them (R19B-7); empty when all are.</summary>
+    /// <summary>How many of the decisions count for a finding of this report, by the rule that the section applies to each of them (R19B-7); empty when all are.</summary>
     private static string StillCount(Closure c, CaseWorkflowState s)
     {
         if (c.Findings is null) return "";
         var here = ByNumber(c.Findings);
-        int count = s.Reviews.Values.Count(d => here.TryGetValue(d.FindingId, out var f) && d.IsFor(f));
+        int count = s.Reviews.Values.Count(d => here.TryGetValue(d.FindingId, out var f) && s.ReviewOf(f) is not null);
         return count == s.Reviews.Count ? ""
             : (count == 0 ? s.Reviews.Count == 1 ? " Nu" : " Niciuna nu" : count == 1 ? " Numai una" : $" Numai {RoText.Number(count)}") + " se mai numără la constatările din acest raport.";
     }
