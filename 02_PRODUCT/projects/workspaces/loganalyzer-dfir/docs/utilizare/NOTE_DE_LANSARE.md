@@ -7,10 +7,13 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Es
 - **Controlul unei stații, cu raport pentru procesul-verbal.** Fiecare neconformitate cere măsură, responsabil și termen. Raportul poate fi semnat cu cardul ofițerului de securitate.
 - **Investigația unui caz.** Probele se iau de pe stația pe care lucrați sau se aduc de pe alta, cu amprentă SHA-256. Programul face cronologia, constatările și raportul. Raportul se alege după cititor: scurt pentru conducere, cu detalii pentru specialiști.
 - **Un cititor propriu de jurnale Windows** (`LogAnalyzer.Motor.exe`), la investigație. Lucrează într-un proces separat, izolat de Windows unde stația permite, pentru că un jurnal poate veni de pe o stație compromisă.
-- **Urme noi:** programele pornite pe Windows 11 (listele PCA), și la colectarea la distanță, și ultima folosire a camerei și a microfonului.
+- **Urme noi:** programele pornite pe Windows 11 (listele PCA), și la colectarea de pe altă stație, și ultima folosire a camerei și a microfonului.
+- **„Ce s-a șters și de cine?”** Pagina cazului și raportul răspund la această întrebare: ce fișiere au fost șterse, când, din ce cont și ce sursă o arată. Unde sursa nu arată contul, cum este jurnalul de modificări al discului, răspunsul o spune și nu numește pe nimeni.
 - **Monitorul dispozitivelor,** cu numărul de înregistrare al fiecărui mediu de stocare și alertă la cele fără număr.
 - **O singură căutare,** sus în fereastră, în evenimentele încărcate, în reguli și în urmele găsite pe stație.
 - **Tabele făcute cu alte unelte (CSV).** Dacă un tabel nu este recunoscut sau are rânduri care nu pot fi citite, programul spune care și de ce.
+- **Un caz închis se poate redeschide** din „Flux de lucru”, de aprobatorul lui, cu un motiv, și după ce programul a fost pornit din nou. Rămâne numai pentru citire un caz închis pe altă cale sau unul ale cărui probe s-au schimbat.
+- **Dacă se pierde cheia cu care este sigilat jurnalul de audit,** programul o spune la pornire. Un jurnal deja folosit nu este sigilat din nou de program: hotărăște administratorul principal, cu parola lui.
 - **Lucrul de zi cu zi:** meniu pe clic dreapta în tabele, „Oprește importul”, pagina „Setări” cu pachetul pentru asistență și scurtăturile de la tastatură. La închidere, programul spune unde aveți modificări nesalvate și întreabă.
 
 ### Ce include fiecare modul
@@ -24,7 +27,7 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Es
 | Registrul utilizatorilor și registrul de transferuri | da | da | da |
 | Politici (verificare) și profil de proceduri | da | da | da |
 | Aplicarea unei politici pe stație | nu | da | da |
-| Scriptul de audit (pagina „Colectare date”) și colectarea la distanță | nu | da | da |
+| Scriptul de audit (pagina „Colectare date”) și colectarea de pe altă stație, cu un suport | nu | da | da |
 | Active Directory, investigație în domeniu și e-mail | nu | da | da |
 | Monitorizare în timp real | nu | da | da |
 | Izolarea proceselor suspecte, acțiuni de răspuns | nu | da | da |
@@ -37,7 +40,7 @@ Unele pagini cer un drept în licență; drepturile licenței dumneavoastră apa
 
 ### Ce s-a măsurat
 Am măsurat noi (furnizorul), pe un Windows Server 2025 cu 4 procesoare (mașină virtuală). Pe alt calculator timpii pot fi alții.
-- Importul unui jurnal de 150.000 de evenimente (64 MB): 7,5 secunde.
+- Importul unui jurnal de 150.000 de evenimente (64 MB): între 7,1 și 7,7 secunde, în trei măsurători. O versiune anterioară avea nevoie de 49.
 - Motorul de citire, scris în Rust: pe 128 de jurnale, aceleași 74.250 de înregistrări ca Windows, caracter cu caracter.
 - Căutarea nu blochează fereastra cât timp lucrează.
 - Un jurnal Security cu 15.579 de înregistrări: 0,04 secunde cu motorul, față de 0,79 cu cititorul Windows.
@@ -53,13 +56,6 @@ Am măsurat noi (furnizorul), pe un Windows Server 2025 cu 4 procesoare (mașin�
 - **Verificare de securitate internă.** Nu este un audit al unui organism extern.
 
 ## 3. Limite cunoscute
-
-### Defecte cunoscute, în reparare
-Sunt defecte, nu limite alese. Lipsesc din listă numai cele mici.
-- Un CSV cu conturile locale ale unei stații poate fi citit ca listă de administratori, iar o oră fără fus orar dintr-un CSV poate fi arătată cu două-trei ore diferență.
-- Căutarea nu găsește „ș”, „ț”, „ă”, „â”, „î” scrise cu altă mărime a literei și nu caută în toate câmpurile unui eveniment.
-- Unele comenzi care opresc protecția Windows nu sunt recunoscute când sunt codificate sau scrise neobișnuit.
-- În exportul mascat, un nume lipit de alte litere sau scris cu semne procentuale rămâne lizibil.
 
 ### Certificare și validare
 - LogAnalyzer **nu este certificat și nu este acreditat** de ORNISS sau de altcineva. Sprijină controale cerute de HG 585/2002, dar nu este el însuși acreditat. Acreditarea unui sistem o decide autoritatea competentă.
@@ -97,14 +93,15 @@ Fără ele, aplicația nu poate arăta faptele și raportează NEDETERMINAT sau 
 
 ### Limite de analiză acceptate
 - Monitorul de dispozitive vede numai cât timp aplicația rulează.
-- Dintr-un fișier de istoric al browserului se citesc cel mult ultimele 300.000 de vizite și 300.000 de descărcări, iar din fiecare adresă, titlu sau cale cel mult 2.048 de caractere. Programul spune ce a rămas necitit. Colectarea la distanță nu aduce istoricul de navigare.
+- Dintr-un fișier de istoric al browserului se citesc cel mult ultimele 300.000 de vizite și 300.000 de descărcări, iar din fiecare adresă, titlu sau cale cel mult 2.048 de caractere. Programul spune ce a rămas necitit. Colectarea de pe altă stație nu aduce istoricul de navigare.
+- Un jurnal exportat ca CSV din Vizualizatorul de evenimente este citit de pagina „Jurnale Windows (EVTX)”, cu „Încarcă jurnale Windows”, nu de investigație. Pentru un caz aduceți jurnalul ca `.evtx`; raportul numește fișierele care nu au fost citite.
 - Semnele de trafic suspect au praguri fixe. Un program care ia legătura cu serverul lui la intervale neregulate („beacon”) sau o scanare lentă a rețelei pot trece neobservate.
 - La explicațiile date de un model AI (numai în Continent) se verifică valorile citate, nu și sensul frazelor.
 - Izolarea unui program și blocarea unei adrese (Arhipelag, Continent) sunt testate automat cu înlocuitori, nu pe un firewall real.
 - Jurnalul de audit al unui caz este înlănțuit, dar nu sigilat cu cheie.
 - Același server de domeniu, scris o dată cu numele scurt și altă dată cu numele complet, apare ca două stații. Rândurile CSV identice din probe diferite se numără de două ori.
 - Deciziile de revizuire se leagă de numărul constatării (`F-0001`, `F-0002`…). La o nouă analiză numărul se poate schimba: verificați deciziile după reanaliză.
-- Dacă jurnalul fluxului de lucru și jurnalul de audit al cazului sunt scurtate împreună, cu aceeași lungime, aplicația nu observă. Rămâne comparația cu codurile afișate la „Închidere caz” și trecute în registrul de custodie.
+- Dacă jurnalul fluxului de lucru și jurnalul de audit al cazului sunt scurtate împreună, cu aceeași lungime, aplicația nu observă. Rămâne comparația cu codurile afișate de „Amprente pentru registrul de custodie” și trecute de dumneavoastră în registru.
 - Un administrator al calculatorului poate pune la loc o stare mai veche, completă și sigilată, a pachetelor cu informații despre amenințări.
 - La regulile de detecție (Sigma) scrise de dumneavoastră, două reguli fără `id` în același fișier primesc același identificator.
 - La mascare, un câmp și rezumatul aceluiași rând pot ajunge mascate diferit. Verificați exportul mascat înainte de predare.

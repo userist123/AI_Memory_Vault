@@ -18,7 +18,7 @@ Prima versiune destinată vânzării.
 - Listele PCA din Windows 11 (programe pornite din interfață) și ultima folosire a camerei și a microfonului.
 - Meniu pe clic dreapta în tabele, „Oprește importul”, pagina „Setări” cu pachetul pentru asistență și scurtăturile de la tastatură.
 - Nivelurile „Simplu” și „Expert”.
-- Măsurat de furnizor pe un Windows Server 2025 cu 4 procesoare: importul unui jurnal de 150.000 de evenimente (64 MB) a scăzut de la 49 de secunde la 7,5; motorul de citire a dat pe 128 de jurnale aceleași 74.250 de înregistrări ca Windows, caracter cu caracter; fereastra nu mai îngheață la căutare (înainte: 3,8 secunde); un jurnal Security cu 15.579 de înregistrări este citit de motor în 0,04 secunde, față de 0,79 cu cititorul Windows.
+- Măsurat de furnizor pe un Windows Server 2025 cu 4 procesoare: importul unui jurnal de 150.000 de evenimente (64 MB) a scăzut de la 49 de secunde la 7,1–7,7, în trei măsurători; motorul de citire a dat pe 128 de jurnale aceleași 74.250 de înregistrări ca Windows, caracter cu caracter; fereastra nu mai îngheață la căutare (înainte: 3,8 secunde); un jurnal Security cu 15.579 de înregistrări este citit de motor în 0,04 secunde, față de 0,79 cu cititorul Windows.
 
 ### Reparat
 - Rapoartele sesiunii nu mai afirmă integritate, caracter oficial sau liste complete când nu le au.
@@ -54,6 +54,60 @@ Prima versiune destinată vânzării.
 - Un text de comandă ostil nu mai oprește analiza unui caz la citirea comenzilor.
 - O politică de stocare optică necitită nu mai este prezentată ca „fără blocare”.
 
+### Reparat după ultimele verificări
+Pe domenii, după ce se vede în program.
+
+#### Protecție
+- Un jurnal de audit folosit nu mai este sigilat din nou de program când îi lipsește cheia: programul o spune la pornire, iar administratorul principal hotărăște, cu parola lui.
+- Dacă datele aplicației au fost șterse, prima pornire spune că stația a mai fost folosită, cât timp există fișierul martor, ținut separat.
+- Un jurnal de audit ținut deschis de alt program nu mai închide aplicația.
+- Comenzile de verificare manuală nu mai pot porni un text ascuns într-un nume din probe, nici când rândul tipărit se rupe în două.
+- Sunt recunoscute mai multe feluri de a opri protecția Windows și de a goli jurnalele: comenzi codificate, lipite, scrise în buclă sau cu denumirea serviciului.
+- O comandă scrisă anume ca să blocheze citirea nu mai ține pe loc importul, investigația sau monitorul.
+- Un jurnal Windows golit prin marcarea blocurilor lui nu mai trece drept jurnal fără evenimente.
+- Exportul mascat ascunde și numele lipite de alte litere, scrise cu semne procentuale sau la genitiv, și mai multe feluri de parole scrise în comenzi.
+- A doua persoană vede setările unei politici înainte de a o aproba, iar o politică anulată nu mai rămâne „Verificată”.
+
+#### Investigație
+- „Ce s-a șters și de cine?”: răspunsul este pe pagina cazului și în raport și se păstrează în caz.
+- Fișierele aduse și necitite sunt numite; raportul nu mai spune „nu s-a găsit nimic” peste ele.
+- Probele aduse de pe altă stație nu mai sunt amestecate pe tăcute cu ale acestui calculator, iar constatările rămân pe stația lor.
+- O sursă sau un pas care nu reușește nu mai oprește analiza: starea devine parțială și numește pasul, fără rezultatul unei rulări mai vechi.
+- O constatare citează numai faptele din intervalul ei și de pe calculatorul ei.
+- Actul, aprobatorul și scopul nu mai trec de la o investigație la următoarea și nu mai înlocuiesc ce ați scris.
+- Un caz închis se redeschide de aprobator, cu motiv, și după repornirea programului.
+- „Amprente pentru registrul de custodie” afișează codurile fără să închidă cazul; închiderea se face din „Flux de lucru”.
+
+#### Controlul stației
+- Răspunsul „NU” al controlorului intră în concluzie și cere o măsură, care nu se mai pierde când răspunsul este schimbat și pus la loc.
+- Un punct este CONFORM numai dacă s-a citit ceva și „remediat” numai dacă a trecut de la NECONFORM la CONFORM.
+- Perioada începe în prima zi a ordinului, iar zilele sunt cele din calendarul României.
+- Două recomandări americane, fără temei românesc, nu mai apar ca neconformități.
+- Măsura unui punct pe care programul nu îl poate declara conform este închisă de ofițer, cu motiv și nume.
+
+#### Registre
+- Aprobatorul, martorul, numărul de copii și clasificarea nu mai trec de la un transfer la următorul.
+- Un CSV salvat din Excel păstrează literele românești din nume. Rândurile stricate, coloanele necunoscute și ghilimelele neînchise sunt spuse, cu numărul rândului, nu trecute cu goluri.
+- Un registru tipărit cu rânduri nesalvate o spune.
+- Un cont scris pentru două persoane este semnalat și nu este pus pe seama niciuneia.
+- Orele din registre sunt ora României, oricare ar fi fusul stației.
+
+#### Import și căutare
+- Un tabel cu conturile unei stații nu mai este citit ca listă de administratori.
+- O oră fără fus orar este citită ca ora României, iar programul o spune.
+- Căutarea nu ține cont de literele mari sau de diacritice și caută și în câmpurile evenimentului.
+- Fișierele pe care importul nu le-a citit sunt numite.
+
+#### Ecrane
+- Severitatea are aceeași culoare, același semn și același cuvânt în toate tabelele. La monitorul de dispozitive și la conturi, roșul este păstrat pentru alarme.
+- Textul mărunt a fost mărit, iar un buton inactiv se poate citi.
+- La controlul stației și la conturi, răspunsul apare lângă butonul apăsat. Numele acțiunilor vin dintr-o singură listă.
+- Sesiunea se blochează din antet sau cu Ctrl+Shift+L.
+
+#### Documente
+- Rapoartele despre Active Directory și despre conturile locale poartă marcajul, stația, unitatea și autorul.
+- Ghidul și anexele folosesc numele de pe ecran.
+
 ### Securitate
 - `LA1` (fără modul) este acceptată numai de Insula; instrumentele emit numai `LA2`.
 - Operațiile de import, export, raport, conturi și politici cer licența; după expirare aplicația este în citire.
@@ -72,10 +126,8 @@ Prima versiune destinată vânzării.
 - Licențele `LA1` de pe Arhipelag și Continent trebuie înlocuite cu `LA2`.
 - Cheile din schema veche nu sunt acceptate.
 
-### Constatări deschise, în reparare (valul 15)
-Lista completă, cu severități: `SECURITY_AUDIT.md`. Niciuna nu este critică.
-- Mari: importul CSV (tabel de conturi citit ca administratori, oră fără fus orar, celule neobișnuite), căutarea cu diacritice, comenzi de oprire a protecției scrise codificat sau lipite.
-- Medii și mici: vedeți documentul de securitate.
+### Constatări deschise
+Cinci, niciuna critică: trei așteaptă o hotărâre a proprietarului produsului, iar două sunt limite mici, cunoscute, ale mascării și ale citirii unui script. Lista: `SECURITY_AUDIT.md`.
 
 ### Limite cunoscute
 - Produsul nu este certificat și nu este acreditat.

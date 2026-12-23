@@ -1,7 +1,8 @@
 # Fluxul de lucru al cazului (master plan 6.1)
 
 Cod: `LogAnalyzer.Dfir.Core/Case/CaseWorkflow.cs`. Interfață: tab-ul „Flux de lucru” din „Investigație completă”
-(`InvestigationViewModel.Workflow.cs`). Teste: `CaseWorkflowTests` (20) și `WorkflowViewModelTests` (2).
+(`InvestigationViewModel.Workflow.cs`). Teste: `CaseWorkflowTests`, `WorkflowViewModelTests`, `ReopenClosedCaseTests`,
+`ReopenedCasePageTests` și `SavedDeletionsTests`.
 
 ## Ce face
 
@@ -37,6 +38,16 @@ Cod: `LogAnalyzer.Dfir.Core/Case/CaseWorkflow.cs`. Interfață: tab-ul „Flux d
 - **Caz cu un singur analist:** pe o stație izolată cu o singură persoană, închiderea fără a doua persoană este permisă (`WorkflowPolicy.SoloCaseAllowed`). Lista de închidere o marchează ca avertisment: „închis fără a doua persoană”.
   - Persoanele se numără din tot istoricul cazului. Cine a fost adăugat o dată și apoi retras face cazul „de echipă” pentru totdeauna.
   - Excepția se închide de tot cu `SoloCaseAllowed: false`.
+
+## Cazul închis și redeschiderea
+
+- **Citire:** un caz închis se deschide numai pentru citire, iar pagina spune că aprobatorul îl poate redeschide din „Flux de lucru”, cu motiv.
+- **Redeschidere:** o face numai aprobatorul, cu motiv, și după ce programul a fost pornit din nou. Cazul trece în Investigație, iar pagina cazului și pagina „Acasă” arată imediat starea nouă.
+- **Rămâne numai pentru citire** un caz închis în afara fluxului de lucru sau unul ale cărui probe s-au schimbat.
+- **„Amprente pentru registrul de custodie”** afișează codurile de trecut în registru. Nu închide cazul.
+- **„Ce s-a șters și de cine?”:** analiza păstrează răspunsul în `Analysis/deletions.json`, pentru că `Analysis/timeline.csv` nu ține toate conturile și comenzile.
+  - Un răspuns deteriorat sau care nu se potrivește cu cronologia nu este folosit: este refăcut din cronologie, iar cazul o spune.
+  - Raportul mascat ascunde și conturile cunoscute numai din acest fișier.
 
 ## Jurnalul
 
