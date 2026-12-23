@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
@@ -50,6 +51,13 @@ public sealed class WindowsHistory
         if (stations.Count == 1 && stations[0] is { Now: { At: { } since } } only)
             stations[0] = only with { Before = Ordered(only.Before.Concat(rows.Where(e => Label(e.EvidenceId).Length > 0).Select(Of).Where(i => i.At is { } t && t < since))) };
         return new(stations, LastOf(stations, events, Label));
+    }
+
+    /// <summary><see cref="Last"/> of a case that is shown; null, so that nothing is lowered, when its list of evidence cannot be read: then nothing tells which hive is of the present Windows.</summary>
+    public static WindowsRefresh? LastFor(CaseWorkspace ws, IReadOnlyList<TimelineEvent> events)
+    {
+        try { return From(events, ws.LoadEvidence()).Last; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) { return null; }
     }
 
     /// <summary>The newest first, each once; those without a date at the end.</summary>

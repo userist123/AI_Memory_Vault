@@ -152,6 +152,7 @@ public sealed class MissingEvidenceTextsTests
         Procesul și sesiunea care au făcut schimbarea, motivul operațional.
         Procesul-verbal de distrugere, conținutul Coșului de reciclare, copiile de umbră.
         Procesul-verbal de distrugere, conținutul din copii de umbră, auditul ștergerii (4660).
+        Registrul de dinainte (Windows.old, copii de umbră sau de siguranță), dacă nu a fost adus: acolo se vede dacă dispozitivele aveau cheie.
         Registrul de medii definit, în care să căutați seria {m.Serial}.
         Registrul foilor tipărite, contorul imprimantei, jurnalul serverului de tipărire.
         Registrul transferurilor completat pentru această ieșire

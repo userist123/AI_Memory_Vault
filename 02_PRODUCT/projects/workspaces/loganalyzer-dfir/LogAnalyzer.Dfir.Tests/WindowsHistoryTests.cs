@@ -84,13 +84,28 @@ public sealed class WindowsHistoryTests : IDisposable
         Assert.Equal(line, Assert.Single(WindowsHistory.From([Reopened(now), Reopened(old)], [item, sys]).Lines()));
     }
 
+    private CaseWorkspace Workspace() => CaseWorkspace.Create(Path.Combine(_dir, Guid.NewGuid().ToString("N")), new CaseInfo { CaseId = "CASE-W", Name = "n", CreatedAtUtc = DateTimeOffset.UtcNow, Host = "LAB-PC", Timezone = "UTC", Scope = TestScopes.Valid() });
+
+    [Fact]
+    public void A_list_of_evidence_that_cannot_be_read_explains_nothing_and_does_not_stop_the_first_page()
+    {
+        var ws = Workspace();
+        var now = Parse(true, k => Install(k.Sub(Now), "Windows 10 Pro", "25H2", "26200", Update)).Rows;
+        Assert.Equal(new DateTimeOffset(Update), WindowsHistory.LastFor(ws, now)!.At);
+        foreach (var damaged in new[] { "{ \"evidence_id\": ", "null" })
+        {
+            File.WriteAllText(ws.EvidenceIndexPath, damaged);
+            Assert.ThrowsAny<Exception>(() => ws.LoadEvidence());
+            Assert.Null(WindowsHistory.LastFor(ws, now));
+        }
+    }
+
     [Fact]
     public void The_report_says_it_where_it_names_the_station_and_an_older_case_says_nothing()
     {
         string Report(params TimelineEvent[] rows)
         {
-            var ws = CaseWorkspace.Create(Path.Combine(_dir, Guid.NewGuid().ToString("N")), new CaseInfo { CaseId = "CASE-W", Name = "n", CreatedAtUtc = DateTimeOffset.UtcNow, Host = "LAB-PC", Timezone = "UTC", Scope = TestScopes.Valid() });
-            var r = new InvestigationResult { Case = ws };
+            var r = new InvestigationResult { Case = Workspace() };
             r.Timeline.AddRange(rows);
             string text = "";
             InvestigationReportPdf.TextObserver.Value = t => text = t;

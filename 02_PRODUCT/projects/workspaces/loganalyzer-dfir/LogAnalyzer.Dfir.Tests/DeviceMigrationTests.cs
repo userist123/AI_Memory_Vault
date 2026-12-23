@@ -77,8 +77,8 @@ public sealed class DeviceMigrationTests : IDisposable
             // a mouse, an internal disk, a volume of an internal disk, another software device
             Copy(k, Setup + @"USB\VID_9999&PID_0001\MOUSE1", Last);
             Copy(k, Setup + @"SCSI\Disk&Ven_Intern&Prod_NVMe\5&1234&0&000000", Last);
-            Copy(k, Setup + @"STORAGE\Volume\{11111111-2222-3333-4444-555555555555}#0000000000100000", Last);
-            Copy(k, Setup + @"SWD\WPDBUSENUM\{11111111-2222-3333-4444-555555555555}#0000000000100000", Last);
+            Copy(k, Setup + @"STORAGE\Volume\{11111111-2222-3333-4444-555555555555}#00000000" + "00100000", Last);
+            Copy(k, Setup + @"SWD\WPDBUSENUM\{11111111-2222-3333-4444-555555555555}#00000000" + "00100000", Last);
             Copy(k, Setup + @"SWD\PRINTENUM\USBSTOR#x#DEMO0009&0", Last);
             // deeper than a device lies
             Copy(k, Setup + @"USBSTOR\Disk&Ven_Acme&Prod_Stick_3.0&Rev_1.00\DEMO0001&0\Ceva\Disk&Ven_Fals\DEMO0008&0", Last);

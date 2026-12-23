@@ -299,7 +299,7 @@ namespace LogAnalyzer.UI.ViewModels
             CoverageLine = h.CoverageLine;
             NextSteps.Clear(); foreach (var s in h.NextSteps) NextSteps.Add(s);
             CoverageRows.Clear(); foreach (var row in h.Coverage.Rows) CoverageRows.Add(row);
-            var windows = _investigation.CurrentResult is { } shown ? LogAnalyzer.Dfir.Analysis.WindowsHistory.From(shown.Timeline, shown.Case.LoadEvidence()).Last : null;
+            var windows = _investigation.CurrentResult is { } shown ? LogAnalyzer.Dfir.Analysis.WindowsHistory.LastFor(shown.Case, shown.Timeline) : null;
             CoverageSentences.Clear(); foreach (var line in CoverageStory.Lines(h.Coverage, windows)) CoverageSentences.Add(line);
         }
 

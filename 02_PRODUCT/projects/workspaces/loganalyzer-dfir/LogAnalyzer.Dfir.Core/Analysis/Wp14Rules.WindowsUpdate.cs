@@ -48,7 +48,7 @@ public static partial class Wp14Rules
             SemanticType = SemanticType.Observation,
             SupportingEvidence = rebuilt.SelectMany(x => x.Logged.Take(3)).Take(10).Select(e => Ref(e, "Partition/Diagnostic 1006 (dispozitiv fără cheie în Registrul Windows)")).ToList(),
             AlternativeExplanations = ["O cheie putea fi ștearsă și înainte de această dată: registrul de acum nu mai poate arăta acest lucru."],
-            MissingEvidence = ["Registrul de dinainte (Windows.old, copii de umbră sau de siguranță), unde se vede dacă dispozitivele aveau cheie."],
+            MissingEvidence = ["Registrul de dinainte (Windows.old, copii de umbră sau de siguranță), dacă nu a fost adus: acolo se vede dacă dispozitivele aveau cheie."],
         };
     }
 }
