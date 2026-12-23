@@ -66,8 +66,8 @@
             <!-- Metric 2: Local Administrators Changes -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Schimbări la administratorii locali" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
-                    <TextBlock Text="{Binding SamAdminTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource DangerBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="Schimbări la administratorii locali" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/><Style.Triggers><DataTrigger Binding="{Binding SamAdminTile}" Value="—"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                    <TextBlock Text="{Binding SamAdminTile}" FontSize="18" FontWeight="Black" Margin="0,3,0,1"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/><Style.Triggers><DataTrigger Binding="{Binding SamAdminTile}" Value="—"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                     <TextBlock Text="necitit" ToolTip="Jurnalul Security nu a fost încărcat." Style="{StaticResource NoSecurityStyle}"/>
                     <TextBlock Text="conturi adăugate sau scoase din grup (4732, 4733)" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
@@ -76,8 +76,8 @@
             <!-- Metric 3: Removable USB Storage Devices -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Medii de stocare USB" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource HighBrush}"/>
-                    <TextBlock Text="{Binding SamUsbTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource HighBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="Medii de stocare USB" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource HighBrush}"/><Style.Triggers><DataTrigger Binding="{Binding SamUsbTile}" Value="—"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                    <TextBlock Text="{Binding SamUsbTile}" FontSize="18" FontWeight="Black" Margin="0,3,0,1"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource HighBrush}"/><Style.Triggers><DataTrigger Binding="{Binding SamUsbTile}" Value="—"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
                     <TextBlock Text="dispozitive diferite, nu evenimente" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
@@ -86,8 +86,8 @@
             <!-- Metric 4: audit policy changes and log clears -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Audit schimbat sau jurnal golit" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource WarningBrush}"/>
-                    <TextBlock Text="{Binding SamAuditTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource WarningBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="Audit schimbat sau jurnal golit" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/><Style.Triggers><DataTrigger Binding="{Binding SamAuditTile}" Value="—"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                    <TextBlock Text="{Binding SamAuditTile}" FontSize="18" FontWeight="Black" Margin="0,3,0,1"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/><Style.Triggers><DataTrigger Binding="{Binding SamAuditTile}" Value="—"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                     <TextBlock Text="necitit" ToolTip="Jurnalul Security nu a fost încărcat." Style="{StaticResource NoSecurityStyle}"/>
                     <TextBlock Text="4719 / 1102, fără cele planificate sau făcute de Windows" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
@@ -96,8 +96,8 @@
             <!-- Metric 5: logons that hold special rights -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,6,0" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Autentificări cu drepturi speciale" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
-                    <TextBlock Text="{Binding SamPrivilegeTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="Autentificări cu drepturi speciale" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource PrimaryAccentBrush}"/><Style.Triggers><DataTrigger Binding="{Binding SamPrivilegeTile}" Value="—"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                    <TextBlock Text="{Binding SamPrivilegeTile}" FontSize="18" FontWeight="Black" Margin="0,3,0,1"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource PrimaryAccentBrush}"/><Style.Triggers><DataTrigger Binding="{Binding SamPrivilegeTile}" Value="—"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                     <TextBlock Text="necitit" ToolTip="Jurnalul Security nu a fost încărcat." Style="{StaticResource NoSecurityStyle}"/>
                     <TextBlock Text="drepturi avute, nu folosite (4672)" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
@@ -106,8 +106,8 @@
             <!-- Metric 6: Local LOLBAS Executions -->
             <Border Style="{StaticResource ObsidianCardStyle}" Padding="10">
                 <StackPanel>
-                    <TextBlock Text="Execuții locale LOLBAS" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource CyanAccentBrush}"/>
-                    <TextBlock Text="{Binding LolbasTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource CyanAccentBrush}" Margin="0,3,0,1"/>
+                    <TextBlock Text="Execuții locale LOLBAS" FontSize="8.5" TextWrapping="Wrap" FontWeight="Bold"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource CyanAccentBrush}"/><Style.Triggers><DataTrigger Binding="{Binding LolbasTile}" Value="—"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                    <TextBlock Text="{Binding LolbasTile}" FontSize="18" FontWeight="Black" Margin="0,3,0,1"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource CyanAccentBrush}"/><Style.Triggers><DataTrigger Binding="{Binding LolbasTile}" Value="—"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
                     <TextBlock Text="programe Windows pornite, de verificat" FontSize="8.5" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>

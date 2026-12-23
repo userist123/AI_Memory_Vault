@@ -93,7 +93,7 @@ public sealed class BeginnerSimplify20261023Tests : IDisposable
             Layout(view);
             var grid = (DataGrid)view.FindName("DevicesGrid");
             Assert.Equal(SimpleColumns, grid.Columns.Where(c => c.Visibility == Visibility.Visible).Select(c => c.Header as string ?? "").ToArray());
-            Assert.True(Shown(Text(view, "Dispozitivele externe conectate la stație, câte un rând pe dispozitiv. Roșu = cere atenție.")));
+            Assert.True(Shown(Text(view, "Dispozitivele externe conectate la stație, câte un rând pe dispozitiv. Roșu = cere atenție (de exemplu un mediu fără număr de înregistrare sau un dispozitiv nepermis). Cercul gri = dispozitiv scos.")));
             Assert.False(Shown(Text(view, "Aici apar mediile de stocare")));
             Assert.False(Shown(Text(view, "Orice dispozitiv conectat")));
             var tabs = Descendants(view).OfType<TabControl>().First();

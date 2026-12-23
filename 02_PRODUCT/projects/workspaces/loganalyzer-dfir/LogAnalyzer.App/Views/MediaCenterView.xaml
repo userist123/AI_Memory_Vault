@@ -39,7 +39,7 @@
         <StackPanel Grid.Row="0">
         <StackPanel>
             <TextBlock Style="{StaticResource PageTitleStyle}" Text="Monitor dispozitive"/>
-            <TextBlock Style="{StaticResource PageLeadStyle}" views:SimpleLevel.OnlyInSimple="True" Text="Dispozitivele externe conectate la stație, câte un rând pe dispozitiv. Roșu = cere atenție."
+            <TextBlock Style="{StaticResource PageLeadStyle}" views:SimpleLevel.OnlyInSimple="True" Text="Dispozitivele externe conectate la stație, câte un rând pe dispozitiv. Roșu = cere atenție (de exemplu un mediu fără număr de înregistrare sau un dispozitiv nepermis). Cercul gri = dispozitiv scos."
 />
             <TextBlock Style="{StaticResource PageLeadStyle}" views:SimpleLevel.HideInSimple="True" Text="Aici apar mediile de stocare (stick USB, card, disc extern, unitate optică) și dispozitivele conectate extern (telefon, cameră, scaner, imprimantă, adaptor de rețea sau Wi-Fi USB, Bluetooth, tastatură și mouse externe, cititor de carduri). Componentele interne nu se arată. Aplicația doar citește; nu blochează și nu modifică nimic."
 />
@@ -130,13 +130,13 @@
                             <TextBlock Text="{Binding Summary}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <TextBlock Text="{Binding Mode}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource TextSecondaryBrush}"/>
                             <TextBlock Text="{Binding Problem}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource WarningBrush}"/>
-                            <TextBlock Text="{Binding RadioNotice}" Style="{StaticResource OptionalLine}" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" AutomationProperties.HelpText="Radiouri oprite"/>
+                            <TextBlock Text="{Binding RadioNotice}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.HelpText="Radiouri oprite"/>
                             <TextBlock Text="{Binding SuppressedText}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource WarningBrush}" AutomationProperties.HelpText="Alerte suprimate"/>
                             <TextBlock Text="{Binding ExportNote}" Style="{StaticResource OptionalLine}" Foreground="{StaticResource TextSecondaryBrush}" AutomationProperties.HelpText="Rezultatul exportului"/>
                         </StackPanel>
                     </DockPanel>
                     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" views:SimpleLevel.HideInSimple="True"
-                               Text="Orice dispozitiv conectat sau scos apare singur, fără niciun buton. Lista arată implicit dispozitivele care au fost conectate la stație ca medii de stocare sau dispozitive externe, conectate sau deconectate, câte un rând pe dispozitiv fizic; filtrul „Conectate acum” le arată doar pe cele prezente (nimic nu se șterge din jurnal). Cercul verde: conectat acum; roșu: deconectat (rândul rămâne și după repornire). Scrieți numărul de înregistrare al fiecărui mediu de stocare în coloana „Nr. de înregistrare” (se poate și pentru orice alt dispozitiv); fiecare schimbare se trece în jurnalul de audit al aplicației. Aplicația doar observă: nu blochează și nu schimbă nimic pe stație."/>
+                               Text="Orice dispozitiv conectat sau scos apare singur, fără niciun buton. Lista arată implicit dispozitivele care au fost conectate la stație ca medii de stocare sau dispozitive externe, conectate sau deconectate, câte un rând pe dispozitiv fizic; filtrul „Conectate acum” le arată doar pe cele prezente (nimic nu se șterge din jurnal). Cercul verde: conectat acum; gri: scos (rândul rămâne și după repornire); roșu, cu rândul scris în roșu: cere atenție (de exemplu un mediu fără număr de înregistrare sau un dispozitiv nepermis). Scrieți numărul de înregistrare al fiecărui mediu de stocare în coloana „Nr. de înregistrare” (se poate și pentru orice alt dispozitiv); fiecare schimbare se trece în jurnalul de audit al aplicației. Aplicația doar observă: nu blochează și nu schimbă nimic pe stație."/>
                     <Grid>
                     <DataGrid x:Name="DevicesGrid" AutomationProperties.Name="Dispozitivele văzute de monitor" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                               HeadersVisibility="Column" SelectionMode="Single" HorizontalScrollBarVisibility="Auto" FrozenColumnCount="2">
@@ -155,8 +155,8 @@
                                             <Ellipse Width="12" Height="12" Margin="4,0,6,0" VerticalAlignment="Center">
                                                 <Ellipse.Style>
                                                     <Style TargetType="Ellipse">
-                                                        <Setter Property="Fill" Value="{StaticResource CriticalBrush}"/>
-                                                        <Style.Triggers><DataTrigger Binding="{Binding Present}" Value="True"><Setter Property="Fill" Value="{StaticResource SuccessBrush}"/></DataTrigger></Style.Triggers>
+                                                        <Setter Property="Fill" Value="{StaticResource TextMutedBrush}"/>
+                                                        <Style.Triggers><DataTrigger Binding="{Binding Present}" Value="True"><Setter Property="Fill" Value="{StaticResource SuccessBrush}"/></DataTrigger><DataTrigger Binding="{Binding AlertIsCritical}" Value="True"><Setter Property="Fill" Value="{StaticResource CriticalBrush}"/></DataTrigger></Style.Triggers>
                                                     </Style>
                                                 </Ellipse.Style>
                                             </Ellipse>
