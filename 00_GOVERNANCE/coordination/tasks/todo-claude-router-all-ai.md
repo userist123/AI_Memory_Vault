@@ -1,5 +1,5 @@
 # todo-claude-router-all-ai
-STATUS: IN_PROGRESS        UPDATED: 2026-12-23T09:51:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-23T13:43:00Z
 TASK: make cost-router, the agent router and every skill hooked to them work for every AI program (Claude Code, Codex CLI, Gemini CLI, Antigravity, chat apps, local workers); fix the defects found; lower the token cost without fewer agents or worse results.
 BRANCH / PR: claude/eloquent-gates-b1qyd0 / PR #447. The owner merges it, with "Create a merge commit": `release_pin.json` names a commit of this branch.    BASE: origin/main f117fc1f
 SPEC: owner requests of 2026-12-21 to 2026-12-23; working rules `.claude/skills/cost-router/references/fan-out.md`.
@@ -20,9 +20,11 @@ DONE (each part with an independent review and a repair round):
 - The long lists of imported skills no longer enter Codex and Gemini conversations.
 - Owner rules of 2026-12-23: the router decides the model AND the effort of every helper (Claude Code, Codex, Gemini, Antigravity); Opus does ordinary code only after a failed check or with a stated reason; whoever changes something answers USED, SEEN, LOST, PROVEN.
 - Critical review by five sceptics (2026-12-23): what promised more than it does was repaired or reworded (`#local`, the metrics page, "cheapest"); a look-up may end in an edit; a merge into another branch, a formatted stick and work on a live server are risky work.
+- What a helper's brief asks for (facts, a judgement, a change) decides its model and effort, not its title, a single word or the sentence about its own leftovers. Found by starting a real agent: with both, version 47 sent plain look-ups to Opus more often than main did. Figures: `references/enforcement.md`.
+- A user's own skills have their own room in the skill registry; the shipped ones had filled its cap (the one red test of version 47).
 - Required check `enforce`: reads only the history the pull request would put on main; `git-history-scan.yml` reads every branch once a day and blocks nothing.
 NEXT (in order):
-1. Push with pin 46, GitHub green on that head, one last look by independent reviewers at the difference only.
+1. Push with pin 48, GitHub green on that head, the live test of the gate once more. Both review rounds are used up: what is found now is repaired or listed, not reviewed again.
 2. Final PR text, chat packages, message to the owner's other sessions.
 LATER (not needed for the merge): hook body into `lib/`, a fast path for a helper's edits without route state, quieter route lines for work that stays in the session, one list of risk words for both routers, an Opus session with and without a Sonnet worker compared, imported library out of `.agents/skills`; `routing/feedback.py` and five policy notes have no reader.
 OWNER:
@@ -32,4 +34,4 @@ OWNER:
 - Row of the renamed imported skill (`unslop` -> `unslop-text`) in the attested skills catalogue.
 - CLAUDE.md wording: parallel implementers, `fable-executor`; Antigravity `pro` for review and design; more parts in Rust or not.
 KEY FILES: `.claude/skills/cost-router/`, `03_IMPLEMENTATION/packages/routing/`, `.agents/hooks/`, `.agents/skills/cost-router/`, `04_CONFIG/{agent_router,claude_model_routing,provider_native_catalogues}.json`, `20_TESTS/test_cost_router_*.py`.
-VERIFICATION SO FAR: GitHub on `57dc54227` (pin 45): 13,229 tests passed, Windows green, `enforce` red only for two invented examples in another branch. Real Codex CLI 0.179.0 and Gemini CLI 0.74.1 against a stand-in for the model: route line, marks, all five helper roles on their own model and effort. Not verified: macOS, the Antigravity application, the real services behind Codex and Gemini.
+VERIFICATION SO FAR: GitHub on `87bb2cc19` (pin 47): 13,771 tests passed, Windows green, one test red (the registry cap above, repaired in pin 48). Real Codex CLI 0.179.0 and Gemini CLI 0.74.1 against a stand-in for the model: route line, marks, all five helper roles on their own model and effort. Not verified: macOS, the Antigravity application, the real services behind Codex and Gemini.
