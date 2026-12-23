@@ -357,8 +357,38 @@ public sealed class MotorProcess : IMotorReading
         if (result != 0 && result != MotorNative.AlreadyExists) throw new MotorException($"{IsolationStep} (eroare Windows 0x{result:X8})");
     }
 
-    /// <summary>Removes the registration and its folder; 0 = there is none any more. Another copy of the application that still runs registers it again when it needs it.</summary>
-    internal static int ForgetContainer() => MotorNative.DeleteAppContainerProfile(ContainerName);
+    /// <summary>The answer of <see cref="ForgetContainer"/> when it removed nothing, because the folder of the container leads elsewhere.</summary>
+    internal const int ContainerLeftInPlace = -1;
+
+    private static string ContainerFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", ContainerName);
+
+    /// <summary>
+    /// Removes the registration and its folder; 0 = there is none any more. Another copy of the application that still runs registers it again when it needs it.
+    /// The folder is in the profile of the person, where programs without administrator rights write too, and so does the engine, while the application removes it with administrator rights.
+    /// Windows does not say what its removal does with a link found there: then nothing is removed and the registration stays. A link put there after this look is not seen.
+    /// </summary>
+    internal static int ForgetContainer() => LeadsElsewhere(ContainerFolder) ? ContainerLeftInPlace : MotorNative.DeleteAppContainerProfile(ContainerName);
+
+    /// <summary>Whether this folder, the one that holds it, or anything in it is a link to another place. Links are seen and not followed; what cannot be looked at counts as one.</summary>
+    internal static bool LeadsElsewhere(string folder)
+    {
+        static bool IsLink(FileAttributes a) => a.HasFlag(FileAttributes.ReparsePoint);
+        try
+        {
+            if (IsLink(File.GetAttributes(Path.GetDirectoryName(folder)!)) || IsLink(File.GetAttributes(folder))) return true;
+            var all = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false };
+            var open = new Stack<DirectoryInfo>([new DirectoryInfo(folder)]);
+            while (open.TryPop(out var at))
+                foreach (var entry in at.EnumerateFileSystemInfos("*", all))
+                {
+                    if (IsLink(entry.Attributes)) return true;
+                    if (entry is DirectoryInfo inner) open.Push(inner);
+                }
+            return false;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }          // no folder: only the registration is left to remove
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return true; }
+    }
 
     private static SafeProcessHandle Create(Program program, SafeAccessTokenHandle token, SafeFileHandle job, SafeFileHandle[] standard, uint extraFlags, out SafeFileHandle thread)
     {
