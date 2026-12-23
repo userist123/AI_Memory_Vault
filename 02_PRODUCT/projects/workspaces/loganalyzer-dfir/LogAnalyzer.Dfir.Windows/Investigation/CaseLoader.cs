@@ -126,10 +126,10 @@ public static class CaseLoader
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return Refuse("cazul nu poate fi deschis: " + Why(ex)); }
         var rechecked = recheck ? ws.Recheck(ct) : null;
 
-        var (lifecycle, reasons) = Classify(ws);
+        var (lifecycle, reasons, canReopen) = Classify(ws);
         if (reasons.Count > 0)
         {
-            ws.MarkReadOnly(string.Join("; ", reasons), closedOnly: lifecycle == CaseLifecycle.Sealed && reasons.Count == 1);
+            ws.MarkReadOnly(string.Join("; ", reasons), closedOnly: canReopen);
             ws.Audit("case.opened_readonly", $"{CaseLifecycleNames.Spec(lifecycle)}: {string.Join("; ", reasons)}");
         }
 
@@ -402,11 +402,19 @@ public static class CaseLoader
     private static CaseLoadResult Refuse(string reason) => new(null, reason);
 
     /// <summary>The lifecycle of an opened case and the reasons it is read-only. An active case with a sound re-check has no reasons.</summary>
-    private static (CaseLifecycle, List<string>) Classify(CaseWorkspace ws)
+    private static (CaseLifecycle Life, List<string> Reasons, bool CanReopen) Classify(CaseWorkspace ws)
     {
         var reasons = new List<string>();
         var life = CaseLifecycle.Active;
-        if (IsClosed(ws)) { life = CaseLifecycle.Sealed; reasons.Add("cazul a fost închis (sigilat) de un operator; ancora de închidere este în lanțul de audit"); }
+        bool canReopen = false;
+        var (closing, flow) = (LastClosing(ws), WorkflowOf(ws));
+        if (IsClosed(ws, closing, flow))
+        {
+            life = CaseLifecycle.Sealed;
+            var whyNot = WhyNotReopened(closing, flow);
+            canReopen = whyNot is null;
+            reasons.Add(ClosedSentence(ws, closing, flow) + (whyNot is null ? "" : $" și nu poate fi redeschis: {whyNot}"));
+        }
         var evidence = ws.LoadEvidence();
         if (evidence.Count > 0 && evidence.All(e => e.State is EvidenceState.Archived or EvidenceState.Disposed))
         {
@@ -426,28 +434,82 @@ public static class CaseLoader
                 reasons.Add("reverificarea integrității a eșuat: " + rc.Summary);
             }
         }
-        return (life, reasons);
+        return (life, reasons, canReopen && reasons.Count == 1);   // any other reason keeps the case read-only for the approver too
     }
 
-    /// <summary>True when the audit chain holds a <c>case.closed</c> entry (written by <see cref="CaseClosure.Close"/>) and the approver did not reopen the case since.</summary>
-    internal static bool IsClosed(CaseWorkspace ws)
+    /// <summary>One sentence for a closed case, with the operator and the time when a log holds them.</summary>
+    private static string ClosedSentence(CaseWorkspace ws, Closing? closing, CaseWorkflowState? flow)
     {
-        if (!HasClosedEntry(ws)) return false;
-        try { return new CaseWorkflow(ws).Load() is not { Reopened: > 0, Stage: not CaseStage.Closed, Chain.Status: not ChainStatus.Broken }; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return true; }   // a workflow that cannot be read reopens nothing
+        var step = flow?.History.LastOrDefault(e => e.Kind == "stage" && e.Value == nameof(CaseStage.Closed));
+        var (by, at) = closing is not null ? (closing.By, closing.At) : (step?.Actor ?? "", step?.TimestampUtc);
+        return "cazul a fost închis" + (by.Length > 0 ? $" de {by}" : "") + (at is null ? "" : $" la {CaseClock.At(at, CaseClock.Of(ws.Info).Zone)}") + "; în el nu se mai scrie nimic";
     }
+
+    /// <summary>Null when <see cref="CaseWorkflow.Move"/> lets the approver reopen the closed case; else why it refuses.</summary>
+    private static string? WhyNotReopened(Closing? closing, CaseWorkflowState? flow) =>
+        flow is null ? "jurnalul fluxului de lucru nu poate fi citit"
+        : flow.Chain is not null && !Intact(flow) ? "jurnalul fluxului de lucru lipsește sau a fost modificat"
+        : flow is { Reopened: > 0, Stage: not CaseStage.Closed } && closing is not { Reopened: true } ? "fluxul de lucru arată o redeschidere pe care jurnalul de audit nu o are"
+        : flow.Stage != CaseStage.Closed && closing is { Reopened: true } ? "redeschiderea scrisă în jurnalul de audit nu poate fi confirmată"
+        : flow.Stage != CaseStage.Closed ? "nu a fost închis din „Flux de lucru”"
+        : !flow.Holders(CaseRole.Approver).Any() ? "nu are un aprobator"
+        : null;
+
+    /// <summary>True when the case was closed and was not reopened since.</summary>
+    internal static bool IsClosed(CaseWorkspace ws) => IsClosed(ws, LastClosing(ws), WorkflowOf(ws));
+
+    /// <summary>
+    /// Closed: the audit chain holds a <c>case.closed</c> (<see cref="CaseClosure.Close"/>) or the workflow log ends in Closed. Reopened: the audit chain, valid, holds after its last closing the step
+    /// of the approver back to Investigation, and the workflow log, valid too, says the same. One line added to the workflow log reopened a closed case (2026-12-23): anything less than both is closed.
+    /// </summary>
+    private static bool IsClosed(CaseWorkspace ws, Closing? closing, CaseWorkflowState? flow)
+    {
+        if (closing is null) return flow is { Stage: CaseStage.Closed };
+        return !(closing.Reopened && flow is { Reopened: > 0, Stage: not CaseStage.Closed } && Intact(flow) && ws.VerifyChains().Audit.Status == ChainStatus.Valid);
+    }
+
+    /// <summary>Every line of the workflow log is in its chain: the log was chained from its first version, so a line without a hash is one that somebody wrote there.</summary>
+    private static bool Intact(CaseWorkflowState flow) => flow.Chain is { Status: ChainStatus.Valid, LegacyLines: 0 };
+
+    /// <summary>The last closing in the audit chain: who and when (empty when the line does not say it) and whether a reopening follows it.</summary>
+    private sealed record Closing(string By, DateTimeOffset? At, bool Reopened);
+
+    private static readonly string Reopening = $"{CaseWorkflow.Label(CaseStage.Closed)} {CaseStage.Investigation}";
 
     /// <summary>Read from the chain file, not from the plain log.</summary>
-    private static bool HasClosedEntry(CaseWorkspace ws)
+    private static Closing? LastClosing(CaseWorkspace ws)
     {
+        Closing? last = null;
         try
         {
-            if (!File.Exists(ws.AuditChainPath)) return false;
-            foreach (var line in File.ReadLines(ws.AuditChainPath))
-                if (line.Contains("\"action\":\"case.closed\"", StringComparison.Ordinal)) return true;
+            if (!File.Exists(ws.AuditChainPath)) return null;
+            foreach (var line in SharedRead.Lines(ws.AuditChainPath))
+            {
+                bool closes = line.Contains("\"action\":\"case.closed\"", StringComparison.Ordinal);
+                if (!closes && (last is null || !line.Contains("\"action\":\"workflow.stage\"", StringComparison.Ordinal))) continue;
+                string detail = "", who = "";
+                DateTimeOffset? at = null;
+                try
+                {
+                    using var d = JsonDocument.Parse(line);
+                    string Text(string name) => d.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+                    (detail, who) = (Text("detail"), Text("who"));
+                    if (DateTimeOffset.TryParse(Text("timestampUtc"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var t)) at = t;
+                }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }   // a closing that cannot be read is still a closing
+                if (closes) last = new Closing(detail.StartsWith("by=", StringComparison.Ordinal) ? detail[3..] : who, at, false);
+                else if (detail == Reopening || detail.StartsWith(Reopening + " ", StringComparison.Ordinal)) last = last! with { Reopened = true };
+            }
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-        return false;
+        return last;
+    }
+
+    /// <summary>Null when the workflow log cannot be read: it then reopens nothing.</summary>
+    private static CaseWorkflowState? WorkflowOf(CaseWorkspace ws)
+    {
+        try { return new CaseWorkflow(ws).Load(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 }
