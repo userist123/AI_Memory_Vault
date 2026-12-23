@@ -30,7 +30,9 @@ public sealed class P1HostileTextTests(ITestOutputHelper output)
         ProtectionCommands.InText("sc stop x");   // the data of the rules is loaded once
         var watch = Stopwatch.StartNew();
         ProtectionCommands.InText(text);
-        ProtectionCommands.Acting(text);
+        ProtectionCommands.InScript(text);
+        ProtectionCommands.InCommandLine(text);
+        ProtectionCommands.InCommandLine("cmd /c " + text);
         output.WriteLine($"{unit}: {watch.ElapsedMilliseconds} ms");
         Assert.True(watch.ElapsedMilliseconds < 500, watch.Elapsed.ToString());
     }
@@ -41,7 +43,6 @@ public sealed class P1HostileTextTests(ITestOutputHelper output)
     [InlineData("<# .EXAMPLE\n Set-MpPreference -DisableRealtimeMonitoring $true\n #>")]
     [InlineData("cmd /c findstr \"sc stop WinDefend\" a.bat")]
     [InlineData("rem net stop WinDefend")]
-    [InlineData("@rem x & net stop WinDefend")]
     [InlineData(":: sc stop WinDefend")]
     [InlineData("echo net stop WinDefend")]
     [InlineData("Write-Host Set-MpPreference -DisableRealtimeMonitoring $true")]

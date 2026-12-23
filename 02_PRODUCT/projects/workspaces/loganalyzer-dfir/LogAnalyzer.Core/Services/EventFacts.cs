@@ -590,7 +590,7 @@ namespace LogAnalyzer.Core.Services
     {
         public ScriptFact(string text, bool continued = false)
         {
-            Text = text;
+            (Text, Continued) = (text, continued);
             (Code, var literals) = Read(text, continued);
             Acting = WithoutSearchedWords(Code, literals);
         }
@@ -645,6 +645,8 @@ namespace LogAnalyzer.Core.Services
 
         private static readonly Regex TableLine = new(@"^[\w.-]+\s*=", RegexOptions.CultureInvariant);
 
+        /// <summary>A later part of a long script: it can start inside a comment opened in the part before.</summary>
+        public bool Continued { get; }
         private static readonly Regex Assignment = new(@"^(?:\[[\w.\[\]]+\]\s*)?\$[\w:]+\s*\+?=\s*", RegexOptions.CultureInvariant);
         // the options of Start-Process itself, with the value of those that take one; -FilePath and -ArgumentList only lose their name
         private static readonly Regex StartOptions = new(@"-(?:Verb|WindowStyle|WorkingDirectory|Credential|RedirectStandard\w+)\s+(?:""[^""]*""|\S+)|-[A-Za-z]+(?=\s|$)(?<=-(?:FilePath|ArgumentList|Args|NoNewWindow|Wait|PassThru|LoadUserProfile|UseNewEnvironment))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

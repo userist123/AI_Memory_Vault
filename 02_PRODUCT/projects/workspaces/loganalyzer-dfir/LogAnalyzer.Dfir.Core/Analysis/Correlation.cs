@@ -129,10 +129,6 @@ public static class Correlation
         return false;
     }
 
-    private static readonly System.Text.RegularExpressions.Regex DefenderCommand = new(
-        @"(?:set|add)-mppreference\b[^\r\n]*?-(?:exclusion(?:path|extension|process|ipaddress)\b|disable(?:realtimemonitoring|behaviormonitoring|ioavprotection|scriptscanning|blockatfirstseen|intrusionpreventionsystem|archivescanning)\s*[: ]\s*(?:\$true|1)\b)",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.NonBacktracking, TimeSpan.FromMilliseconds(200));
-
     private static readonly System.Text.RegularExpressions.Regex DefenderWeakeningValue = new(
         @"\\(?:ASROnly(?:PerRule)?)?Exclusions(?:\\|_)(?!DisableAutoExclusions\b)|\bDisable(?:RealtimeMonitoring|BehaviorMonitoring|IOAVProtection|ScriptScanning|OnAccessProtection|AntiSpyware|AntiVirus|BlockAtFirstSeen|ArchiveScanning)\s*=\s*(?:0x)?0*1\b|TamperProtection\s*=\s*(?:0x)?0*4\b|SpynetReporting\s*=\s*(?:0x)?0+\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
@@ -242,11 +238,11 @@ public static class Correlation
         path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2..].Trim('\\', '*', '.').Length == 0 ? char.ToUpperInvariant(path[0]) + ":" : "";
 
     /// <summary>DEF-TAMPER in plain words: which folders the antivirus was told to skip, or that its protection was switched off or a change was blocked.</summary>
-    private static string DefenderPlain(List<TimelineEvent> tamper, List<TimelineEvent> commands, Func<TimelineEvent, string, string> F)
+    /// <param name="typed">What the recorded commands ask.</param>
+    private static string DefenderPlain(List<TimelineEvent> tamper, List<ProtectionChange> typed, Func<TimelineEvent, string, string> F)
     {
         // only the values that weaken: a stricter one (DisableAutoExclusions) is never told as an exclusion
         var settings = tamper.Where(e => e.EventId == "5007").Select(e => F(e, "New Value") + F(e, "NewValue")).Where(WeakensDefender).ToList();
-        var typed = commands.SelectMany(e => ProtectionCommands.InText(F(e, "CommandLine") + "\n" + F(e, "ScriptBlockText"))).ToList();
         // what a command adds to the list of exclusions and what it takes out are opposite acts
         List<string> Distinct(IEnumerable<string> values) => values.Select(p => p.Trim()).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         List<string> Typed(ProtectionAct act, string parameter) => Distinct(typed.Where(c => c.Act == act && c.Parameter == parameter).SelectMany(c => c.Values));
@@ -277,7 +273,7 @@ public static class Correlation
         if (off) return With("Windows a înregistrat oprirea protecției antivirusului Microsoft Defender");
         if (settings.Count > 0) return With("a slăbit antivirusul: a schimbat o setare de protecție a antivirusului Microsoft Defender într-una mai slabă");
         if (asked.Count > 0) return With("a dat comenzi adresate antivirusului Microsoft Defender");
-        if (commands.Count > 0) return With("a rulat comenzi prin care antivirusul Microsoft Defender poate fi oprit sau slăbit");
+        if (typed.Count > 0) return With("a rulat comenzi prin care antivirusul Microsoft Defender poate fi oprit sau slăbit");
         return "Windows a blocat o încercare de a slăbi antivirusul Microsoft Defender";
     }
 
@@ -290,12 +286,24 @@ public static class Correlation
         "DisableBlockAtFirstSeen" => "blocarea la prima vedere",
         "DisableIntrusionPreventionSystem" => "protecția împotriva atacurilor din rețea",
         "DisableArchiveScanning" => "verificarea arhivelor",
+        "DisableAntiSpyware" or "DisableAntiVirus" => "întregul antivirus",
+        "DisableOnAccessProtection" => "verificarea fișierelor când sunt deschise",
+        "DisableScanOnRealtimeEnable" => "verificarea programelor deja pornite",
         _ => parameter,
     };
 
-    /// <summary>A command that asks Microsoft Defender to be weakened, by the shared judge or by the older, wider pattern.</summary>
-    private static bool IsDefenderCommand(string text) =>
-        DefenderCommand.IsMatch(ProtectionCommands.Acting(text)) || ProtectionCommands.InText(text).Any(c => c.Act is not (ProtectionAct.FirewallOff or ProtectionAct.ExclusionRemoved));
+    /// <summary>What a command about the event logs or the audit asks, in plain words: „de oprire a jurnalului „Security””.</summary>
+    private static string RecordingAsked(ProtectionChange change)
+    {
+        // „$_”, „%1”: the name is only known to the script
+        var log = change.Values.Count > 0 && change.Values[0].Trim('"', '\'', ' ') is { Length: > 0 } n && n[0] is not ('$' or '%' or '(' or '*') ? PlainPhrases.Q(Trunc(n, 80)) : "";
+        return change.Act switch
+        {
+            ProtectionAct.AuditOff => "de oprire a auditului Windows (înregistrarea acțiunilor făcute pe calculator)",
+            ProtectionAct.LogCleared => log.Length > 0 ? $"de golire a jurnalului {log}" : "de golire a unui jurnal de evenimente",
+            _ => log.Length > 0 ? $"de oprire a jurnalului {log}" : "de oprire a serviciului care scrie jurnalele Windows",
+        };
+    }
 
     private static bool WeakensDefender(string newValue) => newValue.Length > 0 && DefenderWeakeningValue.IsMatch(newValue);
 
@@ -353,12 +361,24 @@ public static class Correlation
         bool Ev(TimelineEvent e, string channel, params int[] ids) =>
             e.Source.Equals("EventLog:" + channel, StringComparison.OrdinalIgnoreCase) && int.TryParse(e.EventId, out var id) && ids.Contains(id);
 
-        // the text of a command is written by whoever runs it: one that cannot be judged in time, or only in part, is left and counted, never the end of the analysis
-        bool Judged(TimelineEvent e, string text, Func<string, bool> judge)
+        // What the recorded commands ask of the protection of the station. Each is read once, whole, by the rules of its own shell. The text is written by whoever runs it:
+        // one that cannot be read to its end is judged by what was read, and counted.
+        var asked = new List<(TimelineEvent Event, IReadOnlyList<ProtectionChange> Changes)>();
+        void Ask(TimelineEvent e, Func<Action, IReadOnlyList<ProtectionChange>> read)
         {
-            if (ProtectionCommands.IsCut(text)) unread?.Add(e);
-            try { return judge(text); }
-            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { unread?.Add(e); return false; }
+            if (read(() => unread?.Add(e)) is { Count: > 0 } changes) asked.Add((e, changes));
+        }
+        foreach (var p in Wp11Rules.ProcessStarts(events)) Ask(p.Event, unreadHere => ProtectionCommands.InCommandLine(p.CommandLine, p.Image, F(p.Event, "OriginalFileName"), unreadHere));
+        foreach (var e in events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104)))
+            Ask(e, unreadHere => ProtectionCommands.InScript(F(e, "ScriptBlockText"), int.TryParse(F(e, "MessageNumber"), out var part) && part > 1, unreadHere));
+        List<(TimelineEvent Event, IReadOnlyList<ProtectionChange> Changes)> Asking(params ProtectionAct[] acts) => asked.Where(a => a.Changes.Any(c => acts.Contains(c.Act))).ToList();
+        // the start of the text and, when it does not show what is asked (an encoded command, a long script), the statement that asks it
+        string Told(TimelineEvent e, params ProtectionAct[] acts)
+        {
+            var shown = Trunc(F(e, "CommandLine", "ScriptBlockText"), 160);
+            var hidden = asked.Where(a => ReferenceEquals(a.Event, e)).SelectMany(a => a.Changes).Where(c => acts.Contains(c.Act)).Select(c => Trunc(c.Statement, 160))
+                .FirstOrDefault(s => s.Length > 0 && !shown.Contains(s, StringComparison.Ordinal));
+            return hidden is null ? $"comandă: {shown}" : $"comandă: {shown} (cere: {hidden})";
         }
 
         // 1. Defender detections and tampering with Defender.
@@ -499,8 +519,8 @@ public static class Correlation
         const string DefenderChannel = "Microsoft-Windows-Windows Defender/Operational";
         var tamper = events.Where(e => Ev(e, DefenderChannel, 5001, 5010, 5012, 5013) ||
                                        Ev(e, DefenderChannel, 5007) && WeakensDefender(F(e, "New Value", "NewValue"))).ToList();
-        var tamperCommands = Wp11Rules.ProcessStarts(events).Where(p => Judged(p.Event, p.CommandLine, IsDefenderCommand)).Select(p => p.Event)
-            .Concat(events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104) && Judged(e, F(e, "ScriptBlockText"), IsDefenderCommand))).ToList();
+        var defenderAsked = Asking(ProtectionAct.SwitchOff, ProtectionAct.ExclusionAdded, ProtectionAct.ServiceStopped);
+        var tamperCommands = defenderAsked.ConvertAll(a => a.Event);
         if (tamper.Count + tamperCommands.Count > 0)
         {
             var all = tamper.Concat(tamperCommands).Where(e => e.Time.Utc is not null).ToList();
@@ -508,7 +528,7 @@ public static class Correlation
             {
                 "5007" => $"{(F(e, "New Value", "NewValue").Contains("Exclusions", StringComparison.OrdinalIgnoreCase) ? "excludere" : "setare slăbită")}: {F(e, "New Value", "NewValue")}",
                 "5013" => "eveniment 5013 (Tamper Protection a blocat o modificare)",
-                "4688" or "1" or "4104" => $"comandă: {Trunc(F(e, "CommandLine", "ScriptBlockText"), 160)}",
+                "4688" or "1" or "4104" => Told(e, ProtectionAct.SwitchOff, ProtectionAct.ExclusionAdded, ProtectionAct.ServiceStopped),
                 _ => $"eveniment {e.EventId}",
             };
             // Team A G4: a 4104 script block is text Windows saw, not proof the action ran.
@@ -522,7 +542,7 @@ public static class Correlation
                 FindingId = Id(), RuleId = "DEF-TAMPER", Title = "Microsoft Defender dezactivat, slăbit sau cu excluderi adăugate",
                 Severity = Severity.High, Category = "Defense Evasion", Classification = Classification.Direct, Confidence = Confidence.High,
                 FirstSeenUtc = all.Count > 0 ? all.Min(e => e.Time.Utc) : null, LastSeenUtc = all.Count > 0 ? all.Max(e => e.Time.Utc) : null, MitreTechniqueId = "T1562.001",
-                PlainWhat = DefenderPlain(tamper, tamperCommands, (e, n) => F(e, n)),
+                PlainWhat = DefenderPlain(tamper, defenderAsked.SelectMany(a => a.Changes).ToList(), (e, n) => F(e, n)),
                 Description = string.Join("; ", tamper.Concat(tamperCommands).Take(10).Select(Describe)) +
                               ". Ce s-a întâmplat: protecția antivirus a fost oprită sau slăbită, ori s-a încercat. De ce contează: atacatorii o fac înainte să ruleze programe dăunătoare, ca să nu fie detectați." + tamperScriptNote,
                 ClassificationReason = "Înregistrări directe: jurnalul Defender (5001 protecție dezactivată, 5007 configurație modificată, 5013 modificare blocată de Tamper Protection) sau o linie de comandă / script PowerShell care apelează comenzile Defender de modificare a preferințelor (din lista de date a regulii).",
@@ -533,9 +553,7 @@ public static class Correlation
             });
         }
 
-        static bool FirewallOffCommand(string text) => ProtectionCommands.InText(text).Any(c => c.Act == ProtectionAct.FirewallOff);
-        var firewall = Wp11Rules.ProcessStarts(events).Where(p => Judged(p.Event, p.CommandLine, FirewallOffCommand)).Select(p => p.Event)
-            .Concat(events.Where(e => Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104) && Judged(e, F(e, "ScriptBlockText"), FirewallOffCommand))).ToList();
+        var firewall = Asking(ProtectionAct.FirewallOff).ConvertAll(a => a.Event);
         if (firewall.Count > 0)
         {
             var dated = firewall.Where(e => e.Time.Utc is not null).ToList();
@@ -546,12 +564,44 @@ public static class Correlation
                 Severity = Severity.High, Category = "Defense Evasion", Classification = Classification.Direct, Confidence = Confidence.High,
                 FirstSeenUtc = dated.Count > 0 ? dated.Min(e => e.Time.Utc) : null, LastSeenUtc = dated.Count > 0 ? dated.Max(e => e.Time.Utc) : null, MitreTechniqueId = "T1562.004",
                 PlainWhat = "a dat o comandă de oprire a paravanului de protecție Windows",
-                Description = string.Join("; ", firewall.Take(10).Select(e => $"comandă: {Trunc(F(e, "CommandLine", "ScriptBlockText"), 160)}")) +
+                Description = string.Join("; ", firewall.Take(10).Select(e => Told(e, ProtectionAct.FirewallOff))) +
                               ". Comanda arată cererea, nu rezultatul ei." + (scriptOnly ? " Windows a văzut acest text într-un bloc de script PowerShell; nu dovedește că acțiunea s-a executat." : ""),
                 ClassificationReason = "Linie de comandă sau bloc de script PowerShell care cere oprirea paravanului de protecție.",
                 SupportingEvidence = firewall.Take(20).Select(e => Ref(e, $"Comandă {e.EventId}")).ToList(),
                 AlternativeExplanations = ["Depanarea unei probleme de rețea de către un administrator."],
                 RecommendedNextSteps = ["Verificați starea actuală a paravanului de protecție și cine a cerut schimbarea."],
+            });
+        }
+
+        // the commands that switch the recording off or empty a log: a request, told as one; the log that was emptied is told in section 2, from the record Windows leaves
+        var recording = Asking(ProtectionAct.LogOff, ProtectionAct.AuditOff, ProtectionAct.LogCleared);
+        if (recording.Count > 0)
+        {
+            var changes = recording.SelectMany(a => a.Changes).Where(c => c.Act is ProtectionAct.LogOff or ProtectionAct.AuditOff or ProtectionAct.LogCleared).ToList();
+            bool off = changes.Any(c => c.Act != ProtectionAct.LogCleared);
+            var dated = recording.Select(a => a.Event).Where(e => e.Time.Utc is not null).ToList();
+            // a typed clear is judged like a finished one: by an approved account in its maintenance window it is routine
+            var planned = dated.ConvertAll(e =>
+            {
+                var by = F(e, "SubjectUserName", "User");
+                var (user, domain) = by.LastIndexOf('\\') is >= 0 and var at ? (by[(at + 1)..], by[..at]) : (by, F(e, "SubjectDomainName"));
+                return LogClearAssessment.AssessUnscheduled("", e.Time.Utc!.Value, maintenancePolicy, user, domain);
+            });
+            bool scriptOnly = recording.All(a => a.Event.EventId == "4104");
+            f.Add(new Finding
+            {
+                FindingId = Id(), RuleId = "LOG-OFF-COMMAND", Title = off ? "Comandă de oprire a jurnalelor sau a auditului Windows" : "Comandă de golire a unui jurnal de evenimente",
+                Severity = off ? Severity.High : planned.Count > 0 ? planned.Max(p => p.Severity) : Severity.Medium, Category = "Defense Evasion", Classification = Classification.Direct, Confidence = Confidence.High,
+                FirstSeenUtc = dated.Count > 0 ? dated.Min(e => e.Time.Utc) : null, LastSeenUtc = dated.Count > 0 ? dated.Max(e => e.Time.Utc) : null, MitreTechniqueId = off ? "T1562.002" : "T1070.001",
+                PlainWhat = changes.Select(RecordingAsked).Distinct().ToList() is var acts && acts.Count == 1 ? $"a dat o comandă {acts[0]}" : $"a dat comenzi {PlainPhrases.List(acts, 5)}",
+                Description = string.Join("; ", recording.Take(10).Select(a => Told(a.Event, ProtectionAct.LogOff, ProtectionAct.AuditOff, ProtectionAct.LogCleared))) +
+                              ". Comanda arată cererea, nu rezultatul ei: un jurnal golit lasă evenimentul 1102 (Security) sau 104 (System), un audit schimbat lasă 4719." +
+                              (scriptOnly ? " Windows a văzut acest text într-un bloc de script PowerShell; nu dovedește că acțiunea s-a executat." : ""),
+                ClassificationReason = "Linie de comandă sau bloc de script PowerShell care cere oprirea unui jurnal, a auditului sau golirea unui jurnal." +
+                                       (!off && maintenancePolicy is not null && planned.Count > 0 ? $" După profilul de procedură, golirea este {LogClearAssessment.LifecycleText(planned.MaxBy(p => p.Severity)!.Lifecycle)}." : ""),
+                SupportingEvidence = recording.Take(20).Select(a => Ref(a.Event, $"Comandă {a.Event.EventId}")).ToList(),
+                AlternativeExplanations = ["Mentenanță planificată sau pregătirea stației de către un administrator."],
+                RecommendedNextSteps = ["Verificați ce jurnale și ce categorii de audit sunt active acum și cine a cerut schimbarea.", "Căutați în aceeași oră evenimentele 1102, 104, 1100 și 4719."],
             });
         }
 
