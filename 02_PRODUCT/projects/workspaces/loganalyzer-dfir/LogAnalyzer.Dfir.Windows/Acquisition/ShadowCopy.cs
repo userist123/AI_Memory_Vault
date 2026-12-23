@@ -1,4 +1,39 @@
+using LogAnalyzer.Dfir.Language;
+
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
+
+/// <summary>What the collectors that read their files from one shadow copy share: the copy of a file with a limit, and a deletion of the shadow copy that is always told.</summary>
+internal static class ShadowCopyFiles
+{
+    /// <summary>Copies at most <paramref name="max"/> bytes; null on success, else why not (the partial copy is removed).</summary>
+    public static string? CopyCapped(string source, string dest, long max, CancellationToken ct)
+    {
+        try
+        {
+            bool tooBig;
+            using (var src = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var dst = new FileStream(dest, FileMode.CreateNew, FileAccess.Write))
+            {
+                var buf = new byte[1 << 20]; long total = 0; int n;
+                while ((n = src.Read(buf, 0, (int)Math.Min(buf.Length, max + 1 - total))) > 0) { ct.ThrowIfCancellationRequested(); dst.Write(buf, 0, n); total += n; if (total > max) break; }
+                tooBig = total > max;
+            }
+            if (tooBig) { File.Delete(dest); return $"peste plafonul de {RoText.Count(max, "octet", "octeți")} în copia de umbră; necopiat"; }
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            try { if (File.Exists(dest)) File.Delete(dest); } catch (IOException) { }
+            return $"nu a putut fi copiat din copia de umbră ({ErrorText.Of(ex).TrimEnd('.')})";
+        }
+    }
+
+    public static void Delete(WindowsSearchIndexCollector.ISnapshot snapshot, string id, CollectorOutcome o)
+    {
+        try { snapshot.Delete(id); o.Commands.Add($"Win32_ShadowCopy {id}: șters"); }
+        catch (Exception ex) { o.Errors.Add($"copia de umbră {id} nu a putut fi ștearsă ({ErrorText.Of(ex).TrimEnd('.')}); ștergeți-o manual (vssadmin delete shadows /shadow={id})"); }
+    }
+}
 
 /// <summary>Creates, counts and deletes Volume Shadow Copies through WMI Win32_ShadowCopy (ClientAccessible). Shared by the collectors that read from one shadow copy.</summary>
 internal sealed class WmiShadowCopy : WindowsSearchIndexCollector.ISnapshot

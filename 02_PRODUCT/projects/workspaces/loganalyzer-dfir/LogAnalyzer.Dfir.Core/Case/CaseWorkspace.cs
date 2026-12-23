@@ -245,10 +245,22 @@ public sealed partial class CaseWorkspace
         return d;
     }
 
-    /// <summary>Copies an external file into Raw/ (never moves the original) and registers it.</summary>
+    /// <summary>Copies a file that somebody brought into Raw/ (never moves the original) and registers it as imported: the case does not know what happened to it before.</summary>
     public EvidenceItem ImportFile(string originalPath, string source, string sourceType, TemporalType temporal,
                                    string collector, string collectorVersion, Sensitivity sensitivity = Sensitivity.Confidential,
-                                   string? parentEvidenceId = null, string notes = "", string? timezone = null)
+                                   string? parentEvidenceId = null, string notes = "", string? timezone = null) =>
+        CopyIn(originalPath, source, sourceType, temporal, collector, collectorVersion, "imported", sensitivity, parentEvidenceId, notes, timezone);
+
+    /// <summary>
+    /// The same copy for a file that a collector takes itself from its place on this station. It is registered as acquired, like the logs and the registry: nobody brought it,
+    /// and the report must not say that its history is unknown (first run on a Windows 11 desktop: 107 collected files were told as brought).
+    /// </summary>
+    public EvidenceItem CollectFile(string path, string source, string sourceType, TemporalType temporal,
+                                    string collector, string collectorVersion, Sensitivity sensitivity = Sensitivity.Confidential, string notes = "") =>
+        CopyIn(path, source, sourceType, temporal, collector, collectorVersion, "acquired", sensitivity, null, notes, null);
+
+    private EvidenceItem CopyIn(string originalPath, string source, string sourceType, TemporalType temporal, string collector, string collectorVersion,
+                                string action, Sensitivity sensitivity, string? parentEvidenceId, string notes, string? timezone)
     {
         ThrowIfReadOnly();
         var dir = RawDir(source);
@@ -257,7 +269,7 @@ public sealed partial class CaseWorkspace
         using (var dst = new FileStream(dest, FileMode.CreateNew, FileAccess.Write))
             src.CopyTo(dst);
         File.SetLastWriteTimeUtc(dest, File.GetLastWriteTimeUtc(originalPath));
-        return RegisterStored(dest, originalPath, source, sourceType, temporal, collector, collectorVersion, "imported", sensitivity, parentEvidenceId, notes, timezone: timezone);
+        return RegisterStored(dest, originalPath, source, sourceType, temporal, collector, collectorVersion, action, sensitivity, parentEvidenceId, notes, timezone: timezone);
     }
 
     /// <summary>Registers a file already written inside the case (e.g. by wevtutil). Hashes it and makes it read-only.</summary>

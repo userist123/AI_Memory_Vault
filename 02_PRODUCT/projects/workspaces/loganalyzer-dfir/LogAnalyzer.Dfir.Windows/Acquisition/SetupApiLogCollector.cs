@@ -41,7 +41,7 @@ public sealed class SetupApiLogCollector : ICollector
             try
             {
                 if (new FileInfo(f).Length > LogAnalyzer.Dfir.Devices.SetupApiLogParser.MaxLogBytes) { o.Errors.Add($"{Path.GetFileName(f)}: mai mare decât limita de citire, necopiat"); continue; }
-                o.Evidence.Add(ctx.Case.ImportFile(f, "SetupAPI", LogAnalyzer.Dfir.Devices.SetupApiLogParser.SourceTypeName, TemporalType.Historical, Name, Version));
+                o.Evidence.Add(ctx.Case.CollectFile(f, "SetupAPI", LogAnalyzer.Dfir.Devices.SetupApiLogParser.SourceTypeName, TemporalType.Historical, Name, Version));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ErrorText.Of(ex)}"); }
         }

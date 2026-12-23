@@ -77,7 +77,7 @@ public sealed class DefenderDetectionHistoryCollector : ICollector
                 if (f.Length > DefenderDetectionHistoryParser.MaxFileBytes) { o.Errors.Add($"{dir.Name}\\{f.Name}: depășește limita de citire, necopiat"); continue; }
                 try
                 {
-                    o.Evidence.Add(ws.ImportFile(f.FullName, "DefenderDetectionHistory", DefenderDetectionHistoryParser.SourceTypeName, TemporalType.Historical, DefenderDetectionHistoryParser.CollectedBy, "1.0"));
+                    o.Evidence.Add(ws.CollectFile(f.FullName, "DefenderDetectionHistory", DefenderDetectionHistoryParser.SourceTypeName, TemporalType.Historical, DefenderDetectionHistoryParser.CollectedBy, "1.0"));
                     copied++;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{dir.Name}\\{f.Name}: {ErrorText.Of(ex)}"); }

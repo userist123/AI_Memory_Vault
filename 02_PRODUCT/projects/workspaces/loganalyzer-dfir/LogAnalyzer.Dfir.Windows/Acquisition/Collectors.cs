@@ -144,7 +144,7 @@ public sealed class PrefetchCollector : ICollector
         foreach (var f in files)
         {
             ct.ThrowIfCancellationRequested();
-            try { o.Evidence.Add(ctx.Case.ImportFile(f, "Prefetch", "prefetch", TemporalType.Historical, Name, Version)); }
+            try { o.Evidence.Add(ctx.Case.CollectFile(f, "Prefetch", "prefetch", TemporalType.Historical, Name, Version)); }
             catch (IOException ex) { o.Errors.Add($"{Path.GetFileName(f)}: {ErrorText.Of(ex)}"); }
         }
         o.Status = o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
@@ -165,62 +165,6 @@ public sealed class PrefetchCollector : ICollector
         enablePrefetcher is 0 ? SourceAbsence.NotInConfiguration
         : enablePrefetcher is 1 or 3 && sysMainStart is int and not 4 && "Client".Equals(installationType, StringComparison.OrdinalIgnoreCase) ? SourceAbsence.Missing
         : SourceAbsence.Undetermined;
-}
-
-/// <summary>SRUM database (per-application network bytes, ~1h buckets). The live file is locked: copied through a VSS snapshot by esentutl.</summary>
-public sealed class SrumCollector : ICollector
-{
-    public string Name => "SrumCollector";
-    public string Version => "1.0";
-    public bool RequiresElevation => true;
-    public CollectionProfile Profiles => CollectionProfile.StandardAndUp;
-
-    public CollectorOutcome Collect(CollectorContext ctx, CancellationToken ct)
-    {
-        var src = Path.Combine(Environment.SystemDirectory, "sru", "SRUDB.dat");
-        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("SRUM: necesită drepturi de administrator", src);
-        var dir = ctx.Case.RawDir("SRUM");
-        var dest = Path.Combine(dir, "SRUDB.dat");
-        var run = ToolRunner.Run(ToolRunner.System32("esentutl.exe"), ["/y", src, "/vss", "/d", dest], Path.Combine(ctx.Case.Root, "Logs", "tools"), "esentutl_srum", TimeSpan.FromMinutes(10), ct);
-        var o = new CollectorOutcome { Tool = "esentutl.exe", ToolVersion = ToolRunner.FileVersion(ToolRunner.System32("esentutl.exe")), Source = src, ExitCode = run.ExitCode, Commands = { run.CommandLine } };
-        if (run.ExitCode != 0 || !File.Exists(dest)) { o.Status = EvidenceStatus.Failed; o.Errors.Add($"esentutl exit {run.ExitCode}"); return o; }
-        o.Evidence.Add(ctx.Case.RegisterStored(dest, src, "SRUM", "srum", TemporalType.Historical, Name, Version));
-        // Evaluation 2026-11-05: the snapshot copy is sometimes a "dirty shutdown" database (JET -550) and SRUM-network was then lost, which
-        // changed the conclusions from one run to the next. The ESE transaction logs, checkpoint and reserve logs are copied right after the
-        // database (they are readable with sharing, no second snapshot), so the parser can replay them on its working copy.
-        foreach (var aux in SrumAuxiliaryFiles(Path.GetDirectoryName(src)!))
-        {
-            ct.ThrowIfCancellationRequested();
-            var auxDest = Path.Combine(dir, Path.GetFileName(aux));
-            try
-            {
-                using (var from = new FileStream(aux, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (var to = new FileStream(auxDest, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    from.CopyTo(to);
-                o.Evidence.Add(ctx.Case.RegisterStored(auxDest, aux, "SRUM", SrumLogSourceType, TemporalType.Historical, Name, Version));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                o.Errors.Add($"jurnalul SRUM {Path.GetFileName(aux)} nu a putut fi copiat: {ErrorText.Of(ex).TrimEnd('.')} (o bază „murdară” nu mai poate fi recuperată complet)");
-                if (o.Status == EvidenceStatus.Success) o.Status = EvidenceStatus.Partial;
-            }
-        }
-        return o;
-    }
-
-    public const string SrumLogSourceType = "srum_log";
-
-    /// <summary>The ESE files beside SRUDB.dat that a recovery needs: SRU.chk, SRU*.log, SRU*.jrs (reserve logs) and SRUDB.jfm.</summary>
-    internal static IReadOnlyList<string> SrumAuxiliaryFiles(string sruDir)
-    {
-        if (!Directory.Exists(sruDir)) return [];
-        return Directory.EnumerateFiles(sruDir).Where(f =>
-        {
-            var n = Path.GetFileName(f);
-            return n.Equals("SRU.chk", StringComparison.OrdinalIgnoreCase) || n.Equals("SRUDB.jfm", StringComparison.OrdinalIgnoreCase)
-                || n.StartsWith("SRU", StringComparison.OrdinalIgnoreCase) && (n.EndsWith(".log", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".jrs", StringComparison.OrdinalIgnoreCase));
-        }).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
-    }
 }
 
 /// <summary>
@@ -280,7 +224,7 @@ public sealed class FirewallLogCollector : ICollector
                 o.Errors.Add($"{Path.GetFileName(f)}: {size / 1_048_576} MB, peste limita de {LogAnalyzer.Dfir.Network.FirewallLogParser.MaxLogBytes / 1_048_576} MB a unui jurnal de firewall (Windows îl limitează la 32 MB): nu a fost copiat");
                 continue;
             }
-            try { o.Evidence.Add(ctx.Case.ImportFile(f, "Firewall", LogAnalyzer.Dfir.Network.FirewallLogParser.SourceTypeName, TemporalType.Historical, Name, Version)); }
+            try { o.Evidence.Add(ctx.Case.CollectFile(f, "Firewall", LogAnalyzer.Dfir.Network.FirewallLogParser.SourceTypeName, TemporalType.Historical, Name, Version)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ErrorText.Of(ex)}"); }
         }
         if (enabled.Count < n.FirewallLogs.Count)
@@ -476,7 +420,7 @@ public sealed class ExecutionArtifactsCollector : ICollector
                 // the attributes, not File.Exists: a file that may not be read is not a file that is not there
                 if (File.GetAttributes(src).HasFlag(FileAttributes.ReparsePoint)) { o.Errors.Add($"{name}: necopiat, este o legătură spre alt loc, care nu este urmată"); continue; }
                 if (new FileInfo(src).Length > MaxPcaBytes) { o.Errors.Add($"{name}: necopiat, are peste {RoText.Number(MaxPcaBytes / (1024 * 1024))} MB (listele Windows sunt mult mai mici)"); continue; }
-                o.Evidence.Add(ws.ImportFile(src, "PCA", PcaLaunchParser.SourceTypeOf(name)!, TemporalType.Historical, Name, Version));
+                o.Evidence.Add(ws.CollectFile(src, "PCA", PcaLaunchParser.SourceTypeOf(name)!, TemporalType.Historical, Name, Version));
                 o.Commands.Add($"copy {src}: copiat");
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)

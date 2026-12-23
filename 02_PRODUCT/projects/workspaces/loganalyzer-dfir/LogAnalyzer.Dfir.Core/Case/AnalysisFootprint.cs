@@ -11,6 +11,9 @@ namespace LogAnalyzer.Dfir.Case;
 /// </summary>
 public sealed record AnalysisFootprint(string CaseFolder, bool LiveCollection, int ExportedLogs, int SavedHives, int OtherCopies, int Imported, int ReportsWritten)
 {
+    /// <summary>Shadow copies (VSS) that the application made on this station to copy files that Windows holds open. Each was deleted after that, or the collection says that it stayed.</summary>
+    public int ShadowCopies { get; init; }
+
     /// <summary>Temporary working folders the parsers create (and remove) on the machine that runs the analysis.</summary>
     /// Security audit #14: never %TEMP%; inside the case, or the per-user work folder when a file is read outside a case.
     public static readonly string[] TempFolders = [@"<caz>\Work\sqlite_*, srum_*, evtx_repair_* (șterse după citire)", @"<caz>\Derived\evtx_repair (copii reparate păstrate ca probe derivate, cu SHA-256 în custodie)",
@@ -38,8 +41,15 @@ public sealed record AnalysisFootprint(string CaseFolder, bool LiveCollection, i
                 reports = SharedRead.Lines(ws.CustodyJsonlPath).Count(l => l.Contains("\"output.written\"", StringComparison.Ordinal));
         }
         catch (IOException) { }
-        return new AnalysisFootprint(Generalize(ws.Root), acquired.Count > 0, logs, hives, acquired.Count - logs - hives, ev.Count - acquired.Count, reports);
+        // a copy the application derives itself from another item (a repaired log, a hive with its journal applied) was not brought by anybody
+        return new AnalysisFootprint(Generalize(ws.Root), acquired.Count > 0, logs, hives, acquired.Count - logs - hives, ev.Count(e => e.AcquisitionMethod == "imported"), reports)
+        {
+            ShadowCopies = acquired.SelectMany(e => ShadowRx.Matches(e.Notes ?? "")).Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+        };
     }
+
+    /// <summary>„… din copia de umbră {3F2A…}”: how the notes of a collected file name the shadow copy it was read from.</summary>
+    private static readonly Regex ShadowRx = new(@"copia de umbră \{[^{}]{1,64}\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
 
     public IReadOnlyList<string> Lines()
     {
@@ -56,6 +66,8 @@ public sealed record AnalysisFootprint(string CaseFolder, bool LiveCollection, i
             "Efecte secundare inevitabile: sistemul de operare poate înregistra singur pornirea aplicației și a uneltelor ei (de ex. 4688, Prefetch, jurnalul Application); " +
             "acestea aparțin analizei, nu incidentului, și au ora de după începerea cazului.",
         };
+        if (ShadowCopies > 0)
+            l.Add($"Copii de umbră ale discului (VSS), create de aplicație pentru fișierele pe care Windows le ține deschise și șterse după copiere: {ShadowCopies}. Când spațiul rezervat lor este plin, Windows o șterge singur pe cea mai veche.");
         if (Imported > 0) l.Add($"Fișiere aduse de operator și copiate în caz (originalele nu se modifică): {Imported}.");
         if (ReportsWritten > 0) l.Add($"Fișiere scrise în caz de aplicație (analiză și rapoarte, înregistrate în custodie): {ReportsWritten}.");
         return l;

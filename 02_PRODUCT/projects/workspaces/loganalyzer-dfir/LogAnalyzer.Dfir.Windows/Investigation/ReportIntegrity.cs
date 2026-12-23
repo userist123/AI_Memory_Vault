@@ -50,8 +50,11 @@ public static class ReportIntegrity
         return new Result(intact, items, banner, notices.Count > 0, deleted.Length > 0);
     }
 
-    /// <summary>A file that somebody copied into the case. What the application collected, also through the package of another station, has its history in the case (the collection record, the custody log).</summary>
-    private static bool Brought(EvidenceItem e) => e.AcquisitionMethod == "imported" && e.Collector != RemoteCollection.CollectorName;
+    /// <summary>
+    /// A file that somebody copied into the case. What the application collected, also through the package of another station, has its history in the case (the collection record, the custody log);
+    /// only the import brings files: in a case of an earlier version a collector too wrote „imported” for what it copied itself.
+    /// </summary>
+    private static bool Brought(EvidenceItem e) => e.AcquisitionMethod == "imported" && e.Collector == "Import";
 
     /// <summary>
     /// What an equal hash proves (P3-8): the file is the one that entered the case. Of a file brought by somebody the case does not know what happened to it before that hour, and the report says so

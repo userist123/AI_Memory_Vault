@@ -102,7 +102,7 @@ public sealed class ArchivedLogsCollector : ICollector
             try
             {
                 var source = s.Kind == "evtx" ? HistoricalSources.ChannelFromFileName(s.Path) : s.Kind;
-                o.Evidence.Add(ctx.Case.ImportFile(s.Path, "Historical:" + source, s.Kind == "evtx" ? "EventLog:" + source : s.Kind, TemporalType.Historical, Name, Version,
+                o.Evidence.Add(ctx.Case.CollectFile(s.Path, "Historical:" + source, s.Kind == "evtx" ? "EventLog:" + source : s.Kind, TemporalType.Historical, Name, Version,
                     notes: $"Sursă istorică ({s.Origin}): {s.Path}"));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{System.IO.Path.GetFileName(s.Path)}: {ErrorText.Of(ex)}"); }

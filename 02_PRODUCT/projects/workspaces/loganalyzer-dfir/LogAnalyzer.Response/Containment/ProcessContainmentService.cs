@@ -142,7 +142,7 @@ public sealed class ProcessContainmentService
         {
             try
             {
-                var ev = _case.ImportFile(programPath, $"incident_{incident.IncidentId}", "sample", TemporalType.CurrentSnapshot,
+                var ev = _case.CollectFile(programPath, $"incident_{incident.IncidentId}", "sample", TemporalType.CurrentSnapshot,
                     "ProcessContainmentService", DfirInfo.ApplicationVersion, Sensitivity.HighlySensitive,
                     notes: "Copie a programului izolat. Nu se execută.");
                 incident.EvidenceIds.Add(ev.EvidenceId);

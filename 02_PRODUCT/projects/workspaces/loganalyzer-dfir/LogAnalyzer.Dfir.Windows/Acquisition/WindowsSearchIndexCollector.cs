@@ -70,7 +70,7 @@ public sealed class WindowsSearchIndexCollector : ICollector
                 {
                     int rootLen = Path.GetPathRoot(p.Source)!.Length;   // "C:\" -> keep the leading separator of the rest
                     var inSnap = snapDevice.TrimEnd('\\') + p.Source[(rootLen - 1)..];
-                    var err = CopyCapped(inSnap, dest, MaxFileBytes, ct);
+                    var err = ShadowCopyFiles.CopyCapped(inSnap, dest, MaxFileBytes, ct);
                     if (err is not null) { o.Errors.Add($"{p.FileName}: {err}"); continue; }
                     note += $" Copiat din copia de umbră {snapId}, {(gather ? WindowsSearchGatherParser.GatherSameSnapshotNote : WindowsSearchIndexParser.SameSnapshotNote)}.";
                     // the common moment of the two databases: the same key in the notes of both, written by this collector only
@@ -111,37 +111,10 @@ public sealed class WindowsSearchIndexCollector : ICollector
         }
         finally
         {
-            if (snapId is not null)
-            {
-                try { _snapshot.Delete(snapId); o.Commands.Add($"Win32_ShadowCopy {snapId}: șters"); }
-                catch (Exception ex) { o.Errors.Add($"copia de umbră {snapId} nu a putut fi ștearsă ({LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')}); ștergeți-o manual (vssadmin delete shadows /shadow={snapId})"); }
-            }
+            if (snapId is not null) ShadowCopyFiles.Delete(_snapshot, snapId, o);
         }
         o.Status = o.Evidence.Count == 0 ? EvidenceStatus.Failed : o.Errors.Count > 0 || !dbCopied && plan.Any(x => x.SourceType == WindowsSearchIndexParser.SourceTypeName) ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;
-    }
-
-    /// <summary>Copies at most <paramref name="max"/> bytes; null on success, else why not (the partial copy is removed).</summary>
-    private static string? CopyCapped(string source, string dest, long max, CancellationToken ct)
-    {
-        try
-        {
-            bool tooBig;
-            using (var src = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            using (var dst = new FileStream(dest, FileMode.CreateNew, FileAccess.Write))
-            {
-                var buf = new byte[1 << 20]; long total = 0; int n;
-                while ((n = src.Read(buf, 0, (int)Math.Min(buf.Length, max + 1 - total))) > 0) { ct.ThrowIfCancellationRequested(); dst.Write(buf, 0, n); total += n; if (total > max) break; }
-                tooBig = total > max;
-            }
-            if (tooBig) { File.Delete(dest); return $"peste plafonul de {RoText.Count(max, "octet", "octeți")} în copia de umbră; necopiat"; }
-            return null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            try { if (File.Exists(dest)) File.Delete(dest); } catch (IOException) { }
-            return $"nu a putut fi copiat din copia de umbră ({LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')})";
-        }
     }
 
     /// <summary>Creates and deletes one Volume Shadow Copy. Replaced in tests; the default uses WMI Win32_ShadowCopy (ClientAccessible).</summary>

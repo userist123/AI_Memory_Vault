@@ -990,6 +990,7 @@ public sealed class InvestigationPipeline
             {
                 var liveHere = ws.LoadEvidence().Where(e => e.Collector is { Length: > 0 } c && c != "Import" && !c.Contains("remote package", StringComparison.OrdinalIgnoreCase)
                                                      && !string.Equals(e.AcquisitionMethod, "imported", StringComparison.OrdinalIgnoreCase)   // review round 2 LOW-1: Host is the case host for every item
+                                                     && !e.Source.StartsWith("Historical:", StringComparison.Ordinal)   // Windows.old and archived logs: of an earlier time, maybe of an earlier installation
                                                      && string.Equals(e.Host, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
                                  .Select(e => e.EvidenceId).ToHashSet(StringComparer.Ordinal);
                 var calibrated = SignatureCalibration.Apply(found, p => StationPath.OffStation(p).Length == 0 && File.Exists(p), Native.Authenticode.Verify, ArtifactPathResolver.ForThisStation().Resolve,

@@ -74,7 +74,7 @@ public sealed class RecentItemsCollector : ICollector
             {
                 ct.ThrowIfCancellationRequested();
                 if (f.Length == 0 || f.Length > maxBytes) { if (f.Length > maxBytes) o.Errors.Add($"{sid}: {f.Name} depășește limita de citire, necopiat"); continue; }
-                try { o.Evidence.Add(ws.ImportFile(f.FullName, "Recent:" + sid, sourceType, TemporalType.Historical, Name, Version)); }
+                try { o.Evidence.Add(ws.CollectFile(f.FullName, "Recent:" + sid, sourceType, TemporalType.Historical, Name, Version)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{sid}: {f.Name}: {ErrorText.Of(ex)}"); }
             }
         }

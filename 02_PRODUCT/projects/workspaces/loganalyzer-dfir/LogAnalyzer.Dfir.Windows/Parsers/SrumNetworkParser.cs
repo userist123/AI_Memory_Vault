@@ -164,7 +164,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
             {
                 var db = new EseReadOnlyDatabase(copy);
                 _lastRecovery = $"baza SRUM copiată era „murdară” (JET -550); recuperată pe copia de lucru cu jurnalele ESE {string.Join(", ", logs.Select(l => l.EvidenceId))} " +
-                                $"(amprente verificate; {run.CommandLine}, cod {run.ExitCode}); originalul din caz nu a fost modificat";
+                                $"(amprente verificate; esentutl /r, cod {run.ExitCode}); originalul din caz nu a fost modificat";
                 return db;
             }
             catch (InvalidOperationException again)
@@ -208,14 +208,20 @@ public sealed class SrumNetworkParser : EvidenceParserBase
 
     /// <summary>
     /// The gap of a recovered database. When the notes of the item say the set is of different moments (remote package, step 3), the gap says so and the
-    /// missing records become likely, not only possible: the logs replayed are not those of the moment the database was copied.
+    /// missing records become likely, not only possible: the logs replayed are not those of the moment the database was copied. When the collector of this station
+    /// took the set from one shadow copy (<paramref name="oneMoment"/>), nothing is missing: it is only a note.
     /// </summary>
-    internal static EvidenceGap RecoveryGap(string recovered, string itemNotes)
+    internal static EvidenceGap RecoveryGap(string recovered, string itemNotes, bool oneMoment = false)
     {
+        if (oneMoment)
+            return new EvidenceGap("SRUM (recuperare)", EvidenceStatus.Success, recovered + "; " + LogAnalyzer.Dfir.Windows.Acquisition.SrumCollector.OneMomentNote + ", deci nu lipsește nimic din ce era scris atunci pe disc", "", "", "");
         const string better = "o copie SRUDB.dat cu oprire curată sau un set luat dintr-o singură copie de umbră";
         if (itemNotes.Contains(LogAnalyzer.Dfir.Windows.Acquisition.RemoteCollection.SrumMixedMomentNote, StringComparison.Ordinal))
             return new EvidenceGap("SRUM (recuperare)", EvidenceStatus.Partial,
                 recovered + "; jurnalele ESE folosite NU sunt din același moment cu baza (" + LogAnalyzer.Dfir.Windows.Acquisition.RemoteCollection.SrumMixedMomentNote + ")",
+                "Înregistrările necomise la momentul copierii bazei pot lipsi sau pot fi incomplete: jurnalele copiate sunt din alt moment", better, "Probabil");
+        if (itemNotes.Contains(LogAnalyzer.Dfir.Windows.Acquisition.SrumCollector.MixedMomentNote, StringComparison.Ordinal))
+            return new EvidenceGap("SRUM (recuperare)", EvidenceStatus.Partial, recovered + "; " + LogAnalyzer.Dfir.Windows.Acquisition.SrumCollector.MixedMomentNote,
                 "Înregistrările necomise la momentul copierii bazei pot lipsi sau pot fi incomplete: jurnalele copiate sunt din alt moment", better, "Probabil");
         if (itemNotes.Contains(LogAnalyzer.Dfir.Windows.Acquisition.RemoteCollection.SrumUnprovenMomentNote, StringComparison.Ordinal))
             return new EvidenceGap("SRUM (recuperare)", EvidenceStatus.Partial,
@@ -230,7 +236,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
         var (network, connectivity, connError, netError) = ReadAllWithTables(fullPath, ct);
         if (netError.Length > 0) result.Gaps.Add(NetworkTableMissingGap(netError));
         if (_lastRecovery is { Length: > 0 } recovered)
-            result.Gaps.Add(RecoveryGap(recovered, item.Notes ?? ""));
+            result.Gaps.Add(RecoveryGap(recovered, item.Notes ?? "", LogAnalyzer.Dfir.Windows.Acquisition.SrumCollector.FromOneMoment(item)));
         foreach (var c in connectivity)
         {
             sink.Add(new TimelineEvent
