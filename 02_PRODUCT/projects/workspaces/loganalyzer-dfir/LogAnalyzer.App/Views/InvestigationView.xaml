@@ -24,6 +24,24 @@
             <Setter Property="ToolTipService.ShowDuration" Value="60000"/>
             <Style.Triggers><DataTrigger Binding="{Binding RelativeSource={RelativeSource Self}, Path=Content.Text}" Value=""><Setter Property="ToolTip" Value="{x:Null}"/></DataTrigger></Style.Triggers>
         </Style>
+        <!-- a long text in a table takes three lines at most (CaseTableLayout.TextMaxHeight): the whole of it is in the tooltip of the cell and in the sheet of the row -->
+        <Style x:Key="ThreeLineTextStyle" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="MaxHeight" Value="53"/>
+        </Style>
+        <Style x:Key="TwoLineTextStyle" TargetType="TextBlock" BasedOn="{StaticResource ThreeLineTextStyle}">
+            <Setter Property="MaxHeight" Value="36"/>
+        </Style>
+        <!-- what a table hides on a narrow window (CaseTableLayout) -->
+        <Style x:Key="HiddenColumnsStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Height" Value="18"/>
+            <Setter Property="Margin" Value="2,2,0,0"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
         <!-- one row of the list at the left; Tag = the group title printed above its first row -->
         <Style x:Key="NavItemStyle" TargetType="TabItem">
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
@@ -360,7 +378,7 @@
                 </Style>
             </TextBlock.Style>
         </TextBlock>
-        <TabControl x:Name="ResultSections" AutomationProperties.Name="Rezultatele investigației" AutomationProperties.AutomationId="InvestigationSections" Grid.Row="2" ctrl:PageFill.MinHeight="560" TabStripPlacement="Left" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
+        <TabControl x:Name="ResultSections" AutomationProperties.Name="Rezultatele investigației" AutomationProperties.AutomationId="InvestigationSections" Grid.Row="2" ctrl:PageFill.MinHeight="560" Loaded="Sections_Loaded" TabStripPlacement="Left" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
             <TabControl.Template>
                 <ControlTemplate TargetType="TabControl">
                     <Grid KeyboardNavigation.TabNavigation="Local">
@@ -405,25 +423,28 @@
             <TabItem Header="Constatări" Style="{StaticResource NavItemStyle}" IsSelected="{Binding IsFindingsSelected, Mode=TwoWay}">
                 <Grid Margin="8">
                     <Grid.RowDefinitions>
-                        <!-- tester T1-11: 1,5 rows of 18 were visible; the list keeps room for 8 -->
-                        <RowDefinition Height="3*" MinHeight="330"/>
+                        <!-- T1-11, T5-6: the list keeps room for whole rows (CaseTableLayout.WholeRows) -->
+                        <RowDefinition Height="5*" MinHeight="330"/>
                         <RowDefinition Height="8"/>
-                        <RowDefinition Height="2*" MinHeight="120"/>
+                        <RowDefinition Height="3*" MinHeight="120"/>
                     </Grid.RowDefinitions>
                     <!-- The grid stays; the card below is the panel of the selected finding (WP6a, U4). -->
-                    <DataGrid HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" AutomationProperties.Name="Constatări" Grid.Row="0" ItemsSource="{Binding Findings}" SelectedItem="{Binding SelectedFinding}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single">
+                    <DockPanel Grid.Row="0">
+                    <TextBlock x:Name="FindingsHidden" DockPanel.Dock="Bottom" Style="{StaticResource HiddenColumnsStyle}" Visibility="Collapsed"/>
+                    <DataGrid x:Name="FindingsGrid" SizeChanged="Findings_SizeChanged" VirtualizingPanel.ScrollUnit="Pixel" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" AutomationProperties.Name="Constatări" ItemsSource="{Binding Findings}" SelectedItem="{Binding SelectedFinding}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="110" MinWidth="110"/>
-                            <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="320"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                            <DataGridTextColumn Header="Clasificare" Binding="{Binding Classification, Converter={x:Static local:ClassificationWordingConverter.Instance}}" Width="110" MinWidth="110"/>
-                            <DataGridTextColumn Header="Stare" Binding="{Binding Status, Converter={x:Static local:StandardStateLabelConverter.Instance}}" Width="130" MinWidth="130"/>
-                            <DataGridTextColumn Header="Verificare" Binding="{Binding Verification.State, Converter={x:Static local:StandardStateLabelConverter.Instance}}" Width="120" MinWidth="120"/>
-                            <DataGridTextColumn Header="{local:ClockHeader Prima}" Binding="{local:TableTime FirstSeenUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="FirstSeenUtc" Width="120" MinWidth="120"/>
-                            <DataGridTextColumn Header="Tehnic: regulă" Binding="{Binding RuleId}" Width="170" MinWidth="170"/>
-                            <DataGridTextColumn Header="Tehnic: titlu" Binding="{Binding Title}" Width="2*" MinWidth="130"/>
-                            <DataGridTextColumn Header="Tehnic: detalii" Binding="{Binding Description}" Width="3*" MinWidth="140"/>
+                            <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" SortMemberPath="Severity" Width="110" MinWidth="110"/>
+                            <DataGridTextColumn x:Name="FindingsText" Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="260" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                            <DataGridTextColumn Header="Clasificare" Binding="{Binding Classification, Converter={x:Static local:ClassificationWordingConverter.Instance}}" SortMemberPath="Classification" Width="130" MinWidth="130" ElementStyle="{StaticResource TwoLineTextStyle}"/>
+                            <DataGridTextColumn Header="Stare" Binding="{Binding Status, Converter={x:Static local:StandardStateLabelConverter.Instance}}" SortMemberPath="Status" Width="130" MinWidth="130" ElementStyle="{StaticResource TwoLineTextStyle}"/>
+                            <DataGridTextColumn Header="Verificare" Binding="{Binding Verification.State, Converter={x:Static local:StandardStateLabelConverter.Instance}}" SortMemberPath="Verification.State" Width="120" MinWidth="120" ElementStyle="{StaticResource TwoLineTextStyle}"/>
+                            <DataGridTextColumn Header="{local:ClockHeader Prima}" Binding="{local:TableTime FirstSeenUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="FirstSeenUtc" Width="135" MinWidth="135"/>
+                            <DataGridTextColumn Header="Tehnic: regulă" Binding="{Binding RuleId}" SortMemberPath="RuleId" Width="170" MinWidth="170"/>
+                            <DataGridTextColumn Header="Tehnic: titlu" Binding="{Binding Title}" SortMemberPath="Title" Width="260" MinWidth="130" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                            <DataGridTextColumn Header="Tehnic: detalii" Binding="{Binding Description}" SortMemberPath="Description" Width="320" MinWidth="140" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    </DockPanel>
                     <TextBlock Grid.Row="0" Text="{Binding FindingsEmpty}" Style="{StaticResource EmptyLineStyle}"/>
                     <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch" AutomationProperties.Name="Separator între lista de constatări și fișa constatării" Focusable="False"/>
                     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
@@ -709,10 +730,10 @@
                         <RowDefinition Height="3*"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="{Binding SequenceSummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <DataGrid HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Constatări de tip secvență" Grid.Row="1" ItemsSource="{Binding SequenceFindings}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="0,0,0,6">
+                    <DataGrid VirtualizingPanel.ScrollUnit="Pixel" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" AutomationProperties.Name="Constatări de tip secvență" Grid.Row="1" ItemsSource="{Binding SequenceFindings}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="0,0,0,6">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
-                            <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="320"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                            <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="320" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                             <DataGridTextColumn Header="Tehnic: regulă" Binding="{Binding RuleId}" Width="200" MinWidth="200"/>
                             <DataGridTextColumn Header="{local:ClockHeader Prima}" Binding="{local:TableTime FirstSeenUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="FirstSeenUtc" Width="120" MinWidth="120"/>
                             <DataGridTextColumn Header="Cine (din dovezi)" Binding="{Binding User}" Width="*" MinWidth="160"/>
@@ -779,8 +800,9 @@
                         </StackPanel>
                         <ListBox Grid.Column="2" ItemsSource="{Binding SelectedEventNotes}" MaxHeight="80" AutomationProperties.Name="Marcajul și notele evenimentului ales"/>
                     </Grid>
+                    <TextBlock x:Name="TimelineHidden" DockPanel.Dock="Bottom" Style="{StaticResource HiddenColumnsStyle}" Visibility="Collapsed"/>
                     <Grid>
-                    <DataGrid AutomationProperties.Name="Cronologie" ItemsSource="{Binding Timeline}" SelectedItem="{Binding SelectedTimelineEvent}" SelectionMode="Single" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" EnableRowVirtualization="True" CellStyle="{StaticResource TipCellStyle}">
+                    <DataGrid x:Name="TimelineGrid" SizeChanged="Timeline_SizeChanged" VirtualizingPanel.ScrollUnit="Pixel" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Cronologie" ItemsSource="{Binding Timeline}" SelectedItem="{Binding SelectedTimelineEvent}" SelectionMode="Single" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" EnableRowVirtualization="True" CellStyle="{StaticResource TipCellStyle}">
                         <DataGrid.ContextMenu>
                             <ContextMenu Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
                                 <MenuItem Header="Exportă cronologia filtrată (CSV)" Command="{Binding ExportCaseTimelineCommand}"/>
@@ -793,13 +815,13 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="&#xE734;" Binding="{Binding Converter={x:Static local:BookmarkMarkConverter.Instance}}" Width="34" MinWidth="34"><DataGridTextColumn.HeaderTemplate><DataTemplate><TextBlock Text="{Binding}" FontFamily="{StaticResource IconFontFamily}" ToolTip="Marcat" AutomationProperties.HelpText="Marcaj"/></DataTemplate></DataGridTextColumn.HeaderTemplate><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource IconFontFamily}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                            <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime Time.Utc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="Time.Utc" Width="140" MinWidth="140"/>
-                            <DataGridTextColumn Header="Sursă" Binding="{Binding Source}" Width="1.3*" MinWidth="70"/>
-                            <DataGridTextColumn Header="ID" Binding="{Binding EventId}" Width="55" MinWidth="55"/>
-                            <DataGridTextColumn Header="Proces" Binding="{Binding Process}" Width="*" MinWidth="70"/>
-                            <DataGridTextColumn Header="Utilizator" Binding="{Binding User}" Width="*" MinWidth="160"/>
-                            <DataGridTextColumn Header="Rezumat" Binding="{Binding Summary, Converter={x:Static local:SecretFreeConverter.Instance}}" Width="4*" MinWidth="80"/>
-                            <DataGridTextColumn Header="Probă" Binding="{Binding EvidenceId}" Width="85" MinWidth="85"/>
+                            <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime Time.Utc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="Time.Utc" Width="155" MinWidth="155"/>
+                            <DataGridTextColumn Header="Sursă" Binding="{Binding Source}" SortMemberPath="Source" Width="Auto" MinWidth="70" MaxWidth="230"/>
+                            <DataGridTextColumn Header="ID" Binding="{Binding EventId}" SortMemberPath="EventId" Width="Auto" MinWidth="55" MaxWidth="120"/>
+                            <DataGridTextColumn Header="Proces" Binding="{Binding Process}" SortMemberPath="Process" Width="Auto" MinWidth="80" MaxWidth="170"/>
+                            <DataGridTextColumn Header="Utilizator" Binding="{Binding User}" SortMemberPath="User" Width="Auto" MinWidth="90" MaxWidth="170"/>
+                            <DataGridTextColumn Header="Rezumat" Binding="{Binding Summary, Converter={x:Static local:SecretFreeConverter.Instance}}" Width="*" MinWidth="200" ElementStyle="{StaticResource TwoLineTextStyle}"/>
+                            <DataGridTextColumn Header="Probă" Binding="{Binding EvidenceId}" SortMemberPath="EvidenceId" Width="90" MinWidth="90"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock Text="{Binding TimelineEmpty}" Style="{StaticResource EmptyLineStyle}"/>
@@ -843,19 +865,15 @@
             </TabItem>
             <TabItem Header="Ascunderea sau ștergerea urmelor" Style="{StaticResource NavExpertItemStyle}">
                 <Grid>
-                <DataGrid HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Verificări anti-forensics" Margin="8" ItemsSource="{Binding AntiForensics}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                <DataGrid VirtualizingPanel.ScrollUnit="Pixel" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" AutomationProperties.Name="Verificări anti-forensics" Margin="8" ItemsSource="{Binding AntiForensics}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Plain}" Width="2*" MinWidth="150">
-                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Plain}" Width="3*" MinWidth="200" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                         <DataGridTextColumn Header="Id" Binding="{Binding Id}" Width="55" MinWidth="55"/>
-                        <DataGridTextColumn Header="Tehnică" Binding="{Binding Technique}" Width="1.6*" MinWidth="80"/>
+                        <DataGridTextColumn Header="Tehnică" Binding="{Binding Technique}" Width="1.6*" MinWidth="110" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                         <DataGridTextColumn Header="ATT&amp;CK" Binding="{Binding Attack}" Width="100" MinWidth="100"/>
                         <DataGridTextColumn Header="Rezultat" Binding="{Binding ResultText}" Width="115" MinWidth="115"/>
                         <DataGridTextColumn Header="Probe" Binding="{Binding Evidence.Count}" Width="70" MinWidth="70"/>
-                        <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="4*" MinWidth="180">
-                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="4*" MinWidth="200" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
                 <TextBlock Text="{Binding AntiForensicsEmpty}" Style="{StaticResource EmptyLineStyle}"/>
@@ -881,10 +899,10 @@
                     </WrapPanel>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding AirGapSummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding RegisterLine}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <DataGrid HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" MinHeight="330" AutomationProperties.Name="Constatări de integritate air-gap" ItemsSource="{Binding AirGapFindings}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                    <DataGrid VirtualizingPanel.ScrollUnit="Pixel" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" MinHeight="330" AutomationProperties.Name="Constatări de integritate air-gap" ItemsSource="{Binding AirGapFindings}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
-                            <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="320"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                            <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="320" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                             <DataGridTextColumn Header="Subcategorie" Binding="{Binding AirGap.Subcategory}" Width="120" MinWidth="120"/>
                             <DataGridTextColumn Header="Tehnic: regulă" Binding="{Binding RuleId}" Width="170" MinWidth="170"/>
                             <DataGridTextColumn Header="Canal" Binding="{Binding AirGap.Channel}" Width="150" MinWidth="150"/>
