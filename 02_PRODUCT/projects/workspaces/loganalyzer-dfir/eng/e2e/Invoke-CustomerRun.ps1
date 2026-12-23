@@ -3,13 +3,13 @@
   Runs a published edition on a real Windows desktop the way a customer does and says what it saw.
 .DESCRIPTION
   Activation with a licence issued by LogAnalyzer.KeyGen for the hardware ID shown by the application, the first administrator, the first-run
-  guide, every page of the menu, the station control with its PDF report, an investigation of this station with its report, the demonstration
+  guide, the lock of the session, every page of the menu, the station control with its PDF report, an investigation of this station with its report, the demonstration
   case when there is one, a very large log when asked, then a second start. Everything
   goes through the windows of the application (UI Automation for reading and typing, the real mouse for clicking), nothing through its code.
   Exit 0 = every step passed. A step that fails is an error annotation, a picture in the output folder and exit code 1; the later steps still run
   when they can. Runs under Windows PowerShell 5.1 (UI Automation is part of the .NET Framework there).
-  On a desktop that takes no mouse (tried on a window of this script; the Windows 11 machines of GitHub) the buttons are pressed the way a screen reader
-  presses them, and the wheel is not tried; the output says so.
+  On a desktop that takes no mouse (tried on a window of this script) the buttons are pressed the way a screen reader presses them, and the wheel is not
+  tried; the output says so. The page of the Windows setup that covers the desktop of the Windows 11 machines of GitHub is closed first.
 .EXAMPLE
   ./eng/e2e/Invoke-CustomerRun.ps1 -Exe $exe -KeyGen $keygen -PrivateKey $key -Module insula -OutputDirectory $out
 #>
@@ -415,6 +415,18 @@ function Test-Mouse {
     } finally { $form.Close(); $form.Dispose() }
 }
 
+# A page of the Windows setup ('Microsoft account') lies over the whole desktop of the Windows 11 machines of GitHub, whose first sign-in nobody has finished. It is closed only there.
+function Close-SetupPage {
+    if ($env:GITHUB_ACTIONS -ne 'true') { return $false }
+    foreach ($name in 'WWAHost', 'explorer') {       # Windows starts the second one again by itself, without its half of the page
+        if (-not ([LaDesk]::OnScreen() | Where-Object { $_ -like 'WWAHost (*' -or $_ -like '*`[Shell_OOBEProxy`]*' })) { break }
+        Get-Process -Name $name -ErrorAction SilentlyContinue | Stop-Process -Force
+        Write-Host "  pagina de pregătire a Windows acoperă ecranul: $name oprit"
+        Start-Sleep -Seconds 5
+    }
+    return $true
+}
+
 function Invoke-Click($Element) {
     try { $Element.SetFocus() } catch { }
     Start-Sleep -Milliseconds 120
@@ -491,7 +503,7 @@ function Step([string] $Name, [scriptblock] $Body) {
     Write-Host "::group::$Name"
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $ok = $false
-    try { & $Body; $ok = $true }
+    try { Open-IdleLock; & $Body; $ok = $true }
     catch {
         Add-Problem "$Name`: $($_.Exception.Message)"
         Write-Host $_.ScriptStackTrace
@@ -506,6 +518,29 @@ function Step([string] $Name, [scriptblock] $Body) {
     Write-Host '::endgroup::'
     Write-Host ('{0} {1} ({2:0.0} s)' -f $(if ($ok) { 'OK    ' } else { 'EȘEC  ' }), $Name, $clock.Elapsed.TotalSeconds)
     return $ok
+}
+
+# The window of a locked session; nothing while the session is open.
+function Get-LockWindow {
+    foreach ($w in @(Get-AppWindows | Where-Object { $_.Title -like '*autentificare*' })) { if ((Get-Texts $w 40) -contains 'Sesiune blocată') { return $w } }
+}
+
+function Send-Password($Lock, [string] $Word) {
+    Set-Value (Find-Element $Lock 'Parolă' $Type::Edit) $Word
+    Invoke-Click (Find-Element $Lock 'Deblochează' $Type::Button)
+}
+
+function Open-Session($Lock) {
+    Send-Password $Lock $password
+    if (-not (Wait-NoWindow '*autentificare*' 20)) { throw "sesiunea nu s-a deblocat: $(Get-IdText $Lock 'StatusText')" }
+}
+
+# After ten minutes without the mouse or the keyboard the session locks. What UI Automation presses is nobody at the station, so without a mouse this happens in the middle of the run.
+function Open-IdleLock {
+    $lock = Get-LockWindow
+    if (-not $lock) { return }
+    Write-Host "  sesiunea era blocată: $(Get-IdText $lock 'IntroText')"
+    Open-Session $lock
 }
 
 function Wait-Dialog([int] $Seconds, [string] $What) {
@@ -551,12 +586,17 @@ function Assert-NoMessage([string] $Where) {
 # What must never be read on a screen: names of types, exceptions, unresolved bindings.
 $Leak = 'System\.[A-Z]\w+\.|NullReference|InvalidOperation|Exception\b|\{Binding|\bNaN\b|LogAnalyzer\.(?!(Standalone|Retea|Internet)\b)\w+\.\w+'
 # The text of an event or of a script found on the station may hold such words: it is evidence, not a text of the application.
-$Evidence = 'HostApplication|Host Version|EncodedCommand|powershell|PowerShell|CommandLine'
+$Evidence = 'HostApplication|Host Version|EncodedCommand|powershell|PowerShell|CommandLine|Volume correlation Id'
 
 function Read-Page([string] $Name, $Main) {
     $texts = Get-Texts $Main
     Write-Host "  $Name`: $($texts.Count) texte pe ecran"
-    $bad = @($texts | Where-Object { $_ -match $Leak -and ($_ -match '\{Binding' -or $_ -notmatch $Evidence) } | ForEach-Object { $_.Substring(0, [Math]::Min(200, $_.Length)) } | Select-Object -Unique)
+    $bad = @($texts | ForEach-Object {
+            if ($_ -match $Leak) {
+                $word = $Matches[0]
+                if ($word -eq '{Binding' -or $_ -notmatch $Evidence) { "'$word' în: $($_.Substring(0, [Math]::Min(200, $_.Length)))" }
+            }
+        } | Select-Object -Unique)
     foreach ($t in $bad | Select-Object -First 5) { Add-Problem "pagina '$Name' arată un text intern: $t" }
     if ($bad.Count -gt 5) { Add-Problem "pagina '$Name': încă $($bad.Count - 5) texte interne" }
     return $texts
@@ -791,6 +831,7 @@ function Get-NewFiles([datetime] $Since, [string] $Filter) {
 
 Write-Host "Ecran: $([LaDesk]::Screen); $([LaDesk]::Enlarge(1920, 1080)); acum $([LaDesk]::Screen)"
 $script:Mouse = Test-Mouse
+if (-not $script:Mouse -and (Close-SetupPage)) { $script:Mouse = Test-Mouse }
 Write-Host "Windows: $((Get-CimInstance Win32_OperatingSystem).Caption), build $([Environment]::OSVersion.Version.Build), $env:PROCESSOR_ARCHITECTURE; maus: $(if ($script:Mouse) { 'da' } else { 'NU: butoanele se apasă prin UI Automation, rotița nu se încearcă' })"
 $account = 'admin.proba'
 $password = 'Proba-' + [guid]::NewGuid().ToString('N').Substring(0, 16) + '!'
@@ -863,6 +904,33 @@ if ($ready) {
     [void](Step 'Pagina de pornire' {
         Save-Picture $main 'acasa'
         Read-Page 'Acasă' $main | Select-Object -First 40 | ForEach-Object { Write-Host "    | $_" }
+    })
+
+    [void](Step 'Blocarea sesiunii' {
+        Invoke-Click ((Get-Root $main).FindFirst($Below, (New-Object Windows.Automation.PropertyCondition($AE::AutomationIdProperty, 'OperatorButton'))))
+        $item = $null; $until = (Get-Date).AddSeconds(10)
+        while (-not $item -and (Get-Date) -lt $until) {      # the menu is a window of its own, without a title
+            Start-Sleep -Milliseconds 300
+            foreach ($w in Get-AppWindows) { if (-not $item) { $item = (Get-Root $w).FindFirst($Below, (New-Condition 'Blochează acum' $Type::MenuItem)) } }
+        }
+        if (-not $item) { throw "meniul utilizatorului nu are 'Blochează acum'" }
+        Invoke-Click $item
+        $lock = $null; $until = (Get-Date).AddSeconds(15)
+        while (-not $lock -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 300; $lock = Get-LockWindow }
+        if (-not $lock) { throw 'sesiunea nu s-a blocat' }
+        Start-Sleep -Milliseconds 800
+        Save-Picture $lock 'sesiune-blocata'
+        Write-Host "  $(Get-IdText $lock 'IntroText')"
+        $left = @(Get-AppWindows | Where-Object { $_.Handle -ne $lock.Handle } | ForEach-Object { "[$($_.Class)] '$($_.Title)'" })
+        if ($left.Count -gt 0) { Add-Problem "cu sesiunea blocată se mai văd ferestre ale aplicației: $($left -join '; ')" }
+        Send-Password $lock 'nu-este-parola-1234!'
+        Start-Sleep -Seconds 3
+        if (-not (Get-LockWindow)) { throw 'sesiunea s-a deblocat cu o parolă greșită' }
+        Write-Host "  cu altă parolă: $(Get-IdText $lock 'StatusText')"
+        Save-Picture $lock 'sesiune-blocata-refuz'
+        Open-Session $lock
+        [void](Wait-Main 15)
+        Assert-NoMessage 'după deblocare'
     })
 
     [void](Step 'Toate paginile' {
