@@ -16,13 +16,15 @@ public sealed partial class PiiMasker
     // the fields that repeat such a text whole
     private static readonly HashSet<string> TypedFields = new(StringComparer.OrdinalIgnoreCase) { "RemoteAddress", "SavedSession", "SearchedText" };
 
-    private static readonly string[] TypedSigns = [" de rețea", ", sesiunea „", @"\Sessions\", ConnectionsFromHere.NotAnAddress, "Text căutat în File Explorer", @"\EMDMgmt\"];
+    private static readonly string[] TypedSigns = [" de rețea", ", sesiunea „", @"\Sessions\", ConnectionsFromHere.NotAnAddress, "Text căutat în File Explorer", @"\EMDMgmt\", "RemoteAddress=", "SavedSession=", "SearchedText="];
     private static readonly Regex TypedText = Make(
         // the server stays for the patterns of the names, what follows it does not
         @"(?<pre>(?:unitatea de rețea [^„\r\n]{1,24} spre|unităților de rețea:) „(?:\\\\[^\\”\r\n]{1,260}\\|[A-Za-z]{2,8}://[^/”\r\n]{1,260}/))[^”\r\n]+" +
         @"|(?<pre>Adresă salvată în (?:PuTTY|WinSCP), sesiunea „)[^”\r\n]+" +
         @"|(?<pre>Text căutat în File Explorer, păstrat [^\r\n]{1,300}?: „)[^”\r\n]+" +
         @"|(?<pre>\\(?:PuTTY|WinSCP 2)\\Sessions\\)[^\\\r\n]+" +
+        // the same in the quote of a row, „SearchedText=…; ValueName=0”: the text may hold „; ” itself, so nothing after it is trusted to be another field
+        @"|(?<pre>(?<![\p{L}\p{N}_])(?:RemoteAddress|SavedSession|SearchedText)=)[^\r\n]+" +
         // the serial of the volume, written there as a decimal number
         @"|(?<pre>\\EMDMgmt\\[^\r\n]{0,2000}_)[0-9]{1,10}(?=$|[\\\s”);,])" +
         @"|(?<pre>„)[^„”\r\n]+(?=”" + Regex.Escape(ConnectionsFromHere.NotAnAddress) + ")");

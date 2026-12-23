@@ -48,13 +48,13 @@ public sealed class ConnectionsFromHereTests : IDisposable
         return k;
     }
 
-    private (List<TimelineEvent> Rows, ParseResult Result) Parse(Action<RegfBuilder.Key> fill, string originalPath = @"C:\Users\user\NTUSER.DAT", Action<byte[]>? change = null)
+    private (List<TimelineEvent> Rows, ParseResult Result) Parse(Action<RegfBuilder.Key> fill, string originalPath = @"C:\Users\user\NTUSER.DAT", Action<byte[]>? change = null, bool withSearches = false)
     {
         var file = Hive(fill, change);
         var item = new EvidenceItem { EvidenceId = "EV-1", CaseId = "C", Source = "Registry", SourceType = "ntuser_hive", StoredPath = file, OriginalPath = originalPath };
         var sink = new ListSink();
         var r = new UserHiveParser().Parse(item, file, sink, default);
-        return (sink.Events.Where(e => e.Source == ConnectionsFromHere.EventSource).ToList(), r);
+        return (sink.Events.Where(e => e.Source == ConnectionsFromHere.EventSource || withSearches && e.Source == UserActivityAnalysis.Searches).ToList(), r);
     }
 
     [Fact]
@@ -270,6 +270,27 @@ public sealed class ConnectionsFromHereTests : IDisposable
             }
             var drive = masker.Mask(timeline.Single(e => e.Summary.Contains("unitatea de rețea Z:")).Summary);
             Assert.Matches(@"^Conexiune pornită de la această stație: unitatea de rețea Z: spre „\\\\Statie-\d+\\\[ascuns\]”, cu numele de utilizator „Utilizator-\d+”; urma este păstrată în profilul „Utilizator-\d+”\. ", drive);
+        }
+    }
+
+    /// <summary>A finding that cites such a row prints its fields as a quote, „RemoteAddress=…; SavedSession=…”: there the masker sees no sentence.</summary>
+    [Fact]
+    public void The_quote_of_a_row_hides_as_much_as_the_row()
+    {
+        var (rows, _) = Parse(k =>
+        {
+            Station(k);
+            k.Sub(UserActivity.SearchesKey).Value("0", RegfBuilder.Binary, Encoding.Unicode.GetBytes("Lalelelor; strada=Mariei\0"));
+        }, @"C:\Users\stoenescu\NTUSER.DAT", withSearches: true);
+        Assert.Equal(8, rows.Count);
+        var masker = PiiMasker.FromTimeline(rows);
+        foreach (var e in rows)
+        {
+            var quote = LogAnalyzer.Dfir.Integrity.EvidenceQuote.From(e).Quote;
+            Assert.Matches("(RemoteAddress|SearchedText)=", quote);
+            var masked = masker.Mask(quote);
+            Assert.All(Secrets, s => Assert.DoesNotContain(s, masked, StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(masked, masker.Mask(masked));
         }
     }
 
