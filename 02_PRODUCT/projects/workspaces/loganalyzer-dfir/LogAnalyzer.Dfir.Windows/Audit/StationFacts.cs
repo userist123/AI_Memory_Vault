@@ -218,6 +218,12 @@ public sealed class StationFacts
 
 public static class StationFactCollector
 {
+    /// <summary>The audit policy could not be read: the reason follows the rights the application really has (T13-6).</summary>
+    public static EvidenceGap AuditPolicyGap(bool isAdministrator) => new("Politica de audit", EvidenceStatus.NotAvailable,
+        isAdministrator ? "nu a putut fi citită, deși aplicația rulează cu drepturi de administrator" : "nu poate fi citită fără drepturi de administrator",
+        "Nu se poate spune ce activitate înregistrează stația", "auditpol /get /category:* (administrator)",
+        isAdministrator ? "Citirea politicii de audit cu auditpol, pe stație" : "Cu drepturi de administrator");
+
     // Channel → event IDs read for the control audit.
     public static readonly IReadOnlyDictionary<string, int[]> Queries = new Dictionary<string, int[]>
     {
@@ -288,8 +294,7 @@ public static class StationFactCollector
         Try(facts, "Politica de parole", () => facts.PasswordPolicy = LocalPasswordPolicy.Query());
         Try(facts, "Politica de audit", () => facts.AuditPolicy = AuditPolicy.Query() is { } ap ? new Dictionary<string, AuditSetting>(ap) : null);
         if (facts.AuditPolicy is null && !facts.Gaps.Any(g => g.Artifact == "Politica de audit"))
-            facts.Gaps.Add(new EvidenceGap("Politica de audit", EvidenceStatus.NotAvailable, "nu poate fi citită fără drepturi de administrator",
-                "Nu se poate spune ce activitate înregistrează stația", "auditpol /get /category:* (administrator)", "Cu drepturi de administrator"));
+            facts.Gaps.Add(AuditPolicyGap(facts.IsAdministrator));
         Try(facts, "Setări de securitate", () => ReadSettings(facts));
         Try(facts, "Setări de securitate (extinse)", () => ReadSettingsWave2(facts));
         Try(facts, "Setări de securitate (stație izolată)", () => ReadSettingsWave3(facts));
