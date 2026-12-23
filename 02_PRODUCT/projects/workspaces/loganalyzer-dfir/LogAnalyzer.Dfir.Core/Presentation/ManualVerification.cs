@@ -57,7 +57,11 @@ public static class ManualVerification
     /// <param name="item">The evidence item it points at (from the case's evidence index), or null when the index has no such item.</param>
     /// <param name="caseRoot">Absolute case folder; when null the stored path stays relative to the case folder.</param>
     /// <param name="row">The timeline row of the reference (gives the event id and time for an EVTX record), or null.</param>
-    public static IReadOnlyList<VerificationStep> For(EvidenceRef reference, EvidenceItem? item, string? caseRoot = null, TimelineEvent? row = null)
+    public static IReadOnlyList<VerificationStep> For(EvidenceRef reference, EvidenceItem? item, string? caseRoot = null, TimelineEvent? row = null) =>
+        // a line break in a name would look like one more step
+        Steps(reference, item, caseRoot, row).Select(s => s with { Action = Clean(s.Action), Compare = Clean(s.Compare) }).ToList();
+
+    private static IReadOnlyList<VerificationStep> Steps(EvidenceRef reference, EvidenceItem? item, string? caseRoot, TimelineEvent? row)
     {
         var loc = (reference.Locator ?? "").Trim();
         var steps = new List<VerificationStep>();
@@ -98,15 +102,19 @@ public static class ManualVerification
         if (Service.Match(loc) is { Success: true } sv)
         {
             string name = sv.Groups["x"].Value;
-            steps.Add(new("PowerShell", $"Get-CimInstance Win32_Service -Filter {DqParam($"Name='{Wql(name)}'")} | Format-List *",
-                "PathName, StartMode, State, StartName cu cele din constatare. Stația live poate fi diferită de cea de la colectare", true));
+            bool named = InCmdlet(name);
+            steps.Add(new("PowerShell", named ? $"Get-CimInstance Win32_Service -Filter {DqParam($"Name='{Wql(name)}'")} | Format-List *" : "Get-CimInstance Win32_Service | Format-List Name,PathName,StartMode,State,StartName",
+                (named ? "" : NotWritten("numele serviciului", name, "toate serviciile")) + "PathName, StartMode, State, StartName cu cele din constatare. Stația live poate fi diferită de cea de la colectare", true));
             steps.Add(Snapshot("serviciile"));
             AddHash(steps, stored, sha, item);
             return steps;
         }
         if (Task.Match(loc) is { Success: true } tk)
         {
-            steps.Add(new("PowerShell", $"schtasks /query /tn {Dq(tk.Groups["x"].Value)} /v /fo LIST", "Task To Run, Run As User, Next Run Time cu cele din constatare. Starea live poate fi diferită de cea de la colectare", true));
+            string name = tk.Groups["x"].Value;
+            bool named = InProgram(name);
+            steps.Add(new("PowerShell", named ? $"schtasks /query /tn {Dq(name)} /v /fo LIST" : "schtasks /query /v /fo LIST",
+                (named ? "" : NotWritten("numele activității", name, "toate activitățile planificate")) + "Task To Run, Run As User, Next Run Time cu cele din constatare. Starea live poate fi diferită de cea de la colectare", true));
             steps.Add(Snapshot("activitățile planificate"));
             AddHash(steps, stored, sha, item);
             return steps;
@@ -116,10 +124,11 @@ public static class ManualVerification
             string filter = ws.Groups["f"].Value, consumer = ws.Groups["c"].Value;
             steps.Add(new("PowerShell", "Get-CimInstance -Namespace root\\subscription -ClassName __FilterToConsumerBinding | Format-List Filter,Consumer",
                 $"în lista trebuie să existe legătura dintre filtrul „{filter}” și consumatorul „{consumer}”", true));
-            steps.Add(new("PowerShell", $"Get-CimInstance -Namespace root\\subscription -ClassName __EventFilter -Filter {DqParam($"Name='{Wql(filter)}'")} | Format-List Name,Query,EventNamespace",
-                "Query și EventNamespace cu cele din citat", true));
-            steps.Add(new("PowerShell", $"Get-CimInstance -Namespace root\\subscription -ClassName CommandLineEventConsumer -Filter {DqParam($"Name='{Wql(consumer)}'")} | Format-List Name,CommandLineTemplate,ExecutablePath",
-                "CommandLineTemplate / ExecutablePath cu comanda din citat (pentru ActiveScriptEventConsumer se citesc ScriptFileName și ScriptText cu aceeași interogare pe clasa respectivă). Stația live poate fi diferită de cea de la colectare", true));
+            string Named(string name) => InCmdlet(name) ? $" -Filter {DqParam($"Name='{Wql(name)}'")}" : "";
+            steps.Add(new("PowerShell", $"Get-CimInstance -Namespace root\\subscription -ClassName __EventFilter{Named(filter)} | Format-List Name,Query,EventNamespace",
+                (InCmdlet(filter) ? "" : NotWritten("numele filtrului", filter, "toate filtrele")) + "Query și EventNamespace cu cele din citat", true));
+            steps.Add(new("PowerShell", $"Get-CimInstance -Namespace root\\subscription -ClassName CommandLineEventConsumer{Named(consumer)} | Format-List Name,CommandLineTemplate,ExecutablePath",
+                (InCmdlet(consumer) ? "" : NotWritten("numele consumatorului", consumer, "toți consumatorii de acest fel")) + "CommandLineTemplate / ExecutablePath cu comanda din citat (pentru ActiveScriptEventConsumer se citesc ScriptFileName și ScriptText cu aceeași interogare pe clasa respectivă). Stația live poate fi diferită de cea de la colectare", true));
             steps.Add(Snapshot("abonamentele WMI"));
             AddHash(steps, stored, sha, item);
             return steps;
@@ -128,6 +137,13 @@ public static class ManualVerification
         {
             string file = su.Groups["x"].Value;
             string dir = file.Contains('\\') ? file[..file.LastIndexOf('\\')] : file;
+            if (!InCmdlet(file))
+            {
+                steps.Add(new("PowerShell", "Get-CimInstance Win32_StartupCommand | Format-List Name,Command,Location,User", NotWritten("calea fișierului", file, "tot ce pornește odată cu Windows") + "Command și Location cu cele din citat", true));
+                steps.Add(Snapshot("folderele Startup"));
+                AddHash(steps, stored, sha, item);
+                return steps;
+            }
             steps.Add(new("PowerShell", $"Get-ChildItem -Force {Sq(dir)} | Format-Table Name,Length,CreationTimeUtc,LastWriteTimeUtc", $"fișierul {Clean(file[(file.LastIndexOf('\\') + 1)..])} trebuie să fie în listă, cu dimensiunea și ora din citat", true));
             steps.Add(new("PowerShell", $"Get-FileHash -LiteralPath {Sq(file)} -Algorithm SHA256", "SHA-256 cu cel din citat (dacă diferă, fișierul s-a schimbat după colectare)", true));
             if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
@@ -145,7 +161,7 @@ public static class ManualVerification
         // planner #12 B3: audit policy, local accounts and local administrators (stored snapshots of live commands); every step only READS
         if (AuditPol.Match(loc) is { Success: true } ap)
         {
-            string sub = row is not null && row.Fields.TryGetValue("Subcategory", out var sn) && sn.Length > 0 ? sn : "{" + ap.Groups["g"].Value + "}";
+            string sub = row is not null && row.Fields.TryGetValue("Subcategory", out var sn) && sn.Length > 0 && InProgram(sn) ? sn : "{" + ap.Groups["g"].Value + "}";
             steps.Add(new("PowerShell (ca administrator)", $"auditpol /get /subcategory:{Dq(sub)}",
                 "coloana „Setting” (Success / Failure / No Auditing) cu setarea din citat. Comanda cere o consolă pornită ca administrator; politica de pe stația live poate fi diferită de cea de la colectare" + QuoteHint(reference), true));
             steps.Add(Snapshot("setările politicii de audit"));
@@ -155,7 +171,10 @@ public static class ManualVerification
         if (LocalAccount.Match(loc) is { Success: true } la)
         {
             string name = la.Groups["x"].Value;
-            steps.Add(new("PowerShell", $"net user {Dq(name)}", $"linia „Account active” (în Windows în limba română „Cont activ”) cu starea „Enabled” din citat: Yes = activ, No = dezactivat; indicatorii parolei: liniile „Password required” și „Password expires” cu valorile passwordRequired / passwordExpires din citat (Yes = true, No = false). Etichetele sunt localizate: în Windows în limba română apar în română{QuoteHint(reference)}", true));
+            if (!InProgram(name))
+                steps.Add(new("PowerShell", "Get-LocalUser | Format-List Name,Enabled,PasswordRequired,PasswordExpires,SID", NotWritten("numele contului", name, "toate conturile locale")
+                    + "câmpul Enabled cu starea din citat, iar PasswordRequired și PasswordExpires (dată goală = parola nu expiră) cu indicatorii parolei" + QuoteHint(reference), true));
+            else steps.Add(new("PowerShell", $"net user {Dq(name)}", $"linia „Account active” (în Windows în limba română „Cont activ”) cu starea „Enabled” din citat: Yes = activ, No = dezactivat; indicatorii parolei: liniile „Password required” și „Password expires” cu valorile passwordRequired / passwordExpires din citat (Yes = true, No = false). Etichetele sunt localizate: în Windows în limba română apar în română{QuoteHint(reference)}", true));
             steps.Add(new("PowerShell", "Get-LocalUser | Where-Object { $_.SID.Value -like '*-501' } | Format-List Name,Enabled,SID",
                 "contul Guest se găsește după SID-ul care se termină în -501, deci și când numele este tradus sau schimbat; câmpul Enabled cu starea din citat", true));
             steps.Add(Snapshot("conturile locale"));
@@ -243,16 +262,25 @@ public static class ManualVerification
         string live = hive switch { "SYSTEM" => @"HKLM\SYSTEM\" + rel, "SOFTWARE" => @"HKLM\SOFTWARE\" + rel, "NTUSER" => @"HKCU\" + rel, "UsrClass" => @"HKCU\Software\Classes\" + rel, _ => "" };
         string loaded = HiveKey + "\\" + (amcache ? (rel.StartsWith("Root\\", StringComparison.OrdinalIgnoreCase) ? rel : "Root\\" + rel) : rel);
 
-        string QueryOf(string path, string? tailNote)
+        // the key to read and, when the locator names a value, that value
+        (string Key, string? Value) Split(string path)
         {
-            if (valueName is not null) return $"reg query {Dq(path)} /v {DqIfNeeded(valueName)}";
-            if (tailNote is not null) return $"reg query {Dq(path)} /s";
-            if (IsKey(hive, rel) || !path.Contains('\\')) return $"reg query {Dq(path)}";
+            if (valueName is not null) return (path, valueName);
+            if (tail is not null || IsKey(hive, rel) || !path.Contains('\\')) return (path, null);
             // a UserAssist or MUICache value name is itself a path: the key ends where the parser's key ends, not at the last backslash
             var named = ValueUnder.Match(path);
             int cut = named.Success ? named.Groups["key"].Length : path.LastIndexOf('\\');
-            string value = path[(cut + 1)..];
-            return $"reg query {Dq(path[..cut])} /v {DqIfNeeded(value)}";
+            return (path[..cut], path[(cut + 1)..]);
+        }
+        // a name that cannot stand in the command is not in it: the command reads the closest key above
+        var (askedKey, askedValue) = Split(loaded);
+        string? above = InProgram(askedKey) && InProgram(askedValue ?? "") ? null : askedKey;
+        while (above is not null && !InProgram(above)) above = above[..above.LastIndexOf('\\')];
+        string QueryOf(string path)
+        {
+            if (above is not null) return $"reg query {Dq(path[..(path.Length - loaded.Length + above.Length)])}";
+            var (key, value) = Split(path);
+            return $"reg query {Dq(key)}" + (tail is not null ? " /s" : value is null ? "" : value.Length == 0 ? " /ve" : $" /v {DqIfNeeded(value)}");
         }
         string what = tail is not null ? $"valoarea de sub SID-ul din {tail} trebuie să existe și să aibă conținutul din constatare" : "datele valorii (sau ale cheii) trebuie să fie cele din constatare" + quoteHint;
         // planner #14 E2: the Winlogon DefaultPassword is a secret and the command prints it on screen: the step says to check only that the value exists
@@ -263,17 +291,19 @@ public static class ManualVerification
         // planner #14 E4: the Windows version values (CFG-OS-EOL) are also visible in winver and in the lifecycle page of Microsoft
         else if (rel.StartsWith(@"Microsoft\Windows NT\CurrentVersion\", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(rel, @"\\(CurrentBuild|EditionID|DisplayVersion|ProductName|UBR|InstallationType)$"))
             what = "valoarea cu cea din constatare" + quoteHint + "; versiunea se vede și în winver (Win+R → winver; etichetele „Versiune” și „Compilare SO” sunt localizate), iar data de sfârșit a serviciului se compară cu pagina Microsoft Lifecycle a versiunii, consultată de pe o stație conectată sau din documentația unității (tabelul aplicației are data din constatare și poate fi depășit)";
+        if (above is not null)
+            what = NotWritten(above == askedKey ? "numele valorii" : "numele cheii", above == askedKey ? askedValue ?? "" : loaded[(above.Length + 1)..], "cheia din care face parte") + what;
         // CFG-PSV2: the CBS package state is also checked with DISM (as administrator); the PowerShellEngine leftover value is not a proof
         bool psv2 = rel.Contains("Microsoft-Windows-PowerShell-V2-Client-Package", StringComparison.OrdinalIgnoreCase);
         string differs = "stația live poate fi diferită de cea de la colectare: o diferență nu infirmă copia din caz";
 
         if (live.Length > 0)
-            steps.Add(new("PowerShell", QueryOf(live, tail), $"{what}; {differs}" + (hive is "NTUSER" or "UsrClass" ? "; HKCU este al utilizatorului cu care sunteți conectat, deci se potrivește doar dacă este contul din constatare" : ""), true));
+            steps.Add(new("PowerShell", QueryOf(live), $"{what}; {differs}" + (hive is "NTUSER" or "UsrClass" ? "; HKCU este al utilizatorului cu care sunteți conectat, deci se potrivește doar dacă este contul din constatare" : ""), true));
         if (psv2)
             steps.Add(new("PowerShell", "dism /online /get-featureinfo /featurename:MicrosoftWindowsPowerShellV2",
                 "rulați ca administrator; „State : Enabled” înseamnă că motorul este prezent, iar eroarea 0x800f080c înseamnă că a fost eliminat; stația live poate fi diferită de cea de la colectare", true));
         // planner #14 E6: a service key (SYSTEM\ControlSetNNN\Services\<name>) is also checked with the service control manager, which shows the path as Windows will use it
-        if (hive == "SYSTEM" && Regex.Match(rel, @"^ControlSet\d{3}\\Services\\([^\\]+)$") is { Success: true } svc)
+        if (hive == "SYSTEM" && Regex.Match(rel, @"^ControlSet\d{3}\\Services\\([^\\]+)$") is { Success: true } svc && InProgram(svc.Groups[1].Value))
             steps.Add(new("PowerShell", $"sc.exe qc {Dq(svc.Groups[1].Value)}",
                 "linia BINARY_PATH_NAME trebuie să fie calea din constatare (cu sau fără ghilimele, după cum este scrisă); stația live poate fi diferită de cea de la colectare", true));
         // planner #14 E2: the Quick Winlogon evidence is a small JSON, not a hive: no "reg load"; the live query and the hash of the JSON are the steps
@@ -281,7 +311,7 @@ public static class ManualVerification
         if (offline)
         {
             // ONE step: a list that shows only some steps, or a reader who runs them out of order, can neither query a hive that was not loaded nor leave one loaded
-            steps.Add(new("PowerShell", $"Copy-Item -LiteralPath {Sq(stored!)} -Destination \"{WorkingCopy}\" -ErrorAction Stop; reg load {HiveKey} \"{WorkingCopy}\"; if ($?) {{ {QueryOf(loaded, tail)}; reg unload {HiveKey} }}",
+            steps.Add(new("PowerShell", $"Copy-Item -LiteralPath {Sq(stored!)} -Destination \"{WorkingCopy}\" -ErrorAction Stop; reg load {HiveKey} \"{WorkingCopy}\"; if ($?) {{ {QueryOf(loaded)}; reg unload {HiveKey} }}",
                 $"{what}. Linia încarcă o copie de lucru a copiei din caz (nu originalul), o interoghează și o descarcă (rulați PowerShell ca administrator); dacă „reg load” dă eroare, interogarea nu se execută. Copia de lucru din %TEMP% (LA_VERIFY.hive) o puteți șterge apoi din Explorer", true));
         }
         AddHash(steps, stored, sha, item);
@@ -355,20 +385,41 @@ public static class ManualVerification
             : $"Applications and Services Logs → jurnalul „{channel}” (în arbore, urmărește numele canalului)";
 
     // ---- quoting (PowerShell) ----
+    // Every name of the evidence was written by whoever used the examined station; in a command that is pasted on the computer of the case it is ONE argument, never a part of the command.
 
-    private static string Clean(string s) => Regex.Replace(s ?? "", @"[\r\n\t\0]", " ");
+    /// <summary>A console takes a control character as a key that was pressed (Enter, Escape): none is written in a step.</summary>
+    private static bool IsControl(char c) => char.IsControl(c) || c is '\u2028' or '\u2029';
 
-    /// <summary>PowerShell single-quoted string: a quote inside is doubled, nothing else is interpreted.</summary>
-    public static string Sq(string s) => "'" + Clean(s).Replace("'", "''") + "'";
+    private static string Clean(string s) => string.Concat((s ?? "").Select(c => IsControl(c) ? ' ' : c));
 
-    /// <summary>PowerShell double-quoted string: backtick, dollar and double quote are escaped so the text is taken literally.</summary>
+    /// <summary>A name that can be given to a PowerShell cmdlet, in quotation marks: any, without control characters (with a space in their place it would be another name).</summary>
+    private static bool InCmdlet(string name) => !name.Any(IsControl);
+
+    /// <summary>
+    /// A name that can be given to a program (reg, sc.exe, schtasks, net), which people also start from the command prompt. Windows PowerShell gives a program the „"” inside a name, and a „\” that
+    /// ends it, without protecting them: what follows would be other arguments (net user … /delete). The command prompt ends the text at „"” and puts another text in place of „%…%”.
+    /// </summary>
+    private static bool InProgram(string name) => InCmdlet(name) && !name.Contains('"') && !name.EndsWith('\\') && name.Count(c => c == '%') < 2;
+
+    /// <summary>Said when the name is not in the command.</summary>
+    private static string NotWritten(string what, string name, string shown) =>
+        $"{what} „{name}” conține caractere care ar schimba comanda, de aceea lipsește din ea: comanda arată {shown}, iar acolo se caută numele (un caracter care nu se vede apare aici ca spațiu); ";
+
+    /// <summary>PowerShell single-quoted string: a quote inside is doubled, nothing else is interpreted. PowerShell takes the typographic ‘ ’ ‚ ‛ as the plain one.</summary>
+    public static string Sq(string s) => "'" + SingleQuote.Replace(Clean(s), "$0$0") + "'";
+    private static readonly Regex SingleQuote = new("['\u2018\u2019\u201A\u201B]", RegexOptions.Compiled);
+
+    /// <summary>PowerShell double-quoted string: backtick, dollar and double quote are escaped so the text is taken literally. PowerShell takes the typographic “ ” „ as the plain one.</summary>
     public static string Dq(string s) => "\"" + DqBody(s) + "\"";
+    private static readonly Regex DoubleQuote = new("[`$\"\u201C\u201D\u201E]", RegexOptions.Compiled);
 
-    private static string DqBody(string s) => Clean(s).Replace("`", "``").Replace("$", "`$").Replace("\"", "`\"");
+    private static string DqBody(string s) => DoubleQuote.Replace(Clean(s), "`$0");
 
     private static string DqParam(string s) => Dq(s);
 
-    private static string DqIfNeeded(string s) => s.Any(c => char.IsWhiteSpace(c) || c is '"' or '$' or '`' or '&' or '(' or ')' or ';' or '|' or '\'' or '{' or '}' or '?' or ',' or '@' or '#' or '<' or '>') ? Dq(s) : s;
+    /// <summary>Without quotation marks only a name of plain letters, digits and _ . \ : after the first letter or digit.</summary>
+    private static string DqIfNeeded(string s) => PlainWord.IsMatch(s) ? s : Dq(s);
+    private static readonly Regex PlainWord = new(@"\A[A-Za-z0-9_][A-Za-z0-9_.\\:-]*\z", RegexOptions.Compiled);
 
     /// <summary>WQL string literal body: backslash and quote are escaped with a backslash.</summary>
     private static string Wql(string s) => Clean(s).Replace("\\", "\\\\").Replace("'", "\\'");

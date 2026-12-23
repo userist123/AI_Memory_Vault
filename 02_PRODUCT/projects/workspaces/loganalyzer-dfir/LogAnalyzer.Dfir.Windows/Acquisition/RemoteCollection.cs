@@ -152,7 +152,7 @@ public static class RemoteCollection
         return new string(chars);
     }
 
-    private static string Q(string s) => "'" + s.Replace("'", "''") + "'";
+    private static string Q(string s) => LogAnalyzer.Dfir.Presentation.ManualVerification.Sq(s);
 
     /// <summary>
     /// PowerShell helpers shared by the steps that read a file another process may hold open (user-hives, amcache, srum, recent-items, setupapi, firewall-log). Emitted before the
