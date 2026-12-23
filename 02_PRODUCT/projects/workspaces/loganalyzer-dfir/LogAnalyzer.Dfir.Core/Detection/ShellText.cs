@@ -32,10 +32,39 @@ internal sealed class Statement(string source, List<Word> words)
     /// <summary>The statement whose output it reads through a pipe.</summary>
     public Statement? Before;
     public Statement? Parent;
-    /// <summary>The statements of a bracket of cmd whose output goes together through a pipe or into a file.</summary>
+    /// <summary>The statements of a bracket of cmd whose output goes together through a pipe or into a file. Those of a bracket inside it are held by that one alone: each statement stands in one group.</summary>
     public List<Statement>? Group;
     public int To => Words.Count == 0 ? 0 : Words[^1].To;
-    public string Text => Words.Count == 0 ? "" : Source[Words[0].From..To];
+    private string? _text;
+    /// <summary>The statement as written; kept, because a text can ask for it once for each of its words.</summary>
+    public string Text => _text ??= Words.Count == 0 ? "" : Source[Words[0].From..To];
+}
+
+/// <summary>„for … %x in (…) do …” of cmd.</summary>
+/// <param name="Variable">The sign after the last %: „%a”, „%%a” and „%~a” are the same variable.</param>
+/// <param name="Items">What the variable stands for, one value after another; empty when only the station knows it (the lines of a file, the output of a command).</param>
+/// <param name="Command">The command whose output is read: „for /f %a in ('command') do …” runs it too.</param>
+/// <param name="Body">What is run for each value.</param>
+internal sealed record ForLoop(char Variable, IReadOnlyList<string> Items, string? Command, string Body)
+{
+    /// <summary>The body with the value written in place of the variable, as cmd does before it reads the line.</summary>
+    public string With(string item)
+    {
+        var sb = new StringBuilder(Body.Length + item.Length);
+        for (int i = 0; i < Body.Length; i++)
+        {
+            if (Body[i] == '%')
+            {
+                int at = i + 1;
+                if (at < Body.Length && Body[at] == '%') at++;
+                if (at < Body.Length && Body[at] == '~')
+                    for (at++; at < Body.Length && Body[at] != Variable && "fdpnxsatzFDPNXSATZ".Contains(Body[at]);) at++;
+                if (at < Body.Length && Body[at] == Variable) { sb.Append(item); i = at; continue; }
+            }
+            sb.Append(Body[i]);
+        }
+        return sb.ToString();
+    }
 }
 
 /// <summary>
@@ -84,10 +113,12 @@ internal static class ShellText
         if (t.Length > 1 && t[0] == '"') t = t.LastIndexOf('"') is > 0 and var last ? t[1..last] + t[(last + 1)..] : t[1..];
 
         var done = new List<Statement>();
+        // the statements that stand in no closed bracket yet; a bracket takes its own out, so that brackets in brackets hold each statement once and not once for each of them
+        var loose = new List<Statement>();
         var now = new Statement(t);
         Statement? before = null;
         var groups = new Stack<int>();
-        List<Statement>? closed = null;
+        int closed = -1;
         var value = new StringBuilder();
         List<string>? texts = null;
         int from = -1, quote = -1;
@@ -105,12 +136,17 @@ internal static class ShellText
         void End(int at)
         {
             EndWord(at);
-            if (closed is not null && now.Words.Count == 0) now.Group = closed;
-            closed = null;
+            if (closed >= 0 && now.Words.Count == 0)
+            {
+                now.Group = loose.GetRange(closed, loose.Count - closed);
+                loose.RemoveRange(closed, loose.Count - closed);
+            }
+            closed = -1;
             if (now.Words.Count == 0 && now.Group is null) return;
             now.Before = before;
             before = null;
             done.Add(now);
+            loose.Add(now);
             now = new Statement(t);
         }
         for (int i = 0; i < t.Length; i++)
@@ -148,12 +184,16 @@ internal static class ShellText
             else if (c is '(' or ')')
             {
                 EndWord(i);
-                if (c == '(') { if (now.Words.Count == 0) groups.Push(done.Count); }
-                else if (groups.Count > 0)
+                if (c == '(')
+                {
+                    if (OpensBlock(now.Words)) End(i);   // „if exist x (a) else (b)”: a and b are commands of their own
+                    if (now.Words.Count == 0) groups.Push(loose.Count);
+                    else if (now.Words[^1].Value.Equals("in", StringComparison.OrdinalIgnoreCase)) groups.Push(-1);   // the values of a „for” are no commands: their bracket ends nothing
+                }
+                else if (groups.Count > 0 && groups.Pop() is >= 0 and var start)
                 {
                     End(i);
-                    int start = groups.Pop();
-                    if (start < done.Count) closed = done.GetRange(start, done.Count - start);
+                    if (start < loose.Count) closed = start;
                 }
             }
             else if (c is '>' or '<')
@@ -169,6 +209,88 @@ internal static class ShellText
         if (quote >= 0) (texts ??= []).Add(t[(quote + 1)..]);
         End(t.Length);
         return done;
+    }
+
+    /// <summary>A bracket after „if …”, „else” or „for … do” holds commands; the one after „in” holds the values of a „for”.</summary>
+    private static bool OpensBlock(List<Word> words) =>
+        words.Count > 0 && words[0].Value.TrimStart('@').ToLowerInvariant() is "if" or "else" or "for" && !words[^1].Value.Equals("in", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The longest line cmd takes.</summary>
+    private const int MaxLine = 8_191;
+
+    /// <summary>The loop whose word „for” ends at <paramref name="i"/>; null when the text is no loop.</summary>
+    /// <param name="read">How many signs were read for it.</param>
+    public static ForLoop? For(string t, int i, out int read)
+    {
+        int start = i;
+        var loop = For(t, ref i);
+        read = i - start;
+        return loop;
+    }
+
+    private static ForLoop? For(string t, ref int i)
+    {
+        bool reads = false, back = false;
+        char variable = '\0';
+        for (int limit = i + MaxLine; ;)
+        {
+            while (i < t.Length && t[i] is ' ' or '\t') i++;
+            int from = i;
+            for (bool quoted = false; i < t.Length && (quoted || !char.IsWhiteSpace(t[i]) && t[i] is not ('(' or '&' or '|' or '<' or '>')); i++) if (t[i] == '"') quoted = !quoted;
+            var word = t.AsSpan(from, i - from);
+            if (word.Length == 0 || i >= t.Length || i > limit) return null;
+            if (word.Equals("in", StringComparison.OrdinalIgnoreCase)) break;
+            if (word[0] == '%') variable = word[^1];
+            else if (word.Equals("/f", StringComparison.OrdinalIgnoreCase)) reads = true;
+            else if (word.Contains("usebackq", StringComparison.OrdinalIgnoreCase)) back = true;
+        }
+        while (i < t.Length && char.IsWhiteSpace(t[i])) i++;
+        if (variable == '\0' || i >= t.Length || t[i] != '(') return null;
+        int first = i + 1;
+        i = Bracket(t, i, false);
+        var set = t[first..i].Trim();
+        for (i = Math.Min(i + 1, t.Length); i < t.Length && char.IsWhiteSpace(t[i]);) i++;
+        if (i + 2 >= t.Length || !t.AsSpan(i, 2).Equals("do", StringComparison.OrdinalIgnoreCase) || char.IsLetterOrDigit(t[i + 2])) return null;
+        for (i += 2; i < t.Length && (char.IsWhiteSpace(t[i]) || t[i] == '@');) i++;
+        first = i;
+        if (i < t.Length && t[i] == '(') { first++; i = Bracket(t, i, true); }
+        else while (i < t.Length && (t[i] is not ('\n' or '\r') || t[i - 1] == '^' || t[i] == '\n' && t[i - 1] == '\r' && t[i - 2] == '^')) i++;
+        var body = "@" + t[first..i];   // „@” only keeps the reader from taking the first and the last quotation mark off, as it does for „cmd /c "…"”
+
+        if (!reads) return new ForLoop(variable, Items(set), null, body);
+        char mark = back ? '`' : '\'';
+        if (set.Length > 1 && set[0] == mark) return new ForLoop(variable, [], set.Trim(mark).Replace("^", ""), body);
+        // a text in quotation marks: the variable is one of its words
+        return set.Length > 1 && set[0] == (back ? '\'' : '"') ? new ForLoop(variable, Items(set.Trim('"', '\'')), null, body) : new ForLoop(variable, [], null, body);
+    }
+
+    /// <summary>Where the bracket that opens at <paramref name="i"/> closes, outside quotation marks; the end of the text when it does not.</summary>
+    private static int Bracket(string t, int i, bool nested)
+    {
+        int depth = 0;
+        for (bool quoted = false; i < t.Length; i++)
+        {
+            if (t[i] == '"') quoted = !quoted;
+            else if (t[i] is '\n' or '\r') quoted = false;
+            else if (quoted) continue;
+            else if (t[i] == '^') i++;
+            else if (t[i] == '(' && (nested || depth == 0)) depth++;
+            else if (t[i] == ')' && --depth == 0) return i;
+        }
+        return t.Length;
+    }
+
+    /// <summary>The values of a „for”: split at blanks, „,”, „;” and „=”, a text in quotation marks is one.</summary>
+    private static List<string> Items(string set)
+    {
+        var items = new List<string>();
+        for (int i = 0; i < set.Length; i++)
+        {
+            int from = i;
+            for (bool quoted = false; i < set.Length && (quoted || !char.IsWhiteSpace(set[i]) && set[i] is not (',' or ';' or '=')); i++) if (set[i] == '"') quoted = !quoted;
+            if (i > from) items.Add(set[from..i].Trim('"'));
+        }
+        return items;
     }
 
     /// <summary>„rem text” (also „@rem”) and „:: text”, to the end of the line. „rem” right before an operator, „rem.” and „rem/” hide nothing: cmd goes on after them.</summary>
@@ -339,7 +461,8 @@ internal static class ShellText
                 case '=' when Assigns(b, t):
                     if (b.Value.Length > 0 && b.Value[^1] is '+' or '-' or '*' or '/' or '%' or '?') b.Value.Length--;
                     if (b.From >= 0 && b.Value.Length > 0) EndWord(i); else { b.From = -1; b.Value.Clear(); }
-                    b.Now!.Targets.Add(b.Now.Words[^1].Value);
+                    if (b.Now is not { Words.Count: > 0 }) break;   // „@{+=1}”: nothing stands before the sign
+                    b.Now.Targets.Add(b.Now.Words[^1].Value);
                     b.Now.Words.Clear();
                     break;
                 default:
@@ -360,6 +483,40 @@ internal static class ShellText
         return b.Done;
     }
 
+    /// <summary>What a PowerShell text leaves open at its end: Windows cuts a long script anywhere.</summary>
+    internal enum Open { Nothing, Line, Comment, Single, Double, SingleHere, DoubleHere }
+
+    /// <summary>What is open at the end of <paramref name="t"/>, when <paramref name="open"/> was open at its start; null when the cut goes through a sign of two characters („&lt;#”, „#&gt;”).</summary>
+    public static Open? After(string t, Open open)
+    {
+        for (int i = 0; i < t.Length; i++)
+        {
+            char c = t[i], next = i + 1 < t.Length ? t[i + 1] : '\0';
+            bool single = c is '\'' or '\u2018' or '\u2019' or '\u201a' or '\u201b', twice = c is '"' or '\u201c' or '\u201d' or '\u201e';
+            switch (open)
+            {
+                case Open.Line: if (c is '\n' or '\r') open = Open.Nothing; break;
+                case Open.Comment: if (c == '#' && next == '>') { open = Open.Nothing; i++; } break;
+                case Open.Single: if (single) { if (next is '\'') i++; else open = Open.Nothing; } break;
+                case Open.Double: if (c == '`') i++; else if (twice) { if (next is '"') i++; else open = Open.Nothing; } break;
+                case Open.SingleHere or Open.DoubleHere:
+                    if ((open == Open.SingleHere ? single : twice) && next == '@' && i > 0 && t[i - 1] is '\n' or '\r') { open = Open.Nothing; i++; }
+                    break;
+                default:
+                    if (c == '`') i++;
+                    else if (c == '<' && next == '#') { open = Open.Comment; i++; }
+                    else if (c == '#' && (i == 0 || char.IsWhiteSpace(t[i - 1]) || t[i - 1] is ';' or '(' or ')' or '{' or '}' or ',' or '|' or '&')) open = Open.Line;
+                    else if (single || twice)
+                    {
+                        bool here = i > 0 && t[i - 1] == '@' && next is '\n' or '\r';
+                        open = single ? here ? Open.SingleHere : Open.Single : here ? Open.DoubleHere : Open.Double;
+                    }
+                    break;
+            }
+        }
+        return t.Length > 0 && (open == Open.Comment && t[^1] == '#' || open == Open.Nothing && t[^1] is '<' or '@' or '`') ? null : open;
+    }
+
     private static bool Glues(StringBuilder word)
     {
         for (int i = 0; i < word.Length; i++)
@@ -370,8 +527,9 @@ internal static class ShellText
     /// <summary>„$x =”, „[string]$x=”, „$x +=” at the start of a statement, or „key =” in a table.</summary>
     private static bool Assigns(Block b, string t)
     {
-        bool Left(string word) => b.Table || word.StartsWith('$') || word.StartsWith('[');
-        if (b.Now is null || b.Now.Words.Count == 0) return b.From >= 0 && Left(b.Value.ToString());
-        return (b.From < 0 || b.Value.Length <= 2 && b.Value[^1] is '+' or '-' or '*' or '/' or '%' or '?') && b.Now.Words.Count <= 2 && Left(b.Now.Words[0].Value) && (b.Now.Words.Count == 1 || b.Now.Words[1].Value.StartsWith('$'));
+        // only the first sign is asked for: a word that is nothing but „=” would be written out again for each of them
+        bool Left(char first) => b.Table || first is '$' or '[';
+        if (b.Now is null || b.Now.Words.Count == 0) return b.From >= 0 && Left(b.Value.Length > 0 ? b.Value[0] : '\0');
+        return (b.From < 0 || b.Value.Length is 1 or 2 && b.Value[^1] is '+' or '-' or '*' or '/' or '%' or '?') && b.Now.Words.Count <= 2 && Left(b.Now.Words[0].Value is { Length: > 0 } w ? w[0] : '\0') && (b.Now.Words.Count == 1 || b.Now.Words[1].Value.StartsWith('$'));
     }
 }

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Model;
 using Xunit;
 
@@ -589,18 +590,24 @@ public sealed class ProtectionCommandsTableTests
         Assert.Equal([Told["ServiceStopped"].Title], Titles(session));
     }
 
-    /// <summary>The second part of a long script starts inside a comment: what stands before „#>” is explained, what stands after it is run.</summary>
+    /// <summary>The second part of a long script can start inside a comment: what stands before „#>” may be only explained, and is told with that doubt; what stands after it is run.</summary>
     [Fact]
     public void A_later_part_of_a_script_starts_inside_its_comment()
     {
         static (ParsedEvent Session, TimelineEvent Investigation) Part(string text) => Record(4104, "Microsoft-Windows-PowerShell", "Microsoft-Windows-PowerShell/Operational",
             ("MessageNumber", "2"), ("MessageTotal", "2"), ("ScriptBlockText", text), ("Path", ""));
         var explained = Part("Stop-Service WinDefend\n#>\nGet-Date");
-        Assert.Empty(Rules(explained.Investigation));
-        Assert.Empty(Titles(explained.Session));
+        Assert.Equal(["DEF-TAMPER"], Rules(explained.Investigation));
+        Assert.Contains("(cere: poate fi doar o explicație din script, pentru că partea dinaintea ei nu este cunoscută: Stop-Service WinDefend)",
+            Correlation.Run([explained.Investigation]).Single(f => f.RuleId == "DEF-TAMPER").Description);
+        Assert.Equal([Told["ServiceStopped"].Title], Titles(explained.Session));
+        Assert.StartsWith("Nu este sigur că este o comandă: textul poate fi doar o explicație (comentariu) din script", EventRules.Judge(explained.Session)!.Caution);
+        // the part before is known, and it ended inside a comment
+        Assert.Empty(ProtectionCommands.InScript("Stop-Service WinDefend\n#>\nGet-Date", continued: true, inComment: true));
         var run = Part("text\n#>\nStop-Service WinDefend");
         Assert.Equal(["DEF-TAMPER"], Rules(run.Investigation));
         Assert.Equal([Told["ServiceStopped"].Title], Titles(run.Session));
+        Assert.DoesNotContain("Nu este sigur", EventRules.Judge(run.Session)!.Caution);
     }
 
     /// <summary>The investigation tells the commands about the logs with their own words, never as a log that was emptied, and does not accuse the approved account in its window.</summary>
