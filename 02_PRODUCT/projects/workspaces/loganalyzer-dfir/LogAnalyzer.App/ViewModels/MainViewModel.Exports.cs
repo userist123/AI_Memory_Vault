@@ -254,13 +254,15 @@ namespace LogAnalyzer.UI.ViewModels
             }
             var kerberos = _kerberosSaid ?? "";
             // none found where none could be found; the isolated edition is for stations without a domain, so there it is not told
-            if (kerberos.Length == 0 && events > 0 && !LogAnalyzer.UI.Views.LocalAccountsScope.IsInsula && !_databaseService.GetEvents(1, 0, null!, null!, [4768, 4769, 4771]).Any()) kerberos = AdReportScope.NoKerberos;
+            if (kerberos.Length == 0 && events > 0 && !LogAnalyzer.UI.Views.LocalAccountsScope.IsInsula && !_databaseService.GetEvents(1, 0, null!, null!, [4768, 4769, 4771]).Any()) kerberos = NoKerberosEvents;
             return SessionScopeLines(WorkspaceSourceLine, _currentSessionHashes, events, _databaseService.GetRegistryArtifactsCount(null!),
                 _databaseService.GetTimelineCount(null!), oldest, newest, _rulesOverStoredRows, kerberos);
         }
 
         /// <summary>What the files of the session say of the signs of attack on the domain, as the pages showed them when the export began (<see cref="HoldDataForExport"/>).</summary>
         private string? _kerberosSaid;
+
+        internal const string NoKerberosEvents = "Semnele de atac asupra parolelor de domeniu (Kerberos) nu au putut fi căutate: datele încărcate nu au evenimente Kerberos (4768, 4769, 4771); le scrie numai un controler de domeniu.";
 
         /// <summary>
         /// The signs of attack on the passwords of a domain are not alerts, so the list of alerts of a file does not hold them: how many there are, how serious and on which page; "" when they were
