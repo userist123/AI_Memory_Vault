@@ -15,6 +15,8 @@ public sealed class RegisterImportResult<T> where T : class, IRegisterData
     public int RowsRejected { get; init; }
     public List<RegisterIssue> Issues { get; init; } = [];
     public bool HasErrors => Issues.Any(i => i.IsError);
+    /// <summary>True when the person was asked about a column that would be lost and said no: the target is unchanged.</summary>
+    public bool GivenUp { get; init; }
 }
 
 public static class RegisterImport
@@ -41,7 +43,9 @@ public static class RegisterImport
     /// (columns are then matched by name); without one the columns are positional. Valid rows are appended; every invalid row is listed with its line number
     /// and is NOT added.
     /// </summary>
-    public static RegisterImportResult<T> Text<T>(T target, string text, bool replace = false, Func<string, string>? label = null) where T : class, IRegisterData
+    /// <param name="goOnWithout">Asked before any row is added when a column that was not recognised holds values and may be a date or a clearance; false = nothing is added.</param>
+    public static RegisterImportResult<T> Text<T>(T target, string text, bool replace = false, Func<string, string>? label = null,
+                                                  Func<IReadOnlyList<string>, bool>? goOnWithout = null) where T : class, IRegisterData
     {
         var issues = new List<RegisterIssue>();
         var lines = ProfileImport.SplitRecords(text, out _);
@@ -52,7 +56,21 @@ public static class RegisterImport
         {
             var header = lines[0].Fields;
             var byName = cols.Select(c => header.FindIndex(h => IsColumn(h, c, label))).ToArray();
-            if (byName.Count(i => i >= 0) >= Math.Max(1, cols.Count / 2) && byName[0] >= 0 || byName.Count(i => i >= 0) == cols.Count) { map = byName; first = 1; }
+            // two names of columns in one line are a header: read as positions, its rows would land in the wrong columns
+            if (byName.Count(i => i >= 0) >= Math.Max(1, cols.Count / 2) && byName[0] >= 0 || byName.Count(i => i >= 0) == cols.Count || byName.Count(i => i >= 0) >= 2) { map = byName; first = 1; }
+        }
+        if (first == 1)
+        {
+            var header = lines[0].Fields;
+            var lost = Enumerable.Range(0, header.Count).Where(i => !map.Contains(i))
+                .Select(i => (Name: header[i].Trim(), Filled: lines.Skip(1).Any(l => i < l.Fields.Count && !string.IsNullOrWhiteSpace(l.Fields[i]) && !IsExample(l.Fields))))
+                .Where(x => x.Name.Length > 0 || x.Filled).ToList();
+            foreach (var x in lost)
+                issues.Add(new RegisterIssue(target.Title, lines[0].Line, $"coloana „{x.Name}” nu a fost recunoscută și nu a fost citită", false));
+            bool termMissing = Enumerable.Range(0, cols.Count).Any(c => map[c] < 0 && IsTerm(cols[c]));
+            var risky = lost.Where(x => x.Filled && (termMissing || Key(x.Name) is var k && TermWords.Any(k.Contains))).Select(x => x.Name).ToList();
+            if (risky.Count > 0 && goOnWithout?.Invoke(risky) == false)
+                return new RegisterImportResult<T> { Register = target, Issues = issues, GivenUp = true };
         }
         var existing = replace ? [] : target.Cells();
         var accepted = new List<string[]>();
@@ -61,6 +79,7 @@ public static class RegisterImport
         {
             var (lineNo, f) = lines[i];
             if (f.All(string.IsNullOrWhiteSpace)) continue;
+            if (IsExample(f)) { issues.Add(new RegisterIssue(target.Title, lineNo, "rândul de exemplu din fișierul gol nu a fost importat", false)); continue; }
             var cells = RegisterRules.NormalizeDates(cols, map.Select(ix => ix >= 0 && ix < f.Count ? f[ix].Trim() : "").ToArray());
             if (f.Count > cols.Count && map.SequenceEqual(Enumerable.Range(0, cols.Count)))
                 issues.Add(new RegisterIssue(target.Title, lineNo, $"{f.Count} câmpuri în loc de {cols.Count}; câmpurile în plus ({string.Join(" | ", f.Skip(cols.Count))}) nu sunt folosite", false));
@@ -79,12 +98,53 @@ public static class RegisterImport
         return new RegisterImportResult<T> { Register = target, RowsAccepted = accepted.Count, RowsRejected = rejected, Issues = issues };
     }
 
-    /// <summary>A header cell names a column by its internal name or by the name the table shows.</summary>
+    /// <summary>The first cell of the example line of the empty file starts with this; such a line is never imported.</summary>
+    public const string ExampleMark = "EXEMPLU:";
+
+    private static bool IsExample(IReadOnlyList<string> fields) => fields.Count > 0 && fields[0].TrimStart().StartsWith(ExampleMark, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The empty file to fill in: the names of the columns as the table shows them and one example line that the import leaves out.</summary>
+    public static string EmptyCsv(IRegisterData register, Func<string, string>? label = null)
+    {
+        var example = register.Columns.Select((c, i) => (i == 0 ? ExampleMark + " " : "") + (IsTerm(c) && c != "Clearance" ? "2026-01-31" : c switch
+        {
+            "Person" => "Ion Popescu", "Accounts" => "LAB-PC\\user", "Clearance" => "", _ => "",
+        }));
+        return string.Join(";", register.Columns.Select(c => label?.Invoke(c) ?? c)) + "\r\n" + string.Join(";", example) + "\r\n";
+    }
+
+    /// <summary>A column whose loss makes a term or a clearance disappear.</summary>
+    private static bool IsTerm(string column) => column.Contains("Date", StringComparison.Ordinal) || column.Contains("Valid", StringComparison.Ordinal)
+        || column is "Clearance" or "Classification" or "LastTraining" or "PledgeSigned";
+
+    private static readonly string[] TermWords = ["DATA", "VALAB", "EXPIR", "AUTORIZ", "ABILIT", "NIVEL", "CLASIFIC", "INSTRUI", "ANGAJAMENT", "TERMEN"];
+
+    /// <summary>The other names people give the columns (compared without case, diacritics and punctuation).</summary>
+    private static readonly Dictionary<string, string[]> OtherNames = new()
+    {
+        ["Person"] = ["Nume", "Nume si prenume", "Numele si prenumele", "Persoana"],
+        ["Accounts"] = ["Conturile", "Cont", "Conturi Windows"],
+        ["Sids"] = ["Identificatorii de cont", "SID"],
+        ["Clearance"] = ["Autorizare", "Autorizarea", "Autorizatia", "Abilitare", "Nivel de acces", "Nivel autorizare"],
+        ["ClearanceValidFrom"] = ["Autorizare valabila de la", "Valabila de la", "Valabil de la", "Data emiterii", "Data acordarii"],
+        ["ClearanceValidTo"] = ["Autorizare valabila pana la", "Valabila pana la", "Valabil pana la", "Data expirarii", "Data expirare", "Expira la", "Expira"],
+        ["NeedToKnow"] = ["Nevoia de a cunoaste"],
+        ["ZonesAllowed"] = ["Zone"],
+        ["LastTraining"] = ["Data ultimei instruiri", "Instruire"],
+        ["PledgeSigned"] = ["Angajament", "Angajament de confidentialitate"],
+        ["ValidFrom"] = ["Valabila de la"],
+        ["ValidTo"] = ["Valabila pana la", "Data expirarii", "Data expirare", "Expira la", "Expira"],
+        ["Serial"] = ["Serie", "Seria"],
+    };
+
+    private static string Key(string s) => new(s.Normalize(System.Text.NormalizationForm.FormD)
+        .Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
+
+    /// <summary>A header cell names a column by its internal name, by the name the table shows or by one of the usual other names.</summary>
     internal static bool IsColumn(string header, string column, Func<string, string>? label)
     {
-        static string Key(string s) => new(s.Trim().Normalize(System.Text.NormalizationForm.FormD)
-            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).Select(char.ToUpperInvariant).ToArray());
-        return Key(header) == Key(column) || label is not null && Key(header) == Key(label(column));
+        var key = Key(header);
+        return key == Key(column) || label is not null && key == Key(label(column)) || OtherNames.TryGetValue(column, out var names) && names.Any(n => key == Key(n));
     }
 }
 

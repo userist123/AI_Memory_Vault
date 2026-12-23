@@ -118,6 +118,7 @@ namespace LogAnalyzer.UI.ViewModels
             ImportJsonCommand = new RelayCommand(ImportJson);
             ImportCsvCommand = new RelayCommand(ImportCsv);
             PasteCommand = new RelayCommand(Paste);
+            EmptyCsvCommand = new RelayCommand(EmptyCsv);
             DiscoverCommand = new AsyncRelayCommand(DiscoverAsync, () => CanEdit);
             PrintCommand = new RelayCommand(Print);
             LoadFrom(_registerPath, startup: true);
@@ -153,6 +154,7 @@ namespace LogAnalyzer.UI.ViewModels
         public IRelayCommand ImportJsonCommand { get; }
         public IRelayCommand ImportCsvCommand { get; }
         public IRelayCommand PasteCommand { get; }
+        public IRelayCommand EmptyCsvCommand { get; }
         /// <summary>"Preia de pe stație": reads what exists on this station (read-only) and adds the missing rows; never changes an existing row.</summary>
         public IAsyncRelayCommand DiscoverCommand { get; }
         /// <summary>False for a register with nothing to read from the station (the "Preia de pe stație" button is then hidden).</summary>
@@ -368,6 +370,23 @@ namespace LogAnalyzer.UI.ViewModels
             ImportText(text, $"{path} (citit ca {encoding})");
         }
 
+        private void EmptyCsv()
+        {
+            var dlg = new SaveFileDialog { FileName = $"Registru_{KindInFileName(_register.Kind)}_gol.csv", Filter = "CSV (*.csv)|*.csv", Title = $"Salvați fișierul gol pentru „{Title}”" };
+            if (dlg.ShowDialog() != true) return;
+            try
+            {
+                if (LogAnalyzer.UI.Services.ExportAudit.Run(LogAnalyzer.UI.Services.ExportAudit.LiveCaseId, "csv-registru-gol", 0, dlg.FileName, () => WriteEmptyCsv(dlg.FileName)) is { } refused)
+                { Status = refused; return; }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = "Fișierul nu a putut fi scris: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
+            Status = $"Fișierul gol a fost scris în {dlg.FileName}. Completați câte un rând pentru fiecare înregistrare, apoi „Importă CSV…”; linia care începe cu „{RegisterImport.ExampleMark}” nu se importă.";
+        }
+
+        /// <summary>UTF-8 with BOM, so that Excel shows the diacritics.</summary>
+        internal void WriteEmptyCsv(string path) =>
+            File.WriteAllText(path, RegisterImport.EmptyCsv(_register, LogAnalyzer.UI.Views.ColumnLabels.For), new System.Text.UTF8Encoding(true));
+
         private void Paste()
         {
             string text;
@@ -382,7 +401,9 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (ReplaceOnImport && !MayReplaceRows()) { Status = "Nu s-a importat nimic: rândurile nesalvate au rămas în tabel."; return; }
             Pull();
-            var r = RegisterImport.Text(_register, text, ReplaceOnImport, LogAnalyzer.UI.Views.ColumnLabels.For);
+            var r = RegisterImport.Text(_register, text, ReplaceOnImport, LogAnalyzer.UI.Views.ColumnLabels.For,
+                lost => Confirm($"{Title}: nu au fost recunoscute și nu vor fi citite coloanele: {string.Join(", ", lost.Select(n => $"„{n}”"))}. Pot fi date sau autorizări care se pierd.\n\nAdăugați totuși rândurile?"));
+            if (r.GivenUp) { ShowIssues(r.Issues); Status = "Nu s-a importat nimic. Redenumiți în fișier coloanele din listă (numele așteptate: " + Columns + ")."; return; }
             Push();
             ShowIssues(r.Issues);
             Status = $"{Title} din {source}: {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsAccepted, "rând adăugat", "rânduri adăugate")}, {LogAnalyzer.Dfir.Language.RoText.Count(r.RowsRejected, "respins", "respinse")}" + (r.RowsRejected > 0 ? " (vezi lista, pe linii). Coloanele așteptate: " + Columns + "." : ".");
@@ -563,8 +584,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         private const string SimpleHint =
             "Rândurile vin de pe stație (conturile existente sau folosite pe ea); persoana completează doar ce stația nu poate ști: autorizarea (nivelul), zonele și nevoia de a cunoaște. " +
-            "Persoana; Conturile: DOMENIU\\utilizator, separate prin ; sau |; Identificatorii de cont: opțional; Autorizarea: nivel NATO, UE sau național (un rând pentru fiecare abilitare; gol = fără abilitare); " +
-            "Autorizare valabilă de la / până la: aaaa-LL-zz sau zz.ll.aaaa; Necesitatea de a cunoaște: note; Zone permise: zone separate prin ; sau |; " +
+            "Persoana; Conturi: DOMENIU\\utilizator, separate prin ; sau |; Identificatori cont (SID): opțional; Autorizație: nivel NATO, UE sau național (un rând pentru fiecare abilitare; gol = fără abilitare); " +
+            "Autorizație valabilă de la; Autorizație valabilă până la: aaaa-LL-zz sau zz.ll.aaaa; Necesitatea de a cunoaște: note; Zone permise: zone separate prin ; sau |; " +
             "Ultima instruire și Angajament semnat: aaaa-LL-zz (opționale; verificarea U07 din control le cere). Abilitările se introduc manual; nu se deduc din nimic.";
 
         // the English words are the column names an imported CSV / JSON file must carry: said as such, never mixed into the legend

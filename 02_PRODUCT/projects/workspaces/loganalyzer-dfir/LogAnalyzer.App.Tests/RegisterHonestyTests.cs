@@ -67,6 +67,42 @@ public sealed class RegisterHonestyTests : IDisposable
     }
 
     [Fact]
+    public void A_column_named_otherwise_is_recognised_or_named_and_asked_about()
+    {
+        var vm = Users();
+        vm.Confirm = q => throw new InvalidOperationException("nothing is lost: " + q);
+        vm.ImportText("Nume;Cont;VALABILA PANA LA\nIon Popescu;ion;14.05.2025", "test");
+        Assert.Equal("2025-05-14", vm.Rows()[0][5]);
+
+        string? asked = null;
+        var other = Users();
+        other.Confirm = q => { asked = q; return false; };
+        other.ImportText("Persoana;Conturi;Scadența\nIon Popescu;ion;14.05.2025", "test");
+        Assert.Contains("„Scadența”", asked);
+        Assert.Empty(other.Rows());
+        Assert.Contains(other.Issues, i => i.Contains("coloana „Scadența” nu a fost recunoscută și nu a fost citită"));
+        other.Confirm = _ => true;
+        other.ImportText("Persoana;Conturi;Scadența\nIon Popescu;ion;14.05.2025", "test");
+        Assert.Single(other.Rows());
+    }
+
+    [Fact]
+    public void The_empty_csv_names_every_column_and_its_example_line_is_left_out()
+    {
+        var vm = Users();
+        var path = Path.Combine(_dir, "gol.csv");
+        vm.WriteEmptyCsv(path);
+        var text = File.ReadAllText(path);
+        foreach (var c in UsersRegister.ColumnNames) Assert.Contains(LogAnalyzer.UI.Views.ColumnLabels.For(c), text);
+        vm.Confirm = q => throw new InvalidOperationException(q);
+        vm.ImportFile(path);
+        Assert.Empty(vm.Rows());
+        File.AppendAllText(path, "Ion Popescu;ion\r\n");
+        vm.ImportFile(path);
+        Assert.Equal("Ion Popescu", Assert.Single(vm.Rows())[0]);
+    }
+
+    [Fact]
     public void Printing_with_unsaved_rows_asks_first()
     {
         var vm = Users();
