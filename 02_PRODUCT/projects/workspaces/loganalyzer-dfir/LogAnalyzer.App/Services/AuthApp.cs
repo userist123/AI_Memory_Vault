@@ -50,7 +50,7 @@ namespace LogAnalyzer.UI.Services
         {
             Session = s;
             OperatorIdentity.Current = s;
-            SessionChanged?.Invoke();
+            NotifyChanged();
         }
 
         /// <summary>
@@ -72,7 +72,7 @@ namespace LogAnalyzer.UI.Services
             if (_service is null) return new("autentificarea aplicației nu este pornită");
             try { _service.AuditOperation(Session, ev, detail); return null; }
             catch (LogAnalyzer.Dfir.Case.SealingKeyUnavailableException ex) { return new(ex.Message, KeyUnavailable: true); }
-            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException) { return new(ex.Message); }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException) { return new(LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
         }
 
         /// <summary>
@@ -86,7 +86,25 @@ namespace LogAnalyzer.UI.Services
             return false;
         }
 
-        public static void NotifyChanged() => SessionChanged?.Invoke();
+        private static (AuthSession? Session, AuthRole? Role, bool Mismatch) _told;
+
+        private static (AuthSession? Session, AuthRole? Role, bool Mismatch) Now => (Session, Session?.Role, Session?.AccountsMismatch == true);
+
+        /// <summary>Tells the open pages who is signed in and with which rights. On the thread of the window.</summary>
+        public static void NotifyChanged()
+        {
+            _told = Now;
+            SessionChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Tells the open pages only when the session is not what they were last told: its role was changed, or its list of accounts was found edited outside (tester T2, finding 35).
+        /// Asked after every check of the session and after every action on the accounts, so the pages follow at once.
+        /// </summary>
+        public static void NotifyIfChanged()
+        {
+            if (_told != Now) NotifyChanged();
+        }
 
         /// <summary>
         /// The operator confirms that the station clock was corrected: appends "clock.ack" to the chained audit (operator, reason, previous and
@@ -103,7 +121,7 @@ namespace LogAnalyzer.UI.Services
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                return "Confirmarea nu a putut fi scrisă în jurnalul de audit: " + ex.Message;
+                return "Confirmarea nu a putut fi scrisă în jurnalul de audit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             }
         }
     }
