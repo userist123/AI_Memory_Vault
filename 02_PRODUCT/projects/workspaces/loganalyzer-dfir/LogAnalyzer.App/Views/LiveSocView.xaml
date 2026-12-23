@@ -73,16 +73,26 @@
                         <KeyBinding Key="Enter" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                     </DataGrid.InputBindings>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Marcaj de timp" Binding="{Binding TimeCreated, StringFormat={}{0:HH:mm:ss.fff}}" Width="130" MinWidth="130"/>
-                        <DataGridTextColumn Header="EID" Binding="{Binding EventId}" Width="60" MinWidth="60"/>
-                        <DataGridTextColumn Header="Nivel" Binding="{Binding Level, Converter={x:Static local:LiveLevelLabelConverter.Instance}}" Width="100" MinWidth="100"/>
-                        <DataGridTextColumn Header="Sursă" Binding="{Binding ProviderName}" Width="140" MinWidth="140"/>
-                        <DataGridTextColumn Header="Gazdă" Binding="{Binding MachineName}" Width="140" MinWidth="140"/>
+                        <DataGridTextColumn Header="Marcaj de timp" Binding="{Binding TimeCreated, StringFormat={}{0:HH:mm:ss.fff}}" Width="130" MinWidth="130" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="EID" Binding="{Binding EventId}" Width="60" MinWidth="60" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Nivel" Binding="{Binding Level, Converter={x:Static local:LiveLevelLabelConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Sursă" Binding="{Binding ProviderName}" Width="140" MinWidth="140" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Gazdă" Binding="{Binding MachineName}" Width="140" MinWidth="140" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                         <!-- the plain Romanian line first; what Windows wrote (English on an English Windows) after it, whole in the tooltip -->
                         <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:LiveEventLineConverter.Instance}}" Width="3*" MinWidth="200" SortMemberPath="EventId" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                         <DataGridTextColumn Header="Mesajul Windows" Binding="{Binding Message, Converter={x:Static local:SecretFreeConverter.Instance}}" Width="2*" MinWidth="140" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
+                <TextBlock Grid.Row="1" Tag="{Binding LiveStreamingEvents.Count}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource EmptyTableHintStyle}">
+                            <Setter Property="Text" Value="Monitorizarea nu este pornită. Apăsați „Pornește fluxul”: evenimentele pe care Windows le scrie de atunci încolo apar aici. Cele mai vechi se văd în „Jurnale Windows (EVTX)”, după ce încărcați jurnalele."/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLiveMonitoringActive}" Value="True"><Setter Property="Text" Value="Niciun eveniment nou. Monitorizarea este pornită: un eveniment apare aici la scurt timp după ce Windows îl scrie; nu aveți nimic de făcut."/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </Grid>
         </Border>
         <!-- the alerts of this computer: listed here only, never in the alerts, report, STIX or MISP of the session -->
@@ -94,10 +104,11 @@
                 </DockPanel>
                 <TextBlock DockPanel.Dock="Bottom" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"
                            Text="Aceste alerte privesc calculatorul monitorizat, nu cazul: nu intră în raportul sesiunii, în STIX sau în MISP. Ca să le păstrați, salvați-le cu butonul de mai sus; la închiderea aplicației se pierd."/>
+                <Grid>
                 <DataGrid AutomationProperties.Name="Alerte în timp real" ItemsSource="{Binding LiveAlerts}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="180" MinHeight="80">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
-                        <DataGridTextColumn Header="Titlul alertei" Binding="{Binding Title}" Width="200" MinWidth="160"/>
+                        <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Titlul alertei" Binding="{Binding Title}" Width="200" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                         <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Plain}" Width="*" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                     </DataGrid.Columns>
                     <DataGrid.InputBindings>
@@ -105,6 +116,9 @@
                         <KeyBinding Key="Enter" Command="{Binding OpenAlertModalCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                     </DataGrid.InputBindings>
                 </DataGrid>
+                    <TextBlock Tag="{Binding LiveAlerts.Count}" Style="{StaticResource EmptyTableHintStyle}" Margin="12,36,12,6"
+                               Text="Nicio alertă. Aici apar alertele făcute din evenimentele primite cât timp monitorizarea este pornită. O listă goală nu dovedește că pe stație nu s-a întâmplat nimic."/>
+                </Grid>
             </DockPanel>
         </Border>
     </Grid>
