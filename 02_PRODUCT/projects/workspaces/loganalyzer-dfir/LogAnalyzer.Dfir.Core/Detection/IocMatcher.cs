@@ -120,7 +120,7 @@ public sealed class IocMatcher
             list.Add(new Ioc(canonical, value, Col(iContext), conf, Col(iSource)));
         }
         var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-        var matcher = new IocMatcher(list, new DetectionRule($"IOC:{Path.GetFileName(path)}", sha[..12], DetectionKind.Ioc, $"Listă IOC {Path.GetFileName(path)} ({list.Count} indicatori)", sha, path), refused);
+        var matcher = new IocMatcher(list, new DetectionRule($"IOC:{Path.GetFileName(path)}", sha[..12], DetectionKind.Ioc, $"Listă IOC {Path.GetFileName(path)} ({list.Count} indicatori)", sha, Path.GetFileName(path)), refused);
         if (list.Count == 0 && refused.Count > 0) throw new InvalidDataException($"Niciun indicator din listă nu poate fi folosit: {matcher.RefusedText}.");
         return matcher;
     }

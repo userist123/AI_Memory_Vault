@@ -449,7 +449,10 @@ Din jurnal rămân numai orele, pașii programului, tipul erorilor și locul din
 | Ctrl + , | deschide „Setări” |
 | F1 | deschide „Ce înseamnă?”, explicația termenilor |
 | F5 | reîncarcă pagina, unde pagina are butonul „Reîncarcă” sau „Reîmprospătează” |
+| F6 | duce cursorul în pagina deschisă, peste meniu |
 | Ctrl + F | mută cursorul în câmpul de filtrare al paginii; unde nu există, în căutarea din antet |
+| Enter, în căutarea din antet | caută în evenimente, reguli și artefacte: apare lista cu ce s-a găsit, iar un clic pe rând deschide locul lui |
+| Esc, în căutarea din antet | închide lista cu ce s-a găsit |
 | Ctrl + Enter | face controlul stației cu opțiunile obișnuite; rezultatul apare pe „Acasă” |
 | Ctrl + O | deschide raportul controlului făcut |
 | Ctrl + Shift + S | semnează raportul ca ofițer; Windows cere PIN-ul cardului |

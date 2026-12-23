@@ -26,6 +26,7 @@ public sealed class SigningKeyInSettingsTests : IDisposable
     private readonly LogAnalyzer.Dfir.Policy.IPolicyApprovalLedger? _ledger = LogAnalyzer.Dfir.Policy.PolicyApprovals.Ledger;
     private readonly Func<string, string, ECDsa?>? _ask = ReportSignature.AskToOpen;
     private readonly Func<string, OperationAudit.ExportMedium>? _medium;
+    private readonly SessionListeners _listeners = new();
 
     public SigningKeyInSettingsTests()
     {
@@ -38,7 +39,13 @@ public sealed class SigningKeyInSettingsTests : IDisposable
 
     public void Dispose()
     {
-        SetSession(null);
+        try { SetSession(null); }
+        finally { PutBack(); }
+    }
+
+    private void PutBack()
+    {
+        _listeners.Dispose();
         ReportSignature.AskToOpen = _ask;
         OperationAudit.MediumOf = _medium;
         LicenseGate.Configure(null);

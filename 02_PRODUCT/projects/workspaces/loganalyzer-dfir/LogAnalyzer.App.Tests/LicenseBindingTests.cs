@@ -148,6 +148,7 @@ public sealed class LicenseBindingTests : IDisposable
         Wp18AccessibilityTests.OnSta(() =>
         {
             var required = LogAnalyzer.Dfir.Auth.OperatorIdentity.AuthenticationRequired;
+            using var listeners = new SessionListeners();      // the pages built here end with this thread
             try
             {
                 var services = LogAnalyzer.UI.AppComposition.BuildServices(appData);

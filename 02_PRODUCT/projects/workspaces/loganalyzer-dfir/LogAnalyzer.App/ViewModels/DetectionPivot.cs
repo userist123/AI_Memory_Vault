@@ -12,15 +12,14 @@ namespace LogAnalyzer.UI.ViewModels
         public static List<ParsedEvent> Events(IEnumerable<DetectedIssue> issues) =>
             issues.SelectMany(i => i.RelatedEvents ?? new()).Distinct().OrderByDescending(e => e.TimeCreated).ToList();
 
-        /// <summary>UTC interval of an alert: from its events, else from the case finding it came from; unknown stays unknown.</summary>
+        /// <summary>UTC interval of an alert: its events together with the case finding it came from (a finding can begin before the first attached event); unknown stays unknown.</summary>
         public static (DateTime? First, DateTime? Last) Times(DetectedIssue issue, IReadOnlyList<Finding>? findings)
         {
             var t = Events([issue]).Where(e => e.TimeCreated != default).Select(e => e.TimeCreated.ToUniversalTime()).ToList();
-            if (t.Count > 0) return (t.Min(), t.Max());
             // IssuesFromFindings titles the alert „<FindingId> · <title>”
             var f = findings?.FirstOrDefault(x => issue.Title.StartsWith(x.FindingId + " · ", StringComparison.Ordinal));
-            var first = (f?.FirstSeenUtc ?? f?.LastSeenUtc)?.UtcDateTime;
-            return (first, (f?.LastSeenUtc ?? f?.FirstSeenUtc)?.UtcDateTime);
+            foreach (var seen in new[] { f?.FirstSeenUtc, f?.LastSeenUtc }) if (seen is { } at) t.Add(at.UtcDateTime);
+            return t.Count > 0 ? (t.Min(), t.Max()) : (null, null);
         }
 
         public static string Note(int alerts, int events, string what) => events > 0

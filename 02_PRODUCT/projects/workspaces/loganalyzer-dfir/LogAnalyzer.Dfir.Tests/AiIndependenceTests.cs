@@ -45,7 +45,13 @@ public sealed class AiIndependenceTests
     public void Self_test_steps_that_need_no_windows_all_pass_here()
     {
         var steps = SelfTest.Run(AppContext.BaseDirectory);
-        foreach (var s in steps) Assert.True(s.Ok, $"{s.Name}: {s.Detail}");
+        foreach (var s in steps)
+        {
+            // the folder of the tests is no package: a build made with the engine knows its fingerprint, and the self-test must then name the file that is not here
+            if (s.Name == "motor" && LogAnalyzer.Dfir.Motor.MotorIdentity.Sha256 is not null && !File.Exists(LogAnalyzer.Dfir.Motor.MotorIdentity.InstalledPath))
+            { Assert.False(s.Ok); Assert.Contains(LogAnalyzer.Dfir.Motor.MotorIdentity.FileName, s.Detail); continue; }
+            Assert.True(s.Ok, $"{s.Name}: {s.Detail}");
+        }
         Assert.Contains(steps, s => s.Name == "sqlcipher");
         Assert.Contains(steps, s => s.Name == "pdf");
     }

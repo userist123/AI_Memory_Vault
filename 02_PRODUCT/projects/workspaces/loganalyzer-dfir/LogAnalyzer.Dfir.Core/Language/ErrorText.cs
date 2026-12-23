@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Data.Common;
-using System.Net.Http;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Security;
@@ -96,10 +95,9 @@ public static class ErrorText
             case YamlDotNet.Core.YamlException yaml: return "textul YAML nu este scris corect" + AtLine((long)yaml.Start.Line);
             case CryptographicException crypto: return Crypto(crypto);
             case DbException database: return Database(database);
-            case HttpRequestException http: return Http(http);
             case SocketException socket: return Socket(socket.SocketErrorCode);
         }
-        return ByCode(Code(ex), path);
+        return ex.GetType().FullName == HttpError ? Http(ex) : ByCode(Code(ex), path);
     }
 
     /// <summary>The Windows error code an exception carries; 0 = none.</summary>
@@ -179,15 +177,21 @@ public static class ErrorText
         _ => null,
     };
 
-    private static string? Http(HttpRequestException ex) => ex switch
+    /// <summary>Known by its name only: this assembly is also in the isolated edition, which must not hold a reference to the network library.</summary>
+    private const string HttpError = "System.Net.Http.HttpRequestException";
+
+    private static string? Http(Exception ex)
     {
-        { StatusCode: { } status } => $"serverul a răspuns cu eroarea {(int)status}",
-        { HttpRequestError: HttpRequestError.NameResolutionError } => NoServer,
-        { HttpRequestError: HttpRequestError.ConnectionError } => ServerSilent,
-        { HttpRequestError: HttpRequestError.SecureConnectionError } => "legătura securizată cu serverul nu s-a putut face: certificatul lui nu este acceptat sau protocolul nu se potrivește",
-        { InnerException: SocketException socket } => Socket(socket.SocketErrorCode),
-        _ => null,
-    };
+        object? Said(string property) => ex.GetType().GetProperty(property)?.GetValue(ex);
+        if (Said("StatusCode") is Enum status) return $"serverul a răspuns cu eroarea {Convert.ToInt32(status, System.Globalization.CultureInfo.InvariantCulture)}";
+        return Said("HttpRequestError")?.ToString() switch
+        {
+            "NameResolutionError" => NoServer,
+            "ConnectionError" => ServerSilent,
+            "SecureConnectionError" => "legătura securizată cu serverul nu s-a putut face: certificatul lui nu este acceptat sau protocolul nu se potrivește",
+            _ => ex.InnerException is SocketException socket ? Socket(socket.SocketErrorCode) : null,
+        };
+    }
 
     private static string? Socket(SocketError error) => error switch
     {

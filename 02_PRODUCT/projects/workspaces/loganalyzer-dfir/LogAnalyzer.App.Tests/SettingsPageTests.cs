@@ -25,6 +25,7 @@ public sealed partial class SettingsPageTests : IDisposable
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "la-settings-" + Guid.NewGuid().ToString("N"));
     private readonly bool _required = OperatorIdentity.AuthenticationRequired;
     private readonly LogAnalyzer.Dfir.Policy.IPolicyApprovalLedger? _ledger = LogAnalyzer.Dfir.Policy.PolicyApprovals.Ledger;
+    private readonly SessionListeners _listeners = new();
 
     public SettingsPageTests()
     {
@@ -34,9 +35,14 @@ public sealed partial class SettingsPageTests : IDisposable
 
     public void Dispose()
     {
-        SetSession(null);
-        OperatorIdentity.AuthenticationRequired = _required;
-        LogAnalyzer.Dfir.Policy.PolicyApprovals.Ledger = _ledger;
+        try { SetSession(null); }
+        finally
+        {
+            // whatever happened above, the tests that follow get the state they expect
+            _listeners.Dispose();
+            OperatorIdentity.AuthenticationRequired = _required;
+            LogAnalyzer.Dfir.Policy.PolicyApprovals.Ledger = _ledger;
+        }
         try { Directory.Delete(_dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 

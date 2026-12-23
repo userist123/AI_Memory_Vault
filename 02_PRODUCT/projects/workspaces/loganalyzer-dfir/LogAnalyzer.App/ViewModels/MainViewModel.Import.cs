@@ -202,6 +202,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             int n = 0;
             Exception? broke = null;
+            var report = new LogAnalyzer.Infrastructure.Parsers.CsvImportReport();      // what kind of table it was and which rows were left out
             try
             {
                 var batch = new List<ParsedEvent>();
@@ -215,7 +216,7 @@ namespace LogAnalyzer.UI.ViewModels
                     batch.Clear();
                     timelineBatch.Clear();
                 }
-                await foreach (var ev in UpToTheBreak(_triageCsvParser.ParseArtifactAsync(file, CancellationToken.None), ex => broke = ex))
+                await foreach (var ev in UpToTheBreak(_triageCsvParser.ParseArtifactAsync(file, report, CancellationToken.None), ex => broke = ex))
                 {
                     if (run.EndsHere(n + batch.Count)) break;
                     batch.Add(ev);
@@ -235,10 +236,11 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) { broke = ex; }
             // Never skip a file silently: the operator must know what is missing from the analysis.
             if (broke is not null) importErrors.Add(BrokenOff(file, "CSV", broke, n, run));
-            else if (n == 0 && !run.StopAsked)
+            else if (!run.StopAsked)
             {
-                run.GaveNothing(file);
-                importErrors.Add($"{Path.GetFileName(file)} (CSV): nu s-a recunoscut niciun rând; din acest fișier nu este nimic în pagini.");
+                if (n == 0) run.GaveNothing(file);
+                if (report.Problem(Path.GetFileName(file)) is { } why) importErrors.Add(n > 0 ? why : why + " Din acest fișier nu este nimic în pagini.");
+                else if (n == 0) importErrors.Add($"{Path.GetFileName(file)} (CSV): nu s-a recunoscut niciun rând; din acest fișier nu este nimic în pagini.");
             }
             return n;
         }

@@ -223,7 +223,7 @@ public static class OperationAudit
                 }
                 else if (ev == DeviceMonitorGap)
                 {
-                    if (TryTime(f, "from", out var gf) && TryTime(f, "to", out var gt)) gaps.Add(new(gf, gt, f.GetValueOrDefault("reason", "")));
+                    if (TryTime(f, "from", out var gf) && TryTime(f, "to", out var gt)) gaps.Add(new(gf, gt, f.GetValueOrDefault("reason", "")) { RunId = runId });
                     else unreadable++;
                 }
                 else if (ev == DeviceObservedOnResume)

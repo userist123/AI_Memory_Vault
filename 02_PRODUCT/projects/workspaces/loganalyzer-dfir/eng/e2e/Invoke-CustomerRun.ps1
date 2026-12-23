@@ -582,6 +582,12 @@ function Open-LargeLog($Main, [string] $Path) {
     $pick = Wait-Dialog 20 'alegerea jurnalelor'
     if (-not [LaDesk]::Type($pick.Handle, $Path)) { Save-Picture $pick 'alege-jurnalul'; throw 'fereastra de alegere a fișierelor nu are o casetă de text' }
     [LaDesk]::Accept($pick.Handle)
+    # a case is open here: the program asks whether the pages may show the file instead of it ("Da" is the first button)
+    foreach ($i in 1..15) {
+        $ask = Get-AppWindows | Where-Object { $_.Title -eq 'Încărcarea fișierelor' } | Select-Object -First 1
+        if ($ask) { Write-Host "  întrebare: $((Get-Texts $ask 10) -join ' ')"; Close-Message $ask; break }
+        Start-Sleep -Milliseconds 200
+    }
 }
 
 # Waits until the import is over; answers how many seconds it took.

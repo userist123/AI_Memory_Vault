@@ -10,7 +10,7 @@ public sealed partial class ThreatIntelPackagesTests
     public void The_rules_the_engine_reads_are_kept_in_the_store_not_in_the_temporary_folder()
     {
         var (s, _) = Approved();
-        var active = s.LoadActive(Cms, P.Trust(), P.Trusted);
+        using var active = s.LoadActive(Cms, P.Trust(), P.Trusted);      // its lock is given back before the folder is deleted
         Assert.StartsWith(Path.Combine(s.Root, "Snapshot") + Path.DirectorySeparatorChar, active.RulesRoot);
     }
 

@@ -1160,7 +1160,7 @@ public static class RemoteCollection
                     [ordered]@{ path = $_.FullName.Substring($out.Length + 1).Replace('\', '/'); size = $_.Length; sha256 = (Get-Sha256Hex $_.FullName) }
                 })
             } catch {
-                Write-Error "Hashing failed: $($_.Exception.Message). The package is incomplete and must not be used."
+                Write-Error "Calculul amprentelor a esuat: $($_.Exception.Message). Pachetul este incomplet si nu trebuie folosit."
                 exit 3
             }
             $manifest = [ordered]@{

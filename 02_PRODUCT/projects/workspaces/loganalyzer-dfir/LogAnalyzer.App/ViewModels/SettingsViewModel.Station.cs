@@ -95,6 +95,7 @@ namespace LogAnalyzer.UI.ViewModels
             lines.Add(new("Valabilă până la", about.Expiry));
             lines.Add(new("Starea licenței", about.LicenseState));
             lines.Add(new("Semnătura programului", about.SignatureState));
+            lines.Add(new("Suport și corecții de securitate", "până la data scrisă în Anexa de comandă a contractului (clauza 11 din LICENTA.html)"));
             if (about.SupportContact is { } contact) lines.Add(new("Contact de suport", contact));
             return lines;
         }

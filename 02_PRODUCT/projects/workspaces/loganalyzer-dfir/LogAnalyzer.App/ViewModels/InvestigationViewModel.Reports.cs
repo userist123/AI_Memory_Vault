@@ -234,6 +234,9 @@ namespace LogAnalyzer.UI.ViewModels
         internal const string SamePseudonyms =
             "același pseudonim pentru aceeași valoare în raportul și în cronologia mascată ale aceleiași analize; după o analiză nouă, probe noi sau schimbări în registrul de utilizatori numerotarea poate fi alta";
 
+        /// <summary>The names to hide are learned from the whole case before the file is named: the name of the file is masked too.</summary>
+        private const string PreparingMask = "Se citește cazul ca să se știe ce nume se ascund…";
+
         [RelayCommand]
         private async Task ExportMaskedPdf()
         {
@@ -242,17 +245,16 @@ namespace LogAnalyzer.UI.ViewModels
             if (_result.Case.IsReadOnly && RedactionReversible) { ReportStatus = "Cazul este doar pentru citire: tabela unei pseudonimizări reversibile nu se poate păstra în el. Alegeți mascarea ireversibilă."; return; }
             var result = _result;   // another case can be opened while this file is made
             var policy = CurrentRedactionPolicy();
-            var dlg = new SaveFileDialog { FileName = InvestigationMasking.FileName(result.Case.Info, "Raport_", "_mascat.pdf", policy.Kept), Filter = "PDF (*.pdf)|*.pdf", Title = "Raport cu date personale mascate (pentru partajare)" };
-            if (dlg.ShowDialog() != true) return;
+            ReportStatus = PreparingMask;
+            PiiMasker masker;
+            try { masker = await MaskerOf(result, policy); }
+            catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Raportul mascat nu a putut fi făcut: " + ErrorText.Of(ex); return; }
+            var dlg = new SaveFileDialog { FileName = InvestigationMasking.FileName(masker, result.Case.Info, "Raport_", "_mascat.pdf"), Filter = "PDF (*.pdf)|*.pdf", Title = "Raport cu date personale mascate (pentru partajare)" };
+            if (dlg.ShowDialog() != true) { ReportStatus = ""; return; }
             var file = dlg.FileName;
             var audience = (LogAnalyzer.Dfir.Reporting.ReportAudience)Math.Clamp(ReportAudienceIndex, 0, ReportAudienceLabels.Length - 1);
             ReportStatus = "Se face raportul mascat…";
-            PiiMasker masker;
-            try
-            {
-                masker = await MaskerOf(result, policy);
-                InvestigationReportPdf.Write(result, file, masker.User(OperatorAccount), audience: audience, masker: masker);
-            }
+            try { InvestigationReportPdf.Write(result, file, masker.User(OperatorAccount), audience: audience, masker: masker); }
             catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Raportul mascat nu a putut fi făcut: " + ErrorText.Of(ex); return; }
             result.Case.Audit("report.pdf_masked", $"{Path.GetFileName(file)} pseudonime={masker.Mapping.Count}");
             var signed = SignReport(file, result.Case, MaskedSigner(masker));
@@ -276,16 +278,15 @@ namespace LogAnalyzer.UI.ViewModels
             if (_result.Case.IsReadOnly && RedactionReversible) { ReportStatus = "Cazul este doar pentru citire: tabela unei pseudonimizări reversibile nu se poate păstra în el. Alegeți mascarea ireversibilă."; return; }
             var result = _result;   // another case can be opened while this file is made
             var policy = CurrentRedactionPolicy();
-            var dlg = new SaveFileDialog { FileName = InvestigationMasking.FileName(result.Case.Info, "Cronologie_", "_mascata.csv", policy.Kept), Filter = "CSV (*.csv)|*.csv", Title = "Cronologie cu date personale mascate" };
-            if (dlg.ShowDialog() != true) return;
+            ReportStatus = PreparingMask;
+            PiiMasker masker;
+            try { masker = await MaskerOf(result, policy); }
+            catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Cronologia mascată nu a putut fi făcută: " + ErrorText.Of(ex); return; }
+            var dlg = new SaveFileDialog { FileName = InvestigationMasking.FileName(masker, result.Case.Info, "Cronologie_", "_mascata.csv"), Filter = "CSV (*.csv)|*.csv", Title = "Cronologie cu date personale mascate" };
+            if (dlg.ShowDialog() != true) { ReportStatus = ""; return; }
             var file = dlg.FileName;
             ReportStatus = "Se face cronologia mascată…";
-            PiiMasker masker;
-            try
-            {
-                masker = await MaskerOf(result, policy);
-                await Task.Run(() => LogAnalyzer.Dfir.IO.TimelineCsv.Write(file, result.Timeline.Select(masker.Mask).ToList()));
-            }
+            try { await Task.Run(() => LogAnalyzer.Dfir.IO.TimelineCsv.Write(file, result.Timeline.Select(masker.Mask).ToList())); }
             catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Cronologia mascată nu a putut fi făcută: " + ErrorText.Of(ex); return; }
             result.Case.Audit("timeline.export_masked", $"{Path.GetFileName(file)} rows={result.Timeline.Count} pseudonime={masker.Mapping.Count}");
             ReportStatus = CaseBeside(result) + SavedIn("Cronologia mascată a fost salvată", file) + $" {result.Timeline.Count.ToString("N0", Ro)} rânduri, {policy.Describe()}, {masker.Counts.Values.Sum()} valori înlocuite ({SamePseudonyms}). "

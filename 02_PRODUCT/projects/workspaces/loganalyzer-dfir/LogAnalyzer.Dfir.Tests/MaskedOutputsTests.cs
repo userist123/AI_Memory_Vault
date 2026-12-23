@@ -135,7 +135,7 @@ public sealed class MaskedOutputsTests : IDisposable
         var ofCsv = InvestigationMasking.MaskerFor(r, account);
         TimelineCsv.Write(csv, r.Timeline.Select(ofCsv.Mask).ToList());
         return new(printed, footer, Run("pdftotext", "-enc", "UTF-8", "-layout", pdf, "-"), Run("pdfinfo", "-enc", "UTF-8", pdf), Encoding.Latin1.GetString(File.ReadAllBytes(pdf)), File.ReadAllText(csv),
-            InvestigationMasking.FileName(r.Case.Info, "Raport_", "_mascat.pdf"), InvestigationMasking.FileName(r.Case.Info, "Cronologie_", "_mascata.csv"), ofPdf, ofCsv);
+            InvestigationMasking.FileName(ofPdf, r.Case.Info, "Raport_", "_mascat.pdf"), InvestigationMasking.FileName(ofCsv, r.Case.Info, "Cronologie_", "_mascata.csv"), ofPdf, ofCsv);
     }
 
     [Theory]

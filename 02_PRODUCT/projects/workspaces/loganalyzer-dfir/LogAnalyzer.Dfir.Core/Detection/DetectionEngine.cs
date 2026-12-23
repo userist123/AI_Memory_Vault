@@ -67,7 +67,7 @@ public sealed class DetectionEngine
             });
             foreach (var f in e.Capped(Files(root, "yara", "*.yar"))) e.Try(f, () =>
             {
-                var yara = YaraLite.Parse(SafeYaml.ReadFile(f, SafeYamlLimits.Rule), f, matchTimeout);
+                var yara = YaraLite.Parse(SafeYaml.ReadFile(f, SafeYamlLimits.Rule), Path.GetFileName(f), matchTimeout);   // the name, never the folder: rules.json leaves the computer with the case
                 e._yara.Add(yara);
                 foreach (var r in yara.Rules) e.CheckId(r.Identity, f);
             });

@@ -634,6 +634,7 @@ namespace LogAnalyzer.UI.ViewModels
                 try
                 {
                     await Investigation.CollectAllCommand.ExecuteAsync(null);
+                    if (Investigation.HasRunNotice) return;      // nothing was collected and the page says why: the control must not take its place
                     if (LogAnalyzer.UI.Services.CollectAllState.Plan(LogAnalyzer.Core.Services.Edition.StationRoleContext.Role).RunStationControl
                         && CanOpenTab(LogAnalyzer.Core.Services.Edition.RoleProfiles.TabStationControl))
                         await StationControl.RunCommand.ExecuteAsync(null);
@@ -1428,7 +1429,8 @@ namespace LogAnalyzer.UI.ViewModels
                     var (timeline, total, scope) = await Task.Run(() => (_databaseService.GetTimeline(500, 0, null).ToList(), _databaseService.GetTimelineCount(null), SessionScope()));
                     if (LogAnalyzer.UI.Services.ExportAudit.Run(LiveCaseId, "pdf-forensic", issues.Count, dialog.FileName,
                             () => PdfReportService.GenerateReport(dialog.FileName, issues, timeline, hashes, total, scope)) is { } refused) { ShowExportRefused(refused); return; }
-                    StatusMessage = $"Raport PDF generat cu succes!";
+                    StatusMessage = InvestigationViewModel.SavedIn("Raportul a fost salvat", dialog.FileName);
+                    if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dialog.FileName, allowUnc: true) is { } notOpened) StatusMessage += " " + notOpened;
                 } 
                 catch (Exception ex) 
                 { 

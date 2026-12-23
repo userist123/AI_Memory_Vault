@@ -77,7 +77,8 @@ namespace LogAnalyzer.Core.Services
 
         // ================================================================ the event around the fact
 
-        internal static string On(ParsedEvent e) => string.IsNullOrWhiteSpace(e.MachineName) ? "Pe o stație nenumită în eveniment" : $"Pe [{e.MachineName}]";
+        /// <summary>The CSV reader writes „necunoscută” where the table does not name the station (TriageCsvParser.UnknownStation).</summary>
+        internal static string On(ParsedEvent e) => string.IsNullOrWhiteSpace(e.MachineName) || e.MachineName == "necunoscută" ? "Pe o stație nenumită în eveniment" : $"Pe [{e.MachineName}]";
 
         internal static string By(ParsedEvent e)
         {

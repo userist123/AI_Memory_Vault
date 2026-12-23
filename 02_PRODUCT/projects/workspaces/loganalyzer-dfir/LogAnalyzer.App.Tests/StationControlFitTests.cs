@@ -88,8 +88,8 @@ public sealed class StationControlFitTests
                         string at = $"{scale * 100:0} %, step {step + 1}{(withResult ? ", with a result" : "")}{(open ? ", sections open" : "")}";
                         // the host scrolls over the whole page…
                         if (host.ExtentHeight + 0.5 < view.ActualHeight) found.Add($"{at}: the page is {view.ActualHeight:0} px high, only {host.ExtentHeight:0} can be reached");
-                        // …and no control is below or beside the page
-                        foreach (var c in All<Control>(view).Where(c => c.IsVisible && c.ActualHeight > 0 && c is Button or TextBox or ComboBox or CheckBox or Expander or TabControl && !Inside<DataGrid>(c, view) && !Inside<TabControl>(c, view)))
+                        // …and no control is below or beside the page (what sits in an inner scroll area is reached by scrolling it: the area itself must be inside)
+                        foreach (var c in All<Control>(view).Where(c => c.IsVisible && c.ActualHeight > 0 && c is Button or TextBox or ComboBox or CheckBox or Expander or TabControl or ScrollViewer && !Inside<DataGrid>(c, view) && !Inside<TabControl>(c, view) && !Inside<ScrollViewer>(c, view)))
                         {
                             var end = c.TransformToAncestor(view).Transform(new Point(c.ActualWidth, c.ActualHeight));
                             var name = System.Windows.Automation.AutomationProperties.GetName(c) is { Length: > 0 } n ? n : (c as ContentControl)?.Content as string ?? (c as HeaderedContentControl)?.Header as string ?? c.GetType().Name;

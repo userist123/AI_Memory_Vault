@@ -51,11 +51,12 @@ public static class InvestigationMasking
         return people;
     }
 
-    /// <summary>The name proposed for a masked file: the id of the case holds the name of the station, so it is masked like the content (the station of the case is always the first one numbered).</summary>
-    public static string FileName(CaseInfo info, string before, string after, IEnumerable<PiiCategory>? keep = null)
+    /// <summary>
+    /// The name proposed for a masked file: the id of the case holds the name of the station, so it is masked by the masker of the content (<see cref="MaskerFor"/>). A masker made
+    /// from the case alone could give another number than the report has (a number that stands in a name or a text of the case is never given).
+    /// </summary>
+    public static string FileName(PiiMasker masker, CaseInfo info, string before, string after)
     {
-        var masker = PiiMasker.FromTimeline([], info.Host, info.User, info.CaseId);
-        foreach (var c in keep ?? []) masker.Keep.Add(c);
         var id = new string(masker.Mask(info.CaseId).Select(c => Path.GetInvalidFileNameChars().Contains(c) || c is ':' or '\\' or '/' or '*' or '?' or '"' or '<' or '>' or '|' ? '_' : c).ToArray());
         return before + id + after;
     }

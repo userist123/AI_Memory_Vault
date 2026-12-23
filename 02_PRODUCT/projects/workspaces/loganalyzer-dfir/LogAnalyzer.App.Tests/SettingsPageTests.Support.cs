@@ -85,9 +85,12 @@ public sealed partial class SettingsPageTests
         var content = all.ToString();
         foreach (var p in Personal.Concat(Personal.SelectMany(p => Regex.Split(p, @"[\\/@ ]+")).Where(w => w.Length > 5 && w is not ("Users" or "Documents"))))
             Assert.False(content.Contains(p, StringComparison.OrdinalIgnoreCase), $"„{p}” a ajuns în pachet:\n{content}");
+        // the file that is not in the package is counted, not named; a Release build counts the native libraries this folder lacks too
+        var installed = InstalledFiles.Check(Path.Combine(_dir, "program"));
+        Assert.Contains(installed.Details, d => d.Contains("Ionescu.dll"));
         // and what helps is there
         foreach (var useful in new[] { "Versiunea: 1.0.0", "     12 ms  Building ServiceProvider...", "Mode: AirGapped", "Connectivity: NoNetwork", "Auth setup state: Ready", "System.IO.FileNotFoundException", "Microsoft.Data.Sqlite.SqliteException (0x80004005)", "FileStreamHelpers.ValidateHandle, linia 45",
-                     "MainViewModel.<>c__DisplayClass5_0.<LoadAsync>b__0", "CRASH: System.InvalidOperationException", "Raportul PDF: în regulă", "Baza de date criptată: NU a reușit (IOException)", "diferențe: 1", "Rânduri scoase" })
+                     "MainViewModel.<>c__DisplayClass5_0.<LoadAsync>b__0", "CRASH: System.InvalidOperationException", "Raportul PDF: în regulă", "Baza de date criptată: NU a reușit (IOException)", $"diferențe: {installed.Differences}", "Rânduri scoase" })
             Assert.Contains(useful, content);
         Assert.Contains("pachet pentru asisten", AuditText());
     }
@@ -135,10 +138,11 @@ public sealed partial class SettingsPageTests
     {
         var bindings = Regex.Matches(Xaml("MainWindow.xaml"), "<KeyBinding Key=\"(\\w+)\"(?: Modifiers=\"([\\w+]+)\")? Command=").Select(m => (m.Groups[1].Value, m.Groups[2].Value)).Order().ToList();
         Assert.True(bindings.Count >= 8, "no key bindings found: the scan is broken");
-        // F5 and Ctrl+F need the page on screen, so they are not bindings of the window but a listener of their own
+        // F5, Ctrl+F and F6 need the page on screen, so they are not bindings of the window but listeners of their own
         Assert.Contains("PageShortcuts.Attach(this)", Xaml("MainWindow.xaml.cs"));
-        var listener = Regex.Matches(Xaml("Views/Controls/PageShortcuts.cs"), @"e\.Key == Key\.(\w+) && Keyboard\.Modifiers == ModifierKeys\.(\w+)").Select(m => (m.Groups[1].Value, m.Groups[2].Value == "None" ? "" : m.Groups[2].Value)).ToList();
-        Assert.Equal(2, listener.Count);
+        Assert.Contains("AttachPageFocus(viewModel)", Xaml("MainWindow.xaml.cs"));
+        var listener = Regex.Matches(Xaml("Views/Controls/PageShortcuts.cs") + Xaml("MainWindow.PageFocus.cs"), @"e\.Key == Key\.(\w+) && Keyboard\.Modifiers == ModifierKeys\.(\w+)").Select(m => (m.Groups[1].Value, m.Groups[2].Value == "None" ? "" : m.Groups[2].Value)).ToList();
+        Assert.Equal(3, listener.Count);
         bindings = [.. bindings.Concat(listener).Order()];
         Assert.Equal(bindings, KeyboardShortcuts.All.Select(s => (s.Key, s.Modifiers)).Order().ToList());
         Assert.Equal(KeyboardShortcuts.All.Count, KeyboardShortcuts.All.Select(s => s.Keys).Distinct().Count());

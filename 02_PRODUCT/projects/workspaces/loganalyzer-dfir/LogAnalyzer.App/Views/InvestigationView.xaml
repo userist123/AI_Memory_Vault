@@ -137,6 +137,10 @@
                 <TextBox AutomationProperties.Name="Rezultatul ultimului raport" Text="{Binding ReportStatus, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold">
                     <TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Style.Triggers><DataTrigger Binding="{Binding ReportStatus}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBox.Style>
                 </TextBox>
+                <WrapPanel Margin="0,4,0,8" Visibility="{Binding HasSavedReport, Converter={StaticResource BoolToVis}}">
+                    <Button Content="Deschide raportul" Command="{Binding OpenSavedReportCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,0"/>
+                    <Button Content="Deschide folderul" Command="{Binding OpenSavedReportFolderCommand}" Style="{StaticResource OutlineButtonStyle}"/>
+                </WrapPanel>
                 <TextBox AutomationProperties.Name="Text de închidere a cazului" Text="{Binding ClosureText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="{StaticResource CodeFontFamily}" Margin="0,0,0,8">
                     <TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Style.Triggers><DataTrigger Binding="{Binding ClosureText}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBox.Style>
                 </TextBox>
@@ -1165,6 +1169,10 @@
                         </WrapPanel>
                         <TextBox AutomationProperties.Name="Rezultatul ultimei operații pe raport sau arhivă" Text="{Binding ReportStatus, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0"
                                  Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"/>
+                        <WrapPanel Margin="0,4,0,8" Visibility="{Binding HasSavedReport, Converter={StaticResource BoolToVis}}">
+                            <Button Content="Deschide raportul" Command="{Binding OpenSavedReportCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,0"/>
+                            <Button Content="Deschide folderul" Command="{Binding OpenSavedReportFolderCommand}" Style="{StaticResource OutlineButtonStyle}"/>
+                        </WrapPanel>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

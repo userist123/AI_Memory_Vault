@@ -61,8 +61,7 @@ public sealed class MainWindowStartupTests(ITestOutputHelper output)
         {
             var required = LogAnalyzer.Dfir.Auth.OperatorIdentity.AuthenticationRequired;
             // the window ends with its thread: what it listens to must not call it in the tests that follow
-            var listeners = typeof(LogAnalyzer.UI.Services.AuthApp).GetField(nameof(LogAnalyzer.UI.Services.AuthApp.SessionChanged), BindingFlags.Static | BindingFlags.NonPublic)!;
-            var before = listeners.GetValue(null);
+            var listeners = new SessionListeners();
             try
             {
                 var sw = Stopwatch.StartNew();
@@ -81,7 +80,7 @@ public sealed class MainWindowStartupTests(ITestOutputHelper output)
             finally
             {
                 LogAnalyzer.Dfir.Auth.OperatorIdentity.AuthenticationRequired = required;
-                listeners.SetValue(null, before);
+                listeners.Dispose();
             }
             return 0;
         });

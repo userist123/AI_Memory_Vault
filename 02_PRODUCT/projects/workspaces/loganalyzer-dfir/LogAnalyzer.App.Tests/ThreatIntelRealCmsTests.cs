@@ -64,7 +64,7 @@ public sealed class ThreatIntelRealCmsTests : IDisposable
         var (check, staged) = store.Stage(src, "ana", SignedCmsVerifier.Instance, trust, trusted);
         Assert.True(check.Ok, check.Headline + " | " + string.Join(" | ", check.Lines));
         Assert.True(store.Approve(staged!.Id, "ioana", "pachet de test", SignedCmsVerifier.Instance, trust, trusted).Result.Ok);
-        Assert.Equal(1, store.LoadActive(SignedCmsVerifier.Instance, trust, trusted).Version);
+        using (var active = store.LoadActive(SignedCmsVerifier.Instance, trust, trusted)) Assert.Equal(1, active.Version);
 
         // a signature over other bytes (the manifest edited after signing) is refused by the real verifier
         File.WriteAllBytes(Path.Combine(src, ThreatIntelManifest.FileName), JsonSerializer.SerializeToUtf8Bytes(new ThreatIntelManifest

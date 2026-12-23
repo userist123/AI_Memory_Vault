@@ -81,7 +81,7 @@ public sealed class Wp18ReportTests : IDisposable
         Assert.True(src.IndexOf("ReportSection.Gaps))", StringComparison.Ordinal) < src.IndexOf("ReportSection.Findings))", StringComparison.Ordinal));
         Assert.DoesNotContain("rolul stației", src);                                    // owner 2026-10-11: name only
         Assert.Contains("StationIdentity.FromEvidence(r.Timeline, info.Host)", src);   // review I1: the station named by the evidence (StationIdentityTests)
-        Assert.Contains("{station.Line}", src);
+        Assert.Contains("CaseLine(info, station.Line, ", src);
     }
 
     [Fact]
