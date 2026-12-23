@@ -136,7 +136,7 @@ public sealed record ControlComparison(DateTimeOffset PreviousUtc, IReadOnlyList
     public IReadOnlyList<CheckChange> Remedied => Better.Where(x => x.Before == ControlStatus.Neconform && x.After == ControlStatus.Conform).ToList();
 
     public string Summary =>
-        $"Față de controlul din {ReportClock.Day(PreviousUtc)}: {N(Worse.Count, "înrăutățită", "înrăutățite")}, {N(Remedied.Count, "remediată", "remediate")}, {N(Better.Count - Remedied.Count, "altă schimbare fără remediere constatată", "alte schimbări fără remediere constatată")}, {N(New.Count, "nouă", "noi")}, {N(Removed.Count, "dispărută", "dispărute")}, {N(Unchanged, "neschimbată", "neschimbate")}"
+        $"Față de controlul din {ReportClock.Day(PreviousUtc)}: {N(Worse.Count, "înrăutățită", "înrăutățite")}, {N(Remedied.Count, "remediată", "remediate")}, {(Better.Count == Remedied.Count ? "" : N(Better.Count - Remedied.Count, "altă schimbare fără remediere constatată", "alte schimbări fără remediere constatată") + ", ")}{N(New.Count, "nouă", "noi")}, {N(Removed.Count, "dispărută", "dispărute")}, {N(Unchanged, "neschimbată", "neschimbate")}"
         + (ApplicabilityChanged.Count > 0 ? $", {ApplicabilityChanged.Count} cu aplicabilitate schimbată (ediție diferită)." : ".");
 
     private static string N(int n, string one, string many) => n == 1 ? "1 " + one : n == 0 ? "0 " + many : LogAnalyzer.Dfir.Language.RoText.Count(n, one, many);

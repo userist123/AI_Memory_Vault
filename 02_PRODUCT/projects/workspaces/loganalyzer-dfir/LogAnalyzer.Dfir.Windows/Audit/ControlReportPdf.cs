@@ -181,9 +181,13 @@ public static class ControlReportPdf
                 }
 
                 // checks only the controller can do (physical, documents): every question is printed; unanswered ones as „Neverificat”
-                col.Item().Text("1b. Verificări făcute de controlor (fizic și pe documente)").Bold().FontSize(11).FontColor(Ink);
                 var answers = (manual ?? []).ToDictionary(m => m.Id);
-                col.Item().Text(LogAnalyzer.Dfir.Flow.ManualChecks.Summary(answers.Values)).FontSize(8.5f);
+                col.Item().EnsureSpace(90).Column(mc =>
+                {
+                    mc.Spacing(8);
+                    mc.Item().Text("1b. Verificări făcute de controlor (fizic și pe documente)").Bold().FontSize(11).FontColor(Ink);
+                    mc.Item().Text(LogAnalyzer.Dfir.Flow.ManualChecks.Summary(answers.Values)).FontSize(8.5f);
+                });
                 foreach (var q in LogAnalyzer.Dfir.Flow.ManualChecks.All)
                 {
                     var a = answers.GetValueOrDefault(q.Id);
@@ -194,9 +198,12 @@ public static class ControlReportPdf
                     if (before.Length > 0) P(col, before).FontSize(7.5f).FontColor("#b45309");
                 }
 
-                col.Item().Text("2. Activitatea utilizatorilor").Bold().FontSize(11).FontColor(Ink);
-                if (r.Users.Count == 0) col.Item().Text("Nu există date (jurnalul Security necitit sau fără autentificări în perioadă).").FontColor(Muted);
-                else col.Item().Table(t =>
+                col.Item().EnsureSpace(70).Column(uc =>
+                {
+                uc.Spacing(8);
+                uc.Item().Text("2. Activitatea utilizatorilor").Bold().FontSize(11).FontColor(Ink);
+                if (r.Users.Count == 0) uc.Item().Text("Nu există date (jurnalul Security necitit sau fără autentificări în perioadă).").FontColor(Muted);
+                else uc.Item().Table(t =>
                 {
                     t.ColumnsDefinition(c => { c.RelativeColumn(2); c.RelativeColumn(); c.RelativeColumn(); c.RelativeColumn(); c.RelativeColumn(); c.RelativeColumn(1.6f); c.RelativeColumn(1.6f); });
                     t.Header(h =>
@@ -207,6 +214,7 @@ public static class ControlReportPdf
                     foreach (var u in r.Users)
                         foreach (var v in new[] { u.User, u.InteractiveLogons.ToString(), u.RemoteLogons.ToString(), u.FailedLogons.ToString(), u.PrivilegedSessions.ToString(), L(u.FirstLogonUtc), L(u.LastLogonUtc) })
                             t.Cell().BorderBottom(0.4f).BorderColor(Line).Padding(2).Text(v).FontSize(7.5f);
+                });
                 });
 
                 col.Item().EnsureSpace(70).Column(chrono =>
@@ -240,17 +248,22 @@ public static class ControlReportPdf
 
                 // matrix HG 585 rows 38 and 39: the measures with their deadlines and the difference from the previous control belong to the "document de constatare"
                 var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime);
-                P(col, CorrectiveActions.SectionTitle).Bold().FontSize(11).FontColor(Ink);
+                TextObserver.Value?.Invoke(CorrectiveActions.SectionTitle);
+                var firstBlock = true;
                 foreach (var block in Blocks(CorrectiveActions.SectionLines(actions, today)))   // a non-conformity is not parted from its measure at a page end
-                    col.Item().EnsureSpace(60).Column(bc =>
+                {
+                    var titled = firstBlock; firstBlock = false;
+                    col.Item().EnsureSpace(titled ? 90 : 60).Column(bc =>
                     {
                         bc.Spacing(1);
+                        if (titled) bc.Item().PaddingBottom(6).Text(CorrectiveActions.SectionTitle).Bold().FontSize(11).FontColor(Ink);
                         foreach (var (text, head, color) in block)
                         {
                             var t = P(bc, W(text)).FontSize(head ? 8.5f : 7.5f).FontColor(color);
                             if (head) t.Bold();
                         }
                     });
+                }
                 Section(col, ControlComparison.SectionTitle, ControlComparison.SectionLines(comparison));
 
                 // the heading keeps its first lines with it (EnsureSpace), so it is not left alone at the foot of a page
@@ -259,7 +272,8 @@ public static class ControlReportPdf
                     cov.Spacing(8);
                     cov.Item().Text("4. Acoperirea jurnalelor și surse lipsă sau incomplete").Bold().FontSize(11).FontColor(Ink);
                     foreach (var c in f.Coverage)
-                        cov.Item().Text(CoverageLine(c)).FontSize(7.5f);
+                        cov.Item().Text(!c.Readable && (header is not null || result is not null)
+                            ? $"{c.Channel}: necitit (motivul este scris înaintea verificărilor)." : CoverageLine(c)).FontSize(7.5f);
                 });
                 if ((header is not null || result is not null) && f.Gaps.Count > 0)   // listed in full before the checks
                     col.Item().Text($"Sursele lipsă sau incomplete ({f.Gaps.Count}) sunt enumerate înaintea verificărilor, la începutul raportului.").FontSize(7.5f).FontColor("#b45309");
@@ -418,7 +432,7 @@ public static class ControlReportPdf
         var block = new List<(string Text, bool Head, string Color)>();
         foreach (var line in lines)
         {
-            if (line.Head && block.Count > 0) { yield return block; block = []; }
+            if ((line.Head || line.Text.Contains("— ÎNCHISĂ", StringComparison.Ordinal)) && block.Count > 0)   // a closed measure is not glued to the open one above it { yield return block; block = []; }
             block.Add(line);
         }
         if (block.Count > 0) yield return block;
