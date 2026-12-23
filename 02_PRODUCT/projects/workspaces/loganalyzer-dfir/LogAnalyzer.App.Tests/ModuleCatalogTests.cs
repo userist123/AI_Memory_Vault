@@ -154,17 +154,25 @@ public sealed class ModuleCatalogTests
         Assert.False(AdvancedNavVisibilityConverter.IsVisible(null, key, StationPosture.Standalone, AppMode.Network));
     }
 
-    [Fact]
-    public void Tab_8_shows_local_accounts_when_isolated_and_active_directory_on_a_network()
+    /// <summary>
+    /// T11-4: which page tab 8 is follows the edition, never the mode. „Active Directory” reads the loaded logs, so the network editions have it, and the local accounts beside it
+    /// (T6-21), with the network functions on or off; the isolated station has only the local accounts.
+    /// </summary>
+    [Theory]
+    [InlineData(AppMode.AirGapped)]
+    [InlineData(AppMode.Network)]
+    public void Tab_8_is_local_accounts_on_the_isolated_station_and_active_directory_in_the_network_editions(AppMode mode)
     {
-        Assert.True(AdvancedNavVisibilityConverter.IsVisible(null, "8.local", StationPosture.Standalone, AppMode.AirGapped));
-        Assert.True(AdvancedNavVisibilityConverter.IsVisible(null, "8.ad", StationPosture.IsolatedNetwork, AppMode.Network));
-        Assert.False(AdvancedNavVisibilityConverter.IsVisible(null, "8.local", StationPosture.IsolatedNetwork, AppMode.Network));
-        Assert.False(AdvancedNavVisibilityConverter.IsVisible(null, "8.ad", StationPosture.IsolatedNetwork, AppMode.AirGapped));
-        // T6-21: a closed network without a domain has the local accounts beside Active Directory; the isolated station keeps one entry
-        Assert.True(AdvancedNavVisibilityConverter.IsVisible(null, "25", StationPosture.IsolatedNetwork, AppMode.Network));
-        Assert.False(AdvancedNavVisibilityConverter.IsVisible(null, "25", StationPosture.IsolatedNetwork, AppMode.AirGapped));
-        Assert.False(AdvancedNavVisibilityConverter.IsVisible(null, "25", StationPosture.Standalone, AppMode.AirGapped));
+        bool Shown(string key, StationPosture module) => AdvancedNavVisibilityConverter.IsVisible(null, key, module, mode);
+        foreach (var network in new[] { StationPosture.IsolatedNetwork, StationPosture.Internet })
+        {
+            Assert.True(Shown("8.ad", network));
+            Assert.True(Shown("25", network));
+            Assert.False(Shown("8.local", network));
+        }
+        Assert.True(Shown("8.local", StationPosture.Standalone));
+        Assert.False(Shown("8.ad", StationPosture.Standalone));
+        Assert.False(Shown("25", StationPosture.Standalone));
     }
 
     [Fact]

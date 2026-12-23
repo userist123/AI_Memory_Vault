@@ -24,8 +24,14 @@ namespace LogAnalyzer.UI.ViewModels
             return true;
         }
 
-        /// <summary>Which report the buttons make: the local accounts one when isolated, and on a network when pressed on the „Conturi locale și USB” page.</summary>
-        internal bool IsLocalAccountsReport => IsAirGappedMode || SelectedTabIndex == LogAnalyzer.Core.Services.Edition.RoleProfiles.TabLocalAccounts;
+        /// <summary>
+        /// Which report the buttons make: the one of the page they are on. The isolated station has only the local accounts page; a network edition has it beside Active Directory,
+        /// whether its network functions are on or off (T11-4).
+        /// </summary>
+        internal bool IsLocalAccountsReport => LocalAccountsReport(LogAnalyzer.Core.Services.Edition.StationPostureContext.Current, SelectedTabIndex);
+
+        internal static bool LocalAccountsReport(LogAnalyzer.Core.Services.Edition.StationPosture module, int tab) =>
+            module == LogAnalyzer.Core.Services.Edition.StationPosture.Standalone || tab == LogAnalyzer.Core.Services.Edition.RoleProfiles.TabLocalAccounts;
 
         private AdReportHeader AdReportHeaderNow() => new(
             AdReportMarking.Trim(),
