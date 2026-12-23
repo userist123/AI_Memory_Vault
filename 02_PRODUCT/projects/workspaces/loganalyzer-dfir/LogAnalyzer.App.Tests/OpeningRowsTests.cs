@@ -99,8 +99,11 @@ public sealed class OpeningRowsTests
         var code = File.ReadAllText(Path.Combine(AppSource.Dir(), "Views", "AlertDetailWindow.xaml.cs"));
         Assert.DoesNotContain("SuccessBrush", xaml);
         Assert.DoesNotContain("Color.FromRgb", code);
-        Assert.Contains("Show(MitreBlock, alert.MitreTechniqueId, \"necunoscută\")", code);
-        Assert.Contains("Show(ComplianceBlock, alert.ComplianceTag, \"nespecificat\")", code);
+        // what is not known is not shown (tester T9-20): no word stands in its place
+        Assert.Contains("Show(MitreBlock, alert.MitreTechniqueId);", code);
+        Assert.Contains("cell.Visibility = Visibility.Collapsed", code);
+        Assert.True(xaml.IndexOf("Ce s-a întâmplat", StringComparison.Ordinal) is > 0 and var what && xaml.IndexOf("Ce faceți", StringComparison.Ordinal) is var steps && steps > what
+            && xaml.IndexOf("x:Name=\"DetailsTextBox\"", StringComparison.Ordinal) > steps);
     }
 
     [Theory]

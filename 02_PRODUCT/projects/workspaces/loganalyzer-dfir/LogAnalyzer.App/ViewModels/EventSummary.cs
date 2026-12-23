@@ -70,10 +70,23 @@ namespace LogAnalyzer.UI.ViewModels
             }
             if (EventFacts.FileUsed(e) is { } file)
             {
-                var what = e.EventId switch { 4663 => "Fișier folosit", 4656 => "Acces cerut la fișierul", _ => "Acces cerut prin rețea la" };
-                var with = EventFacts.Field(e, "ProcessName", "Process Name") is { Length: > 1 } process ? $", cu programul {Value(EventFacts.FileName(process))}" : "";
-                return $"{what}: {EventFacts.Shown(file.Path, 220)}{by}{with}{(file.Changes ? ", cu drept de modificare" : "")}";
+                // the sentence starts with the right the event shows; 4663 alone never says that anything was deleted
+                var (delete, inFolder, write, read) = Rights(e, file.Mask);
+                var what = e.EventId switch
+                {
+                    4656 => "Acces cerut la fișierul:",
+                    5145 => "Acces cerut prin rețea la:",
+                    _ => inFolder ? "Drept de ștergere folosit în folderul" : delete ? "Drept de ștergere folosit asupra fișierului" : write ? "Fișier scris:" : read ? "Fișier citit:" : "Fișier folosit:",
+                };
+                var right = e.EventId == 4663 ? "" : delete ? ", cu drept de ștergere" : write || file.Changes ? ", cu drept de modificare" : "";
+                return $"{what} {EventFacts.Shown(file.Path, 220)}{by}{With(e)}{right}";
             }
+            if (e.EventId == 4659 && EventFacts.From(e, "Security") && "File".Equals(EventFacts.Field(e, "ObjectType", "Object Type"), StringComparison.OrdinalIgnoreCase)
+                && EventFacts.Field(e, "ObjectName", "Object Name") is { } doomed)
+                return $"Cerere de deschidere cu ștergere a fișierului {EventFacts.Shown(doomed, 220)}{by}{With(e)}";
+            // 4660 has no name of its own: it confirms the deletion of what the 4663 with the same HandleId names
+            if (e.EventId == 4660 && EventFacts.From(e, "Security"))
+                return $"Fișier sau alt obiect auditat șters{by}{With(e)}. Numele lui este în evenimentul 4663 cu același HandleId.";
             if (EventFacts.Membership(e) is { Group: { } group } change && (change.Member ?? change.MemberSid) is { Length: > 0 } member)
                 return $"{(change.Added ? "Cont adăugat în grupul" : "Cont scos din grupul")} {Value(group)}: {Value(member)}{by}";
             if (!EventFacts.From(e, "Security")) return null;
@@ -100,6 +113,19 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         private static string Value(string text) => EventFacts.Shown(text, 160);
+
+        private static string With(ParsedEvent e) =>
+            EventFacts.Field(e, "ProcessName", "Process Name") is { Length: > 1 } process ? $", cu programul {Value(EventFacts.FileName(process))}" : "";
+
+        /// <summary>The rights, from the mask and from the list of accesses (names or their codes); an export without fields is read for the English names only, which are certain.</summary>
+        private static (bool Delete, bool InFolder, bool Write, bool Read) Rights(ParsedEvent e, uint? mask)
+        {
+            // the list ends where the next label begins
+            var list = EventFacts.Words(e, "AccessList", "Accesses").TakeWhile(w => !w.EndsWith(':')).ToHashSet(StringComparer.Ordinal);
+            bool Has(uint bits, string name, string code) => (mask & bits) is > 0 || list.Contains(name) || list.Contains(code);
+            bool own = Has(0x10000, "DELETE", "%%1537"), child = Has(0x40, "DeleteChild", "%%4422");
+            return (own || child, child && !own, Has(0x2, "WriteData", "%%4417") | Has(0x4, "AppendData", "%%4418"), Has(0x1, "ReadData", "%%4416"));
+        }
 
         /// <summary>
         /// The fields a row of a case timeline still has in its text („Name=value; Name=value”), as the fields of an event. A name met twice means that a value holds a text of the same

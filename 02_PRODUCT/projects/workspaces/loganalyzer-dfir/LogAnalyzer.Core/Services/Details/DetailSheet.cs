@@ -28,7 +28,9 @@ namespace LogAnalyzer.Core.Services.Details
         public DateTime? TimeUtc { get; init; }
         public List<DetailField> Fields { get; } = new();
         /// <summary>The fields with their Romanian names (<see cref="FieldNames"/>); those without one stand last.</summary>
-        public IReadOnlyList<ShownField> Shown => FieldNames.Show(Fields);
+        public IReadOnlyList<ShownField> Shown => FieldNames.Show(Fields, ProcessCreation);
+        /// <summary>4688: <c>ProcessId</c> there is the process that started the new one.</summary>
+        private bool ProcessCreation => Source is ParsedEvent { EventId: 4688 } e && EventFacts.From(e, "Security");
         public List<string> Meaning { get; } = new();
         public List<RelatedItem> Related { get; } = new();
         /// <summary>Where related events were looked for and how far; empty when the item is not correlated at all.</summary>
@@ -38,6 +40,8 @@ namespace LogAnalyzer.Core.Services.Details
 
         public string TimeText => TimeUtc is { } t
             ? $"{t:yyyy-MM-dd HH:mm:ss} UTC  ·  {LogAnalyzer.Dfir.Language.StationClock.Romanian(new DateTimeOffset(DateTime.SpecifyKind(t, DateTimeKind.Utc)), "yyyy-MM-dd HH:mm:ss")} ora României"
+            // a check of the station is not a moment in time: nothing is said about the time it does not have
+            : Source?.GetType().Name == "ControlCheck" ? ""
             : "fără timestamp (nu se completează cu ora curentă)";
 
         public string ToPlainText()
@@ -130,7 +134,7 @@ namespace LogAnalyzer.Core.Services.Details
                 sheet.Meaning.Add((external ? "Descriere din sursa externă (în engleză): " : "Explicația aplicației: ") + ev.OfficialDescription);
             if (external) sheet.Meaning.Add("Referință: " + ev.ReferenceUrl);
 
-            FindRelated(ev, data, sheet);
+            FindRelated(ev, data.Count > 0 ? data : TextFields(ev), sheet);
             return sheet;
         }
 
@@ -236,6 +240,24 @@ namespace LogAnalyzer.Core.Services.Details
             return fields;
         }
 
+        /// <summary>
+        /// What an event of a CSV export says in its text with certainty (the labels of a Security event): the accounts, the logon sessions and the address. An event with its XML gives nothing here.
+        /// </summary>
+        private static Dictionary<string, string> TextFields(ParsedEvent ev)
+        {
+            var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (!FromText(ev) || !EventFacts.From(ev, "Security")) return found;
+            void Take(string name, string? value) { if (!string.IsNullOrWhiteSpace(value)) found[name] = value; }
+            Take("SubjectUserName", EventFacts.Field(ev, "SubjectUserName", "Account Name", "Subject"));
+            Take("TargetUserName", EventFacts.Field(ev, "TargetUserName", "Account Name", "New Logon"));
+            Take("SubjectLogonId", EventFields.Line(ev.Message, "Logon ID", "Subject"));
+            Take("TargetLogonId", EventFields.Line(ev.Message, "Logon ID", "New Logon"));
+            Take("IpAddress", EventFacts.Field(ev, "IpAddress", "Source Network Address"));
+            return found;
+        }
+
+        private static bool FromText(ParsedEvent ev) => string.IsNullOrWhiteSpace(ev.XmlData) && !string.IsNullOrWhiteSpace(ev.Message);
+
         private static void FindRelated(ParsedEvent ev, Dictionary<string, string> data, DetailSheet sheet)
         {
             var corpus = EventCorpus?.Invoke();
@@ -245,7 +267,9 @@ namespace LogAnalyzer.Core.Services.Details
             var events = corpus.ToList();
             if (keys.Count == 0)
             {
-                sheet.RelatedScope = "Evenimentul nu are câmpuri după care să fie corelat (cont, sesiune, proces, adresă); nu s-au căutat evenimente corelate.";
+                sheet.RelatedScope = FromText(ev)
+                    ? "Evenimentul vine dintr-un export CSV: nu are câmpuri separate, iar din textul lui nu s-a citit cu certitudine un cont, o sesiune sau o adresă; legăturile se pot căuta după numele contului. Nu s-au căutat evenimente corelate."
+                    : "Evenimentul nu are câmpuri după care să fie corelat (cont, sesiune, proces, adresă); nu s-au căutat evenimente corelate.";
                 return;
             }
             var at = EventTimeText.ToUtc(ev.TimeCreated);
@@ -255,20 +279,21 @@ namespace LogAnalyzer.Core.Services.Details
                 return;
             }
             sheet.RelatedScope = $"Căutate numai printre cele {events.Count} evenimente afișate în aplicație în acest moment, la cel mult 10 minute distanță.";
+            if (FromText(ev)) sheet.RelatedScope += " Evenimentul vine dintr-un export CSV: contul, sesiunea și adresa au fost citite din textul lui.";
             foreach (var other in events)
             {
                 if (ReferenceEquals(other, ev) || other.TimeCreated == default) continue;
                 var time = EventTimeText.ToUtc(other.TimeCreated);
                 if ((time - at).Duration() > window) continue;
                 string? reason = null;
-                var theirs = CorrelationValues(DataFields(other.XmlData));
+                var theirs = CorrelationValues(FromText(other) ? TextFields(other) : DataFields(other.XmlData));
                 bool otherComputer = !string.IsNullOrEmpty(ev.MachineName) && !string.IsNullOrEmpty(other.MachineName)
                                      && !ev.MachineName.Equals(other.MachineName, StringComparison.OrdinalIgnoreCase);
                 foreach (var key in keys)
                 {
                     if (otherComputer && key.Kind is "process" or "logon") continue;
                     if (!theirs.Any(t => t.Kind == key.Kind && t.Value.Equals(key.Value, StringComparison.OrdinalIgnoreCase))) continue;
-                    reason = $"{FieldNames.Of(key.Field) ?? key.Field}: {key.Shown}";
+                    reason = $"{FieldNames.Of(key.Field, sheet.Source is ParsedEvent { EventId: 4688 }) ?? key.Field}: {key.Shown}";
                     break;
                 }
                 if (reason is null) continue;
@@ -343,7 +368,12 @@ namespace LogAnalyzer.Core.Services.Details
                 try { v = p.GetValue(item); }
                 catch (TargetInvocationException) { continue; }
                 if (v is null) continue;
-                if (v is string or ValueType) { Add(sheet, "Proprietăți", p.Name, Format(v)); continue; }
+                // a time of a case is one value with its own words, not a row of parts („Ora, IsKnown”)
+                if (v is LogAnalyzer.Dfir.Model.Timestamp time) { Add(sheet, "Proprietăți", p.Name, time.Utc is { } utc ? Format(utc) : "oră necunoscută"); continue; }
+                // „cause unknown” says nothing
+                if (v is Enum && v.GetType().Name == "UndeterminedCause" && v.ToString() == "Necunoscuta") continue;
+                if (p.Name == "TimeSemantics" && v is string semantics) { Add(sheet, "Proprietăți", p.Name, LogAnalyzer.Dfir.Language.TimeSources.Ro(semantics)); continue; }
+                if (v is string or ValueType) { Add(sheet, "Proprietăți", p.Name, Words(v)); continue; }
                 if (v is IEnumerable e)
                 {
                     int i = 0;
@@ -367,8 +397,26 @@ namespace LogAnalyzer.Core.Services.Details
             return sheet;
         }
 
+        /// <summary>The enum values a person would read as a name from the code, in words.</summary>
+        private static string Words(object v) => v switch
+        {
+            LogAnalyzer.Dfir.Model.Classification c => LogAnalyzer.Dfir.Language.RoLabels.Classification(c),
+            LogAnalyzer.Dfir.Model.Confidence c => c switch { LogAnalyzer.Dfir.Model.Confidence.High => "ridicată", LogAnalyzer.Dfir.Model.Confidence.Medium => "medie", _ => "scăzută" },
+            LogAnalyzer.Dfir.Model.TemporalType t => LogAnalyzer.Dfir.Language.RoLabels.Temporal(t),
+            Enum e when e.GetType().Name == "UndeterminedCause" => e.ToString() switch
+            {
+                "SursaNecitita" => "o sursă necesară nu a putut fi citită",
+                "RegulaInstitutiei" => "lipsește regula instituției",
+                "RegistrulInstitutiei" => "lipsește registrul instituției",
+                "CodulAnterior" => "nu s-a introdus codul de ancorare de pe procesul-verbal anterior",
+                _ => Format(e),
+            },
+            _ => Format(v),
+        };
+
         private static string DisplayName(object item)
         {
+            if (item is LogAnalyzer.Dfir.Model.TimelineEvent row && ItemMeaning.IsUsnDeletion(row) && row.Path.Length > 0) return "Șters: " + row.Path;
             foreach (var n in new[] { "Title", "Name", "IncidentId", "FindingId", "Path", "ProgramPath", "Summary" })
                 if (item.GetType().GetProperty(n)?.GetValue(item) is string s && s.Length > 0) return s;
             return ItemMeaning.KindName(item.GetType().Name);
