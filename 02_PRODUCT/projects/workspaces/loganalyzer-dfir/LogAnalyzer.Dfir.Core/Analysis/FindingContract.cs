@@ -54,6 +54,7 @@ public static class FindingContract
         "UsbDevicesParser" => "Dispozitivele USB din Registrul Windows",
         "ScreensParser" => "Ecranele din Registrul Windows",
         "CapabilityHistoryParser" => "Istoricul camerei, al microfonului și al locației (Windows 11)",
+        "PhoneLinkParser" => "Telefoanele legate prin „Legătura cu telefonul”",
         "SystemHiveExecutionParser" => "Registrul Windows al sistemului (SYSTEM)",
         "UserHiveParser" => "Registrul Windows al utilizatorului",
         "ShellBagsParser" => "ShellBags (foldere răsfoite în Explorer)",

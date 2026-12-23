@@ -189,6 +189,7 @@ public static class EvidenceFingerprint
         if (t == LogAnalyzer.Dfir.FileSystem.RecycleBinInfoParser.SourceTypeName) return ["recycle_info"];
         if (t is "chromium_history" or "firefox_places" or "windows_search_index" or "windows_search_gather") return ["sqlite"];   // WindowsSearchIndexParser / WindowsSearchGatherParser .SourceTypeName
         if (t == "capability_access_db") return ["sqlite"];   // CapabilityHistoryParser.SourceTypeName
+        if (t == "phone_link_json") return ["json"];   // PhoneLinkCollector.SourceType
         if (t == "jumplist_auto" || name.EndsWith(".automaticDestinations-ms", StringComparison.OrdinalIgnoreCase)) return ["cfb"];
         if (t == "lnk" || name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return ["lnk"];
         return null;

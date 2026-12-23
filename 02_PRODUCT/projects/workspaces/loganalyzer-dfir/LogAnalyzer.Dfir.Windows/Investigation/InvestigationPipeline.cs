@@ -166,7 +166,7 @@ public sealed class InvestigationPipeline
          // NtfsMetadata is second on purpose: the case folder usually sits on the system volume, so what the other collectors write rotates $LogFile
          // (measured window ~4.8 h / 64 MiB) before the shadow copy freezes it; live state stays first because it is the most volatile.
          new NtfsMetadataCollector(),
-         new EventLogCollector(), new ArchivedLogsCollector(), new PrefetchCollector(), new ExecutionArtifactsCollector(), new SoftwareHiveCollector(), new SoftwareSubkeyHivesCollector(), new LocalSecurityStateCollector(), new BitLockerCollector(), new SrumCollector(), new AirGapFactsCollector(), new FirewallLogCollector(), new UserArtifactsCollector(), new RemoteToolLogsCollector(), new UserHistoryCollector(), new CapabilityHistoryCollector(), new UsnJournalCollector(), new SetupApiLogCollector(), new RecentItemsCollector(), new DefenderDetectionHistoryCollector(), new WindowsSearchIndexCollector()];
+         new EventLogCollector(), new ArchivedLogsCollector(), new PrefetchCollector(), new ExecutionArtifactsCollector(), new SoftwareHiveCollector(), new SoftwareSubkeyHivesCollector(), new LocalSecurityStateCollector(), new BitLockerCollector(), new SrumCollector(), new AirGapFactsCollector(), new FirewallLogCollector(), new UserArtifactsCollector(), new PhoneLinkCollector(), new RemoteToolLogsCollector(), new UserHistoryCollector(), new CapabilityHistoryCollector(), new UsnJournalCollector(), new SetupApiLogCollector(), new RecentItemsCollector(), new DefenderDetectionHistoryCollector(), new WindowsSearchIndexCollector()];
 
     /// <summary>Creates a case. <paramref name="scope"/> is mandatory (owner decision 23): an incomplete scope is refused with <see cref="CaseScopeIncompleteException"/>.</summary>
     public static CaseWorkspace NewCase(string casesRoot, string name, CaseScope scope)
@@ -342,6 +342,8 @@ public sealed class InvestigationPipeline
                 _ when LogAnalyzer.Dfir.Windows.Parsers.LocalAccountsParser.LooksLikeAccountsJson(f) => LogAnalyzer.Dfir.Windows.Acquisition.LocalSecurityStateCollector.AccountsSourceType,
                 // planner #14 E8: the BitLocker snapshot, recognised by the "schema" key of its JSON
                 _ when LogAnalyzer.Dfir.Windows.Parsers.BitLockerVolumesParser.LooksLikeBitLockerJson(f) => LogAnalyzer.Dfir.Windows.Parsers.BitLockerVolumesParser.SourceTypeName,
+                // the snapshot of the linked phones, by the same key of its JSON
+                _ when LogAnalyzer.Dfir.Windows.Parsers.PhoneLinkParser.LooksLikePhoneLinkJson(f) => LogAnalyzer.Dfir.Windows.Acquisition.PhoneLinkCollector.SourceType,
                 // planner #11 A6: the PSReadLine history and the hosts file are plain text without a signature: the exact file name only (the parser reads any text)
                 _ when LogAnalyzer.Dfir.Scripting.PsReadLineHistoryParser.IsHistoryFileName(Path.GetFileName(f)) && EvidenceFingerprint.Detect(f) is "unknown" or "json" => LogAnalyzer.Dfir.Scripting.PsReadLineHistoryParser.SourceTypeName,
                 _ when Path.GetFileName(f).Equals("hosts", StringComparison.OrdinalIgnoreCase) && EvidenceFingerprint.Detect(f) is "unknown" or "json" => LogAnalyzer.Dfir.Network.HostsFileParser.SourceTypeName,

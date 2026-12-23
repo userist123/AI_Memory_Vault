@@ -709,6 +709,8 @@ public static class StationFactCollector
             s["Net.CellularAdapters"] = Of(LogAnalyzer.Dfir.Analysis.AdapterKind.Cellular);
             s["Net.UsbEthernetAdapters"] = Of(LogAnalyzer.Dfir.Analysis.AdapterKind.UsbEthernet);
         });
+        // a phone linked through Windows is not an adapter: N05 tells it beside its result
+        Guard(() => s["Phone.Linked"] = Acquisition.PhoneLinkCollector.InWords(Acquisition.PhoneLinkCollector.Read(Acquisition.UserArtifactsCollector.ReadProfileList())));
     }
 
     private static void ReadSettingsWave2(StationFacts f)
