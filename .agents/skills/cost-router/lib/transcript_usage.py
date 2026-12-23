@@ -180,7 +180,8 @@ def is_parent_session(transcript_path: str, recipient: str) -> bool:
                     return False
                 if rec.get("source") not in ("SYSTEM", "SYSTEM_SDK") or rec.get("type") != "SYSTEM_MESSAGE":
                     continue
-                found = re.search(r"\[Message\]\s+(?:[^\n]*\s+)?sender=([A-Za-z0-9_.-]+)(?:\s|$)", str(rec.get("content") or ""))
+                # the header names the sender first; a "sender=" in the text of the message is not one
+                found = re.search(r"\[Message\](?:(?!\scontent=)[^\n]){0,400}?\ssender=([A-Za-z0-9_.-]+)(?:\s|$)", str(rec.get("content") or ""))
                 if found and found.group(1) == bare:
                     return True
     except Exception:

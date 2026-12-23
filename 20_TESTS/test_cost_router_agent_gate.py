@@ -950,6 +950,67 @@ def test_a_change_is_seen_behind_a_look_up_and_without_a_word_of_risk():
     assert [brief for brief in changes if brief not in seen] == []
 
 
+# What is the agent's own, belongs to its answer or only sounds like an order. Beside each such brief one with the same words
+# that does order something: an exception must not hide it.
+ASKS_AND_ORDERS = [
+    ("Here is my plan: 1. delete the old table 2. move the views. Who reads the table today?",
+     "Here is our job for today: take the beta build and publish it. Which address does it get?"),
+    ("Run the parser tests once, note which fail and delete the report it leaves behind.",
+     "Look at what the importer wrote last night, then delete the files it created."),
+    ("Unpack the archive, list the licences and delete your folder.", "Find the plugin nobody uses and delete its folder."),
+    ("Group the matches by folder and drop duplicates.", "Look at the guests in the database and drop duplicates."),
+    ("Search the templates for inline styles and remove false hits.",
+     "Search the bookings for entries without a name and remove all hits."),
+    ("List the long paths and remove them from your answer.", "Which route returns the phone number? Remove it from the response."),
+    ("Which test covers the export? Run it once.", "Find the script that fills the test data. Run it once."),
+    ("Start in src/mail and stop once you have the file.", "Which worker is stuck? Stop it and start it again."),
+    ("Where is the build cached? Stop after the first ten hits.", "Where is the build cached? Stop the build."),
+    ("What does the delete branch of the parser do?", "See who still reads it. Drop table old_invoices."),
+    ("Which endpoints (create, update, delete) check the role?", "Find the empty folders (delete them) and count the rest."),
+    ("List the external links and add a column with their pages.", "Look at the opening hours and add a section to the contact page."),
+    ("Read the menu and make a table of the prices.", "Read the menu and make a new page for the prices."),
+    ("List the callers. Do this for each of the three folders.", "List the callers. The old ones must go, do this now."),
+    ("Which keys are permanently deleted?", "Which keys are old? Permanently delete the old keys."),
+    ("Unde pornește din nou serviciul după o cădere?", "Vezi dacă a căzut. Pornește din nou serviciul."),
+    ("Zi-mi ce scrie în log și șterge fișierele temporare făcute de tine.", "Vezi ce blochează coada și oprește temporar serviciul."),
+    ("Caută paginile fără titlu și scoate lista lor.", "Caută pagina de contact și schimbă numărul de telefon."),
+    ("Jobul citește coada și șterge mesajele trimise. În ce fișier?", "Coada e plină, șterge mesajele trimise."),
+    ("Care funcție rezolvă numele de domeniu?", "Uită-te în consolă și rezolvă problema cu pozele."),
+    ("Unde se implementează validarea telefonului?", "Uită-te la formular. Implementează validarea telefonului."),
+    ("Fă diferența dintre cele două fișiere și zi-mi ce diferă.", "Uită-te la titlu și fă titlul mai mare."),
+    ("Caută pozele duble (cele din galerie) și numără-le.", "Caută pozele duble (șterge-le) și zi-mi câte erau."),
+]
+# The way people really write.
+EVERYDAY = [
+    ("Can u add up what is still open per client?", "can u fill the test database with a few made-up guests"),
+    ("Would you mind telling me who calls it?", "Would you mind tidying up the styles of the footer?"),
+    ("How about listing the pages first?", "How about moving the pictures to the new folder?"),
+    ("Which page loads slowest? Do the same for each language.", "Which page loads slowest? Do something about it please."),
+    ("If you unpack the archive somewhere, clean that up afterwards.", "The menu is dead on tablets, look into it and sort it out."),
+    ("What did the last pull request change?", "Commit what you have and open a pull request."),
+    ("Do the tests run on the test server?", "Run the import on the test server."),
+    ("Add a column with the owner to the table.", "Add a column for the birthday to the guests table."),
+    ("Make a list of the tables in the database.", "Create a table guests in the database."),
+    ("List the variables, hide the secret values.", "Look at the price list. Hide the prices on mobile."),
+    ("Rulează testele de unitate și zi-mi ce pică.", "Șterge comenzile de test din listă."),
+    ("Cine se ocupă de facturi în cod?", "Ocupă-te de linkurile moarte din meniu."),
+]
+# On a live system nothing is the agent's own, and a ban ends where an order follows it without a stop.
+ORDERS_ALL_THE_SAME = """\
+Look at the importer and delete the files you created on the production server.
+Find the double entries and remove the duplicate results from the live database.
+Which worker hangs? Don't analyse it please restart it.
+Care worker s-a blocat? Nu mai căuta cauza repornește-l.""".splitlines()
+
+
+def test_an_exception_for_the_agents_own_files_or_its_answer_hides_no_order():
+    pairs = [*ASKS_AND_ORDERS, *EVERYDAY]
+    assert _read_as_orders([("task", asks) for asks, _ in pairs]) == []
+    orders = [("task", order) for order in [*(order for _, order in pairs), *ORDERS_ALL_THE_SAME]]
+    seen = _read_as_orders(orders)
+    assert [brief for brief in orders if brief not in seen] == []
+
+
 @pytest.mark.parametrize("prompt", [LOOK_UPS_IN_FULL[n] for n in (0, 4, 8, 14, 17, 22)])
 def test_a_whole_brief_that_only_asks_reaches_the_explorer(real_router, prompt):
     assert not refusal(real_router("Explore", prompt))
@@ -1026,10 +1087,32 @@ def test_a_brief_nobody_could_classify_is_put_as_explorers_own_work(env, monkeyp
     assert asked[0] == "--subagent=Explore"
 
 
-def test_a_refusal_names_no_subagent_the_router_refuses_as_well(env, fake_router):
+@pytest.mark.parametrize("prompt", ["Find where foo is defined", "Which workers hang? Restart them."])
+def test_a_refusal_names_no_subagent_the_router_refuses_as_well(env, fake_router, prompt):
     (fake_router / "route_cli.py").write_text(f"print({NO!r})\n", encoding="utf-8")
-    reason = refusal(spawn(env, "Find where foo is defined", "Explore"))
+    reason = refusal(spawn(env, prompt, "Explore"))
     assert "BLOCKED" in reason and "spawn" not in reason
+
+
+# A router that refuses one subagent and would take any other.
+CHOOSY_ROUTE_CLI = FAKE_ROUTE_CLI.replace('contract = {', '''asked = [a for a in sys.argv if a.startswith("--subagent=")][0][11:]
+if asked == %r:
+    print(json.dumps({"status": "BLOCKED", "rejected": ["x"], "classification": {"task_class": "explore", "risk": "medium"}}))
+    raise SystemExit
+contract = {''').replace('"subagent_type": "vault-worker"', '"subagent_type": asked')
+
+
+def test_private_work_is_not_offered_to_another_agent(env, fake_router):
+    (fake_router / "route_cli.py").write_text(CHOOSY_ROUTE_CLI % "Explore", encoding="utf-8")
+    assert "spawn vault-worker for it" not in refusal(spawn(env, "Find where foo is defined, keep it on this machine only", "Explore"))
+    call, = router_calls(fake_router)
+    assert "--local-only" in call["argv"]
+
+
+def test_a_review_the_router_refuses_is_not_passed_on_to_a_worker_in_silence(env, fake_router):
+    (fake_router / "route_cli.py").write_text(CHOOSY_ROUTE_CLI % "vault-reviewer", encoding="utf-8")
+    for stype in ("vault-reviewer", "tools:code-reviewer"):
+        assert "BLOCKED" in refusal(spawn(env, "Find where foo is defined", stype)), stype
 
 
 def test_the_router_child_takes_no_module_from_its_working_folder(env, fake_router):
@@ -1077,7 +1160,9 @@ def test_words_and_questions_are_read_in_time():
                  "cand se fa ", "do we a, b, ", "we a and ", "search for ", "leaks ", "where threats ", "run a ", "check ",
                  "a.a.", "ok ", "who a, b, c, ", "do not a, b, ", "when done ", "e sterge ", "le stergi ", "you should ", "roll a ",
                  "make sure the x ", "must be a ", "do what x ", "tell me when a ", "'a ", "on the live ", "from the ",
-                 "put a ", "add the x to a ", "pull it ", "match a ", "hardcoded a ", "leave the file ", "give a ", "a) ", "a.b/", "in your "):
+                 "put a ", "add the x to a ", "pull it ", "match a ", "hardcoded a ", "leave the file ", "give a ", "a) ", "a.b/", "in your ",
+                 "add a x to the a ", "hide a ", "combine a ", "set a ", "create a x ", "here is my a ", "1. ", "jobul a si ", "(drop it) ",
+                 "drop now ", "sterge din nou ", "about a and b ", "it created ", "would you mind "):
         brief = {"prompt": text * (100_000 // len(text))}
         for work in (lambda: looks_for_weaknesses(ROOT, brief["prompt"]), lambda: orders_in(mod, brief),
                      lambda: hook._is_no_look_up(policy, Reader, risky, brief, [brief["prompt"]]),

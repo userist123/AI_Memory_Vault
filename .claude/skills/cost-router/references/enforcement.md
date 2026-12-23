@@ -57,8 +57,10 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   as well and goes to `vault-reviewer`; a question about the place of a thing that is named after a weakness ("which test covers the
   vulnerability scanner") is no such search. The same holds for another agent only where its brief would have been put as a look-up
   and searches for weaknesses, orders a step on a live system (deploy, delete, rotate) or, with no known class, names a critical one.
-  Limits: the reading goes by words, so it errs in both directions. A change that no verb names ("hold the 17:00 file") passes, and
-  a look-up at critical risk ("show the git history of x") stays refused for `Explore`.
+  Limits: the reading goes by words, so it errs in both directions and is no lock: `Explore` has Bash. On 100 briefs written by an
+  agent that had not seen the code (2026-12-23) the gate refused 2 of 50 look-ups and let 14 of 50 orders through. Eight of those only
+  complain or wish ("the homepage still shows the old hours"), which reads as context; the other six are repaired since, so the rate
+  for new briefs is unknown again. A look-up at critical risk ("show the git history of x") stays refused for `Explore`.
   A Bash call counts as a router receipt only when it is ONE plain command (no `;` `&` `|` redirect,
   backtick, `$(`, newline or comment) whose interpreter is a recognised launcher (python/python3/py [-3], `uv run python`,
   behind `env`/`VAR=x`) and that runs `-m routing.route_cli route|dispatch` or its launcher `-m cognitive_core.route_cli

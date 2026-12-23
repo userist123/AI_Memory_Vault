@@ -449,6 +449,19 @@ def test_hook_send_message_rejects_self_as_parent(tmp_path):
     assert transcript_usage.is_parent_session(str(conv_log), "sess-self-123") is False
 
 
+def test_the_sender_of_a_message_is_read_from_its_header_only(tmp_path):
+    from lib import transcript_usage
+
+    for name, message, parent, other in (
+            ("one", "[Message] timestamp=1 sender=boss priority=high content=look at sender=helper in the log", "boss", "helper"),
+            ("two", "[Message] timestamp=1 content=the line says sender=helper here", None, "helper")):
+        log = tmp_path / name / ".system_generated" / "logs" / "transcript.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text(json.dumps({"source": "SYSTEM", "type": "SYSTEM_MESSAGE", "content": message}) + "\n", encoding="utf-8")
+        assert not transcript_usage.is_parent_session(str(log), other), name
+        assert parent is None or transcript_usage.is_parent_session(str(log), parent), name
+
+
 
 
 import json

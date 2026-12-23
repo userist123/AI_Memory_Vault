@@ -32,6 +32,9 @@ def _phrases(words: tuple[str,...]) -> re.Pattern[str]|None:
     return re.compile(rf"(?<![^\W\d_])(?:{body})(?![^\W\d_])")
 
 
+# "Search the web app for the old logo" searches the project, not the web.
+_WEB_PART=re.compile(r"\bweb/|\bweb[\s_-]+(?:apps?|application|client|site|pages?|folder|director\w+|code|project|server|service|frontend|ui|module|package"
+                     r"|repo\w*|version|interface|components?|templates?|routes?|views?|bundle|part)\b")
 _HUMP="\ue000"  # stands where a camelCase name is taken apart: it is no letter, and fold() keeps it
 
 def _readings(goal: str, harmless: re.Pattern[str]|None=None) -> tuple[str,...]:
@@ -103,7 +106,8 @@ class AgentRouter:
             privacy=PrivacyMode.LOCAL_ONLY; warnings.append("privacy: local_only read from the goal")
         local=privacy is not PrivacyMode.STANDARD
 
-        words={cap for cap,pattern in self._capability_signals.items() if found(pattern)}
+        named=_readings(request.goal,_WEB_PART)
+        words={cap for cap,pattern in self._capability_signals.items() if found(pattern,named)}
         stated=frozenset(request.capabilities)
         if rule is None and not words and not stated:
             warnings.append("unclassified_goal: neither a task class nor a capability was recognised")
