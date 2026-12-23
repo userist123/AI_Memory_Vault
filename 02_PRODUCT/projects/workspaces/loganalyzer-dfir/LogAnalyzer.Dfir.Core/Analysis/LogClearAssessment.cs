@@ -221,7 +221,15 @@ public static class LogClearAssessment
     }
 
     /// <summary>
-    /// Security 4719. Routine when applied by Group Policy (SYSTEM / the computer account / S-1-5-18) or by an approved account inside a window.
+    /// True when Windows itself changed the audit policy, as it does whenever the group policy is applied: the one answer for the assessment, the alerts and the pages. The computer does it as SYSTEM
+    /// (S-1-5-18), whatever name the record writes; „x$” can be the name of a person's account, so the name decides only when the record has no SID.
+    /// </summary>
+    public static bool MadeByWindows(string subjectUser, string subjectSid) =>
+        subjectSid.Trim() is { Length: > 1 } sid ? sid.Equals("S-1-5-18", StringComparison.OrdinalIgnoreCase)
+            : subjectUser.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase) || subjectUser.EndsWith('$');
+
+    /// <summary>
+    /// Security 4719. Routine when applied by Group Policy (<see cref="MadeByWindows"/>) or by an approved account inside a window.
     /// A non-routine change that REMOVES success or failure auditing is High (also without a profile); any other non-routine change is Medium.
     /// </summary>
     public static LogClearAssessmentItem AssessAuditPolicyChange(AuditPolicyChangeEvent change, LogMaintenancePolicy? policy)
@@ -231,10 +239,7 @@ public static class LogClearAssessment
         string head = $"politica de audit modificată (Security 4719) la {LogAnalyzer.Dfir.Language.CaseClock.At(change.TimeUtc)} de {who}";
         bool removes = change.AuditPolicyChanges.Contains("%%8448", StringComparison.Ordinal) || change.AuditPolicyChanges.Contains("%%8450", StringComparison.Ordinal);
         string what = removes ? " (elimină auditarea de succes/eșec)" : "";
-        // the computer applies the policy as SYSTEM (S-1-5-18), whatever name the record writes; „x$” can be the name of a person's account, so the name decides only when the record has no SID
-        bool gpo = change.SubjectSid.Trim() is { Length: > 1 } sid ? sid.Equals("S-1-5-18", StringComparison.OrdinalIgnoreCase)
-            : change.SubjectUser.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase) || change.SubjectUser.EndsWith('$');
-        if (gpo)
+        if (MadeByWindows(change.SubjectUser, change.SubjectSid))
             return new(clear, LogClearLifecycle.Routine, [], Severity.Info, head + what + ": aplicată prin Group Policy (SYSTEM / contul calculatorului): planificată.");
         if (policy is not null && ApprovedInWindow(change.TimeUtc, change.SubjectUser, change.SubjectDomain, policy))
             return new(clear, LogClearLifecycle.Routine, [], Severity.Info, head + what + ": cont aprobat, în fereastra de mentenanță: planificată.");

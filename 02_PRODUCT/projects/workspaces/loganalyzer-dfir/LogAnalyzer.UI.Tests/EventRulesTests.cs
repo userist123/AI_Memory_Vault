@@ -545,6 +545,29 @@ namespace LogAnalyzer.UI.Tests
                 Assert.Equal(("High", "T1562.002"), EventRules.Judge(hidden) is { } alert ? (alert.Severity, alert.Technique) : ("no alert", ""));
             }
 
+            // exported as text, without the column of the computer or from a station renamed since: the name of the account decides, and nothing speaks of a profile that is not there (R20B-3)
+            foreach (var computer in new[] { "necunoscută", "", "ALT-PC", "LAB-PC" })
+                foreach (var name in new[] { "LAB-PC$", "SYSTEM" })
+                {
+                    var exported = MessageOnly(AuditPolicyChanged(name, "%%8448"));
+                    exported.MachineName = computer;
+                    Assert.Null(EventRules.Judge(exported));
+                    var row = Assert.Single(new StandaloneSamAuditEngine().Analyze([exported]));
+                    Assert.Equal("Info", row.Severity);
+                    Assert.Contains("făcută de Windows însuși", row.Description);
+                    Assert.DoesNotContain("profil", row.Description);
+                }
+            // the same text with the identifier of a person under such a name is a finding, in the alerts and on the page
+            foreach (var name in new[] { "ana$", "SYSTEM" })
+            {
+                var hidden = MessageOnly(AuditPolicyChanged("ana", "%%8448"));
+                hidden.Message = hidden.Message.Replace(@"LAB\ana", "S-1-5-21-1-2-3-1104", StringComparison.Ordinal).Replace("Account Name:\t\tana", "Account Name:\t\t" + name, StringComparison.Ordinal);
+                Assert.Equal("High", EventRules.Judge(hidden)?.Severity);
+                var row = Assert.Single(new StandaloneSamAuditEngine().Analyze([hidden]));
+                Assert.Equal("High", row.Severity);
+                Assert.DoesNotContain("Windows însuși", row.Description);
+            }
+
             var policy = new LogMaintenancePolicy([@"LAB\ana"], [new MaintenanceWindow(T0.AddHours(-1), T0.AddHours(1))]);
             var planned = EventRules.Judge(AuditPolicyChanged("ana", "%%8448"), policy)!;
             Assert.Equal(("Info", ""), (planned.Severity, planned.Technique));
