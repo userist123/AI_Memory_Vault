@@ -211,6 +211,19 @@ public sealed class InvestigationReportPdfAudienceTests(DemoFixture demo, ITestO
         double height = rows[^1].Y - first.Y, used = Content(pages[list - 1])[^1].Y, bottom = pages.Max(p => Content(p)[^1].Y);
         Assert.True(used + height > bottom, $"lista are {height:0} de puncte, iar pagina {list} se termină la {used:0} din {bottom:0}");
     }
+
+    [Theory]
+    [InlineData(ReportAudience.Everything)]
+    [InlineData(ReportAudience.IncidentResponse)]
+    [InlineData(ReportAudience.Management)]
+    public void The_innocent_explanation_of_a_chain_is_announced_as_one_never_as_a_warning(ReportAudience audience)
+    {
+        var text = Report(audience).Text;
+        var chain = Assert.Single(demo.Result.Findings, f => f.RuleId == "INCIDENT-CHAIN");
+        Assert.NotEmpty(chain.AlternativeExplanations);
+        Assert.Contains("\nExplicație nevinovată posibilă: " + chain.AlternativeExplanations[0], text);
+        Assert.DoesNotContain("Atenție: ", text);
+    }
 }
 
 /// <summary>One page: its lines in the order they were drawn, each with its height on the page, in points from the top.</summary>

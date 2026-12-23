@@ -405,7 +405,8 @@ public static class InvestigationReportPdf
                             P(cc, $"{Plain(c)}  [{RoLabels.Severity(c.Severity)} · {RoLabels.Classification(c.Classification)} · {c.FindingId}]").Bold();
                             foreach (var step in SecretMask.Apply(c.Description).Split(" → "))
                                 P(cc, "→ " + ChainStepText(step)).FontSize(7.5f);
-                            P(cc, "Atenție: " + string.Join(" ", c.AlternativeExplanations)).FontSize(7).Italic().FontColor(Muted);
+                            // announced as in the cards of the findings: an innocent explanation read as a warning turns the chain into a verdict (T5-24)
+                            foreach (var a in c.AlternativeExplanations.Where(a => !string.IsNullOrWhiteSpace(a))) P(cc, InvestigationReportPdfShort.AlternativePrefix + a).FontSize(7).Italic().FontColor(Muted);
                             foreach (var m in c.MissingEvidence) P(cc, "Lipsește: " + m).FontSize(7).Italic().FontColor(Muted);
                             foreach (var x in c.ContradictingEvidence) P(cc, "Contrazice: " + x).FontSize(7).Italic().FontColor("#92400e");
                             foreach (var l in InvestigationReportText.SpecificLimitations(c).Specific) P(cc, "Limită: " + l).FontSize(7).Italic().FontColor(Muted);
