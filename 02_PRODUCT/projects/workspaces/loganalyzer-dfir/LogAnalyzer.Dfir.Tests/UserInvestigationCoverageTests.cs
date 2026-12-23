@@ -40,9 +40,54 @@ public sealed class UserInvestigationCoverageTests : IDisposable
         var c = UserInvestigationCoverage.From(r, ["DC1", "DC2"], Until.AddDays(-30), Until);
         Assert.Contains("0 evenimente pentru plt.popa în jurnalul Security citit de pe DC1.", c.Status());
         Assert.Contains("Nu s-a citit de pe: DC2", c.Status());
-        Assert.Contains("DC1", c.EmptyTimelineText());
+        Assert.StartsWith("Niciun eveniment în ce s-a citit din jurnalul Security de pe DC1 ", c.EmptyTimelineText());
+        Assert.Contains("Nu s-a citit de pe: DC2 (acces refuzat).", c.EmptyTimelineText());
         Assert.Contains(c.ReportLines(), l => l == "Persoana investigată: plt.popa");
         Assert.Contains(c.ReportLines(), l => l.StartsWith("Perioada cercetată: de la ") && l.Contains("2026-12-20"));
+    }
+
+    private static EvidenceGap Tickets(string dc) => new($"Tichete de serviciu Kerberos pe {dc}", EvidenceStatus.Partial, "numele DNS al domeniului nu este cunoscut", "x", "y", "Da");
+
+    /// <summary>Review r15a, 4: the service tickets that were not looked for are a part of the log that was not read, and an empty table over it is not „nothing found”.</summary>
+    [Theory]
+    [InlineData("dc01", "dc01")]
+    [InlineData("dc01", "DC01.unitate.local")]
+    [InlineData("dc01.unitate.local", "DC01")]
+    public void Service_tickets_that_were_not_looked_for_make_the_reading_incomplete(string asked, string inGap)
+    {
+        var r = new UserInvestigationResult { User = "plt.popa" };
+        r.Gaps.Add(Tickets(inGap));
+        var c = UserInvestigationCoverage.From(r, [asked], Until.AddDays(-30), Until);
+        Assert.EndsWith($" Citire incompletă pe: {asked} (tichete de serviciu Kerberos: numele DNS al domeniului nu este cunoscut).", c.Status());
+        Assert.DoesNotContain("Nimic găsit", c.EmptyTimelineText());
+        Assert.Contains("căutarea nu este completă. Citire incompletă pe: ", c.EmptyTimelineText());
+        Assert.EndsWith("Nu se poate spune că utilizatorul plt.popa nu are activitate.", c.EmptyTimelineText());
+    }
+
+    [Fact]
+    public void Every_gap_of_a_controller_is_said_and_a_refused_one_named_by_its_full_name_was_not_read()
+    {
+        var r = new UserInvestigationResult { User = "plt.popa" };
+        r.Gaps.Add(Tickets("dc01")); r.Gaps.Add(Gap("dc01", EvidenceStatus.Partial)); r.Gaps.Add(Tickets("dc02")); r.Gaps.Add(Gap("dc02.unitate.local", EvidenceStatus.NotAvailable));
+        var c = UserInvestigationCoverage.From(r, ["dc01", "dc02"], Until.AddDays(-30), Until);
+        Assert.Equal(["dc01"], c.Read);
+        Assert.Equal(["dc02 (acces refuzat)"], c.NotRead);
+        Assert.Equal(["dc01 (tichete de serviciu Kerberos: numele DNS al domeniului nu este cunoscut)", "dc01 (acces refuzat)"], c.Limited);
+        Assert.DoesNotContain("Nimic găsit", c.EmptyTimelineText());
+    }
+
+    [Theory]
+    [InlineData("dc1", "dc10.unitate.local")]
+    [InlineData("dc1.a.local", "dc1.b.local")]
+    [InlineData("192.0.2.10", "192")]
+    [InlineData("192.0.2.10", "192.0.2.11")]
+    public void The_gap_of_another_controller_is_not_of_this_one(string asked, string inGap)
+    {
+        var r = new UserInvestigationResult { User = "plt.popa" };
+        r.Gaps.Add(Gap(inGap, EvidenceStatus.NotAvailable));
+        var c = UserInvestigationCoverage.From(r, [asked], Until.AddDays(-30), Until);
+        Assert.Equal([asked], c.Read);
+        Assert.StartsWith($"Nimic găsit în jurnalul Security de pe {asked} ", c.EmptyTimelineText());
     }
 
     [Fact]

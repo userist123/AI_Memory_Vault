@@ -27,8 +27,8 @@ public sealed class MailInvestigationResult
 /// </summary>
 public static class MailInvestigation
 {
-    /// <summary>PowerShell single-quoted literal (the only escape is doubling the quote).</summary>
-    public static string Ps(string s) => "'" + s.Replace("'", "''") + "'";
+    /// <summary>PowerShell single-quoted literal: every quote PowerShell knows, also the typographic ones, is doubled.</summary>
+    public static string Ps(string s) => LogAnalyzer.Dfir.Presentation.ManualVerification.Sq(s);
 
     public static string ExchangeOnlineScript(string mailbox, DateTimeOffset startUtc, DateTimeOffset endUtc, string outDir)
     {

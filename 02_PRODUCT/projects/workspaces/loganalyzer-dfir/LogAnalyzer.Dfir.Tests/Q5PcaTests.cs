@@ -35,10 +35,27 @@ public sealed class Q5PcaTests
     }
 
     [Fact]
-    public void A_note_and_our_own_program_are_not_a_start()
+    public void A_note_is_not_a_start() => Assert.False(PcaLaunchParser.IsStart(Row("PCA", @"E:\AnyDesk.exe", 1, "Note")));
+
+    /// <summary>Review r15b, 5: any file with the name of this application was left out of the starts, so it was enough to give a program that name.</summary>
+    [Theory]
+    [InlineData(@"E:\unelte\LogAnalyzer.Internet.exe", @"E:\unelte\", false)]
+    [InlineData(@"e:\UNELTE\loganalyzer.internet.EXE", @"E:\unelte", false)]
+    [InlineData(@"E:\LogAnalyzer.Standalone.exe", @"E:\", false)]                              // from the root of a stick
+    [InlineData(@"E:\unelte\LogAnalyzer.Internet.exe", @"C:\Program Files\LogAnalyzer\", true)]
+    [InlineData(@"E:\unelte\x\LogAnalyzer.Internet.exe", @"E:\unelte\", true)]
+    [InlineData(@"E:\alteunelte\LogAnalyzer.Internet.exe", @"E:\unelte\", true)]
+    [InlineData(@"E:\unelte\alt.exe", @"E:\unelte\", true)]                                  // beside the application, and not one of its programs
+    [InlineData("LogAnalyzer.Internet.exe", @"E:\unelte\", true)]
+    public void Only_the_program_in_the_folder_of_this_application_is_not_a_start(string path, string ownFolder, bool start) =>
+        Assert.Equal(start, PcaLaunchParser.IsStart(Row("PCA", path, 1), ownFolder));
+
+    [Fact]
+    public void A_file_with_the_name_of_this_application_gives_what_the_same_row_gives_as_UserAssist()
     {
-        Assert.False(PcaLaunchParser.IsStart(Row("PCA", @"E:\AnyDesk.exe", 1, "Note")));
-        Assert.Empty(Found("PCA", @"E:\LogAnalyzer.Standalone.exe", @"C:\Users\user\Downloads\LogAnalyzer.Retea.exe"));
+        string[] others = [@"E:\LogAnalyzer.Standalone.exe", @"C:\Users\user\Downloads\LogAnalyzer.Retea.exe"];
+        Assert.Equal(Found("UserAssist", others), Found("PCA", others));
+        Assert.All(others, p => Assert.True(PcaLaunchParser.IsStart(Row("PCA", p, 1))));
     }
 
     [Fact]

@@ -13,7 +13,8 @@ public sealed class CaseStations
 {
     /// <summary>The short name Windows keeps for a computer is cut at 15 characters.</summary>
     private const int ShortNameLength = 15;
-    private static readonly Regex RecordNumber = new(@"EventRecordID=(\d{1,18})", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    /// <summary>The number of a record that is met once in its log: „;occurrence=2” is of a log that holds the numbers of two counters.</summary>
+    private static readonly Regex RecordNumber = new(@"\AEventRecordID=(\d{1,18})\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private readonly string _caseHost;
     private readonly IReadOnlyDictionary<string, EvidenceItem> _evidence;
@@ -21,6 +22,8 @@ public sealed class CaseStations
     private readonly Dictionary<string, string> _written = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The names with a domain by their first part, and those longer than 15 characters by their first 15; the scope of the case is read too.</summary>
     private readonly ILookup<string, string> _withDomain, _uncut;
+    /// <summary>When the first and the last record that names a computer is from, whatever log or file it is in; no time when one of them has none.</summary>
+    private readonly Dictionary<string, (DateTimeOffset First, DateTimeOffset Last)?> _named = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>A name → the last names the same computer had, by the order of the records of its logs.</summary>
     private readonly Dictionary<string, HashSet<string>> _later = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The last name a log gives to its computer, for each earlier one it holds.</summary>
@@ -48,7 +51,11 @@ public sealed class CaseStations
             var named = log.Select(r => (Name: NameIn(r), Row: r)).Where(x => x.Name.Length > 0).ToList();
             if (named.Count == 0) continue;
             broughtNamed |= !here;
-            foreach (var (name, _) in named) _written.TryAdd(name, name);
+            foreach (var (name, row) in named)
+            {
+                if (_written.TryAdd(name, name)) _named[name] = row.Time is { } first ? (first, first) : null;
+                else if (_named[name] is var (from, to)) _named[name] = row.Time is { } at ? (at < from ? at : from, at > to ? at : to) : null;
+            }
             logs.Add((log.Key, named));
         }
         if (collectedHere && _caseHost.Length > 0) _written.TryAdd(_caseHost, _caseHost);
@@ -56,7 +63,8 @@ public sealed class CaseStations
         var forms = _written.Values.Concat(scope).ToList();
         _withDomain = forms.Where(w => w.Contains('.')).ToLookup(Label, StringComparer.OrdinalIgnoreCase);
         _uncut = forms.Where(w => Label(w).Length > ShortNameLength).ToLookup(w => w[..ShortNameLength], StringComparer.OrdinalIgnoreCase);
-        foreach (var (evidenceId, named) in logs) Renamed(evidenceId, named);
+        if (!HoldsTwoRegistries())
+            foreach (var (evidenceId, named) in logs) Renamed(evidenceId, named);
         Names = _written.Values.Select(Station).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
         InScope = scope.Select(s => Station(s) ?? s).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -102,19 +110,21 @@ public sealed class CaseStations
     private string WholeName(string name) => LongerForms(name).Distinct(StringComparer.OrdinalIgnoreCase).ToList() is { Count: 1 } one ? one[0] : name;
 
     /// <summary>
-    /// One log is written by one computer: when its records name first one computer and then only another, the computer was renamed. Names that come back in turns are those of several
-    /// computers whose records were gathered in one log, and stay apart.
+    /// A station was renamed when its own log shows it: the file is the log of one channel, one counter gave the numbers of its records, and the first record with the new name comes right after
+    /// the last one with the old. Nothing else in the case may say otherwise: no record, from any source, names the old computer once the new one has appeared. Records gathered from several
+    /// computers (forwarded events, a merged table) show no rename, whatever the order of the names. The doubt keeps the names apart: one station taken for two loses a confirmation, two taken
+    /// for one would give a false one.
     /// </summary>
     private void Renamed(string evidenceId, List<(string Name, TimelineRow Row)> named)
     {
         if (named.Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).Count() < 2) return;
+        if (!IsLogOfOneChannel(_evidence.GetValueOrDefault(evidenceId), named)) return;
         var numbers = named.Select(x => RecordNumber.Match(x.Row.Locator)).ToList();
-        bool numbered = numbers.All(m => m.Success);
-        if (!numbered && named.Any(x => x.Row.Time is null)) return;
-        var periods = named.Select((x, i) => (Name: WholeName(x.Name), At: numbered ? long.Parse(numbers[i].Groups[1].Value, CultureInfo.InvariantCulture) : x.Row.Time!.Value.UtcTicks))
+        if (!numbers.All(m => m.Success)) return;
+        var periods = named.Select((x, i) => (Name: WholeName(x.Name), At: long.Parse(numbers[i].Groups[1].Value, CultureInfo.InvariantCulture)))
             .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.Key, First: g.Min(x => x.At), Last: g.Max(x => x.At))).OrderBy(p => p.First).ToList();
         for (int i = 1; i < periods.Count; i++)
-            if (periods[i].First <= periods[i - 1].Last) return;
+            if (periods[i].First != periods[i - 1].Last + 1 || !Ended(periods[i - 1].Name, before: periods[i].Name)) return;
         foreach (var p in periods.Take(periods.Count - 1))
         {
             if (!_later.TryGetValue(p.Name, out var later)) _later[p.Name] = later = new(StringComparer.OrdinalIgnoreCase);
@@ -122,6 +132,45 @@ public sealed class CaseStations
             _lastInLog[(evidenceId, p.Name.ToUpperInvariant())] = periods[^1].Name;
         }
     }
+
+    /// <summary>
+    /// The log Windows itself keeps for one channel: the name of the file (or the collector) says the channel, and its records say the same one. The records of a log of forwarded events keep the
+    /// channel they were first written in.
+    /// </summary>
+    private static bool IsLogOfOneChannel(EvidenceItem? e, List<(string Name, TimelineRow Row)> named)
+    {
+        const string log = "EventLog:";
+        var channel = named[0].Row.Source;
+        if (e is null || !channel.StartsWith(log, StringComparison.OrdinalIgnoreCase) || named.Any(x => !x.Row.Source.Equals(channel, StringComparison.OrdinalIgnoreCase))) return false;
+        if (new[] { e.SourceType, e.OriginalName, e.StoredPath, channel }.Any(n => n.Contains("Forwarded", StringComparison.OrdinalIgnoreCase))) return false;
+        return e.SourceType.Equals(channel, StringComparison.OrdinalIgnoreCase) || e.SourceType == "evtx";   // the type of the logs a remote package takes from its station
+    }
+
+    /// <summary>Everything in the case that can be of the first computer is older than everything that can be of the second.</summary>
+    private bool Ended(string old, string before)
+    {
+        var last = _named.Where(n => MayBe(n.Key, old)).Select(n => n.Value).ToList();
+        var first = _named.Where(n => MayBe(n.Key, before)).Select(n => n.Value).ToList();
+        return last.All(t => t is not null) && first.All(t => t is not null) && last.Max(t => t!.Value.Last) < first.Min(t => t!.Value.First);
+    }
+
+    /// <summary>The same name, or one of the two without its domain or cut at 15 characters.</summary>
+    private static bool MayBe(string a, string b)
+    {
+        if (a.Equals(b, StringComparison.OrdinalIgnoreCase)) return true;
+        if (a.Contains('.') && b.Contains('.')) return false;
+        string x = Label(a), y = Label(b);
+        return x.Equals(y, StringComparison.OrdinalIgnoreCase) || x.Length == ShortNameLength && y.StartsWith(x, StringComparison.OrdinalIgnoreCase)
+            || y.Length == ShortNameLength && x.StartsWith(y, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// A computer has one SYSTEM and one SOFTWARE hive, with its name and its product identifier: with two in the case, two names are two computers. The hives of the station of the case, taken more
+    /// than once, and the older copies Windows keeps (backup, shadow copy, Windows.old) are of one.
+    /// </summary>
+    private bool HoldsTwoRegistries() => new[] { "system_hive", "software_hive" }.Any(type =>
+        _evidence.Values.Where(e => e.SourceType == type && !e.Notes.Contains("Sursă istorică", StringComparison.Ordinal))
+            .Select(e => CollectedHere(e) ? "" : e.Sha256).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).Count() > 1);
 
     /// <summary>The station a name stands for: the last name of that computer, with the domain when some record writes it. Null when the name leads to several (the name of an image from which stations were made).</summary>
     private string? Station(string name)
