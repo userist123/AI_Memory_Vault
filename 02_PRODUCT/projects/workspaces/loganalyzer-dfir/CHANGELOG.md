@@ -72,6 +72,9 @@ Pe domenii, după ce se vede în program.
 - După resigilarea jurnalului de audit nu mai contează aprobările, politicile și controalele scrise înainte; fereastra o spune înainte de confirmare.
 - Jurnalul de lucru al aplicației și registrul de proveniență stau în folderul protejat al programului, nu lângă program, unde le putea citi orice cont.
 - Un fișier de registru Windows cu mii de chei una în alta nu mai ține analiza pe loc.
+- O colectare pornită ca administrator nu mai deschide programe și nu mai citește foldere ale unui utilizator care duc la alt calculator.
+- Un raport trecut în jurnalul de audit doar înainte de ultima resigilare nu mai este confirmat la verificare.
+- Oprirea auditului Windows de către un om (evenimentul 4719) apare și în alertele live, cu aceeași gravitate ca în „Conturi locale și USB”.
 
 #### Investigație
 - „Ce s-a șters și de cine?”: răspunsul este pe pagina cazului și în raport și se păstrează în caz.
@@ -89,6 +92,12 @@ Pe domenii, după ce se vede în program.
 - O decizie nu mai trece, după o analiză nouă, la altă constatare cu același număr.
 - În „Flux de lucru”, răspunsul apare lângă butonul apăsat, iar un nume care nu este cont nu mai blochează închiderea.
 - Secțiunea „Legături între evenimente” se vede și într-un caz redeschis.
+- Cu jurnalele mai multor calculatoare în același caz, un stick este numit numai pentru ce s-a făcut pe calculatorul la care a fost conectat; la fel rețelele, sesiunile și documentele clasificate.
+- În graful de probe, o scurtătură nu mai apare ca deschidere a fișierului.
+- Prima pagină a raportului spune în cuvinte simple ce arată constatarea care le leagă pe celelalte și câte hotărâri mai sunt valabile.
+- Formularul de jos investighează folderul ales la pasul 1, nu calculatorul pe care lucrați.
+- Raportul mascat al unui caz redeschis ascunde tot ce ascundea primul.
+- Un caz închis arată din nou codurile închiderii, fără să scrie nimic în caz.
 
 #### Controlul stației
 - Răspunsul „NU” al controlorului intră în concluzie și cere o măsură, care nu se mai pierde când răspunsul este schimbat și pus la loc.
@@ -98,6 +107,8 @@ Pe domenii, după ce se vede în program.
 - Măsura unui punct pe care programul nu îl poate declara conform este închisă de ofițer, cu motiv și nume.
 - Întrebările controlorului au și răspunsul „Nu se aplică”, cu motiv obligatoriu, tipărit în raport.
 - Într-un caz închis al stației nu se mai scrie un control nou; programul spune ce aveți de făcut.
+- Un răspuns devenit „NU” redeschide măsura închisă de ofițer, iar „Nu se aplică” își cere propriul motiv.
+- „Control nou” citește din nou controalele dinainte, iar un raport deja salvat nu mai este cerut încă o dată.
 
 #### Registre
 - Aprobatorul, martorul, numărul de copii și clasificarea nu mai trec de la un transfer la următorul.
@@ -117,6 +128,8 @@ Pe domenii, după ce se vede în program.
 - „Panou general” arată datele încărcate în toate modulele.
 - Rândurile unui tabel fără oră rămân fără oră și nu mai intră în cronologie.
 - Parolele greșite urmate de o intrare reușită sunt o singură alertă, gravă, cu ce aveți de făcut.
+- După repornirea programului, regulile se verifică din nou asupra datelor păstrate; până se termină, paginile nu dau număr de alerte.
+- Căutarea găsește și pluralul și alte forme ale cuvintelor din tabele, iar când nu găsește nimic spune care cuvânt are rezultate singur.
 
 #### Ecrane
 - Severitatea are aceeași culoare, același semn și același cuvânt în toate tabelele. La monitorul de dispozitive și la conturi, roșul este păstrat pentru alarme.
@@ -126,6 +139,8 @@ Pe domenii, după ce se vede în program.
 - Autentificarea, scopul controlului, registrul de transferuri și profilul de proceduri se pot folosi și pe un ecran mic sau cu textul mărit.
 - Toate tabelele au un nume pentru cititorul de ecran, iar marginile butoanelor și ale câmpurilor se văd mai bine.
 - Pagina „Active Directory” rămâne în meniu și cu funcțiile de rețea oprite, iar o pagină oprită spune de ce și cine o pornește.
+- Rotița mausului nu mai schimbă valoarea unei liste închise și derulează pagina și peste parole, carduri sau la capătul unei zone.
+- Confirmarea transferului încape pe ecran, iar reușita apare lângă buton.
 
 #### Documente
 - Rapoartele despre Active Directory și despre conturile locale poartă marcajul, stația, unitatea și autorul.
@@ -143,6 +158,8 @@ Pe domenii, după ce se vede în program.
 - Sesiunea blocată ascunde toate ferestrele aplicației, nu numai fereastra principală.
 - Inactivitatea se măsoară după tastatură și mouse; o pagină care se reîmprospătează singură nu mai ține sesiunea deschisă.
 - A fost scoasă din cod o a doua schemă de licențe, mai veche și mai slabă, rămasă nefolosită.
+- Programele livrate nu conțin calea folderului în care au fost compilate; un pachet în care ea apare este refuzat la împachetare.
+- Scriptul de colectare din pachet este comparat cu cel cu care a fost compilat programul.
 
 ### De știut la actualizarea de la o versiune anterioară
 - O stație cu serie generică a plăcii de bază primește un Hardware ID nou (include identificatorul SMBIOS): licența trebuie reemisă.

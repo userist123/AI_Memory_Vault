@@ -3,7 +3,7 @@
 - **Scope:** `02_PRODUCT/projects/workspaces/loganalyzer-dfir` – the 16 projects in `LogAnalyzer.slnx` (App, App.Classified, Core, Infrastructure, Connectors, Response, Dfir.Core, Dfir.Windows, Verification, KeyGen, LicenseManager, Ai, plus tests). Legacy trees (`_recovered/`, root `App.xaml`/`Services`/`ViewModels`, `LogAnalyzer.UI/AirGapped/Network.csproj`) are not in the solution and were only grepped.
 - **Stack:** .NET 10 (SDK 10.0.405, runtime 10.0.16 since 2026-12-22; 10.0.402 / 10.0.13 before), WPF, SQLCipher (SQLitePCLRaw.bundle_e_sqlcipher 2.1.10), QuestPDF, System.Management, DiscUtils.Registry, Registry 2026.5.0, Serilog 4.3.1, YamlDotNet 18.1.2 (18.1.0 until 2026-12-22, GHSA-r5w3-c3gf-w53h).
 - **Commit audited:** ff5be1e77 (branch claude/loganalyzer-dfir-roles-ui-0a71fb), clean tree. Audit performed by an independent reviewer agent; fixes tracked in the "Findings fixed" section as they land.
-- **Re-verified at:** `5c4a86095` (2026-12-23) for the findings of the reviews R13C L1 and R14–R17; the 19 checks at the same commit by review R18C, and its findings after their repair (see "Reviews R18" and "The 19 checks"). The other tables describe the commits that they name.
+- **Re-verified at:** `5c4a86095` (2026-12-23) for the findings of the reviews R13C L1 and R14–R17; the 19 checks at the same commit by review R18C, and its findings after their repair (see "Reviews R18", "Reviews R19" and "The 19 checks"). The other tables describe the commits that they name.
 - **Stage:** local testing; licences and accreditation before institutional use. Public repository.
 - **Commands run (read-only unless noted):**
   - `dotnet list LogAnalyzer.slnx package --vulnerable --include-transitive`: exit 0, "has no vulnerable packages given the current sources" for all 16 projects (performed a restore: obj/ writes only). NU1510 warnings for EventLog/ProtectedData in App and App.Classified.
@@ -118,7 +118,7 @@ R13C L4 (fișa de produs și receptorul syslog) este închisă în `e1a33697c`, 
 |---|---|---|
 | #10 | medie | executabilul nu este semnat Authenticode; lipsește un `SHA256SUMS` semnat |
 | #21 | mică | arborii vechi de surse sunt încă în depozit, în `_recovered/`; nu se compilează și nu intră în pachete |
-| R18C-9 | mică acum, necesară la vânzare | secretele de semnare nu au încă un mediu protejat în GitHub: orice rulare pornită de un colaborator le-ar putea folosi. Fără ele pachetul iese nesemnat, cu avertisment |
+| R18C-9 | mică acum, necesară la vânzare | CI ia secretele de semnare numai la o etichetă de versiune, din mediul GitHub `loganalyzer-release` (`eng/tests/Test-Workflows.ps1`). Rămâne ca proprietarul să creeze mediul, cu aprobarea lui și numai pentru etichetele `loganalyzer-v*` (pașii: ghidul furnizorului, 3). Fără secrete pachetul iese nesemnat, cu avertisment |
 | R18C-11 | mică | codul care verifică licența este public, deci poate fi compilat fără ea; o licență emisă nu poate fi retrasă înainte să expire |
 | Licența QuestPDF | medie | folosirea sub licența Community cere ca proprietarul să fie sub pragul ei de venituri |
 | R16A M2, restul | mică | un „#>” scris într-un text cu ghilimele încheie comentariul în fișa unui singur eveniment de script |
@@ -280,7 +280,35 @@ Three reviews of `5c4a86095`: A (repairs of the round before), B (cases, reopeni
 
 R18B-9 (names of buttons in the guide) is repaired in the documents. R18C-8 is a limit of the test of „Insula”, written at check 16; R18C-9 and R18C-11 are open, above; R18C-10 was this document.
 
-**Remaining risks of these repairs:** a link put in a case between its check and its use, and hard links, are not seen; two logs of a case forged together, with correct hashes, pass; a case closed in one window can still receive the end of a collection started in another; after „Oprește” the library that reads deleted keys goes on at low priority until it ends (worst measured: 29 seconds, 600 MB); an older version uninstalled before the new one is ever started leaves its logs readable in `_Pastrate`.
+### Reviews R19 (2026-12-23) – findings fixed
+
+Three reviews of the repairs of the round before, at `4154eacab`: A (security), B (cases, findings, reports), C (control, registers, import, search). Verdicts: A not ready, because of R19A-1; B and C approve with fixes. The repairs were read in the code and their tests ran on Linux; „W” marks what only a Windows station can show.
+
+| # | Severity | Finding | Fix (commit) | Evidence |
+|---|---|---|---|---|
+| R19A-1 | high | R18C-2 again, in the collection script: for a program started from a share, the script run as administrator read the company from the file of the program, so it signed in at the other computer. | `1c43e3d71` | `StationPathTests.The_collection_script_opens_no_program_driver_or_history_file_before_asking_where_it_is`, `…The_package_for_another_station_never_asks_a_process_or_a_file_for_its_version_or_signature`. W: the sign-in itself. |
+| R19A-2 | medium | R18A-1 again, for reports: a line about a report, forged in the audit before a reseal, counted after it, and the verifier said that the report was the original one. | `92d386241` | `ReportsAfterResealTests`: such a report is neither confirmed nor called modified. |
+| R19A-3 | medium | A symbolic link to a name of the system (`GLOBALROOT\…`, `Global\UNC\…`) was looked for beside the link, not found, and the path was opened. | `1c43e3d71` | `StationPathTests.A_link_whose_absolute_target_is_no_drive_share_or_volume_is_not_followed`. W: real links. |
+| R19A-4 | medium | Some collectors listed a folder that a user can change, and asked only afterwards if a link in it leads to another computer. | `1c43e3d71` | `StationPathTests.Links_are_asked_about_before_the_first_look_at_a_folder_that_a_user_can_change`. W: junctions. |
+| R19B-1 | high | With the records of two computers in one case, a stick connected at one of them was named for a program, a command and a session of the other. | `6053d4b20`, `b9cc765fb`, `b5515a031` | `TwoStationsMediaTests`, the classified documents included. |
+| R19B-2 | medium | The masked report of a reopened case showed the number of the remote partner. | `3a26c36a5` | `ReopenedMaskingTests`: everything that the first masked report hid stays hidden. |
+| R19B-3 | medium | After an analysis that was cut off, the automatic verdicts of the one before stood at other findings with the same number. | `4e0ba49d5` | `VerdictsOfAnotherAnalysisTests`. |
+| R19B-4 | medium | „Când” of a finding about a stick showed the last write of a file, two days before the connection. | `93cdeb7aa` | `MediaHourAndSourceTests`. |
+| R19B-5 | low | A finding said „din toate sursele” without the setup log, which had been read. | `93cdeb7aa` | `MediaHourAndSourceTests.The_history_counts_the_setup_log_and_names_it_in_words`. |
+| R19B-6 | low | The end of a remote session at one computer closed the session still open at another. | `6f10c2825` | `OtherHandsTests.A_session_is_closed_only_by_its_end_on_the_same_computer`. |
+| R19B-7 | low | Page 1 counted decisions that no longer applied. | `6ed918f01` | `ReportStateAndClosureTests.Page_1_says_how_many_decisions_still_count_as_the_section_does`. |
+| R19B-8 | low | Counts written wrongly in Romanian. | `ab2ae4289` | `CountedWordsOfTheChecksTests`. |
+| R19C-1 | high | An answer that became „NU” again left the measure closed by the officer, so the deviation was asked for no more. | `8f99d91ce` | `ControlReopenedMeasureTests`. |
+| R19C-2 | high | The search answered „Nimic găsit” to the plural of a word that it had just shown. | `845d4f367`, `717f4f197` | `SearchFormsTests`. |
+| R19C-3 | medium | „Raportul poate fi făcut acum” when it could not. | `8f99d91ce` | `ControlReopenedMeasureTests.Proposals_never_let_the_page_say_the_report_can_be_made`. |
+| R19C-4 | medium | „Nu se aplică” took the remark about the deviation as its reason. | `8f99d91ce` | `ControlReopenedMeasureTests.Nu_se_aplica_asks_for_its_reason_and_the_remark_comes_back_with_the_old_answer`. |
+| R20-1 | low | The published libraries carried the path of the folder in which they had been built. | `62647f17a`, `750524447` | `PathMap` in `Directory.Build.props`; `Test-PackageLinks.ps1` refuses such a package. |
+| R20-2 | low | The collection script of the package was not compared with the one with which the program was built. | `5c4276590` | step „Verify publish output” of the build workflow; it also refuses the script in „Insula”. |
+| R20-3 | medium | A person's account whose name ends in „$” was taken for a computer when it switched off the audit of Windows, so no alert was raised. | `b5515a031` | `EventRulesTests.Auditing_switched_off_by_a_person_is_an_alert_with_the_severity_of_the_page`, `ServiceStopAuditChangeLifecycleTests`: the identifier of the account decides, the name only where a record has none. |
+
+R20 are findings of the coordinating session and of the agent that read the build, not of a review.
+
+**Remaining risks of these repairs (R18, R19):** a link put in a case between its check and its use, and hard links, are not seen; two logs of a case forged together, with correct hashes, pass; a case closed in one window can still receive the end of a collection started in another; after „Oprește” the library that reads deleted keys goes on at low priority until it ends (worst measured: 29 seconds, 600 MB); an older version uninstalled before the new one is ever started leaves its logs readable in `_Pastrate`.
 
 ## Findings of 2026-10-12
 
@@ -312,7 +340,7 @@ Kept as they were written. All are closed (see "Findings fixed"), except #10 (si
 
 ## The 19 checks (desktop adaptation), 2026-12-23
 
-By review R18C at `5c4a86095`; rows 8, 11, 13 and 16 had failed and are written after their repair. „read” means that the code was read, not run.
+By review R18C at `5c4a86095`, read again by review R19A at `4154eacab`; rows 8, 11, 13 and 16 had failed and are written after their repair. „read” means that the code was read, not run.
 
 | # | Check | Result | Evidence |
 |---|---|---|---|
@@ -323,15 +351,15 @@ By review R18C at `5c4a86095`; rows 8, 11, 13 and 16 had failed and are written 
 | 5 | Brute force | PASS (read) | waiting from 30 seconds to 15 minutes, audited, the same work for an unknown name (`AuthService.cs`) |
 | 6 | Sessions, idle lock | PASS (read in part) | `AuthService.Admin.cs`; a clock that does not go back |
 | 7 | Authorisation of every action that changes something | PASS | policy, containment, audit policy and defence ask for the role; sign-in cannot be left out (`AuthApp.cs`); tests ran |
-| 8 | Sealed audit | PASS | after R18C-3: `CaseLinkTests.The_audit_log_as_a_link_to_a_sealed_log_leaves_that_log_as_it_was`; what was written before a reseal does not count (R18A-1) |
+| 8 | Sealed audit | PASS | after R18C-3: `CaseLinkTests.The_audit_log_as_a_link_to_a_sealed_log_leaves_that_log_as_it_was`; policies, controls and commands (R18A-1) and reports (R19A-2) written before a reseal do not count |
 | 9 | SQL | PASS | values are bound; only constants, table names and whole numbers in the text |
 | 10 | Process starts | PASS | arguments as a list, except `netsh` in the fallback, with an address that was checked (R18C-7); no `UseShellExecute = true` |
-| 11 | Paths | PASS on Linux, W | R18C-2 and R18C-3 repaired; import of archives and hostile names pass; the remaining risks are listed above |
+| 11 | Paths | PASS on Linux, W | R18C-2, R18C-3, R19A-1, R19A-3 and R19A-4 repaired; import of archives and hostile names pass; the remaining risks are listed above |
 | 12 | Deserialisation | PASS | no BinaryFormatter, TypeNameHandling, XmlSerializer or XamlReader; XML without DTD; typed JSON |
 | 13 | Limits per parser | PASS | R18C-4 repaired; the tests of the engine and of the other limits pass |
 | 14 | Output encoding | PASS | formulas in CSV made harmless, HTML and proposed commands quoted; tests ran |
 | 15 | Cryptography | PASS | ECDSA P-256; tests of policy, licence and archive ran |
-| 16 | Network | PASS with a limit | R18C-1 and R18C-2 repaired; no certificate check is switched off. The test of „Insula” reads the LogAnalyzer libraries of the build, not those of other makers, and cannot see network access through the path of a file; for the latter `StationPathTests` asks every place that opens a path of the station. In CI the package runs its self-test with outbound traffic blocked |
+| 16 | Network | PASS with a limit | R18C-1, R18C-2 and R19A-1 repaired; no certificate check is switched off. The test of „Insula” reads the LogAnalyzer libraries of the build, not those of other makers, and cannot see network access through the path of a file; for the latter `StationPathTests` guards the places known today, the collection scripts included, not any place added later. In CI the package runs its self-test with outbound traffic blocked |
 | 17 | Dependencies | PASS | locked versions; CI stops at any package with a known vulnerability, direct or transitive, and makes the SBOM. The Rust library of the engine is not in that check (see `docs/vanzare/PROCEDURA_VULNERABILITATI.md`) |
 | 18 | Release hardening | PARTIAL | no symbols, hashes and installer checks pass; the package is not signed (#10, R18C-9) |
 | 19 | Logs and leftovers | PASS on Linux, W | start log without personal data, crash file without evidence; R18C-5 repaired |

@@ -129,7 +129,7 @@ Spuneți: „Același caz se scrie diferit pentru conducere, pentru IT sau pentr
 
 ## 4. Ce să spuneți despre rezultate
 
-- Pe pagina 2 a PDF-ului, sub concluzie, scrie verdictul verificării automate: **5 coroborate, 15 susținute, 1 nedemonstrată**; niciuna contrazisă și niciuna nedeterminată. „Susținută” înseamnă că probele sunt bune, dar nu vin din două surse independente sau constatarea este o asociere.
+- Pe pagina 2 a PDF-ului, sub concluzie, scrie verdictul verificării automate: **7 coroborate, 13 susținute, 1 nedemonstrată**; niciuna contrazisă și niciuna nedeterminată. „Susținută” înseamnă că probele sunt bune, dar nu vin din două surse independente sau constatarea este o asociere.
   - „Coroborată” înseamnă cel puțin două surse independente care arată același fapt despre același obiect; registrul, definiția unei activități și starea live a aceleiași setări sunt o singură sursă.
   - „Nedemonstrată” este numai golul din jurnal: o deducție, nu o observație. Nu o prezentați ca fapt.
 - **Cine a folosit stickurile?** Registrul arată că ambele stickuri au fost montate din contul „operator.demo”. Registrul contului arată contul, nu omul de la tastatură și nici ora conectării; ora vine din registrul SYSTEM.

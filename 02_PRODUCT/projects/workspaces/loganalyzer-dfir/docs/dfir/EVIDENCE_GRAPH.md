@@ -24,7 +24,8 @@ din inventarul de domeniu (P9): `AdDomain`, `Account`, `Group`, `Control` și `H
 | Descărcare Chromium / Firefox | Domain (URL final) DOWNLOADED File; Domain (pagina tab-ului) DOWNLOADED File, cu motiv diferit | DIRECT |
 | Serviciu / Task / Run / Winlogon / IFEO | File PERSISTED Service / Task / RegistryKey | DIRECT |
 | USB | Device INSTALLED / CONNECTED_TO Host | DIRECT |
-| LNK / Jump List | Host OPENED File | DIRECT |
+| LNK și scurtăturile din Jump List | Host HAS_SHORTCUT_TO File | DIRECT |
+| Jump List cu ora folosirii | Host OPENED File | DIRECT |
 | PCAP | Domain RESOLVED IpAddress; IpAddress CONNECTED_TO IpAddress | DIRECT |
 | Defender 1116/1117 | Threat DETECTED File | DIRECT |
 | Constatări | entitatea produsă de o probă SUPPORTS Finding | DIRECT (cu proba) |
@@ -33,7 +34,9 @@ din inventarul de domeniu (P9): `AdDomain`, `Account`, `Group`, `Control` și `H
 | Inventar AD (P9) | Account / Host / Group PART_OF AdDomain; Account / Host MEMBER_OF Group (membri recursivi, cum i-a întors LDAP) | DIRECT (proba = inventarul salvat, locatorul = DN-ul sau interogarea LDAP) |
 | Verificări de domeniu NECONFORM (P9) | Account / Host VIOLATES Control, doar pentru conturile numite de evaluator | DIRECT, cu derivarea `DomainEvaluator DMxx` |
 
-DOWNLOADED, OPENED și DETECTED sunt extensii explicite față de lista minimă din spec §7. Restul tipurilor din spec există în enum și se folosesc când o sursă le poate dovedi.
+Când sursa păstrează altă oră decât a faptului, relația nu are oră, iar motivul o numește.
+
+DOWNLOADED, OPENED, HAS_SHORTCUT_TO și DETECTED sunt extensii explicite față de lista minimă din spec §7. Restul tipurilor din spec există în enum și se folosesc când o sursă le poate dovedi.
 
 ## Interogări
 

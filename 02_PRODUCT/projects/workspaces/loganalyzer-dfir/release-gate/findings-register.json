@@ -2,7 +2,7 @@
   "schema": "loganalyzer-findings-register/1",
   "prepared_by": "Claude, delegat de proprietar (2026-10-22)",
   "prepared_utc": "2026-10-22T07:24:46Z",
-  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10, T11, T12 și P3 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30, care este aceeași cu T10-20; R18B-9 a fost numai o schimbare de nume în ghid.",
+  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10-T15 și P3 și din recenziile R19 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30, care este aceeași cu T10-20; R18B-9 a fost numai o schimbare de nume în ghid.",
   "findings": [
     {
       "id": "SA-1",
@@ -3291,12 +3291,14 @@
       "severity": "low",
       "status": "open",
       "disposition": "owner-decision",
-      "title": "The signing secrets have no protected GitHub environment, so any run started by a collaborator could use them; without them the package is unsigned, with only a warning.",
+      "title": "The signing secrets need a protected GitHub environment, or any run started by a collaborator could use them; without them the package is unsigned, with a warning.",
       "source": "review R18C (2026-12-23); read, not proven",
       "evidence": {
-        "commits": [],
-        "note": "Nereparată: mediul protejat se face din setările depozitului, de proprietar, înainte de vânzare. Vedeți „Constatări deschise” din SECURITY_AUDIT.md.",
-        "tests": ""
+        "commits": [
+          "33c525d26"
+        ],
+        "note": "Partea din cod este făcută: CI ia secretele numai la o etichetă loganalyzer-v*, din mediul loganalyzer-release. Rămâne ca proprietarul să creeze mediul, cu aprobarea lui și numai pentru aceste etichete, înainte de vânzare (docs/vanzare/GHID_FURNIZOR_EMITERE_LICENTE_SI_LIVRARE.md, 3).",
+        "tests": "eng/tests/Test-Workflows.ps1"
       }
     },
     {
@@ -4956,6 +4958,662 @@
         ],
         "note": "Reparată și unită; verificată în cod la 4154eacab. Testele numite au trecut pe Linux.",
         "tests": "RegistryPersistenceParserTests.UserAssist_and_run_entries_carry_the_account_of_the_profile_when_the_path_says_it; RegistryPersistenceParserTests.The_finding_about_a_program_opened_from_a_medium_names_the_account_of_the_hive"
+      }
+    },
+    {
+      "id": "R19A-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "For a program started from a share, the elevated collection script read the company from the file of the program and so signed in at the other computer.",
+      "source": "review R19A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "1c43e3d71"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux. Conectarea însăși se vede numai pe Windows.",
+        "tests": "StationPathTests.The_collection_script_opens_no_program_driver_or_history_file_before_asking_where_it_is"
+      }
+    },
+    {
+      "id": "R19A-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A line about a report, forged in the audit before a reseal, counted after it.",
+      "source": "review R19A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "92d386241"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "ReportsAfterResealTests"
+      }
+    },
+    {
+      "id": "R19A-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A symbolic link to a name of the system was taken for a relative one, and the path was opened.",
+      "source": "review R19A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "1c43e3d71"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux. Legăturile adevărate se văd numai pe Windows.",
+        "tests": "StationPathTests.A_link_whose_absolute_target_is_no_drive_share_or_volume_is_not_followed"
+      }
+    },
+    {
+      "id": "R19A-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Some collectors listed a folder that a user can change and asked for links only afterwards.",
+      "source": "review R19A (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "1c43e3d71"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux. Joncțiunile se văd numai pe Windows.",
+        "tests": "StationPathTests.Links_are_asked_about_before_the_first_look_at_a_folder_that_a_user_can_change"
+      }
+    },
+    {
+      "id": "R19B-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "With the records of two computers in one case, a stick connected at one was named for a program, a command and a session of the other.",
+      "source": "review R19B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "6053d4b20",
+          "b9cc765fb",
+          "b5515a031"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "TwoStationsMediaTests"
+      }
+    },
+    {
+      "id": "R19B-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The masked report of a reopened case showed the number of the remote partner.",
+      "source": "review R19B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "3a26c36a5"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "ReopenedMaskingTests"
+      }
+    },
+    {
+      "id": "R19B-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "After an analysis that was cut off, the verdicts of the one before stood at other findings with the same number.",
+      "source": "review R19B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "4e0ba49d5"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "VerdictsOfAnotherAnalysisTests"
+      }
+    },
+    {
+      "id": "R19B-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The time of a finding about a stick was the last write of a file, two days before the connection.",
+      "source": "review R19B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "93cdeb7aa"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "MediaHourAndSourceTests"
+      }
+    },
+    {
+      "id": "R19B-5",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A finding said that it used every source without the setup log, which had been read.",
+      "source": "review R19B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "93cdeb7aa"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "MediaHourAndSourceTests.The_history_counts_the_setup_log_and_names_it_in_words"
+      }
+    },
+    {
+      "id": "R19B-6",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The end of a remote session at one computer closed the session still open at another.",
+      "source": "review R19B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "6f10c2825"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "OtherHandsTests.A_session_is_closed_only_by_its_end_on_the_same_computer"
+      }
+    },
+    {
+      "id": "R19B-7",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Page 1 of the report counted decisions that no longer applied.",
+      "source": "review R19B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "6ed918f01"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "ReportStateAndClosureTests.Page_1_says_how_many_decisions_still_count_as_the_section_does"
+      }
+    },
+    {
+      "id": "R19B-8",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Counts written wrongly in Romanian.",
+      "source": "review R19B (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "ab2ae4289"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "CountedWordsOfTheChecksTests"
+      }
+    },
+    {
+      "id": "R19C-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An answer that became NU again left the measure closed by the officer; the deviation was asked for no more.",
+      "source": "review R19C (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8f99d91ce"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "ControlReopenedMeasureTests"
+      }
+    },
+    {
+      "id": "R19C-2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The search answered that nothing was found to the plural of a word it had just shown.",
+      "source": "review R19C (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "845d4f367",
+          "717f4f197"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "SearchFormsTests; SearchBoxTests"
+      }
+    },
+    {
+      "id": "R19C-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The page said that the report could be made when it could not.",
+      "source": "review R19C (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8f99d91ce"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "ControlReopenedMeasureTests.Proposals_never_let_the_page_say_the_report_can_be_made"
+      }
+    },
+    {
+      "id": "R19C-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The answer \"does not apply\" took the remark about the deviation as its reason.",
+      "source": "review R19C (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8f99d91ce"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "ControlReopenedMeasureTests.Nu_se_aplica_asks_for_its_reason_and_the_remark_comes_back_with_the_old_answer"
+      }
+    },
+    {
+      "id": "T13-1",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "After reopening, Home said that the same case was closed.",
+      "source": "tester T13 (2026-12-23); severity assigned by the coordinating session, the tester gave none",
+      "evidence": {
+        "commits": [
+          "c9047b99f",
+          "dc747fcb6"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "HomeFirstDayT13Tests.Closing_and_reopening_replace_the_old_state_on_home_and_on_the_status_bar"
+      }
+    },
+    {
+      "id": "T13-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The page promised that nothing more is written in a closed case, the audit included, which was not true.",
+      "source": "tester T13 (2026-12-23); severity assigned by the coordinating session, the tester gave none",
+      "evidence": {
+        "commits": [
+          "c9047b99f"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "ClosedCaseCodesTests.A_closed_case_says_its_state_and_what_is_still_written_and_a_reopened_one_drops_the_codes"
+      }
+    },
+    {
+      "id": "T13-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The codes of the closing were seen once and could not be copied.",
+      "source": "tester T13 (2026-12-23); severity assigned by the coordinating session, the tester gave none",
+      "evidence": {
+        "commits": [
+          "c9047b99f"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "ClosedCaseCodesTests.The_codes_of_the_closing_are_found_again_after_a_reload_and_a_restart_and_nothing_is_written_in_the_case; ReopenClosedCaseTests"
+      }
+    },
+    {
+      "id": "T13-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The closing list did not know of the check just made.",
+      "source": "tester T13 (2026-12-23); severity assigned by the coordinating session, the tester gave none",
+      "evidence": {
+        "commits": [
+          "c9047b99f"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "ClosedCaseCodesTests.The_closing_list_says_the_verdict_of_the_check_made_after_a_run_and_after_a_new_analysis"
+      }
+    },
+    {
+      "id": "T13-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Home said that the report had no marking after the level of the station had been saved.",
+      "source": "tester T13 (2026-12-23); severity assigned by the coordinating session, the tester gave none",
+      "evidence": {
+        "commits": [
+          "dc747fcb6"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "HomeFirstDayT13Tests.Home_asks_for_the_marking_when_shown_and_goes_to_the_opened_case"
+      }
+    },
+    {
+      "id": "T13-6",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The control report said at once that it had administrator rights and that a policy could not be read without them.",
+      "source": "tester T13 (2026-12-23); severity assigned by the coordinating session, the tester gave none",
+      "evidence": {
+        "commits": [
+          "5caf1d7bb"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "AuditPolicyGapTests.The_reason_follows_the_rights_the_application_has"
+      }
+    },
+    {
+      "id": "T13-7",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The card of a finding sent to a section that is not on the screen.",
+      "source": "tester T13 (2026-12-23); severity assigned by the coordinating session, the tester gave none",
+      "evidence": {
+        "commits": [
+          "454fb06d2"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "Wp6aFindingCardTests.The_finding_card_sends_to_a_section_that_exists_and_says_it_once"
+      }
+    },
+    {
+      "id": "T13-8",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "After a control, \"the last control finished\" was still the one before.",
+      "source": "tester T13 (2026-12-23); severity assigned by the coordinating session, the tester gave none",
+      "evidence": {
+        "commits": [
+          "77436e161"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "ControlReopenedMeasureTests.Control_nou_reads_the_earlier_controls_again"
+      }
+    },
+    {
+      "id": "T14-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "After a restart the alerts were gone and the risk score fell to low, over the same events.",
+      "source": "tester T14 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "cd7f2cf67",
+          "107d3e605",
+          "b5515a031"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "AlertsAfterRestartTests"
+      }
+    },
+    {
+      "id": "T14-2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The lower form of the investigation examined the computer of the analyst, not the folder chosen above.",
+      "source": "tester T14 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "890a3bb75"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "InvestigationSourceTests"
+      }
+    },
+    {
+      "id": "T14-3",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The graph said that the station opened a file at the time when the file had been changed.",
+      "source": "tester T14 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "acc6093ed"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "EvidenceGraphTests; SavedGraphTests"
+      }
+    },
+    {
+      "id": "T14-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The audit of Windows switched off was high on one page and missing on the others.",
+      "source": "tester T14 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "183ab6a6b",
+          "0529e4433",
+          "845d4f367",
+          "b5515a031"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "EventRulesTests.Auditing_switched_off_by_a_person_is_an_alert_with_the_severity_of_the_page"
+      }
+    },
+    {
+      "id": "T14-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The coverage in time left out events with a time, without a word.",
+      "source": "tester T14 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "7d61450ff"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "CoverageTimelineTests.Events_outside_the_period_of_the_case_are_said_and_the_numbers_add_up"
+      }
+    },
+    {
+      "id": "T14-6",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Three usual questions received a narrow answer from the search.",
+      "source": "tester T14 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "845d4f367"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "SearchFormsTests"
+      }
+    },
+    {
+      "id": "T14-7",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The card about the groups of administrators said more than it counted.",
+      "source": "tester T14 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "da10e0638",
+          "b5515a031"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "P5AdAuditHonestyTests; DirectoryAttackFieldsTests"
+      }
+    },
+    {
+      "id": "T14-8",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The end of a tall row of the scenarios could not be read.",
+      "source": "tester T14 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "2219bc5d7"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "Y2CopyAndScenarioTests.The_end_of_a_tall_scenario_can_be_scrolled_to"
+      }
+    },
+    {
+      "id": "T15-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The mouse wheel changed the value of a closed list without a word, the level of classification included.",
+      "source": "tester T15 (2026-12-23); severity from the order in the report",
+      "evidence": {
+        "commits": [
+          "8c17f5084"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "WheelListsTests"
+      }
+    },
+    {
+      "id": "T15-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The question about a transfer could be taller than the screen.",
+      "source": "tester T15 (2026-12-23); severity from the order in the report",
+      "evidence": {
+        "commits": [
+          "ab21ceef6"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "SmallScreenK9Tests.The_question_of_a_transfer_names_three_short_files_and_a_short_remark"
+      }
+    },
+    {
+      "id": "T15-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The success of a transfer was not seen beside its button.",
+      "source": "tester T15 (2026-12-23); severity from the order in the report",
+      "evidence": {
+        "commits": [
+          "ab21ceef6"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "SmallScreenK9Tests.Success_is_said_beside_the_buttons"
+      }
+    },
+    {
+      "id": "T15-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The mouse wheel did nothing over some zones, so the page seemed to end there.",
+      "source": "tester T15 (2026-12-23); severity from the order in the report",
+      "evidence": {
+        "commits": [
+          "8c17f5084"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "WheelListsTests"
+      }
+    },
+    {
+      "id": "T15-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The names in the table of links between events showed only a few letters.",
+      "source": "tester T15 (2026-12-23); severity from the order in the report",
+      "evidence": {
+        "commits": [
+          "ab21ceef6"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "SmallScreenK9Tests.The_entity_the_witness_and_the_notice_can_be_read"
+      }
+    },
+    {
+      "id": "T15-6",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A long notice could not be read to its end from the keyboard.",
+      "source": "tester T15 (2026-12-23); severity from the order in the report",
+      "evidence": {
+        "commits": [
+          "ab21ceef6"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "SmallScreenK9Tests.The_entity_the_witness_and_the_notice_can_be_read"
+      }
+    },
+    {
+      "id": "T15-7",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The star of a required field was cut.",
+      "source": "tester T15 (2026-12-23); severity from the order in the report",
+      "evidence": {
+        "commits": [
+          "ab21ceef6"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "SmallScreenK9Tests.The_entity_the_witness_and_the_notice_can_be_read"
+      }
+    },
+    {
+      "id": "T15-8",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A name was broken in the middle of a word beside its button.",
+      "source": "tester T15 (2026-12-23); severity from the order in the report",
+      "evidence": {
+        "commits": [
+          "c9047b99f"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "ClosedCaseCodesTests.The_answer_of_the_closing_can_be_copied_and_the_buttons_stand_where_they_can_be_used"
+      }
+    },
+    {
+      "id": "R20-1",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The published libraries carried the path of the folder in which they had been built.",
+      "source": "coordinating session and the agent that read the build (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "62647f17a",
+          "750524447"
+        ],
+        "note": "Reparată și unită. Un pachet în care calea apare este refuzat la împachetare.",
+        "tests": "eng/Test-PackageLinks.ps1 refuses such a package"
+      }
+    },
+    {
+      "id": "R20-2",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The collection script of the package was not compared with the one with which the program was built.",
+      "source": "coordinating session and the agent that read the build (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "5c4276590"
+        ],
+        "note": "Reparată și unită; pasul rulează în CI, pe Windows.",
+        "tests": "step \"Verify publish output\" of loganalyzer-dfir-build.yml"
+      }
+    },
+    {
+      "id": "R20-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The account of a person whose name ends in a dollar sign was taken for a computer when it switched off the audit of Windows.",
+      "source": "coordinating session and the agent that read the build (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "b5515a031"
+        ],
+        "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
+        "tests": "EventRulesTests; ServiceStopAuditChangeLifecycleTests"
       }
     }
   ]

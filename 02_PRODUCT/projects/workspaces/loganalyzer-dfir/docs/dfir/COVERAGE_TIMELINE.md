@@ -13,6 +13,7 @@
   - O lacună se confirmă cu alte surse (de exemplu golirea jurnalului 1102/104, detectată separat de `LogClearAssessment`).
   - Marginile perioadei unei surse nu sunt lacune: prima zi este adesea locul unde retenția a tăiat jurnalul.
 - **Evenimentele fără oră UTC:** sunt numărate separat și nu apar pe hartă.
+- **Evenimentele din afara perioadei cazului:** sunt numărate separat, sus și la fiecare sursă.
 - **Perioadele lungi:** peste 400 de zile se arată ultimele 400, iar pagina o spune.
 
 **Verificat în laborator (2026-11-08):**

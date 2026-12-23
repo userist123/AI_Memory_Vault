@@ -141,9 +141,9 @@ Apoi faceți din nou analiza, cu fișierele bune. Rândul „Surse care nu au fo
 
 În secțiunea „Flux de lucru” (la nivelul „Simplu” bifați întâi „Arată toate secțiunile”) cazul trece prin etapele „Nou”, „Triere”, „Investigație”, „Revizuire” și „Închis”: alegeți „Etapa următoare:” și apăsați „Mută cazul”. La „Participanți și roluri” treceți cine este investigator, revizor și aprobator.
 
-**Închiderea** o face aprobatorul, cu „Închide cazul”, când toate condițiile din „Lista de închidere” sunt îndeplinite. Dacă la caz lucrează mai mulți, nu îl poate închide cine a fost investigator. Treceți atunci în registrul de custodie codurile din mesajul „Cazul este închis. Înscrieți în registrul de custodie: …”: într-un caz închis, „Amprente pentru registrul de custodie” nu le mai dă. Raportul făcut după închidere nu mai poartă „Document în lucru — cazul nu este închis”.
+**Închiderea** o face aprobatorul, cu „Închide cazul”, când toate condițiile din „Lista de închidere” sunt îndeplinite. Dacă la caz lucrează mai mulți, nu îl poate închide cine a fost investigator. Treceți atunci în registrul de custodie codurile din mesajul „Cazul este închis. Înscrieți în registrul de custodie: …”. Într-un caz închis, „Amprente pentru registrul de custodie” arată din nou codurile închiderii, fără să scrie nimic în caz. Raportul făcut după închidere nu mai poartă „Document în lucru — cazul nu este închis”.
 
-**Redeschiderea.** Într-un caz închis nu se mai scrie nimic și el nu se mai analizează din nou. Îl redeschide numai aprobatorul lui, din contul lui LogAnalyzer, cu un motiv; se poate și după ce programul a fost repornit:
+**Redeschiderea.** Într-un caz închis probele, constatările și deciziile nu se mai schimbă, iar cazul nu se mai analizează din nou; deschiderile, reverificările și rapoartele se adaugă în jurnalul de audit, după înregistrarea închiderii. Îl redeschide numai aprobatorul lui, din contul lui LogAnalyzer, cu un motiv; se poate și după ce programul a fost repornit:
 
 1. Deschideți cazul de pe „Acasă” și mergeți la „Flux de lucru”.
 2. Apăsați „Redeschide cazul…” și scrieți motivul.
@@ -210,6 +210,8 @@ După un import oprit nu trageți nicio concluzie din ce lipsește: poate fi în
 **Jurnalele pline.** Când un jurnal Windows este plin, Windows scrie din nou de la începutul lui; aplicația spune câte înregistrări vechi au mai rămas în fișier, dar nu le citește.
 
 **Folderul cu probe pentru investigație.** Dacă în folder este cel puțin un fișier pe care îl citește numai investigația, programul îl numește și întreabă întâi dacă deschideți „Investigație completă (caz)”.
+
+**După închiderea programului** datele încărcate rămân. La pornire, regulile se verifică din nou asupra lor; până se termină, paginile nu dau număr de alerte sau scor, iar raportul sesiunii nu se face.
 
 **Închiderea programului** în timpul unui import, al unei colectări sau al unui control întreabă întâi. Un import întrerupt este semnalat la pornirea următoare, în pagini și în rapoarte. Cu un cont Windows merge o singură copie LogAnalyzer.
 
@@ -370,7 +372,7 @@ Din lista de deasupra tabelului, în dreapta (la început „Toate”), alegeți
 
 Apăsați **„Raportul controlului (PDF)”**.
 
-**Scopul cazului.** După fiecare pornire a programului, la primul control sau la prima investigație pe această stație se deschide fereastra **„Scopul cazului stației”**, completată cu datele de data trecută: scop, aprobator, sisteme în scop, perioada, temei, categoria sistemului, clasificare, observații, actul care autorizează și marcajul.
+**Scopul cazului.** După fiecare pornire a programului, la primul control sau la prima investigație pe această stație se deschide fereastra **„Scopul cazului stației”**, completată cu datele de data trecută: scop, aprobator, sisteme în scop, perioada, motivul, categoria sistemului (în ediția „Insula” fără „Conectat”), clasificare, observații, actul care autorizează și marcajul.
 
 - La un control nou schimbați „Aprobator”, „Actul care autorizează” și perioada, apoi apăsați „Confirmă scopul”. Ce ați schimbat se scrie în cazul stației și în jurnalul de audit. Rapoartele făcute de acum tipăresc datele noi; cele salvate rămân cum sunt.
 - Pentru alt control, fără să reporniți programul, deschideți fereastra din nou cu „Schimbă scopul…”, pe pagina „Control stație”.
@@ -387,7 +389,7 @@ Raportul se salvează în cazul stației, cu amprenta lui; locul lui apare sub b
 
 1. După un control, sub rezultat, un administrator al aplicației apasă „Ofițeri de securitate…”, cu cardul ofițerului în cititor, și trece amprenta afișată pe procesul-verbal. Fără acest pas semnătura este refuzată.
 2. Apasă „Importă autorități de certificare și liste de revocare…” și alege certificatul autorității și lista de revocare (CRL), aduse pe un suport.
-3. La „Verifică raport semnat…” scrieți amprenta de pe procesul-verbal. Fără amprentă, autoritate sau listă de revocare verdictul rămâne „VALID, DAR NEOFICIAL”.
+3. La „Verifică raport semnat…” scrieți amprenta de pe procesul-verbal. Fără amprentă, autoritate sau listă de revocare verdictul rămâne „VALID, DAR NEOFICIAL”. Același verdict îl primește un raport trecut în jurnalul de audit doar înainte de ultima resigilare.
 
 ### 4.6 Colectarea pentru investigație: ce aduce profilul „Complet”
 
