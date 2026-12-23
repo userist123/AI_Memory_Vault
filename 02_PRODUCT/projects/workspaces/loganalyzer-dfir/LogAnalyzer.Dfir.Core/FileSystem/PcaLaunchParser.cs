@@ -43,6 +43,12 @@ public sealed class PcaLaunchParser : EvidenceParserBase
         _nowUtc = nowUtc ?? (static () => DateTime.UtcNow);
     }
 
+    // this application's own programs: their start is in the list of every station where they were run
+    private static readonly HashSet<string> OwnPrograms = new(new[] { "Standalone", "Retea", "Internet", "AirGapped", "Network", "LicenseManager", "KeyGen" }.Select(n => $"LogAnalyzer.{n}.exe"), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A row the rules may count as a program started: a line of the list of starts (never a note), and never this application.</summary>
+    public static bool IsStart(TimelineEvent e) => e.Source == EventSource && e.EventId == "Launch" && !OwnPrograms.Contains(WinPath.GetFileName(e.Path));
+
     /// <summary>The evidence type of a file with exactly this name; null for any other name.</summary>
     public static string? SourceTypeOf(string fileName) =>
         fileName.Equals(LaunchFileName, StringComparison.OrdinalIgnoreCase) ? LaunchSourceType
@@ -112,6 +118,8 @@ public sealed class PcaLaunchParser : EvidenceParserBase
         if (ansiLines > 0)
             result.Gaps.Add(new EvidenceGap(file, EvidenceStatus.Partial, $"{RoText.Count(ansiLines, "rând nu este", "rânduri nu sunt")} în UTF-8 sau UTF-16 și {(ansiLines == 1 ? "a fost citit" : "au fost citite")} cu pagina de cod Windows {_ansi().CodePage}",
                 "Literele cu diacritice din acele căi pot fi greșite dacă stația folosea altă pagină de cod", Alternative, "Posibil"));
+        // the unread rest counts as something not read: the file is „partial”, never „complete” or „empty”
+        if (size > data.Length || tooMany) result.MalformedRecords++;
         if (size > data.Length || tooMany)
             result.Gaps.Add(new EvidenceGap(file, EvidenceStatus.Partial, tooMany ? $"peste {RoText.Number(MaxLines)} de rânduri; restul nu au fost citite" : $"peste {MaxReadBytes / (1024 * 1024)} MB; restul fișierului nu a fost citit",
                 "Programele de după limită lipsesc din cronologie; listele scrise de Windows sunt mult mai mici", Alternative, "Posibil"));

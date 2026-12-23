@@ -98,6 +98,7 @@ public static class AfterConnect
     private static (AfterConnectKind? Kind, string What, string Source) Classify(TimelineEvent e)
     {
         if (e.Source == "Prefetch") return (AfterConnectKind.Execution, e.Path.Length > 0 ? e.Path : e.Process, "Prefetch");
+        if (LogAnalyzer.Dfir.FileSystem.PcaLaunchParser.IsStart(e)) return (AfterConnectKind.Execution, e.Path, "PCA");
         if (Ev(e, "Security", 4688)) return (AfterConnectKind.Execution, F(e, "NewProcessName").Length > 0 ? F(e, "NewProcessName") : e.Process, "Security 4688");
         if (Ev(e, Sysmon, 1)) return (AfterConnectKind.Execution, F(e, "Image").Length > 0 ? F(e, "Image") : e.Process, "Sysmon 1");
         if (Ev(e, Sysmon, 11)) return (AfterConnectKind.FileTouched, F(e, "TargetFilename").Length > 0 ? F(e, "TargetFilename") : e.Path, "Sysmon 11");

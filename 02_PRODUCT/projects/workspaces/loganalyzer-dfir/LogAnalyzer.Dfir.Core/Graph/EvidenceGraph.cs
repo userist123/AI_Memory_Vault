@@ -139,11 +139,12 @@ public sealed class EvidenceGraph
                 }
                 case "BAM":
                 case "UserAssist":
+                case "PCA" when LogAnalyzer.Dfir.FileSystem.PcaLaunchParser.IsStart(e):
                 {
                     if (e.Path.Length == 0) break;
                     var actor = e.User.Length > 0 ? g.Add("User", e.User) : host;
                     var file = g.Add("File", e.Path);
-                    g.Link(actor, RelationType.Executed, file, e, reason: e.Source == "BAM" ? "BAM: ultima rulare" : "UserAssist: pornit din interfață");
+                    g.Link(actor, RelationType.Executed, file, e, reason: e.Source == "BAM" ? "BAM: ultima rulare" : $"{e.Source}: pornit din interfață");
                     Note(e, file);
                     break;
                 }

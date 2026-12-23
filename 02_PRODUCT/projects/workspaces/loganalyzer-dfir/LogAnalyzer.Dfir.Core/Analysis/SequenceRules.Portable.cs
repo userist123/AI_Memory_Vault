@@ -25,7 +25,7 @@ public static partial class SequenceRules
     {
         var tools = d.ArchiverTools.Concat(d.PortableTools).Select(Low).ToHashSet();
         var list = new List<Program>();
-        var rows = c.Events.Where(e => e.Source is "Prefetch" or "BAM" or "Amcache" && T(e) is not null).Select(e => (E: e, Path: ExeOf(e))).Where(x => LetterOfPath(x.Path).Length > 0);
+        var rows = c.Events.Where(e => (e.Source is "Prefetch" or "BAM" or "Amcache" || LogAnalyzer.Dfir.FileSystem.PcaLaunchParser.IsStart(e)) && T(e) is not null).Select(e => (E: e, Path: ExeOf(e))).Where(x => LetterOfPath(x.Path).Length > 0);
         foreach (var g in rows.GroupBy(x => Low(x.Path)))
         {
             var path = g.First().Path; var name = Leaf(path); var letter = LetterOfPath(path);
@@ -38,7 +38,7 @@ public static partial class SequenceRules
             var first = g.Min(x => T(x.E))!.Value;
             // First seen in the case period: the earliest row for the path must fall inside it (when the scope gives a period).
             if (c.Scope.PeriodFromUtc is { } pf && first < pf || c.Scope.PeriodToUtc is { } pt && first > pt) continue;
-            bool executed = g.Any(x => x.E.Source is "Prefetch" or "BAM");
+            bool executed = g.Any(x => x.E.Source is "Prefetch" or "BAM" || LogAnalyzer.Dfir.FileSystem.PcaLaunchParser.IsStart(x.E));
             var accounts = g.Select(x => x.E.User).Where(u => u.Length > 0).Distinct().ToList();
             list.Add(new(path, name, first, executed, string.Join(", ", accounts), where, g.Select(x => x.E).ToList()));
         }

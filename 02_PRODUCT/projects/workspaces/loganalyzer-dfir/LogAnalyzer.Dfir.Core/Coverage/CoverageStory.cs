@@ -20,6 +20,7 @@ public static class CoverageStory
         Group("Citite doar în parte", CoverageState.Partial);
         Group("Nu s-au putut obține sau citi", CoverageState.Unavailable);
         Group("Nu au fost colectate sau aduse în caz", CoverageState.NotCollected);
+        if (m.Rows.FirstOrDefault(r => r.State == CoverageState.NotCollected && r.Reason == CoverageMatrix.LogRowsElsewhere) is { } logs) lines.Add(logs.Reason);
         Group("Aplicația nu le poate citi", CoverageState.NotSupported);
         lines.Add(m.Gaps.Count > 0
             ? "Ce înseamnă: despre ce era în sursele citite în parte, neobținute sau neaduse nu se poate spune tot; lipsa unei constatări nu arată că nu s-a întâmplat."

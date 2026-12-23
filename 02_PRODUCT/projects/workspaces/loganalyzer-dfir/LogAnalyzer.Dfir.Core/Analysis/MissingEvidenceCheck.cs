@@ -13,7 +13,7 @@ namespace LogAnalyzer.Dfir.Analysis;
 public static class MissingEvidenceCheck
 {
     /// <summary>What one part of a fixed text asks for.</summary>
-    internal enum Ask { Nothing, Parent, CommandLine, Account, Hash, Ran, RanBefore, Prefetch, TaskRuns, TaskCreated, TaskChanged, ServiceRuns, ServiceInstall, ToolLogs, LaterLogon, Medium }
+    internal enum Ask { Nothing, Parent, CommandLine, Account, Hash, Ran, RanBefore, Prefetch, TaskRuns, TaskCreated, TaskChanged, ServiceRuns, ServiceInstall, ToolLogs, LaterLogon, Medium, RanOther, ScriptBlock, LaunchSeen, Children, SmbSource }
 
     /// <summary>One part of a fixed text; <paramref name="Instead"/> is what is still missing when the case answers the question ("" = nothing).</summary>
     internal sealed record Part(string Text, Ask Ask = Ask.Nothing, string Instead = "");
@@ -59,6 +59,11 @@ public static class MissingEvidenceCheck
         Text(P("urme de execuție ale țintei (Prefetch, 4688)", Ask.Ran), P("hash-ul și semnătura țintei", Ask.Hash, "semnătura țintei"), P("cine a creat intrarea")),
         Text(P("urme de execuție pentru ținta scurtăturii (Prefetch, Security 4688, Sysmon 1)", Ask.Ran), P("conținutul folderului ascuns"), P("celelalte stații pe care a fost folosit suportul")),
         Text(P("linia de comandă completă (auditul cu linia de comandă)", Ask.CommandLine), P("procesul părinte", Ask.Parent), P("sesiunea de autentificare")),
+        Text(P("dovada că programul țintă a fost pornit prin redirecționare (Prefetch)", Ask.Ran, "dovada că pornirea s-a făcut prin redirecționare (că depanatorul a rulat se vede în probe)")),
+        Text(P("dovada că programul a pornit la autentificare (Prefetch)", Ask.RanOther, "dovada că programul a fost pornit la intrarea în cont (că a rulat se vede în probe)")),
+        And(P("jurnalele PowerShell/Operational (4103/4104) pentru ora", Ask.ScriptBlock), P("Prefetch"), P("contul real care a pornit sesiunea")),
+        Text(P("procesul pornit de serviciu (4688 / Sysmon 1)", Ask.Children), P("hash-ul binarului", Ask.Hash), P("stația sursă a conexiunii SMB", Ask.SmbSource)),
+        Text(P("PowerShell 4104 / 4688 cu linia de comandă din același moment", Ask.LaunchSeen), P("istoricul browserului (pagina momeală)"), P("conexiunile la adresa din comandă")),
     ];
 
     /// <summary>The same for the texts that <see cref="Correlation"/> writes itself.</summary>
@@ -88,6 +93,7 @@ public static class MissingEvidenceCheck
             Installed = new(StringComparer.OrdinalIgnoreCase), Tools = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, DateTimeOffset> LastLogon = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<(string, string), TimelineEvent> Cited = [];
+        public readonly List<string> Scripts = [];
     }
 
     /// <summary>Corrects the lists of the findings in place.</summary>
@@ -124,11 +130,12 @@ public static class MissingEvidenceCheck
                 Add(c.Runs, Leaf(image), (image, e.Time.Utc, false));
                 if (s.Hash) c.Hashed.Add(Key(image));
             }
-            else if (e.Source is "Prefetch" or "BAM" or "UserAssist")
+            else if (e.Source is "Prefetch" or "BAM" or "UserAssist" || PcaLaunchParser.IsStart(e))
             {
                 var name = e.Source == "Prefetch" && e.Process.Length > 0 ? e.Process : e.Path.Length > 0 ? e.Path : e.Process;
                 if (name.Length > 0) Add(c.Runs, Leaf(name), (e.Path.Length > 0 ? e.Path : name, e.Time.Utc, e.Source == "Prefetch"));
             }
+            else if (Wp11Rules.Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104)) c.Scripts.Add(F("ScriptBlockText"));
             else if (e.Source == "Amcache" && e.Path.Length > 0 && (F("SHA1").Length > 0 || F("Sha1").Length > 0 || F("FileId").Length > 0)) c.Hashed.Add(Key(e.Path));
             else if (Wp11Rules.Ev(e, "Microsoft-Windows-TaskScheduler/Operational", 200, 201)) c.TaskRuns.Add(F("TaskName").Trim('\\'));
             else if (Wp11Rules.Ev(e, "Security", 4698) || Wp11Rules.Ev(e, "Microsoft-Windows-TaskScheduler/Operational", 106)) c.TasksCreated.Add(F("TaskName").Trim('\\'));
@@ -165,7 +172,7 @@ public static class MissingEvidenceCheck
         {
             if (Wp11Rules.Ev(e, "Security", 4688)) { o.Add(e.Fields.GetValueOrDefault("NewProcessName") ?? ""); continue; }
             if (Wp11Rules.Ev(e, Wp11Rules.Sysmon, 1)) { o.Add(e.Fields.GetValueOrDefault("Image") ?? ""); continue; }
-            if (e.Source is "Prefetch" or "BAM" or "UserAssist" or "Amcache" or "ShimCache" or "SRUM") { o.Add(e.Path.Length > 0 ? e.Path : e.Process); continue; }
+            if (e.Source is "Prefetch" or "BAM" or "UserAssist" or "Amcache" or "ShimCache" or "SRUM" || PcaLaunchParser.IsStart(e)) { o.Add(e.Path.Length > 0 ? e.Path : e.Process); continue; }
             foreach (var v in e.Fields.Values.Where(v => v.Length is > 6 and < 16_384 && v.Contains('\\')))
                 foreach (Match m in ProgramRx.Matches(v)) o.Add(m.Value);
         }
@@ -195,6 +202,16 @@ public static class MissingEvidenceCheck
             case Ask.Account: return f.User.Length > 0 || All(s => s.User.Length > 0);
             case Ask.Hash: return programs.Count > 0 && programs.All(p => c.Hashed.Contains(Key(p)));
             case Ask.Ran: return Ran().Any();
+            // the session's own programs run at every logon: their trace says nothing about the entry
+            case Ask.RanOther: return !programs.Any(p => Leaf(p).Equals("userinit.exe", StringComparison.OrdinalIgnoreCase) || Leaf(p).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)) && Ran().Any();
+            // the very line of the history is in a script block of the log
+            case Ask.ScriptBlock:
+                return CitedBy(f, c).Select(e => (e.Fields.GetValueOrDefault("RawLine") ?? "").Trim()).Where(l => l.Length >= 20).ToList() is { Count: > 0 } lines
+                       && lines.All(l => c.Scripts.Any(s => s.Contains(l, StringComparison.OrdinalIgnoreCase)));
+            // the rule itself cites the script block or the process start it found after the entry
+            case Ask.LaunchSeen: return CitedBy(f, c).Any(e => Wp11Rules.Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104) || Wp11Rules.Ev(e, "Security", 4688) || Wp11Rules.Ev(e, Wp11Rules.Sysmon, 1));
+            case Ask.Children: return programs.Count > 0 && c.Starts.Values.SelectMany(s => s).Any(s => s.Parent.Length > 0 && programs.Any(p => Same(p, s.Parent, f, s.Event.Time.Utc)));
+            case Ask.SmbSource: return CitedBy(f, c).Any(e => Wp11Rules.Ev(e, "Security", 5145) && (e.Fields.GetValueOrDefault("IpAddress") ?? "").Trim() is { Length: > 1 });
             case Ask.Prefetch: return Ran().Any(r => r.Prefetch);
             case Ask.RanBefore: return (f.FirstSeenUtc ?? f.LastSeenUtc) is { } detected && Ran().Any(r => r.At is { } t && t <= detected);
             case Ask.TaskRuns: return TaskNames(f, c).Any(c.TaskRuns.Contains);

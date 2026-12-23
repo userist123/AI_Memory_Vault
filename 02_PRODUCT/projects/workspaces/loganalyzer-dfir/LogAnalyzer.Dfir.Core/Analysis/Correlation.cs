@@ -1466,7 +1466,7 @@ public static class Correlation
             });
 
         // Initial access: a browser download followed, within 6 hours, by a program run from the same folder (or below it).
-        var execs = events.Where(e => e.Source is "Prefetch" or "BAM" or "UserAssist" && e.Time.Utc is not null).Select(e =>
+        var execs = events.Where(e => (e.Source is "Prefetch" or "BAM" or "UserAssist" || LogAnalyzer.Dfir.FileSystem.PcaLaunchParser.IsStart(e)) && e.Time.Utc is not null).Select(e =>
         {
             var path = e.Source == "Prefetch"
                 ? F(e, "ReferencedFiles").Split('|').FirstOrDefault(r => r.EndsWith("\\" + e.Process, StringComparison.OrdinalIgnoreCase)) ?? e.Path
