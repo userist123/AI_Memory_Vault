@@ -1344,15 +1344,20 @@ def choose(policy, mod, tool_input: dict, data: dict | None = None):
     return target, d
 
 
-WHY_OPUS = re.compile(r"(?im)^[\s>*#-]*(?:why opus|opus because|de ce opus|opus pentru c[aă])\b[\s:,*-]*\S.{19}")
+# the reason stands in the same line, and neither the placeholder of the note nor "why opus is not needed" is one
+WHY_OPUS = re.compile(r"(?im)^[ \t*#-]*(?:why opus|opus because|de ce opus|opus pentru c[aă])\b[ \t:,*-]*"
+                      r"(?!(?:is|was|not|isn't|nu)\b)[^\s:,*<>\[-].{19}")
 
 
 def _opus_without_reason(policy, d, stype: str, target, tool_input: dict, sid, state: dict) -> bool:
     """Implementation work on Opus only because the call names it. What the class runs on was enough for most of it, so
     more takes a detected risk, the owner's #escalate, a check that failed on that model in this prompt, or a line in the
-    brief that says why. A review, a design and whatever has no class keep the model that is named."""
+    brief that says why. A review, a design and whatever has no class keep the model that is named, and so does an agent
+    whose type never runs below Opus: the brief of a reviewer may well say "run the tests, add your own inputs"."""
     ordinary = d.task_class == "implement" or d.task_class == "unclassified" and any(m in stype for m in WORKER_MARKS)
     if not ordinary or target != "opus" or _alias(policy, tool_input.get("model")) not in ("opus", "fable"):
+        return False
+    if _opus_floor_type(stype):
         return False
     if _risk_label(d) or _review_brief(d) or state.get("escalation_authorized") is True or WHY_OPUS.search(_brief(tool_input)):
         return False
@@ -1380,23 +1385,25 @@ def choose_effort(policy, d, stype: str, runs_on, tool_input: dict, own, session
     (`own`) an agent on this session's model runs at this session's level, `max` included. So the level of its work is
     written down: the definition's, else the one of the task class, and at least `high` for risky work. A level the
     caller names may lie one step above that; a review or risky work never goes below it, and `max` takes the owner's
-    #escalate. The two Fable agents never go above their definition. `known`: this Claude Code takes the field."""
+    #escalate. A review is what the brief or the type of the agent says is one. The two Fable agents never go above their
+    definition. `known`: this Claude Code takes the field."""
     asked = tool_input.get("effort")
     if stype == "fork" or tool_input.get("team_name") or asked is None and not known:
         return None, None
     rank = EFFORTS.index
     risky = any(r.startswith("risk_effort:") for r in d.applied_rules)
-    tc = policy.task_classes.get(d.task_class)
+    review = _review_brief(d) or _opus_floor_type(stype)
+    tc = policy.task_classes.get("review" if review else d.task_class)
     want = own or stype != PAGE_READER and _effort(tc.effort if tc else d.effort) or "medium"
     if risky:
         want = max(want, "high", key=rank)
-    elif own is None and d.task_class in MAIN_SESSION_CLASSES:
+    elif own is None and not review and d.task_class in MAIN_SESSION_CLASSES:
         want = min(want, "high", session_level or "high", key=rank)
     named, top = _effort(asked), want if stype in FABLE_AGENTS else EFFORTS[min(rank(want) + 1, rank("xhigh"))]
     level = named or want
     if named and not (authorized and stype not in FABLE_AGENTS):
         level = min(named, top, key=rank)
-    if named and (risky or d.task_class == "review"):
+    if named and (risky or review):
         level = max(level, want, key=rank)
     spec = policy.models.get(runs_on)
     if spec is not None and spec.effort_levels:  # the strongest level this model has, never above the one chosen
@@ -1406,7 +1413,8 @@ def choose_effort(policy, d, stype: str, runs_on, tool_input: dict, own, session
     if level == asked:
         return None, None
     more = "" if authorized or stype in FABLE_AGENTS or rank(level) > rank(named or level) else "; #escalate allows more"
-    return level, f"subagent effort {_model_label(asked)} -> {level} ({d.task_class} work runs at {want}{more})"
+    return level, (f"subagent effort {_model_label(asked)} -> {level} ({'review' if review else d.task_class} work runs at "
+                   f"{want}{more})")
 
 
 def _own_effort(stype: str):
@@ -1986,9 +1994,14 @@ def _main() -> int:
                               if x)
         if not deny and not off:
             runs_on = target or given or (None if agent_default is UNKNOWN_DEFAULT else agent_default) or told
-            effort, effort_note = choose_effort(policy, d, stype, _tier(policy, runs_on), tool_input, _own_effort(stype),
-                                                _session_effort(data), state.get("escalation_authorized") is True,
-                                                _takes_effort(data))
+            forced = _effort(os.environ.get("CLAUDE_CODE_EFFORT_LEVEL"))
+            if not forced:
+                effort, effort_note = choose_effort(policy, d, stype, _tier(policy, runs_on), tool_input, _own_effort(stype),
+                                                    _session_effort(data), state.get("escalation_authorized") is True,
+                                                    _takes_effort(data))
+            elif not route_state.seen_event(sid, "effort-level"):  # Claude Code lets it win over the call and the definition
+                effort_note = (f"CLAUDE_CODE_EFFORT_LEVEL={forced} is set: every agent runs at {forced}, whatever a call names;"
+                               " without it each agent gets the level of its work")
         if target and given is not None and _resolve_model(policy, given) == target:
             target = given  # same tier: keep the owner's spelling (`opus[1m]`, a dated id), no rewrite
     except Exception:

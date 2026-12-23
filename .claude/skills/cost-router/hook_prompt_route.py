@@ -176,6 +176,16 @@ def renew_epoch(data: dict, prompt: str, esc: bool, local_only: bool = False, cl
         return False
 
 
+def _is_an_order(word: str) -> bool:
+    """One word that orders a change ("repara-le", "sterge-le"), read by the classifier; "super" and "next" are none."""
+    from route import decide  # noqa: E402
+    try:
+        d = decide(word, using=routing())
+        return d.task_class == "implement" or bool(_risk_of(d))
+    except Exception:
+        return False
+
+
 def persist(data: dict, prompt: str, d=None, direct: bool = False, same_tier: bool = False, spec=(),
             esc: bool = False, followup: bool = False, local_only: bool = False, cloud_ok: bool = False,
             local_mark: bool = False) -> bool:
@@ -371,8 +381,7 @@ def main() -> int:
             saved = persist(data, prompt, direct=True, spec=_local_only(prompt), esc=esc, followup=True,
                             local_only=local or kept, cloud_ok=cloud_ok or before.get("cloud_ok") is True, local_mark=local_mark)
         else:  # route kept; new prompt epoch + local_only scan (M12)
-            new_work = typed and not command and bool(words) and text.lower().rstrip(".!") not in TRIVIAL and "?" not in text
-            saved = renew_epoch(data, prompt, esc, local, cloud_ok, local_mark, new_work)
+            saved = renew_epoch(data, prompt, esc, local, cloud_ok, local_mark, typed and not command and _is_an_order(text))
         # the size reminder applies to a follow-up too
         return say(local_line("this work", local_mark, saved) if local
                    else "cost-router: #cloud: agents may do this work" if cloud_ok else "")

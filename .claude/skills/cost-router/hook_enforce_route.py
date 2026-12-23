@@ -989,8 +989,9 @@ def _agent(data: dict) -> str:
 
 def questions(data: dict):
     """The critical questions with the first edit of a subagent, and in short form with the first edit of the main session
-    for each job of the owner (a follow-up such as "continua" is the same job). Nothing is refused and nothing is checked
-    here: in the trial every agent answered them. Memory notes and checkpoints are no change to ask about."""
+    for each job of the owner (a follow-up such as "continua" is the same job, and so is an order given again in the same
+    words). Nothing is refused and nothing is checked here: in the trial every agent answered them. Memory notes and
+    checkpoints are no change to ask about."""
     import route_state  # noqa: E402
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if data.get("tool_name") not in WRITE_TOOLS or _role(data) in ASKED_ROLES or exempt(data.get("tool_name"), tool_input):

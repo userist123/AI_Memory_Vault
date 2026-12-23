@@ -27,7 +27,7 @@ LOOK_UP, WORK = "find where the prices are stored", "implement the export button
 REVIEW, DESIGN = "review the diff for wrong results", "design the architecture of the sync service"
 RISKY = "fix the authentication bypass in the login code"
 SWITCHES = ("COST_ROUTER_OFF", "COST_ROUTER_ENFORCE", "ANTHROPIC_MODEL", "COST_ROUTER_VERBOSE_ROUTE",
-            "COST_ROUTER_READONLY_FLOOR", "CLAUDE_CODE_SUBAGENT_MODEL")
+            "COST_ROUTER_READONLY_FLOOR", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_EFFORT_LEVEL")
 
 
 @pytest.fixture(autouse=True)
@@ -112,6 +112,25 @@ def test_an_agent_of_another_author_gets_a_level_too(env):
     assert ran_on(spawn(env, PLAIN, "brand-voice:quality-assurance"))[1] == "medium"
 
 
+@pytest.mark.parametrize("brief", [PLAIN, "Go through commit abc123 and tell me what is off", WORK])
+@pytest.mark.parametrize("stype", ["vault-reviewer", "code-reviewer", "security-auditor", "software-architect"])
+def test_the_type_of_an_agent_says_that_its_work_is_a_review(env, stype, brief):
+    (env[1] / ".claude" / "agents" / "code-reviewer.md").write_text(f"---\nname: code-reviewer\nmodel: {OPUS}\n---\nx\n",
+                                                                    encoding="utf-8")
+    model, effort = ran_on(spawn(env, brief, stype))
+    assert model in (None, "opus") and effort in ((None,) if stype == "vault-reviewer" else ("high",))
+    assert ran_on(spawn(env, brief, stype, effort="low"))[1] == "high"
+
+
+def test_the_owners_level_for_everything_is_named_once_and_left_alone(env):
+    forced = {"CLAUDE_CODE_EFFORT_LEVEL": "max"}
+    first = spawn(env, WORK, "general-purpose", switches=forced)
+    assert ran_on(first) == ("sonnet", None) and "every agent runs at max" in first["additionalContext"]
+    again = spawn(env, WORK, "general-purpose", switches=forced, effort="low")
+    assert ran_on(again) == ("sonnet", "low") and "CLAUDE_CODE_EFFORT_LEVEL" not in str(again)
+    assert ran_on(spawn(env, WORK, "general-purpose", switches={"CLAUDE_CODE_EFFORT_LEVEL": "auto"}))[1] == "medium"
+
+
 @pytest.mark.parametrize("level, prompt, expected", [("low", PLAIN, "low"), ("medium", DESIGN, "medium"), (None, DESIGN, "high"),
                                                      ("low", REVIEW, "high"), ("low", WORK, "medium")])
 def test_handed_on_work_never_costs_more_than_the_session_itself(env, level, prompt, expected):
@@ -179,10 +198,20 @@ def test_a_check_that_failed_on_the_cheaper_model_opens_opus(env):
     ("- **Why Opus**: three modules share the state, and the change has to keep every caller working", True),
     ("Opus pentru că: încercarea pe sonnet a stricat de două ori ordinea blocărilor", True),
     ("Opus because: hard", False), ("This runs better on opus because the model is larger than sonnet is", False),
+    ("Opus because:", False), ("Opus because:\n", False), ("Opus because: <what sonnet cannot do here>", False),
+    ("Why Opus is not needed here: the change is small and local", False),
+    ("> Opus because: the brief before this one needed the larger model", False),
 ])
 def test_a_reason_in_a_line_of_its_own_opens_opus(env, line, kept):
     out = spawn(env, f"{WORK}.\n\n{line}\nReport in 200 words.", "vault-worker", model="opus")
     assert (ran_on(out)[0] is None) is kept
+
+
+@pytest.mark.parametrize("brief", ["Verify the change set in /w/copy: run the tests, add your own inputs, return findings.",
+                                   "Go through commit abc123 and try to break the new export button. Fix nothing.", WORK])
+@pytest.mark.parametrize("stype", ["vault-reviewer", "code-reviewer", "security-auditor", "software-architect"])
+def test_a_type_that_never_runs_below_opus_keeps_it(env, stype, brief):
+    assert ran_on(spawn(env, brief, stype, model="opus"))[0] in (None, "opus")
 
 
 @pytest.mark.parametrize("stype, prompt, route", [
