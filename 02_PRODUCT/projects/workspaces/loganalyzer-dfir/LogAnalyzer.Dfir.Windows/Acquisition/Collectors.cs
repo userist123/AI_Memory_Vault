@@ -5,6 +5,7 @@ using System.Text.Json;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.FileSystem;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Containment;
@@ -319,8 +320,9 @@ public sealed class LiveStateCollector : ICollector
             {
                 var path = mo["ExecutablePath"] as string ?? "";
                 bool writable = SuspiciousProcessDetector.IsUserWritableLocation(path);
+                // a program started from a share is not opened: Windows would sign in there with the administrator's account (R18C-2)
                 string sig = path.Length == 0 ? "" : writable || !path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase)
-                    ? Describe(Authenticode.Verify(path)) : "(Windows, neverificat)";
+                    ? StationPath.WhyNotOpened(path) is { Length: > 0 } notOpened ? notOpened : Describe(Authenticode.Verify(path)) : "(Windows, neverificat)";
                 snap.Processes.Add(new ProcessRow(Convert.ToInt32(mo["ProcessId"]), mo["ParentProcessId"] is uint pp ? (int)pp : null,
                     mo["Name"] as string ?? "", path, mo["CommandLine"] as string ?? "", sig, writable));
             }
@@ -338,7 +340,8 @@ public sealed class LiveStateCollector : ICollector
         });
         Try(errors, "task-uri", () =>
         {
-            foreach (var f in Directory.EnumerateFiles(Path.Combine(Environment.SystemDirectory, "Tasks"), "*", SearchOption.AllDirectories))
+            // users may create folders under Tasks: a link placed there is not followed
+            foreach (var f in Directory.EnumerateFiles(Path.Combine(Environment.SystemDirectory, "Tasks"), "*", StationPath.WithoutLinks))
             {
                 string xml;
                 try { xml = File.ReadAllText(f); } catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { continue; }

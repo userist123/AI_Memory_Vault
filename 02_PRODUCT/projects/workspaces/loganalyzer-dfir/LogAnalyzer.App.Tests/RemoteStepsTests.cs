@@ -15,7 +15,7 @@ public sealed class RemoteStepsTests
         foreach (var expected in new[]
                  {
                      "1. Copiați pe un stick tot folderul", "2. Duceți stickul", "ca administrator", "3. Scrieți comanda",
-                     "powershell.exe -ExecutionPolicy Bypass -File \"E:\\Colectare\\Colectare_STATIE-07.ps1\"", "numai acestei porniri",
+                     "powershell.exe -ExecutionPolicy RemoteSigned -File \"E:\\Colectare\\Colectare_STATIE-07.ps1\"", "numai acestei porniri",
                      "4. Așteptați", "LA_STATIE-07_", "5. Aduceți stickul", "Verifică și importă pachetul…", "numește „LAB-PC”",
                  })
             Assert.Contains(expected, steps);

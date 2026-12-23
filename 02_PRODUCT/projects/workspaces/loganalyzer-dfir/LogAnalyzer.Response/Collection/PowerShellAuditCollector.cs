@@ -110,6 +110,11 @@ namespace LogAnalyzer.Response.Collection
             foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath,
                                       "-TargetType", targetType, "-OutputDirectory", outputDir, "-Hostname", hostname })
                 psi.ArgumentList.Add(a);
+            // R18C-6: the elevated child takes no code from places a standard user can name or write. Modules come only from the folder of Windows PowerShell itself, not from
+            // Documents\WindowsPowerShell\Modules or an inherited variable, and an inherited .NET Framework profiler (COR_PROFILER_PATH) is not loaded.
+            psi.Environment["PSModulePath"] = Path.Combine(Path.GetDirectoryName(powershell) ?? "", "Modules");
+            foreach (var name in psi.Environment.Keys.Where(k => k.StartsWith("COR_", StringComparison.OrdinalIgnoreCase) || k.StartsWith("COMPLUS_", StringComparison.OrdinalIgnoreCase)).ToList())
+                psi.Environment.Remove(name);
             return psi;
         }
 

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Management;
 using System.Text;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Native;
 using LogAnalyzer.Dfir.Windows.Parsers;
@@ -69,7 +70,15 @@ public sealed class ProcessScanner
         var report = new ProcessScanReport { Process = DescribeProcess(programPath, pid) };
         var path = report.Process.Path.Length > 0 ? report.Process.Path : programPath;
 
-        if (File.Exists(path))
+        // a program on a share is not opened: Windows would sign in there with the administrator's account (R18C-2). That is said, not read as a missing file.
+        var offStation = StationPath.OffStation(path);
+        if (offStation.Length > 0)
+        {
+            report.Gaps.Add(new EvidenceGap("Fișierul programului", EvidenceStatus.NotAvailable, $"{path}: {offStation}: {StationPath.NotOpened}",
+                "Hash-ul și conținutul programului nu sunt cunoscute; nu se poate spune dacă este sau nu periculos", "O copie a fișierului, adusă în dosar de administratorul calculatorului pe care se află", "Posibil din alte surse"));
+            report.SuspicionReasons.Add($"Programul nu este un fișier obișnuit de pe această stație ({offStation}): {StationPath.NotOpened}.");
+        }
+        else if (File.Exists(path))
         {
             report.File = DescribeFile(path, report.Gaps);
             report.Pe = PeReader.Read(path);
@@ -86,7 +95,7 @@ public sealed class ProcessScanner
         if (pid is int p) AddLiveConnections(p, report);
         report.Persistence.AddRange(PersistenceSearch.Find(path, report.Gaps));
         report.Prefetch.AddRange(FindPrefetch(path, report.Gaps));
-        if (RunDefenderScan && File.Exists(path)) report.Defender = DefenderScan(path, ct);
+        if (RunDefenderScan && offStation.Length == 0 && File.Exists(path)) report.Defender = DefenderScan(path, ct);
 
         Assess(report);
         return report;
@@ -390,7 +399,7 @@ public static class PersistenceSearch
         var tasksDir = System.IO.Path.Combine(Environment.SystemDirectory, "Tasks");
         try
         {
-            foreach (var task in Directory.EnumerateFiles(tasksDir, "*", SearchOption.AllDirectories))
+            foreach (var task in Directory.EnumerateFiles(tasksDir, "*", StationPath.WithoutLinks))   // users may create folders there: links are not followed
             {
                 string xml;
                 try { xml = File.ReadAllText(task); }
@@ -405,9 +414,16 @@ public static class PersistenceSearch
 
         foreach (var startup in new[] { Environment.GetFolderPath(Environment.SpecialFolder.Startup), Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup) })
         {
+            if (startup.Length == 0) continue;
+            if (StationPath.OffStation(startup) is { Length: > 0 } off)
+            {
+                gaps.Add(new EvidenceGap("Folder Startup", EvidenceStatus.Partial, $"{startup}: {off}: folderul nu a fost deschis", "Intrările din acest folder care pornesc programul pot lipsi din rezultat", "Verificarea folderului de pe calculatorul pe care se află", "Da"));
+                continue;
+            }
             if (!Directory.Exists(startup)) continue;
             foreach (var f in Directory.EnumerateFiles(startup))
             {
+                if (StationPath.OffStation(f).Length > 0) continue;
                 string content;
                 try { content = Encoding.Unicode.GetString(File.ReadAllBytes(f)) + Encoding.ASCII.GetString(File.ReadAllBytes(f)); }
                 catch (IOException) { continue; }
