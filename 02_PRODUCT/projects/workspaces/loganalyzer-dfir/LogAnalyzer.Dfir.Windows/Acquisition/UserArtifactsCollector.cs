@@ -200,12 +200,13 @@ public sealed class UserArtifactsCollector : ICollector
                                  System.Runtime.CompilerServices.StrongBox<bool> vssUsed, CancellationToken ct)
     {
         var folder = Path.Combine([profilePath, .. NotepadTabStateRelative]);
+        var link = ReparseOnPath(folder, out var unreadable);   // before the first look at the folder: behind a link it can lie on another computer
+        if (unreadable.Length > 0) { o.Errors.Add($"Notepad TabState ({sid}): folderul nu poate fi citit ({unreadable})."); return; }
+        if (link.Length > 0) { o.Errors.Add($"Notepad TabState ({sid}): calea trece printr-o legătură (reparse point: {link}), care nu este urmată; filele nu au fost colectate."); return; }
         var probe = Probe(folder);
         if (probe.State == ProbeState.Missing) return;
         if (probe.State == ProbeState.Unreadable) { o.Errors.Add($"Notepad TabState ({sid}): folderul nu poate fi citit ({probe.Detail})."); return; }
         if (!probe.IsDirectory) { o.Errors.Add($"Notepad TabState ({sid}): {folder} nu este un folder; omis."); return; }
-        var link = ReparseOnPath(folder);
-        if (link.Length > 0) { o.Errors.Add($"Notepad TabState ({sid}): calea trece printr-o legătură (reparse point: {link}), care nu este urmată; filele nu au fost colectate."); return; }
 
         string? destDir = null;
         int taken = 0, examined = 0;
@@ -347,6 +348,7 @@ public sealed class UserArtifactsCollector : ICollector
     {
         var docs = Path.Combine(profilePath, "Documents");
         yield return new(scope, TranscriptTool, docs, [], "Documents");
+        if (ReparseOnPath(docs).Length > 0) yield break;   // not listed: behind a link it can lie on another computer; the folder above is refused with its reason when it is collected
         List<string> subs;
         try { subs = Directory.Exists(docs) ? Directory.EnumerateDirectories(docs).Where(d => DateFolder.IsMatch(Path.GetFileName(d))).Take(MaxTranscriptDateFolders + 1).ToList() : []; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { subs = []; }
@@ -393,6 +395,7 @@ public sealed class UserArtifactsCollector : ICollector
             {
                 var (d, rel, depth) = queue.Dequeue();
                 result.Add(new(scope, TranscriptTool, d, [], rel));
+                if (ReparseOnPath(d).Length > 0) continue;   // not listed; the folder just added is refused with its reason when it is collected
                 try
                 {
                     int seen = 0;
@@ -569,12 +572,13 @@ public sealed class UserArtifactsCollector : ICollector
         {
             ct.ThrowIfCancellationRequested();
             var label = $"Jurnale {w.Tool} ({w.Scope})";
+            var link = ReparseOnPath(w.Folder, out var unreadable);   // before the first look at the folder, as above
+            if (unreadable.Length > 0) { o.Errors.Add($"{label}: folderul nu poate fi citit ({unreadable})."); continue; }
+            if (link.Length > 0) { o.Errors.Add($"{label}: calea trece printr-o legătură (reparse point: {Shorten(link)}), care nu este urmată; jurnalele nu au fost colectate."); continue; }
             var probe = Probe(w.Folder);
             if (probe.State == ProbeState.Missing) continue;
             if (probe.State == ProbeState.Unreadable) { o.Errors.Add($"{label}: folderul nu poate fi citit ({probe.Detail})."); continue; }
             if (!probe.IsDirectory) { o.Errors.Add($"{label}: {Shorten(w.Folder)} nu este un folder; omis."); continue; }
-            var link = ReparseOnPath(w.Folder);
-            if (link.Length > 0) { o.Errors.Add($"{label}: calea trece printr-o legătură (reparse point: {Shorten(link)}), care nu este urmată; jurnalele nu au fost colectate."); continue; }
             foreach (var name in WithPatternLogs(w, o))
             {
                 ct.ThrowIfCancellationRequested();
@@ -833,11 +837,15 @@ public sealed class UserArtifactsCollector : ICollector
     }
 
     /// <summary>The first existing component below the volume root that is a reparse point, "" when none.</summary>
-    public static string ReparseOnPath(string path)
+    public static string ReparseOnPath(string path) => ReparseOnPath(path, out var unreadable) + (unreadable.Length > 0 ? " (atributele nu pot fi citite)" : "");
+
+    /// <summary>The same, with the two refusals apart: a link, or (when <paramref name="unreadable"/> holds the reason) a component that cannot be asked, so that nobody is told of a link that was not seen.</summary>
+    internal static string ReparseOnPath(string path, out string unreadable)
     {
+        unreadable = "";
         var root = Path.GetPathRoot(path) ?? "";
         var cur = root;
-        foreach (var part in path[root.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var part in path[root.Length..].Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries))
         {
             cur = Path.Combine(cur, part);
             try
@@ -847,7 +855,7 @@ public sealed class UserArtifactsCollector : ICollector
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return ""; }
             // fail closed: a component whose attributes cannot be read may be a link, so the path is refused, never followed
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return cur + " (atributele nu pot fi citite)"; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { unreadable = ErrorText.Of(ex).TrimEnd('.'); return cur; }
         }
         return "";
     }

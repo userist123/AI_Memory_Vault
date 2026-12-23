@@ -26,16 +26,21 @@ namespace LogAnalyzer.UI.Services
 
         /// <summary>
         /// The SHA-256 of every report the application generated, as recorded in the sealed audit ("report.generated"). An audit that does not verify vouches for none: an
-        /// <see cref="InvalidOperationException"/> with the reason, so a forged line never makes a forged report „the one the application generated”.
+        /// <see cref="InvalidOperationException"/> with the reason, so a forged line never makes a forged report „the one the application generated”. What stands only before the last
+        /// reseal is kept apart (<see cref="GeneratedReports.BeforeReseal"/>): the reseal seals a forged line together with the others.
         /// </summary>
-        public static List<string> GeneratedReportHashes(string? auditPath)
+        public static GeneratedReports GeneratedReportHashes(string? auditPath)
         {
-            if (auditPath is null || !File.Exists(auditPath)) return [];
+            if (auditPath is null || !File.Exists(auditPath)) return new([], []);
             var chain = new LogAnalyzer.Dfir.Case.HashChain(auditPath).Verify();
             if (chain.Status == LogAnalyzer.Dfir.Case.ChainStatus.Broken)
                 throw new InvalidOperationException($"jurnalul de audit al aplicației nu se verifică ({chain.Reason}), iar numai din el se știe ce rapoarte a făcut aplicația. Administratorul principal hotărăște întâi despre el, pe pagina „Autentificare și conturi”.");
-            return LogAnalyzer.Dfir.Case.AuditAnchor.EventDetails(auditPath, OperationAudit.ReportGenerated)
-                .Select(d => Regex.Match(d, @"sha256=([0-9A-Fa-f]{64})")).Where(m => m.Success).Select(m => m.Groups[1].Value.ToUpperInvariant()).Distinct().ToList();
+            var events = LogAnalyzer.Dfir.Case.AuditAnchor.Events(auditPath);
+            var sinceReseal = Hashes(LogAnalyzer.Dfir.Case.AuditAnchor.SinceTheLastReseal(events));
+            return new(sinceReseal, Hashes(events).Except(sinceReseal));
+
+            static List<string> Hashes(IEnumerable<LogAnalyzer.Dfir.Case.AuditAnchor.AuditEvent> of) => of.Where(e => e.Event == OperationAudit.ReportGenerated)
+                .Select(e => Regex.Match(e.Detail, @"sha256=([0-9A-Fa-f]{64})")).Where(m => m.Success).Select(m => m.Groups[1].Value.ToUpperInvariant()).Distinct().ToList();
         }
 
         /// <summary>The certificates on the inserted card(s) usable for the officer's signature: key on the card, non-repudiation, valid now.</summary>

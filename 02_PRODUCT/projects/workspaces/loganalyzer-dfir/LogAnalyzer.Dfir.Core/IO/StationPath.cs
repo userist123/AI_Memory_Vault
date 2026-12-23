@@ -16,6 +16,12 @@ public static class StationPath
 
     private const int MaxLinks = 32;
 
+    /// <summary>
+    /// How a target written in the names of the system itself begins (\??\GLOBALROOT\Device\Mup\server\share, \RPC Control\x), not in those of a drive. .NET cuts the \??\, and what remains
+    /// reads like a folder next to the link, or at the root of its drive, while Windows opens a device or another computer.
+    /// </summary>
+    private static readonly string[] SystemNames = ["GLOBALROOT", "Global", "GLOBAL??", "DosDevices", "Device", "RPC Control", "Sessions", "BaseNamedObjects"];
+
     /// <summary>For listing a folder with its subfolders: a junction or symbolic link is not followed, so the listing never leaves the station.</summary>
     public static EnumerationOptions WithoutLinks => new() { RecurseSubdirectories = true, IgnoreInaccessible = false, MatchType = MatchType.Win32, AttributesToSkip = FileAttributes.ReparsePoint };
 
@@ -87,6 +93,7 @@ public static class StationPath
                 if (linkTarget(real) is not { } target) continue;
                 if (target.Length == 0) return "o legătură din cale nu a putut fi citită";
                 target = target.Replace('/', '\\');
+                if (!target.StartsWith(@"\\", StringComparison.Ordinal) && SystemNames.Contains(target.TrimStart('\\').Split('\\')[0], StringComparer.OrdinalIgnoreCase)) target = @"\??\" + target;
                 // a volume mounted in a folder has no letter; its target is written with or without \\?\ and would otherwise read like a relative one
                 if (target.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase)) target = @"\\?\" + target;
                 else if (target.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase)) target = @"\\" + target[4..];
@@ -120,12 +127,28 @@ public static class StationPath
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { return DriveType.Unknown; }
     }
 
+    /// <summary>The target begins with a drive, a share or a volume, so it reads one way only.</summary>
+    private static bool NamesItsPlace(string target) => target.Replace('/', '\\') is var t && (t.StartsWith(@"\\", StringComparison.Ordinal) || t.StartsWith(@"\??\", StringComparison.Ordinal)
+        || (t.Length >= 2 && t[1] == ':') || t.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase) || t.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// A target without a drive, told apart by what .NET gives for the whole path: a relative one is joined to the folder of the link, an absolute one is left as it is.
+    /// The relative one is returned in a form that reads one way only; the absolute one with its \??\ back, which <see cref="PlaceOf"/> refuses; „” when there is no answer.
+    /// </summary>
+    internal static string RelativeOrRefused(string link, string target, string? whole) =>
+        whole is null ? "" : whole == target ? @"\??\" + target : target[0] is '\\' or '/' ? link[..2] + target : @".\" + target;
+
     private static string? LinkTargetOf(string path)
     {
         try
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0) return null;
-            if (new FileInfo(path).LinkTarget is { Length: > 0 } target) return target;
+            if (new FileInfo(path).LinkTarget is { Length: > 0 } target)
+            {
+                if (NamesItsPlace(target)) return target;
+                // with a ~ the question below would make .NET look up the short names along the target itself, wherever it leads: it is not asked, and the link stays unread
+                return path.Contains('~') || target.Contains('~') ? "" : RelativeOrRefused(path, target, File.ResolveLinkTarget(path, returnFinalTarget: false)?.ToString());
+            }
             // the other kinds (a file kept in the cloud, an alias of a Store program) are not links to a path: null; a link that cannot be read throws
             return File.ResolveLinkTarget(path, returnFinalTarget: false) is null ? null : "";
         }

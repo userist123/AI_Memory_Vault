@@ -65,6 +65,9 @@ public sealed class ProcessScanner
         ex is UnauthorizedAccessException ? "acces refuzat (necesită drepturi de administrator)" : ErrorText.Of(ex);
     public TimeSpan DefenderTimeout { get; init; } = TimeSpan.FromMinutes(3);
 
+    /// <summary>One sentence with the whole answer of <see cref="StationPath.WhyNotOpened"/> in it, as the gap says it; „nu se vede”, because a link that cannot be read may lead to an ordinary file.</summary>
+    internal static string NotOpenedReason(string offStation) => $"Programul nu se vede ca un fișier obișnuit de pe această stație: {offStation}: {StationPath.NotOpened}.";
+
     public ProcessScanReport Scan(string programPath, int? pid = null, CancellationToken ct = default)
     {
         var report = new ProcessScanReport { Process = DescribeProcess(programPath, pid) };
@@ -76,7 +79,7 @@ public sealed class ProcessScanner
         {
             report.Gaps.Add(new EvidenceGap("Fișierul programului", EvidenceStatus.NotAvailable, $"{path}: {offStation}: {StationPath.NotOpened}",
                 "Hash-ul și conținutul programului nu sunt cunoscute; nu se poate spune dacă este sau nu periculos", "O copie a fișierului, adusă în dosar de administratorul calculatorului pe care se află", "Posibil din alte surse"));
-            report.SuspicionReasons.Add($"Programul nu este un fișier obișnuit de pe această stație ({offStation}): {StationPath.NotOpened}.");
+            report.SuspicionReasons.Add(NotOpenedReason(offStation));
         }
         else if (File.Exists(path))
         {

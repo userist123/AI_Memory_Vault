@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Acquisition;
@@ -166,6 +167,71 @@ public sealed class StationPathTests
     public void A_link_that_stays_on_the_station_is_opened_as_before(string path, string at, string target) =>
         Assert.Equal("", StationPath.WhyNotOpened(path, Fixed, new Links((at, target)).Of));
 
+    /// <summary>
+    /// R19A-3: .NET cuts the \??\ in front of an absolute target, so these read like a folder beside the link (or at the root of its drive), were not found there, and the answer was „may be opened”,
+    /// while Windows opens another computer or a device.
+    /// </summary>
+    [Theory]
+    [InlineData(@"GLOBALROOT\Device\Mup\server\share")]
+    [InlineData(@"Global\UNC\server\share")]
+    [InlineData(@"GLOBALROOT\Device\HarddiskVolume7")]
+    [InlineData(@"\RPC Control\x")]
+    [InlineData(@"\Device\Mup\server\share")]
+    [InlineData("globalroot/Device/Mup/server/share")]
+    public void A_link_whose_absolute_target_is_no_drive_share_or_volume_is_not_followed(string target)
+    {
+        var links = new Links((@"C:\Users\user\pack", target));
+        Assert.Equal("o legătură din cale nu duce la un disc cu literă al acestei stații: nu a fost deschis, semnătura nu este verificată",
+            StationPath.WhyNotOpened(@"C:\Users\user\pack\deep\tool.exe", Fixed, links.Of));
+        Assert.Equal([@"C:\Users", @"C:\Users\user", @"C:\Users\user\pack"], links.LookedAt);   // nothing is asked behind it
+    }
+
+    /// <summary>A name that is not in the list of the system's names is told apart by what .NET gives for the whole path: an absolute target comes back as it is written, a relative one joined to the folder.</summary>
+    [Fact]
+    public void A_relative_target_is_followed_whatever_its_name_and_an_absolute_one_without_a_drive_never()
+    {
+        string Why(string written, string? whole, out List<string> lookedAt)
+        {
+            var links = new Links((@"C:\Apps\now", StationPath.RelativeOrRefused(@"C:\Apps\now", written, whole)));
+            lookedAt = links.LookedAt;
+            return StationPath.WhyNotOpened(@"C:\Apps\now\tool.exe", Fixed, links.Of);
+        }
+        foreach (var (written, whole, leadsTo) in new[]
+        {
+            ("v2", @"C:\Apps\v2", @"C:\Apps\v2\tool.exe"), (@"..\next", @"C:\Apps\..\next", @"C:\next\tool.exe"), (@"\Other\v2", @"C:\Apps\\Other\v2", @"C:\Other\v2\tool.exe"),
+            (@"Global\v2", @"C:\Apps\Global\v2", @"C:\Apps\Global\v2\tool.exe"), (@"\Device\v2", @"C:\Apps\\Device\v2", @"C:\Device\v2\tool.exe"),
+        })
+        {
+            Assert.Equal("", Why(written, whole, out var lookedAt));
+            Assert.Equal(leadsTo, lookedAt[^1]);
+        }
+        foreach (var absolute in new[] { @"pipe\x", @"HarddiskVolume7\x", @"\Another Directory\x", @"GLOBALROOT\Device\Mup\server\share" })
+            Assert.StartsWith("o legătură din cale nu duce la un disc cu literă", Why(absolute, absolute, out _));
+        Assert.StartsWith("o legătură din cale nu a putut fi citită", Why("v2", null, out _));   // no answer: not opened
+    }
+
+    [Fact]
+    public void On_Windows_a_real_relative_link_is_followed_and_a_real_link_to_a_name_of_the_system_is_not()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var dir = Directory.CreateTempSubdirectory("station-path-").FullName;
+        string relative = Path.Combine(dir, "now"), system = Path.Combine(dir, "run");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "v2"));
+            try { Directory.CreateSymbolicLink(relative, "v2"); Directory.CreateSymbolicLink(system, @"\\?\GLOBALROOT\Device\HarddiskVolume999"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }   // the account may not create symbolic links
+            // a folder with a ~ in its name (a short name of the account in TEMP) leaves a relative link unread, on purpose
+            Assert.Equal(dir.Contains('~') ? "o legătură din cale nu a putut fi citită" : "", StationPath.OffStation(Path.Combine(relative, "tool.exe")));
+            Assert.NotEqual("", StationPath.OffStation(Path.Combine(system, "tool.exe")));
+        }
+        finally
+        {
+            foreach (var link in new[] { relative, system }) try { Directory.Delete(link, false); } catch (DirectoryNotFoundException) { }
+            Directory.Delete(dir, true);
+        }
+    }
+
     [Fact]
     public void On_Windows_a_real_symbolic_link_to_a_share_is_recognised_without_following_it()
     {
@@ -246,6 +312,17 @@ public sealed class StationPathTests
         Assert.Null(StartupRules.Classify(row));
     }
 
+    /// <summary>The same words as in the Windows test below, on every system: the reason named the network in brackets, and what was not done stood outside them.</summary>
+    [Theory]
+    [InlineData(@"\\server\share\tool.exe", NotOpenedOnNetwork)]
+    [InlineData(@"\\?\GLOBALROOT\Device\Mup\server\share\tool.exe", "calea nu este una obișnuită, de pe un disc al acestei stații: nu a fost deschis, semnătura nu este verificată")]
+    public void The_reason_about_a_program_that_was_not_opened_holds_the_whole_answer(string path, string answer)
+    {
+        var reason = ProcessScanner.NotOpenedReason(StationPath.OffStation(path, Fixed, NeverLookedAt));
+        Assert.Equal($"Programul nu se vede ca un fișier obișnuit de pe această stație: {answer}.", reason);
+        SaysNeitherUnsignedNorMissing(reason);
+    }
+
     [Fact]
     public void On_Windows_a_program_on_a_share_is_examined_without_being_opened_and_that_is_said()
     {
@@ -297,6 +374,145 @@ public sealed class StationPathTests
             .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && File.ReadAllText(f).Contains("Authenticode.Verify(", StringComparison.Ordinal))
             .Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')).Order(StringComparer.Ordinal);
         Assert.Equal(known.Order(StringComparer.Ordinal), callers);
+    }
+
+    // ---- the folders of a user: a link on the way is asked about before the first look (R19A-4) ----
+
+    private const string Profiles = "LogAnalyzer.Dfir.Windows/Acquisition/UserArtifactsCollector.cs", History = "LogAnalyzer.Dfir.Windows/Acquisition/UserHistoryCollector.cs",
+        Package = "LogAnalyzer.Dfir.Windows/Acquisition/RemoteCollection.cs";
+
+    /// <summary>To look at a folder behind a link is enough to make Windows sign in at the other computer; the check that came after the look stopped only the copy.</summary>
+    [Theory]
+    [InlineData(Profiles, "private void CopyNotepadTabs(", "ReparseOnPath(folder, out var unreadable)", "Probe(folder)")]
+    [InlineData(Profiles, "TranscriptFoldersOfProfile(string scope", "if (ReparseOnPath(docs).Length > 0) yield break;", "Directory.Exists(docs)")]
+    [InlineData(Profiles, "var (d, rel, depth) = queue.Dequeue();", "if (ReparseOnPath(d).Length > 0) continue;", "Directory.EnumerateDirectories(d)")]
+    [InlineData(Profiles, "foreach (var w in work)", "ReparseOnPath(w.Folder, out var unreadable)", "Probe(w.Folder)")]
+    [InlineData(History, "private void CollectPsReadLine(", "if (!DirectoryUsable(", "Directory.EnumerateFiles(folder)")]
+    [InlineData(History, "private static bool DirectoryUsable(", "ReparseOnPath(dir, out var unreadable)", "ProbePath(dir, ")]
+    [InlineData(History, "private static bool Present(", "ReparseOnPath(path, out var unreadable)", "ProbePath(path, ")]
+    [InlineData(Package, "if ($d -notmatch '^[A-Za-z]:\\\\' -or $d.Contains('%'))", "if ($lk.Length -gt 0) { $linkDirs.Add($norm); continue }", "Test-Path -LiteralPath $norm")]
+    [InlineData(Package, "} elseif ($a -eq 'tasks') {", "[IO.FileAttributes]::ReparsePoint) { throw", "Get-ChildItem -LiteralPath $dirs[$di]")]
+    public void Links_are_asked_about_before_the_first_look_at_a_folder_that_a_user_can_change(string file, string from, string question, string firstLook)
+    {
+        var text = File.ReadAllText(Path.Combine(SourceRoot(), file.Replace('/', Path.DirectorySeparatorChar)));
+        int start = text.IndexOf(from, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"{file}: „{from}” is not there");
+        int asked = text.IndexOf(question, start, StringComparison.Ordinal), look = text.IndexOf(firstLook, start, StringComparison.Ordinal);
+        Assert.True(asked >= 0 && look > asked, $"{file}: „{firstLook}” must come after „{question}”");
+        Assert.DoesNotMatch(@"\b(Probe|ProbePath|File\.Exists|Directory\.\w+|Test-Path|Get-ChildItem|Copy-Item)\b", text[(start + from.Length)..asked]);   // and nothing else looks before the question
+    }
+
+    [Fact]
+    public void The_package_copies_the_scheduled_tasks_folder_by_folder_and_leaves_out_the_links()
+    {
+        var script = RemoteCollection.PackageScript(new RemoteCollectionRequest(Guid.NewGuid().ToString(), "CASE-1", "LAB-PC", "Ion Popescu", "test", ["tasks"], DateTimeOffset.UtcNow), new string('A', 64));
+        int start = script.IndexOf("} elseif ($a -eq 'tasks') {", StringComparison.Ordinal);
+        var step = script[start..script.IndexOf("} elseif (", start + 5, StringComparison.Ordinal)];
+        var code = string.Join('\n', step.Split('\n').Where(l => !l.TrimStart().StartsWith('#')));
+        Assert.DoesNotContain("-Recurse", code);          // Copy-Item -Recurse walks into a link
+        int link = code.IndexOf("if ($it.Attributes -band [IO.FileAttributes]::ReparsePoint) { $links++; continue }", StringComparison.Ordinal);
+        Assert.True(link > 0 && link < code.IndexOf("$dirs.Add($it.FullName)", StringComparison.Ordinal) && link < code.IndexOf("Copy-Item -LiteralPath $it.FullName", StringComparison.Ordinal));
+        Assert.Contains("legături neurmate: $links", code);
+        Assert.DoesNotContain("Get-SafeItem", code);      // the helpers of the other steps are not in a package that asks for the tasks alone
+    }
+
+    /// <summary>A link to a folder: a symbolic link here, a junction on Windows, which needs no right.</summary>
+    private static bool LinkFolder(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows()) { Directory.CreateSymbolicLink(link, target); return true; }
+        using var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false });
+        mk!.WaitForExit(30_000);
+        return mk.HasExited && mk.ExitCode == 0;
+    }
+
+    [Fact]
+    public void A_linked_Documents_folder_is_named_but_not_listed_and_an_ordinary_one_is_read_as_before()
+    {
+        var dir = Directory.CreateTempSubdirectory("station-path-").FullName;
+        string elsewhere = Path.Combine(dir, "elsewhere"), link = Path.Combine(dir, "linked", "Documents"), plain = Path.Combine(dir, "plain", "Documents");
+        static List<string> Folders(string documents) => [.. UserArtifactsCollector.TranscriptFoldersOfProfile("user", Path.GetDirectoryName(documents)!).Select(f => f.Folder)];
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(elsewhere, "20261223"));
+            Directory.CreateDirectory(Path.Combine(plain, "20261223"));
+            Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+            Assert.True(LinkFolder(link, elsewhere), "the link could not be made; this test needs one");
+            Assert.Equal([link], Folders(link));                                        // it held a folder with a date for its name
+            Assert.Equal([plain, Path.Combine(plain, "20261223")], Folders(plain));
+
+            // the link is seen in the middle of a path too, whichever separator the path is written with, and is told apart from a part that cannot be read
+            foreach (var deep in new[] { Path.Combine(link, "20261223", "a.txt"), Path.Combine(link, "20261223", "a.txt").Replace('\\', '/') })
+            {
+                Assert.Equal(Path.GetFullPath(link), Path.GetFullPath(UserArtifactsCollector.ReparseOnPath(deep, out var unreadable)));
+                Assert.Equal("", unreadable);
+                Assert.Equal(Path.GetFullPath(link), Path.GetFullPath(UserArtifactsCollector.ReparseOnPath(deep)));
+            }
+            Assert.Equal("", UserArtifactsCollector.ReparseOnPath(Path.Combine(plain, "20261223", "missing.txt")));
+        }
+        finally
+        {
+            if (Directory.Exists(link)) Directory.Delete(link, false);
+            Directory.Delete(dir, true);
+        }
+    }
+
+    // ---- the scripts that PowerShell runs ----
+
+    /// <summary>
+    /// The lines of a script that open the file at a path of the station without asking first where it is. The members that PowerShell adds to a process never pass: Company is
+    /// $this.MainModule.FileVersionInfo.CompanyName, so it asks the program again for its path and opens what the program answers, whatever was checked before.
+    /// </summary>
+    private static List<string> OpenedWithoutAsking(string script, params string[] ownFiles)
+    {
+        var found = new List<string>();
+        var asked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in Regex.Replace(script, "<#.*?#>", "", RegexOptions.Singleline).Split('\n').Select(l => Regex.Replace(l.Trim(), @"(^|\s)#.*$", "")).Where(l => l.Length > 0))
+        {
+            if (line.StartsWith("function ", StringComparison.OrdinalIgnoreCase)) asked.Clear();
+            bool bad = Regex.IsMatch(line, @"(?<!Diagnostics)\.(Company|Description|FileVersion|FileVersionInfo|MainModule|Modules|Product|ProductVersion|VersionInfo)\b", RegexOptions.IgnoreCase)
+                || Regex.IsMatch(line, @"Get-Process\b.*\|\s*(Select-Object|Export-|ConvertTo-|Format-)", RegexOptions.IgnoreCase) || line.Contains("Get-FileHash", StringComparison.OrdinalIgnoreCase);
+            foreach (Match m in Regex.Matches(line, @"Test-LocalPath\s+(?<asked>\$[\w.]+)|(?:GetVersionInfo\(|OpenRead\(|Get-Sha256Hex\s+|Get-AuthenticodeSignature\s+-\w+\s+|Get-Content\s+-\w+\s+)(?<opened>\$[\w.]+)", RegexOptions.IgnoreCase))
+            {
+                if (m.Groups["asked"].Success) asked.Add(m.Groups["asked"].Value);
+                else if (!asked.Contains(m.Groups["opened"].Value)) bad = true;
+            }
+            if (bad && !ownFiles.Contains(line)) found.Add(line);
+        }
+        return found;
+    }
+
+    [Fact]
+    public void The_collection_script_opens_no_program_driver_or_history_file_before_asking_where_it_is()
+    {
+        var script = File.ReadAllText(Path.Combine(SourceRoot(), "LogAnalyzer.Response", "Scripts", "AuditCollector.ps1"));
+        Assert.Empty(OpenedWithoutAsking(script,
+            "$fs = [System.IO.File]::OpenRead($Path)",   // the body of Get-Sha256Hex: who calls it has asked
+            "if ($File -and (Test-Path -LiteralPath $File)) { try { $sha = Get-Sha256Hex $File } catch { $sha = 'N/A' } }"));   // what the collection has just written
+        // the check itself: the type of the drive, then every part of the path for a link, before anything is opened
+        Assert.Contains("DriveType -notin 'Fixed', 'Removable', 'CDRom', 'Ram') { return $false }", script);
+        Assert.Contains("-band [System.IO.FileAttributes]::ReparsePoint) -and (Get-Item -LiteralPath $cur -Force).LinkType) { return $false }", script);
+
+        // how it was (R19A-1), and the other ways to the same file: each is found
+        foreach (var unasked in new[]
+        {
+            "[pscustomobject]@{ PID = $_.Id; Name = $_.Name; Path = $_.Path; Company = $_.Company; SHA256 = $h }",
+            "if (Test-LocalPath $_.Path) { $v = $_.MainModule.FileVersionInfo.ProductVersion }",
+            "Get-Process | Select-Object Name, Path, Company",
+            "$v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileDescription",
+            "if (Test-LocalPath $other) { $sig = Get-AuthenticodeSignature -FilePath $path }",
+            "$h = Get-Sha256Hex $_.Path",
+            "$v = (Get-Item -LiteralPath $path).VersionInfo",
+        }) Assert.Single(OpenedWithoutAsking("function Get-Rows {\n" + unasked + "\n}"));
+        Assert.Empty(OpenedWithoutAsking("function Get-Rows {\nif (Test-LocalPath $path) { $v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($path).CompanyName }\n}"));
+    }
+
+    [Fact]
+    public void The_package_for_another_station_never_asks_a_process_or_a_file_for_its_version_or_signature()
+    {
+        var request = new RemoteCollectionRequest(Guid.NewGuid().ToString(), "CASE-1", "LAB-PC", "Ion Popescu", "test", [.. RemoteCollection.KnownArtifacts, .. RemoteCollection.OptionalArtifacts], DateTimeOffset.UtcNow);
+        var script = RemoteCollection.PackageScript(request, new string('A', 64));
+        foreach (var opens in new[] { "Get-Process ", "Win32_Process", ".VersionInfo", "FileVersionInfo", "MainModule", ".Company", "Get-AuthenticodeSignature", "Get-FileHash" })
+            Assert.DoesNotContain(opens, script, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string SourceRoot([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, ".."));
