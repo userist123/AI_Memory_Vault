@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
+using LogAnalyzer.Dfir.Windows.Audit;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -34,8 +36,34 @@ namespace LogAnalyzer.UI.ViewModels
                 var said = Status;
                 if (said.Length == 0) Status = before;
                 if (officer) { OfficerAnswerIsAlert = IsAlert(said); OfficerAnswer = said; }
-                else { ReportAnswerIsAlert = IsAlert(said); ReportAnswer = said; }
+                else
+                {
+                    // the same refusal already stands under these buttons, beside „Completează măsurile”, and follows the table: it is not written twice
+                    if (said == CorrectiveActionsMissing) said = "";
+                    ReportAnswerIsAlert = IsAlert(said); ReportAnswer = said;
+                }
             }
+        }
+
+        /// <summary>What the status line says after the refused report, once every row has what it needs.</summary>
+        internal const string MeasuresCompleteStatus = "Toate neconformitățile deschise au măsură, responsabil și termen. Raportul poate fi făcut acum.";
+
+        /// <summary>A change in the table: the refusal is counted again everywhere it is still shown, and so is „Ce urmează?”.</summary>
+        partial void OnCorrectiveActionsMissingChanged(string? oldValue, string newValue)
+        {
+            if (!string.IsNullOrEmpty(oldValue) && _report is not null)
+            {
+                if (OfficerAnswer == oldValue) { OfficerAnswerIsAlert = IsAlert(newValue); OfficerAnswer = newValue; }
+                if (Status == oldValue) Status = newValue.Length > 0 ? newValue : MeasuresCompleteStatus;
+            }
+            CountSteps();
+        }
+
+        partial void OnResultChanged(ControlResultScreen? oldValue, ControlResultScreen? newValue) => CountSteps();
+
+        private void CountSteps()
+        {
+            if (Result is { } shown && shown.WithMeasures(CorrectiveActionItems.ToList()) is var now && !ReferenceEquals(now, shown)) Result = now;
         }
     }
 }

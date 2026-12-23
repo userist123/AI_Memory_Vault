@@ -127,10 +127,11 @@ public static class ControlReportPdf
                         rc.Item().Text(W(result.Headline)).Bold().FontSize(11).FontColor(Ink);
                         rc.Item().Text(W("Există o problemă? " + result.Problem)).FontSize(8.5f);
                         rc.Item().Text(W("Cât de grav? " + result.Seriousness)).FontSize(8.5f);
-                        rc.Item().Text(W("Sunt probele de încredere? " + (pre.BlocksConfirmed ? "NU — " + preLine + " " : "") + result.Trust)).FontSize(8.5f);
+                        P(rc, W("Sunt probele de încredere? " + (pre.BlocksConfirmed ? "NU — " + preLine + " " : "") + ControlTrust.OnPaper(r))).FontSize(8.5f);
                         rc.Item().Text(W("Ce s-a găsit? " + result.Found)).FontSize(8.5f);
-                        rc.Item().Text("Ce urmează?").Bold().FontSize(8.5f);
-                        foreach (var st in result.NextSteps.Where(s => s != ControlResultScreen.SaveStep)) rc.Item().Text(W("• " + st)).FontSize(8);
+                        var left = result.WithMeasures(actions).NextSteps.Where(s => s != ControlResultScreen.SaveStep).ToList();
+                        if (left.Count > 0) P(rc, "Ce urmează?").Bold().FontSize(8.5f);
+                        foreach (var st in left) P(rc, W("• " + st)).FontSize(8);
                     });
                 if (header is not null || result is not null)
                 {
@@ -337,7 +338,7 @@ public static class ControlReportPdf
         var box = ControlConclusion.Build(r, manual ?? []);
         foreach (var s in box.Controller) A(s);
         A(box.Verdict); A(box.Meaning); foreach (var s in box.Serious.Concat(box.NextSteps).Concat(box.NotChecked)) A(s);
-        if (result is not null) { A(result.Headline); A(result.Problem); A(result.Seriousness); A(result.Trust); A(result.Found); foreach (var s in result.NextSteps.Where(s => s != ControlResultScreen.SaveStep)) A(s); }
+        if (result is not null) { A(result.Headline); A(result.Problem); A(result.Seriousness); A(ControlTrust.OnPaper(r)); A(result.Found); foreach (var s in result.WithMeasures(actions).NextSteps.Where(s => s != ControlResultScreen.SaveStep)) A(s); }
         foreach (var c in f.Coverage) { A(c.Channel); A(c.Note); }
         foreach (var g in f.Gaps) { A(g.Artifact); A(g.Reason); A(g.Impact); }
         foreach (var c in r.Checks)
@@ -382,7 +383,13 @@ public static class ControlReportPdf
         // a „NU” of the controller without a measure is said, never covered by „toate cu măsură”
         var unmeasured = LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual ?? []).Select(d => d.Check.Id).Where(id => !actions.Any(a => a.CheckId == id)).ToList();
         var missing = unmeasured.Count == 0 ? null : $"Pentru {(unmeasured.Count == 1 ? "abaterea constatată" : "abaterile constatate")} de controlor ({string.Join(", ", unmeasured)}) nu este stabilită nicio măsură în acest raport.";
-        if (open.Count == 0) return missing is null ? ["Nicio neconformitate deschisă."] : [missing];
+        // closed by a person, not found remedied by the program: said on page 1, not only in section 3d
+        var byOfficer = actions.Where(a => a.State == CorrectiveState.Inchisa && a.ClosedBy.Length > 0).ToList();
+        var closed = byOfficer.Count == 0 ? null : (byOfficer.Count == 1 ? "Închisă de ofițer, nu de program: " : "Închise de ofițer, nu de program: ")
+            + string.Join("; ", byOfficer.GroupBy(a => a.ClosedBy).Select(g => $"{string.Join(", ", g.Select(a => a.CheckId))}, de {g.Key}"))
+            + $". {(byOfficer.Count == 1 ? "Motivul este" : "Motivele sunt")} în secțiunea „{CorrectiveActions.SectionTitle}”.";
+        var none = missing ?? "Nicio neconformitate deschisă.";
+        if (open.Count == 0) return closed is null ? [none] : [none, closed];
         int incomplete = CorrectiveActions.Missing(open).Count;
         var l = new List<string>
         {
@@ -414,6 +421,7 @@ public static class ControlReportPdf
             int late = open.Count(a => CorrectiveActions.IsOverdue(a, today));
             l.Add($"Cel mai apropiat termen: {dates[0]:dd.MM.yyyy}; cel mai îndepărtat: {dates[^1]:dd.MM.yyyy}" + (late > 0 ? $"; cu termen depășit: {late}" : "") + ".");
         }
+        if (closed is not null) l.Add(closed);
         l.Add($"Lista completă: secțiunea „{CorrectiveActions.SectionTitle}”.");
         return l;
     }
