@@ -92,6 +92,20 @@ public sealed class AuditHeldDuringSessionCheckTests : IDisposable
     }
 
     [Fact]
+    public void Lock_now_is_the_same_lock_with_its_own_reason_and_opens_only_by_unlocking()
+    {
+        var (svc, _, ion) = Station();
+        svc.LockNow(ion);
+        Assert.True(ion.Locked);
+        Assert.Equal(("auth.session_locked", AuthService.ManualLockReason, AuthService.ManualLockReason), (LastRecord.Event, LastRecord.Reason, ion.LockReason));
+        Assert.Equal(SessionStatus.Locked, svc.CheckSession(ion, _card));
+        Assert.Equal("not_signed_in", svc.CreateAccount(ion, "x", "X", AuthRole.Administrator).Reason);
+        svc.LockNow(ion);                                                     // already locked: nothing changes
+        Assert.Equal(AuthService.ManualLockReason, ion.LockReason);
+        Assert.Equal(ChainStatus.Valid, svc.VerifyAudit().Status);
+    }
+
+    [Fact]
     public async Task A_held_audit_that_lasts_locks_the_session_says_why_and_never_ends_it()
     {
         var (svc, _, ion) = Station();
