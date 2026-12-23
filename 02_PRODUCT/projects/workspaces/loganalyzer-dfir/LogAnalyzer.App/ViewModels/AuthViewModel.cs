@@ -172,6 +172,17 @@ namespace LogAnalyzer.UI.ViewModels
             Report(AuthApp.Service.SetRole(s, a.Account, a.Role == "administrator" ? AuthRole.Operator : AuthRole.Administrator), "Rol schimbat.");
         }
 
+        [ObservableProperty] private string _correctedPerson = "";
+
+        /// <summary>A misspelt name is corrected by the administrator; the account name stays.</summary>
+        [RelayCommand]
+        private void CorrectPerson()
+        {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (Session is not { } s || SelectedAccount is not { } a) { Status = "Alegeți întâi contul din tabel."; return; }
+            if (Report(AuthApp.Service.SetPerson(s, a.Account, CorrectedPerson), $"Numele persoanei pentru contul {a.Account} a fost corectat. O sesiune deja deschisă îl folosește de la următoarea autentificare.")) CorrectedPerson = "";
+        }
+
         /// <summary>Taking an access away is a protective action: an expired licence never stops it. Giving it back is a write like any other.</summary>
         [RelayCommand]
         private void ToggleAccountDisabled()

@@ -166,6 +166,24 @@ public sealed partial class AuthService
         }
     }
 
+    /// <summary>Corrects the name of the person behind an account; the account name stays. The audit keeps both names.</summary>
+    public AuthResult SetPerson(AuthSession actor, string account, string person)
+    {
+        lock (_gate)
+        {
+            var a = Admin(actor, out _); if (!a.Ok) return a;
+            person = (person ?? "").Trim();
+            if (person.Length == 0) return AuthResult.Fail("bad_person", "scrieți numele și prenumele corect");
+            var file = ReadAccounts(); var t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
+            if (t is null) return AuthResult.Fail("not_found", "contul nu există");
+            if (t.Person == person) return AuthResult.Fail("unchanged", "numele este deja acesta");
+            var old = t.Person; t.Person = person;
+            WriteAccounts(file!);
+            Audit("auth.person_renamed", actor.Account, t.Account, "ok", "person_rename", $"{old} -> {person}", accountsChanged: true);
+            return AuthResult.Success();
+        }
+    }
+
     public AuthResult SetAccountDisabled(AuthSession actor, string account, bool disabled)
     {
         lock (_gate)

@@ -127,7 +127,7 @@ namespace LogAnalyzer.UI.Services
                 null => "neverificate", { Compared: 0 } => "nu s-au putut compara cu lista pachetului", { Same: true } i => $"toate cele {RoText.Count(i.Compared, "fișier", "fișiere")} din pachet sunt neschimbate",
                 { } i => $"{RoText.Count(i.Compared, "fișier", "fișiere")} în lista pachetului; diferențe: {RoText.Number(i.Differences)}",
             });
-            Row("Jurnalul de audit", f.Audit switch { ChainStatus.Valid => "se verifică", ChainStatus.Legacy => "are și înregistrări în format vechi, neverificabile", ChainStatus.Broken => "NU se verifică", _ => "nu a putut fi citit" });
+            Row("Jurnalul de audit", f.Audit switch { ChainStatus.Valid => "verificat, în regulă", ChainStatus.Legacy => "are și înregistrări în format vechi, neverificabile", ChainStatus.Broken => "NU se verifică", _ => "nu a putut fi citit" });
             return t.ToString();
         }
 

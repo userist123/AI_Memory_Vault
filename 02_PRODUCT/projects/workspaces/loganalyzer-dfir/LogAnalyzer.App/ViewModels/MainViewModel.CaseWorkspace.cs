@@ -47,7 +47,7 @@ namespace LogAnalyzer.UI.ViewModels
             StandaloneSessionsHint = noEvtx ? TableHintNoEvtx : SessionsHintFromEvents;
         }
 
-        private const string LoadedEvents = "Total înregistrări din fișierele încărcate";
+        private const string LoadedEvents = "Total înregistrări încărcate";
         // What the cards say under their numbers, by where the numbers come from.
         [ObservableProperty] private string _eventsCaption = LoadedEvents;
         [ObservableProperty] private string _alertsCaption = "Alerte generate din evenimentele încărcate";

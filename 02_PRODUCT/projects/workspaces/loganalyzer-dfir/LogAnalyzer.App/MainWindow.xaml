@@ -106,7 +106,8 @@
 
                     <!-- round 4 2026-10-23: placed LEFT of the language switch, so showing it in Expert never moves the switch (the right edge is fixed). G3: one „Colectează tot” for the station's role; every page reuses the result -->
                     <Button Content="Colectează tot" Command="{x:Static services:CollectAllState.Command}" Style="{StaticResource FrameAccentButtonStyle}" Padding="10,5" Margin="0,0,10,0"
-                            AutomationProperties.HelpText="Colectare și analiză completă pentru rolul acestei stații; rezultatul este folosit de toate paginile."
+                            AutomationProperties.HelpText="Adună datele stației într-un caz de investigație și le analizează; pe stația de control face apoi și controlul. Rezultatul este folosit de toate paginile."
+                            ToolTip="Adună datele stației într-un caz de investigație și le analizează; pe stația de control face apoi și controlul."
                             Visibility="{Binding IsExpertLevel, Converter={StaticResource BooleanToVisibilityConverter}}"/>
                     <!-- Operator -->
                     <Border Style="{StaticResource FrameChipStyle}" Padding="10,5" Margin="0,0,10,0">
@@ -343,7 +344,7 @@
                 </Border>
                 </StackPanel>
                 <!-- TabControl Region Host (Bound to SelectedTabIndex & SelectedModuleIndex) -->
-                <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}" BorderThickness="0" Background="Transparent">
+                <TabControl x:Name="PageHost" Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}" BorderThickness="0" Background="Transparent">
                     <TabControl.ItemContainerStyle>
                         <Style TargetType="TabItem">
                             <Setter Property="Visibility" Value="Collapsed"/>

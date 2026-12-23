@@ -75,7 +75,8 @@ namespace LogAnalyzer.UI.Services
     {
         public static SupportCheck Of(SelfTest.Step step) => new(step.Name switch
         {
-            "assemblies" => "Componentele programului", "sqlcipher" => "Baza de date criptată", "pdf" => "Raportul PDF", "pipeline" => "Analiza unui caz de probă", _ => "Altă verificare",
+            "assemblies" => "Componentele programului", "sqlcipher" => "Baza de date criptată", "pdf" => "Raportul PDF", "pipeline" => "Analiza unui caz de probă",
+            "motor" => step.Note ? "Motorul rapid de analiză (nu este folosit aici; analiza merge fără el)" : "Motorul rapid de analiză", _ => "Altă verificare",
         }, step.Ok, step.Ok ? "" : SupportLog.TypeOf(step.Detail));
     }
 

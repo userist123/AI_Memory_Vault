@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LogAnalyzer.Core.Services.Edition;
 using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
@@ -14,13 +15,20 @@ namespace LogAnalyzer.UI.ViewModels
     {
         public sealed record Screen(string Title, IReadOnlyList<string> Lines);
 
-        /// <summary>The three screens.</summary>
-        public static IReadOnlyList<Screen> Screens { get; } =
+        /// <summary>The three screens of this module.</summary>
+        public static IReadOnlyList<Screen> Screens => ScreensFor(StationPostureContext.Current);
+
+        /// <summary>Only Insula has no code that changes the station; the other modules say what can change it.</summary>
+        public static string ChangesLine(StationPosture posture) => posture == StationPosture.Standalone
+            ? "Aplicația doar citește: nu modifică nimic pe stație, nu instalează și nu șterge nimic."
+            : "Controlul și investigația doar citesc. Stația se schimbă numai dacă cereți asta: aplicarea unei politici și izolarea unui program vă cer întâi confirmarea; izolarea automată, dacă o porniți, lucrează apoi singură.";
+
+        public static IReadOnlyList<Screen> ScreensFor(StationPosture posture) =>
         [
             new("Ce face aplicația",
             [
                 "LogAnalyzer verifică această stație și vă ajută să înțelegeți ce s-a întâmplat pe ea.",
-                "Aplicația doar citește: nu modifică nimic pe stație, nu instalează și nu șterge nimic.",
+                ChangesLine(posture),
                 "Tot ce găsește se salvează într-un caz, cu o amprentă care arată dacă ceva a fost schimbat după aceea.",
             ]),
             new("Drumul obișnuit",

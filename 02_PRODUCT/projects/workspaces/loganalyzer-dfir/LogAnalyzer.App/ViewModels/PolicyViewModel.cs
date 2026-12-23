@@ -143,11 +143,24 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Master plan 6.12: the offline threat-intelligence packages of the station, on this page because they are station configuration.</summary>
         public ThreatIntelPackagesViewModel ThreatIntel { get; } = new();
 
-        public PolicyViewModel(LogAnalyzer.Dfir.Windows.Policy.IRegistryValueWriter? registryWriter = null)
+        public PolicyViewModel(LogAnalyzer.Dfir.Windows.Policy.IRegistryValueWriter? registryWriter = null,
+                               LogAnalyzer.Core.Services.Edition.IEditionProfile? edition = null)
         {
+            _edition = edition;
             _registryWriter = registryWriter;
             _bench = NewBench(null);
             try { RefreshLibrary(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the list is a convenience */ }
+        }
+
+        private readonly LogAnalyzer.Core.Services.Edition.IEditionProfile? _edition;
+        public const string ApplyNotInThisModule = "Modulul Insula nu aplică politici și nu le anulează: aici politica se deschide, se verifică și se compară cu stația. Modificările se fac manual.";
+
+        /// <summary>Changing the station with a policy exists only where the edition has it (<see cref="LogAnalyzer.Core.Services.Edition.EditionFeature.PolicyApply"/>).</summary>
+        private bool ApplyRefused()
+        {
+            if (_edition is null || _edition.Has(LogAnalyzer.Core.Services.Edition.EditionFeature.PolicyApply)) return false;
+            Status = ApplyNotInThisModule;
+            return true;
         }
 
         private PolicyWorkbench NewBench(string? root) =>
@@ -240,6 +253,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void ApplyPlan()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (ApplyRefused()) return;
             if (_policy is null || _plan is null) { Status = "Ca să aplicați, calculați întâi planul: butonul „Calculează planul” arată exact ce se va schimba."; return; }
             if (_plan.ToChange == 0) { Status = "Planul nu are nicio modificare de aplicat."; return; }
             var text = $"Se vor modifica {_plan.ToChange} setări pe {_plan.Station} ca {_bench.Operator}.\n" +
@@ -259,7 +273,13 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         [RelayCommand]
-        private void RollbackLast() => WithPolicy(p =>
+        private void RollbackLast()
+        {
+            if (ApplyRefused()) return;
+            WithPolicy(RollbackConfirmed);
+        }
+
+        private string RollbackConfirmed(PolicyDocument p)
         {
             var last = _bench.Executions(p).FirstOrDefault(e => e.Kind == "apply") ?? throw new PolicyLifecycleException("Nu există nicio execuție pentru această politică.");
             if (MessageBox.Show($"Se restaurează valorile dinainte de execuția {last.ExecutionId}. Continuați?", "Rollback", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
@@ -267,7 +287,7 @@ namespace LogAnalyzer.UI.ViewModels
             var rb = _bench.Rollback(p, last.ExecutionId);
             ShowResults(rb);
             return $"Rollback {rb.ExecutionId}: {Word(rb.Status)}.";
-        });
+        }
 
         [RelayCommand] private Task AssessAgainstPolicy() => Assess(null);
 

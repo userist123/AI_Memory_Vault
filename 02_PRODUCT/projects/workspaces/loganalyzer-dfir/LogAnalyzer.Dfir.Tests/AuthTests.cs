@@ -603,6 +603,36 @@ public sealed class AuthTests : IDisposable
     }
 
     [Fact]
+    public void A_failed_operation_is_not_written_as_ok()
+    {
+        var (svc, admin, _) = Setup();
+        svc.AuditOperation(admin, OperationAudit.ControlFailed, "error=IOException");
+        svc.AuditOperation(admin, OperationAudit.ExportUnmasked, OperationAudit.ExportFailedDetail("C-1", "pdf", 1, "IOException"));
+        foreach (var line in AuditText.Split('\n').Where(l => l.Contains(OperationAudit.ControlFailed) || l.Contains("phase=failed")))
+        {
+            Assert.Contains("failed", line);
+            Assert.DoesNotContain("\"ok\"", line);
+        }
+    }
+
+    [Fact]
+    public void A_misspelt_name_is_corrected_by_the_administrator_only_and_the_audit_keeps_both()
+    {
+        var (svc, admin, _) = Setup();
+        var op = svc.SignInWithCard(_card).Session!;
+        Assert.Equal("not_authorized", svc.SetPerson(op, @"CORP\ion", "Altul").Reason);
+        var old = svc.Find(@"CORP\ion")!.Person;
+        Assert.True(svc.SetPerson(admin, @"CORP\ion", " Ion Corectat ").Ok);
+        Assert.Equal("Ion Corectat", svc.Find(@"CORP\ion")!.Person);
+        Assert.Equal(@"CORP\ion", svc.Find(@"CORP\ion")!.Account);
+        Assert.Contains("auth.person_renamed", AuditText);
+        Assert.Contains("Ion Corectat", AuditText);
+        Assert.Contains(old, AuditText);
+        Assert.Equal("bad_person", svc.SetPerson(admin, @"CORP\ion", "  ").Reason);
+        Assert.True(svc.AccountsIntegrityOk);
+    }
+
+    [Fact]
     public void The_primary_admin_cannot_be_disabled_or_demoted_from_the_application()
     {
         var (svc, admin, _) = Setup();

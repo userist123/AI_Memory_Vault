@@ -86,6 +86,10 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _caseTitle = "";
         [ObservableProperty] private bool _hasCase;
         [ObservableProperty] private bool _isReadOnly;
+        /// <summary>The top of the page says that a case is open: its answers start below the fold (tester T1, 22.12.2026).</summary>
+        public string OpenCaseLine => HasCase ? $"Caz deschis: {CaseTitle}. Rezultatul lui este mai jos, în această pagină." : "";
+        partial void OnHasCaseChanged(bool value) => OnPropertyChanged(nameof(OpenCaseLine));
+        partial void OnCaseTitleChanged(string value) => OnPropertyChanged(nameof(OpenCaseLine));
         [ObservableProperty] private string _readOnlyNotice = "";
         [ObservableProperty] private string _openStatus = "";
         /// <summary>Non-blocking warning from the application's time memory (clock behind its own record or before the Windows install); empty when fine.</summary>
@@ -165,7 +169,7 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>The one line under the big button: what happens when it is pressed.</summary>
-        public const string WhatHappensQuickControlText = "Ce se întâmplă: verifică stația pe perioada afișată mai sus și arată rezultatul aici. Aplicația doar citește; nu modifică nimic pe stație.";
+        public const string WhatHappensQuickControlText = "Ce se întâmplă: face chiar aici controlul pentru procesul-verbal, pe perioada afișată mai sus; nu face și investigația unui incident. Aplicația doar citește; nu modifică nimic pe stație.";
         public string WhatHappensQuickControl => WhatHappensQuickControlText;
 
         /// <summary>„Ghidul de început” (3 ecrane): reopened from Home at any time.</summary>
@@ -187,7 +191,13 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 case IntentSource.CollectFromThisStation: _investigation.CollectFromThisStation = true; _navigate(intent.TargetTab); break;
                 case IntentSource.ImportEvidence: _investigation.CollectFromThisStation = false; _navigate(intent.TargetTab); break;
-                case IntentSource.OpenExistingCase: await OpenExistingCase(); return;
+                case IntentSource.OpenExistingCase:
+                    intent.Note = "";
+                    var before = _investigation.CurrentResult;
+                    await OpenExistingCase();
+                    // nothing opened: the reason is said on the button that was pressed, not only further down
+                    if (ReferenceEquals(before, _investigation.CurrentResult)) intent.Note = OpenStatus;
+                    return;
                 default: _navigate(intent.TargetTab); break;
             }
             OpenStatus = $"{intent.Title}: {intent.Description}";
@@ -391,8 +401,12 @@ namespace LogAnalyzer.UI.ViewModels
     }
 
     /// <summary>A Home button as the view shows it: title, one-sentence description, and, when disabled, the reason next to it.</summary>
-    public sealed class HomeIntentView
+    public sealed class HomeIntentView : ObservableObject
     {
+        private string _note = "";
+        /// <summary>What happened when this button was pressed and nothing opened.</summary>
+        public string Note { get => _note; set => SetProperty(ref _note, value); }
+
         public HomeIntentView(IntentAvailability a) { Availability = a; }
         public IntentAvailability Availability { get; }
         public string Key => Availability.Key;

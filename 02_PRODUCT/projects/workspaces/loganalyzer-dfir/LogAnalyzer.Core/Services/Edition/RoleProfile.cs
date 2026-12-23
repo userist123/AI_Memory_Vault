@@ -154,7 +154,7 @@ namespace LogAnalyzer.Core.Services.Edition
                 var primary = Present(new[]
                 {
                     A(new("check_station", "Verifică această stație",
-                        "Rulează controlul de conformitate pe perioada aleasă. Aplicația doar citește; nu modifică nimic pe stație.",
+                        "Deschide pagina „Control stație”: același control ca butonul mare, făcut în patru pași, cu perioada și răspunsurile alese de dumneavoastră. Aplicația doar citește.",
                         TabStationControl)),
                     A(new("check_media", "Verifică un suport (USB, CD/DVD)",
                         "Monitorul în timp real: tot ce se conectează la stație (stick-uri, telefoane, Bluetooth, rețea, imprimante…), cu numărul de înregistrare al fiecărui mediu.",
