@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Windows.Acquisition;
 using LogAnalyzer.Dfir.Windows.Investigation;
 using LogAnalyzer.Dfir.Windows.Parsers;
@@ -111,23 +112,73 @@ public sealed class SrumRecoveryTests : IDisposable
     [InlineData(-657435.0)]
     [InlineData(2958466.0)]
     [InlineData(2958465.9999999995)]   // inside the range, but its last fraction of a millisecond rounds to the year 10000
-    public void A_row_whose_date_is_no_date_is_left_out_instead_of_losing_the_table(double? written) => Assert.Null(SrumNetworkParser.RowTime(written));
+    [InlineData(0.0)]        // an empty field: 1899-12-30, told by a finding as the first hour of a transfer (review R28-3)
+    [InlineData(-1.5)]
+    [InlineData(40908.9)]    // 2011-12-31, before SRUM existed
+    [InlineData(60000.0)]    // 2064-04-08
+    public void A_row_whose_date_is_no_date_is_left_out_instead_of_losing_the_table(double? written)
+    {
+        var dates = new SrumDates(Collected);
+        Assert.Null(dates.Of(written));
+        Assert.Equal(1, dates.Refused);
+    }
+
+    private static readonly DateTimeOffset Collected = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
     public void A_date_of_the_calendar_is_read_as_utc()
     {
-        Assert.Equal(new DateTime(2026, 12, 23, 6, 0, 0, DateTimeKind.Utc), SrumNetworkParser.RowTime(46379.25));
-        Assert.Equal(DateTimeKind.Utc, SrumNetworkParser.RowTime(46379.25)!.Value.Kind);
+        var dates = new SrumDates(Collected);
+        Assert.Equal(new DateTime(2026, 12, 23, 6, 0, 0, DateTimeKind.Utc), dates.Of(46379.25));
+        Assert.Equal(DateTimeKind.Utc, dates.Of(46379.25)!.Value.Kind);
+        Assert.Equal((0L, ""), (dates.Refused, dates.Kinds));
+        Assert.Null(SrumNetworkParser.UndatedGap(dates));
     }
 
-    [Theory]
-    [InlineData(1, "1 rând din tabelele de rețea nu are o dată care să poată exista și nu a fost folosit")]
-    [InlineData(20, "20 de rânduri din tabelele de rețea nu au o dată care să poată exista și nu au fost folosite")]
-    public void The_rows_left_out_for_their_date_are_said_in_a_gap(int rows, string reason)
+    /// <summary>Review R28-3: the rows are never dropped in silence, not even those of a station whose clock was years ahead: how many, and with what kind of date.</summary>
+    [Fact]
+    public void The_rows_left_out_for_their_date_are_said_in_a_gap_with_the_kind_of_their_date()
     {
-        Assert.Null(SrumNetworkParser.UndatedGap(0));
-        var gap = SrumNetworkParser.UndatedGap(rows)!;
-        Assert.Equal((LogAnalyzer.Dfir.Model.EvidenceStatus.Partial, reason), (gap.Status, gap.Reason));
+        var dates = new SrumDates(Collected);
+        dates.Of(0);
+        var gap = SrumNetworkParser.UndatedGap(dates)!;
+        Assert.Equal((LogAnalyzer.Dfir.Model.EvidenceStatus.Partial, "1 rând din tabelele de rețea are o dată imposibilă și nu a fost folosit: 1 dinaintea anului 2012, când SRUM nu exista"), (gap.Status, gap.Reason));
+        Assert.Contains("dacă ceasul stației a fost greșit, rândurile pot arăta trafic real", gap.Impact);
+
+        dates.Of(null);
+        dates.Of(double.NaN);
+        for (int day = 0; day < 17; day++) dates.Of(new DateTime(2064, 1, 3).AddDays(day).ToOADate());
+        Assert.Equal("20 de rânduri din tabelele de rețea au o dată imposibilă și nu au fost folosite: 2 fără o dată din calendar; 1 dinaintea anului 2012, când SRUM nu exista; " +
+                     "17 de după colectare (2064-01-03 – 2064-01-19, UTC)", SrumNetworkParser.UndatedGap(dates)!.Reason);
+    }
+
+    [Fact]
+    public void The_limit_is_the_day_of_the_collection_not_that_of_the_analysis()
+    {
+        static double Ole(int year, int month, int day) => new DateTime(year, month, day).ToOADate();
+        // a station whose clock was years ahead when it was collected: its rows have the time of that clock, whatever the clock of the computer that reads the case says
+        Assert.NotNull(new SrumDates(new DateTimeOffset(2064, 3, 1, 0, 0, 0, TimeSpan.Zero)).Of(Ole(2064, 2, 1)));
+        // a case analysed again later: a row of a day after the collection is not true because that day has passed in the meantime
+        var old = new SrumDates(new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        Assert.Null(old.Of(Ole(2020, 6, 1)));
+        Assert.Equal("1 de după colectare (2020-06-01, UTC)", old.Kinds);
+        Assert.Null(new SrumDates().Of(DateTime.UtcNow.AddDays(3).ToOADate()));
+        // a time of collection that is missing or cannot be true is no limit: the clock of this computer is
+        foreach (var unknown in new[] { default, new DateTimeOffset(2009, 1, 1, 0, 0, 0, TimeSpan.Zero), DateTimeOffset.MaxValue })
+        {
+            Assert.NotNull(new SrumDates(unknown).Of(DateTime.UtcNow.AddHours(-1).ToOADate()));
+            Assert.Null(new SrumDates(unknown).Of(DateTime.UtcNow.AddDays(3).ToOADate()));
+        }
+    }
+
+    [Fact]
+    public void The_start_of_a_connection_has_the_same_limits()
+    {
+        var dates = new SrumDates(Collected);
+        var real = new DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(real, SrumNetworkParser.StartOf(real.ToFileTimeUtc(), dates));
+        foreach (var written in new[] { 0, -1, 1, long.MaxValue, new DateTime(2064, 1, 1, 0, 0, 0, DateTimeKind.Utc).ToFileTimeUtc() }) Assert.Null(SrumNetworkParser.StartOf(written, dates));
+        Assert.Equal(0, dates.Refused);   // the row has its own time
     }
 
     /// <summary>Owner machine only: LADFIR_SRUM_NO_NETWORK = a SRUDB.dat without the Network Data Usage table (Windows Server 2025 lab copy).</summary>

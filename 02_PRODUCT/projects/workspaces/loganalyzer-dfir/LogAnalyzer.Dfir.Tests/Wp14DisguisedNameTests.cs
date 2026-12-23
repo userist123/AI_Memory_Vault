@@ -127,10 +127,10 @@ public sealed class Wp14DisguisedNameTests
 
     private const string Invoice = @"C:\a\factura.pdf.exe", InvoiceInSrum = @"\Device\HarddiskVolume3\a\factura.pdf.exe";
 
-    private static TimelineEvent InCounters(int day, string path = InvoiceInSrum, long cycles = 5)
+    private static TimelineEvent InCounters(int day, string path = InvoiceInSrum, long cycles = 5, int hour = 8, int minute = 19)
     {
         var use = new FileSystem.SrumResourceUse(10, new DateTime(2026, 12, 22, 0, 0, 0, DateTimeKind.Utc)) { Names = new Dictionary<int, string> { [1] = path, [2] = "S-1-5-21-1-2-3-1001" } };
-        use.Add(new(new DateTime(2026, 12, day, 8, 19, 0, DateTimeKind.Utc).ToOADate(), 1, 2, cycles, 0, 1, 1, 1, 1));
+        use.Add(new(new DateTime(2026, 12, day, hour, minute, 0, DateTimeKind.Utc).ToOADate(), 1, 2, cycles, 0, 1, 1, 1, 1));
         var sink = new ListSink();
         use.Emit(new EvidenceItem { EvidenceId = "EV-9", CaseId = "C", Source = "SRUM", SourceType = "srum", StoredPath = "SRUDB.dat" }, sink, new ParseResult { EvidenceId = "EV-9", Parser = "p", ParserVersion = "1" });
         return Assert.Single(sink.Events);
@@ -148,6 +148,16 @@ public sealed class Wp14DisguisedNameTests
         Assert.Equal(["SRUM resurse", "SRUM resurse", "Amcache"], f.SupportingEvidence.Select(r => r.Description));
         Assert.Contains("nicio altă sursă de execuție", f.ClassificationReason);
         Assert.Contains("a rulat în ziua de 2026-12-07 (UTC), conform contoarelor SRUM", Assert.Single(Run(InCounters(7))).PlainWhat);
+    }
+
+    /// <summary>Review R28-7: a row has the end of its hour, so the row of 00:00 on the 7th is the work of the 6th, and an hour over midnight is of neither day alone.</summary>
+    [Fact]
+    public void An_hour_over_midnight_is_never_told_as_the_next_day_alone()
+    {
+        string Told(params TimelineEvent[] rows) => Assert.Single(Run(rows)).PlainWhat;
+        Assert.Contains("a rulat în ziua de 2026-12-06 (UTC), conform", Told(InCounters(7, hour: 0, minute: 0)));
+        Assert.Contains("a rulat în noaptea dintre 2026-12-06 și 2026-12-07 (UTC), conform", Told(InCounters(7, hour: 0)));
+        Assert.Contains("a rulat în 2 zile, între 2026-12-03 și 2026-12-07 (UTC), conform", Told(InCounters(3), InCounters(7, hour: 0)));
     }
 
     [Fact]

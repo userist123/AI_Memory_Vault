@@ -405,6 +405,12 @@ public class AirGapChannelTests
         Assert.Contains("nu arată destinația", f.Description);
         Assert.Contains(f.AlternativeExplanations, a => a.Contains("Actualizări"));
         Assert.Equal("", f.MitreTechniqueId);
+
+        // review R28-7: the row of 00:00 is the last hour of the day before
+        ev[^1] = Srum(4, @"C:\App\sync.exe", 400 * MB, hour: 0);
+        f = One(Go(ev), "AIRGAP-UPLOAD-OUTLIER");
+        Assert.Contains($"({T0.Date.AddDays(3):yyyy-MM-dd})", f.Title);
+        Assert.Contains("un interval este socotit în ziua în care a început", f.Description);
     }
 
     [Fact]

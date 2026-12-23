@@ -54,7 +54,7 @@ public sealed class SrumResourceUseTests
         Assert.Equal((EvidenceStatus.Success, 1, 0), (r.Status, r.Records, r.MalformedRecords));
         Assert.Empty(r.Gaps);
         var e = Assert.Single(rows);
-        Assert.Equal($"SRUM: programul unealta.exe, contul {Sid}: prezent în 3 ore ale zilei 2026-12-01 (UTC); a citit 3 MB și a scris 501.500 B pe disc, din care în prim-plan a citit 2 MB și a scris 500.000 B " +
+        Assert.Equal($"SRUM: programul unealta.exe, contul {Sid}: prezent în 3 ore, între 2026-12-01 07:19 și 15:19 (UTC); a citit 3 MB și a scris 501.500 B pe disc, din care în prim-plan a citit 2 MB și a scris 500.000 B " +
                      "(contoarele Windows pe oră, nu momentul rulării)", e.Summary);
         Assert.Equal(("SRUM resurse", "unealta.exe", Path, Sid, "EV-1"), (e.Source, e.Process, e.Path, e.User, e.EvidenceId));
         Assert.Equal(new DateTimeOffset(At(1, 8)), e.Time.Utc);
@@ -70,7 +70,7 @@ public sealed class SrumResourceUseTests
     [Fact]
     public void Another_program_another_account_and_another_day_are_other_rows()
     {
-        var (rows, _) = Sum(H(At(1, 8)), H(At(1, 8), app: Host), H(At(1, 8), user: System), H(At(1, 23, 59)), H(At(2, 0, 0)));
+        var (rows, _) = Sum(H(At(1, 8)), H(At(1, 8), app: Host), H(At(1, 8), user: System), H(At(1, 23, 59)), H(At(2, 1, 0)));
         Assert.Equal(4, rows.Count);
         Assert.Equal(4, rows.Select(e => e.Locator).Distinct().Count());
         Assert.Equal(["2026-12-01", "2026-12-02"], rows.Where(e => e.Process == "unealta.exe" && e.User == Sid).Select(e => e.Fields["Day"]).Order());
@@ -81,10 +81,24 @@ public sealed class SrumResourceUseTests
     {
         var (rows, _) = Sum(H(At(1, 8, 5), bgRead: 10), H(At(1, 8, 45), bgRead: 20));
         var e = Assert.Single(rows);
-        Assert.Contains("prezent într-o oră a zilei 2026-12-01 (UTC); a citit 30 B și a scris 0 B pe disc, totul în fundal (", e.Summary);
+        Assert.Contains("prezent într-o oră, între 2026-12-01 07:05 și 08:45 (UTC); a citit 30 B și a scris 0 B pe disc, totul în fundal (", e.Summary);
         Assert.Equal(("1", "2"), (e.Fields["Hours"], e.Fields["Records"]));
         // all the hours of a day, with the „de” that the number asks for
-        Assert.Contains("prezent în 24 de ore ale zilei", Assert.Single(Sum([.. Enumerable.Range(0, 24).Select(h => H(At(1, h)))]).Rows).Summary);
+        Assert.Contains("prezent în 24 de ore, între 2026-12-01 00:19 și 2026-12-02 00:19 (UTC)", Assert.Single(Sum([.. Enumerable.Range(1, 24).Select(h => H(At(1, 0).AddHours(h)))]).Rows).Summary);
+    }
+
+    [Fact]
+    public void The_hour_before_midnight_is_told_in_the_day_in_which_it_was()
+    {
+        // review R28-7: the time of a row is the end of the hour it counts, so 00:00 on the 10th is the work between 23:00 and 24:00 of the 9th
+        var e = Assert.Single(Sum(H(At(10, 0, 0))).Rows);
+        Assert.Equal("2026-12-09", e.Fields["Day"]);
+        Assert.Contains("prezent într-o oră, între 2026-12-09 23:00 și 2026-12-10 00:00 (UTC);", e.Summary);
+        // an hour that has minutes on both sides of midnight is told with both ends, together with the hours of the day in which it began
+        e = Assert.Single(Sum(H(At(9, 22)), H(At(10, 0))).Rows);
+        Assert.Equal("2026-12-09", e.Fields["Day"]);
+        Assert.Contains("prezent în 2 ore, între 2026-12-09 21:19 și 2026-12-10 00:19 (UTC);", e.Summary);
+        Assert.Equal(["2026-12-09", "2026-12-10"], Sum(H(At(10, 0, 59)), H(At(10, 1, 0))).Rows.Select(r => r.Fields["Day"]));
     }
 
     // ---- nothing, or not everything ----
@@ -218,7 +232,7 @@ public sealed class SrumResourceUseTests
     public void A_million_records_are_kept_only_as_their_sums()
     {
         var use = new SrumResourceUse(SrumResourceUse.MaxGroups, Now);
-        var start = At(1, 0, 0);
+        var start = At(1, 1, 0);
         for (int i = 0; i < 1_000_000; i++) use.Add(H(start.AddHours(i % 48), app: i % 5, bgRead: 1));
         var (rows, r) = Emit(use);
         Assert.Equal((1_000_000L, 10), (use.Records, rows.Count));      // five programs, two days
@@ -259,7 +273,10 @@ public sealed class SrumResourceUseTests
         var (rows, r) = Sum(H(At(1, 8), bgRead: 5), H(At(1, 9), bgRead: 7) with { OleTime = time });
         Assert.Equal("5", Assert.Single(rows).Fields["BackgroundBytesRead"]);
         Assert.Equal((1, EvidenceStatus.Partial), (r.MalformedRecords, r.Status));
-        Assert.StartsWith("1 înregistrare are o oră care nu poate fi reală", Assert.Single(r.Gaps).Reason);
+        var gap = Assert.Single(r.Gaps);
+        Assert.StartsWith("1 înregistrare are o oră care nu poate fi reală și nu a fost numărată: 1 ", gap.Reason);       // and with what kind of date
+        Assert.EndsWith(time is not { } t || !(Math.Abs(t) < 2_958_466) ? "fără o dată din calendar" : t < 41_000 ? "dinaintea anului 2012, când SRUM nu exista" : "de după colectare (2026-12-24, UTC)", gap.Reason);
+        Assert.Contains("dacă ceasul stației a fost greșit", gap.Impact);
         // alone it is not „no records”
         Assert.Equal(EvidenceStatus.Partial, Sum(H(At(1, 9)) with { OleTime = time }).Result.Status);
     }
