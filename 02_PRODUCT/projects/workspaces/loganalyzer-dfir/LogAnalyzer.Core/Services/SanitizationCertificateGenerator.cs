@@ -95,7 +95,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine($"  Tip:                        {data.DeviceVendor}");
             sb.AppendLine($"  Nume:                       {data.DeviceModel}");
             sb.AppendLine($"  Număr de serie declarat:    {SanitizationCertificateData.OrUndeclared(data.HardwareSerialNumber)}");
-            sb.AppendLine($"  Octeți suprascriși:         {data.DeviceCapacityBytes:N0} bytes ({(double)data.DeviceCapacityBytes / (1024 * 1024 * 1024):F2} GB)");
+            sb.AppendLine($"  Octeți suprascriși:         {LogAnalyzer.Dfir.Language.RoText.Count(data.DeviceCapacityBytes, "octet", "octeți")} ({LogAnalyzer.Dfir.Language.RoText.Number((double)data.DeviceCapacityBytes / (1024 * 1024 * 1024), "F2")} GB)");
             sb.AppendLine($"  Calculatorul folosit:       {data.SystemHostId}");
             sb.AppendLine();
             sb.AppendLine("--------------------------------------------------------------------------------");

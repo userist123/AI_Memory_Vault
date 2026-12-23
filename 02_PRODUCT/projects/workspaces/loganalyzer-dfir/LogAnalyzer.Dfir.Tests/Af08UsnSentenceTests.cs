@@ -32,7 +32,7 @@ public sealed class Af08UsnSentenceTests
     public void Capped_channel_without_usn_gives_two_separate_sentences_the_ws01_combination()
     {
         var reason = Af08(Summary(93_913, 0));
-        var channel = $"stație instalată sau actualizată masiv în ultimele 30 de zile: {93_913:N0} fișiere de sistem noi, doar primele {20_000:N0} verificate cu USN.";
+        var channel = "stație instalată sau actualizată masiv în ultimele 30 de zile: 93.913 fișiere de sistem noi, doar primele 20.000 verificate cu USN.";
         Assert.Contains(channel + " Jurnalul USN nu a fost analizat: ", reason);
         Assert.DoesNotContain("USN. fără jurnal USN", reason);
         Assert.DoesNotContain(". f", reason);
@@ -44,7 +44,7 @@ public sealed class Af08UsnSentenceTests
     public void Capped_channel_with_usn_says_the_journal_was_analysed_in_its_own_sentence()
     {
         var reason = Af08(Summary(93_913, 0), UsnOp(10), UsnOp(20));
-        Assert.Contains($"doar primele {20_000:N0} verificate cu USN. Jurnalul USN a fost analizat (", reason);
+        Assert.Contains("doar primele 20.000 verificate cu USN. Jurnalul USN a fost analizat (", reason);
         Assert.DoesNotContain("nu a fost analizat", reason);
         Assert.DoesNotMatch(new Regex(@"\. \p{Ll}"), reason);
     }

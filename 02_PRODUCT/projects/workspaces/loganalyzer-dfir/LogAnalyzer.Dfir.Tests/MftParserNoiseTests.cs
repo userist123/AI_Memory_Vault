@@ -238,7 +238,7 @@ public sealed class MftParserNoiseTests : IDisposable
         var af = AntiForensics.Evaluate([s], []).Single(c => c.Id == "AF08");
         Assert.Equal(AntiForensicResult.Undetermined, af.Result);
         Assert.Contains("stație instalată sau actualizată masiv", af.Reason);
-        Assert.Contains(99000.ToString("N0"), af.Reason); Assert.Contains(20000.ToString("N0"), af.Reason);
+        Assert.Contains("99.000 de fișiere de sistem noi, doar primele 20.000 verificate cu USN", af.Reason);
     }
 
     private static TimelineEvent ChannelEv(string id, string path, string si, string fn)

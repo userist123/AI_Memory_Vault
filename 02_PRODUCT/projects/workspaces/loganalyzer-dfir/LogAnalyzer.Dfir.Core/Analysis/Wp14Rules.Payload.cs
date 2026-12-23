@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
@@ -214,7 +213,7 @@ public static partial class Wp14Rules
                 var runnable = files.Where(e => HasExtension(l.RunnableExtensions, e.RelativePath)).ToList();
                 var times = recent.Select(e => (e.LastWriteUtc ?? e.CreatedUtc)!.Value).OrderBy(t => t).ToList();
                 var size = files.Sum(e => e.Size);
-                var desc = $"Pe suportul {m.Identity} există folderul ascuns „{dir}”, care conține {LogAnalyzer.Dfir.Language.RoText.Count(files.Count, "fișier", "fișiere")} ({size.ToString("N0", CultureInfo.InvariantCulture)} octeți), dintre care {recent.Count} fișiere de date (documente, arhive, imagini) modificate în ultimele {l.MailboxRecentDays} zile " +
+                var desc = $"Pe suportul {m.Identity} există folderul ascuns „{dir}”, care conține {LogAnalyzer.Dfir.Language.RoText.Count(files.Count, "fișier", "fișiere")} ({LogAnalyzer.Dfir.Language.RoText.Count(size, "octet", "octeți")}), dintre care {recent.Count} fișiere de date (documente, arhive, imagini) modificate în ultimele {l.MailboxRecentDays} zile " +
                            $"({LogAnalyzer.Dfir.Language.CaseClock.Span(times[0], times[^1])}): {string.Join(", ", recent.Take(6).Select(e => WinPath.GetFileName(e.RelativePath)))}{(recent.Count > 6 ? " …" : "")}" +
                            (runnable.Count > 0 ? $"; în același folder sunt și {LogAnalyzer.Dfir.Language.RoText.Count(runnable.Count, "fișier", "fișiere")} care rulează la deschidere ({string.Join(", ", runnable.Take(3).Select(e => WinPath.GetFileName(e.RelativePath)))})" : "") + ". " +
                            "Programele dăunătoare care trec granița unei rețele izolate pe stick-uri folosesc un folder ascuns de pe suport ca „cutie poștală”: copiază acolo documente de pe stația izolată și le scot când stick-ul ajunge pe o stație conectată. " +
@@ -265,7 +264,7 @@ public static partial class Wp14Rules
             var profile = g.FirstOrDefault(x => !x.OnMedia);
             var title = mediaLocs >= 2 ? $"Același fișier pe mai multe suporturi amovibile: {name}" : $"Același fișier pe un suport amovibil și în {profile!.Location}: {name}";
             var times = g.Select(x => x.Time).Where(t => t is not null).Select(t => t!.Value).OrderBy(t => t).ToList();
-            var desc = $"Fișierul „{name}” ({g[0].Size.ToString("N0", CultureInfo.InvariantCulture)} octeți) apare în {LogAnalyzer.Dfir.Language.RoText.Count(locations.Count, "loc", "locuri")}: {string.Join("; ", g.Take(8).Select(x => $"{x.Location} ({x.Display})"))}{(g.Count > 8 ? " …" : "")}. " +
+            var desc = $"Fișierul „{name}” ({LogAnalyzer.Dfir.Language.RoText.Count(g[0].Size, "octet", "octeți")}) apare în {LogAnalyzer.Dfir.Language.RoText.Count(locations.Count, "loc", "locuri")}: {string.Join("; ", g.Take(8).Select(x => $"{x.Location} ({x.Display})"))}{(g.Count > 8 ? " …" : "")}. " +
                        $"Potrivire: {(byHash ? "același SHA-256 (același conținut, chiar dacă numele diferă)" : "același nume și aceeași dimensiune (fără hash comun, deci conținutul nu este confirmat)")}. " +
                        "Același fișier copiat pe mai multe suporturi sau adus de pe un suport în profilul utilizatorului este felul în care un program dăunător de pe stick-uri se răspândește sau în care un fișier trece dintr-o zonă în alta. " +
                        "Listarea nu arată cine a copiat fișierul, în ce ordine și pe ce stație.";

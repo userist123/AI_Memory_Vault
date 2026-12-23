@@ -43,7 +43,7 @@ public sealed class YaraLite
     public static YaraLite Parse(string text, string source = "inline", TimeSpan? matchTimeout = null)
     {
         var name = Path.GetFileName(source);
-        if (text.Length > MaxTextChars) throw new FormatException($"{name}: fișierul depășește limita de {MaxTextChars:N0} de caractere.");
+        if (text.Length > MaxTextChars) throw new FormatException($"{name}: fișierul depășește limita de {LogAnalyzer.Dfir.Language.RoText.Count(MaxTextChars, "caracter", "caractere")}.");
         try { return ParseText(text, source, matchTimeout); }
         catch (RegexMatchTimeoutException ex) { throw new FormatException($"{name}: textul regulii nu a putut fi analizat în timpul permis.", ex); }
         catch (OverflowException ex) { throw new FormatException($"{name}: un număr din condiție este prea mare.", ex); }
@@ -396,7 +396,7 @@ public sealed class YaraLite
             catch (RegexMatchTimeoutException ex)
             {
                 var timeout = new RuleTimeout(rule.Identity.RuleId, rule.Identity.Title,
-                    $"un șir al regulii {rule.Name} a depășit {ex.MatchTimeout.TotalSeconds:0.##} s pe {data.LongLength:N0} octeți; regula nu a fost evaluată pe acest conținut", evidenceId, "file");
+                    $"un șir al regulii {rule.Name} a depășit {LogAnalyzer.Dfir.Language.RoText.Number(ex.MatchTimeout.TotalSeconds, "0.##")} s pe {LogAnalyzer.Dfir.Language.RoText.Count(data.LongLength, "octet", "octeți")}; regula nu a fost evaluată pe acest conținut", evidenceId, "file");
                 if (timeouts is null) throw new RuleEvaluationTimeoutException(timeout, ex);
                 timeouts.Add(timeout);
                 meter?.Pause();

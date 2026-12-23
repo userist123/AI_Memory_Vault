@@ -42,7 +42,7 @@ public static class HashSetImporter
         {
             var len = new FileInfo(path).Length;
             if (len > options.MaxFileBytes)
-                return new HashSetImportResult { Error = $"Fișierul are {len:N0} octeți, peste limita de {options.MaxFileBytes:N0}. Împărțiți lista în fișiere mai mici sau măriți limita." };
+                return new HashSetImportResult { Error = $"Fișierul are {RoText.Count(len, "octet", "octeți")}, peste limita de {RoText.Number(options.MaxFileBytes)}. Împărțiți lista în fișiere mai mici sau măriți limita." };
             // One read: the SHA-256 of the source is computed from the very bytes that are parsed (no second read that could see another file).
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan);
             using var hashing = new HashingStream(fs);
@@ -85,7 +85,7 @@ public static class HashSetImporter
             }
             return true;
         }
-        HashSetImportResult Over() => new() { Error = $"Lista depășește limita de {options.MaxEntries:N0} intrări (oprit la linia {lineNo}). Nu s-a importat nimic; împărțiți lista sau măriți limita.", LinesRead = lineNo };
+        HashSetImportResult Over() => new() { Error = $"Lista depășește limita de {RoText.Count(options.MaxEntries, "intrare", "intrări")} (oprit la linia {lineNo}). Nu s-a importat nimic; împărțiți lista sau măriți limita.", LinesRead = lineNo };
 
         while ((line = reader.ReadLine()) is not null)
         {

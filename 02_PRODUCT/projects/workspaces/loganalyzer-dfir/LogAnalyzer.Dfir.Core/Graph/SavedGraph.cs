@@ -37,7 +37,7 @@ public static class SavedGraph
     {
         if (!File.Exists(path)) return null;
         var size = new FileInfo(path).Length;
-        if (size > MaxFileBytes) throw new InvalidDataException($"graph.json are {size:N0} octeți, peste limita de {MaxFileBytes:N0}; nu a fost citit");
+        if (size > MaxFileBytes) throw new InvalidDataException($"graph.json are {LogAnalyzer.Dfir.Language.RoText.Count(size, "octet", "octeți")}, peste limita de {LogAnalyzer.Dfir.Language.RoText.Number(MaxFileBytes)}; nu a fost citit");
         Snapshot? s;
         using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) s = JsonSerializer.Deserialize<Snapshot>(fs);
         if (s is not { Entities: { } nodes, Relationships: { } edges }) throw new InvalidDataException("graph.json nu are lista entităților sau a legăturilor");

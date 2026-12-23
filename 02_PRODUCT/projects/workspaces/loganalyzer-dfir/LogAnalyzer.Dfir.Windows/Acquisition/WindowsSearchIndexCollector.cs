@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Parsers;
 
@@ -133,7 +134,7 @@ public sealed class WindowsSearchIndexCollector : ICollector
                 while ((n = src.Read(buf, 0, (int)Math.Min(buf.Length, max + 1 - total))) > 0) { ct.ThrowIfCancellationRequested(); dst.Write(buf, 0, n); total += n; if (total > max) break; }
                 tooBig = total > max;
             }
-            if (tooBig) { File.Delete(dest); return $"peste plafonul de {max:N0} octeți în copia de umbră; necopiat"; }
+            if (tooBig) { File.Delete(dest); return $"peste plafonul de {RoText.Count(max, "octet", "octeți")} în copia de umbră; necopiat"; }
             return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -195,7 +196,7 @@ public sealed class WindowsSearchIndexCollector : ICollector
             var fi = new FileInfo(path);
             if (!fi.Exists) return false;
             if (fi.Attributes.HasFlag(FileAttributes.ReparsePoint)) { o.Errors.Add($"{name} este o legătură (reparse point), nu este urmată"); return false; }
-            if (fi.Length > maxBytes) { o.Errors.Add($"{name}: {fi.Length:N0} octeți, peste plafonul de {maxBytes:N0}; notat, necopiat"); return false; }
+            if (fi.Length > maxBytes) { o.Errors.Add($"{name}: {RoText.Count(fi.Length, "octet", "octeți")}, peste plafonul de {RoText.Number(maxBytes)}; notat, necopiat"); return false; }
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)

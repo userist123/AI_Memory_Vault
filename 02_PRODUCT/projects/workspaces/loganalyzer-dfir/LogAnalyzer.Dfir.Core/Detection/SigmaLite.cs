@@ -140,7 +140,7 @@ public sealed class SigmaLite
 
     private void Add(string name, string yaml)
     {
-        if (yaml.Length > SafeYamlLimits.Rule.MaxChars) throw new FormatException($"{name}: fișierul depășește limita de {SafeYamlLimits.Rule.MaxChars:N0} de caractere.");
+        if (yaml.Length > SafeYamlLimits.Rule.MaxChars) throw new FormatException($"{name}: fișierul depășește limita de {RoText.Count(SafeYamlLimits.Rule.MaxChars, "caracter", "caractere")}.");
         var segments = SplitDocuments(yaml);
         if (segments.Count == 0) throw new FormatException($"{name}: nu este o regulă Sigma.");
         // one document: the hash stays the hash of the file, and a "---" at its start or end does not make it a second document

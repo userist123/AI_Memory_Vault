@@ -1,5 +1,6 @@
 using System.Globalization;
 using LogAnalyzer.Dfir.FileSystem.Ntfs;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
 
@@ -110,13 +111,13 @@ public sealed class I30Parser : EvidenceParserBase
         {
             result.MalformedRecords++;
             result.Gaps.Add(new EvidenceGap(artifact, EvidenceStatus.Partial, "Fișierul $I30 se termină în mijlocul unui bloc INDX",
-                $"Blocul de după offset {blockIndex * (long)blockSize:N0} lipsește sau e incomplet", "Reexportul $INDEX_ALLOCATION întreg", "Posibil"));
+                $"Blocul de după offset {RoText.Number(blockIndex * (long)blockSize)} lipsește sau e incomplet", "Reexportul $INDEX_ALLOCATION întreg", "Posibil"));
         }
         if (malformed > 0)
-            result.Gaps.Add(new EvidenceGap(artifact, EvidenceStatus.Partial, $"{malformed:N0} blocuri INDX nevalide ({fixupErrors:N0} cu fixup nepotrivit, {badEntryBlocks:N0} cu o intrare ilizibilă; antet, USA sau node header incoerente)",
+            result.Gaps.Add(new EvidenceGap(artifact, EvidenceStatus.Partial, $"{RoText.Count(malformed, "bloc INDX nevalid", "blocuri INDX nevalide")} ({RoText.Number(fixupErrors)} cu fixup nepotrivit, {RoText.Number(badEntryBlocks)} cu o intrare ilizibilă; antet, USA sau node header incoerente)",
                 "Intrările acestor blocuri nu au fost citite (cele dinainte de o intrare ilizibilă se emit)", "Un alt export al aceluiași $I30", "Posibil"));
         if (blocksNotRead > 0)
-            result.Gaps.Add(new EvidenceGap(artifact, EvidenceStatus.Partial, $"Plafon de blocuri atins: {_maxBlocks:N0} blocuri citite, {blocksNotRead:N0} blocuri necitite",
+            result.Gaps.Add(new EvidenceGap(artifact, EvidenceStatus.Partial, $"Plafon de blocuri atins: {RoText.Count(_maxBlocks, "bloc citit", "blocuri citite")}, {RoText.Count(blocksNotRead, "bloc necitit", "blocuri necitite")}",
                 "Intrările blocurilor necitite lipsesc", "Un export filtrat", "Posibil"));
 
         // ---- the directory this index belongs to: the common parent of the allocated keys ----
@@ -166,7 +167,7 @@ public sealed class I30Parser : EvidenceParserBase
                     $"$INDEX_ROOT al directorului {dir.FileId}: " + string.Join("; ", new[]
                     {
                         rootProblem is null ? null : $"nu a putut fi citit integral ({rootProblem})",
-                        rootRejected > 0 ? $"{rootRejected:N0} intrări cu alt părinte nu au fost emise" : null,
+                        rootRejected > 0 ? RoText.Count(rootRejected, "intrare cu alt părinte nu a fost emisă", "intrări cu alt părinte nu au fost emise") : null,
                     }.Where(s => s is not null)),
                     "Intrările de după problemă din rădăcina indexului lipsesc", "Un alt export al $MFT", "Posibil"));
             }
@@ -196,13 +197,13 @@ public sealed class I30Parser : EvidenceParserBase
         }
         long notEmitted = allocTotal + slackTotal + rootTotal - emitted;
         if (notEmitted > 0)
-            result.Gaps.Add(new EvidenceGap(artifact, EvidenceStatus.Partial, $"Plafon de evenimente atins: {emitted:N0} emise din {allocTotal + slackTotal + rootTotal:N0} intrări ({notEmitted:N0} neemise, în ordinea fișierului)",
+            result.Gaps.Add(new EvidenceGap(artifact, EvidenceStatus.Partial, $"Plafon de evenimente atins: {RoText.Number(emitted)} emise din {RoText.Count(allocTotal + slackTotal + rootTotal, "intrare", "intrări")} ({RoText.Number(notEmitted)} neemise, în ordinea fișierului)",
                 "Intrările neemise sunt doar numărate în rezumat", "Un export filtrat", "Posibil"));
 
         sink.Add(new TimelineEvent
         {
             Time = Timestamp.Unknown(), Source = "I30", EvidenceId = item.EvidenceId, Process = "", Path = "",
-            Summary = $"$I30: {blocks:N0} blocuri de {blockSize:N0} octeți, {allocTotal:N0} intrări alocate (+{rootTotal:N0} din $INDEX_ROOT), {slackTotal:N0} resturi în slack, {malformed:N0} blocuri nevalide; verificare $MFT: {gate}",
+            Summary = $"$I30: {RoText.Count(blocks, "bloc", "blocuri")} de {RoText.Count(blockSize, "octet", "octeți")}, {RoText.Count(allocTotal, "intrare alocată", "intrări alocate")} (+{RoText.Number(rootTotal)} din $INDEX_ROOT), {RoText.Count(slackTotal, "rest", "resturi")} în slack, {RoText.Count(malformed, "bloc nevalid", "blocuri nevalide")}; verificare $MFT: {gate}",
             TimeSemantics = "rezumatul analizei $I30", TemporalType = TemporalType.Derived, Classification = Classification.Direct, Confidence = Confidence.High,
             Locator = "summary",
             Fields =
@@ -375,7 +376,7 @@ public sealed class I30Parser : EvidenceParserBase
             foreach (var (n, l) in ext)
                 if (result.TryGetValue(n, out var info) && info.State == NtfsRecordState.Ok)
                     foreach (var (seq, nm) in l) if (seq == info.Sequence) info.Names.Add(nm);
-            state = $"used ({number:N0} înregistrări de {size:N0} octeți)";
+            state = $"used ({RoText.Count((long)number, "înregistrare", "înregistrări")} de {RoText.Count(size, "octet", "octeți")})";
             return result;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)

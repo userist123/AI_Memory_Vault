@@ -23,7 +23,7 @@ namespace LogAnalyzer.Core.Services
 
         /// <summary>What the summary of the risk page adds with a case on the pages: where the numbers come from.</summary>
         public static string Sources(int findings, int eventsInFindings) =>
-            $" Surse: constatările cazului deschis ({findings:N0}) și analiza evenimentelor din copiile EVTX ale cazului. " +
-            $"Evenimentele deja cuprinse într-o constatare ({eventsInFindings:N0}) nu sunt numărate a doua oară în scor.";
+            $" Surse: constatările cazului deschis ({LogAnalyzer.Dfir.Language.RoText.Number(findings)}) și analiza evenimentelor din copiile EVTX ale cazului. " +
+            $"Evenimentele deja cuprinse într-o constatare ({LogAnalyzer.Dfir.Language.RoText.Number(eventsInFindings)}) nu sunt numărate a doua oară în scor.";
     }
 }

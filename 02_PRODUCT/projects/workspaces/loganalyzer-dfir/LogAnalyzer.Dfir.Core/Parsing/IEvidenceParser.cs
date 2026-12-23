@@ -106,7 +106,7 @@ public abstract class EvidenceParserBase : IEvidenceParser
             if (size > Descriptor.MaxInputBytes)
             {
                 r.Status = EvidenceStatus.Failed;
-                r.Error = $"{TooLargeReason} ({size:N0} octeți; limita parserului {Descriptor.ParserId} este {Descriptor.MaxInputBytes:N0})";
+                r.Error = $"{TooLargeReason} ({RoText.Count(size, "octet", "octeți")}; limita parserului {Descriptor.ParserId} este {RoText.Number(Descriptor.MaxInputBytes)})";
                 r.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Failed, r.Error,
                     "Proba nu a fost interpretată de acest parser (citirea ei integrală în memorie nu este sigură)",
                     "O unealtă dedicată sau un export filtrat al aceleiași surse", "Posibil, cu altă unealtă"));

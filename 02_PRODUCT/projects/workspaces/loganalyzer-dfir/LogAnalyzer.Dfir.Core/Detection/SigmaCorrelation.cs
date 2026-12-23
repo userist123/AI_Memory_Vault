@@ -176,7 +176,7 @@ public sealed class SigmaCorrelation
                 if (k == "gte" && num == 0) throw new FormatException($"{who}: condition.gte 0 este îndeplinit mereu și nu este acceptat.");
                 // a group is cut at MaxEventsPerGroup events: a higher threshold could never be reached, and the rule would look clean
                 if (k == "gt" ? num >= MaxEventsPerGroup : num > MaxEventsPerGroup)
-                    throw new FormatException($"{who}: condition.{k} {num} nu poate fi atins: se evaluează cel mult {MaxEventsPerGroup:N0} de evenimente într-un grup.");
+                    throw new FormatException($"{who}: condition.{k} {num} nu poate fi atins: se evaluează cel mult {RoText.Count(MaxEventsPerGroup, "eveniment", "evenimente")} într-un grup.");
                 if (k == "gt") gt = num; else if (k == "gte") gte = num; else eq = num;
             }
             if (gt is null && gte is null && eq is null) throw new FormatException($"{who}: condition trebuie să aibă gt, gte sau eq.");
@@ -274,7 +274,7 @@ public sealed class SigmaCorrelation
         {
             if (run.Hits.Count >= MaxResults)
             {
-                run.Gaps.Add($"corelarea „{Title}”: s-au raportat doar primele {MaxResults:N0} de rezultate; grupurile următoare nu au fost evaluate.");
+                run.Gaps.Add($"corelarea „{Title}”: s-au raportat doar primele {RoText.Count(MaxResults, "rezultat", "rezultate")}; grupurile următoare nu au fost evaluate.");
                 break;
             }
             var ordered = g.OrderBy(it => it.T).ThenBy(it => it.Ev.EvidenceId, StringComparer.Ordinal).ThenBy(it => it.Ev.Locator, StringComparer.Ordinal).ToList();
@@ -282,7 +282,7 @@ public sealed class SigmaCorrelation
             var label = groupValues.Count == 0 ? "toate evenimentele" : string.Join(", ", groupValues.Select(v => $"{v.f}={(v.Item2.Length == 0 ? "(gol)" : v.Item2)}"));
             if (ordered.Count > MaxEventsPerGroup)
             {
-                run.Gaps.Add($"corelarea „{Title}”, grupul {label}: {ordered.Count:N0} de evenimente; doar primele {MaxEventsPerGroup:N0} în ordine cronologică au fost luate în calcul.");
+                run.Gaps.Add($"corelarea „{Title}”, grupul {label}: {RoText.Count(ordered.Count, "eveniment", "evenimente")}; doar primele {RoText.Number(MaxEventsPerGroup)} în ordine cronologică au fost luate în calcul.");
                 ordered = ordered.Take(MaxEventsPerGroup).ToList();
             }
             EvaluateGroup(ordered, groupValues, run);

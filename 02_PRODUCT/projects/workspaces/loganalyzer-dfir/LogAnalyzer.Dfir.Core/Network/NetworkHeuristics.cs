@@ -133,7 +133,7 @@ public static class NetworkHeuristics
                 int.TryParse(F(best.E, "ProcessId"), out var pid) ? pid : best.E.Pid, n.Src, n.SrcPort, n.Dst, n.DstPort, Math.Round((best.T - n.T).TotalSeconds, 3), reasons));
             if (links.Count >= MaxLinks)
             {
-                gaps.Add(new EvidenceGap("Corelarea proces–rețea", EvidenceStatus.Partial, $"limita de {MaxLinks:N0} legături atinsă", "Restul conexiunilor nu au fost legate de procese", "Restrângeți intervalul analizat", "Posibil"));
+                gaps.Add(new EvidenceGap("Corelarea proces–rețea", EvidenceStatus.Partial, $"limita de {LogAnalyzer.Dfir.Language.RoText.Count(MaxLinks, "legătură", "legături")} atinsă", "Restul conexiunilor nu au fost legate de procese", "Restrângeți intervalul analizat", "Posibil"));
                 break;
             }
         }

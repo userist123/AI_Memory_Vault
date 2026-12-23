@@ -55,7 +55,7 @@ public sealed class UserActivityContext
     {
         if (!File.Exists(path)) return null;
         var size = new FileInfo(path).Length;
-        if (size > MaxFileBytes) throw new InvalidDataException($"user_activity.json are {size:N0} octeți, peste limita de {MaxFileBytes:N0}; nu a fost citit");
+        if (size > MaxFileBytes) throw new InvalidDataException($"user_activity.json are {LogAnalyzer.Dfir.Language.RoText.Count(size, "octet", "octeți")}, peste limita de {LogAnalyzer.Dfir.Language.RoText.Number(MaxFileBytes)}; nu a fost citit");
         var c = JsonSerializer.Deserialize<UserActivityContext>(File.ReadAllText(path), Json.Options) ?? throw new JsonException("user_activity.json este gol");
         SchemaVersions.Accept(c.SchemaVersion, "user_activity.json");
         return c;
