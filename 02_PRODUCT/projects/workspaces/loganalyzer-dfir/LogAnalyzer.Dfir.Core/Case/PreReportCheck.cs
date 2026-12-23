@@ -17,6 +17,16 @@ public sealed record PreReportCheck(int Ok, int Changed, int Missing, int Unveri
     /// <summary>Transfer register: not every transfer of the register was compared, so an „OK” does not speak for the whole register.</summary>
     public bool Partial { get; init; }
 
+    /// <summary>Reports the application saved in the case earlier: not evidence, never counted above; a changed or lost one is still said, as what it is.</summary>
+    public int DocumentsChanged { get; init; }
+    public int DocumentsMissing { get; init; }
+
+    public string DocumentsNote => DocumentsChanged + DocumentsMissing == 0 ? ""
+        : $" Fișiere de raport salvate anterior de aplicație în caz (nu sunt probe): {DocumentsChanged} modificate · {DocumentsMissing} lipsă.";
+
+    /// <summary>The evidence index entries that are the application's own reports.</summary>
+    public static bool IsApplicationDocument(string sourceType) => sourceType is "control_report" or "control_report_pdf";
+
     /// <summary>True when the report must not use "confirmat" wording.</summary>
     public bool BlocksConfirmed => Changed > 0 || Missing > 0 || ChainBroken;
 
@@ -31,7 +41,7 @@ public sealed record PreReportCheck(int Ok, int Changed, int Missing, int Unveri
                        (Unverified > 0 ? $" · {Unverified} neverificabile" : "") + (ChainBroken ? " · lanț de custodie sau audit RUPT" : "") + ".";
             if (BlocksConfirmed)
                 line += " Formularea „confirmat” este blocată în acest raport: cel puțin o probă nu mai este cea achiziționată.";
-            return line;
+            return line + DocumentsNote;
         }
     }
 
@@ -41,12 +51,19 @@ public sealed record PreReportCheck(int Ok, int Changed, int Missing, int Unveri
         if (ws is null) return new(0, 0, 0, 0, false, false, DateTimeOffset.UtcNow, "raport generat fără caz, nu există probe de reverificat");
         var r = ws.Recheck(ct);
         bool broken = r.Chains.Custody.Status == ChainStatus.Broken || r.Chains.Audit.Status == ChainStatus.Broken;
+        var documents = ws.LoadEvidence().Where(e => IsApplicationDocument(e.SourceType)).Select(e => e.EvidenceId).ToHashSet(StringComparer.Ordinal);
+        var acquired = r.Evidence.Where(e => !documents.Contains(e.EvidenceId)).ToList();
+        var own = r.Evidence.Where(e => documents.Contains(e.EvidenceId)).ToList();
         var check = new PreReportCheck(
-            r.Evidence.Count(e => e.Status == EvidenceCheckStatus.Intact),
-            r.Evidence.Count(e => e.Status == EvidenceCheckStatus.Modified),
-            r.Evidence.Count(e => e.Status == EvidenceCheckStatus.Missing),
-            r.Evidence.Count(e => e.Status is EvidenceCheckStatus.NoBaseline or EvidenceCheckStatus.Unreadable),
-            true, broken, r.AtUtc, $"caz {ws.Info.CaseId}");
+            acquired.Count(e => e.Status == EvidenceCheckStatus.Intact),
+            acquired.Count(e => e.Status == EvidenceCheckStatus.Modified),
+            acquired.Count(e => e.Status == EvidenceCheckStatus.Missing),
+            acquired.Count(e => e.Status is EvidenceCheckStatus.NoBaseline or EvidenceCheckStatus.Unreadable),
+            true, broken, r.AtUtc, $"caz {ws.Info.CaseId}")
+        {
+            DocumentsChanged = own.Count(e => e.Status == EvidenceCheckStatus.Modified),
+            DocumentsMissing = own.Count(e => e.Status == EvidenceCheckStatus.Missing),
+        };
         ws.Audit("report.precheck", check.Line);
         return check;
     }

@@ -97,7 +97,7 @@ public sealed class Wp18FlowTests : IDisposable
         Assert.Equal("A04", Assert.Single(cmp.New).Id);
         Assert.Empty(cmp.Removed);
         Assert.Equal(1, cmp.Unchanged);
-        Assert.Contains("1 înrăutățită, 1 îmbunătățită, 1 nouă", cmp.Summary);
+        Assert.Contains("1 înrăutățită, 1 remediată, 1 nouă", cmp.Summary);
     }
 
     [Fact]

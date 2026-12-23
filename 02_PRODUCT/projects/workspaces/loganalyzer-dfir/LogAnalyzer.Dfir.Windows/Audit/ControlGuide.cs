@@ -46,7 +46,8 @@ public static class ControlPeriods
 }
 
 /// <summary>A control saved earlier in the station's case (Control/CONTROL_&lt;date&gt;/control_report.json), as far as the checks are concerned.</summary>
-public sealed record PreviousControl(string Folder, DateTimeOffset CollectedUtc, string Host, IReadOnlyList<ControlCheck> Checks, IReadOnlyList<CorrectiveAction>? Actions = null)
+public sealed record PreviousControl(string Folder, DateTimeOffset CollectedUtc, string Host, IReadOnlyList<ControlCheck> Checks, IReadOnlyList<CorrectiveAction>? Actions = null,
+    IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult>? Manual = null)
 {
     public string Label => $"{ReportClock.Stamp(CollectedUtc)} · {LogAnalyzer.Dfir.Language.RoText.CountFem(Checks.Count(c => c.Status != ControlStatus.NuSeAplica), "verificare", "verificări")}";
 }
@@ -55,7 +56,7 @@ public static class ControlArchive
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, Converters = { new JsonStringEnumConverter() } };
 
-    private sealed class ReportFile { public FactsPart? Facts { get; set; } public List<ControlCheck>? Checks { get; set; } public List<CorrectiveAction>? CorrectiveActions { get; set; } }
+    private sealed class ReportFile { public FactsPart? Facts { get; set; } public List<ControlCheck>? Checks { get; set; } public List<CorrectiveAction>? CorrectiveActions { get; set; } public List<LogAnalyzer.Dfir.Flow.ManualCheckResult>? ManualChecks { get; set; } }
     private sealed class FactsPart { public string Host { get; set; } = ""; public DateTimeOffset CollectedUtc { get; set; } }
 
     /// <summary>The saved versions of one control, the newest first.</summary>
@@ -96,7 +97,7 @@ public static class ControlArchive
                     {
                         var r = JsonSerializer.Deserialize<ReportFile>(File.ReadAllText(json), Json);
                         if (r?.Facts is null || r.Checks is null) { damaged.Add($"{Path.GetFileName(json)}: conținut incomplet"); continue; }
-                        list.Add(new PreviousControl(folder, r.Facts.CollectedUtc, r.Facts.Host, r.Checks, r.CorrectiveActions));
+                        list.Add(new PreviousControl(folder, r.Facts.CollectedUtc, r.Facts.Host, r.Checks, r.CorrectiveActions, r.ManualChecks));
                         if (damaged.Count > 0) older.Add($"{Path.GetFileName(folder)}: {Path.GetFileName(versions[0])} este deteriorat sau nu poate fi citit; s-a folosit {Path.GetFileName(json)}.");
                         damaged.Clear();
                         break;
@@ -128,8 +129,14 @@ public sealed record ControlComparison(DateTimeOffset PreviousUtc, IReadOnlyList
 {
     public const string NoLongerApplies = "nu se mai aplică (ediție diferită)", AppliesNow = "se aplică acum (ediție diferită)";
 
+    /// <summary>The controller's answers at the previous control, recalled beside its questions.</summary>
+    public IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult> PreviousManual { get; init; } = [];
+
+    /// <summary>Non-conformities that became CONFORM: the only change for the better that is a repair.</summary>
+    public IReadOnlyList<CheckChange> Remedied => Better.Where(x => x.Before == ControlStatus.Neconform && x.After == ControlStatus.Conform).ToList();
+
     public string Summary =>
-        $"Față de controlul din {ReportClock.Day(PreviousUtc)}: {N(Worse.Count, "înrăutățită", "înrăutățite")}, {N(Better.Count, "îmbunătățită", "îmbunătățite")}, {N(New.Count, "nouă", "noi")}, {N(Removed.Count, "dispărută", "dispărute")}, {N(Unchanged, "neschimbată", "neschimbate")}"
+        $"Față de controlul din {ReportClock.Day(PreviousUtc)}: {N(Worse.Count, "înrăutățită", "înrăutățite")}, {N(Remedied.Count, "remediată", "remediate")}, {(Better.Count == Remedied.Count ? "" : N(Better.Count - Remedied.Count, "altă schimbare fără remediere constatată", "alte schimbări fără remediere constatată") + ", ")}{N(New.Count, "nouă", "noi")}, {N(Removed.Count, "dispărută", "dispărute")}, {N(Unchanged, "neschimbată", "neschimbate")}"
         + (ApplicabilityChanged.Count > 0 ? $", {ApplicabilityChanged.Count} cu aplicabilitate schimbată (ediție diferită)." : ".");
 
     private static string N(int n, string one, string many) => n == 1 ? "1 " + one : n == 0 ? "0 " + many : LogAnalyzer.Dfir.Language.RoText.Count(n, one, many);
@@ -150,7 +157,13 @@ public sealed record ControlComparison(DateTimeOffset PreviousUtc, IReadOnlyList
         }
         Group("Înrăutățite (noi neconformități sau probleme)", c.Worse, "#b91c1c");
         Group("Verificări noi (nu existau la controlul anterior)", c.New, "#1e293b");
-        Group("Îmbunătățite (remediate)", c.Better, "#15803d");
+        // by what happened: only NECONFORM → CONFORM is a repair
+        List<CheckChange> From(ControlStatus before, Func<ControlStatus, bool> after) => c.Better.Where(x => x.Before == before && after(x.After)).ToList();
+        Group("Remediate (erau NECONFORME, acum sunt CONFORME)", c.Remedied, "#15803d");
+        Group("Neconstatate ca remediate (nu mai sunt NECONFORME, dar nici CONFORME)", From(ControlStatus.Neconform, a => a != ControlStatus.Conform), "#b45309");
+        Group("Verificate acum, nedeterminate la controlul anterior", From(ControlStatus.Nedeterminat, _ => true), "#475569");
+        Group("Erau DE VERIFICAT, acum sunt CONFORME", From(ControlStatus.DeVerificat, a => a == ControlStatus.Conform), "#475569");
+        Group("Erau DE VERIFICAT, acum nu au putut fi verificate", From(ControlStatus.DeVerificat, a => a == ControlStatus.Nedeterminat), "#b45309");
         Group("Dispărute (nu mai sunt evaluate)", c.Removed, "#475569");
         Group("Aplicabilitate schimbată (ediție diferită)", c.ApplicabilityChanged, "#475569");
         return l;
@@ -174,7 +187,7 @@ public sealed record ControlComparison(DateTimeOffset PreviousUtc, IReadOnlyList
         }
         var ids = current.Select(c => c.Id).ToHashSet();
         var removed = previous.Checks.Where(c => !ids.Contains(c.Id)).Select(c => new CheckChange(c.Id, c.Title, c.Status, c.Status, "dispărută")).ToList();
-        return new ControlComparison(previous.CollectedUtc, worse, better, @new, removed, same, applicability);
+        return new ControlComparison(previous.CollectedUtc, worse, better, @new, removed, same, applicability) { PreviousManual = previous.Manual ?? [] };
     }
 }
 
@@ -290,7 +303,7 @@ public static class UndeterminedCauses
     {
         UndeterminedCause.RegulaInstitutiei => "pentru că regula instituției nu este completată în Profilul de proceduri",
         UndeterminedCause.RegistrulInstitutiei => "pentru că registrul instituției nu este completat",
-        UndeterminedCause.CodulAnterior => "pentru că nu s-a introdus codul de ancorare de la controlul anterior",
+        UndeterminedCause.CodulAnterior => "pentru că nu s-a introdus codul de ancorare de pe procesul-verbal anterior (la primul control nu există un asemenea cod)",
         UndeterminedCause.SursaNecitita => "pentru că sursa nu a putut fi citită",
         _ => "din altă cauză, scrisă în dreptul verificării",
     };
@@ -314,6 +327,9 @@ public static class UndeterminedCauses
 public sealed record ControlResultScreen(string Headline, string Problem, string Seriousness, string Trust, string Found, IReadOnlyList<string> NextSteps, string CoverageLine, bool NothingFound)
 {
     public const int MaxNextSteps = 5;
+
+    /// <summary>A step of the screen only: the saved report does not print it.</summary>
+    public const string SaveStep = "Salvați raportul pentru procesul-verbal: PDF și JSON rămân în caz, cu amprentă de integritate.";
 
     public static ControlResultScreen Build(ControlReport r, IReadOnlyList<SectionStatus> profile, ControlComparison? comparison = null)
     {
@@ -341,7 +357,7 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
             : $"Nimic neconform găsit în sursele citite. {coverage}";
         var areas = r.Checks.Where(c => c.Status == ControlStatus.Neconform).Select(c => c.Area).Distinct().ToList();
         string causes = UndeterminedCauses.Describe(r.Checks);
-        string seriousness = nc > 0 ? $"Neconformitățile privesc: {string.Join(", ", areas)}." + (nd > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare este NEDETERMINATĂ", "verificări sunt NEDETERMINATE"))}: {causes}." : "")
+        string seriousness = nc > 0 ? $"Neconformitățile privesc: {string.Join(", ", areas)}. Aplicația nu le dă o notă de gravitate: fiecare este o regulă nerespectată, de remediat sau de justificat în scris." + (nd > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare este NEDETERMINATĂ", "verificări sunt NEDETERMINATE"))}: {causes}." : "")
             : nd > 0 ? $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare NEDETERMINATĂ", "verificări NEDETERMINATE"))}: {causes}, deci nu se poate spune nici că totul este în ordine."
             : ok > 0 ? $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(ok, "verificare CONFORMĂ", "verificări CONFORME"))}, {dv} DE VERIFICAT." : "Nu există verificări evaluate.";
         string trust = ControlTrust.Sentence(r);
@@ -356,8 +372,9 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
         if (dv > 0) steps.Add("Confirmați cu organizația faptele DE VERIFICAT (cine a autorizat, pe ce bază).");
         var undefined = profile.Where(s => !s.Defined).Select(s => s.Section).ToList();
         if (undefined.Count > 0) steps.Add($"Completați profilul de proceduri ({string.Join(", ", undefined.Take(3))}{(undefined.Count > 3 ? "…" : "")}): fără el, verificările respective nu pot da CONFORM.");
-        if (comparison is { Worse.Count: > 0 }) steps.Add((comparison.Worse.Count == 1 ? "Priviți întâi verificarea înrăutățită față de controlul anterior." : $"Priviți întâi cele {LogAnalyzer.Dfir.Language.RoText.Count(comparison.Worse.Count, "verificare înrăutățită", "verificări înrăutățite")} față de controlul anterior."));
-        steps.Add("Salvați raportul pentru procesul-verbal: PDF și JSON rămân în caz, cu amprentă de integritate.");
+        if (comparison is { Worse.Count: > 0 }) steps.Add((comparison.Worse.Count == 1 ? "Priviți întâi verificarea înrăutățită față de controlul anterior: " : $"Priviți întâi cele {LogAnalyzer.Dfir.Language.RoText.Count(comparison.Worse.Count, "verificare înrăutățită", "verificări înrăutățite")} față de controlul anterior: ")
+            + string.Join("; ", comparison.Worse.Select(x => $"{x.Id} {x.Title}")) + ".");
+        steps.Add(SaveStep);
         return new ControlResultScreen(headline, problem, seriousness, trust, found, steps.Take(MaxNextSteps).ToList(), coverage, nothing);
     }
 }
