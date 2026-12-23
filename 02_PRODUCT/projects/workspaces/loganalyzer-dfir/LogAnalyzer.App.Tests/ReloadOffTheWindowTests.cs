@@ -17,8 +17,11 @@ namespace LogAnalyzer.App.Tests;
 /// of an earlier filter, page or data set. The thread of the test is the window. The view model is made without its constructor (which needs a WPF dispatcher) and gets only what
 /// these methods use.
 /// </summary>
-public sealed class ReloadOffTheWindowTests
+public sealed class ReloadOffTheWindowTests : IDisposable
 {
+    private readonly string _journal = Path.Combine(Path.GetTempPath(), "la-reload-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_journal, true); } catch (IOException) { } }
+
     private readonly BlockingCollection<Action> _window = [];
     private readonly RecordingDatabase _db = new();
     private readonly MainViewModel _vm;
@@ -259,7 +262,7 @@ public sealed class ReloadOffTheWindowTests
     {
         SynchronizationContext.SetSynchronizationContext(new WindowContext(_window));   // of this test alone: xUnit puts its own back
         Set("_workspaceGate", new SemaphoreSlim(1, 1));
-        Set("_auditService", new AuditLogService());
+        Set("_auditService", new AuditLogService(_journal));
         foreach (var line in new[] { "_workspaceSourceLine", "_eventsCaption", "_alertsCaption", "_hostsCaption", "_timelineBadge", "_databaseSize" }) Set(line, "");
         Set("_currentSessionHashes", "00|  Security.evtx");
     }

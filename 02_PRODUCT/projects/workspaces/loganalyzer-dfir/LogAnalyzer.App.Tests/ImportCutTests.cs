@@ -35,7 +35,7 @@ public sealed class ImportCutTests : IDisposable
         db.InitializeDatabase();
         Set("_databaseService", db);
         Set("_eventParser", _log);
-        Set("_auditService", new AuditLogService());
+        Set("_auditService", new AuditLogService(Path.Combine(_dir, "jurnal")));
         Set("_workspaceSourceLine", MainViewModel.NoCaseSourceLine);
         Set("_workspaceCaseId", "");
         return db;

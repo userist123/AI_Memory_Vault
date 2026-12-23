@@ -223,6 +223,7 @@ public sealed partial class AuthService
     /// <summary>
     /// The primary administrator reseals a broken audit as it is now: what was written in it without the key can no longer be told from the rest, and the entry keeps the place of the break.
     /// The list of accounts is not accepted by this: a forged entry of the broken audit may vouch for an edited one. The new entry vouches only for the list he accepted himself meanwhile.
+    /// The policy steps written until now count no longer either (<see cref="Approvals"/>); the answer names the policies that were waiting for their second person.
     /// </summary>
     public AuthResult ResealAudit(AuthSession session, string password)
     {
@@ -235,6 +236,7 @@ public sealed partial class AuthService
             if (log.VerifyPlainChain() is { Status: ChainStatus.Broken } plain)
                 return AuthResult.Fail("chain_broken", $"jurnalul nu poate fi resigilat: o intrare a lui a fost schimbată, ștearsă sau scrisă pe jumătate ({plain.Message}), iar aplicația nu rescrie istoria. "
                     + "Păstrați folderul așa cum este pentru verificare; cardurile rămân refuzate cât timp jurnalul este rupt");
+            var policies = PoliciesThatStartAgain();
             Audit(AuditResealedEvent, session.Account, session.Account, "ok", "reseal", "resigilare cerută de administratorul principal; starea dinainte: " + check.Audit.Message,
                 accounts: check.Accepted ? list.Bytes : null, noList: check.Accepted ? "" : NoListVouchedFor);
             try { log.Reseal(); }
@@ -244,7 +246,7 @@ public sealed partial class AuthService
                 return AuthResult.Fail("chain_broken", "jurnalul nu a putut fi resigilat: " + ErrorText.Of(ex));
             }
             LookForEarlierAudits();                 // entries that the resealed audit does not have, by the witness that was just kept aside
-            return AuthResult.Success(check.Accepted ? "" : "Lista conturilor nu este acceptată prin aceasta: hotărâți separat, cu „Acceptă starea curentă a conturilor”.");
+            return AuthResult.Success(((check.Accepted ? "" : "Lista conturilor nu este acceptată prin aceasta: hotărâți separat, cu „Acceptă starea curentă a conturilor”. ") + policies).Trim());
         }
     }
 
