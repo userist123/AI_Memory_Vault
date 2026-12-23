@@ -71,7 +71,7 @@
                 </WrapPanel>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
                     <TextBlock Text="{Binding RegistryRowsText}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
-                    <TextBlock Text="100 pe pagină, în ordinea încărcării. Sortarea din antet ordonează doar rândurile paginii afișate. Dublu clic sau Enter deschide rândul." Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock Text="100 pe pagină, în ordinea încărcării. Sortarea din antet ordonează doar rândurile paginii afișate. Dublu clic sau Enter deschide rândul." Foreground="{StaticResource TextSecondaryBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap"/>
                 </StackPanel>
             </DockPanel>
 

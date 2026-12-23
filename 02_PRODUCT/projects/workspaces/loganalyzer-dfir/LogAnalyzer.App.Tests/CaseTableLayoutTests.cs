@@ -35,7 +35,7 @@ public sealed class CaseTableLayoutTests
         var text = CaseTableLayout.TextWidth(CaseTableLayout.Findings, width, hidden);
         Assert.True(text >= CaseTableLayout.TextMinWidth, $"{width}: {text}");
         Assert.True(text + CaseTableLayout.Findings.Except(hidden).Sum(c => c.Width) <= width, $"{width}: scrolls sideways");
-        Assert.DoesNotContain(hidden, c => c.Path is "Severity" or "Status");
+        Assert.DoesNotContain(hidden, c => c.Path is "Severity" or "Verification.State");
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public sealed class CaseTableLayoutTests
         foreach (var width in new[] { Normal, Laptop })
             Assert.DoesNotContain(CaseTableLayout.Hidden(CaseTableLayout.Findings, width), c => c.Path is "Classification" or "FirstSeenUtc");
         // the technical columns leave first, and the page says so
-        Assert.Equal("Coloanele ascunse ca să încapă textul: Verificare, Tehnic: regulă, Tehnic: titlu, Tehnic: detalii. Se văd când tabelul este mai lat.",
+        Assert.Equal("Coloanele ascunse ca să încapă textul: Tehnic: regulă, Tehnic: titlu, Tehnic: detalii. Se văd când tabelul este mai lat.",
             CaseTableLayout.HiddenText(CaseTableLayout.Hidden(CaseTableLayout.Findings, Normal)));
         Assert.Equal("", CaseTableLayout.HiddenText([]));
     }
@@ -54,7 +54,7 @@ public sealed class CaseTableLayoutTests
     {
         var hidden = CaseTableLayout.Hidden(CaseTableLayout.Findings, Normal, ["RuleId"]);
         Assert.DoesNotContain(hidden, c => c.Path == "RuleId");
-        Assert.Contains(hidden, c => c.Path == "Verification.State");
+        Assert.Contains(hidden, c => c.Path == "Title");
     }
 
     [Theory]

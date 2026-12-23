@@ -5,7 +5,7 @@
         <Border Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource PrimaryAccentBrush}" BorderThickness="1.5" CornerRadius="10" Width="600" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Grid}}" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,100,0,0" Effect="{StaticResource ModalShadow}">
             <StackPanel>
                 <DockPanel LastChildFill="False" Margin="0,0,0,12">
-                    <TextBlock DockPanel.Dock="Left" Text="Salt rapid la o pagină (Ctrl+K)" FontSize="11" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                    <TextBlock DockPanel.Dock="Left" Text="Salt rapid la o pagină (Ctrl+K)" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                     <Button DockPanel.Dock="Right" Command="{Binding CloseCommandPaletteCommand}" AutomationProperties.Name="Închide saltul rapid" Background="Transparent" Foreground="{StaticResource TextSecondaryBrush}" BorderThickness="0" FontWeight="Bold" Width="24" Height="24" Cursor="Hand"><TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFontFamily}" FontSize="12"/></Button>
                 </DockPanel>
 
@@ -18,7 +18,7 @@
                     </TextBox.InputBindings>
                 </TextBox>
 
-                <TextBlock Text="Pagini:" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,6"/>
+                <TextBlock Text="Pagini:" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,6"/>
                 <ItemsControl ItemsSource="{Binding PaletteMatches}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -28,7 +28,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Text="Nicio pagină din această ediție nu se potrivește. Aici se caută numai pagini; evenimentele, constatările, alertele și regulile se caută cu „Caută”, din antet." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0">
+                <TextBlock Text="Nicio pagină din această ediție nu se potrivește. Aici se caută numai pagini; evenimentele, constatările, alertele și regulile se caută cu „Caută”, din antet." TextWrapping="Wrap" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Visibility" Value="Collapsed"/>

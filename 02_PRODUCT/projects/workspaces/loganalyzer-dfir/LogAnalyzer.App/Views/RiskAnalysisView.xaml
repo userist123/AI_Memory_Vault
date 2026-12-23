@@ -47,7 +47,7 @@
                     </TextBlock>
                     <!-- the verdict word on its own line, its explanation (from the parentheses of AiRiskLevel) on the next, both wrapping -->
                     <TextBlock Text="{Binding AiRiskVerdict}" Foreground="{Binding AiRiskColor}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                    <TextBlock Text="{Binding AiRiskVerdictNote}" Foreground="{StaticResource TextMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0">
+                    <TextBlock Text="{Binding AiRiskVerdictNote}" Foreground="{StaticResource TextMutedBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap" Margin="0,2,0,0">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Style.Triggers>
@@ -71,7 +71,7 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="Posibil codificat sau comprimat" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock Text="Posibil codificat sau comprimat" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="4,0,4,0">
@@ -87,7 +87,7 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="Nume de sistem în loc neobișnuit" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock Text="Nume de sistem în loc neobișnuit" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="8,0,0,0">
@@ -103,7 +103,7 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="Tipare suspecte potrivite" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock Text="Tipare suspecte potrivite" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                 </StackPanel>
             </Border>
         </UniformGrid>
@@ -127,12 +127,14 @@
                 <DataGrid Grid.Row="1" AutomationProperties.Name="Factorii de risc și ponderea lor" ItemsSource="{Binding ExplainableRiskFactors}" AutoGenerateColumns="False" IsReadOnly="True">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Puncte" Binding="{Binding WeightPoints, StringFormat='+{0} pts'}" Width="85" MinWidth="85" FontWeight="Bold" Foreground="{StaticResource CriticalBrush}"/>
-                        <DataGridTextColumn Header="Categoria de risc" Binding="{Binding Category}" Width="180" MinWidth="180" FontWeight="SemiBold"/>
+                        <DataGridTextColumn Header="Categoria de risc" Binding="{Binding Category}" Width="180" MinWidth="180" FontWeight="SemiBold" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                         <DataGridTextColumn Header="ID MITRE" Binding="{Binding MitreTechniqueId}" Width="100" MinWidth="100"/>
-                        <DataGridTextColumn Header="Sursa probei" Binding="{Binding EvidenceSource}" Width="150" MinWidth="150"/>
-                        <DataGridTextColumn Header="Motivație" Binding="{Binding LegalJustification}" Width="*" MinWidth="100"/>
+                        <DataGridTextColumn Header="Sursa probei" Binding="{Binding EvidenceSource}" Width="150" MinWidth="150" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Motivație" Binding="{Binding LegalJustification}" Width="*" MinWidth="100" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
+                <TextBlock Grid.Row="1" Tag="{Binding ExplainableRiskFactors.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                           Text="Niciun factor de risc în listă. Factorii apar după analiza evenimentelor încărcate; o listă goală nu dovedește că stația nu are riscuri."/>
             </Grid>
         </Border>
 

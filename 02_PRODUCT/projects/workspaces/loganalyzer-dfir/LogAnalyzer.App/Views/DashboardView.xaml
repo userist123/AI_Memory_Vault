@@ -19,7 +19,7 @@
                     <StackPanel Orientation="Horizontal">
                         <Ellipse Width="8" Height="8" Fill="{StaticResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <!-- Real result of the last custody-chain verification in this session, or the neutral "not verified" default. -->
-                        <TextBlock Text="{Binding ProvenanceStatusMessage}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBlock Text="{Binding ProvenanceStatusMessage}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
                     </StackPanel>
                 </Border>
                 <StackPanel DockPanel.Dock="Left">
@@ -129,7 +129,7 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap">
+                        <TextBlock FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Text" Value="Izolarea automată este oprită (implicit). Izolarea se face manual, din pagina de izolare a proceselor."/>
@@ -168,27 +168,27 @@
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,8">
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                            <TextBlock Text="Gravitatea alertelor încărcate" FontSize="11" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBlock Text="Gravitatea alertelor încărcate" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
                             <Border Margin="10,0,0,0" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="Numărători; alertele de test sunt excluse" FontSize="9" FontWeight="Bold" Foreground="{StaticResource CyanAccentBrush}"/>
+                                <TextBlock Text="Numărători; alertele de test sunt excluse" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource CyanAccentBrush}"/>
                             </Border>
                         </StackPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
                                 <Ellipse Width="7" Height="7" Fill="{StaticResource CriticalBrush}" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding CriticalAlertsCount, StringFormat='Critice ({0})', FallbackValue='Critice (0)'}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{Binding CriticalAlertsCount, StringFormat='Critice ({0})', FallbackValue='Critice (0)'}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
                                 <Ellipse Width="7" Height="7" Fill="{StaticResource HighBrush}" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding HighAlertsCount, StringFormat='Ridicate ({0})', FallbackValue='Ridicate (0)'}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{Binding HighAlertsCount, StringFormat='Ridicate ({0})', FallbackValue='Ridicate (0)'}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
                                 <Ellipse Width="7" Height="7" Fill="{StaticResource MediumBrush}" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding MediumAlertsCount, StringFormat='Medii ({0})', FallbackValue='Medii (0)'}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{Binding MediumAlertsCount, StringFormat='Medii ({0})', FallbackValue='Medii (0)'}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Width="7" Height="7" Fill="{StaticResource LowBrush}" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding LowAlertsCount, StringFormat='Informative / scăzute ({0})', FallbackValue='Informative / scăzute (0)'}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{Binding LowAlertsCount, StringFormat='Informative / scăzute ({0})', FallbackValue='Informative / scăzute (0)'}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}"/>
                             </StackPanel>
                         </StackPanel>
                     </DockPanel>
@@ -214,7 +214,7 @@
                         <StackPanel Grid.Row="0" Margin="0,0,0,12">
                         <DockPanel LastChildFill="False">
                             <TextBlock DockPanel.Dock="Left" Text="Coada de amenințări" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding IssuesView.Count, StringFormat='{}{0} alerte'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding IssuesView.Count, StringFormat='{}{0} alerte'}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}"/>
                         </DockPanel>
                         <TextBlock Text="Un clic selectează alerta. Dublu clic sau Enter o deschide; clic dreapta arată meniul tabelului." FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                         </StackPanel>
@@ -230,10 +230,10 @@
                                 <KeyBinding Key="Enter" Command="{Binding OpenIssueCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                             </DataGrid.InputBindings>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" SortMemberPath="SeverityRank" Width="90" MinWidth="90"/>
+                                <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" SortMemberPath="SeverityRank" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
                                 <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Happened, Mode=OneWay}" Width="3*" MinWidth="220"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="MaxHeight" Value="36"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Happened, Mode=OneWay}"/><Setter Property="ToolTipService.ShowDuration" Value="60000"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                                 <DataGridTextColumn Header="Procedură și acțiune" Binding="{Binding Procedure, Mode=OneWay}" Width="*" MinWidth="120"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="MaxHeight" Value="36"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Procedure, Mode=OneWay}"/><Setter Property="ToolTipService.ShowDuration" Value="60000"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                                <DataGridTextColumn Header="Tip alertă" Binding="{Binding Title}" Width="170" MinWidth="120"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="MaxHeight" Value="36"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Title}"/><Setter Property="ToolTipService.ShowDuration" Value="60000"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                                <DataGridTextColumn Header="Tip alertă" Binding="{Binding Title}" Width="170" MinWidth="110"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="MaxHeight" Value="36"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Title}"/><Setter Property="ToolTipService.ShowDuration" Value="60000"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                                 <DataGridTextColumn Header="Tehnică" Binding="{Binding MitreTechniqueId}" Width="90" MinWidth="90"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -265,14 +265,14 @@
                                     <DataTemplate>
                                         <Border Background="{StaticResource Surface3Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" Margin="0,0,6,6">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="{Binding TechId}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
-                                                <TextBlock Text="{Binding Count, StringFormat=' × {0}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                <TextBlock Text="{Binding TechId}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                                                <TextBlock Text="{Binding Count, StringFormat=' × {0}'}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}"/>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="Nicio alertă încărcată nu are o tehnică ATT&amp;CK asociată." FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap">
+                            <TextBlock Text="Nicio alertă încărcată nu are o tehnică ATT&amp;CK asociată." FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed"/>

@@ -21,7 +21,7 @@
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Cronologia evenimentelor" VerticalAlignment="Center"/>
                 <Border Margin="12,0,0,0" BorderBrush="{StaticResource PrimaryAccentBrush}" Background="{StaticResource Surface3Brush}" BorderThickness="1" CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding TimelineBadge}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                    <TextBlock Text="{Binding TimelineBadge}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                 </Border>
             </StackPanel>
         </DockPanel>
@@ -110,19 +110,19 @@
                                                 </TextBlock.Style>
                                             </TextBlock>
                                             <!-- lab 2026-11-10: a raw Windows message (logon 4624, a PowerShell error) made one card up to 1,900 px tall; the card shows the first lines, the tooltip the rest -->
-                                        <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,8"
+                                        <TextBlock Text="{Binding Description}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,8"
                                                    MaxHeight="112" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}" ToolTipService.ShowDuration="60000"/>
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="Tip: " FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
-                                                <TextBlock Text="{Binding Category}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,12,0"/>
-                                                <TextBlock Text="Severitate: " FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}">
+                                                <TextBlock Text="Tip: " FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
+                                                <TextBlock Text="{Binding Category}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,12,0"/>
+                                                <TextBlock Text="Severitate: " FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}">
                                                     <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Value="nestabilită"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                                                 </TextBlock>
-                                                <TextBlock Text="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" FontSize="10" FontWeight="Bold" Foreground="{Binding SeverityColor}" Margin="0,0,12,0">
+                                                <TextBlock Text="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{Binding SeverityColor}" Margin="0,0,12,0">
                                                     <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Severity, Converter={x:Static sevc:SeverityTextConverter.Instance}}" Value="nestabilită"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                                                 </TextBlock>
-                                                <TextBlock Text="Sursă: " FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
-                                                <TextBlock Text="{Binding Source}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                                                <TextBlock Text="Sursă: " FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
+                                                <TextBlock Text="{Binding Source}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                                             </StackPanel>
                                         </StackPanel>
                                     </Border>
@@ -138,26 +138,26 @@
                 <StackPanel>
                     <TextBlock Text="Rezumatul paginii" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,14"/>
 
-                    <TextBlock Text="Evenimente afișate" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="Evenimente afișate" FontSize="{StaticResource FontSizeMetadata}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                     <TextBlock Text="{Binding ShownTimelineSummary.Count, FallbackValue=0}" FontSize="18" FontWeight="SemiBold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}" Margin="0,0,0,14"/>
 
                     <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,0,0,14"/>
 
-                    <TextBlock Text="Primul eveniment" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="Primul eveniment" FontSize="{StaticResource FontSizeMetadata}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                     <TextBlock Text="{Binding ShownTimelineSummary.First}" FontSize="12" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
 
                     <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,0,0,14"/>
 
-                    <TextBlock Text="Ultimul eveniment" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="Ultimul eveniment" FontSize="{StaticResource FontSizeMetadata}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                     <TextBlock Text="{Binding ShownTimelineSummary.Last}" FontSize="12" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
 
                     <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,0,0,14"/>
 
-                    <TextBlock Text="Cea mai mare severitate" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="Cea mai mare severitate" FontSize="{StaticResource FontSizeMetadata}" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                     <TextBlock Text="{Binding ShownTimelineSummary.Peak}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16"/>
 
-                    <TextBlock Text="{Binding TimelineFilterNote}" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <TextBlock Text="Valorile sunt calculate din evenimentele afișate pe această pagină a cronologiei." FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding TimelineFilterNote}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock Text="Valorile sunt calculate din evenimentele afișate pe această pagină a cronologiei." FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
         </Grid>
@@ -174,7 +174,7 @@
                 </WrapPanel>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
                     <TextBlock Text="{Binding TimelineRowsText}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
-                    <TextBlock Text="100 pe pagină, de la cele mai noi. Dublu clic sau Enter deschide evenimentul; clic dreapta: copiere și export." Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                    <TextBlock Text="100 pe pagină, de la cele mai noi. Dublu clic sau Enter deschide evenimentul; clic dreapta: copiere și export." Foreground="{StaticResource TextSecondaryBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap"/>
                 </StackPanel>
             </DockPanel>
     </Grid>

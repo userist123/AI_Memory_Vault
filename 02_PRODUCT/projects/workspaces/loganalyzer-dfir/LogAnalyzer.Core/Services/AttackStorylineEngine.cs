@@ -142,7 +142,7 @@ namespace LogAnalyzer.Core.Services
 
             storyline.OverallSummary = sb.ToString().TrimEnd();
             // the shown level is the highest severity among the grouped alerts, not a score made from the number of stages
-            storyline.RiskLevel = nodes.Any(n => n.Severity == "Critical") ? "CRITIC" : nodes.Count > 0 ? "RIDICAT" : "NEDETERMINAT";
+            storyline.RiskLevel = nodes.Any(n => n.Severity == "Critical") ? "CRITICĂ" : nodes.Count > 0 ? "RIDICATĂ" : "NEDETERMINAT";
             if (nodes.Count == 0) storyline.IncidentTitle = "Nicio etapă de atac grupată";
 
             return storyline;

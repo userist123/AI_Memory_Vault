@@ -27,7 +27,7 @@ public sealed class AttackStorylineWordingTests
         var s = new AttackStorylineEngine().GenerateStoryline([I("acces din Internet", "High", "T1190")]);
         Assert.DoesNotContain("cu succes", s.OverallSummary);
         Assert.Contains("nu o reconstituire verificată", s.OverallSummary);
-        Assert.Equal("RIDICAT", s.RiskLevel);
+        Assert.Equal("RIDICATĂ", s.RiskLevel);
         Assert.Contains("nevalidată", new AttackStoryline().IncidentTitle);
     }
 

@@ -125,7 +125,7 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
-        public void A_storyline_that_was_not_built_says_nothing_critical() => Assert.NotEqual("CRITIC", new AttackStoryline().RiskLevel);
+        public void A_storyline_that_was_not_built_says_nothing_critical() => Assert.NotEqual("CRITICĂ", new AttackStoryline().RiskLevel);
 
         /// <summary>Every technique that a rule of the session analysis or of the live alerts can write has a stage; a new rule must not fall out of the page silently.</summary>
         [Fact]

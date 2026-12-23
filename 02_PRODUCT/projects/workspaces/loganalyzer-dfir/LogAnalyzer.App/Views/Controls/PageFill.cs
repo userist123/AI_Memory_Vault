@@ -33,6 +33,9 @@ namespace LogAnalyzer.UI.Views.Controls
             EventHandler handler = (_, _) => Update(fill);
             fill.SetValue(HandlerProperty, handler);
             fill.LayoutUpdated += handler;
+            // a minimum raised after the page has settled (InvestigationView asks for more on a big screen) must be given now: the property alone
+            // invalidates nothing, so LayoutUpdated would wait for whatever touches the layout next
+            fill.InvalidateArrange();
         }
 
         /// <summary>The page view that holds <paramref name="element"/>: the nearest ancestor that is the content of a ScrollViewer (null outside a scroll host).</summary>

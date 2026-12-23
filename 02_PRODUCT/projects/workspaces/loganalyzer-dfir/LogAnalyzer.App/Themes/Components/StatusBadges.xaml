@@ -42,4 +42,16 @@
         <Setter Property="Padding" Value="6,2"/>
     </Style>
 
+    <!-- The title of a result: it takes the colour of the worst state. Set Tag="Critical" or "High"; the words of the title say the state too. -->
+    <Style x:Key="AlarmTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="18"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Style.Triggers>
+            <Trigger Property="Tag" Value="Critical"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/></Trigger>
+            <Trigger Property="Tag" Value="High"><Setter Property="Foreground" Value="{StaticResource HighBrush}"/></Trigger>
+        </Style.Triggers>
+    </Style>
+
 </ResourceDictionary>
