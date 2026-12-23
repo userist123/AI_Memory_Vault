@@ -401,7 +401,10 @@ internal static class DemoEvidence
                     """;
                 cmd.ExecuteNonQuery();
             }
-            return File.ReadAllBytes(path);
+            var file = File.ReadAllBytes(path);
+            // SQLite writes its own version in the header (3.39.2 when the file was pinned): with a fixed one, an update of the library does not change the evidence
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(96), 3_039_002);
+            return file;
         }
         finally { File.Delete(path); }
     }

@@ -744,24 +744,30 @@ namespace LogAnalyzer.Infrastructure.Services
         private void ApplyKey(SqliteConnection connection)
         {
             var key = GetOrCreateKey();
-            try
+            SetKey(connection, key);
+            try { _ = Number(connection, "SELECT count(*) FROM sqlite_master"); }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == SqliteNotADatabase)
             {
-                using var command = connection.CreateCommand();
-                command.CommandText = $@"
-                    {KeyOf(key)}
-                    PRAGMA journal_mode = WAL;
-                    PRAGMA synchronous = NORMAL;
-                    PRAGMA temp_store = MEMORY;
-                    PRAGMA cache_size = -64000;
-                    PRAGMA busy_timeout = 5000;
-                    SELECT count(*) FROM sqlite_master;
-                ";
-                command.ExecuteScalar();
+                // The salt is read from the file when the key is given. While the file is still empty every connection makes one of its own, and the first that writes decides:
+                // to the others, opened at the same moment, the new database looks damaged until they give the key again.
+                SetKey(connection, key);
+                _ = Number(connection, "SELECT count(*) FROM sqlite_master");
             }
-            finally
-            {
-                // We do not zero memory if cached for session lifetime
-            }
+        }
+
+        private static void SetKey(SqliteConnection connection, byte[] key)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $@"
+                {KeyOf(key)}
+                PRAGMA journal_mode = WAL;
+                PRAGMA synchronous = NORMAL;
+                PRAGMA temp_store = MEMORY;
+                PRAGMA cache_size = -64000;
+                PRAGMA busy_timeout = 5000;
+            ";
+            // the first answer is the name of the cipher; a library that cannot encrypt passes over the statement without an error and would write the database for anyone to read
+            if (command.ExecuteScalar() as string != "sqlcipher") throw new InvalidOperationException("biblioteca bazei de date din acest pachet nu poate cifra baza de lucru; instalați din nou aplicația");
         }
 
         private byte[] GetOrCreateKey()

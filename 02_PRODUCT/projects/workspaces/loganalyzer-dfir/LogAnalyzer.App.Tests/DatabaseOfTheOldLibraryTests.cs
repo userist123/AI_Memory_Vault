@@ -97,6 +97,24 @@ public sealed class DatabaseOfTheOldLibraryTests : IDisposable
         Assert.NotEqual("ok", said);
     }
 
+    /// <summary>Two windows, or a window and its first reads, open a new database at the same moment: each gets it, none is told that it is damaged (review R23, 1).</summary>
+    [Fact]
+    public void Connections_that_open_a_new_database_at_the_same_moment_all_get_it()
+    {
+        for (int round = 0; round < 10; round++)
+        {
+            var dir = Path.Combine(_dir, "nou" + round);
+            using var start = new Barrier(3);
+            Task.WaitAll([.. Enumerable.Range(0, 3).Select(i => Task.Factory.StartNew(() =>
+            {
+                var db = new DatabaseService(dir, Key);
+                start.SignalAndWait();
+                db.SaveEvents([new ParsedEvent { EventId = i, TimeCreated = DateTime.UtcNow, Message = "m" }]);
+            }, TaskCreationOptions.LongRunning))]);
+            Assert.Equal(3, new DatabaseService(dir, Key).GetEventsCount(null!, null!, null!));
+        }
+    }
+
     /// <summary>The database of the versions before the encryption: everything in it is written in the new one, which nobody opens without the key.</summary>
     [Fact]
     public void A_database_without_a_key_is_copied_whole_into_an_encrypted_one()
