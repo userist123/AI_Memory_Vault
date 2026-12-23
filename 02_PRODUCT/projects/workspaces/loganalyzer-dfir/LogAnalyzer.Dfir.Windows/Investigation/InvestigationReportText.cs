@@ -1025,7 +1025,7 @@ public static class InvestigationReportText
         foreach (var i in privileged.Take(MaxIdentityRows))
         {
             var path = graph?.Paths.GetValueOrDefault(i.Key) ?? [];
-            l.Add(new($"{i.DisplayName}{(i.KnownByNameOnly ? " (doar după nume)" : $" · SID {i.Sid}")} · {i.PrivilegedReason} · {Some(i.Logons, "nicio autentificare reușită", "autentificare reușită", "autentificări reușite")}, {Some(i.FailedLogons, "nicio autentificare eșuată", "autentificare eșuată", "autentificări eșuate")}"
+            l.Add(new($"{i.DisplayName}{(i.KnownByNameOnly ? " (doar după nume)" : $" · SID {i.Sid}")} · {i.PrivilegedReason} · {LogAnalyzer.Dfir.Identity.LogonSummary.Records(i.Logons, "reușită")}, {LogAnalyzer.Dfir.Identity.LogonSummary.Records(i.FailedLogons, "eșuată")}"
                 + (i.Hosts.Count > 0 ? $" · stații: {string.Join(", ", i.Hosts.Take(8))}{(i.Hosts.Count > 8 ? $" și încă {i.Hosts.Count - 8}" : "")}" : "")
                 + (graph is null ? "" : $" · cale: {Some(Count(path, "session"), "nicio sesiune", "sesiune", "sesiuni")}, {Some(Count(path, "process"), "niciun proces", "proces", "procese")}, {Some(Count(path, "resource"), "nicio resursă", "resursă", "resurse")}")
                 + (i.Names.Count > 1 ? $" · nume în timp: {i.NameHistory}" : "") + (i.SidHistory.Count > 0 ? $" · istoric SID: {string.Join(", ", i.SidHistory)}" : "")));
@@ -1049,7 +1049,7 @@ public static class InvestigationReportText
         yield return new("Autentificări pe cont și adresă", Heading: true);
         yield return new(s.Line, Warn: rep.LogonCounts is null);
         foreach (var r in s.Rows)
-            yield return new((r.Count == 1 ? "O dată: " : $"De {RoText.Times(r.Count)}: ") + string.Join(" · ", new[] { r.Account, r.From, r.Kind, r.Result, CaseClock.Between(r.FirstUtc, r.LastUtc) }.Where(t => t.Length > 0)));
+            yield return new(RoText.Capitalize(RoText.CountFem(r.Count, "înregistrare", "înregistrări")) + ": " + string.Join(" · ", new[] { r.Account, r.From, r.Kind, r.Result, CaseClock.Between(r.FirstUtc, r.LastUtc) }.Where(t => t.Length > 0)));
         if (s.RowsLeft > 0) yield return new($"… și alte {RoText.Count(s.RowsLeft, "rând", "rânduri")}, în pagina Identități.");
         foreach (var note in s.Notes) yield return new(note);
         yield return new(LogAnalyzer.Dfir.Identity.LogonSummary.Legend);

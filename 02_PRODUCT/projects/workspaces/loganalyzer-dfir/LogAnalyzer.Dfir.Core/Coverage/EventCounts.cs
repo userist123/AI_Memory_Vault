@@ -45,12 +45,15 @@ public sealed class EventCounts
         var twice = LogsOfTwoFiles(timeline);
         var met = new HashSet<string>(StringComparer.Ordinal);
         var kinds = new Dictionary<(string Source, string Provider, string EventId), Seen>();
+        var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var host = "";
         long total = 0, duplicates = 0, elsewhere = 0, untimed = 0, over = 0;
         foreach (var e in timeline)
         {
             if (!e.Source.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) { elsewhere++; continue; }
             if (twice.Contains(e.Source) && !met.Add(IdentityReconstruction.DedupKey(e))) { duplicates++; continue; }
             total++;
+            if (e.Host != host && hosts.Count < MaxKinds) hosts.Add(host = e.Host);
             var at = LogonTally.Usable(e.Time.Utc);
             if (at is null) untimed++;
             var key = (e.Source, e.Provider, e.EventId);
@@ -70,7 +73,7 @@ public sealed class EventCounts
         return new EventCounts
         {
             Rows = rows, Total = total, Duplicates = duplicates,
-            Line = string.Join(" ", Sentences(kinds, total, duplicates, elsewhere, untimed, over, parsing ?? [])),
+            Line = string.Join(" ", Sentences(kinds, hosts, total, duplicates, elsewhere, untimed, over, parsing ?? [])),
         };
     }
 
@@ -78,7 +81,7 @@ public sealed class EventCounts
     /// <param name="meaning">What an event means, in one sentence; empty when the program has none.</param>
     public void WriteCsv(string path, Func<EventCount, string> meaning)
     {
-        using var w = new CsvWriter(path, ["Jurnal", "Numele jurnalului în Windows", "Cine scrie", "Număr eveniment", "Câte", "Ce înseamnă", "Prima (UTC)", "Ultima (UTC)"]);
+        using var w = new CsvWriter(path, ["Jurnal", "Numele jurnalului în Windows", "Cine scrie", "Cod eveniment", "Câte", "Ce înseamnă", "Prima (UTC)", "Ultima (UTC)"]);
         foreach (var r in Rows) w.WriteRow(new object?[] { r.Log, r.Channel, r.Provider, r.EventId, r.Count, meaning(r), LogonSummary.CsvTime(r.FirstUtc), LogonSummary.CsvTime(r.LastUtc) });
         w.WriteRow(new object?[] { "Notă: " + Line, "", "", "", "", "", "", "" });
     }
@@ -95,7 +98,8 @@ public sealed class EventCounts
         return twice;
     }
 
-    private static IEnumerable<string> Sentences(Dictionary<(string Source, string Provider, string EventId), Seen> kinds, long total, long duplicates, long elsewhere, long untimed, long over, IReadOnlyList<ParseResult> parsing)
+    private static IEnumerable<string> Sentences(Dictionary<(string Source, string Provider, string EventId), Seen> kinds, HashSet<string> hosts, long total, long duplicates, long elsewhere, long untimed, long over,
+        IReadOnlyList<ParseResult> parsing)
     {
         static string Events(long n) => RoText.Count(n, "eveniment", "evenimente");
         // a damaged piece of a log is one in this number, whatever it held: „at least”
@@ -105,6 +109,7 @@ public sealed class EventCounts
 
         yield return total == 0 ? "Cazul nu are niciun eveniment citit din jurnalele Windows."
             : $"{Events(total)} {(logs == 1 ? "dintr-un singur jurnal Windows" : $"din {RoText.Count(logs, "jurnal Windows", "jurnale Windows")}")}, de {(kinds.Count == 1 ? "un singur fel" : RoText.Count(kinds.Count, "fel", "feluri"))}{(over > 0 ? " și încă altele" : "")}.";
+        if (LogonSummary.Stations(hosts, hosts.Count >= MaxKinds, "numerele sunt ale tuturor la un loc") is { Length: > 0 } stations) yield return stations.TrimStart();
         if (unread > 0) yield return $"Alte înregistrări, cel puțin {RoText.Number(unread)}, nu au putut fi citite și nu sunt numărate.";
         if (files > 0) yield return $"{RoText.Capitalize(RoText.CountMasc(files, "fișier de jurnal", "fișiere de jurnal"))} nu {(files == 1 ? "a putut fi citit" : "au putut fi citite")} deloc (vedeți „Surse lipsă sau incomplete”).";
         if (duplicates > 0) yield return $"{Events(duplicates)} se află de două ori în fișierele cazului și {(duplicates == 1 ? "este numărat" : "sunt numărate")} o singură dată.";

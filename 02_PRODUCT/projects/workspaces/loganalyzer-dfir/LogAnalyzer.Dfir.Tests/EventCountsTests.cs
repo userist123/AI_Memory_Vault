@@ -1,4 +1,8 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using LogAnalyzer.Core.Services.Details;
 using LogAnalyzer.Dfir.Coverage;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
@@ -128,12 +132,64 @@ public sealed class EventCountsTests
         {
             c.WriteCsv(path, r => r.EventId == "4624" ? "Autentificare reușită." : "");
             var lines = File.ReadAllLines(path);
-            Assert.Equal("Jurnal,Numele jurnalului în Windows,Cine scrie,Număr eveniment,Câte,Ce înseamnă,Prima (UTC),Ultima (UTC)", lines[0]);
+            Assert.Equal("Jurnal,Numele jurnalului în Windows,Cine scrie,Cod eveniment,Câte,Ce înseamnă,Prima (UTC),Ultima (UTC)", lines[0]);
             Assert.Equal(4, lines.Length);
             Assert.Contains(lines, l => l.Contains(",'=cmd|", StringComparison.Ordinal) && l.Contains(",'=1+1,1,,", StringComparison.Ordinal));
             Assert.Contains(lines, l => l.Contains(",4624,1,Autentificare reușită.,2026-11-07 08:01:00,2026-11-07 08:01:00", StringComparison.Ordinal));
             Assert.StartsWith("\"Notă: 2 evenimente din 2 jurnale Windows, de 2 feluri.", lines[^1]);
         }
         finally { File.Delete(path); }
+    }
+
+    /// <summary>
+    /// The table asks what a number means without an event at hand (R29-1: „Volum NTFS montat: un volum fără literă și fără etichetă în eveniment”, whatever the events hold). Every number that the
+    /// texts know is asked at every program they know: no sentence may say that something is missing, unknown or empty in „the event”.
+    /// </summary>
+    [Fact]
+    public void The_meaning_of_a_kind_of_event_never_speaks_of_a_field_that_is_missing()
+    {
+        const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Static;
+        var byProvider = ((string Provider, int Id, string Text)[])typeof(EventMeaning).GetField("ByProvider", hidden)!.GetValue(null)!;
+        string[] providers = [.. byProvider.Select(p => p.Provider).Distinct(), Auditing, "Security", "Microsoft-Windows-Eventlog", "EventLog", "Service Control Manager", "Microsoft-Windows-Kernel-General", "User32",
+            "PowerShell", "Microsoft-Windows-PowerShell", "Microsoft-Windows-Windows Defender", "Microsoft-Windows-Sysmon", "MsiInstaller", "Microsoft Entra SignIn", "Microsoft-Windows-Ntfs", "Alt program"];
+        int[] numbers = [.. Enumerable.Range(0, 100_000).Where(n => n < 8_000 || EventMeaning.HasMeaning(n))];
+        // words of these texts that speak of the event itself, not of what a record lacks
+        var ofTheEvent = new Regex("fără o oprire corectă|(?:rețea|rețeaua) fără fir|sau fără conectivitate|Unul necunoscut poate fura parole");
+        var missing = new Regex(@"\bfără\b|\blipse|necunoscut|nu este în eveniment|nu are\b|nu se știe|nu a putut fi citit|„\s*”|""\s*""|«\s*»|—|[:;]\s*[:;,.]|\(\s*\)|\s{2,}|\s[.,;]", RegexOptions.IgnoreCase);
+        var wrong = new List<string>();
+        int asked = 0;
+        foreach (var provider in providers)
+            foreach (var number in numbers)
+                foreach (var channel in new[] { "Security", "Application" })
+                    if (EventInOneSentence.Whole(channel, provider, number.ToString(CultureInfo.InvariantCulture)) is { Length: > 0 } text)
+                    {
+                        asked++;
+                        if (missing.IsMatch(ofTheEvent.Replace(text, "x"))) wrong.Add($"{provider} {number}: {text}");
+                    }
+        Assert.True(asked > 300, asked.ToString(CultureInfo.InvariantCulture));
+        Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong.Distinct()));
+    }
+
+    [Theory]
+    [InlineData("4", "Windows a montat un volum NTFS: din acel moment l-a putut folosi.")]
+    [InlineData("142", "Windows a notat spațiul liber al unui volum NTFS.")]
+    [InlineData("300", "A început demontarea unui volum NTFS.")]
+    [InlineData("303", "Un volum NTFS a fost demontat.")]
+    [InlineData("305", "Montarea unui volum NTFS nu a reușit: volumul nu a putut fi folosit atunci.")]
+    public void The_events_of_the_volumes_have_a_sentence_of_their_kind(string id, string sentence) =>
+        Assert.Equal(sentence, EventInOneSentence.Of("Microsoft-Windows-Ntfs/Operational", "Microsoft-Windows-Ntfs", id));
+
+    /// <summary>The logs of two stations are counted together: the reader is told whose the numbers are (R29-2).</summary>
+    [Fact]
+    public void The_numbers_of_several_stations_are_told_as_such()
+    {
+        static TimelineEvent At(string host, int minute)
+        {
+            var e = Ev("4624", minute);
+            return new TimelineEvent { Time = e.Time, Source = e.Source, EvidenceId = e.EvidenceId, EventId = e.EventId, Provider = e.Provider, Host = host, Summary = e.Summary, Locator = e.Locator };
+        }
+        Assert.Equal("2 evenimente dintr-un singur jurnal Windows, de un singur fel. Jurnalele au 2 nume de stații: LAB-PC și LAB-PC2; numerele sunt ale tuturor la un loc. O stație redenumită apare cu fiecare nume.",
+            EventCounts.Build([At("LAB-PC2", 0), At("lab-pc", 1)]).Line);
+        Assert.DoesNotContain("nume de stați", EventCounts.Build([At("LAB-PC", 0), At("lab-pc", 1), At("", 2)]).Line);
     }
 }

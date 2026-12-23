@@ -48,7 +48,7 @@ public sealed class LogonSummaryTests
             Logon(Ion, "ion", "203.0.113.7", 20, type: "10", workstation: "WS01"),                                                // through Remote Desktop the station writes its own name
             Logon(Ana, "ana", "127.0.0.1", 30, type: "2", workstation: "WS01"),
             Refused("ion", "10.66.0.66", 2), Refused("ION", "10.66.0.66", 3), Refused("ion", "-", 4, workstation: "KALI"));
-        Assert.Equal("5 autentificări reușite și 3 autentificări eșuate.", s.Line);
+        Assert.Equal("5 înregistrări de autentificare reușită și 3 înregistrări de autentificare eșuată.", s.Line);
         Assert.Equal(
         [
             "LAB\\ion | 10.66.0.21 | Din rețea (de exemplu acces la un folder partajat) · tip 3 | reușită | 3",
@@ -72,7 +72,7 @@ public sealed class LogonSummaryTests
             Ev("4776", Start.AddMinutes(3), "DC01", ("TargetUserName", "ion"), ("Workstation", "WS01"), ("Status", "0x0")));   // the password was right: not a failure
         Assert.Contains("LAB\\ion | 10.66.0.66 | Kerberos, la controlerul de domeniu | eșuată | 1", s.Rows.Select(Row));
         Assert.Contains("ion | stația KALI | NTLM, verificarea parolei | eșuată | 1", s.Rows.Select(Row));
-        Assert.Equal("O autentificare reușită și 2 autentificări eșuate.", s.Line);
+        Assert.Equal("O înregistrare de autentificare reușită și 2 înregistrări de autentificare eșuată. Jurnalele au 2 nume de stații: DC01 și WS01; numerele sunt ale tuturor la un loc. O stație redenumită apare cu fiecare nume.", s.Line);
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class LogonSummaryTests
         var system = s.Rows[^1];
         Assert.Equal(("conturi ale sistemului", "7 reușite, una eșuată", 8L), (system.Account, system.Result, system.Count));
         Assert.Equal((Start, Start.AddMinutes(7)), (system.FirstUtc, system.LastUtc));
-        Assert.Equal("8 autentificări reușite și o autentificare eșuată.", s.Line);   // the folded ones are in the total
+        Assert.Equal("8 înregistrări de autentificare reușită și o înregistrare de autentificare eșuată.", s.Line);   // the folded ones are in the total
         Assert.DoesNotContain("nu sunt ale stațiilor din caz", Assert.Single(s.Notes));
     }
 
@@ -138,7 +138,7 @@ public sealed class LogonSummaryTests
 
             var s = LogonSummary.Build(IdentityReport.Read(path)!, CodeExplainer.LogonTypeWords);
             Assert.Equal("LAB\\ion | 10.66.0.21 | Din rețea (de exemplu acces la un folder partajat) · tip 3 | reușită | 2", Row(Assert.Single(s.Rows)));
-            Assert.Equal("Din sesiunile păstrate în caz: 2 autentificări reușite. Eșecurile pe adrese nu sunt păstrate (cazul a fost analizat cu o versiune anterioară): analizați din nou cazul, din „Rulări și diferențe”.", s.Line);
+            Assert.Equal("Din sesiunile păstrate în caz: 2 înregistrări de autentificare reușită. Eșecurile pe adrese nu sunt păstrate (cazul a fost analizat cu o versiune anterioară): analizați din nou cazul, din „Rulări și diferențe”.", s.Line);
 
             json["sessions"] = new JsonArray();
             File.WriteAllText(path, json.ToJsonString());
@@ -195,16 +195,23 @@ public sealed class LogonSummaryTests
         for (int i = 0; i < 1_000_000; i++) tally.Add(refused, "name:LAB\\X" + i);
         tally.Add(Logon(Ion, "ion", "10.66.0.21", 1), Ion);
         var report = new IdentityReport { EventsUsed = 1 };
-        tally.Into(report, key => key == Ion ? new IdentityRecord { Key = Ion, Sid = Ion, Names = [new("ion", "LAB", "", "")] } : new IdentityRecord { Key = key, Names = [new(key[^7..], "LAB", "", "")] });
+        IdentityRecord Account(string key) => key == Ion ? new IdentityRecord { Key = Ion, Sid = Ion, Names = [new("ion", "LAB", "", "")] } : new IdentityRecord { Key = key, Names = [new(key[^7..], "LAB", "", "")] };
+        tally.Into(report, Account);
         Assert.Equal(LogonTally.MaxRows + 1, report.LogonCounts!.Count);
         Assert.Equal((0, 1_000_000 - LogonTally.MaxRows), (report.LogonsOver, report.FailedLogonsOver));
 
+        // nobody has the invented names: one row, that says how many of them were kept
+        var unknown = LogonSummary.Build(report);
+        Assert.Equal(["cel puțin 10.000 de nume diferite, necunoscute în caz (între ele poate fi o parolă tastată în locul numelui)", "LAB\\ion", "altele"], unknown.Rows.Select(r => r.Account));
+
+        tally.Into(report, Account, _ => true);   // the case has all these accounts: each has its row
         var s = LogonSummary.Build(report);
         Assert.Equal(LogonSummary.MaxRows + 1, s.Rows.Count);
         Assert.Equal(("altele", 990_000L, "niciuna reușită, 990.000 de eșuate"), (s.Rows[^1].Account, s.Rows[^1].Count, s.Rows[^1].Result));
-        Assert.Equal("O autentificare reușită și 1.000.000 de autentificări eșuate.", s.Line);
+        Assert.Equal("O înregistrare de autentificare reușită și 1.000.000 de înregistrări de autentificare eșuată.", s.Line);
+        Assert.Equal(s.Line, unknown.Line);
         Assert.Equal((9_501, 9_501L), (s.RowsLeft, s.LogonsLeft));
-        Assert.Contains("Alte 9.501 rânduri, cu 9.501 autentificări, sunt numai în fișierul CSV.", s.LeftLine);
+        Assert.Contains("Alte 9.501 rânduri, cu 9.501 înregistrări, sunt numai în fișierul CSV.", s.LeftLine);
         Assert.Contains("10.000 pentru reușite", Assert.Single(s.Notes));
         Assert.Contains(LogonSummary.Build(report, maxRows: int.MaxValue).Rows, r => r is { Account: "LAB\\ion", Result: "reușită" });
         Assert.True(clock.Elapsed < TimeSpan.FromMinutes(2), clock.Elapsed.ToString());
@@ -214,7 +221,8 @@ public sealed class LogonSummaryTests
     public void Names_written_by_an_attacker_are_shown_safely_and_are_no_formula_in_the_file()
     {
         var names = new[] { "ion\u202Efdp.exe", "ion\r\nana", "=cmd|' /C calc'!A0", new string('x', 10_000), "@SUM(1)" };
-        var s = Of([.. names.Select((n, i) => Refused(n, "10.66.0.66", i, domain: "")), Refused("ana", "-", 9, workstation: "=KALI\u202E\n", domain: "")]);
+        // accounts with such names: they signed in, so they are shown
+        var s = Of([.. names.Select((n, i) => Logon(Dom + "-40" + i, n, "10.66.0.66", i, domain: "")), Logon(Ana, "ana", "-", 9, workstation: "=KALI\u202E\n", domain: "")]);
         Assert.Equal(6, s.Rows.Count);
         Assert.All(s.Rows, r => Assert.All(new[] { r.Account, r.From, r.Kind }, t =>
         {
@@ -227,7 +235,7 @@ public sealed class LogonSummaryTests
         {
             s.WriteCsv(path);
             var lines = File.ReadAllLines(path);
-            Assert.Equal("Cont,SID,De unde,Cum,Rezultat,Câte,Prima (UTC),Ultima (UTC)", lines[0]);
+            Assert.Equal("Cont,SID,Stația,De unde,Cum,Rezultat,Câte,Prima (UTC),Ultima (UTC)", lines[0]);
             Assert.Equal(1 + 6 + 2, lines.Length);   // the header, a line for each row, the sentence and the legend
             Assert.Contains(lines, l => l.StartsWith("'=cmd|", StringComparison.Ordinal));
             Assert.Contains(lines, l => l.StartsWith("'@SUM", StringComparison.Ordinal));
@@ -240,13 +248,14 @@ public sealed class LogonSummaryTests
     public void The_report_has_the_first_ten_rows_and_says_how_many_more_the_page_has()
     {
         var events = Enumerable.Range(0, 14).SelectMany(i => Enumerable.Range(0, 20 - i).Select(n => Refused("cont" + i.ToString("00"), "10.66.0.66", n)))
+            .Concat(Enumerable.Range(0, 14).Select(i => Ev("4720", Start, "WS01", ("TargetSid", Dom + "-50" + i.ToString("00")), ("TargetUserName", "cont" + i.ToString("00")), ("TargetDomainName", "LAB"))))
             .Append(Logon("S-1-5-18", "SYSTEM", "-", 0, type: "5", domain: "NT AUTHORITY")).ToList();
         var lines = InvestigationReportText.IdentityLines(IdentityReconstruction.Build(events), null).Select(l => l.Text).ToList();
         int at = lines.IndexOf("Autentificări pe cont și adresă");
         Assert.True(at > 0);
-        Assert.StartsWith("De 20 de ori: LAB\\cont00 · 10.66.0.66 · Din rețea (de exemplu acces la un folder partajat) · tip 3 · eșuată · între ", lines[at + 2]);
-        Assert.StartsWith("De 11 ori: LAB\\cont09 ", lines[at + 11]);
-        Assert.StartsWith("O dată: conturi ale sistemului · una reușită, niciuna eșuată · la ", lines[at + 12]);
+        Assert.StartsWith("20 de înregistrări: LAB\\cont00 · 10.66.0.66 · Din rețea (de exemplu acces la un folder partajat) · tip 3 · eșuată · între ", lines[at + 2]);
+        Assert.StartsWith("11 înregistrări: LAB\\cont09 ", lines[at + 11]);
+        Assert.StartsWith("O înregistrare: conturi ale sistemului · una reușită, niciuna eșuată · la ", lines[at + 12]);
         Assert.Equal("… și alte 4 rânduri, în pagina Identități.", lines[at + 13]);
         // a case without security events says so in the first line and has no such part
         Assert.DoesNotContain("Autentificări pe cont și adresă", InvestigationReportText.IdentityLines(IdentityReconstruction.Build([]), null).Select(l => l.Text));
@@ -260,5 +269,104 @@ public sealed class LogonSummaryTests
         var report = IdentityReconstruction.Build([bare, Logon(Ion, "ion", "10.66.0.21", 1)]);
         Assert.Equal(2, Assert.Single(report.Identities).Logons);
         Assert.Equal(2, Assert.Single(LogonSummary.Build(report).Rows).Count);
+    }
+
+    /// <summary>What a person types by mistake in the box of the name is often the password, and Windows writes it as the account of a refused logon (R29-3): it is counted, never printed.</summary>
+    [Fact]
+    public void A_name_that_no_account_of_the_case_has_is_counted_and_never_printed()
+    {
+        string[] typed = ["Primavara2026!", "Vara2026!", "vara2026!", "Toamna2026$", "Iarna2026!"];
+        var report = IdentityReconstruction.Build([Logon(Ion, "ion", "10.66.0.21", 0),
+            Refused(typed[0], "127.0.0.1", 1, type: "2", domain: "WS01"), Refused(typed[1], "127.0.0.1", 2, type: "2", domain: "WS01"), Refused(typed[2], "-", 3, type: "2", workstation: "WS01"),
+            Refused(typed[3], "10.66.0.66", 4),                                                                 // written like the account of a computer
+            Ev("4776", Start.AddMinutes(5), "WS01", ("TargetUserName", typed[4]), ("Workstation", "WS01"), ("Status", "0xc0000064"))]);
+        var s = LogonSummary.Build(report, CodeExplainer.LogonTypeWords);
+        const string one = "nume necunoscut în caz (poate fi o parolă tastată în locul numelui)";
+        Assert.Equal(
+        [
+            "2 nume diferite, necunoscute în caz (între ele poate fi o parolă tastată în locul numelui) | chiar de pe stație | La tastatura stației · tip 2 | eșuată | 3",
+            "LAB\\ion | 10.66.0.21 | Din rețea (de exemplu acces la un folder partajat) · tip 3 | reușită | 1",
+            one + " | chiar de pe stație | NTLM, verificarea parolei | eșuată | 1",
+            one + " | 10.66.0.66 | Din rețea (de exemplu acces la un folder partajat) · tip 3 | eșuată | 1",
+        ], s.Rows.Select(Row));
+        Assert.Equal((Start.AddMinutes(1), Start.AddMinutes(3)), (s.Rows[0].FirstUtc, s.Rows[0].LastUtc));
+
+        var path = Path.Combine(Path.GetTempPath(), "ladfir_e4_" + Guid.NewGuid().ToString("N") + ".csv");
+        try
+        {
+            LogonSummary.Build(report, CodeExplainer.LogonTypeWords, int.MaxValue).WriteCsv(path);
+            var everywhere = string.Join("\n", [.. s.Rows.Select(Row), s.Line, s.LeftLine, .. s.Notes, File.ReadAllText(path), .. InvestigationReportText.IdentityLines(report, null).Select(l => l.Text)]);
+            Assert.All(["2026!", "2026$", "Primavara", "Vara", "Toamna", "Iarna"], t => Assert.DoesNotContain(t, everywhere, StringComparison.OrdinalIgnoreCase));
+            Assert.Contains("textul exact este în cronologie", everywhere);
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>„Necunoscut în caz” would be false for a name that the case shows as an account anywhere: beside its SID in another event, in the list of local accounts, or given by Windows itself.</summary>
+    [Fact]
+    public void A_refused_name_that_the_case_knows_as_an_account_is_printed()
+    {
+        var listed = new TimelineEvent { Time = new Timestamp(Start, "", "none"), Source = "Conturi locale", EvidenceId = "E-9", Summary = "Cont local operator", Locator = "LocalAccounts[operator]" };
+        listed.Fields["Name"] = "operator";
+        var s = Of(listed, Ev("4688", Start, "WS01", ("SubjectUserSid", Ana), ("SubjectUserName", "ana"), ("SubjectDomainName", "LAB")),
+            Refused("OPERATOR", "10.66.0.66", 1, domain: "WS01"), Refused("ana", "10.66.0.66", 2, domain: "ALTUL"), Refused("Administrator", "10.66.0.66", 3, domain: ""), Refused("necunoscuta", "10.66.0.66", 4));
+        Assert.Equal(["Administrator", "ALTUL\\ana", "nume necunoscut în caz (poate fi o parolă tastată în locul numelui)", "WS01\\OPERATOR"], s.Rows.Select(r => r.Account));
+    }
+
+    /// <summary>„ana” at the keyboard of WS02 and the next day of WS01 is one row; without the names of the stations the reader takes the one on page 1 (R29-2).</summary>
+    [Fact]
+    public void The_numbers_of_several_stations_are_told_as_such_on_the_page_and_in_the_report()
+    {
+        var report = IdentityReconstruction.Build([Logon(Ana, "ana", "127.0.0.1", 0, type: "2", host: "WS02"), Logon(Ana, "ana", "127.0.0.1", 24 * 60, type: "2", host: "WS01")]);
+        var s = LogonSummary.Build(report, CodeExplainer.LogonTypeWords);
+        Assert.Equal("LAB\\ana | chiar de pe stație | La tastatura stației · tip 2 | reușită | 2", Row(Assert.Single(s.Rows)));
+        const string together = "Jurnalele au 2 nume de stații: WS01 și WS02; numerele sunt ale tuturor la un loc. O stație redenumită apare cu fiecare nume.";
+        Assert.Equal("2 înregistrări de autentificare reușită și nicio înregistrare de autentificare eșuată. " + together, s.Line);
+        Assert.Contains(InvestigationReportText.IdentityLines(report, null), l => l.Text.EndsWith(together, StringComparison.Ordinal));
+        Assert.EndsWith("Jurnalele au 7 nume de stații: WS1, WS2, WS3, WS4 și WS5 și încă 2 nume; numerele sunt ale tuturor la un loc. O stație redenumită apare cu fiecare nume.",
+            Of([.. Enumerable.Range(1, 7).Select(i => Logon(Ana, "ana", "127.0.0.1", i, type: "2", host: "WS" + i))]).Line);
+        Assert.DoesNotContain("nume de stați", Of(Logon(Ana, "ana", "127.0.0.1", 0), Logon(Ana, "ana", "127.0.0.1", 1)).Line);
+    }
+
+    /// <summary>The file says of which station each number is; what is put together there is said to be of all of them (R29-2).</summary>
+    [Fact]
+    public void The_file_has_a_row_for_each_station()
+    {
+        var report = IdentityReconstruction.Build([Logon(Ana, "ana", "127.0.0.1", 0, type: "2", host: "WS02"), Logon(Ana, "ana", "127.0.0.1", 24 * 60, type: "2", host: "WS01"), Logon(Ana, "ana", "127.0.0.1", 24 * 60 + 1, type: "2", host: "ws01"),
+            Logon("S-1-5-18", "SYSTEM", "-", 0, type: "5", domain: "NT AUTHORITY", host: "WS01"), Logon("S-1-5-18", "SYSTEM", "-", 0, type: "5", domain: "NT AUTHORITY", host: "WS02")]);
+        Assert.Equal([("LAB\\ana", "toate", 3L), ("conturi ale sistemului", "toate", 2L)], LogonSummary.Build(report).Rows.Select(r => (r.Account, r.Station, r.Count)));
+        var path = Path.Combine(Path.GetTempPath(), "ladfir_e4_" + Guid.NewGuid().ToString("N") + ".csv");
+        try
+        {
+            var file = LogonSummary.Build(report, CodeExplainer.LogonTypeWords, int.MaxValue, byStation: true);
+            Assert.Equal([("LAB\\ana", "WS01", 2L), ("LAB\\ana", "WS02", 1L), ("conturi ale sistemului", "toate", 2L)], file.Rows.Select(r => (r.Account, r.Station, r.Count)));
+            file.WriteCsv(path);
+            var lines = File.ReadAllLines(path);
+            Assert.StartsWith($"LAB\\ana,{Ana},WS01,chiar de pe stație,", lines[1]);
+            Assert.Contains("Jurnalele au 2 nume de stații: WS01 și WS02; fiecare rând numără o singură stație (coloana „Stația”), în afară de „conturi ale sistemului” și „altele”, care le adună pe toate. O stație redenumită apare cu fiecare nume.", lines[4]);
+        }
+        finally { File.Delete(path); }
+        // one station: the column names it, and there is nothing to say
+        var one = LogonSummary.Build(IdentityReconstruction.Build([Logon(Ana, "ana", "127.0.0.1", 0)]), byStation: true);
+        Assert.Equal(("WS01", "O înregistrare de autentificare reușită și nicio înregistrare de autentificare eșuată."), (Assert.Single(one.Rows).Station, one.Line));
+    }
+
+    /// <summary>One wrong password of a local account can leave 4625 and 4776 on the same station (R29-6): these are records, not two sign-ins.</summary>
+    [Fact]
+    public void The_words_count_records_and_not_how_many_times_somebody_signed_in()
+    {
+        var s = Of(Logon(Ion, "ion", "-", 0, type: "2", domain: "WS01"), Refused("ion", "-", 1, type: "2", domain: "WS01"),
+            Ev("4776", Start.AddMinutes(1), "WS01", ("TargetUserName", "ion"), ("Workstation", "WS01"), ("Status", "0xc000006a")));
+        Assert.Equal("O înregistrare de autentificare reușită și 2 înregistrări de autentificare eșuată.", s.Line);
+        Assert.Contains("O singură intrare poate lăsa două înregistrări", LogonSummary.Legend);
+        Assert.Contains("O parolă greșită poate lăsa și ea două înregistrări: pe aceeași stație, la un cont local (evenimentele 4625 și 4776), sau una pe stație și una la controlerul de domeniu", LogonSummary.Legend);
+    }
+
+    /// <summary>The word SYSTEM decides nothing: somebody typed it at the keyboard. Windows' own logons have its SID, or are of type 0 or 5.</summary>
+    [Fact]
+    public void The_name_SYSTEM_typed_at_the_keyboard_is_not_an_account_of_the_system()
+    {
+        var s = Of(Refused("SYSTEM", "127.0.0.1", 0, type: "2", domain: "WS01"), Ev("4624", Start, "WS01", ("TargetUserName", "SYSTEM"), ("TargetDomainName", "NT AUTHORITY"), ("LogonType", "0")));
+        Assert.Equal(["WS01\\SYSTEM | 1", "conturi ale sistemului | 1"], s.Rows.Select(r => r.Account + " | " + r.CountText));
     }
 }
