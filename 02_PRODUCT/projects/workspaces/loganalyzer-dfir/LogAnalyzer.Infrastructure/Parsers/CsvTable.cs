@@ -134,6 +134,9 @@ namespace LogAnalyzer.Infrastructure.Parsers
         public SlashOrder Order =>
             _dayFirst && _monthFirst ? SlashOrder.Contradictory : _dayFirst ? SlashOrder.DayFirst : _monthFirst || _halfDay ? SlashOrder.MonthFirst : SlashOrder.Unknown;   // „M/d/yyyy h:mm tt”
 
+        /// <summary>True when no day is above 12 and only AM/PM speaks for the American order.</summary>
+        public bool MonthFirstByHalfDay => _halfDay && !_dayFirst && !_monthFirst;
+
         private static Match Match(string cell) => Shape.Match(cell.Length > 64 ? "" : cell);
 
         /// <summary>One cell of the column, seen before any is read.</summary>

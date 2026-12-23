@@ -85,13 +85,14 @@ namespace LogAnalyzer.Infrastructure.Parsers
             }
 
             var time = file.LastWriteTimeUtc;
+            string? dateTrouble = null;
             foreach (var cells in Data(filePath, table, report, ct))
             {
                 // the Event Viewer writes the description after the last named column
                 bool viewer = table.Kind.Name == "Vizualizatorul de evenimente";
                 if (cells.Count < table.Header.Count || cells.Count > table.Header.Count && !viewer)
                 {
-                    report.Misaligned++;
+                    report.Misaligned += 1 + cells.Sum(c => c.AsSpan().Count('\n'));   // a quote closed later swallows lines: each is one lost
                     continue;
                 }
                 var row = new CsvRow(table.Header, table.Columns, cells);
@@ -101,11 +102,13 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 {
                     at = dates.Read(cells[timeColumn], out bool zone);
                     noZone = !zone && !table.Kind.TimesAreUtc;
+                    const string American = "Nicio zi din coloana de dată nu este peste 12; fiindcă orele au AM/PM, datele au fost citite ca lună/zi/an.";
+                    if (at is not null && dates.MonthFirstByHalfDay && cells[timeColumn].Contains('/') && !report.Notes.Contains(American)) report.Notes.Add(American);
                     if (at is null)
                     {
                         report.BadTime++;
-                        if (dates.Order is SlashOrder.Unknown or SlashOrder.Contradictory && cells[timeColumn].Contains('/') && report.Notes.Count == 0)
-                            report.Notes.Add(dates.Order == SlashOrder.Unknown
+                        if (dates.Order is SlashOrder.Unknown or SlashOrder.Contradictory && cells[timeColumn].Contains('/') && dateTrouble is null)
+                            report.Notes.Add(dateTrouble = dates.Order == SlashOrder.Unknown
                                 ? "Din coloana de dată nu se poate ști dacă ziua este scrisă înaintea lunii (nicio zi peste 12). Exportați cu date de forma 2026-04-03."
                                 : "Coloana de dată amestecă ziua-lună cu luna-zi.");
                         continue;
@@ -119,7 +122,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 {
                     any = true;
                     evt.TimeCreated = at.Value;
-                    evt.MachineName = station.Length > 0 ? station : UnknownStation;
+                    evt.MachineName = station.Length > 0 && station != "." ? station : UnknownStation;   // Get-Process and Get-Service write „.” for „this computer”
                     // a row states what the table says; its level comes only from the rules on its fields
                     if (table.Kind.Name != "alertele exportate de acest program" && EventRules.Judge(evt) is { } judged)
                     {
@@ -140,7 +143,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
             }
 
             // the ambiguity of the dates is why nothing came out: said in place of a bare count
-            if (report.Read == 0 && report.BadTime > 0 && report.Notes.Count > 0) report.Refusal = report.Notes[0].TrimEnd('.');
+            if (report.Read == 0 && report.BadTime > 0 && dateTrouble is not null) report.Refusal = dateTrouble.TrimEnd('.');
         }
 
         /// <summary>The records after the header. Repeated headers and the note of this program's own export are not rows. Lines lost are counted in <paramref name="report"/>.</summary>

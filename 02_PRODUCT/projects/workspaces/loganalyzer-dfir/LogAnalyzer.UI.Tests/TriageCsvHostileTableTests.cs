@@ -115,6 +115,31 @@ public class TriageCsvHostileTableTests
     }
 
     [Fact]
+    public async Task The_lines_a_late_quote_swallows_are_each_counted()
+    {
+        var (rows, report) = await Read("Name,Id,Path\na,1,p\n\"b,2,p\nc,3,p\nd,4,p\ne\",5\nf,6,p\n");
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(4, report.Misaligned);
+    }
+
+    [Fact]
+    public async Task A_dot_names_no_station()
+    {
+        var (rows, _) = await Read("Name,Id,Path,MachineName\na,1,p,.\n");
+        Assert.Equal(TriageCsvParser.UnknownStation, Assert.Single(rows).MachineName);
+    }
+
+    [Theory]
+    [InlineData("3/04/2026 3:15:04 PM", 1)]
+    [InlineData("3/24/2026 3:15:04 PM", 0)]
+    public async Task A_month_decided_only_by_AM_PM_is_said(string written, int said)
+    {
+        var (rows, report) = await Read($"Level,Date and Time,Source,Event ID\nx,{written},s,1\n");
+        Assert.Equal(3, Assert.Single(rows).TimeCreated.Month);
+        Assert.Equal(said, report.Notes.Count(n => n.Contains("lună/zi/an")));
+    }
+
+    [Fact]
     public async Task The_administrators_file_of_our_collector_says_administrator()
     {
         var row = Assert.Single((await Read("Name,SID,PrincipalSource\nLAB-PC\\user,S-1-5-21-1-2-3-1001,Local\n", "LAB-PC_LocalAdmins.csv")).Rows);
