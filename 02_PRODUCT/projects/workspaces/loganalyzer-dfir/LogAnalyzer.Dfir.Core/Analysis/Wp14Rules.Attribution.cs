@@ -140,7 +140,7 @@ public static partial class Wp14Rules
             _media = media.Select(m => (m, ConnectionTimes(m))).ToList();
             All = ActivityOn(events, letter);
             _letterless = media.Where(m => m.Letter.Length == 0)
-                .SelectMany(m => ConnectionTimes(m).Where(t => m.Events.Any(e => T(e) == t && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase))).Select(t => (m, t))).ToList();
+                .SelectMany(m => ConnectionTimes(m).Where(t => !TookOtherLetter(m, letter, t) && m.Events.Any(e => T(e) == t && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase))).Select(t => (m, t))).ToList();
             foreach (var e in events.Where(e => e.Source is "LNK" or "JumpList"))
                 if (F(e, "VolumeSerial").Trim() is { Length: > 0 } s && UsedAt(e) is { } t && (!_serialFirstSeen.TryGetValue(s, out var first) || t < first))
                     _serialFirstSeen[s] = t;

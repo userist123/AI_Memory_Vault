@@ -227,6 +227,10 @@ public class NtfsVolumeLogTests
     }
 
     [Fact]
+    public void Every_event_that_the_rules_read_has_a_meaning() =>
+        Assert.All(new[] { 4, 142, 300, 303, 305, 507, 207 }, id => Assert.True(EventMeaning.HasMeaning(id), $"{id}"));
+
+    [Fact]
     public void The_log_is_described_beside_the_other_sources_with_what_it_cannot_show()
     {
         foreach (var id in new[] { NtfsVolumeLog.Mounted, NtfsVolumeLog.FreeSpace, NtfsVolumeLog.DismountBegun, NtfsVolumeLog.Dismounted, NtfsVolumeLog.MountFailed })

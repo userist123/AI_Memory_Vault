@@ -253,6 +253,9 @@ public class NtfsVolumeRulesTests
         Assert.True(GivenToStick(Usb(0, "E"), NtfsLab.Mount(Serial, 0), NtfsLab.Dismount(Serial, 30), Lnk(@"E:\plan.docx", 5)));
         Assert.False(GivenToStick(Usb(0, "E"), NtfsLab.Mount(Serial, 0), NtfsLab.Dismount(Serial, 30), Lnk(@"E:\plan.docx", 45)));
         Assert.False(GivenToStick(Usb(0, "E"), NtfsLab.Mount(Serial, 0, letter: "F:"), NtfsLab.Dismount(Serial, 30, letter: "F:"), Lnk(@"E:\plan.docx", 5)));
+        // a device that arrived meanwhile could have taken the letter, unless the log shows that it got another one
+        Assert.True(GivenToStick(Usb(0, "E"), NtfsLab.Mount("DEMO0002", 1, 2, letter: "F:"), Lnk(@"E:\plan.docx", 5)));
+        Assert.False(GivenToStick(Usb(0, "E"), NtfsLab.Mount("DEMO0002", 1, 2, letter: ""), Lnk(@"E:\plan.docx", 5)));
         // another stick had the letter then
         Assert.False(GivenToStick(Usb(0, "E"), NtfsLab.Mount("DEMO0002", 1, 2), NtfsLab.Dismount("DEMO0002", 30, 2), Lnk(@"E:\plan.docx", 5)));
     }

@@ -218,6 +218,13 @@ public static partial class Wp14Rules
         return released > DateTimeOffset.MinValue && !m.Stays.Any(s => Has(s) && s.From >= released && s.From <= at) && !ConnectionTimes(m).Any(t => t > released && t <= at);
     }
 
+    /// <summary>The volume log shows which letter the medium got at this arrival, and it is another one: the medium did not take this letter from the one that had it.</summary>
+    private static bool TookOtherLetter(Observed m, string letter, DateTimeOffset arrival)
+    {
+        var there = m.Stays.Where(s => s.What.Letter.Length > 0 && s.From is { } from && (from - arrival).Duration() <= OneArrival).ToList();
+        return there.Count > 0 && letter.Length > 0 && there.All(s => s.What.Letter[0] != letter[0]);
+    }
+
     // ---- the history ----
 
     private static IEnumerable<MediumTrace> VolumeTraces(Observed m, IReadOnlyDictionary<string, string>? origins)
