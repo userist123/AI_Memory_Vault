@@ -22,6 +22,9 @@ namespace LogAnalyzer.UI.ViewModels
     {
         private const string SearchPage = "search";
 
+        /// <summary>Under an answer whose alerts were not loaded when it was asked for and are loaded by now.</summary>
+        internal const string AlertsCameLater = "Când ați cerut căutarea, alertele nu erau încărcate, deci nu s-a căutat în ele. Acum sunt: căutați din nou.";
+
         /// <summary>The results are on the screen, or are being looked for.</summary>
         [ObservableProperty] private bool _isSearchOpen;
         [ObservableProperty] private SearchAnswer? _searchAnswer;
@@ -63,6 +66,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (text.Length == 0) { if (!_boxIsInTheList) CloseSearch(); return; }
             _searched = text;
             var rules = _workbenchRules;
+            var alertsSearched = AlertsLoaded;   // of the alerts copied here: the rules may finish before the answer comes, and the alerts they bring were not searched
             var source = new SearchSource(text, Investigation.CurrentResult, DetectedIssues.ToList(), RoleProfile is null ? [] : PalettePages().ToList(),
                 () => rules ??= RuleWorkbench.Catalog([Path.Combine(AppContext.BaseDirectory, "Rules")]), RowsFrom());
             SearchAnswer = new SearchAnswer(SearchingText, [], "");
@@ -71,7 +75,7 @@ namespace LogAnalyzer.UI.ViewModels
                 answer =>
                 {
                     _workbenchRules ??= rules;   // read once, away from the window
-                    SearchAnswer = AlertsLoaded ? answer : answer with { Note = $"{answer.Note} {AlertsNotLoaded}".Trim() };
+                    SearchAnswer = alertsSearched ? answer : answer with { Note = $"{answer.Note} {(AlertsLoaded ? AlertsCameLater : AlertsNotLoaded)}".Trim() };
                 },
                 ex =>
                 {

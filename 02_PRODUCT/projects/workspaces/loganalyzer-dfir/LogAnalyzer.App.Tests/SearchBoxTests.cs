@@ -120,6 +120,26 @@ public sealed class SearchBoxTests : IDisposable
         Assert.Contains("S-au căutat și formele „șters”", answer.Note);
     }
 
+    /// <summary>R20B-2: the rules may end between the question and the answer; the alerts they bring were not searched, and the answer says it.</summary>
+    [Fact]
+    public void Alerts_that_came_after_the_question_are_said_to_be_missing_from_the_answer()
+    {
+        _vm.AlertsNotLoaded = MainViewModel.RulesRunning;
+        _vm.SearchText = "whoami";
+        _vm.SearchCommand.Execute(null);
+        _vm.DetectedIssues.Add(new DetectedIssue { Title = "Alertă nouă", Explanation = "s-a văzut whoami" });
+        _vm.AlertsNotLoaded = "";
+        HandleUntil(() => _vm.SearchAnswer is { } a && a.Title != MainViewModel.SearchingText);
+        Assert.DoesNotContain(_vm.SearchAnswer!.Groups, g => g.Hits.Any(h => h.Place == SearchPlace.Alert));
+        Assert.EndsWith(MainViewModel.AlertsCameLater, _vm.SearchAnswer.Note);
+
+        Assert.Equal("Alertă nouă", Hit(SearchFor("whoami"), SearchPlace.Alert).Title);
+        Assert.DoesNotContain(MainViewModel.AlertsCameLater, _vm.SearchAnswer.Note);
+
+        _vm.AlertsNotLoaded = MainViewModel.RulesRunning;     // still running when the answer comes
+        Assert.EndsWith(MainViewModel.RulesRunning, SearchFor("whoami").Note);
+    }
+
     [Fact]
     public void Typing_filters_no_page_and_reads_nothing()
     {

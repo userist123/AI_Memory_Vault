@@ -443,6 +443,6 @@ public sealed class AlertsAfterRestartTests : IDisposable
         var page = Source("Views", "AlertsAndRulesView.xaml");
         Assert.Contains("<DataTrigger Binding=\"{Binding AlertsLoaded}\" Value=\"False\"><Setter Property=\"Text\" Value=\"{Binding AlertsState}\"/></DataTrigger>", page);
         Assert.Contains("Text=\"{Binding AlertsEmptyText}\"", page);
-        Assert.Contains("SearchAnswer = AlertsLoaded ? answer : answer with { Note = $\"{answer.Note} {AlertsNotLoaded}\".Trim() };", Source("ViewModels", "MainViewModel.Search.cs"));
+        Assert.Contains("SearchAnswer = alertsSearched ? answer : answer with { Note = $\"{answer.Note} {(AlertsLoaded ? AlertsCameLater : AlertsNotLoaded)}\".Trim() };", Source("ViewModels", "MainViewModel.Search.cs"));
     }
 }
