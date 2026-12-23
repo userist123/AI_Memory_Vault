@@ -42,15 +42,17 @@ public sealed record CaseTaskItem(string TaskId, string Title, string Assignee, 
 
 /// <summary>
 /// What a decision was given for, in two SHA-256 values, so that the page can say what changed: the evidence that the finding cites, and the rest of what the reviewer saw of it. A rule that cites
-/// only its first events changes the second one (description, times). Left out is what a new analysis of the same evidence may change: the confidence, the verification, the explanations and the
-/// trail with the time of the run.
+/// only its first events changes the second one (description, times). Left out is what a new analysis of the same evidence may change: the confidence, the verification, the explanations, the
+/// trail with the time of the run and the numbers of the findings, its own and of those that it cites.
 /// </summary>
 public static class FindingPrint
 {
-    public static string Evidence(Finding f) => Of(f.SupportingEvidence.Select(e => Joined(e.EvidenceId, e.Sha256, e.Locator, e.Description, e.Quote)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+    public static string Evidence(Finding f) => Of(f.SupportingEvidence.Select(e => Joined(e.EvidenceId, e.Sha256, e.Locator, WithoutNumbers(f, e.Description), e.Quote)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
 
-    public static string Rest(Finding f) => Of([f.RuleId, f.Title, f.Severity.ToString(), f.Description, At(f.FirstSeenUtc), At(f.LastSeenUtc), f.Host, f.User]);
+    public static string Rest(Finding f) => Of([f.RuleId, f.Title, f.Severity.ToString(), WithoutNumbers(f, f.Description), At(f.FirstSeenUtc), At(f.LastSeenUtc), f.Host, f.User]);
 
+    /// <summary>„Legături: F-0002, 2026-12-21 10:46: …” without the number of the linked finding: every analysis gives the numbers again (R22B-1). Its hour and its title stay.</summary>
+    private static string WithoutNumbers(Finding f, string? text) => f.RelatedFindingIds.Aggregate(text ?? "", (t, id) => t.Replace($" {id},", " ,", StringComparison.Ordinal));
     private static string At(DateTimeOffset? t) => t?.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
     /// <summary>Each text with its length before it: moving a character from one text to the next gives another value.</summary>
     private static string Joined(params IEnumerable<string?> texts) => string.Concat(texts.Select(t => $"{(t ?? "").Length}:{t}"));
@@ -68,10 +70,11 @@ public sealed record FindingReview(string FindingId, FindingDecision Decision, s
     /// <summary>The case was analysed again after the decision.</summary>
     public bool BeforeLastAnalysis { get; init; }
 
-    public bool IsFor(Finding f) => FindingId == f.FindingId && NotFor(f) is null;
+    /// <summary>What it was given for, as one value; null when it does not hold both: it then holds for a number only.</summary>
+    internal (string Evidence, string Finding)? Content => string.IsNullOrEmpty(EvidenceSha256) || string.IsNullOrEmpty(FindingSha256) ? null : (EvidenceSha256, FindingSha256);
 
     /// <summary>
-    /// Why the decision was not given for this finding, which has its number; null when it was. An old decision, which does not say what evidence the reviewer had seen, holds only until the case is
+    /// Why the decision under the number of this finding was not given for it; null when it was. An old decision, which does not say what evidence the reviewer had seen, holds only until the case is
     /// analysed again: afterwards its number may be another finding's, or the same finding may rest on other evidence.
     /// </summary>
     internal string? NotFor(Finding f) =>
@@ -108,18 +111,43 @@ public sealed class CaseWorkflowState
     public Dictionary<string, CaseTaskItem> Tasks { get; } = new(StringComparer.Ordinal);
     /// <summary>The latest decision per finding number; earlier ones stay in the log. After a new analysis the number may be another finding's: <see cref="ReviewOf"/> says what counts for a finding.</summary>
     public Dictionary<string, FindingReview> Reviews { get; } = new(StringComparer.Ordinal);
+    /// <summary>The latest decision for each content (the two values of <see cref="FindingPrint"/>), whatever number the finding had: one new finding moves the numbers of the others (R22B-1).</summary>
+    internal Dictionary<(string Evidence, string Finding), FindingReview> ByContent { get; } = [];
+    /// <summary>
+    /// The decisions given before one that does not say its content, which an older version wrote: that one may have replaced any of them, so they count only under their own number, as that version
+    /// read them.
+    /// </summary>
+    internal HashSet<FindingReview> OnlyByNumber { get; } = [];
+    /// <summary>The latest decision under each number, without those that a later one for the same content replaced under another number.</summary>
+    public IEnumerable<FindingReview> InForce => Reviews.Values.Where(r => r.Content is not { } seen || ByContent[seen] == r);
+    /// <summary>
+    /// The latest decision given for this finding: for its evidence and for what it says now, under any number; or, in the log of an older version, under its number since the last analysis. Null when
+    /// there is none. Whether it counts, <see cref="ReviewOf"/> says.
+    /// </summary>
+    public FindingReview? GivenFor(Finding f)
+    {
+        var number = Reviews.GetValueOrDefault(f.FindingId);
+        if (ByContent.Count > 0 && ByContent.TryGetValue((FindingPrint.Evidence(f), FindingPrint.Rest(f)), out var given) && (given == number || !OnlyByNumber.Contains(given))) return given;
+        return number is { Content: null } && number.NotFor(f) is null ? number : null;
+    }
     /// <summary>
     /// The decision that counts for this finding: the one rule of the closing list, of the report and of every page (R21B-2: the report took off its first page a finding whose rejection the closing
     /// refused). Null when there is none, or when it does not count; <see cref="OtherDecision"/> says why.
     /// </summary>
-    public FindingReview? ReviewOf(Finding f) => OtherDecision(f) is null ? Reviews.GetValueOrDefault(f.FindingId) : null;
+    public FindingReview? ReviewOf(Finding f) => GivenFor(f) is { } r && NotCounted(r, f, r) is null ? r : null;
     /// <summary>
-    /// Why the decision under the number of this finding is not counted for it: the log cannot be relied on, it was given for something else, or, under four-eyes, by somebody who investigated the
-    /// case. Null when it counts, or when there is none.
+    /// Why the decision given for this finding, or else the one under its number, is not counted for it: the log cannot be relied on, it was given for something else, or, under four-eyes, by somebody
+    /// who investigated the case. Null when it counts, or when there is none.
     /// </summary>
-    public string? OtherDecision(Finding f) => !Reviews.TryGetValue(f.FindingId, out var r) ? null
-        : Chain is { Status: ChainStatus.Broken } ? "jurnalul fluxului de lucru este compromis"
-        : r.NotFor(f) ?? (FourEyes && IsSubmitter(r.Reviewer) ? $"{r.Reviewer} a investigat cazul, iar asupra constatărilor hotărăște altă persoană" : null);
+    public string? OtherDecision(Finding f) => GivenFor(f) is var given && (given ?? Reviews.GetValueOrDefault(f.FindingId)) is { } r ? NotCounted(r, f, given) : null;
+    /// <summary>The same for one decision of the list in the report, given for this finding or under the number that it has now.</summary>
+    public string? NotCounted(FindingReview r, Finding f) => NotCounted(r, f, GivenFor(f));
+
+    private string? NotCounted(FindingReview r, Finding f, FindingReview? given) =>
+        Chain is { Status: ChainStatus.Broken } ? "jurnalul fluxului de lucru este compromis"
+        : r == given ? FourEyes && IsSubmitter(r.Reviewer) ? $"{r.Reviewer} a investigat cazul, iar asupra constatărilor hotărăște altă persoană" : null
+        : given is null ? r.NotFor(f)
+        : (r.NotFor(f) ?? "pentru ea s-a dat altă decizie").Replace("; hotărâți din nou", "", StringComparison.Ordinal);   // it has its own decision, under another number: nobody has to decide again
 
     /// <summary>The setting under which the log was read.</summary>
     internal WorkflowPolicy Policy { get; init; } = new();
@@ -314,11 +342,12 @@ public sealed class CaseWorkflow
                 s.Tasks[e.Subject] = t with { Status = ts };
                 break;
             case "finding.review" when Enum.TryParse<FindingDecision>(e.Value, out var d):
-                s.Reviews[e.Subject] = new FindingReview(e.Subject, d, e.Actor, e.Reason, e.TimestampUtc)
+                var review = s.Reviews[e.Subject] = new FindingReview(e.Subject, d, e.Actor, e.Reason, e.TimestampUtc)
                 {
                     // the order in the audit chain, and the clock too: an event the audit does not hold (a stop between the two writes) is never taken for a later one
                     RuleId = e.Rule, Title = e.Title, EvidenceSha256 = e.EvidenceSha256, FindingSha256 = e.FindingSha256, BeforeLastAnalysis = s.History.Count <= s.EventsBeforeAnalysis || e.TimestampUtc < s.LastAnalysisUtc,
                 };
+                if (review.Content is { } seen) s.ByContent[seen] = review; else s.OnlyByNumber.UnionWith(s.ByContent.Values);
                 break;
             case "note":
                 s.Notes.Add(new CaseNote(e.Actor, e.Reason, e.TimestampUtc));

@@ -223,7 +223,10 @@ public sealed class DecisionForEvidenceTests : IDisposable
         CountsEverywhere(wf, r);
     }
 
-    /// <summary>Two findings of one rule with one title: after a new analysis each has the number of the other. And two under one number, which a damaged file can hold: a decision takes off both or none.</summary>
+    /// <summary>
+    /// Two findings of one rule with one title: after a new analysis each has the number of the other, and the decision goes with the one it was given for. And two under one number, which a damaged file
+    /// can hold: a decision takes off both or none.
+    /// </summary>
     [Fact]
     public void Two_findings_with_one_title_never_take_each_others_decision()
     {
@@ -233,11 +236,17 @@ public sealed class DecisionForEvidenceTests : IDisposable
         Analysed(ws, stick, other);
         Ok(wf.ReviewFinding(Radu, stick, FindingDecision.FalsePositive, "oprire planificată"));
         var swapped = Analysed(ws, Grave(events: 3), Grave("F-0002"));
-        CountsNowhere(wf, swapped, OtherEvidence);
+        Assert.Equal((null, OtherEvidence), (Counts(wf, swapped.Findings[0]), wf.Load().OtherDecision(swapped.Findings[0])));
+        Assert.Equal(["F-0002"], ClosureSection.Rejected(ws, swapped.Findings).Keys);
+        Assert.Equal((ChecklistStatus.Fail, $"1 din 2 fără decizie: F-0001; F-0001: {OtherEvidence}"), (Reviewed(wf, swapped).Status, Reviewed(wf, swapped).Detail));
+        Assert.Equal(["F-0001"], InvestigationReportText.Summarize(swapped, ReportIntegrity.Check(swapped)).NamedFindings);
+        Assert.StartsWith("• F-0001 (acum F-0002): fals pozitiv, radu, ", Assert.Single(Listed(swapped)));
 
         Assert.Equal(["F-0001"], ClosureSection.Rejected(ws, [stick, other]).Keys);
         Assert.Empty(ClosureSection.Rejected(ws, [stick, Grave(events: 3)]));
         Assert.Empty(ClosureSection.Rejected(ws, [Grave(events: 3), stick]));
+        Ok(wf.ReviewFinding(Radu, other, FindingDecision.FalsePositive, "și aceasta era planificată"));
+        Assert.Empty(ClosureSection.Rejected(ws, [stick, Grave(events: 3)]));   // each has its own decision, and under one number only one of them could be told
     }
 
     // ---- older versions, a changed log ----
@@ -366,5 +375,260 @@ public sealed class DecisionForEvidenceTests : IDisposable
         Ok(wf.ReviewFinding(Maria, r.Findings[0], FindingDecision.Waived, "acceptată de conducere"));
         Assert.Contains(wf.Checklist(r.Findings).Items, i => i.Id == "waivers");
         Assert.DoesNotContain(wf.Checklist([Grave(events: 2)]).Items, i => i.Id == "waivers");
+    }
+
+    // ---- R22B-1: a decision follows its finding, whatever number the finding has after the next analysis ----
+
+    private static Finding Stick(string id) => new()
+    {
+        FindingId = id, RuleId = "USB-NOU", Title = "Stick necunoscut", Severity = Severity.Critical, Host = "LAB-PC", User = "ana.pop", PlainWhat = "a conectat un stick necunoscut",
+        RecommendedNextSteps = ["Întrebați persoana despre stick."], Description = "d", FirstSeenUtc = T0.AddHours(1), LastSeenUtc = T0.AddHours(1), SupportingEvidence = [Event(50)],
+    };
+
+    /// <summary>The decisions as section 13 lists them, one line each.</summary>
+    private static string[] Listed(InvestigationResult r) =>
+        [.. ClosureSection.Lines(ClosureSection.Of(r.Case, closed: false)!, r.Findings, TimeZoneInfo.Utc).Where(l => l.StartsWith("• ", StringComparison.Ordinal))];
+
+    /// <summary>The sentence of page 1 about the closing.</summary>
+    private static string PageOne(InvestigationResult r) => ClosureSection.Line(ClosureSection.Of(r.Case, closed: false)!, TimeZoneInfo.Utc);
+
+    private static FindingDecision? Counts(CaseWorkflow wf, Finding f) => wf.Load().ReviewOf(f)?.Decision;
+
+    /// <summary>What the reviewer measured: 21 decisions on the demonstration, one more service in the evidence, a new analysis. One decision of 22 still counted, though 19 findings had only another number.</summary>
+    [Fact]
+    public void One_more_service_in_the_evidence_moves_the_numbers_and_only_the_new_finding_is_asked()
+    {
+        var first = DemoCase.Write(_root);
+        var wf = Team(first.Case);
+        foreach (var f in first.Findings) Ok(wf.ReviewFinding(Radu, f, FindingDecision.FalsePositive, "verificată cu unitatea"));
+
+        var more = Path.Combine(first.Case.RawDir("DATE SINTETICE"), "jurnal-System-2-DATE-SINTETICE.json");
+        File.WriteAllBytes(more, JsonSerializer.SerializeToUtf8Bytes(new List<DemoEvent>
+        {
+            new("System", 7045, "Service Control Manager", 503, DemoStory.Update.AddMinutes(20), 4, new() { ["ServiceName"] = "DemoSync", ["ImagePath"] = @"C:\Users\Public\sync.exe", ["StartType"] = "auto start", ["AccountName"] = "LocalSystem" }),
+        }));
+        first.Case.RegisterStored(more, "evenimente-date-sintetice/jurnal-System-2-DATE-SINTETICE.json", "DATE SINTETICE", DemoEvents.SourceType, TemporalType.Historical, "Import", DfirInfo.ApplicationVersion,
+            action: "imported", notes: "date sintetice", timezone: DemoCase.Zone);
+        var second = new InvestigationPipeline(DemoCase.Registry()).Run(first.Case, CollectionProfile.Standard, collect: false, mediaRegister: new MediaRegister(), usersRegister: new UsersRegister(), systemZone: DemoCase.Zone);
+
+        var fresh = Assert.Single(second.Findings, f => f.RuleId == "PERSIST-SERVICE-USERPATH");
+        string Before(Finding f) => first.Findings.Single(x => (x.RuleId, x.Title) == (f.RuleId, f.Title)).FindingId;
+        var old = second.Findings.Where(f => f != fresh).ToList();
+        Assert.Equal((22, 21), (second.Findings.Count, old.Count));
+        Assert.InRange(old.Count(f => Before(f) != f.FindingId), 15, 21);
+        Assert.Contains(first.Findings, f => f.FindingId == fresh.FindingId);   // the number of the new one was that of a rejected one
+
+        void OnlyTheNewOneIsAsked(CaseWorkspace ws, InvestigationResult r)
+        {
+            var flow = new CaseWorkflow(ws);
+            var s = flow.Load();
+            Assert.Equal([fresh.FindingId], r.Findings.Where(f => s.ReviewOf(f) is null).Select(f => f.FindingId));
+            Assert.All(r.Findings.Where(f => f.FindingId != fresh.FindingId), f => Assert.Equal((f.RuleId, f.Title), (s.ReviewOf(f)!.RuleId, s.ReviewOf(f)!.Title)));
+            Assert.Equal(21, ClosureSection.Rejected(ws, r.Findings).Count);
+            Assert.StartsWith($"1 din {r.Findings.Count(f => f.Severity >= Severity.High)} fără decizie: {fresh.FindingId}; {fresh.FindingId}: decizia dată era pentru altă constatare („", Reviewed(flow, r).Detail);
+            Assert.Equal([fresh.FindingId], InvestigationReportText.Summarize(r, ReportIntegrity.Check(r)).NamedFindings);
+            Assert.EndsWith(" 21 de decizii asupra constatărilor (21 fals pozitive).", PageOne(r));   // all of them still count: nothing more is said
+            var lines = Listed(r);
+            Assert.Equal(21, lines.Length);
+            Assert.DoesNotContain(lines, l => l.Contains("Nu se numără", StringComparison.Ordinal) || l.Contains("nu mai este în raport", StringComparison.Ordinal));
+            Assert.All(old, f => Assert.Single(lines, l => l.StartsWith($"• {Before(f)}{(Before(f) == f.FindingId ? "" : $" (acum {f.FindingId})")}: fals pozitiv, radu, ", StringComparison.Ordinal)));
+        }
+        OnlyTheNewOneIsAsked(second.Case, second);
+        var reopened = CaseLoader.Open(first.Case.Root, recheck: false).Case!;
+        OnlyTheNewOneIsAsked(reopened.Workspace, reopened.Result);
+
+        Ok(wf.ReviewFinding(Radu, fresh, FindingDecision.Confirmed, "serviciul nu este al unității"));
+        Assert.EndsWith(" 22 de decizii asupra constatărilor (1 confirmată, 21 fals pozitive).", PageOne(second));
+        Assert.Equal(2, Listed(second).Count(l => l.StartsWith($"• {fresh.FindingId}", StringComparison.Ordinal)));   // its own, and the one given to the finding that had its number
+        Assert.Equal(21, ClosureSection.Rejected(second.Case, second.Findings).Count);
+        Ok(wf.Close(Maria, second.Findings).Result);
+    }
+
+    [Fact]
+    public void A_new_grave_finding_with_the_number_of_a_rejected_one_is_asked_and_stands_on_page_1()
+    {
+        var ws = NewCase();
+        var wf = Team(ws);
+        Ok(wf.ReviewFinding(Radu, Analysed(ws, Grave()).Findings[0], FindingDecision.FalsePositive, "oprire planificată"));
+        var r = Analysed(ws, Stick("F-0001"), Grave("F-0002"));
+        const string why = "decizia dată era pentru altă constatare („Antivirus oprit”)";
+        Assert.Equal((null, FindingDecision.FalsePositive), (Counts(wf, r.Findings[0]), Counts(wf, r.Findings[1])));
+        Assert.Equal((why, null), (wf.Load().OtherDecision(r.Findings[0]), wf.Load().OtherDecision(r.Findings[1])));
+        Assert.Equal(["F-0002"], ClosureSection.Rejected(ws, r.Findings).Keys);
+
+        Assert.Equal((ChecklistStatus.Fail, $"1 din 2 fără decizie: F-0001; F-0001: {why}"), (Reviewed(wf, r).Status, Reviewed(wf, r).Detail));
+        Assert.False(wf.Close(Maria, r.Findings).Result.Ok);
+        var told = InvestigationReportText.Summarize(r, ReportIntegrity.Check(r));
+        Assert.Equal(["F-0001"], told.NamedFindings);
+        Assert.EndsWith("(respinsă de revizor ca fals pozitiv: radu; F-0002)", Assert.Single(told.Rejected));
+        var printed = Print(r);
+        Assert.Contains("Întrebați persoana despre stick.", printed);
+        Assert.DoesNotContain("Izolați stația de rețea.", printed);
+        Assert.Matches(@"(?m)^• F-0001 \(acum F-0002\): fals pozitiv, radu, [^\n]+\. Motivul: oprire planificată\.$", printed);
+        Assert.Matches(@"(?m)^Închiderea cazului: [^\n]+ O decizie asupra constatărilor \(1 fals pozitiv\)\.$", Print(r, ReportAudience.Management));
+
+        Ok(wf.ReviewFinding(Radu, r.Findings[0], FindingDecision.Confirmed, "stick-ul nu este al unității"));   // two decisions under one number, each for its own finding
+        Assert.Equal((FindingDecision.Confirmed, FindingDecision.FalsePositive), (Counts(wf, r.Findings[0]), Counts(wf, r.Findings[1])));
+        Assert.Collection(Listed(r), l => Assert.StartsWith("• F-0001 (acum F-0002): fals pozitiv, radu, ", l), l => Assert.StartsWith("• F-0001: confirmată, radu, ", l));
+        Assert.EndsWith(" 2 decizii asupra constatărilor (1 confirmată, 1 fals pozitiv).", PageOne(r));
+        Ok(wf.Close(Maria, r.Findings).Result);
+    }
+
+    [Fact]
+    public void The_latest_decision_for_a_finding_counts_whatever_number_it_had_then()
+    {
+        var ws = NewCase();
+        var wf = Team(ws);
+        Ok(wf.ReviewFinding(Radu, Analysed(ws, Grave("F-0003")).Findings[0], FindingDecision.FalsePositive, "oprire planificată"));
+        var r = Analysed(ws, Stick("F-0003"), Grave("F-0005"));
+        Assert.Equal(FindingDecision.FalsePositive, Counts(wf, r.Findings[1]));
+        Ok(wf.ReviewFinding(Radu, r.Findings[1], FindingDecision.Confirmed, "nu era planificată"));
+
+        foreach (var number in new[] { "F-0005", "F-0003", "F-0004" })   // it stays, goes back to its first number, gets a third one
+        {
+            r = Analysed(ws, Grave(number));
+            Assert.Equal(FindingDecision.Confirmed, Counts(wf, r.Findings[0]));
+            Assert.Empty(ClosureSection.Rejected(ws, r.Findings));
+            Assert.Equal([number], InvestigationReportText.Summarize(r, ReportIntegrity.Check(r)).NamedFindings);
+            Assert.StartsWith($"• F-0005{(number == "F-0005" ? "" : $" (acum {number})")}: confirmată, radu, ", Assert.Single(Listed(r)));   // the one that was replaced stays in the log, not in the list
+            Assert.EndsWith(" O decizie asupra constatărilor (1 confirmată).", PageOne(r));
+        }
+    }
+
+    [Fact]
+    public void A_finding_that_was_gone_for_one_analysis_has_its_decision_when_it_comes_back()
+    {
+        var ws = NewCase();
+        var wf = Team(ws);
+        Ok(wf.ReviewFinding(Radu, Analysed(ws, Grave("F-0002")).Findings[0], FindingDecision.FalsePositive, "oprire planificată"));
+        Assert.EndsWith(" Constatarea cu acest număr nu mai este în raport.", Assert.Single(Listed(Analysed(ws, Stick("F-0001")))));
+        var gone = Analysed(ws, Stick("F-0002"));
+        Assert.EndsWith(" Nu se numără la constatarea din acest raport: decizia dată era pentru altă constatare („Antivirus oprit”).", Assert.Single(Listed(gone)));
+        Assert.EndsWith(" O decizie asupra constatărilor (1 fals pozitiv). Nu se mai numără la constatările din acest raport.", PageOne(gone));
+        Ok(wf.ReviewFinding(Radu, gone.Findings[0], FindingDecision.Confirmed, "stick-ul nu este al unității"));
+
+        var back = Analysed(ws, Stick("F-0001"), Grave("F-0002"));
+        Assert.Equal((FindingDecision.Confirmed, FindingDecision.FalsePositive), (Counts(wf, back.Findings[0]), Counts(wf, back.Findings[1])));
+        Assert.Collection(Listed(back), l => Assert.StartsWith("• F-0002: fals pozitiv, radu, ", l), l => Assert.StartsWith("• F-0002 (acum F-0001): confirmată, radu, ", l));
+    }
+
+    /// <summary>The finding at the number of an old decision has its own one, given under another number: nobody is told to decide again.</summary>
+    [Fact]
+    public void A_decision_whose_finding_is_gone_does_not_ask_again_for_the_one_that_has_its_number()
+    {
+        var ws = NewCase();
+        var wf = Team(ws);
+        var two = Analysed(ws, Grave("F-0001"), Grave("F-0002", events: 3));
+        foreach (var f in two.Findings) Ok(wf.ReviewFinding(Radu, f, FindingDecision.FalsePositive, "oprire planificată"));
+        var r = Analysed(ws, Stick("F-0001"), Grave("F-0002"));   // the one with three events is gone, and the other one has its number
+        Assert.Equal(["F-0002"], ClosureSection.Rejected(ws, r.Findings).Keys);
+        Assert.Collection(Listed(r), l => Assert.EndsWith(". Motivul: oprire planificată.", l), l => Assert.EndsWith(" Nu se numără la constatarea din acest raport: decizia dată era pentru alte probe.", l));
+        Assert.EndsWith(" 2 decizii asupra constatărilor (2 fals pozitive). Numai una se mai numără la constatările din acest raport.", PageOne(r));
+    }
+
+    /// <summary>The latest decision for the finding is the one that is looked at: when it does not count, the one before it does not come back.</summary>
+    [Fact]
+    public void Under_another_number_a_decision_of_whoever_investigated_does_not_count_and_a_broken_log_counts_for_nothing()
+    {
+        const string ion = "ion";
+        var ws = NewCase();
+        var wf = InReview(ws, (Ana, CaseRole.Investigator), (Radu, CaseRole.Reviewer), (ion, CaseRole.Reviewer), (Maria, CaseRole.Approver));
+        Ok(wf.ReviewFinding(Radu, Analysed(ws, Grave()).Findings[0], FindingDecision.FalsePositive, "oprire planificată"));
+        Ok(wf.ReviewFinding(ion, Analysed(ws, Stick("F-0001"), Grave("F-0002")).Findings[1], FindingDecision.FalsePositive, "am oprit eu antivirusul"));
+        var r = Analysed(ws, Grave("F-0003"));
+        Assert.Equal(["F-0003"], ClosureSection.Rejected(ws, r.Findings).Keys);
+
+        Ok(wf.AddParticipant(Maria, ion, CaseRole.Investigator, true));
+        void NotCounted(string why)
+        {
+            Assert.Equal((null, why), (Counts(wf, r.Findings[0]), wf.Load().OtherDecision(r.Findings[0])));
+            Assert.Empty(ClosureSection.Rejected(ws, r.Findings));
+            Assert.EndsWith($"F-0003: {why}", Reviewed(wf, r).Detail);
+            var line = Assert.Single(Listed(r));
+            Assert.StartsWith("• F-0002 (acum F-0003): fals pozitiv, ion, ", line);
+            Assert.EndsWith($" Nu se numără la constatarea din acest raport: {why}.", line);
+            Assert.EndsWith(" Nu se mai numără la constatările din acest raport.", PageOne(r));
+        }
+        NotCounted("ion a investigat cazul, iar asupra constatărilor hotărăște altă persoană");
+
+        Rewrite(wf, o => o["reason"] = "schimbat", rehash: false);
+        Assert.Equal(ChainStatus.Broken, wf.Load().Chain!.Status);
+        NotCounted("jurnalul fluxului de lucru este compromis");
+    }
+
+    /// <summary>A decision that does not hold both values says nothing about the content: it holds under its number until the next analysis, as in the versions that wrote it so, and never under another one.</summary>
+    [Theory]
+    [InlineData("without both")]
+    [InlineData("without the evidence")]
+    [InlineData("without the rest")]
+    [InlineData("empty")]
+    public void A_decision_that_does_not_say_its_content_never_follows_a_finding(string what)
+    {
+        var ws = NewCase();
+        var wf = Team(ws);
+        Ok(wf.ReviewFinding(Radu, Analysed(ws, Grave()).Findings[0], FindingDecision.FalsePositive, "oprire planificată"));
+        Rewrite(wf, o =>
+        {
+            if (what is "without both" or "without the evidence") Assert.True(o.Remove("evidenceSha256"));
+            if (what is "without both" or "without the rest") Assert.True(o.Remove("findingSha256"));
+            if (what == "empty") { o["evidenceSha256"] = ""; o["findingSha256"] = ""; }
+        });
+        Assert.Equal(ChainStatus.Valid, wf.Load().Chain!.Status);
+        Assert.Equal(what == "empty" ? null : FindingDecision.FalsePositive, Counts(wf, Grave()));
+        var r = Analysed(ws, Stick("F-0001"), Grave("F-0002"));
+        Assert.Equal((null, null), (Counts(wf, r.Findings[0]), Counts(wf, r.Findings[1])));
+        Assert.Empty(ClosureSection.Rejected(ws, r.Findings));
+        Assert.StartsWith("2 din 2 fără decizie: F-0001, F-0002", Reviewed(wf, r).Detail);
+    }
+
+    /// <summary>The case was opened meanwhile in an older version, whose decision names only the number: it was the last word, so a rejection given before it does not come back.</summary>
+    [Fact]
+    public void A_later_decision_of_an_older_version_is_not_hidden_by_an_earlier_one_that_says_its_content()
+    {
+        var ws = NewCase();
+        var wf = Team(ws);
+        Ok(wf.ReviewFinding(Radu, Analysed(ws, Grave()).Findings[0], FindingDecision.FalsePositive, "oprire planificată"));
+        var r = Analysed(ws, Stick("F-0001"), Grave("F-0002"));
+        Ok(wf.ReviewFinding(Radu, "F-0002", FindingDecision.Confirmed, "nu era planificată"));
+        Assert.Equal(FindingDecision.Confirmed, Counts(wf, r.Findings[1]));
+        Assert.Empty(ClosureSection.Rejected(ws, r.Findings));
+
+        r = Analysed(ws, Stick("F-0001"), Grave("F-0002"));
+        Assert.Null(Counts(wf, r.Findings[1]));
+        Assert.Equal("decizia dată înaintea ultimei analize nu spune pentru care constatare a fost", wf.Load().OtherDecision(r.Findings[1]));
+        Assert.Empty(ClosureSection.Rejected(ws, r.Findings));
+        Ok(wf.ReviewFinding(Radu, r.Findings[1], FindingDecision.FalsePositive, "era planificată"));
+        Assert.Equal(["F-0005"], ClosureSection.Rejected(ws, Analysed(ws, Grave("F-0005")).Findings).Keys);
+    }
+
+    /// <summary>Two findings that say the same thing of the same evidence: what was decided about one was decided about both, and the list names both.</summary>
+    [Fact]
+    public void One_decision_serves_two_findings_with_the_same_content()
+    {
+        var ws = NewCase();
+        var wf = Team(ws);
+        var r = Analysed(ws, Grave("F-0001"), Grave("F-0002"));
+        Ok(wf.ReviewFinding(Radu, r.Findings[0], FindingDecision.FalsePositive, "oprire planificată"));
+        Assert.Equal(["F-0001", "F-0002"], ClosureSection.Rejected(ws, r.Findings).Keys);
+        Assert.StartsWith("• F-0001 (și F-0002): fals pozitiv, radu, ", Assert.Single(Listed(r)));
+        Assert.StartsWith("• F-0001 (acum F-0003, F-0004): fals pozitiv, radu, ", Assert.Single(Listed(Analysed(ws, Grave("F-0003"), Grave("F-0004")))));
+    }
+
+    /// <summary>A sentence that cites other findings by number says the same when only their numbers moved; another hour, title or link of theirs, and a number that is not a link, are seen as before.</summary>
+    [Fact]
+    public void The_numbers_of_the_cited_findings_do_not_enter_the_value()
+    {
+        static Finding Cites(string link, string text, string evidence = "conectare") => new()
+        {
+            FindingId = "F-0009", RuleId = "EXEC-USERPATH-CORRELATED", Title = "t", Description = text, RelatedFindingIds = [link], SupportingEvidence = [Event(1) with { Description = evidence }],
+        };
+        static (string, string) Of(Finding f) => (FindingPrint.Evidence(f), FindingPrint.Rest(f));
+        var before = Of(Cites("F-0002", "Rulat. Legături: F-0002, 2026-12-21 10:46: Activitate planificată."));
+        Assert.Equal(before, Of(Cites("F-0013", "Rulat. Legături: F-0013, 2026-12-21 10:46: Activitate planificată.")));
+        Assert.NotEqual(before, Of(Cites("F-0013", "Rulat. Legături: F-0013, 2026-12-21 10:47: Activitate planificată.")));
+        Assert.NotEqual(before, Of(Cites("F-0013", "Rulat. Legături: F-0013, 2026-12-21 10:46: Serviciu.")));
+        Assert.NotEqual(before, Of(Cites("F-0013", "Rulat. Legături: F-0002, 2026-12-21 10:46: Activitate planificată.")));
+        Assert.NotEqual(Of(Cites("F-0002", @"Rulat C:\F-0002.exe")), Of(Cites("F-0003", @"Rulat C:\F-0003.exe")));
+        Assert.Equal(Of(Cites("F-0002", "d", "excludere (prima detecție: F-0002, 2026-12-21)")), Of(Cites("F-0003", "d", "excludere (prima detecție: F-0003, 2026-12-21)")));
     }
 }

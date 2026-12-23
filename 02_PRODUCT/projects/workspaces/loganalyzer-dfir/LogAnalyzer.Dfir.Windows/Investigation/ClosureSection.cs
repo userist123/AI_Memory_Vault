@@ -54,7 +54,7 @@ public static class ClosureSection
             var flow = new CaseWorkflow(ws);
             if (!File.Exists(flow.LogPath) || flow.Load() is not { Chain.Status: not ChainStatus.Broken } s) return rejected;
             foreach (var same in findings.GroupBy(f => f.FindingId, StringComparer.Ordinal))   // with two findings under one number, only a decision that counts for both
-                if (same.All(f => s.ReviewOf(f) is { Decision: FindingDecision.FalsePositive })) rejected[same.Key] = s.Reviews[same.Key];
+                if (same.Select(s.ReviewOf).Distinct().ToList() is [{ Decision: FindingDecision.FalsePositive } decision]) rejected[same.Key] = decision;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { rejected.Clear(); }
         return rejected;
@@ -83,16 +83,16 @@ public static class ClosureSection
         l.Add(End(c, s, zone));
         l.AddRange(Reopenings(s).Select(x => $"Redeschis de {x.Event.Actor}, {When(x.Event, zone)}{(x.Closed is { } was ? $", după închiderea făcută de {was.Actor}, {When(was, zone)}" : "")}. Motivul: {Said(x.Event.Reason)}"));
 
-        var reviews = s.Reviews.Values.OrderBy(x => x.FindingId, StringComparer.Ordinal).ToList();
+        var reviews = Decisions(s, findings);
         if (reviews.Count == 0) l.Add("Nicio decizie asupra constatărilor nu este înregistrată.");
         else
         {
             l.Add($"{Total(reviews)}:");
             var here = ByNumber(findings);
-            foreach (var d in reviews)
-                l.Add($"• {d.FindingId}: {CaseWorkflow.Label(d.Decision)}, {d.Reviewer}, {CaseClock.At(d.AtUtc, zone)}. Motivul: {Said(d.Reason)}"
-                    + (!here.TryGetValue(d.FindingId, out var f) ? " Constatarea cu acest număr nu mai este în raport."
-                        : s.OtherDecision(f) is { } other ? $" Nu se numără la constatarea din acest raport: {other}." : ""));
+            foreach (var (d, of) in reviews)
+                l.Add($"• {Numbers(d, of)}: {CaseWorkflow.Label(d.Decision)}, {d.Reviewer}, {CaseClock.At(d.AtUtc, zone)}. Motivul: {Said(d.Reason)}"
+                    + ((of.FirstOrDefault() ?? here.GetValueOrDefault(d.FindingId)) is not { } f ? " Constatarea cu acest număr nu mai este în raport."
+                        : s.NotCounted(d, f) is { } other ? $" Nu se numără la constatarea din acest raport: {other}." : ""));
         }
         return l;
     }
@@ -101,22 +101,38 @@ public static class ClosureSection
     public static string Line(Closure c, TimeZoneInfo zone)
     {
         if (c.State is not { } s) return $"{Heading}: {c.Problem}";
-        int back = Reopenings(s).Count(), decided = s.Reviews.Count;
+        int back = Reopenings(s).Count();
+        var reviews = Decisions(s, c.Findings ?? []);
         return $"{Heading}: {(c.Problem.Length > 0 ? c.Problem + " " : "")}{End(c, s, zone)}"
              + (back == 0 ? "" : $" A fost redeschis {RoText.Times(back)}.")
-             + (decided == 0 ? "" : $" {Total([.. s.Reviews.Values])}.{StillCount(c, s)}");
+             + (reviews.Count == 0 ? "" : $" {Total(reviews)}.{(c.Findings is null ? "" : StillCount(s, reviews))}");
+    }
+
+    /// <summary>
+    /// The decisions that the report tells, each with the findings of the report that it was given for, whatever number they have now (R22B-1): the latest under each number and the latest for each
+    /// finding, in the order of the numbers under which they were given.
+    /// </summary>
+    private static List<(FindingReview Given, List<Finding> Of)> Decisions(CaseWorkflowState s, IEnumerable<Finding> findings)
+    {
+        var of = findings.ToLookup(s.GivenFor);
+        return [.. s.InForce.Union(of.Select(g => g.Key).OfType<FindingReview>()).OrderBy(d => d.FindingId, StringComparer.Ordinal).ThenBy(d => d.AtUtc).Select(d => (d, of[d].ToList()))];
+    }
+
+    /// <summary>„F-0004”, or „F-0004 (acum F-0005)” when its finding has another number in this report.</summary>
+    private static string Numbers(FindingReview d, List<Finding> of)
+    {
+        var others = of.Select(f => f.FindingId).Where(id => id != d.FindingId).Distinct(StringComparer.Ordinal).ToList();
+        return others.Count == 0 ? d.FindingId : $"{d.FindingId} ({(others.Count == of.Count ? "acum" : "și")} {string.Join(", ", others)})";
     }
 
     private static Dictionary<string, Finding> ByNumber(IEnumerable<Finding> findings) => findings.GroupBy(f => f.FindingId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
     /// <summary>How many of the decisions count for a finding of this report, by the rule that the section applies to each of them (R19B-7); empty when all are.</summary>
-    private static string StillCount(Closure c, CaseWorkflowState s)
+    private static string StillCount(CaseWorkflowState s, List<(FindingReview Given, List<Finding> Of)> reviews)
     {
-        if (c.Findings is null) return "";
-        var here = ByNumber(c.Findings);
-        int count = s.Reviews.Values.Count(d => here.TryGetValue(d.FindingId, out var f) && s.ReviewOf(f) is not null);
-        return count == s.Reviews.Count ? ""
-            : (count == 0 ? s.Reviews.Count == 1 ? " Nu" : " Niciuna nu" : count == 1 ? " Numai una" : $" Numai {RoText.Number(count)}") + " se mai numără la constatările din acest raport.";
+        int count = reviews.Count(d => d.Of.Any(f => s.NotCounted(d.Given, f) is null));
+        return count == reviews.Count ? ""
+            : (count == 0 ? reviews.Count == 1 ? " Nu" : " Niciuna nu" : count == 1 ? " Numai una" : $" Numai {RoText.Number(count)}") + " se mai numără la constatările din acest raport.";
     }
 
     private static string End(Closure c, CaseWorkflowState s, TimeZoneInfo zone)
@@ -152,9 +168,9 @@ public static class ClosureSection
             else if (closed is not null) { yield return (e, closed); closed = null; }
     }
 
-    private static string Total(IReadOnlyCollection<FindingReview> reviews) =>
+    private static string Total(List<(FindingReview Given, List<Finding> Of)> reviews) =>
         $"{RoText.Capitalize(RoText.CountFem(reviews.Count, "decizie", "decizii"))} asupra constatărilor ("
-        + string.Join(", ", reviews.GroupBy(x => x.Decision).OrderBy(g => g.Key).Select(g => $"{g.Count()} {(g.Count() == 1 ? CaseWorkflow.Label(g.Key) : Many(g.Key))}")) + ")";
+        + string.Join(", ", reviews.GroupBy(x => x.Given.Decision).OrderBy(g => g.Key).Select(g => $"{g.Count()} {(g.Count() == 1 ? CaseWorkflow.Label(g.Key) : Many(g.Key))}")) + ")";
 
     private static string Many(FindingDecision d) => d switch
     {
