@@ -48,4 +48,32 @@ public sealed record CaseClosure(string CaseId, DateTimeOffset ClosedUtc, ChainA
         ]);
         return new CaseClosure(ws.Info.CaseId, closedUtc, anchor, note, text);
     }
+
+    /// <summary>
+    /// The chain heads to copy into the custody register, WITHOUT closing the case: audits <c>case.register_prints</c>, never
+    /// <c>case.closed</c> (which makes the case read as sealed). Closing is <see cref="CaseWorkflow.Close"/>.
+    /// </summary>
+    public static CaseClosure RegisterPrints(CaseWorkspace ws, string operatorName)
+    {
+        var atUtc = DateTimeOffset.UtcNow;
+        bool? closed = null;   // read before the entry: nothing is written after the heads
+        try { closed = new CaseWorkflow(ws).Load().Stage == CaseStage.Closed; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }   // said below, never guessed
+        ws.Audit("case.register_prints", $"by={operatorName}");
+        var anchor = ws.Anchor();
+        var note = ws.ScopeNote;
+        var text = string.Join(Environment.NewLine,
+        [
+            $"AMPRENTE PENTRU REGISTRUL DE CUSTODIE, cazul {ws.Info.CaseId} ({ws.Info.Name})",
+            $"Data (UTC): {atUtc:yyyy-MM-dd HH:mm}   Operator: {operatorName}",
+            $"Custodie: Seq {anchor.CustodySeq}  {anchor.CustodyHead}",
+            $"Audit:    Seq {anchor.AuditSeq}  {anchor.AuditHead}",
+            note is null ? "Scop: confirmat" : note,
+            closed == true ? "Cazul este închis în fluxul de lucru."
+                   : closed is null ? "Etapa cazului nu a putut fi citită din fluxul de lucru. Această operație nu închide cazul."
+                   : "Această operație NU închide cazul. Închiderea se face cu „Închide cazul”, din „Flux de lucru”.",
+            "Se înscriu în registrul de custodie (pe hârtie sau electronic) cu semnătură și dată.",
+        ]);
+        return new CaseClosure(ws.Info.CaseId, atUtc, anchor, note, text);
+    }
 }

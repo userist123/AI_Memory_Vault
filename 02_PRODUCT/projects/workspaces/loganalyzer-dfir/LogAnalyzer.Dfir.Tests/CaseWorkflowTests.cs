@@ -66,6 +66,19 @@ public sealed class CaseWorkflowTests : IDisposable
     }
 
     [Fact]
+    public void The_sentences_of_the_checklist_hold_no_name_from_the_code()
+    {
+        var ws = NewCase();
+        var wf = Team(ws);
+        ToReview(wf);
+        var item = wf.Checklist([F("F1", Severity.High)]).Items.Single(i => i.Id == "findings");
+        Assert.StartsWith("Constatările de la «Ridicată» în sus", item.Title);
+        Assert.Contains("„Închide cazul”", wf.Move("ana", CaseStage.Closed).Reason);
+        Assert.True(wf.Close("ioana", []).Result.Ok);
+        Assert.DoesNotContain("=Warn", File.ReadAllText(wf.LogPath));
+    }
+
+    [Fact]
     public void Closing_with_an_unreviewed_critical_finding_is_blocked_until_reviewed_or_waived()
     {
         var ws = NewCase();

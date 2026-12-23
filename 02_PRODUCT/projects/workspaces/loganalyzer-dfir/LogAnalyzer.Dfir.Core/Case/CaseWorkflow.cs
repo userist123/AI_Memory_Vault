@@ -304,7 +304,7 @@ public sealed class CaseWorkflow
     /// <summary>Moves the case one step. Closing goes through <see cref="Close"/>, which runs the checklist.</summary>
     public StateResult Move(string actor, CaseStage to, string reason = "") => Write(actor, $"stage -> {to}", s =>
     {
-        if (to == CaseStage.Closed) return StateResult.Refuse("închiderea se face doar prin lista de închidere (Close)");
+        if (to == CaseStage.Closed) return StateResult.Refuse("închiderea se face doar prin „Închide cazul”, după lista de închidere");
         if (!Moves.TryGetValue((s.Stage, to), out var role))
             return StateResult.Refuse($"tranziție nepermisă {Label(s.Stage)} -> {Label(to)}" +
                                       (NextStages(s.Stage) is { Count: > 0 } n ? $" (permis: {string.Join(", ", n.Select(Label))})" : ""));
@@ -422,14 +422,14 @@ public sealed class CaseWorkflow
 
         var open = s.OpenTasks.ToList();
         Add("tasks", "Nu există sarcini deschise", open.Count == 0 ? ChecklistStatus.Pass : ChecklistStatus.Fail,
-            open.Count == 0 ? $"{s.Tasks.Count} sarcini, toate încheiate" : string.Join("; ", open.Select(t => $"{t.TaskId} {t.Title} ({(t.Assignee == "" ? "neatribuită" : t.Assignee)})")));
+            open.Count == 0 ? $"{RoText.CountFem(s.Tasks.Count, "sarcină", "sarcini")}, toate încheiate" : string.Join("; ", open.Select(t => $"{t.TaskId} {t.Title} ({(t.Assignee == "" ? "neatribuită" : t.Assignee)})")));
 
         // master plan 6.11: a finding the verification contradicted or rejected is reviewed whatever its severity (a contradiction is a candidate
         // for review, never an automatic verdict: the reviewer decides, and the original claim stays)
         var mustReview = findings.Where(f => f.Severity >= Policy.ReviewFrom || f.Verification?.State is StandardState.Contradicted or StandardState.Rejected).ToList();
         var pending = mustReview.Where(f => !s.Reviews.TryGetValue(f.FindingId, out var r) || !Counts(s, r)).ToList();
-        Add("findings", $"Constatările de la {Policy.ReviewFrom} în sus și cele contrazise de verificare au o decizie", pending.Count == 0 ? ChecklistStatus.Pass : ChecklistStatus.Fail,
-            pending.Count == 0 ? $"{mustReview.Count} constatări revizuite" : $"{pending.Count} din {mustReview.Count} fără decizie: " + string.Join(", ", pending.Take(8).Select(f => f.FindingId)) + (pending.Count > 8 ? " …" : ""));
+        Add("findings", $"Constatările de la «{Presentation.SeverityLabels.Romanian(Policy.ReviewFrom)}» în sus și cele contrazise de verificare au o decizie", pending.Count == 0 ? ChecklistStatus.Pass : ChecklistStatus.Fail,
+            pending.Count == 0 ? $"Revizuite: {RoText.CountFem(mustReview.Count, "constatare", "constatări")}" : $"{pending.Count} din {mustReview.Count} fără decizie: " + string.Join(", ", pending.Take(8).Select(f => f.FindingId)) + (pending.Count > 8 ? " …" : ""));
 
         var waived = s.Reviews.Values.Count(r => r.Decision == FindingDecision.Waived);
         if (waived > 0) Add("waivers", "Excepții aprobate", ChecklistStatus.Warn, $"{waived} constatări închise prin excepție aprobată; apar ca atare în raport");
@@ -459,7 +459,7 @@ public sealed class CaseWorkflow
             list = Checklist(findings, s, actor.Trim());
             return list.CanClose ? StateResult.Success
                 : StateResult.Refuse("lista de închidere nu este îndeplinită: " + string.Join("; ", list.Blocking.Select(i => $"{i.Title} ({i.Detail})")));
-        }, s => Ev("stage", Label(s.Stage), nameof(CaseStage.Closed), string.Join("; ", list.Items.Where(i => i.Status != ChecklistStatus.Pass).Select(i => $"{i.Id}={i.Status}"))));
+        }, s => Ev("stage", Label(s.Stage), nameof(CaseStage.Closed), string.Join("; ", list.Items.Where(i => i.Status != ChecklistStatus.Pass).Select(i => "de reținut: " + i.Title))));
         if (!r.Ok) return (r, list, null);
         // the Closed event is already in both chains; a failure to read the heads afterwards is reported, the close itself stands
         try

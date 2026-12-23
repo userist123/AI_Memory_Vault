@@ -180,6 +180,22 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task The_register_prints_button_leaves_the_case_open()
+    {
+        var root = MakeCase();
+        var vm = New(out var inv, pick: () => root);
+        await vm.OpenExistingCase();
+        var copy = LogAnalyzer.UI.Services.ExportAudit.ClipboardSetter;
+        LogAnalyzer.UI.Services.ExportAudit.ClipboardSetter = _ => { };   // the real clipboard needs an STA thread
+        try { inv.CloseCaseCommand.Execute(null); }
+        finally { LogAnalyzer.UI.Services.ExportAudit.ClipboardSetter = copy; }
+        Assert.Contains("NU închide cazul", inv.ClosureText);
+        var audit = string.Concat(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => f.Contains("audit", StringComparison.OrdinalIgnoreCase)).Select(File.ReadAllText));
+        Assert.Contains("case.register_prints", audit);
+        Assert.DoesNotContain("case.closed", audit);
+    }
+
+    [Fact]
     public async Task A_recent_entry_whose_folder_is_gone_is_shown_as_missing_and_stays_until_the_operator_removes_it()
     {
         var root = MakeCase();
