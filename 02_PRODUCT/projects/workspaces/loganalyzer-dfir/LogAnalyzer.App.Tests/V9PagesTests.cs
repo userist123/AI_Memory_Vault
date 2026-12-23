@@ -107,14 +107,14 @@ public class V9PagesTests
 
     [Theory]
     [InlineData("CASE", "tot cazul")]
-    [InlineData("Exports/vault_proposals.jsonl", "propunerile pentru memorie")]
+    [InlineData("Exports/vault_proposals.jsonl", "rezultatele pregătite pentru o bază de cunoștințe")]   // T11-29: „memorie” said nothing to an operator
     [InlineData("InvestigationPipeline 1.0.0", "analiza cazului 1.0.0")]
-    [InlineData("VaultExport 1.0", "exportul pentru memorie 1.0")]
-    [InlineData("DependencyIndex 1.0.0", "indexul dependențelor 1.0.0")]
+    [InlineData("VaultExport 1.0", "pregătirea rezultatelor pentru o bază de cunoștințe 1.0")]
+    [InlineData("DependencyIndex 1.0.0", "legăturile dintre constatări și probe 1.0.0")]
     [InlineData("schema_manifest.json", "lista versiunilor de format")]
     [InlineData("E001", "E001")]
     public void The_custody_page_says_the_programs_own_names_in_words(string written, string said) =>
-        Assert.Equal(said, LogAnalyzer.UI.Views.CustodyWords.Of(written));
+        Assert.Equal(said, written.Contains(' ') ? LogAnalyzer.UI.Views.CustodyWords.Tool(written) : LogAnalyzer.UI.Views.CustodyWords.Of(written));   // „name version” is the instrument
 
     [Fact]
     public void Every_table_of_the_device_and_custody_pages_has_a_sentence_for_when_it_is_empty()

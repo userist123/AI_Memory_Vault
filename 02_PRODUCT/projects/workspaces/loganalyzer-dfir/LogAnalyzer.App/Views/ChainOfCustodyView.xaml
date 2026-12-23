@@ -3,11 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:conv="clr-namespace:LogAnalyzer.UI.Views">
     <UserControl.Resources>
-        <Style x:Key="CustodyCellWho" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="2,0"/><Setter Property="ToolTip" Value="{Binding Who}"/></Style>
-        <Style x:Key="CustodyCellEvidenceId" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="2,0"/><Setter Property="ToolTip" Value="{Binding EvidenceId}"/></Style>
-        <Style x:Key="CustodyCellFromTo" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="2,0"/><Setter Property="ToolTip" Value="{Binding FromTo}"/></Style>
-        <Style x:Key="CustodyCellTool" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="2,0"/><Setter Property="ToolTip" Value="{Binding Tool}"/></Style>
-        <Style x:Key="CustodyCellDetails" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="2,0"/><Setter Property="ToolTip" Value="{Binding Details}"/></Style>
+        <!-- two lines and „…” in the cell; the tooltip holds what the chain really says, the row opened below holds the whole text in words -->
+        <Style x:Key="CustodyCellWho" TargetType="TextBlock" BasedOn="{StaticResource TwoLineCellTextStyle}"><Setter Property="ToolTip" Value="{Binding Who}"/></Style>
+        <Style x:Key="CustodyCellEvidenceId" TargetType="TextBlock" BasedOn="{StaticResource TwoLineCellTextStyle}"><Setter Property="ToolTip" Value="{Binding EvidenceId}"/></Style>
+        <Style x:Key="CustodyCellFromTo" TargetType="TextBlock" BasedOn="{StaticResource TwoLineCellTextStyle}"><Setter Property="ToolTip" Value="{Binding FromTo}"/></Style>
+        <Style x:Key="CustodyCellTool" TargetType="TextBlock" BasedOn="{StaticResource TwoLineCellTextStyle}"><Setter Property="ToolTip" Value="{Binding Tool}"/></Style>
+        <Style x:Key="CustodyCellDetails" TargetType="TextBlock" BasedOn="{StaticResource TwoLineCellTextStyle}"><Setter Property="ToolTip" Value="{Binding Details}"/></Style>
     </UserControl.Resources>
     <!-- 2026-11-05: the page shows the custody chain of the open case (Logs/chain_of_custody.jsonl, read with its chain verdict);
          the in-memory analysis ledger of this session stays below, labelled as not part of the case. -->
@@ -63,20 +64,23 @@
                 <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Lanțul de custodie al cazului" ItemsSource="{Binding Investigation.CustodyRows}"
                           AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True" HeadersVisibility="Column" SelectionMode="Single">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="#" Binding="{Binding SeqText}" Width="55" MinWidth="55"/>
-                        <DataGridTextColumn Header="{conv:ClockHeader Ora}" Binding="{conv:TableTime TimestampUtc, Format='yyyy-MM-dd HH:mm:ss', Empty='—'}" SortMemberPath="TimestampUtc" Width="140" MinWidth="140"/>
-                        <DataGridTextColumn Header="Cine" Binding="{Binding Who}" Width="140" MinWidth="140" ElementStyle="{StaticResource CustodyCellWho}"/>
-                        <DataGridTextColumn Header="Ce s-a făcut" Binding="{Binding ActionText}" Width="160" MinWidth="160"/>
-                        <DataGridTextColumn Header="Proba" Binding="{Binding EvidenceId, Converter={x:Static conv:CustodyWords.Instance}}" Width="110" MinWidth="110" ElementStyle="{StaticResource CustodyCellEvidenceId}"/>
-                        <DataGridTextColumn Header="De unde → unde" Binding="{Binding FromTo, Converter={x:Static conv:CustodyWords.Instance}}" Width="220" MinWidth="220" ElementStyle="{StaticResource CustodyCellFromTo}"/>
-                        <DataGridTextColumn Header="Amprentă SHA-256" Binding="{Binding ShaShort}" FontFamily="{StaticResource CodeFontFamily}" Width="150" MinWidth="150"/>
-                        <DataGridTextColumn Header="Instrument" Binding="{Binding Tool, Converter={x:Static conv:CustodyWords.Instance}}" Width="140" MinWidth="140" ElementStyle="{StaticResource CustodyCellTool}"/>
-                        <DataGridTextColumn Header="Detalii" Binding="{Binding Details, Converter={x:Static conv:CustodyWords.Instance}}" Width="*" MinWidth="220" ElementStyle="{StaticResource CustodyCellDetails}"/>
+                        <DataGridTextColumn Header="#" Binding="{Binding SeqText}" Width="45" MinWidth="45" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="{conv:ClockHeader Ora}" Binding="{conv:TableTime TimestampUtc, Format='yyyy-MM-dd HH:mm:ss', Empty='—'}" SortMemberPath="TimestampUtc" Width="140" MinWidth="140" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Cine" Binding="{Binding Who}" Width="*" MinWidth="80" ElementStyle="{StaticResource CustodyCellWho}"/>
+                        <DataGridTextColumn Header="Ce s-a făcut" Binding="{Binding ActionText, Converter={x:Static conv:CustodyWords.Instance}, ConverterParameter=action}" Width="120" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Proba" Binding="{Binding EvidenceId, Converter={x:Static conv:CustodyWords.Instance}}" Width="70" MinWidth="70" ElementStyle="{StaticResource CustodyCellEvidenceId}"/>
+                        <DataGridTextColumn Header="De unde → unde" Binding="{Binding FromTo, Converter={x:Static conv:CustodyWords.Instance}}" Width="2*" MinWidth="130" ElementStyle="{StaticResource CustodyCellFromTo}"/>
+                        <DataGridTextColumn Header="Amprentă SHA-256" Binding="{Binding ShaShort}" FontFamily="{StaticResource CodeFontFamily}" Width="150" MinWidth="150" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Instrument" Binding="{Binding Tool, Converter={x:Static conv:CustodyWords.Instance}, ConverterParameter=tool}" Width="1.2*" MinWidth="100" ElementStyle="{StaticResource CustodyCellTool}"/>
+                        <DataGridTextColumn Header="Detalii" Binding="{Binding Details, Converter={x:Static conv:CustodyWords.Instance}}" Width="2.4*" MinWidth="130" ElementStyle="{StaticResource CustodyCellDetails}"/>
                     </DataGrid.Columns>
                     <DataGrid.RowDetailsTemplate>
                         <DataTemplate>
-                            <TextBox Text="{Binding Sha256, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Margin="8,2"
-                                     FontFamily="{StaticResource CodeFontFamily}" AutomationProperties.Name="Amprenta SHA-256 completă"/>
+                            <StackPanel Margin="8,2">
+                                <TextBlock Style="{StaticResource EmptyHintStyle}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4" Text="{Binding Details, Converter={x:Static conv:CustodyWords.Instance}}"/>
+                                <TextBox Text="{Binding Sha256, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                                         FontFamily="{StaticResource CodeFontFamily}" AutomationProperties.Name="Amprenta SHA-256 completă"/>
+                            </StackPanel>
                         </DataTemplate>
                     </DataGrid.RowDetailsTemplate>
                 </DataGrid>
@@ -87,17 +91,21 @@
 
         <!-- Session analysis ledger (in memory, not part of the case) -->
         <Expander Grid.Row="2" Margin="0,12,0,0" Header="Jurnalul analizei din această sesiune (în memorie; nu face parte din caz și nu se păstrează la închidere)">
-            <DataGrid HorizontalScrollBarVisibility="Auto" ItemsSource="{Binding ProvenanceEntries}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True" MaxHeight="220"
-                      AutomationProperties.Name="Jurnalul analizei din această sesiune">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="#" Binding="{Binding SequenceNumber}" Width="45" MinWidth="45"/>
-                    <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime TimestampUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimestampUtc" Width="180" MinWidth="180"/>
-                    <DataGridTextColumn Header="Acțiune / etapă" Binding="{Binding ActionType}" Width="150" MinWidth="150"/>
-                    <DataGridTextColumn Header="Fișier / referință" Binding="{Binding EvidenceReference}" Width="200" MinWidth="200"/>
-                    <DataGridTextColumn Header="Sumă de control SHA-256" Binding="{Binding SourceSha256}" FontFamily="{StaticResource CodeFontFamily}" Width="240" MinWidth="240"/>
-                    <DataGridTextColumn Header="Detalii" Binding="{Binding Details}" Width="*" MinWidth="80"/>
-                </DataGrid.Columns>
-            </DataGrid>
+            <Grid>
+                <DataGrid HorizontalScrollBarVisibility="Auto" ItemsSource="{Binding ProvenanceEntries}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True" MaxHeight="220"
+                          AutomationProperties.Name="Jurnalul analizei din această sesiune">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="#" Binding="{Binding SequenceNumber}" Width="45" MinWidth="45" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime TimestampUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimestampUtc" Width="180" MinWidth="180" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Acțiune / etapă" Binding="{Binding ActionType, Converter={x:Static conv:CustodyWords.Instance}, ConverterParameter=action}" Width="150" MinWidth="150" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Fișier / referință" Binding="{Binding EvidenceReference, Converter={x:Static conv:CustodyWords.Instance}}" Width="200" MinWidth="200" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Sumă de control SHA-256" Binding="{Binding SourceSha256}" FontFamily="{StaticResource CodeFontFamily}" Width="240" MinWidth="240" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Detalii" Binding="{Binding Details}" Width="*" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Tag="{Binding ProvenanceEntries.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                           Text="Nicio intrare încă. Intrările apar după analiza evenimentelor încărcate în această sesiune."/>
+            </Grid>
         </Expander>
     </Grid>
 </UserControl>

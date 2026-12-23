@@ -67,20 +67,20 @@
                         </Grid>
                         <Button Grid.Column="1" Content="Șterge filtrele" Command="{Binding ClearFiltersCommand}" Width="100"/>
                         <!-- only on a low screen, where the filters and the details are folded so that the rows are seen -->
-                        <ToggleButton x:Name="FiltersToggle" Grid.Column="2" Content="Filtre" Margin="8,0,0,0" Padding="10,5" Visibility="Collapsed" ToolTip="Arată sau ascunde filtrele de severitate și filtrele rapide. Un filtru care ascunde rânduri rămâne la vedere."/>
+                        <ToggleButton x:Name="FiltersToggle" Grid.Column="2" Content="Filtre" Margin="8,0,0,0" Padding="10,5" Visibility="Collapsed" ToolTip="Arată sau ascunde filtrele după nivel și filtrele rapide. Un filtru care ascunde rânduri rămâne la vedere."/>
                         <ToggleButton x:Name="DetailsToggle" Grid.Column="3" Content="Detalii" Margin="8,0,0,0" Padding="10,5" Visibility="Collapsed" ToolTip="Arată sau ascunde, în dreapta, ce înseamnă evenimentul ales."/>
                     </Grid>
                     
                     <!-- Filter Toggles: Severity & Quick Forensics -->
                     <!-- the two groups wrap, so no filter is cut off at the usual or the smallest window size -->
                     <WrapPanel x:Name="MoreFilters" Grid.Row="1" Margin="0,10,0,0">
-                        <!-- Severity Toggles -->
+                        <!-- the filter of the column „Nivel”, with the words of that column (T11-28); severity is what an alert has -->
                         <WrapPanel VerticalAlignment="Center" Margin="0,0,16,4">
-                            <TextBlock Text="Severitate:" FontSize="{StaticResource FontSizeMetadata}" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
-                            <CheckBox IsChecked="{Binding FilterCritical}" Content="Critică" Foreground="{StaticResource CriticalBrush}" Margin="0,0,10,0"/>
-                            <CheckBox IsChecked="{Binding FilterHigh}" Content="Ridicată" Foreground="{StaticResource HighBrush}" Margin="0,0,10,0"/>
-                            <CheckBox IsChecked="{Binding FilterMedium}" Content="Medie" Foreground="{StaticResource MediumBrush}" Margin="0,0,10,0"/>
-                            <CheckBox IsChecked="{Binding FilterInfo}" Content="Informativă" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,10,0"/>
+                            <TextBlock Text="Nivel:" FontSize="{StaticResource FontSizeMetadata}" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
+                            <CheckBox IsChecked="{Binding FilterCritical}" Content="Critic" Foreground="{StaticResource CriticalBrush}" Margin="0,0,10,0"/>
+                            <CheckBox IsChecked="{Binding FilterHigh}" Content="Eroare" Foreground="{StaticResource HighBrush}" Margin="0,0,10,0"/>
+                            <CheckBox IsChecked="{Binding FilterMedium}" Content="Avertisment" Foreground="{StaticResource MediumBrush}" Margin="0,0,10,0"/>
+                            <CheckBox IsChecked="{Binding FilterInfo}" Content="Informativ" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,10,0"/>
                         </WrapPanel>
                         
                         <!-- Quick Threat Use Cases -->
@@ -109,15 +109,15 @@
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime TimeCreated}" SortMemberPath="TimeCreated" Width="180" MinWidth="180"/>
-                    <DataGridTextColumn Header="EID" Binding="{Binding EventId}" Width="60" MinWidth="60"/>
+                    <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime TimeCreated}" SortMemberPath="TimeCreated" Width="180" MinWidth="180" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                    <DataGridTextColumn Header="EID" Binding="{Binding EventId}" Width="60" MinWidth="60" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                     <DataGridTextColumn Header="Nivel" Binding="{Binding Level, Converter={x:Static conv:LiveLevelLabelConverter.Instance}}" Width="100" MinWidth="100">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource OneLineCellTextStyle}">
                                 <Style.Triggers>
                                     <!-- a row of a case timeline (no .evtx in the case) has no level: said in the cell, explained here -->
                                     <DataTrigger Binding="{Binding Level, Converter={x:Static conv:LiveLevelLabelConverter.Instance}}" Value="{x:Static conv:LiveLevelLabelConverter.Unknown}">
-                                        <Setter Property="ToolTip" Value="Nivelul nu este în datele din care s-a citit evenimentul. Cronologia unui caz păstrează ora, sursa, ID-ul și textul evenimentului, nu și nivelul lui; nivelul se citește numai din fișierele de jurnal Windows (.evtx). Un astfel de rând apare numai când toate severitățile sunt bifate."/>
+                                        <Setter Property="ToolTip" Value="Nivelul nu este în datele din care s-a citit evenimentul. Cronologia unui caz păstrează ora, sursa, ID-ul și textul evenimentului, nu și nivelul lui; nivelul se citește numai din fișierele de jurnal Windows (.evtx). Un astfel de rând apare numai când toate nivelurile sunt bifate."/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -139,7 +139,7 @@
                 </DataGrid.InputBindings>
             </DataGrid>
             <TextBlock Grid.Row="1" Tag="{Binding Events.Count}" Style="{StaticResource EmptyTableHintStyle}"
-                       Text="Niciun eveniment în tabel. Aici apar evenimentele din jurnalele Windows încărcate în caz și care trec de filtrele de sus; încărcați jurnale sau schimbați filtrele."/>
+                       Text="Niciun eveniment în tabel. Aici apar evenimentele din jurnalele Windows încărcate în caz și care trec de filtrele de sus; încărcați jurnale („Încarcă jurnale Windows”, în stânga) sau schimbați filtrele."/>
             
             <!-- Paging Bar -->
             <DockPanel Grid.Row="2" Margin="0,8,0,8" LastChildFill="True">
@@ -219,8 +219,8 @@
                         <TextBlock Grid.Row="1" Tag="{Binding SelectedEventProperties.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Dați clic pe un eveniment din listă: aici apar câmpurile lui."/>
                         <DataGrid Grid.Row="1" AutomationProperties.Name="Câmpurile evenimentului" ItemsSource="{Binding SelectedEventProperties}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Background="Transparent" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Disabled">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Proprietate" Binding="{Binding Key}" Width="120" MinWidth="120" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                <DataGridTextColumn Header="Valoare" Binding="{Binding Value}" Width="*" MinWidth="80" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <DataGridTextColumn Header="Proprietate" Binding="{Binding Key}" Width="120" MinWidth="120" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Valoare" Binding="{Binding Value}" Width="*" MinWidth="80" Foreground="{StaticResource TextPrimaryBrush}" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>

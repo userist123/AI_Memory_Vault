@@ -37,11 +37,17 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private ProcessIncident? _selectedIncident;
         [ObservableProperty] private string _incidentDetail = "Selectați un incident pentru detalii.";
         [ObservableProperty] private string _status = "Apăsați „Caută procese suspecte”.";
+        [ObservableProperty] private string _suspectsHint = NotSearchedHint;
         [ObservableProperty] private bool _isBusy;
         [ObservableProperty] private bool _suspendOnContain;
         [ObservableProperty] private bool _autoContainEnabled;
         [ObservableProperty] private string _auditStatus = "";
         [ObservableProperty] private string _manualProgramPath = "";
+
+        /// <summary>The sentence of the empty table: why it is empty (nobody searched yet, or the search found nothing) and what to do.</summary>
+        internal const string NotSearchedHint = "Nu s-a căutat încă. Apăsați „Caută procese suspecte”: aici apar programele pornite acum care au ceva de verificat, cu motivele lor.";
+        internal static string NothingFoundHint(DateTimeOffset at) =>
+            $"Căutarea din {StationClock.Shown(at, "dd.MM.yyyy HH:mm")} nu a găsit niciun program de verificat. S-au văzut numai programele pornite în acel moment; căutați din nou după ce pornește programul bănuit.";
 
         public bool IsAdministrator { get; } = CheckAdmin();
         public bool HasAdminWarning => !IsAdministrator;
@@ -102,6 +108,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var found = await Task.Run(() => SuspiciousProcessDetector.Scan(_trusted));
                 Suspects.Clear();
                 foreach (var s in found) Suspects.Add(s);
+                SuspectsHint = NothingFoundHint(DateTimeOffset.UtcNow);   // shown only while the table is empty
                 Status = found.Count == 0
                     ? "Niciun proces suspect găsit."
                     : $"{found.Count} procese de verificat; {found.Count(s => s.EligibleForAutoContainment)} cu încredere mare (neaprobate de operator).";

@@ -39,6 +39,9 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _domainControllers = "";
         [ObservableProperty] private int _days = 30;
         [ObservableProperty] private string _userSummary = "";
+        /// <summary>Why the table of one user is empty: nothing was searched yet, nothing could be read, or nothing was found in what was read (T11-26).</summary>
+        [ObservableProperty] private string _userTimelineHint = NoUserYetHint;
+        internal const string NoUserYetHint = "Nicio acțiune în tabel. Scrieți numele contului la „Utilizator” și apăsați „Investighează utilizatorul”.";
         [ObservableProperty] private string _mailbox = "";
         [ObservableProperty] private string _internalDomains = "";
         [ObservableProperty] private string _mailSummary = "";
@@ -55,7 +58,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>A station in no domain and no controller written: said first, with what can be done instead; null otherwise.</summary>
         internal static string? NoDomainLine(bool joined, string server) => joined || !string.IsNullOrWhiteSpace(server) ? null
-            : "Stația nu face parte dintr-un domeniu, deci nu există un Active Directory de citit. Dacă rețeaua are un controler de domeniu, scrieți numele lui în câmpul de mai sus. " +
+            : "Stația nu face parte dintr-un domeniu, deci nu există un Active Directory de citit. Dacă rețeaua are un controler de domeniu, scrieți numele lui în câmpul „Controler de domeniu”. " +
               "Altfel, conturile acestei stații se verifică din „Control stație” și din „Conturi locale și USB”.";
         public string OnlineScriptNote => OnlineScriptAllowed ? "" : "Scriptul pentru Exchange Online există numai în ediția Continent: această ediție nu lucrează cu servicii din internet.";
         public string ModeNote => NetworkAllowed
@@ -101,7 +104,7 @@ namespace LogAnalyzer.UI.ViewModels
                 bool local = Environment.UserDomainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase);
                 Status = "Active Directory nu a putut fi citit. " +
                          (local ? $"Aplicația citește domeniul cu contul Windows cu care rulează, iar „{Environment.UserName}” este un cont local al acestui calculator, nu al domeniului: porniți aplicația cu un cont al domeniului (clic dreapta pe aplicație, „Executare ca alt utilizator”). "
-                                : "Verificați că stația vede controlerul de domeniu (rețea, DNS) sau scrieți numele lui în câmpul de mai sus. ") +
+                                : "Verificați că stația vede controlerul de domeniu (rețea, DNS) sau scrieți numele lui în câmpul „Controler de domeniu”. ") +
                          $"Detaliu tehnic: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}";
             }
             finally { IsBusy = false; }
@@ -120,6 +123,7 @@ namespace LogAnalyzer.UI.ViewModels
             _coverage = null;
             UserTimeline.Clear();
             UserSummary = "";
+            UserTimelineHint = NoUserYetHint;
             try
             {
                 var dcs = DomainControllers.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries);
@@ -128,6 +132,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var name = UserName.Trim();
                 _user = await Task.Run(() => UserInvestigation.Investigate(name, _snapshot, dcs, since));
                 _coverage = UserInvestigationCoverage.From(_user, dcs, since, until);
+                UserTimelineHint = _coverage.EmptyTimelineText() ?? _coverage.Status();
                 foreach (var t in _user.Timeline.OrderByDescending(t => t.TimeUtc)) UserTimeline.Add(t);
                 UserSummary = (_coverage.AnythingRead ? "" : _coverage.Status() + "\n") +
                               (_user.Account is null ? "Contul nu este în inventarul încărcat (rulați întâi inventarul domeniului).\n" : "") +

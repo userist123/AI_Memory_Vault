@@ -68,9 +68,9 @@
                     <Grid MinHeight="72">
                         <DataGrid AutomationProperties.Name="Cardurile detectate" ItemsSource="{Binding Detected}" SelectedItem="{Binding SelectedDetected}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once" MaxHeight="120">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Certificat" Binding="{Binding Subject}" Width="2*" MinWidth="100"/>
-                            <DataGridTextColumn Header="Cititor" Binding="{Binding Reader}" Width="*" MinWidth="80"/>
-                            <DataGridTextColumn Header="Serie" Binding="{Binding Serial}" Width="*" MinWidth="70"/>
+                            <DataGridTextColumn Header="Certificat" Binding="{Binding Subject}" Width="2*" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Cititor" Binding="{Binding Reader}" Width="*" MinWidth="80" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Serie" Binding="{Binding Serial}" Width="*" MinWidth="70" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                         <TextBlock Style="{StaticResource EmptyTableHintStyle}" Tag="{Binding Detected.Count}" Margin="12,28,12,4" TextWrapping="Wrap" Text="Niciun card în listă. Puneți cardul în slot și apăsați „Detectează cardul”."/>
@@ -103,12 +103,12 @@
                         <TextBlock Text="{Binding PersonGap}" TextWrapping="Wrap" Margin="0,0,0,4" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <DataGrid AutomationProperties.Name="Conturile aplicației" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once" MaxHeight="170">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Cont" Binding="{Binding Account}" Width="*" MinWidth="60"/>
-                                <DataGridTextColumn Header="Persoană" Binding="{Binding Person}" Width="*" MinWidth="90"/>
-                                <DataGridTextColumn Header="Rol" Binding="{Binding Role}" Width="Auto" MinWidth="120"/>
-                                <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="Auto" MinWidth="70"/>
-                                <DataGridTextColumn Header="Carduri" Binding="{Binding Cards}" Width="Auto" MinWidth="80"/>
-                                <DataGridTextColumn Header="Autentificare" Binding="{Binding Mode}" Width="*" MinWidth="130"/>
+                                <DataGridTextColumn Header="Cont" Binding="{Binding Account}" Width="*" MinWidth="60" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Persoană" Binding="{Binding Person}" Width="*" MinWidth="90" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Rol" Binding="{Binding Role}" Width="Auto" MinWidth="120" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="Auto" MinWidth="70" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Carduri" Binding="{Binding Cards}" Width="Auto" MinWidth="80" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Autentificare" Binding="{Binding Mode}" Width="1.5*" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <!-- the buttons under the table say whose account they change, and are off without a chosen row (tester T2, finding 11) -->
@@ -128,11 +128,11 @@
                         <Grid MinHeight="72">
                             <DataGrid AutomationProperties.Name="Cardurile contului selectat" ItemsSource="{Binding Cards}" SelectedItem="{Binding SelectedCard}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once" MaxHeight="130">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Amprenta cardului (SHA-256)" Binding="{Binding ShortThumbprint}" Width="Auto" MinWidth="230"/>
-                                <DataGridTextColumn Header="Subiect" Binding="{Binding Subject}" Width="2*" MinWidth="80"/>
-                                <DataGridTextColumn Header="Serie" Binding="{Binding Serial}" Width="Auto" MinWidth="70"/>
-                                <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="Auto" MinWidth="70"/>
-                                <DataGridTextColumn Header="Înrolat de" Binding="{Binding EnrolledBy}" Width="*" MinWidth="100"/>
+                                <DataGridTextColumn Header="Amprenta cardului (SHA-256)" Binding="{Binding ShortThumbprint}" Width="Auto" MinWidth="230" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Subiect" Binding="{Binding Subject}" Width="2*" MinWidth="80" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Serie" Binding="{Binding Serial}" Width="Auto" MinWidth="70" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="Auto" MinWidth="70" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Înrolat de" Binding="{Binding EnrolledBy}" Width="*" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                             <TextBlock Style="{StaticResource EmptyTableHintStyle}" Tag="{Binding Cards.Count}" Margin="12,28,12,4" TextWrapping="Wrap" Text="Niciun card de arătat. Alegeți un cont din tabelul de sus; aici apar cardurile înregistrate pentru el."/>
@@ -176,7 +176,11 @@
                         </WrapPanel>
                         <TextBlock Text="{Binding TrustAnswer}" Style="{StaticResource AnswerStyle}"/>
                         <ListBox AutomationProperties.Name="Autoritățile de certificare aduse" ItemsSource="{Binding TrustAnchors}" MaxHeight="90" Background="Transparent" BorderThickness="0"/>
+                        <TextBlock Tag="{Binding TrustAnchors.Count}" Style="{StaticResource EmptyTableHintStyle}" HorizontalAlignment="Left" TextAlignment="Left" Margin="0,0,0,6"
+                                   Text="Nicio autoritate de certificare în listă: niciun card nu este acceptat până nu aduceți certificatul ei."/>
                         <ListBox AutomationProperties.Name="Listele certificatelor revocate aduse" ItemsSource="{Binding Crls}" MaxHeight="90" Background="Transparent" BorderThickness="0"/>
+                        <TextBlock Tag="{Binding Crls.Count}" Style="{StaticResource EmptyTableHintStyle}" HorizontalAlignment="Left" TextAlignment="Left" Margin="0,0,0,6"
+                                   Text="Nicio listă de certificate revocate: cardurile retrase nu se cunosc."/>
                     </StackPanel>
                 </Border>
 
