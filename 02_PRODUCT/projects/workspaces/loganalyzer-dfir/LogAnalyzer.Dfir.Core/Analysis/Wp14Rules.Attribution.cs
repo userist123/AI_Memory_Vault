@@ -59,14 +59,14 @@ public static partial class Wp14Rules
     {
         var timed = m.Events.Where(e => T(e) is not null && !DeviceMigration.IsLastPresent(e) && !IsInstall(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
             && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase) && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102)).ToList();
-        if (!timed.Any(e => e.TimeSemantics.Contains("last arrival", StringComparison.OrdinalIgnoreCase) || Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006))) return [];
+        if (!timed.Any(e => e.TimeSemantics.Contains("last arrival", StringComparison.OrdinalIgnoreCase) || Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006) || NtfsVolumeLog.Is(e))) return [];
         return m.Events.Where(e => T(e) is not null && IsInstall(e)).Select(e => T(e)!.Value)
             .Where(t => timed.All(o => (T(o)!.Value - t).Duration() > OneArrival)).Distinct().OrderBy(t => t).ToList();
     }
 
-    /// <summary>The removals Windows dated (DEVPKEY 0067). Driver framework operations are not taken: they are also written at an arrival.</summary>
+    /// <summary>The removals Windows dated (DEVPKEY 0067, and a volume dismounted by surprise). Driver framework operations are not taken: they are also written at an arrival.</summary>
     internal static List<DateTimeOffset> RemovalTimes(Observed m) =>
-        m.Events.Where(e => T(e) is not null && e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)).Select(e => T(e)!.Value).Distinct().OrderBy(t => t).ToList();
+        m.Events.Where(e => T(e) is not null && e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)).Select(e => T(e)!.Value).Concat(PulledOutTimes(m)).Distinct().OrderBy(t => t).ToList();
 
     /// <summary>The connections of a medium: one per arrival, closed by the removal recorded between it and the next arrival, when there is one.</summary>
     internal static List<MediumConnection> Connections(Observed m)
@@ -141,7 +141,7 @@ public static partial class Wp14Rules
             _media = media.Select(m => (m, ConnectionTimes(m))).ToList();
             All = ActivityOn(events, letter);
             _letterless = media.Where(m => m.Letter.Length == 0)
-                .SelectMany(m => ConnectionTimes(m).Where(t => m.Events.Any(e => T(e) == t && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase))).Select(t => (m, t))).ToList();
+                .SelectMany(m => ConnectionTimes(m).Where(t => !TookOtherLetter(m, letter, t) && m.Events.Any(e => T(e) == t && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase))).Select(t => (m, t))).ToList();
             foreach (var e in events.Where(e => e.Source is "LNK" or "JumpList"))
                 if (F(e, "VolumeSerial").Trim() is { Length: > 0 } s && UsedAt(e) is { } t && (!_serialFirstSeen.TryGetValue(s, out var first) || t < first))
                     _serialFirstSeen[s] = t;
@@ -184,6 +184,7 @@ public static partial class Wp14Rules
             // removed before the use (the same second included), or a medium of unknown letter arrived meanwhile and may have taken the letter
             if (RemovalTimes(medium).Any(r => r > since && r.ToUnixTimeSeconds() <= at.ToUnixTimeSeconds())) return null;
             if (_letterless.Any(x => !ReferenceEquals(x.Medium, medium) && x.At > since && x.At <= at)) return null;
+            if (LetterDenied(_media.Select(x => x.Medium), medium, _letter, at)) return null;
             if (serial.Length == 0) return medium;
             // the trace names a volume: not a medium with other known volumes, nor one that first connected after that volume was already in use
             if (medium.VolumeSerials.Count > 0) return null;

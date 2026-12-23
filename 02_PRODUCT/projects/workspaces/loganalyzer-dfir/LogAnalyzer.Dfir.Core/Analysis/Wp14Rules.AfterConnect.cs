@@ -233,7 +233,7 @@ public static partial class Wp14Rules
                 Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Low,
                 FirstSeenUtc = seen[0], LastSeenUtc = seen[^1], Host = host,
                 User = string.Join(", ", windows.Select(w => w.SessionUser).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)),
-                PlainWhat = AfterConnectStory(PlainName(Kind(m)), windows),
+                PlainWhat = AsDevice(m, AfterConnectStory(PlainName(Kind(m)), windows)),
                 Description = desc,
                 ClassificationReason = "Asociere în timp între ora conectării (Partition/Diagnostic 1006 sau registrul USB) și programele pornite, urmele despre fișiere, fișierele create și descărcările din fereastră.",
                 SemanticType = SemanticType.Observation,

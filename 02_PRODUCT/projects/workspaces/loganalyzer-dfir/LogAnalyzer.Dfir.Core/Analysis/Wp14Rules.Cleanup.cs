@@ -7,7 +7,7 @@ namespace LogAnalyzer.Dfir.Analysis;
 /// <summary>
 /// D18: traces of removable devices that were deleted from the registry. Two independent observations feed one finding:
 /// (1) deleted keys and values recovered from the free space of the offline hives (event source "DeletedRegistryKey", written by the hive parsers);
-/// (2) a device that Partition/Diagnostic 1006 logged as a USB disk but that has no device key left in the SYSTEM hive.
+/// (2) a device that Partition/Diagnostic 1006 or Ntfs/Operational 4 logged as a USB disk but that has no device key left in the SYSTEM hive.
 /// Deletion can be a clean-up or a normal uninstall; the hive keeps neither the time of the deletion nor who did it.
 /// </summary>
 public static partial class Wp14Rules
@@ -27,7 +27,7 @@ public static partial class Wp14Rules
             .Select(e => MediaRegister.NormalizeSerial(F(e, "Serial"))).Where(s => s.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var missing = hiveRead
             ? ObservedUsb(c.Events).Where(m => m.Serial.Length > 0 && !present.Contains(m.Serial))
-                .Select(m => (Medium: m, Logged: m.Events.Where(e => Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006) && F(e, "BusType").Trim() == "7" && T(e) is not null).OrderBy(e => T(e)!.Value).ToList()))
+                .Select(m => (Medium: m, Logged: m.Events.Where(e => Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006) && F(e, "BusType").Trim() == "7" && T(e) is not null).Concat(LoggedMounts(c, m)).OrderBy(e => T(e)!.Value).ToList()))
                 .Where(x => x.Logged.Count > 0).OrderBy(x => T(x.Logged[0])!.Value).ToList()
             : [];
         var rebuilt = missing.Where(x => RebuiltByWindows(c, x.Medium, deleted)).ToList();   // Windows made their keys anew after the last connection: not a sign of cleaning
@@ -41,6 +41,7 @@ public static partial class Wp14Rules
         var knownSerials = ObservedUsb(c.Events).Select(m => m.Serial).Where(s => s.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var correlated = missing.Count > 0 || deleted.Any(e => MediaRegister.NormalizeSerial(F(e, "Serial")) is { Length: > 0 } s && knownSerials.Contains(s));
 
+        var logs = LogsOf(missing.SelectMany(x => x.Logged));
         var lines = new List<string>();
         if (deleted.Count > 0)
         {
@@ -55,7 +56,7 @@ public static partial class Wp14Rules
         if (missing.Count > 0)
         {
             var list = missing.Take(10).Select(x => $"{x.Medium.Serial} (conectat prima dată în jurnal la {Time(T(x.Logged[0]))}{(LogAnalyzer.Dfir.Devices.DeviceMigration.LastPresent(x.Medium.Events) is { } last ? $", prezent ultima dată înainte de actualizarea Windows la {Time(last)}" : "")})");
-            lines.Add($"Dispozitive din jurnalul Partition/Diagnostic 1006 care nu mai au nicio cheie în registru (Enum\\USBSTOR): {string.Join("; ", list)}{(missing.Count > 10 ? $" și încă {missing.Count - 10}" : "")}. " +
+            lines.Add($"Dispozitive din {logs} care nu mai au nicio cheie în registru (Enum\\USBSTOR): {string.Join("; ", list)}{(missing.Count > 10 ? $" și încă {missing.Count - 10}" : "")}. " +
                       "Semnal: este posibil ca urmele acestor dispozitive să fi fost curățate.");
         }
         if (WindowsNote(c, missing, rebuilt) is { Length: > 0 } note) lines.Add(note);
@@ -64,7 +65,7 @@ public static partial class Wp14Rules
 
         var refs = new List<EvidenceRef>();
         refs.AddRange(deleted.Take(20).Select(e => Ref(e, e.Summary)));
-        refs.AddRange(missing.SelectMany(x => x.Logged.Take(3)).Take(10).Select(e => Ref(e, "Partition/Diagnostic 1006 (dispozitiv fără cheie în Registrul Windows)")));
+        refs.AddRange(missing.SelectMany(x => x.Logged.Take(3)).Take(10).Select(e => Ref(e, $"{LogOf(e)} (dispozitiv fără cheie în Registrul Windows)")));
         var allTimes = deleted.Select(T).Concat(missing.SelectMany(x => x.Logged.Select(T))).Where(t => t is not null).Select(t => t!.Value).OrderBy(t => t).ToList();
 
         var plainParts = new List<string>();
@@ -84,7 +85,7 @@ public static partial class Wp14Rules
             FirstSeenUtc = allTimes.Count > 0 ? allTimes[0] : null, LastSeenUtc = allTimes.Count > 0 ? allTimes[^1] : null,
             Description = string.Join(" ", lines),
             ClassificationReason = correlated
-                ? "Corelație între înregistrările recuperate din Registrul Windows și jurnalul Partition/Diagnostic 1006 (sau alte surse care numesc același dispozitiv)."
+                ? $"Corelație între înregistrările recuperate din Registrul Windows și {logs} (sau alte surse care numesc același dispozitiv)."
                 : "Observație directă în spațiul liber al Registrului Windows; nicio altă sursă colectată nu numește aceleași dispozitive.",
             SemanticType = SemanticType.Observation,
             Signals = missing.Count > 0 ? [TracesMayBeCleanedSignal] : null,
@@ -94,6 +95,7 @@ public static partial class Wp14Rules
                 "Dezinstalarea normală a unui dispozitiv (Manager dispozitive, curățarea Plug and Play) șterge aceleași chei.",
                 "Reinstalarea sau reîmprospătarea Windows poate elimina cheile de dispozitive fără nicio intenție de ascundere.",
                 "Un dispozitiv logat în 1006, dar fără cheie, poate proveni dintr-un alt sistem de operare sau dintr-un hive mai vechi decât jurnalul.",
+                .. MissingKeyExplanations(missing.SelectMany(x => x.Logged)),
             ],
             MissingEvidence =
             [

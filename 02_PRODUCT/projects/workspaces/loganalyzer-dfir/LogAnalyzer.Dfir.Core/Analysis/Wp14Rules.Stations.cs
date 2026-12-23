@@ -37,7 +37,7 @@ public static partial class Wp14Rules
 
         private List<Observed> On(string key)
         {
-            if (!_of.TryGetValue(key, out var media)) _of[key] = media = ObservedUsb([.. All.SelectMany(m => m.Events).Where(e => Station(e) == key)]);
+            if (!_of.TryGetValue(key, out var media)) _of[key] = media = ObservedUsb([.. All.SelectMany(m => m.Events.Concat(m.Stays.SelectMany(s => s.Rows)).Distinct()).Where(e => Station(e) == key)]);
             return media;
         }
 

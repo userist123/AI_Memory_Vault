@@ -53,8 +53,9 @@ public static partial class Wp14Rules
     }
 
     private static List<MediumTrace> Traces(Observed m, IReadOnlyDictionary<string, string>? origins) =>
-        m.Events.Where(e => T(e) is not null)
+        m.Events.Where(e => T(e) is not null && !LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Is(e))
             .Select(e => new MediumTrace(T(e)!.Value, TraceSource(e), e.TimeSemantics is "recorded" ? "" : LogAnalyzer.Dfir.Language.TimeSources.Ro(e.TimeSemantics), origins?.GetValueOrDefault(e.EvidenceId) ?? "", e))
+            .Concat(VolumeTraces(m, origins)).Concat(WitnessTraces(m, origins))
             .GroupBy(t => (t.WhenUtc, t.Source)).Select(g => g.First())
             .OrderBy(t => t.WhenUtc).ToList();
 
@@ -100,7 +101,7 @@ public static partial class Wp14Rules
                 Title = $"Istoricul conectărilor suportului {m.Serial}: prima dovadă {LogAnalyzer.Dfir.Language.CaseClock.At(first.WhenUtc)}",
                 Severity = Severity.Info, Category = c.FindingCategory, Classification = Classification.Direct, Confidence = Confidence.Medium,
                 FirstSeenUtc = first.WhenUtc, LastSeenUtc = traces[^1].WhenUtc, Description = desc,
-                PlainWhat = $"Stick-ul {PlainPhrases.Q(PlainName(Kind(m)))} {HistoryStory(m)} (este posibil să fi fost conectat și mai devreme sau și în alte momente, neînregistrate)",
+                PlainWhat = AsDevice(m, $"Stick-ul {PlainPhrases.Q(PlainName(Kind(m)))} {HistoryStory(m)}{LastStayStory(m)} (este posibil să fi fost conectat și mai devreme sau și în alte momente, neînregistrate)"),
                 ClassificationReason = "Fiecare urmă vine direct dintr-o sursă (jurnal, registru); cea mai veche nu este neapărat prima conectare: sursele mai vechi pot lipsi.",
                 SemanticType = SemanticType.Presence,
                 SupportingEvidence = traces.Take(15).Select(t => Ref(t.Event, t.Text)).ToList(),
@@ -109,6 +110,7 @@ public static partial class Wp14Rules
                     "Cea mai veche urmă găsită nu este neapărat prima conectare: jurnalele mai vechi pot fi suprascrise, șterse sau neaduse.",
                     "Unele urme (instalarea driverului, proprietățile dispozitivului) se reînnoiesc la actualizări sau reinstalări, fără o conectare nouă.",
                     "Istoricul arată prezența suportului pe stație, nu cine l-a folosit și nici ce s-a copiat.",
+                    .. VolumeLogLimits(m),
                 ],
                 MissingEvidence = fromOld > 0 ? [] : ["Jurnalele arhivate (Archive-*.evtx), Windows.old\\Windows\\System32\\winevt și config sau copiile de umbră pot conține conectări mai vechi."],
             });
