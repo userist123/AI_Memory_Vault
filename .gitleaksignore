@@ -1,4 +1,13 @@
 # Verified false positives, one exact fingerprint each (commit:path:rule:line).
+# curl-auth-user and generic-api-key matched invented command lines in four unit tests of LogAnalyzer (PR #446), which
+# check that a password in a command is hidden. Example users, reserved or private addresses, no secret. Checked
+# 2026-12-23 with gitleaks 8.30.1 against the content of each commit. The tests were rewritten and match no more, so
+# only their old commits are listed; the owner accepts these four lines by merging the pull request.
+23e0dcab393ad42fe028f73afe9177054d8dcb7c:02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.Dfir.Tests/DecisionForEvidenceTests.cs:generic-api-key:149
+23e0dcab393ad42fe028f73afe9177054d8dcb7c:02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.Dfir.Tests/DecisionForEvidenceTests.cs:curl-auth-user:149
+90a1e14aa15e98069cd1e09d302e3457e720fc20:02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.Dfir.Tests/SecretsInOutputsTests.cs:curl-auth-user:73
+9ba6d5261a311d42680642f4fc1117692f360d7f:02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.UI.Tests/Wave10SecretTests.cs:curl-auth-user:71
+ac60e35428b50a2f5997798fe7e09acc60836c4a:02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.UI.Tests/Wave10SecretTests.cs:curl-auth-user:31
 # generic-api-key matched ordinary prose in a detection review table on the owner's loganalyzer
 # branch; no secret. Checked 2026-10-11 with gitleaks 8.28.0; exception approved by the owner.
 667f76d7744ed4c9b7697d25b2ef16f02b2b7935:02_PRODUCT/projects/workspaces/loganalyzer-dfir/docs/dfir/REVIEW_2026-10-11_SENIOR_DETECTION_AND_PERFORMANCE.md:generic-api-key:393
