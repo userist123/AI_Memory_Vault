@@ -78,8 +78,7 @@ namespace LogAnalyzer.UI.ViewModels
                     + "Deschideți „Investigație completă (caz)” cu acest folder ales?\n\n"
                     + "Dacă răspundeți „Nu”, se încarcă în pagini numai ce poate citi acest import.", "Folder de probe")) return false;
             _folderProblem = "";
-            Investigation.IntakeFromFolder = true;
-            Investigation.IntakeFolder = folder;
+            Investigation.StartFromFolder(folder);
             if (OpenWherever(RoleProfiles.TabInvestigation))
                 StatusMessage = "Folderul este ales în „Investigație completă (caz)”, la „Primește probe de la o stație”: apăsați „Înainte”. Aici nu s-a încărcat nimic.";
             return true;

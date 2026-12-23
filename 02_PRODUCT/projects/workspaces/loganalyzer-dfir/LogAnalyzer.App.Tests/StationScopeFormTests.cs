@@ -60,7 +60,7 @@ public sealed class StationScopeFormTests : IDisposable
         _answer = Scope("Director", "Ordin 1", "SECRET");
         var inv = new InvestigationViewModel
         {
-            ScopeAct = "Ordin 5", ScopeApprover = "Comandant nou", ScopePurpose = "incident 5", LegalBasisIndex = 0, NetworkIndex = 1, ClassificationIndex = 1,
+            CollectFromThisStation = true, ScopeAct = "Ordin 5", ScopeApprover = "Comandant nou", ScopePurpose = "incident 5", LegalBasisIndex = 0, NetworkIndex = 1, ClassificationIndex = 1,
             ScopeFrom = new DateTime(2026, 11, 1), ScopeTo = new DateTime(2026, 11, 30), ScopeMarking = "SECRET DE SERVICIU",
         };
         Assert.Null(await Press(inv));
@@ -87,7 +87,7 @@ public sealed class StationScopeFormTests : IDisposable
     public async Task The_second_press_writes_the_new_act_of_this_station_into_case_json()
     {
         _answer = Scope("Director", "Ordin 1", "SECRET");
-        var inv = new InvestigationViewModel { ProfileIndex = 0 };
+        var inv = new InvestigationViewModel { CollectFromThisStation = true, ProfileIndex = 0 };
         Assert.True(inv.AskScopeAtStart());
         _answer = Scope("Comandant", "Ordin 2", "STRICT SECRET");
         Assert.True(LiveCase.ChangeScope());
@@ -100,7 +100,7 @@ public sealed class StationScopeFormTests : IDisposable
     public async Task An_empty_form_filled_from_the_window_confirmed_by_the_same_press_runs_at_once()
     {
         _answer = Scope("Director", "Ordin 1", "SECRET");
-        var stored = await PressAndStop(new InvestigationViewModel { ProfileIndex = 0 });
+        var stored = await PressAndStop(new InvestigationViewModel { CollectFromThisStation = true, ProfileIndex = 0 });
         Assert.Equal(("Ordin 1", "Director", "SECRET"), (stored.AuthorizingAct, stored.Approver, stored.Marking));
     }
 
@@ -109,7 +109,7 @@ public sealed class StationScopeFormTests : IDisposable
     {
         _answer = Scope("Director", "Ordin 1", "SECRET");
         Assert.True(LiveCase.EnsureScopeAtStart());
-        var inv = new InvestigationViewModel();
+        var inv = new InvestigationViewModel { CollectFromThisStation = true };
         Assert.Null(await Press(inv));
         Assert.Contains("Am completat din scopul stației", inv.RunNotice);
         Assert.StartsWith("nepornit", inv.OperationStatus);
@@ -119,7 +119,7 @@ public sealed class StationScopeFormTests : IDisposable
     public async Task A_scope_changed_on_the_control_page_reaches_an_untouched_form_and_its_case()
     {
         _answer = Scope("Director", "Ordin 1", "SECRET");
-        var inv = new InvestigationViewModel();
+        var inv = new InvestigationViewModel { CollectFromThisStation = true };
         Assert.True(inv.AskScopeAtStart());
         _answer = Scope("Comandant", "Ordin 2", "STRICT SECRET");
         Assert.True(LiveCase.ChangeScope());
@@ -138,7 +138,7 @@ public sealed class StationScopeFormTests : IDisposable
     public async Task A_form_the_person_changed_is_kept_and_the_other_scope_of_the_station_is_said_once()
     {
         _answer = Scope("Director", "Ordin 1", "SECRET");
-        var inv = new InvestigationViewModel();
+        var inv = new InvestigationViewModel { CollectFromThisStation = true };
         Assert.True(inv.AskScopeAtStart());
         inv.ScopeApprover = "Ion Popescu";
         _answer = Scope("Comandant", "Ordin 2", "SECRET");
@@ -155,7 +155,7 @@ public sealed class StationScopeFormTests : IDisposable
     {
         var inv = new InvestigationViewModel
         {
-            ProfileIndex = 0, ScopeAct = "Ordin 5", ScopeApprover = "Comandant nou", ScopePurpose = "incident 5", ScopeSystems = "STATIE-A", LegalBasisIndex = 0, NetworkIndex = 1, ClassificationIndex = 1,
+            CollectFromThisStation = true, ProfileIndex = 0, ScopeAct = "Ordin 5", ScopeApprover = "Comandant nou", ScopePurpose = "incident 5", ScopeSystems = "STATIE-A", LegalBasisIndex = 0, NetworkIndex = 1, ClassificationIndex = 1,
             ScopeFrom = new DateTime(2026, 11, 1), ScopeTo = new DateTime(2026, 11, 30), ScopeMarking = "SECRET DE SERVICIU",
         };
         _answer = Scope("Director", "Ordin 1", "SECRET");

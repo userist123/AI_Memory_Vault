@@ -41,7 +41,7 @@ public sealed class BroughtEvidenceTests : IDisposable
     [Fact]
     public void Adding_brought_files_turns_the_collection_from_this_station_off_and_says_so()
     {
-        var inv = new InvestigationViewModel();
+        var inv = new InvestigationViewModel { CollectFromThisStation = true };
         Assert.True(inv.CollectFromThisStation);
         Assert.Equal(1, inv.AddBrought([_k.File("adus/Security.evtx", "x")]));
         Assert.False(inv.CollectFromThisStation);

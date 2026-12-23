@@ -87,6 +87,16 @@ namespace LogAnalyzer.UI.ViewModels
             FormOpen = true;
         }
 
+        /// <summary>Step 1 with a folder chosen on another page („Încarcă un folder de probe”): this folder, never this station or what was chosen here before (T14-2).</summary>
+        public void StartFromFolder(string folder)
+        {
+            StartFrom(thisStation: false);
+            IntakeFromFolder = true;
+            CollectFromThisStation = false;
+            ClearFiles();
+            IntakeFolder = folder;
+        }
+
         [RelayCommand] private void ShowForm() => FormOpen = true;
         [RelayCommand] private void BackToResult() => FormOpen = false;
 
@@ -99,7 +109,8 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (IsBusy) return;
             IntakeRestart();
-            ImportFiles.Clear();
+            CollectFromThisStation = IntakeFromThisStation;
+            ClearFiles();
             ForgetScope();
             ScopePurpose = "";   // tester T8-20: the reason written for the client before is not the reason of this investigation
             CaseName = "";

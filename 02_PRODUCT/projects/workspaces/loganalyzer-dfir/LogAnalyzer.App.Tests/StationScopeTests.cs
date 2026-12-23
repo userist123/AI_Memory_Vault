@@ -301,7 +301,7 @@ public sealed class StationScopeTests : IDisposable
     [Fact]
     public void The_proposed_name_of_a_case_has_this_computer_only_for_its_own_evidence()
     {
-        var inv = new InvestigationViewModel();
+        var inv = new InvestigationViewModel { IntakeFromThisStation = true };
         Assert.Contains(Environment.MachineName, inv.CaseName);
         inv.CollectFromThisStation = false;
         Assert.StartsWith("Investigație probe importate ", inv.CaseName);

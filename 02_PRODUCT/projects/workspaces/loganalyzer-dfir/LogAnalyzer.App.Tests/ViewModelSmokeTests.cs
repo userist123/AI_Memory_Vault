@@ -27,7 +27,7 @@ public sealed class ViewModelSmokeTests
         var vm = new InvestigationViewModel();
         Assert.Equal(3, vm.Profiles.Length);
         Assert.Equal(1, vm.ProfileIndex);
-        Assert.True(vm.CollectFromThisStation);
+        Assert.Equal((false, true), (vm.CollectFromThisStation, vm.IntakeFromFolder));   // one choice of the source; nothing is collected here until a person says so (T14-2)
         Assert.False(vm.IsBusy);
         Assert.Empty(vm.Findings);
         Assert.Empty(vm.Timeline);

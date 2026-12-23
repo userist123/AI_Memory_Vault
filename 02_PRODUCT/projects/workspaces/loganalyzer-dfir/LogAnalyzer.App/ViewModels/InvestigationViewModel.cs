@@ -251,6 +251,7 @@ namespace LogAnalyzer.UI.ViewModels
         public InvestigationViewModel(Func<InvestigationViewModel, object?>? aiFactory = null)
         {
             AiAnalysis = aiFactory?.Invoke(this);
+            ImportFiles.CollectionChanged += (_, _) => { if (ImportFiles.Count == 0) _folderRead = null; OnPropertyChanged(nameof(ImportLine)); };
             _signingUnread = SigningFileProblem() is not null;   // an unread settings file left the fields empty
             _signingGuard.Loaded(SigningSettingsPath, !_signingUnread);
             // a person written in the users register after the analysis is named in „Cine ce a făcut” too (review 2026-11-07); weak, so a closed screen is not kept alive
@@ -293,7 +294,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         public string[] Profiles { get; } = { "Rapid (jurnale, Prefetch, stare live)", "Standard (+ SRUM)", "Complet (+ hive-uri utilizatori, Coș $I)" };
         [ObservableProperty] private int _profileIndex = 1;
-        [ObservableProperty] private bool _collectFromThisStation = true;
+        /// <summary>The box of the lower form. One choice with step 1 of the assistant, whose default is the brought folder: it started ticked, and the examiner's own computer was investigated (T14-2).</summary>
+        [ObservableProperty] private bool _collectFromThisStation;
         // Case scope (owner decision 23): mandatory; the case is not created while a field is missing. Nothing is pre-filled on the operator's behalf.
         public string[] LegalBases { get; } = { "Incident", "Audit", "Control" };
         public string[] NetworkCategories { get; } = { "Rețea izolată (fără legătură în afară)", "Calculator izolat, fără rețea", "Conectat" };
@@ -363,9 +365,9 @@ namespace LogAnalyzer.UI.ViewModels
             return missing;
         }
 
-        [ObservableProperty] private string _caseName = ProposedCaseName(thisStation: true);
+        [ObservableProperty] private string _caseName = ProposedCaseName(thisStation: false);
         /// <summary>The name last proposed by the application: it follows the source of the evidence until a person writes another one.</summary>
-        private string _caseNameProposed = ProposedCaseName(thisStation: true);
+        private string _caseNameProposed = ProposedCaseName(thisStation: false);
 
         /// <summary>The name of this computer only for evidence of this computer: a case from a folder of another station does not carry it.</summary>
         internal static string ProposedCaseName(bool thisStation) => $"Investigație {(thisStation ? Environment.MachineName : "probe importate")} {DateTime.Now:yyyy-MM-dd}";
@@ -382,6 +384,8 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Another source of the evidence: the proposed name follows it, and the answers the last run used for the other station are not taken over in silence (also from „Colectează tot”).</summary>
         partial void OnCollectFromThisStationChanged(bool value)
         {
+            // step 1 says the same source; the box ticked beside a folder or files leaves them chosen, and the start asks about the two computers
+            if (!value || ImportFiles.Count == 0 && !FolderWaits) IntakeFromThisStation = value;
             ProposeCaseName();
             if (_scopeUsed is { } used && used.ThisStation != value && LogAnalyzer.Dfir.Case.ScopeForm.Changes(used.Scope, BuildScope()).Count == 0)
             {
@@ -437,9 +441,11 @@ namespace LogAnalyzer.UI.ViewModels
             if (ImportFiles.Count == before) return 0;
             if (CollectFromThisStation)
             {
+                if (IntakeFromThisStation) IntakeFolder = "";   // a folder chosen before this station does not come back with these files
                 CollectFromThisStation = false;
                 RunNotice = ("„Colectează de pe această stație” a fost debifată, pentru că ați adăugat probe aduse: altfel rezultatul ar amesteca două calculatoare. Bifați-o din nou numai dacă le vreți pe amândouă în același caz. " + OtherStationMarkingNote()).TrimEnd();
             }
+            else if (OtherStationMarkingNote() is { Length: > 0 } marking) RunNotice = marking;
             return ImportFiles.Count - before;
         }
 
@@ -467,8 +473,56 @@ namespace LogAnalyzer.UI.ViewModels
             AddBroughtFolder(dlg.FolderName);
         }
 
+        /// <summary>No brought evidence is chosen any more: the folder of step 1 leaves with its files, or the start would read it again (T14-2).</summary>
         [RelayCommand]
-        private void ClearFiles() => ImportFiles.Clear();
+        private void ClearFiles()
+        {
+            ImportFiles.Clear();
+            IntakeFolder = "";
+            if (IntakeFromThisStation) return;
+            IntakeRestart();
+            if (CollectFromThisStation) IntakeFromThisStation = true;   // the only source left
+        }
+
+        // ───────── T14-2: the folder chosen in step 1 and the lower form ─────────
+
+        /// <summary>The folder of step 1 whose files are in the list of evidence; null = none, also for a folder that had no files. An emptied list forgets it.</summary>
+        private IncomingEvidenceScan? _folderRead;
+
+        /// <summary>A folder is chosen in step 1 and its files are not in the list yet.</summary>
+        private bool FolderWaits => IntakeFromFolder && IntakeFolder.Trim().Length > 0 && IntakeFolder != _folderRead?.Folder;
+
+        /// <summary>How many files the start imports; „0” beside a chosen folder that was not read yet looked as if nothing was chosen.</summary>
+        public string ImportLine => $"Fișiere de importat: {ImportFiles.Count}" + (FolderWaits ? ". Folderul ales mai sus nu este încă în listă: „Pornește investigația” îl citește întâi." : "");
+
+        private void FolderIsRead(IncomingEvidenceScan scan) { _folderRead = scan.HasAnything ? scan : null; OnPropertyChanged(nameof(ImportLine)); }
+
+        /// <summary>The files of the folder read before leave the list; those added in the form stay.</summary>
+        private void TakeOutReadFolder()
+        {
+            foreach (var f in _folderRead?.Importable ?? []) ImportFiles.Remove(f);
+            _folderRead = null;
+        }
+
+        /// <summary>
+        /// „Pornește investigația” with a folder chosen in step 1 that „Înainte” has not read: its files join the list, in place of those of the folder read before. Null = go on; otherwise why nothing
+        /// starts and what to do.
+        /// </summary>
+        private string? ReadWaitingFolder()
+        {
+            if (!FolderWaits) return null;
+            var scan = IncomingEvidence.Scan(IntakeFolder);
+            if (!scan.HasAnything)
+                return $"Nu s-a pornit nimic: din folderul ales, „{IntakeFolder}”, nu s-a putut lua nicio probă ("
+                     + (!Directory.Exists(IntakeFolder) ? "folderul nu există sau nu poate fi citit" : scan.Problems.Count > 0 ? scan.Problems[0].TrimEnd('.') : "nu conține fișiere")
+                     + "). Alegeți alt folder la „De unde vin probele?”; pentru calculatorul acesta, alegeți acolo „Această stație”.";
+            TakeOutReadFolder();
+            var there = ImportFiles.ToHashSet(StringComparer.Ordinal);
+            foreach (var f in scan.Importable) if (there.Add(f)) ImportFiles.Add(f);
+            FolderIsRead(scan);
+            Log += $"Folder scanat: {scan.Summary}{Environment.NewLine}";
+            return null;
+        }
 
         // ───────── WP18 S4: "Primește probe de la o stație", in three steps ─────────
 
@@ -484,14 +538,21 @@ namespace LogAnalyzer.UI.ViewModels
         public bool IntakeFromThisStation
         {
             get => _intakeFromThisStation;
-            set { if (SetProperty(ref _intakeFromThisStation, value)) OnPropertyChanged(nameof(IntakeFromFolder)); }
+            set
+            {
+                if (!SetProperty(ref _intakeFromThisStation, value)) return;
+                OnPropertyChanged(nameof(IntakeFromFolder));
+                if (value) { TakeOutReadFolder(); if (IntakeScan is not null) IntakeRestart(); }
+                CollectFromThisStation = value;   // the box of the lower form follows (T14-2)
+                OnPropertyChanged(nameof(ImportLine));
+            }
         }
         public bool IntakeFromFolder
         {
             get => !_intakeFromThisStation;
             set => IntakeFromThisStation = !value;
         }
-        [ObservableProperty] private string _intakeFolder = "";
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(ImportLine))] private string _intakeFolder = "";
         [ObservableProperty] private IncomingEvidenceScan? _intakeScan;
         [ObservableProperty] private string _intakeError = "";
         public ObservableCollection<IncomingFamily> IntakeFamilies { get; } = new();
@@ -578,6 +639,7 @@ namespace LogAnalyzer.UI.ViewModels
                 IntakeScan = IncomingEvidence.Scan(IntakeFolder);
                 IntakeFamilies.Clear(); foreach (var fam in IntakeScan.Families) IntakeFamilies.Add(fam);
                 ImportFiles.Clear(); foreach (var f in IntakeScan.Importable) ImportFiles.Add(f);
+                FolderIsRead(IntakeScan);
                 CollectFromThisStation = false;
                 ProposeScopeMarking();
                 Log += $"Folder scanat: {IntakeScan.Summary}{Environment.NewLine}";
@@ -588,7 +650,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (wasLast && _intake.Completed) await Run();
         }
 
-        [RelayCommand] private void IntakeBack() { _intake.Back(); if (IntakeFromThisStation && _intake.StepIndex == 1) _intake.Back(); RaiseIntake(); }
+        [RelayCommand] private void IntakeBack() { _intake.Back(); if (IntakeScan is null && _intake.StepIndex == 1) _intake.Back(); RaiseIntake(); }
         [RelayCommand] private void IntakeStop() { _intake.Stop(); RaiseIntake(); Log += "Primirea probelor a fost oprită; ce ați ales rămâne." + Environment.NewLine; }
         [RelayCommand] private void IntakeRestart() { _intake.Restart(); IntakeScan = null; IntakeFamilies.Clear(); RaiseIntake(); }
 
@@ -600,6 +662,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { NotStarted(licenseRefusal); return; }   // collection / import / analysis write the case
             if (IsBusy) { NotStarted("O analiză rulează deja; așteptați să se încheie sau opriți-o."); return; }   // review 2026-11-08, P7
+            if (ReadWaitingFolder() is { } notRead) { FormOpen = true; NotStarted(notRead); return; }
             if (!CollectFromThisStation && ImportFiles.Count == 0) { NotStarted("Alegeți colectarea de pe această stație sau adăugați probe de importat."); return; }
             if (StationScopeNeedsASecondLook())
             {
