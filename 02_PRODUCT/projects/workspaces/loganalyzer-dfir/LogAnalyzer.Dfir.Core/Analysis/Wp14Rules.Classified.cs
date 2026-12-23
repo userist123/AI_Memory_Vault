@@ -51,7 +51,7 @@ public static partial class Wp14Rules
             RemovableDrives = letters.Select(l => l.Key).ToHashSet(StringComparer.OrdinalIgnoreCase), RemovableOn = letters,
             // an arrival written by several sources is one connection, so a document read near it is told once
             Media = sticks.SelectMany(s => s.Media.SelectMany(m => Connections(m).Select(k => new MediumSeen(k.ConnectUtc, m.Serial, Kind(m), m.Letter, k.DisconnectUtc, s.Station)))).ToList(),
-            StationOf = c.Stations.Several ? static o => o is TimelineEvent e ? RecordStations.Of(e) : "" : null, SameStation = c.Stations.Same,
+            StationOf = c.Stations.Several ? o => o is TimelineEvent e ? c.Stations.Name(RecordStations.Of(e)) : "" : null, SameStation = c.Stations.Same,
             NetworkApplies = c.Scope.Network != NetworkCategory.StandalonePc,
             RegisterZone = StationClock.Romania,   // the page of transfers writes Romania's time, on any station
         };

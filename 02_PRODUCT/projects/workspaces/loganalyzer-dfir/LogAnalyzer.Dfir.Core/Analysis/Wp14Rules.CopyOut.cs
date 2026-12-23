@@ -52,9 +52,11 @@ public static partial class Wp14Rules
         (LetterKnown Known, string Why) What(string letter, DateTimeOffset? at, string host)
         {
             var mine = c.Sticks.Of(host).Where(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase)).ToList();
+            bool whose = c.Stations.Key(host).Length > 0;   // asked with several computers: a name that fits two of them says as little as none
+            if (whose) host = c.Stations.Name(host);
             // the stick of another computer says nothing about the letter on this one
-            if (c.Stations.Several && mine.Count == 0 && removable.Contains(letter) && (host.Length == 0 || somewhere.Contains(letter)))
-                return (LetterKnown.OtherPlace, $"litera {letter}: a fost a unui suport amovibil pe un calculator din caz, dar probele nu arată {(host.Length == 0 ? "pe care calculator s-a dat comanda" : $"că acela este {host}")}");
+            if (c.Stations.Several && mine.Count == 0 && removable.Contains(letter) && (!whose || somewhere.Contains(letter)))
+                return (LetterKnown.OtherPlace, $"litera {letter}: a fost a unui suport amovibil pe un calculator din caz, dar probele nu arată {(whose ? $"că acela este {host}" : "pe care calculator s-a dat comanda" + c.Stations.FitsSeveral(host))}");
             if (!removable.Contains(letter) || c.Stations.Several && mine.Count == 0)
                 return (LetterKnown.Unknown, $"probele nu arată ce era unitatea {letter}:{(c.Stations.Several && host.Length > 0 ? $" pe calculatorul {host}" : "")} (suport amovibil, alt disc sau folder din rețea)");
             if (at is not { } t)
@@ -101,7 +103,7 @@ public static partial class Wp14Rules
         foreach (var f in o) RemoteSessionLimit.Say(f, remote);
         return o;
 
-        static string HostOf(List<CopyHit> act) => act.Select(h => RecordStations.Of(h.E)).FirstOrDefault(h => h.Length > 0) ?? "";
+        string HostOf(List<CopyHit> act) => act.Select(h => RecordStations.Of(h.E)).Where(h => h.Length > 0).OrderBy(h => c.Stations.Key(h).Length == 0).FirstOrDefault() ?? "";
     }
 
     /// <summary>The removable medium that had this letter and was connected at this time, with its connection; null when the case does not show one.</summary>
