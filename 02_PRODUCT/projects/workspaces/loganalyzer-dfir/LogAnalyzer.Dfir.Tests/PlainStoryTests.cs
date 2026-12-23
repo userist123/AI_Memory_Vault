@@ -28,7 +28,7 @@ public sealed class PlainStoryTests
     {
         var f = F("MEDIA-UNREGISTERED", "Suport de stocare amovibil 4C53: NEÎNREGISTRAT", user: "ion.popescu", host: "LAB-WS02",
             plainWhat: "a conectat stick-ul „SanDisk Cruzer Blade”; acest stick NU este trecut în registrul de medii");
-        Assert.Equal("Pe 6 noiembrie 2026, la ora 15:15, pe calculatorul LAB-WS02, Popescu Ion (contul ion.popescu) a conectat stick-ul „SanDisk Cruzer Blade”; acest stick NU este trecut în registrul de medii.",
+        Assert.Equal("Pe 6 noiembrie 2026, la ora 15:15, pe calculatorul LAB-WS02, cineva, folosind contul „ion.popescu” (titular: Popescu Ion), a conectat stick-ul „SanDisk Cruzer Blade”; acest stick NU este trecut în registrul de medii.",
             PlainStory.Tell(f, Register().PersonOf, Bucharest));
     }
 
@@ -36,7 +36,7 @@ public sealed class PlainStoryTests
     public void Without_the_register_the_account_is_named_and_Windows_own_sessions_are_never_the_culprit()
     {
         // lab WS02: DWM-1, UMFD-0 and defaultuser0 were listed as who used a USB stick beside the real account
-        Assert.Equal("utilizatorul cu contul „labadmin”", PlainStory.Who("defaultuser0, DWM-1, DWM-2, labadmin, UMFD-0", null));
+        Assert.Equal("cineva, folosind contul „labadmin”,", PlainStory.Who("defaultuser0, DWM-1, DWM-2, labadmin, UMFD-0", null));
         Assert.Equal("Windows (un serviciu al sistemului, nu o persoană)", PlainStory.Who("S-1-5-18", null));
         Assert.Equal("cineva (probele nu arată contul)", PlainStory.Who("", null));
         // lab S5: the attacker named the new account like a computer's; it is named, never hidden as „Windows”
@@ -46,12 +46,32 @@ public sealed class PlainStoryTests
         Assert.Equal("Windows (un serviciu al sistemului, nu o persoană)", PlainStory.Who("IUSR", null));
         // a register row whose person is still the account name (filled by „Preia de pe stație”) names no person
         var unfilled = new UsersRegister { Rows = [new UserRow { Person = "labadmin", Accounts = "labadmin" }] };
-        Assert.Equal("utilizatorul cu contul „labadmin”", PlainStory.Who("labadmin", unfilled.PersonOf));
+        Assert.Equal("cineva, folosind contul „labadmin”,", PlainStory.Who("labadmin", unfilled.PersonOf));
         Assert.Equal("o dată", PlainPhrases.Times(1));
         Assert.Equal("de 21 de ori", PlainPhrases.Times(21));
-        Assert.Equal("Popescu Ion (contul ion.popescu)", PlainStory.Who("LAB\\ion.popescu", Register().PersonOf));
-        Assert.Equal("Popescu Ion (contul ion.popescu)", PlainStory.Who("ion.popescu@lab.local", Register().PersonOf));
-        Assert.StartsWith("una dintre persoanele conectate atunci (", PlainStory.Who("ion.popescu, ana.pop", Register().PersonOf));
+        Assert.Equal("cineva, folosind contul „ion.popescu” (titular: Popescu Ion),", PlainStory.Who("LAB\\ion.popescu", Register().PersonOf));
+        Assert.Equal("cineva, folosind contul „ion.popescu” (titular: Popescu Ion),", PlainStory.Who("ion.popescu@lab.local", Register().PersonOf));
+        Assert.StartsWith("cineva, folosind unul dintre conturile conectate atunci (", PlainStory.Who("ion.popescu, ana.pop", Register().PersonOf));
+    }
+
+    /// <summary>Tester P3-3: „Popescu Ion a copiat…” named the person as the one who did it; the logs show that an account was used, not who used it.</summary>
+    [Fact]
+    public void The_account_is_what_was_used_and_the_person_of_the_register_is_only_its_holder()
+    {
+        string Told(string what, string user) => PlainStory.Tell(F("ANY", "t", user, what), Register().PersonOf, Bucharest)["Pe 6 noiembrie 2026, la ora 15:15, ".Length..];
+        Assert.Equal("cineva, folosind contul „ana.pop”, a rulat un script.", Told("a rulat un script", "ana.pop"));
+        Assert.Equal("cineva, folosind contul „ion.popescu” (titular: Popescu Ion), a rulat un script.", Told("a rulat un script", @"LAB\ion.popescu"));
+        Assert.Equal("cineva, folosind un cont al cărui titular este Popescu Ion, a rulat un script.", Told("a rulat un script", "S-1-5-21-1-2-3-1105"));
+        Assert.Equal("cineva, folosind unul dintre conturile conectate atunci (contul „ana.pop”, contul „ion.popescu” (titular: Popescu Ion)), a rulat un script.", Told("a rulat un script", "ana.pop, ion.popescu"));
+        // what an account holds is told of the account; a clause with its own subject says only under which account it stands
+        Assert.Equal("contul „ana.pop” are în profil 2 urme de navigare.", Told("are în profil 2 urme de navigare", "ana.pop"));
+        Assert.Equal("sub contul „ana.pop”, în transcrierea unei sesiuni PowerShell apare o comandă.", Told("în transcrierea unei sesiuni PowerShell apare o comandă", "ana.pop"));
+        Assert.Equal("în transcrierea unei sesiuni PowerShell apare o comandă.", Told("în transcrierea unei sesiuni PowerShell apare o comandă", ""));
+        // the words where they are not a subject: after „sub:”, in a heading
+        Assert.Equal("contul „ana.pop”", PlainStory.Alone(PlainStory.Who("ana.pop", null)));
+        Assert.Equal("unul dintre conturile conectate atunci (contul „ana.pop”, contul „ion”)", PlainStory.Alone(PlainStory.Who("ana.pop, ion", null)));
+        Assert.Equal("cineva (probele nu arată contul)", PlainStory.Alone(PlainStory.Who("", null)));
+        Assert.Equal("Windows (un serviciu al sistemului, nu o persoană)", PlainStory.Alone(PlainStory.Who("S-1-5-18", null)));
     }
 
     [Fact]
@@ -94,7 +114,7 @@ public sealed class PlainStoryTests
     {
         var f = F("MEDIA-UNREGISTERED", "Suport de stocare amovibil 4C53: NEÎNREGISTRAT", user: "ipopescu", plainWhat: "a conectat stick-ul „X”");
         var done = Assert.Single(FindingContract.Enrich([f], new FindingContractContext { NowUtc = T0, PersonOf = Register().PersonOf, Zone = Bucharest }));
-        Assert.Equal("Pe 6 noiembrie 2026, la ora 15:15, Popescu Ion (contul ipopescu) a conectat stick-ul „X”.", done.Plain);
+        Assert.Equal("Pe 6 noiembrie 2026, la ora 15:15, cineva, folosind contul „ipopescu” (titular: Popescu Ion), a conectat stick-ul „X”.", done.Plain);
     }
 
     [Fact]

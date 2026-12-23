@@ -32,9 +32,9 @@ public sealed class AccountNameHistoryTests
         var sids = AccountResolver.FromEvents([Privilege(10, "packer"), Privilege(12, "Administrator"), Privilege(20, "runneradmin")]);
         var people = People(sids, F("1", Admin, 11), F("2", "runneradmin", 21), F("3", "packer", 10));
         var person = Assert.Single(people);
-        Assert.Equal("Utilizatorul cu contul „runneradmin”", person.Heading);
+        Assert.Equal("Contul „runneradmin”", person.Heading);
         Assert.Equal(3, person.Lines.Count);
-        Assert.Contains("contul „runneradmin” (pe atunci „packer”) a rulat", PlainStory.Tell(F("1", Admin, 11), null, Utc, sids));
+        Assert.Contains("cineva, folosind contul „runneradmin” (pe atunci „packer”), a rulat", PlainStory.Tell(F("1", Admin, 11), null, Utc, sids));
         Assert.DoesNotContain("pe atunci", PlainStory.Tell(F("2", Admin, 21), null, Utc, sids));
     }
 

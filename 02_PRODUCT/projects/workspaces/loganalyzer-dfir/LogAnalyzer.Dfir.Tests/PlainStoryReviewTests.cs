@@ -159,7 +159,7 @@ public sealed class PlainStoryReviewTests
         Assert.Equal("Pe 6 noiembrie 2026, la ora 15:15, după ce a fost conectat stick-ul „SanDisk”, pe calculator au mai fost doar activități ale Windows; nimic al utilizatorului nu a putut fi legat de stick.", told);
         Assert.DoesNotContain("Popescu", told);
         // a clause that needs the subject keeps it in front
-        Assert.StartsWith("Pe 6 noiembrie 2026, la ora 15:15, Popescu Ion (contul ion.popescu) a pornit", PlainStory.Tell(F("a pornit programul „x.exe” după ce a fost conectat stick-ul „S”", "ion.popescu"), register.PersonOf, Bucharest));
+        Assert.StartsWith("Pe 6 noiembrie 2026, la ora 15:15, cineva, folosind contul „ion.popescu” (titular: Popescu Ion), a pornit", PlainStory.Tell(F("a pornit programul „x.exe” după ce a fost conectat stick-ul „S”", "ion.popescu"), register.PersonOf, Bucharest));
     }
 
     // ---- 11: the fallback scrubber keeps real content ----
@@ -228,7 +228,7 @@ public sealed class PlainStoryReviewTests
     {
         const string sid = "S-1-5-21-2015769729-1107540261-47266587-1000";
         var who = PlainStory.Who(sid, null);
-        Assert.Equal("un cont pe care probele îl arată doar prin identificatorul lui", who);
+        Assert.Equal("cineva, folosind un cont pe care probele îl arată doar prin identificatorul lui,", who);
         Assert.DoesNotContain("S-1-5", who);
 
         var events = new List<TimelineEvent> { Sec(4688, 0, ("SubjectUserSid", sid), ("SubjectUserName", "labadmin"), ("NewProcessName", "x.exe")) };
@@ -236,12 +236,12 @@ public sealed class PlainStoryReviewTests
         Assert.Equal("labadmin", resolver(sid));
         Assert.Null(resolver("S-1-5-21-9-9-9-9"));
         var told = PlainStory.Tell(F("a rulat un script", sid), null, Bucharest, resolver);
-        Assert.Equal("Pe 6 noiembrie 2026, la ora 15:15, utilizatorul cu contul „labadmin” a rulat un script.", told);
+        Assert.Equal("Pe 6 noiembrie 2026, la ora 15:15, cineva, folosind contul „labadmin”, a rulat un script.", told);
         Assert.DoesNotContain("S-1-5", PlainStory.Tell(F("a rulat un script", sid), null, Bucharest));
 
         // the register knows the SID (SidList): the person is named
         var register = new UsersRegister { Rows = [new UserRow { Person = "Popescu Ion", Accounts = "labadmin", Sids = sid }] };
-        Assert.Contains("Popescu Ion (contul labadmin)", PlainStory.Tell(F("a rulat un script", sid), register.PersonOf, Bucharest, resolver));
+        Assert.Contains("contul „labadmin” (titular: Popescu Ion)", PlainStory.Tell(F("a rulat un script", sid), register.PersonOf, Bucharest, resolver));
         Assert.Contains("Popescu Ion", PlainStory.Tell(F("a rulat un script", sid), register.PersonOf, Bucharest));
 
         // the contract wires the resolver in

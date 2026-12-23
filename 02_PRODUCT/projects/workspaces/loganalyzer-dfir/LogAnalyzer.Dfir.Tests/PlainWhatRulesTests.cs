@@ -176,7 +176,7 @@ public class PlainWhatRulesTests
             new() { FindingId = "F-3", RuleId = "E-F", Title = "t", Description = "x", PlainWhat = "a șters jurnalul „Security”", User = "bob" },
         };
         var s = Correlation.ChainStory(steps);
-        Assert.Equal("Mai multe lucruri grave s-au petrecut unul după altul pe calculator: întâi utilizatorul cu contul „bob” a slăbit antivirusul: l-a pus să nu mai verifice folderul „C:\\Temp”; " +
-                     "apoi Windows a înregistrat oprirea protecției antivirusului Microsoft Defender; la sfârșit utilizatorul cu contul „bob” a șters jurnalul „Security”", s);
+        Assert.Equal("Mai multe lucruri grave s-au petrecut unul după altul pe calculator: întâi cineva, folosind contul „bob”, a slăbit antivirusul: l-a pus să nu mai verifice folderul „C:\\Temp”; " +
+                     "apoi Windows a înregistrat oprirea protecției antivirusului Microsoft Defender; la sfârșit cineva, folosind contul „bob”, a șters jurnalul „Security”", s);
     }
 }

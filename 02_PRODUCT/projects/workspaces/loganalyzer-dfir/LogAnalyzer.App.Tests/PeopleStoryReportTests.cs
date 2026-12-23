@@ -39,7 +39,7 @@ public sealed class PeopleStoryReportTests : IDisposable
         Assert.True(section > 0);
         Assert.True(text.IndexOf(". Constatări", section, StringComparison.Ordinal) > section);   // the numbered findings heading comes after it
         Assert.Contains("nu stabilește vinovăția", text);
-        Assert.Contains("Utilizatorul cu contul „ana.pop”: 2 constatări, dintre care una gravă", text);
+        Assert.Contains("Contul „ana.pop”: 2 constatări, dintre care una gravă", text);
         var stick = text.IndexOf("a conectat stick-ul „SanDisk”", section, StringComparison.Ordinal);
         var plan = text.IndexOf("a deschis documentul „plan.docx”", section, StringComparison.Ordinal);
         Assert.True(stick > 0 && stick < plan);                                         // in the order it happened
