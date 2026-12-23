@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.Policy;
 
 namespace LogAnalyzer.Core.Services
 {
@@ -41,6 +42,30 @@ namespace LogAnalyzer.Core.Services
         /// <param name="policy">Approved accounts and maintenance windows for clearing logs; null = no procedure profile.</param>
         public static EventJudgement? Judge(ParsedEvent e, LogMaintenancePolicy? policy = null)
         {
+            if (!LastJudged.IsLong(e)) return JudgeText(e, policy);
+            if (_last is { } last && last.Is(e, policy)) return last.Judged;
+            var judged = JudgeText(e, policy);
+            _last = new LastJudged(e, policy, LastJudged.Read(e), judged);
+            return judged;
+        }
+
+        /// <summary>
+        /// The live monitoring asks three times in a row about one event: for the alert, for its sentence and for what it repeats. A long text, which costs, is read once and not three
+        /// times. An event that was changed in between, or another policy, is judged again.
+        /// </summary>
+        private sealed record LastJudged(ParsedEvent Event, LogMaintenancePolicy? Policy, (int, DateTime, string?, string?, string?, string?) AsRead, EventJudgement? Judged)
+        {
+            public bool Is(ParsedEvent ev, LogMaintenancePolicy? policy) => ReferenceEquals(Event, ev) && ReferenceEquals(Policy, policy) && AsRead == Read(ev);
+            public static bool IsLong(ParsedEvent ev) => (ev.Message?.Length ?? 0) + (ev.XmlData?.Length ?? 0) >= 8000;
+
+            /// <summary>Every field of an event that the rules read.</summary>
+            public static (int, DateTime, string?, string?, string?, string?) Read(ParsedEvent ev) => (ev.EventId, ev.TimeCreated, ev.Message, ev.XmlData, ev.ProviderName, ev.MachineName);
+        }
+
+        [ThreadStatic] private static LastJudged? _last;
+
+        private static EventJudgement? JudgeText(ParsedEvent e, LogMaintenancePolicy? policy)
+        {
             if (EventFacts.Process(e) is { } process) return OfProcess(e, process, policy);
             if (EventFacts.Script(e) is { } script) return OfScript(e, script, policy);
             if (EventFacts.Service(e) is { } service) return OfService(e, service, e.EventId == 7045);
@@ -51,6 +76,7 @@ namespace LogAnalyzer.Core.Services
             {
                 4720 when EventFacts.From(e, "Security") => OfNewAccount(e),
                 4740 when EventFacts.From(e, "Security") => OfLockout(e),
+                4719 when EventFacts.From(e, "Security") => OfPolicyChange(e, policy),
                 1102 or 104 when IsLogClear(e) => OfLogClear(e, policy),
                 8 when EventFacts.From(e, "Sysmon") => OfRemoteThread(e),
                 20101 or 20102 or 20103 or 20105 or 20107 or 20109 when EventFacts.From(e, "Triage") => OfCollectedRow(e),
@@ -63,7 +89,7 @@ namespace LogAnalyzer.Core.Services
 
         /// <summary>A command on its own (a scheduled task, a Run key, a line of the PowerShell history): <see cref="EventJudgement.Seen"/> says only what the command asks for.</summary>
         public static EventJudgement? JudgeCommand(CommandFact command) =>
-            Strongest(Command(command, 0).Concat(Protections(unread => ProtectionCommands.InText(command.Text, unread), command.Text, Shown(command))));
+            Strongest(Command(command, 0).Concat(Protections(unread => ProtectionCommands.InText(command.Text, unread), command.Text, new(() => Shown(command)))));
 
         /// <summary>PowerShell text on its own.</summary>
         public static EventJudgement? JudgeScript(string text) => JudgeScript(new ScriptFact(text));
@@ -96,7 +122,7 @@ namespace LogAnalyzer.Core.Services
 
         private static EventJudgement? OfProcess(ParsedEvent e, EventFacts.ProcessStart p, LogMaintenancePolicy? policy)
         {
-            var found = Command(p.Command, 0).Concat(Protections(unread => ProtectionCommands.InCommandLine(p.Command.Text, p.Image, p.Command.OriginalName, unread), p.Command.Text, Shown(p.Command)));
+            var found = Command(p.Command, 0).Concat(Protections(unread => ProtectionCommands.InCommandLine(p.Command.Text, p.Image, p.Command.OriginalName, unread), p.Command.Text, new(() => Shown(p.Command))));
             if (IsConsoleFromServer(p))
             {
                 var by = EventFacts.FileName(p.ParentImage);
@@ -285,8 +311,8 @@ namespace LogAnalyzer.Core.Services
         /// The protections of the station switched off or weakened (T1562). Asked once for a whole text and not for each command found in it: which words of a text are
         /// commands is judged in one place, <see cref="ProtectionCommands"/>, for the session and the investigation alike.
         /// </summary>
-        /// <param name="shown">What is shown of the command; null = the statement that asks for the change.</param>
-        private static IEnumerable<EventJudgement> Protections(Func<Action, IReadOnlyList<ProtectionChange>> read, string text, string? shown = null)
+        /// <param name="shown">What is shown of the command, made ready only when there is something to tell: hiding the passwords of a long text costs more than all its rules. Null = the statement that asks for the change.</param>
+        private static IEnumerable<EventJudgement> Protections(Func<Action, IReadOnlyList<ProtectionChange>> read, string text, Lazy<string>? shown = null)
         {
             bool unread = false;
             foreach (var hit in Weakened(read(() => unread = true), shown)) yield return hit;
@@ -295,14 +321,14 @@ namespace LogAnalyzer.Core.Services
                 yield return new EventJudgement("Comandă prea lungă sau prea încâlcită pentru a fi citită până la capăt", "Medium", "T1027",
                     "Textul este prea lung sau atât de încâlcit încât regulile aplicației nu l-au putut urmări până la capăt: ce cere el în întregime nu se știe.",
                     "Nu este o dovadă de atac, dar nici un semn că totul este în regulă: citiți textul întreg al evenimentului și verificați cine l-a rulat.",
-                    "{who} a dat o comandă prea lungă sau prea încâlcită pentru a fi citită de aplicație până la capăt") { Item = shown ?? EventFacts.Shown(text) };
+                    "{who} a dat o comandă prea lungă sau prea încâlcită pentru a fi citită de aplicație până la capăt") { Item = shown?.Value ?? EventFacts.Shown(text) };
         }
 
-        private static IEnumerable<EventJudgement> Weakened(IReadOnlyList<ProtectionChange> changes, string? shown)
+        private static IEnumerable<EventJudgement> Weakened(IReadOnlyList<ProtectionChange> changes, Lazy<string>? shown)
         {
             foreach (var change in changes)
             {
-                var item = shown ?? EventFacts.Shown(change.Written);
+                var item = shown?.Value ?? EventFacts.Shown(change.Written);
                 // a command known only by its words, or one that may stand in a comment, is told with its doubt first
                 var (doubt, unsure) = change.Doubt.Length == 0 ? ("", "") : change.Doubt == ProtectionCommands.PerhapsComment
                     ? ("Nu este sigur că este o comandă: textul poate fi doar o explicație (comentariu) din script, pentru că partea dinaintea lui nu este cunoscută. ", " (nu este sigur: textul poate fi doar o explicație din script)")
@@ -712,6 +738,51 @@ namespace LogAnalyzer.Core.Services
             };
         }
 
+        // ================================================================ the audit policy
+
+        internal const string PolicyChangeTitle = "Auditarea Windows schimbată (politica de audit)";
+        internal const string PolicyChangeSteps = "Aflați cine a cerut schimbarea și comparați politica de audit cu cea aprobată pentru stație; dacă nu este justificată, readuceți politica aprobată.";
+
+        /// <summary>One change of the audit policy (Security 4719), read in one place for the alerts and for „Conturi locale și USB”: the same event has the same severity in both.</summary>
+        internal sealed record PolicyChange(ParsedEvent Event, string Actor, bool ByWindows, bool Removes, string Subcategory, LogClearAssessmentItem Assessed)
+        {
+            public string Technique => Removes && Assessed.Severity >= LogAnalyzer.Dfir.Model.Severity.Medium ? "T1562.002" : "";
+
+            /// <summary>What the procedure profile says about it.</summary>
+            public string Profile => Assessed.Lifecycle switch
+            {
+                LogClearLifecycle.Routine => "După profilul de procedură, schimbarea este planificată: cont aprobat, în fereastra de mentenanță.",
+                LogClearLifecycle.Unexpected => "Schimbarea nu se potrivește cu profilul de mentenanță.",
+                _ => "Nu există profil de procedură care să arate dacă schimbarea a fost planificată.",
+            };
+        }
+
+        internal static PolicyChange PolicyChangeOf(ParsedEvent e, LogMaintenancePolicy? policy)
+        {
+            var changes = EventFacts.Field(e, "AuditPolicyChanges", "Changes", "Audit Policy Change") ?? "";
+            // %%8448 / %%8450: the recording of successes / failures was removed; the English message has the words instead
+            bool removes = changes.Contains("%%8448", StringComparison.Ordinal) || changes.Contains("%%8450", StringComparison.Ordinal) || !EventFields.HasXml(e) && changes.Contains("removed", StringComparison.OrdinalIgnoreCase);
+            var user = EventFacts.Field(e, "SubjectUserName", "Account Name", "Subject") ?? "";
+            var assessed = LogClearAssessment.AssessAuditPolicyChange(new AuditPolicyChangeEvent(new DateTimeOffset(EventTimeText.ToUtc(e.TimeCreated)), user,
+                EventFacts.Field(e, "SubjectDomainName", "Account Domain", "Subject") ?? "", EventFacts.Field(e, "SubjectUserSid") ?? "", removes ? "%%8448" : ""), policy);
+            return new PolicyChange(e, EventFacts.Actor(e) ?? "", EventFacts.IsSystemAccount(EventFacts.Field(e, "SubjectUserSid"), user) || user.EndsWith('$'), removes, SubcategoryName(EventFacts.Field(e, "SubcategoryGuid", "Subcategory GUID", "Audit Policy Change")), assessed);
+        }
+
+        private static string SubcategoryName(string? guid) => Guid.TryParse(guid?.Trim('{', '}'), out var id) ? AuditSubcategories.ByName.FirstOrDefault(p => p.Value == id).Key ?? "" : "";
+
+        /// <summary>Switching the auditing off comes before what must not be seen. What Windows sets by itself (the group policy, at every refresh) is a row of the page, not an alert.</summary>
+        private static EventJudgement? OfPolicyChange(ParsedEvent e, LogMaintenancePolicy? policy)
+        {
+            var change = PolicyChangeOf(e, policy);
+            if (change.ByWindows && change.Assessed.Severity == LogAnalyzer.Dfir.Model.Severity.Info) return null;
+            var category = change.Subcategory.Length > 0 ? $" (categoria, cu numele din Windows: {change.Subcategory})" : "";
+            return new EventJudgement(PolicyChangeTitle, change.Assessed.Severity.ToString(), change.Technique,
+                $"{On(e)} politica de audit a fost schimbată{By(e)} (Security 4719): {(change.Removes ? "a fost oprită înregistrarea unor evenimente" : "schimbarea nu oprește înregistrarea vreunei categorii de evenimente")}{category}.",
+                change.Assessed.Lifecycle == LogClearLifecycle.Routine ? change.Profile : $"{change.Profile} {PolicyChangeSteps}",
+                change.Removes ? $"{{who}} a oprit înregistrarea unor evenimente ale Windows{category}: ce s-a făcut după aceea poate lipsi din jurnal"
+                    : $"{{who}} a schimbat ce fel de evenimente înregistrează Windows{category}, fără să oprească vreo categorie") { Item = change.Actor.Length > 0 ? EventFacts.Shown(change.Actor, 120) : "cont nenumit în eveniment" };   // not the category: one command writes an event for each of the 59
+        }
+
         // ================================================================ services and drivers
 
         /// <summary>
@@ -754,7 +825,7 @@ namespace LogAnalyzer.Core.Services
             if (s.Name.Equals("PSEXESVC", StringComparison.OrdinalIgnoreCase) || s.Command.Is("psexesvc.exe"))
                 hits.Add(Hit("Medium", "T1569.002", "Serviciul PsExec instalat: comenzi primite de la alt calculator", "Cu acest serviciu se rulează aici comenzi trimise de pe alt calculator.",
                     "PsExec este o unealtă Microsoft de administrare, folosită și de atacatori pentru a trece de la un calculator la altul. Verificați cine s-a conectat și ce comenzi s-au rulat."));
-            if (!s.Command.Is("psexesvc.exe")) hits.AddRange(Command(s.Command, 0).Concat(Protections(unread => ProtectionCommands.InCommandLine(s.File, unread: unread), s.File, Shown(s.Command))));   // a service that only calls itself PSEXESVC is still judged by what it starts
+            if (!s.Command.Is("psexesvc.exe")) hits.AddRange(Command(s.Command, 0).Concat(Protections(unread => ProtectionCommands.InCommandLine(s.File, unread: unread), s.File, new(() => Shown(s.Command)))));   // a service that only calls itself PSEXESVC is still judged by what it starts
             if (s.Command.Is(Interpreters))
                 hits.Add(Hit("Medium", "T1543.003", "Serviciu nou care pornește un interpretor de comenzi", $"Serviciul pornește {s.Command.Program}, nu un program de serviciu.",
                     "Unii administratori fac astfel de servicii pentru scripturi; la fel fac și uneltele de atac de la distanță. Verificați comanda și cine a cerut serviciul."));
@@ -847,7 +918,7 @@ namespace LogAnalyzer.Core.Services
         /// </summary>
         private static IEnumerable<EventJudgement> Autostart(CommandFact command, string technique, string caution)
         {
-            foreach (var hit in Command(command, 0).Concat(Protections(unread => ProtectionCommands.InText(command.Text, unread), command.Text, Shown(command)))) yield return hit;
+            foreach (var hit in Command(command, 0).Concat(Protections(unread => ProtectionCommands.InText(command.Text, unread), command.Text, new(() => Shown(command))))) yield return hit;
             foreach (var c in command.Nested().DefaultIfEmpty(command))
             {
                 if (c.Is(DeletingCommands)) continue;   // a clean-up names the file it deletes
