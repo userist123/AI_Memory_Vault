@@ -42,6 +42,33 @@ public static class ClosureSection
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) { return null; }   // the section says it finding by finding
     }
 
+    /// <summary>
+    /// The findings that the reviewer decided are „fals pozitiv”, with the decision, by their number (tester T17-2: they were still told as grave). They stay in the case and in the report, told with the
+    /// decision and never as grave. None without a log of the stages or with one that cannot be relied on: an unsure decision takes nothing off the first page.
+    /// </summary>
+    public static IReadOnlyDictionary<string, FindingReview> Rejected(CaseWorkspace ws, IEnumerable<Finding> findings)
+    {
+        var rejected = new Dictionary<string, FindingReview>(StringComparer.Ordinal);
+        try
+        {
+            var flow = new CaseWorkflow(ws);
+            if (!File.Exists(flow.LogPath) || flow.Load() is not { Chain.Status: not ChainStatus.Broken } s) return rejected;
+            foreach (var f in findings)
+                if (s.ReviewOf(f) is { Decision: FindingDecision.FalsePositive } review) rejected[f.FindingId] = review;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { rejected.Clear(); }
+        return rejected;
+    }
+
+    /// <summary>The words of the decision at a finding, with who gave it.</summary>
+    public static string RejectedWords(FindingReview review) => $"respinsă de revizor ca {CaseWorkflow.Label(review.Decision)}: {review.Reviewer}";
+
+    /// <summary>„una respinsă de revizor ca fals pozitiv”, „2 respinse de revizor ca fals pozitive”.</summary>
+    public static string RejectedCount(int n) => RoText.Pronoun(n, "respinsă de revizor ca fals pozitiv", "respinse de revizor ca fals pozitive");
+
+    /// <summary>„una este respinsă de revizor ca fals pozitiv”, „2 sunt respinse de revizor ca fals pozitive”.</summary>
+    public static string RejectedAre(int n) => RoText.Pronoun(n, "este respinsă de revizor ca fals pozitiv", "sunt respinse de revizor ca fals pozitive");
+
     /// <summary>The accounts and persons that the section names: a masked report learns them first.</summary>
     public static IEnumerable<string> Accounts(Closure c) =>
         (c.State?.History ?? []).SelectMany(e => e.Kind.StartsWith("participant.", StringComparison.Ordinal) ? new[] { e.Actor, e.Subject } : [e.Actor])

@@ -165,7 +165,7 @@ public sealed class HomeTextFixes20261022Tests
     [Fact]
     public void The_investigation_texts_use_romanian_numbers_severity_words_and_lowercase_state()
     {
-        var vm = File.ReadAllText(Path.Combine(AppDir(), "ViewModels", "InvestigationViewModel.cs"));
+        var vm = File.ReadAllText(Path.Combine(AppDir(), "ViewModels", "InvestigationViewModel.cs")) + File.ReadAllText(Path.Combine(AppDir(), "ViewModels", "InvestigationViewModel.Page.cs"));
         Assert.Contains("Timeline.Count.ToString(\"N0\", Ro)", vm);
         Assert.Contains("RomanianOperation[made.State].ToLower(Ro)", vm);
         Assert.Contains("RoLabels.Severity(c.Severity).ToLower(Ro)", vm);

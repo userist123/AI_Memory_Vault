@@ -21,6 +21,8 @@ public sealed record ReportSummary(
     public IReadOnlyList<string> NamedFindings { get; init; } = [];
     /// <summary>What the list leaves out of the grave findings that the verdict counts (the chain that ties them, more of the same kind); empty when all are told.</summary>
     public string SeriousMore { get; init; } = "";
+    /// <summary>The findings of high severity that the reviewer rejected as „fals pozitiv”, with who did it: told after the grave ones, under a heading of their own; empty when there is none.</summary>
+    public IReadOnlyList<string> Rejected { get; init; } = [];
     /// <summary>„Au plecat date?”: the commands that copy or pack files onto a removable medium, the allowed connections to outside addresses, and what they do not prove; empty when the case has neither.</summary>
     public IReadOnlyList<string> DataLeft { get; init; } = [];
     /// <summary>„Ce s-a șters și de cine?”: what was deleted, when, under which account the record stands and which source says it; never empty, a case without deletions says where it was looked.</summary>
@@ -216,17 +218,27 @@ public static class InvestigationReportText
 
     /// <summary>
     /// „Cine ce a făcut” as it is printed and shown: one text for the report and for the page, told in the zone of the case, each line with the mark of the automatic check
-    /// (<see cref="PeopleLine"/>) and with its severity when it is serious.
+    /// (<see cref="PeopleLine"/>) and with its severity when it is serious, or with the decision of the reviewer when he rejected it (<see cref="ClosureSection.Rejected"/>).
     /// </summary>
-    public static IReadOnlyList<LogAnalyzer.Dfir.Language.PersonStory> PeopleStories(IReadOnlyCollection<Finding> findings, TimeZoneInfo zone, Func<string, string?>? accountOfSid)
+    public static IReadOnlyList<LogAnalyzer.Dfir.Language.PersonStory> PeopleStories(IReadOnlyCollection<Finding> findings, TimeZoneInfo zone, Func<string, string?>? accountOfSid,
+        IReadOnlyDictionary<string, LogAnalyzer.Dfir.Case.FindingReview>? rejected = null)
     {
-        string Line(LogAnalyzer.Dfir.Language.PersonStoryLine l) => PeopleLine(l, findings) + (l.Severity >= Severity.High ? $" ({LogAnalyzer.Dfir.Language.RoLabels.Severity(l.Severity).ToLowerInvariant()})" : "");
+        bool Out(LogAnalyzer.Dfir.Language.PersonStoryLine l) => rejected?.ContainsKey(l.FindingId) == true;
+        string Line(LogAnalyzer.Dfir.Language.PersonStoryLine l)
+        {
+            var told = PeopleLine(l, findings) + (Out(l) ? " — " + ClosureSection.RejectedWords(rejected![l.FindingId])
+                : l.Severity >= Severity.High ? $" ({LogAnalyzer.Dfir.Language.RoLabels.Severity(l.Severity).ToLowerInvariant()})" : "");
+            var among = rejected?.Keys.Where(id => id != l.FindingId && Regex.IsMatch(l.Sentence, $@"[(,] ?{Regex.Escape(id)}[,)]")).ToList() ?? [];
+            return among.Count == 0 ? told : told + $" — respinse de revizor ca fals pozitive dintre ele: {string.Join(", ", among)}";
+        }
         return LogAnalyzer.Dfir.Language.PeopleStory.Build(findings, LogAnalyzer.Dfir.Language.PlainStory.CurrentPersonOf, f => Plain(f, zone, accountOfSid), accountOfSid)
-            .Select(s => s with { Lines = s.Lines.Select(l => l with { Sentence = Line(l) }).ToList() }).ToList();
+            .Select(s => s with { Lines = s.Lines.Select(l => l with { Sentence = Line(l) }).ToList(), Serious = Math.Max(0, s.Serious - s.Lines.Count(l => l.Severity >= Severity.High && Out(l))) }).ToList();
     }
 
     public const string MistakesRule = "Regula de includere: constatările de peste nivelul informativ care nu sunt marcate drept inofensive sau contrazise de verificarea automată; ordinea este gravitatea, apoi ora primei apariții.";
     public const string RuleMistakesRule = "Potrivirile de reguli incluse: Sigma cu nivel high sau critical, YARA cu severitate high sau critical și indicatori IOC de încredere cel puțin medie; câte un bloc pentru fiecare pereche regulă și element de probă (cu numărul repetărilor), după constatările de mai sus.";
+    /// <summary>Said after the rule above when the reviewer rejected some of them.</summary>
+    public const string MistakesWithoutRejected = "Cele respinse de revizor ca fals pozitive nu sunt aici: sunt între celelalte constatări, mai jos, cu decizia.";
     public const string MistakesNone = "Nu s-au găsit greșeli în datele analizate. Absența constatărilor nu dovedește că nu există probleme: vedeți acoperirea și lacunele.";
     public const string NoAlternatives = "Constatarea nu are explicații alternative înregistrate; verificați totuși contextul.";
     public const string QuoteMissing = "citat indisponibil";
@@ -687,11 +699,15 @@ public static class InvestigationReportText
     {
         zone ??= CaseZone(r.Case.Info).Zone;
         var all = r.Findings.ToList();
-        var graveF = all.Where(f => f.Severity >= Severity.High && f.RuleId != "INCIDENT-CHAIN").ToList();
-        int h = all.Count(f => f.Severity >= Severity.High);
+        // what the reviewer rejected as „fals pozitiv” is neither grave nor to be investigated: it is counted and told apart, with the decision (tester T17-2)
+        var rejected = ClosureSection.Rejected(r.Case, all);
+        var grave = all.Where(f => f.Severity >= Severity.High && !rejected.ContainsKey(f.FindingId)).ToList();
+        var rejectedF = all.Where(f => f.Severity >= Severity.High && rejected.ContainsKey(f.FindingId)).OrderByDescending(f => f.Severity).ThenBy(f => f.FirstSeenUtc ?? f.LastSeenUtc ?? DateTimeOffset.MaxValue).ToList();
+        var graveF = grave.Where(f => f.RuleId != "INCIDENT-CHAIN").ToList();
+        int h = grave.Count;
         int contradicted = all.Count(f => f.Verification.State is StandardState.Contradicted or StandardState.Rejected);
-        int Conf(Severity s) => all.Count(f => f.Severity == s && Solid(f));
-        int Ind(Severity s) => all.Count(f => f.Severity == s && !Solid(f));
+        int Conf(Severity s) => grave.Count(f => f.Severity == s && Solid(f));
+        int Ind(Severity s) => grave.Count(f => f.Severity == s && !Solid(f));
         // a case whose only result is a rule match is not "nothing found" (the rule's level decides, never the engine's confidence in the match)
         int rules = RuleMistakes(r.Detections, r.RulesUsed).Select(m => m.Hit.RuleId).Distinct(StringComparer.Ordinal).Count();
 
@@ -700,12 +716,17 @@ public static class InvestigationReportText
         if (!integrity.AllIntact) verdict = "Rezultatele nu pot fi folosite ca probă: " + integrity.Banner;
         else if (all.Count == 0 && rules == 0) verdict = unfinished.Length > 0 ? "Că nu există constatări nu spune nimic despre stație: nu se poate trage nicio concluzie."
             : UnreadEvidence.Verdict(r.Gaps) ?? "Nu s-a constatat nimic în sursele analizate. Aceasta nu dovedește că sistemul este curat: vezi ce nu s-a putut verifica.";
-        else if (h == 0) verdict = unfinished.Length > 0 ? $"{RoText.Capitalize(RoText.CountFem(all.Count, "constatare", "constatări"))}, niciuna de severitate ridicată sau critică, dar până nu se încheie o analiză nu se poate trage o concluzie."
-            : $"Nu s-a stabilit o compromitere: {RoText.Count(all.Count, "constatare", "constatări")}, niciuna de severitate ridicată sau critică.";
+        else if (h == 0)
+        {
+            var none = "niciuna de severitate ridicată sau critică" + (rejectedF.Count == 0 ? "" : $" în afară de {ClosureSection.RejectedCount(rejectedF.Count)}");
+            verdict = unfinished.Length > 0 ? $"{RoText.Capitalize(RoText.CountFem(all.Count, "constatare", "constatări"))}, {none}, dar până nu se încheie o analiză nu se poate trage o concluzie."
+                : $"Nu s-a stabilit o compromitere: {RoText.Count(all.Count, "constatare", "constatări")}, {none}.";
+        }
         else
         {
-            int conf = all.Count(f => f.Severity >= Severity.High && Solid(f)), ind = h - conf;
+            int conf = grave.Count(Solid), ind = h - conf;
             verdict = $"Există {RoText.CountFem(h, "constatare", "constatări")} de severitate ridicată sau critică: {RoText.Pronoun(conf, SupportedWords, "susținute de probele verificate")} și {RoText.Pronoun(ind, "doar indicativă", "doar indicative")} (de confirmat). " +
+                      (rejectedF.Count == 0 ? "" : $"Încă {ClosureSection.RejectedAre(rejectedF.Count)}. ") +
                       "Un indiciu nu stabilește singur o compromitere.";
         }
         // the results of a run cut short, or the ones of the run before it, are never told as the conclusion of a whole analysis
@@ -715,16 +736,18 @@ public static class InvestigationReportText
         if (contradicted > 0) verdict += $" {RoText.Capitalize(RoText.CountFem(contradicted, "constatare", "constatări"))} {(contradicted == 1 ? "este contrazisă" : "sunt contrazise")} de alte probe.";
 
         // the gravest and surest are chosen, then told in the order in which they happened; a chain is told by name only when nothing else is
-        var told = (graveF.Count > 0 ? graveF : all.Where(f => f.Severity >= Severity.High)).OrderByDescending(f => f.Severity).ThenByDescending(Solid).GroupBy(f => f.Title).Select(g => g.First())
+        var told = (graveF.Count > 0 ? graveF : grave).OrderByDescending(f => f.Severity).ThenByDescending(Solid).GroupBy(f => f.Title).Select(g => g.First())
             .Take(MaxGrave).OrderBy(f => f.FirstSeenUtc ?? f.LastSeenUtc ?? DateTimeOffset.MaxValue).ToList();
         var serious = new List<string>();
         if (DeclaredIsolation.Doubt(r.Case.Info, r.Timeline) is { Length: > 0 } doubt) serious.Add(doubt);
         // when all the grave ones are supported the verdict above says it once: repeated at each, the words push the end of the conclusion to the next page
-        bool allSupported = all.Where(f => f.Severity >= Severity.High).All(Solid);
+        bool allSupported = grave.All(Solid);
         foreach (var f in told)
             serious.Add($"{Plain(f, zone, accountOfSid)} ({RoLabels.Severity(f.Severity).ToLowerInvariant()}{(allSupported ? "" : Solid(f) ? ", " + SupportedWords : f.Verification.State is StandardState.Contradicted or StandardState.Rejected ? ", contrazisă de alte probe" : ", doar indicativă")}; {f.FindingId})");
         var named = told.Select(f => f.FindingId).ToList();
-        var more = GraveLeftOut(all.Where(f => f.Severity >= Severity.High).ToList(), told);
+        var more = GraveLeftOut(grave, told);
+        var notGrave = rejectedF.Take(MaxGrave).Select(f => $"{Plain(f, zone, accountOfSid)} ({ClosureSection.RejectedWords(rejected[f.FindingId])}; {f.FindingId})").ToList();
+        if (rejectedF.Count > MaxGrave) notGrave.Add($"Și încă {rejectedF.Count - MaxGrave}, în secțiunile de mai jos: {string.Join(", ", rejectedF.Skip(MaxGrave).Select(f => f.FindingId))}.");
         if (rules > 0) serious.Add(RoText.Capitalize(RuleSentence(rules)) + ".");
         // which traces, not only how many checks found one (P3-18)
         var traces = r.AntiForensics.Where(a => a.Result == AntiForensicResult.Detected).OrderBy(a => a.Id, StringComparer.Ordinal).Select(InvestigationReportPdfShort.CheckName).ToList();
@@ -758,7 +781,7 @@ public static class InvestigationReportText
         if (!integrity.AllIntact) steps.Add("Reachiziționați din sursa originală elementele de probă modificate sau lipsă și reluați analiza.");
         if (unfinished.Length > 0) steps.Add("Porniți din nou analiza, lăsați-o să se încheie, apoi faceți raportul din nou.");
         // each step says which findings it is about
-        foreach (var s in all.Where(f => f.Severity >= Severity.High).OrderByDescending(f => f.Severity).ThenByDescending(Solid)
+        foreach (var s in grave.OrderByDescending(f => f.Severity).ThenByDescending(Solid)
                      .SelectMany(f => f.RecommendedNextSteps.Select(step => (Step: step, f.FindingId))).GroupBy(x => x.Step, x => x.FindingId, StringComparer.Ordinal).Take(5))
             steps.Add($"{s.Key} ({string.Join(", ", s.Distinct().Take(6))}{(s.Distinct().Count() > 6 ? $" și încă {s.Distinct().Count() - 6}" : "")})");
         if (rules > 0) steps.Add($"Verificați potrivirile de reguli din secțiunea „{MistakesHeading}”, cu pașii de la fiecare.");
@@ -768,7 +791,8 @@ public static class InvestigationReportText
 
         var deleted = r.DeletedFiles ?? Deletions.Of(r.Timeline);
         return new ReportSummary(RoText.FixSentences(verdict), serious, notChecked, meaning, steps, CanProveText, CannotProveText,
-            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more, DataLeft = DataLeft(all, zone, r.Timeline, accountOfSid),
+            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more, Rejected = notGrave,
+            DataLeft = DataLeft(all.Where(f => !rejected.ContainsKey(f.FindingId)), zone, r.Timeline, accountOfSid),
             Deleted = DeletionsText.Lines(deleted, all, zone, accountOfSid, r.Identity?.Sessions), DeletedShort = DeletionsText.Lines(deleted, all, zone, accountOfSid, r.Identity?.Sessions, brief: true) };
     }
 
@@ -790,6 +814,8 @@ public static class InvestigationReportText
         if (other > 0) parts.Add($"{other} de alt fel");
         return $"Din cele {grave.Count} constatări grave, aici sunt {told.Count}. {(left.Count == 1 ? "Cealaltă este" : $"Celelalte {left.Count} sunt")} în secțiunile de mai jos: {(parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " și " + parts[^1])}.";
     }
+
+    public const string RejectedHeading = "Respinse de revizor ca fals pozitive (nu sunt numărate la cele grave)";
 
     public const string DataLeftHeading = "Au plecat date?";
     private const int MaxOutside = 3;

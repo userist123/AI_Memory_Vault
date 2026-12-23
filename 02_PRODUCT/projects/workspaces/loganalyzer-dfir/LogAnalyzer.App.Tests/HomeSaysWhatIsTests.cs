@@ -89,6 +89,38 @@ public sealed class HomeSaysWhatIsTests : IDisposable
         Assert.Equal("Posibil: 2 constatări de severitate medie.", HomeAggregator.Build(Medium(0) with { Closed = true }).Problem);
     }
 
+    /// <summary>T17-2: „Da: 5 constatări de severitate ridicată sau critică”, although the reviewer had rejected some of them.</summary>
+    [Fact]
+    public void A_finding_rejected_by_the_reviewer_is_counted_apart_and_is_not_the_problem()
+    {
+        static HomeSummary Rejected(params (Severity S, int N)[] of) => HomeAggregator.Build(Case(of) with { RejectedBySeverity = of.ToDictionary(d => d.S, d => d.N) });
+        var h = Rejected((Severity.Critical, 2));
+        Assert.Equal("Da: 3 constatări de severitate ridicată sau critică.", h.Problem);
+        Assert.Equal("Severitate maximă: Ridicată.", h.Seriousness);
+        Assert.StartsWith("6 constatări (3 ridicate, 1 medie, 2 respinse de revizor ca fals pozitive).", h.Found);
+        Assert.Contains("Revizuiți constatările de severitate ridicată sau critică rămase fără decizie (3 din 5).", h.NextSteps);
+
+        h = Rejected((Severity.Critical, 2), (Severity.High, 3));
+        Assert.StartsWith("Posibil: ", h.Problem);
+        h = Rejected((Severity.Critical, 2), (Severity.High, 3), (Severity.Medium, 1));
+        Assert.Equal("Nicio constatare rămasă după revizuire: 6 au fost respinse de revizor ca fals pozitive.", h.Problem);
+        Assert.Equal(AttentionLevel.Low, h.Attention);
+        Assert.DoesNotContain("observații", h.Problem + h.AttentionLabel + h.Seriousness);
+        Assert.DoesNotContain(h.NextSteps, s => s.StartsWith("Revizuiți", StringComparison.Ordinal));
+    }
+
+    /// <summary>T16-6: the reader was sent to „Surse lipsă sau incomplete” for families of sources that are not listed there.</summary>
+    [Fact]
+    public void The_sources_to_complete_are_the_ones_that_the_case_lists()
+    {
+        Assert.Contains("Completați sursele lipsă sau incomplete: Jurnalul de securitate; SRUM; Prefetch; MFT; și altele (vezi „Surse lipsă sau incomplete” în caz).",
+            HomeAggregator.Build(Case() with { MissingSources = ["Jurnalul de securitate", "SRUM", "Prefetch", "MFT", "Registry"] }).NextSteps);
+        Assert.Contains("Completați sursele lipsă sau incomplete: SRUM (vezi „Surse lipsă sau incomplete” în caz).", HomeAggregator.Build(Case() with { MissingSources = ["SRUM"] }).NextSteps);
+        Assert.DoesNotContain("Completați", Asked(Case() with { MissingSources = [] }));   // the case lists none
+        Assert.Contains("Completați", Asked(Case()));
+        Assert.DoesNotContain("vezi „Surse lipsă", Asked(Case()));   // the families of the coverage are not in that section: nobody is sent there for them
+    }
+
     // ---- when and by whom ----
 
     private CaseWorkspace InReview(out CaseWorkflow wf)

@@ -163,6 +163,65 @@ public sealed class WorkflowTabWave19Tests : IDisposable
         Assert.False(page.WorkflowReviews.Single(r => r.FindingId == "F-002").Pending);
     }
 
+    // ---- T17-2, T17-4, T16-6 ----
+
+    private CaseWorkspace InReview()
+    {
+        var ws = Case();
+        var wf = new CaseWorkflow(ws);
+        Assert.True(wf.AddParticipant("ana", "ana", CaseRole.Investigator).Ok);
+        Assert.True(wf.AddParticipant("ana", Me, CaseRole.Reviewer).Ok);
+        foreach (var to in new[] { CaseStage.Triage, CaseStage.Investigation, CaseStage.Review }) Assert.True(wf.Move("ana", to).Ok);
+        return ws;
+    }
+
+    [Fact]
+    public void A_rejected_finding_is_told_apart_on_the_page_and_on_the_first_page_as_soon_as_it_is_decided()
+    {
+        var ws = InReview();
+        var loaded = CaseLoader.OpenAsync(ws.Root).GetAwaiter().GetResult().Case!;
+        loaded.Result.Findings.AddRange([F("F-001", "R-1", "Program fără licență"), F("F-002", "R-2", "Stick necunoscut", Severity.Critical)]);
+        loaded.Result.Gaps.AddRange([new("Security.evtx", EvidenceStatus.NotAvailable, "lipsește", "i", "a", "r"), new("Security.evtx", EvidenceStatus.NotAvailable, "lipsește și copia", "i", "a", "r")]);
+        var page = new InvestigationViewModel { StationAccounts = () => Station };
+        // „Acasă”, as its page builds it from the same result (the page itself needs a window)
+        LogAnalyzer.Dfir.Home.HomeSummary Home() => LogAnalyzer.Dfir.Home.HomeAggregator.Build(HomeViewModel.AsTheCaseSays(HomeBuilder.Build(loaded.Result, ws, null, null).Inputs, loaded.Result, closed: false));
+        Assert.True(page.ShowLoaded(loaded));
+        Assert.Contains(" · 1 critice · 1 ridicate · 2 constatări · ", page.Summary);
+        Assert.StartsWith("CRITICĂ · ", page.CardGravest[0]);
+        Assert.DoesNotContain("respins", page.CardCounts + string.Join("\n", page.CardGravest));
+        Assert.Equal("Da: 2 constatări de severitate ridicată sau critică.", Home().Problem);
+        // the sources are the ones of the case, each once
+        Assert.Equal($"Completați sursele lipsă sau incomplete: {LogAnalyzer.Dfir.Language.SourceNames.Of("Security.evtx")} (vezi „Surse lipsă sau incomplete” în caz).", Assert.Single(Home().NextSteps, s => s.StartsWith("Completați", StringComparison.Ordinal)));
+        string end = page.Summary[page.Summary.IndexOf(" · caz ", StringComparison.Ordinal)..];
+
+        page.SelectedDecision = (int)FindingDecision.FalsePositive;
+        page.WorkflowReason = "stick-ul este al unității";
+        page.WorkflowReviewChosenCommand.Execute(page.WorkflowReviews.Where(r => r.FindingId == "F-002").ToArray());
+        Assert.Equal("Decizia pentru F-002: fals pozitiv.", page.DecisionAnswer);
+        Assert.Contains(" · 0 critice · 1 ridicate · 1 respinsă de revizor · 2 constatări · ", page.Summary);
+        Assert.EndsWith(end, page.Summary);   // the state of the case stays after it
+        Assert.EndsWith(" Dintre ele, una este respinsă de revizor ca fals pozitiv.", page.CardCounts);
+        Assert.StartsWith("RIDICATĂ · ", page.CardGravest[0]);
+        Assert.DoesNotContain(page.CardGravest, l => l.StartsWith("CRITICĂ", StringComparison.Ordinal));
+        Assert.Single(page.CardGravest, l => l.StartsWith($"Respinsă de revizor ca fals pozitiv: {Me} · ", StringComparison.Ordinal) && l.EndsWith("(F-002)", StringComparison.Ordinal));
+        Assert.Equal("Da: 1 constatare de severitate ridicată sau critică.", Home().Problem);
+        Assert.Contains("2 constatări (1 ridicată, 1 respinsă de revizor ca fals pozitiv).", Home().Found);
+        Assert.Contains("Primele: Program fără licență (severitate ridicată).", Home().Found);
+    }
+
+    [Fact]
+    public void The_decision_chosen_for_one_case_does_not_wait_in_the_next()
+    {
+        string first = InReview().Root, second = InReview().Root;
+        var page = Page(first, F("F-001", "R-1", "Program fără licență"));
+        page.SelectedDecision = (int)FindingDecision.FalsePositive;
+        page.WorkflowReason = "început aici";
+        Assert.True(page.ShowLoaded(CaseLoader.OpenAsync(first).GetAwaiter().GetResult().Case!));   // the same case, read again: what was begun stays
+        Assert.Equal(((int)FindingDecision.FalsePositive, "început aici"), (page.SelectedDecision, page.WorkflowReason));
+        Assert.True(page.ShowLoaded(CaseLoader.OpenAsync(second).GetAwaiter().GetResult().Case!));
+        Assert.Equal((0, ""), (page.SelectedDecision, page.WorkflowReason));
+    }
+
     [Fact]
     public void The_answer_stands_beside_the_pressed_button_and_only_the_step_that_used_the_reason_erases_it()
     {

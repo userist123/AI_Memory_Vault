@@ -178,6 +178,67 @@ public sealed class ReopenClosedCaseTests : IDisposable
         Assert.Equal(Codes(CaseClosure.Close(old, "ana").RegisterText), Codes(new CaseWorkflow(old).ClosingPrints().Text));
     }
 
+    /// <summary>A file brought by a remote package: the record of its import, and the one of its collection with the hour of the other station.</summary>
+    private void FromAnotherStation(CaseWorkspace ws, string name, double hoursAhead)
+    {
+        var file = Path.Combine(_root, "in", name);
+        File.WriteAllText(file, "o probă de pe altă stație: " + name);
+        var item = ws.ImportFile(file, "pachet", "file", TemporalType.Historical, "Colectare la distanță", "1");
+        ws.Custody(new CustodyEntry(DateTimeOffset.UtcNow.AddHours(hoursAhead), "user", "remote-collected", item.EvidenceId, "LAB-PC:files/" + name, item.StoredPath, item.Sha256, "Colectare la distanță", "1", "", "cererea 1"));
+    }
+
+    /// <summary>Review R20A, 2: the clock of the other station chose the codes of the closing; they were other ones, or none.</summary>
+    [Theory]
+    [InlineData(48, false)]
+    [InlineData(48, true)]
+    [InlineData(-48, false)]
+    [InlineData(-48, true)]
+    public void The_codes_of_a_closing_follow_the_order_of_the_custody_chain_not_the_clock_of_another_station(double hoursAhead, bool followed)
+    {
+        var ws = Closed();
+        var wf = new CaseWorkflow(ws);
+        Assert.True(wf.Move("ioana", CaseStage.Investigation, "probă nouă").Ok);
+        FromAnotherStation(ws, "a.txt", hoursAhead);
+        if (followed) FromAnotherStation(ws, "b.txt", 0);
+        ws.Recheck();
+        Assert.True(wf.Move("ana", CaseStage.Review).Ok);
+        var closed = wf.Close("ioana", []);
+        Assert.True(closed.Result.Ok, closed.Result.Reason);
+
+        string[] logs = [ws.CustodyJsonlPath, ws.AuditChainPath, FlowLog(ws)];
+        var before = logs.Select(File.ReadAllText).ToList();
+        Assert.Equal(Codes(closed.Closure!.RegisterText), Codes(new CaseWorkflow(ws).ClosingPrints().Text));
+        Assert.Equal(before, logs.Select(File.ReadAllText));   // nothing is written in the closed case
+    }
+
+    /// <summary>The button of an older version closed without closing the case to new evidence: what came later is not of the closing, whatever the hour of the other station.</summary>
+    [Theory]
+    [InlineData(48)]
+    [InlineData(-48)]
+    public void A_file_brought_after_the_closing_is_not_in_its_codes(double hoursAhead)
+    {
+        var ws = InvestigationPipeline.NewCase(Path.Combine(_root, "cases"), "caz vechi", TestScopes.Valid());
+        Directory.CreateDirectory(Path.Combine(_root, "in"));
+        FromAnotherStation(ws, "a.txt", hoursAhead);
+        var codes = Codes(CaseClosure.Close(ws, "ana").RegisterText);
+        FromAnotherStation(ws, "b.txt", hoursAhead);
+        Assert.Equal(codes, Codes(new CaseWorkflow(ws).ClosingPrints().Text));
+    }
+
+    /// <summary>The clock of the station itself was set back between the import and the closing: its later hour does not say that the record came later.</summary>
+    [Fact]
+    public void No_codes_are_given_when_the_clock_of_the_station_was_set_back_before_the_closing()
+    {
+        var ws = InvestigationPipeline.NewCase(Path.Combine(_root, "cases"), "caz vechi", TestScopes.Valid());
+        var ahead = DateTimeOffset.UtcNow.AddHours(3);
+        ws.Custody(new CustodyEntry(ahead, "ana", "imported", "EV-0001", "nota.txt", "Evidence/nota.txt", "AA", "Import", "1", "", ""));
+        new HashChain(ws.AuditChainPath).Append(new AuditEntry(ahead, "ana", "evidence.registered", "EV-0001"));
+        CaseClosure.Close(CaseWorkspace.Open(ws.Root), "ana");
+        var (text, reason) = new CaseWorkflow(CaseWorkspace.Open(ws.Root)).ClosingPrints();
+        Assert.Null(text);
+        Assert.Contains("nu sunt în ordine", reason);
+    }
+
     [Fact]
     public void No_codes_are_given_from_a_log_that_is_not_intact()
     {

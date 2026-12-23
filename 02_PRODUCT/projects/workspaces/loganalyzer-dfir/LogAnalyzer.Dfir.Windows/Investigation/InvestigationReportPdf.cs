@@ -84,7 +84,12 @@ public static class InvestigationReportPdf
         // the numbers of the files say nothing to a reader whose report has no list of the evidence
         string Page1(string s) => Worded(audience == LogAnalyzer.Dfir.Reporting.ReportAudience.Management ? InvestigationReportPdfShort.WithoutEvidenceNumbers(s) : s);
         string Plain(Finding f) => Worded(InvestigationReportText.Plain(f, zone, accountOfSid));
-        var stories = InvestigationReportText.PeopleStories(others, zone, accountOfSid);
+        // what the reviewer rejected as „fals pozitiv” stays in the report, told with the decision, but is not among the grave ones, the measures and what is to be investigated (tester T17-2)
+        var rejected = ClosureSection.Rejected(r.Case, r.Findings);
+        bool Standing(Finding f) => !rejected.ContainsKey(f.FindingId);
+        // the decision at the findings of one kind: the words at the only one, else which of them are so
+        IEnumerable<string> Decisions(FindingGroup g) => g.Members.Where(m => !Standing(m)).Select(m => $"Decizia: {(g.Members.Count > 1 ? m.FindingId + " " : "")}{ClosureSection.RejectedWords(rejected[m.FindingId])}, {L(rejected[m.FindingId].AtUtc)}");
+        var stories = InvestigationReportText.PeopleStories(others, zone, accountOfSid, rejected);
         // where an imported file lay on the machine that did the import is not a fact of the case: its name is enough (station paths are untouched)
         var importPaths = new Lazy<List<EvidenceItem>>(() => r.Case.LoadEvidence().Where(e => e.AcquisitionMethod == "imported" && e.OriginalPath.Length > e.OriginalName.Length)
             .OrderByDescending(e => e.OriginalPath.Length).ToList());
@@ -105,13 +110,13 @@ public static class InvestigationReportPdf
         var station = LogAnalyzer.Dfir.Analysis.StationIdentity.FromEvidence(r.Timeline, info.Host, new EvidenceStations(r.Case, r.Timeline).CaseStation);   // the evidence's station, not the examiner's machine (review I1)
         var summary = InvestigationReportText.Summarize(r, integrity, zone, accountOfSid);
         bool unfinished = InvestigationReportText.NotFinished(r).Length > 0;
-        var mistakes = InvestigationReportText.Mistakes(others);
+        var mistakes = InvestigationReportText.Mistakes(others.Where(Standing));
         var ruleMistakes = InvestigationReportText.RuleMistakes(r.Detections, r.RulesUsed);   // planner #11 A7: high-level rule matches count as mistakes too
         int mistakeTotal = mistakes.Count + ruleMistakes.Count;
         var mistakeGroups = InvestigationReportText.GroupFindings(mistakes);
         var ownerGroups = InvestigationReportText.OwnerGroups(mistakes);
         var named = summary.NamedFindings.ToHashSet(StringComparer.Ordinal);
-        var ownerSummary = InvestigationReportText.OwnerSummary(ownerGroups, named, r.Findings);
+        var ownerSummary = InvestigationReportText.OwnerSummary(ownerGroups, named, [.. r.Findings.Where(Standing)]);
         // the hours of the records that the findings cite: they say from which of them the hour written at a finding is
         var citedRows = r.Findings.SelectMany(f => f.SupportingEvidence).Select(e => (e.EvidenceId, e.Locator)).ToHashSet();
         var citedHours = r.Timeline.Where(e => citedRows.Contains((e.EvidenceId, e.Locator))).ToLookup(e => (e.EvidenceId, e.Locator), e => e.Time.Utc?.ToUnixTimeSeconds());
@@ -248,13 +253,15 @@ public static class InvestigationReportPdf
                             members.Skip(1).Select(m => InvestigationReportText.MemberRowOf(members[0], m, zone)).Select(x => new[] { $"{x.What} · probă și loc: {x.Evidence}", x.Code, x.When, x.Who }));
                     });
                 }
-                void FindingCard(FindingGroup g)
+                void FindingCard(FindingGroup g, IReadOnlyList<string>? decisions = null)
                 {
                     var f = g.Lead;
                     var refs = InvestigationReportText.GroupEvidence(g).Where(e => f.SupportingEvidence.Contains(e)).ToList();
                     var block = InvestigationReportText.MistakeBlockOf(f, zone, StepsFor(f.FindingId), refs, g.Members.Count - 1, Plain(f), id => evidence.GetValueOrDefault(id)?.OriginalName,
                         (e, at) => citedHours.Contains((e.EvidenceId, e.Locator)) ? citedHours[(e.EvidenceId, e.Locator)].Contains(at.ToUnixTimeSeconds()) : null);
-                    Card(block.Lines, f.FindingId);
+                    // right under the title: whoever reads the card knows first that it was rejected; what was rejected whole asks for nothing
+                    bool nothingToDo = g.Members.All(m => !Standing(m));
+                    Card(decisions is { Count: > 0 } ? [.. block.Lines.Take(1), .. decisions, .. block.Lines.Skip(1).Where(l => !nothingToDo || !l.StartsWith("Ce faceți: ", StringComparison.Ordinal))] : block.Lines, f.FindingId);
                     MembersTable(g.Members);
                 }
                 // beyond the cap: a shorter card, never a silent cut
@@ -286,6 +293,7 @@ public static class InvestigationReportPdf
                         }
                     });
                 string SeverityColor(Severity x) => x >= Severity.High ? "#b45309" : "#94a3b8";
+                string RestKinds = rejected.Count == 0 ? "informative, inofensive sau contrazise" : "informative, inofensive, contrazise sau respinse de revizor";
 
                 // ---- Page 1: "Concluzie pe scurt" before everything else ----
                 // F2: the result of the re-verification made just before this report, first on page 1.
@@ -316,6 +324,7 @@ public static class InvestigationReportPdf
                         Sub("Ce este grav", summary.Serious.Select(s => "• " + Page1(s)));
                         if (summary.SeriousMore.Length > 0) P(sc, summary.SeriousMore).FontSize(7.5f);
                     }
+                    if (summary.Rejected.Count > 0) Sub(InvestigationReportText.RejectedHeading, summary.Rejected.Select(s => "• " + Page1(s)), 7.5f);
                     if (summary.DataLeft.Count > 0) Sub(InvestigationReportText.DataLeftHeading, summary.DataLeft.Select(s => "• " + Page1(s)));
                     Sub(DeletionsText.Heading, (brief ? summary.DeletedShort : summary.Deleted).Select(s => "• " + Page1(s)));
                     Sub("Ce nu s-a putut verifica (surse lipsă sau incomplete)", summary.NotChecked.Select(s => "• " + (annexes ? s : InvestigationReportPdfShort.NotCheckedLine(s, r.Gaps))), 7.5f);
@@ -402,9 +411,14 @@ public static class InvestigationReportPdf
                     {
                         checkedCount > 0 ? $"{checkedCount} cu probe verificate" : "", indicative > 0 ? RoText.Count(indicative, "indicativă", "indicative") : "",
                     }.Where(x => x.Length > 0));
-                    Box(row, r.Findings.Count(f => f.Severity == Severity.Critical).ToString(), "CRITICE", Split(summary.CriticalConfirmed, summary.CriticalIndicative), "#7f1d1d");
-                    Box(row, r.Findings.Count(f => f.Severity == Severity.High).ToString(), "RIDICATE", Split(summary.HighConfirmed, summary.HighIndicative), "#b45309");
-                    Box(row, r.Findings.Count(f => f.Severity == Severity.Medium).ToString(), "MEDII", "", "#78716c");
+                    void Severe(Severity s, string label, string split, string color)
+                    {
+                        int apart = r.Findings.Count(f => f.Severity == s && !Standing(f));
+                        Box(row, r.Findings.Count(f => f.Severity == s && Standing(f)).ToString(), label, string.Join(" · ", new[] { split, apart > 0 ? $"în plus, {RoText.Count(apart, "respinsă", "respinse")} de revizor" : "" }.Where(x => x.Length > 0)), color);
+                    }
+                    Severe(Severity.Critical, "CRITICE", Split(summary.CriticalConfirmed, summary.CriticalIndicative), "#7f1d1d");
+                    Severe(Severity.High, "RIDICATE", Split(summary.HighConfirmed, summary.HighIndicative), "#b45309");
+                    Severe(Severity.Medium, "MEDII", "", "#78716c");
                     Box(row, RoText.Number(r.Timeline.Count), "EVENIMENTE", "", "#334155");
                     Box(row, ReadingNotes.Missing(r.Gaps).Count.ToString(), "SURSE LIPSĂ SAU INCOMPLETE", "", "#475569");
                 });
@@ -416,12 +430,16 @@ public static class InvestigationReportPdf
                 {
                     Head("Ce s-a întâmplat (lanțuri de incident)", 120);
                     if (chains.Count == 0) P(col, "Nu s-au găsit constatări grave grupate în timp.").FontColor(Muted);
-                    if (brief) foreach (var c in chains) BriefCard(InvestigationReportPdfShort.CardLines(new FindingGroup(c, [c]), zone, Plain, numberOfTitle), "#7f1d1d");
+                    // a chain keeps the steps that the analysis found; which of them the reviewer rejected is said with it
+                    IEnumerable<string> Chained(Finding c) => Decisions(new FindingGroup(c, [c])).Concat(c.RelatedFindingIds.Where(rejected.ContainsKey).ToList() is { Count: > 0 } steps
+                        ? [$"Decizia: dintre constatările legate aici, {ClosureSection.RejectedCount(steps.Count)}: {string.Join(", ", steps.Select(id => $"{id} ({rejected[id].Reviewer})"))}"] : []);
+                    if (brief) foreach (var c in chains) BriefCard([.. InvestigationReportPdfShort.CardLines(new FindingGroup(c, [c]), zone, Plain, numberOfTitle, rejected: !Standing(c)), .. Chained(c)], Standing(c) ? "#7f1d1d" : Line);
                     else foreach (var c in chains)
                         col.Item().EnsureSpace(90).Border(0.8f).BorderColor("#7f1d1d").Padding(6).Column(cc =>
                         {
                             cc.Spacing(1);
                             P(cc, $"{Plain(c)}  [{RoLabels.Severity(c.Severity)} · {RoLabels.Classification(c.Classification)} · {c.FindingId}]").Bold();
+                            foreach (var d in Chained(c)) P(cc, d).FontSize(8).Bold();
                             foreach (var step in SecretMask.Apply(c.Description).Split(" → "))
                                 P(cc, "→ " + ChainStepText(step)).FontSize(7.5f);
                             // announced as in the cards of the findings: an innocent explanation read as a warning turns the chain into a verdict (T5-24)
@@ -454,7 +472,7 @@ public static class InvestigationReportPdf
                 if (S(LogAnalyzer.Dfir.Reporting.ReportSection.Findings) && brief)
                 {
                     Head(InvestigationReportText.MistakesHeading, 110);
-                    P(col, mistakeTotal == 0 ? InvestigationReportText.MistakesNone : InvestigationReportPdfShort.CardsIntro).FontSize(7.5f).Italic().FontColor(Muted);
+                    P(col, mistakeTotal > 0 ? InvestigationReportPdfShort.CardsIntro : rejected.Count == 0 ? InvestigationReportText.MistakesNone : InvestigationReportText.MistakesWithoutRejected).FontSize(7.5f).Italic().FontColor(Muted);
                     if (mistakes.Count > 0) P(col, InvestigationReportPdfShort.HowSureMeaning(mistakes)).FontSize(7.5f).Italic().FontColor(Muted);
                     if (r.DetectionsNotKept.Length > 0) P(col, "Potrivirile de reguli nu sunt incluse în această listă. " + r.DetectionsNotKept).FontSize(8).Italic();
                     foreach (var g in mistakeGroups) BriefCard(InvestigationReportPdfShort.CardLines(g, zone, Plain, numberOfTitle), SeverityColor(g.Lead.Severity));
@@ -469,9 +487,9 @@ public static class InvestigationReportPdf
                     var rest = InvestigationReportText.GroupFindings(others.Where(f => !told.Contains(f.FindingId)));
                     if (rest.Count > 0 || mistakeTotal == 0)
                     {
-                        Head("Celelalte constatări (informative, inofensive sau contrazise)");
+                        Head($"Celelalte constatări ({RestKinds})");
                         if (rest.Count == 0) P(col, "Nicio constatare.").FontColor(Muted);
-                        foreach (var g in rest) foreach (var l in InvestigationReportPdfShort.RestLines(g, Plain)) P(col, l).FontSize(8);
+                        foreach (var g in rest) foreach (var l in InvestigationReportPdfShort.RestLines(g, Plain, rejected)) P(col, l).FontSize(8);
                     }
                     var general = InvestigationReportText.GenericLimitationLines(r.Findings);
                     if (general.Count > 0)
@@ -485,9 +503,9 @@ public static class InvestigationReportPdf
                     // planner #11 A3: the mistakes first, each one checkable on paper; this is where a finding is told in full, once
                     // never the heading alone at the foot of a page with its first finding on the next: they move together
                     Head(InvestigationReportText.MistakesHeading, 230);
-                    P(col, InvestigationReportText.MistakesRule).FontSize(7.5f).Italic().FontColor(Muted);
+                    P(col, InvestigationReportText.MistakesRule + (rejected.Count == 0 ? "" : " " + InvestigationReportText.MistakesWithoutRejected)).FontSize(7.5f).Italic().FontColor(Muted);
                     if (ruleMistakes.Count > 0) P(col, InvestigationReportText.RuleMistakesRule + " " + InvestigationReportText.CountedAsEvents).FontSize(7.5f).Italic().FontColor(Muted);
-                    if (mistakeTotal == 0) P(col, InvestigationReportText.MistakesNone);
+                    if (mistakeTotal == 0) { if (rejected.Count == 0) P(col, InvestigationReportText.MistakesNone); }
                     else P(col, $"Comenzile de la „Cum verificați” se rulează din folderul cazului „{Path.GetFileName(r.Case.Root.TrimEnd('\\', '/'))}” (căile sunt relative la el).").FontSize(7.5f).FontColor(Muted);
                     if (r.DetectionsNotKept.Length > 0) P(col, "Potrivirile de reguli nu sunt incluse în această listă. " + r.DetectionsNotKept).FontSize(8).Italic();
                     foreach (var g in mistakeGroups.Take(InvestigationReportText.MistakesCap)) FindingCard(g);
@@ -538,9 +556,9 @@ public static class InvestigationReportPdf
                     var told = mistakes.Select(f => f.FindingId).ToHashSet(StringComparer.Ordinal);
                     var rest = InvestigationReportText.GroupFindings(others.Where(f => !told.Contains(f.FindingId)));
                     if (told.Count > 0)
-                        P(col, $"Constatările din secțiunea „{InvestigationReportText.MistakesHeading}” sunt descrise o singură dată, acolo." + (rest.Count > 0 ? " Aici sunt celelalte (informative, inofensive sau contrazise)." : " Alte constatări nu există.")).FontSize(7.5f);
+                        P(col, $"Constatările din secțiunea „{InvestigationReportText.MistakesHeading}” sunt descrise o singură dată, acolo." + (rest.Count > 0 ? $" Aici sunt celelalte ({RestKinds})." : " Alte constatări nu există.")).FontSize(7.5f);
                     else if (rest.Count == 0) P(col, "Nicio constatare.").FontColor(Muted);
-                    foreach (var g in rest) FindingCard(g);
+                    foreach (var g in rest) FindingCard(g, [.. Decisions(g)]);
 
                     var general = InvestigationReportText.GenericLimitationLines(r.Findings);
                     if (general.Count > 0)

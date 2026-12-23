@@ -206,4 +206,111 @@ public sealed class TwoStationsMediaTests
         Assert.Equal("", one.Host);
         Assert.Contains("Jurnalul de modificări al discului arată ștergerea", one.Description);
     }
+
+    // ---- one computer under several names (review R20A, 1) ----
+
+    /// <summary>The event logs write a long name whole; what reads the short name of Windows (a PowerShell transcript, the state collected by the application) has it cut at 15 characters.</summary>
+    private const string Long = "LABORATOR-CONTABIL", Cut = "LABORATOR-CONTA", Setup = "WIN-ABCDEF12345";
+
+    private static TimelineEvent Numbered(string log, string host, long number, double minute, string id = "6005", params (string K, string V)[] fields)
+    {
+        var e = new TimelineEvent
+        {
+            Time = Timestamp.FromUtc(T0.AddMinutes(minute).UtcDateTime, "", "test"), Source = "EventLog:System", EventId = id, Host = host, EvidenceId = log, Locator = $"EventRecordID={number}", Summary = "s",
+        };
+        foreach (var (k, v) in fields) e.Fields[k] = v;
+        return e;
+    }
+
+    /// <summary>What the rules say when a stick is connected, a document is copied on it by a typed command and opened from it, and a program is started.</summary>
+    private static List<string> Day(string logs, string transcripts, bool with1006, params TimelineEvent[] more)
+    {
+        TimelineEvent[] partition = with1006 ? [E(logs, "EventLog:Microsoft-Windows-Partition/Diagnostic", "1006", 0, fields:
+            [("BusType", "7"), ("Capacity", "8000000000"), ("SerialNumber", Serial), ("Manufacturer", "SanDisk"), ("Model", "Cruzer")])] : [];
+        TimelineEvent[] events = [.. Registry(), .. partition, Typed(transcripts, 5, @"copy C:\Date\plan.docx E:\"),
+            E("", "LNK", "", 10, path: @"E:\plan.docx", fields: [("LnkFileModifiedUtc", T0.AddMinutes(10).ToString("o")), ("DriveType", "REMOVABLE")]), Started(logs, 12, @"C:\Users\user\Desktop\nota.exe"), .. more];
+        return [.. Rules(events).Concat(Copies(events)).Select(f => $"{f.RuleId} {f.Severity}/{f.Confidence} „{f.Host}” {(All(f).Contains(Serial, StringComparison.Ordinal) ? Serial : "fără serie")} {f.PlainWhat}")];
+    }
+
+    [Theory]
+    [InlineData(Long, Cut, true)]
+    [InlineData(Long, Cut, false)]
+    [InlineData(Long + ".lab.local", Cut, true)]
+    [InlineData(Long + ".lab.local", Cut, false)]
+    [InlineData(A + ".lab.local", A, true)]
+    [InlineData(A + ".lab.local", A, false)]
+    public void A_computer_written_whole_by_one_source_and_cut_by_another_keeps_the_findings_about_its_stick(string whole, string cut, bool with1006)
+    {
+        var one = Day(whole, whole, with1006);
+        Assert.Contains(one, f => f.StartsWith($"MEDIA-COPY-COMMAND High/High „” {Serial} ", StringComparison.Ordinal));
+        Assert.Contains(one, f => f.StartsWith("MEDIA-AFTER-CONNECT ", StringComparison.Ordinal));
+        Assert.Contains(one, f => f.StartsWith("MEDIA-FILE-ACTIVITY ", StringComparison.Ordinal));
+        Assert.Equal(one, Day(whole, cut, with1006));
+        Assert.Equal(one, Day(cut, whole, with1006));
+    }
+
+    [Theory]
+    [InlineData("the event of the change")]
+    [InlineData("the numbers of the records")]
+    [InlineData("the name of the installation")]      // an old log has only it, and the event of the change is gone
+    [InlineData("two names of the installation")]
+    public void A_computer_that_was_renamed_keeps_the_findings_about_its_stick(string shownBy)
+    {
+        TimelineEvent[] old = shownBy switch
+        {
+            "the event of the change" => [Numbered("EV-SYS", "PC-VECHI", 7, -9000), Numbered("EV-SYS", A, 90, -8000, "6011", ("Data0", "PC-VECHI"), ("Data1", A))],
+            "the numbers of the records" => [Numbered("EV-SYS", "PC-VECHI", 7, -9000), Numbered("EV-SYS", A, 8, -8000)],
+            "the name of the installation" => [Numbered("EV-SYS", Setup, 7, -9000), Numbered("EV-SYS", A, 90, -8000)],
+            _ => [Numbered("EV-SYS", Setup, 7, -9000), Numbered("EV-SYS", "DESKTOP-AB12CD3", 70, -8500)],
+        };
+        foreach (bool with1006 in new[] { true, false }) Assert.Equal(Day(A, A, with1006), Day(A, A, with1006, old));
+    }
+
+    private static string Computers(params TimelineEvent[] events) => string.Join(", ", new RecordStations(events).Names);
+
+    [Fact]
+    public void Two_computers_stay_two_whatever_their_names()
+    {
+        // whole names with the same first 15 characters, in both sources
+        Assert.Equal($"{Long}, {Long}-2", Computers(From(Long), From(Long + "-2"), Typed(Long, 5, "dir"), Typed(Long + "-2", 6, "dir")));
+        Assert.Equal("PC1.a.local, PC1.b.local", Computers(From("PC1.a.local"), From("PC1.b.local"), Typed("PC1", 5, "dir")));
+        // names nobody gave: two of one kind; both used in one time; each with its own log; a third computer that could have had it before
+        Assert.Equal("DESKTOP-AB12CD3, DESKTOP-EF45GH6", Computers(Numbered("EV-1", "DESKTOP-AB12CD3", 7, -9000), Started("DESKTOP-EF45GH6", 5, @"C:\x.exe")));
+        Assert.Equal($"{A}, {Setup}", Computers(Numbered("EV-1", Setup, 7, 6), Started(A, 5, @"C:\x.exe"), Started(A, 9, @"C:\x.exe")));
+        Assert.Equal($"{A}, {Setup}", Computers(Numbered("EV-1", Setup, 7, -9000), Numbered("EV-2", A, 7, 5)));
+        Assert.Equal($"{A}, {B}, {Setup}", Computers(Numbered("EV-1", Setup, 7, -9000), Started(A, 5, @"C:\x.exe"), Started(B, 9, @"C:\x.exe")));
+        // a name somebody gave, with nothing that says it was changed; one written again after the change
+        Assert.Equal($"{A}, PC-VECHI", Computers(Numbered("EV-1", "PC-VECHI", 7, -9000), Numbered("EV-1", A, 90, -8000)));
+        Assert.Equal($"{A}, PC-VECHI", Computers(Numbered("EV-1", A, 8, -8000, "6011", ("Data0", "PC-VECHI"), ("Data1", A)), From("PC-VECHI")));
+        // each has its own log of the channel, and a third one names both
+        Assert.Equal($"{A}, {B}", Computers(Numbered("EV-1", A, 7, -900), Numbered("EV-1", B, 8, -800), Numbered("EV-2", A, 70, -950), Numbered("EV-3", B, 70, -700)));
+    }
+
+    [Fact]
+    public void A_cut_name_that_fits_two_computers_is_of_neither_and_the_finding_says_why()
+    {
+        const string other = Long + "-2", command = @"copy C:\Date\plan.docx E:\";
+        var f = Assert.Single(Copies([.. StickOn(Long), From(other), Typed(Cut, 5, command)]));
+        Assert.Equal((Severity.Medium, ""), (f.Severity, f.Host));
+        Assert.Contains($"probele nu arată pe care calculator s-a dat comanda (numele „{Cut}” se potrivește cu mai multe calculatoare din caz)", f.Description);
+        Assert.DoesNotContain(Serial, All(f));
+        var run = Assert.Single(Rules([.. StickOn(Long), From(other), Started(Cut, 5, @"E:\unealta.exe")]), x => x.RuleId == "EXEC-FROM-REMOVABLE");
+        Assert.Contains("probele nu arată că este același calculator", run.PlainWhat);
+        // a record of the same command with the whole name says on which one it was
+        var known = Assert.Single(Copies([.. StickOn(Long), From(other), Typed(Cut, 5, command), Typed(Long, 5, command)]));
+        Assert.Equal(Severity.High, known.Severity);
+        Assert.Contains(Serial, known.Description);
+
+        // written whole by both sources, each command is of its own computer
+        var both = Copies([.. StickOn(Long), From(other), Typed(Long, 5, command), Typed(other, 5, command)]);
+        Assert.Equal([(Severity.High, Long, true), (Severity.Info, other, false)], both.Select(x => (x.Severity, x.Host, All(x).Contains(Serial, StringComparison.Ordinal))).OrderByDescending(x => x.Severity));
+    }
+
+    [Fact]
+    public void In_a_case_with_two_computers_a_cut_name_gives_the_finding_to_the_whole_one()
+    {
+        var f = Assert.Single(Copies([.. StickOn(Long), From(B), Typed(Cut, 5, @"copy C:\Date\plan.docx E:\")]));
+        Assert.Equal((Severity.High, Long), (f.Severity, f.Host));
+        Assert.Contains(Serial, f.Description);
+    }
 }

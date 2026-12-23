@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Investigation;
 
 namespace LogAnalyzer.UI.ViewModels
@@ -135,6 +139,48 @@ namespace LogAnalyzer.UI.ViewModels
             if (!IsFindingsSelected) ShowFindings();
         }
 
+        /// <summary>
+        /// The lines of the page that count or name the grave findings. What the reviewer rejected as „fals pozitiv” is counted apart and told after them, with the decision, as in the report (tester
+        /// T17-2). Told again when a decision is recorded: then what stands after the case in <see cref="Summary"/> (how the analysis ended, the state of the case) stays.
+        /// </summary>
+        private void TellGrave(InvestigationResult r, bool again = false)
+        {
+            string ofCase = "caz " + r.Case.Info.CaseId, after = again && Summary.IndexOf(ofCase, StringComparison.Ordinal) is >= 0 and var at ? Summary[(at + ofCase.Length)..] : "";
+            var rejected = ClosureSection.Rejected(r.Case, r.Findings);
+            var standing = r.Findings.Where(f => !rejected.ContainsKey(f.FindingId)).ToList();
+            int Graves(IEnumerable<Finding> of) => of.Count(f => f.Severity >= Severity.High && !rejected.ContainsKey(f.FindingId));
+            Summary = $"{r.Timeline.Count.ToString("N0", Ro)} evenimente · {standing.Count(f => f.Severity == Severity.Critical)} critice · {standing.Count(f => f.Severity == Severity.High)} ridicate · "
+                    + (rejected.Count == 0 ? "" : $"{RoText.Count(rejected.Count, "respinsă de revizor", "respinse de revizor")} · ") + $"{r.Findings.Count} constatări · {ReadingNotes.Missing(r.Gaps).Count} goluri · " + ofCase + after;
+            SequenceSummary = SequenceFindings.Count == 0
+                ? "Secvențe combinate: nicio secvență observată în sursele colectate; asta nu dovedește că nu s-a întâmplat nimic (o sursă necolectată dă „pas neobservat”, nu absență)."
+                : $"Secvențe combinate: {SequenceFindings.Count} ({Graves(SequenceFindings)} ridicate). Fiecare arată faptele observate, în ordine, și pașii neobservați; nu stabilește scopul.";
+            SequenceSteps = string.Join(Environment.NewLine + Environment.NewLine, SequenceFindings.Select(f =>
+                $"{f.Title} [{(rejected.TryGetValue(f.FindingId, out var no) ? ClosureSection.RejectedWords(no) : RoLabels.Severity(f.Severity).ToLower(Ro))}] — {f.FindingId}{Environment.NewLine}" +
+                string.Join(Environment.NewLine, (f.Sequence?.Steps ?? []).Select(st => st.Observed
+                    ? $"  {st.Order}. {LogAnalyzer.Dfir.Language.CaseClock.At(st.WhenUtc)} — {st.Name}: {st.Note} [cont: {(st.Account.Length > 0 ? st.Account : "necunoscut în sursă")}; sursa: {TimelineSourceNames.Of(st.Source)}]"
+                    : $"  {st.Order}. {st.Name}: {st.Note}")) +
+                $"{Environment.NewLine}  Legătură: {f.Sequence?.Link}{Environment.NewLine}  Constatări componente: {string.Join(", ", f.RelatedFindingIds)}"));
+            AirGapSummary = AirGapFindings.Count == 0
+                ? "Integritate air-gap: nu s-a observat nimic în sursele colectate; asta nu dovedește că nu s-a întâmplat nimic (jurnalele au o istorie limitată; unele canale pot lipsi, vezi „Surse lipsă sau incomplete”)."
+                : $"Integritate air-gap: {RoText.CountFem(AirGapFindings.Count, "constatare", "constatări")}, din care grave: {Graves(AirGapFindings)}.";
+            CardCounts = InvestigationCasePage.SeverityLine(r.Findings, r.Gaps) + (rejected.Count == 0 ? "" : $" Dintre ele, {ClosureSection.RejectedAre(rejected.Count)}.");
+            CardGravest.Clear();
+            foreach (var s in rejected.Count == 0 ? InvestigationCasePage.Gravest(r) : Gravest(r, standing, rejected)) CardGravest.Add(s);
+            CardMore = standing.Count > InvestigationCasePage.MaxGravest ? InvestigationCasePage.MoreLine(r.Findings.Count) : "";
+        }
+
+        /// <summary>As <see cref="InvestigationCasePage.Gravest(InvestigationResult)"/>, over the findings that stand; the grave ones that the reviewer rejected follow, with the decision.</summary>
+        internal static List<string> Gravest(InvestigationResult r, IReadOnlyList<Finding> standing, IReadOnlyDictionary<string, LogAnalyzer.Dfir.Case.FindingReview> rejected)
+        {
+            var lines = InvestigationCasePage.Gravest(standing);
+            lines.AddRange(InvestigationCasePage.BySeverity(r.Findings.Where(f => f.Severity >= Severity.High && rejected.ContainsKey(f.FindingId)))
+                .Select(f => $"{RoText.Capitalize(ClosureSection.RejectedWords(rejected[f.FindingId]))} · {PlainStory.Current(f)} ({f.FindingId})"));
+            if (LogAnalyzer.Dfir.Analysis.DeclaredIsolation.Doubt(r.Case.Info, r.Timeline) is { Length: > 0 } doubt) lines.Insert(0, doubt);
+            lines.Add(InvestigationReportText.DataLeftLine(standing, r.Timeline));
+            lines.Add(InvestigationReportText.DeletedLine(r.Findings, r.Timeline, r.DeletedFiles));
+            return lines;
+        }
+
         private string _cardCaseId = "";
 
         private void FillResultCard(InvestigationResult r)
@@ -144,10 +190,6 @@ namespace LogAnalyzer.UI.ViewModels
             // the closing text and the last export line are about one case: never shown under another one
             if (_cardCaseId != r.Case.Info.CaseId) { ClosureText = ""; ReportStatus = ""; _cardCaseId = r.Case.Info.CaseId; }
             CardTitle = $"Rezultatul cazului „{r.Case.Info.Name}”";
-            CardCounts = InvestigationCasePage.SeverityLine(r.Findings, r.Gaps);
-            CardGravest.Clear();
-            foreach (var s in InvestigationCasePage.Gravest(r)) CardGravest.Add(s);
-            CardMore = InvestigationCasePage.MoreLine(r.Findings.Count);
             CardDetections = InvestigationCasePage.DetectionsLine(r);
             CardGaps = InvestigationCasePage.CouldNotReadLine(r.Gaps);
             int evidence;

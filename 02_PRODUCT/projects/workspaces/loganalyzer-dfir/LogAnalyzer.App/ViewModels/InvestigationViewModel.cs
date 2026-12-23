@@ -108,7 +108,8 @@ namespace LogAnalyzer.UI.ViewModels
         {
             PeopleStories.Clear();
             if (_result is null) return;
-            foreach (var s in InvestigationReportText.PeopleStories(_result.Findings, InvestigationReportText.CaseZone(_result.Case.Info).Zone, LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(_result.Timeline)))
+            foreach (var s in InvestigationReportText.PeopleStories(_result.Findings, InvestigationReportText.CaseZone(_result.Case.Info).Zone, LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(_result.Timeline),
+                         ClosureSection.Rejected(_result.Case, _result.Findings)))
                 PeopleStories.Add(s);
         }
         [ObservableProperty] private string _sequenceSummary = "Secvențe combinate: nedefinite (nicio analiză încă).";
@@ -800,20 +801,8 @@ namespace LogAnalyzer.UI.ViewModels
             SequenceFindings.Clear();
             foreach (var f in _result.Findings.Where(f => f.Category == LogAnalyzer.Dfir.Analysis.SequenceRules.Category)) SequenceFindings.Add(f);
             RefreshPeopleStories();
-            SequenceSummary = SequenceFindings.Count == 0
-                ? "Secvențe combinate: nicio secvență observată în sursele colectate; asta nu dovedește că nu s-a întâmplat nimic (o sursă necolectată dă „pas neobservat”, nu absență)."
-                : $"Secvențe combinate: {SequenceFindings.Count} ({SequenceFindings.Count(a => a.Severity >= Severity.High)} ridicate). Fiecare arată faptele observate, în ordine, și pașii neobservați; nu stabilește scopul.";
-            SequenceSteps = string.Join(Environment.NewLine + Environment.NewLine, SequenceFindings.Select(f =>
-                $"{f.Title} [{LogAnalyzer.Dfir.Language.RoLabels.Severity(f.Severity).ToLower(Ro)}] — {f.FindingId}{Environment.NewLine}" +
-                string.Join(Environment.NewLine, (f.Sequence?.Steps ?? []).Select(st => st.Observed
-                    ? $"  {st.Order}. {LogAnalyzer.Dfir.Language.CaseClock.At(st.WhenUtc)} — {st.Name}: {st.Note} [cont: {(st.Account.Length > 0 ? st.Account : "necunoscut în sursă")}; sursa: {TimelineSourceNames.Of(st.Source)}]"
-                    : $"  {st.Order}. {st.Name}: {st.Note}")) +
-                $"{Environment.NewLine}  Legătură: {f.Sequence?.Link}{Environment.NewLine}  Constatări componente: {string.Join(", ", f.RelatedFindingIds)}"));
             FillUserActivity(_result.UserActivityView());
             RegisterLine = _result.RegisterLine;
-            AirGapSummary = AirGapFindings.Count == 0
-                ? "Integritate air-gap: nu s-a observat nimic în sursele colectate; asta nu dovedește că nu s-a întâmplat nimic (jurnalele au o istorie limitată; unele canale pot lipsi, vezi „Surse lipsă sau incomplete”)."
-                : $"Integritate air-gap: {RoText.CountFem(AirGapFindings.Count, "constatare", "constatări")}, din care grave: {AirGapFindings.Count(a => a.Severity >= Severity.High)}.";
             ResultChanged?.Invoke(this, EventArgs.Empty);
             LogAnalyzer.UI.Services.CollectAllState.Instance.Publish(result, opened);   // G3: one result, reused by every page
             RefreshTimelineNotes();
@@ -833,8 +822,7 @@ namespace LogAnalyzer.UI.ViewModels
             PolicyTimelineSummary = _result.PolicyTimelineLine;
             FillGraphEntities();
             GraphStatus = _result.Graph is { } gr ? $"Graf: {RoText.CountFem(gr.Entities.Count, "entitate", "entități")}, {RoText.CountFem(gr.Relationships.Count, "legătură", "legături")}." : NoGraph;
-            Summary = $"{_result.Timeline.Count.ToString("N0", Ro)} evenimente · {_result.Findings.Count(f => f.Severity == Severity.Critical)} critice · " +
-                      $"{_result.Findings.Count(f => f.Severity == Severity.High)} ridicate · {_result.Findings.Count} constatări · {ReadingNotes.Missing(_result.Gaps).Count} goluri · caz {_result.Case.Info.CaseId}";
+            TellGrave(_result);
         }
 
         /// <summary>Fills the "Activitatea utilizatorului" tab from the user-activity view of a result (internal for the tests); null = nothing analysed yet.</summary>

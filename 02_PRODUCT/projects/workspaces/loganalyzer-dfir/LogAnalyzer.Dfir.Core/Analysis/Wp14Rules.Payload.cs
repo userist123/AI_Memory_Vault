@@ -289,7 +289,7 @@ public static partial class Wp14Rules
         bool Here(TimelineEvent e, string letter) => !c.Stations.Several || c.Sticks.Of(RecordStations.Of(e)).Any(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase));
         bool OnVolume(string path) => VolumeRx.Match(path) is { Success: true } v && serials.Contains(v.Groups["s"].Value);
         bool OnRemovable(TimelineEvent e, string path) =>
-            (PathLetter(path) is { Length: > 0 } x && letters.Contains(x) && (Here(e, x) || somewhere.Contains(x) || RecordStations.Of(e).Length == 0)) || OnVolume(path);
+            (PathLetter(path) is { Length: > 0 } x && letters.Contains(x) && (Here(e, x) || somewhere.Contains(x) || c.Stations.Key(e).Length == 0)) || OnVolume(path);
         var hits = new List<(TimelineEvent E, string Path, bool Exec, string User)>();
         foreach (var p in ProcessStarts(c.Events))
             if (OnRemovable(p.Event, p.Image)) hits.Add((p.Event, p.Image, true, p.User));
