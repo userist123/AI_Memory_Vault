@@ -23,9 +23,10 @@ public sealed class RecallSnapshotsTests : IDisposable
     private static RecallFacts Look(IReadOnlyList<UserProfileEntry> profiles, Func<string, string?>? nameOf = null, Func<string, IEnumerable<FileSystemInfo>>? entries = null) =>
         RecallSnapshots.Collect(CancellationToken.None, profiles, nameOf ?? (sid => sid == Person ? "popescu" : "ionescu"), _ => "", entries);
 
-    private static ControlCheck P20(RecallFacts? seen, bool admin = true, string recall = "1", string copilot = "1")
+    private static ControlCheck P20(RecallFacts? seen, bool admin = true, string recall = "1", string copilot = "1", string build = "26100")
     {
         var f = new StationFacts { Posture = StationPosture.Standalone, IsAdministrator = admin, Recall = seen };
+        f.Settings["OS.Build"] = build;
         f.Settings["AI.DisableAIDataAnalysis"] = recall; f.Settings["AI.AllowRecallEnablement"] = recall.Length == 0 ? "" : StationFactCollector.Absent;
         f.Settings["AI.CopilotTurnOffHklm"] = copilot; f.Settings["AI.CopilotTurnOffHkcu"] = copilot.Length == 0 ? "" : StationFactCollector.Absent;
         return ControlEvaluator.Evaluate(f).Checks.Single(c => c.Id == "P20");
@@ -44,10 +45,11 @@ public sealed class RecallSnapshotsTests : IDisposable
 
         var c = P20(seen);
         Assert.Equal(ControlStatus.Neconform, c.Status);
-        Assert.Equal("În profilul contului popescu există poze ale ecranului salvate de Windows Recall, adică copii ale documentelor care nu sunt în nicio evidență. "
-            + "Nicio poză nu a fost deschisă sau copiată. " + AllOff, c.Detail);
-        Assert.Equal("În profilul contului popescu există poze ale ecranului salvate de Windows Recall, adică copii ale documentelor care nu sunt în nicio evidență.", ControlConclusion.Finding(c));
-        Assert.Contains(c.Evidence, e => e == Ukp(profile) + " → conține poze (folderul ImageStore nu este gol)");
+        // an entry of the folder was seen, and no file was opened: that it is a picture is not known (R32-13)
+        const string found = "În profilul contului popescu folderul de poze Windows Recall (ImageStore) nu este gol: conține, de regulă, poze ale ecranului, adică copii ale documentelor care nu sunt în nicio evidență.";
+        Assert.Equal(found + " Nicio poză nu a fost deschisă sau copiată. " + AllOff, c.Detail);
+        Assert.Equal(found, ControlConclusion.Finding(c));
+        Assert.Contains(c.Evidence, e => e == Ukp(profile) + " → nu este gol, nici folderul de poze ImageStore din el");
         Assert.StartsWith("Treceți constatarea în procesul-verbal înainte de orice ștergere. Politicile sunt setate, dar folderul nu este gol:", c.Recommendation);
         Assert.Contains("Opriți prin politică", P20(seen, recall: "0").Recommendation);
     }
@@ -107,8 +109,8 @@ public sealed class RecallSnapshotsTests : IDisposable
             var seen = Look([new(Person, profile)]);
             Assert.Empty(seen.Folders);
             var c = P20(seen);
-            Assert.Equal(ControlStatus.Conform, c.Status);
-            Assert.Equal(AllOff + " Nu s-a putut vedea dacă există poze Recall în profilul contului popescu (pe drumul spre folder este o legătură către alt loc, care nu este urmată).", c.Detail);
+            Assert.Equal(ControlStatus.DeVerificat, c.Status);   // what is behind the link was not looked at: anybody could make one to be told „Conform”
+            Assert.Equal("Nu s-a putut vedea dacă există poze Recall în profilul contului popescu (pe drumul spre folder este o legătură către alt loc, care nu este urmată). " + AllOff, c.Detail);
         }
         finally { Directory.Delete(wholeProfile ? profile : Ukp(profile)); }
     }
@@ -147,9 +149,10 @@ public sealed class RecallSnapshotsTests : IDisposable
         Assert.NotEqual("", unread.Reason);
 
         var c = P20(seen, admin: false);
-        Assert.Equal(AllOff + " Folderul în care Windows Recall salvează poze ale ecranului nu există în profilurile care au putut fi citite."
-            + $" Nu s-a putut vedea dacă există poze Recall în profilul contului ionescu ({unread.Reason}). Pentru profilurile altor conturi rulați aplicația ca administrator.", c.Detail);
-        Assert.DoesNotContain("administrator", P20(seen).Detail);
+        Assert.Equal($"Nu s-a putut vedea dacă există poze Recall în profilul contului ionescu ({unread.Reason}). " + AllOff
+            + " Folderul în care Windows Recall salvează poze ale ecranului nu există în profilurile care au putut fi citite.", c.Detail);
+        Assert.Equal(@"Porniți aplicația ca administrator și repetați controlul. Dacă rămân profiluri neprivite, căutați în fiecare folderul AppData\Local\CoreAIPlatform.00\UKP: trebuie să lipsească sau să fie gol.", c.Recommendation);
+        Assert.Equal(c.Recommendation["Porniți aplicația ca administrator și repetați controlul. ".Length..], P20(seen).Recommendation);
         Assert.Contains(c.Evidence, e => e == $"{Ukp(his)} → necitit: {unread.Reason}");
     }
 
@@ -178,7 +181,7 @@ public sealed class RecallSnapshotsTests : IDisposable
 
         // still in the list of Windows, without a name
         var c = P20(Look([new(Person, left)], nameOf: _ => null));
-        Assert.StartsWith("În profilul contului vechi (cont pe care stația nu îl recunoaște, poate șters) există poze ale ecranului salvate de Windows Recall", c.Detail);
+        Assert.StartsWith("În profilul contului vechi (cont pe care stația nu îl recunoaște, poate șters) folderul de poze Windows Recall (ImageStore) nu este gol", c.Detail);
 
         // no longer in the list: found beside the others
         var beside = RecallSnapshots.WithoutEntry(_root, [new(Person, listed + Path.DirectorySeparatorChar)]);
@@ -193,10 +196,10 @@ public sealed class RecallSnapshotsTests : IDisposable
         var c = P20(new RecallFacts([At("popescu", RecallFolderState.Images), At("ionescu", RecallFolderState.Images), At("marinescu", RecallFolderState.Content), At("georgescu", RecallFolderState.Empty)],
             [At("vasilescu", RecallFolderState.Unread, "acces refuzat"), At("dumitrescu", RecallFolderState.Unread, "acces refuzat", known: false)], 6));
         var text = c.Detail + "\n" + string.Join("\n", c.Evidence);
-        Assert.Contains("În profilul contului popescu și în profilul contului ionescu există poze", text);
+        Assert.Contains("În profilul contului popescu și în profilul contului ionescu folderul de poze", text);
         var masked = new PiiMasker().Mask(text);
         Assert.All(["popescu", "ionescu", "marinescu", "georgescu", "vasilescu", "dumitrescu"], name => { Assert.Contains(name, text); Assert.DoesNotContain(name, masked, StringComparison.OrdinalIgnoreCase); });
-        Assert.Contains("există poze ale ecranului salvate de Windows Recall", masked);
+        Assert.Contains("folderul de poze Windows Recall (ImageStore) nu este gol", masked);
     }
 
     [Fact]
@@ -217,13 +220,58 @@ public sealed class RecallSnapshotsTests : IDisposable
         Assert.Equal((200, true, 1), (seen.Looked, seen.MoreProfiles, seen.Unread.Count));
         var detail = P20(seen).Detail;
         Assert.Contains("nu există în profilurile care au putut fi citite.", detail);
-        Assert.EndsWith("în profilul contului user (calea nu este locală). Au fost privite primele 200 de profiluri; stația are mai multe.", detail);
+        Assert.StartsWith("Nu s-a putut vedea dacă există poze Recall în profilul contului user (calea nu este locală). Nu s-a putut vedea dacă există poze Recall în toate profilurile: au fost privite primele 200 de profiluri, iar stația are mai multe. ", detail);
     }
 
     [Fact]
     public void When_nothing_was_looked_at_the_check_says_so()
     {
-        Assert.Equal(AllOff + " Nu s-a putut vedea dacă în profilurile stației există poze salvate de Recall.", P20(null).Detail);
-        Assert.EndsWith(" Lista profilurilor stației este goală, deci nu se știe dacă există poze salvate de Recall.", P20(new RecallFacts([], [], 0)).Detail);
+        Assert.Equal("Nu s-a putut vedea dacă în profilurile stației există poze salvate de Recall. " + AllOff, P20(null).Detail);
+        Assert.Equal("Lista profilurilor stației este goală, deci nu se știe dacă există poze salvate de Recall. " + AllOff, P20(new RecallFacts([], [], 0)).Detail);
+    }
+
+    private static readonly RecallFolderFact Refused = new("ionescu", true, @"C:\ProgramData\Kit\ionescu\" + RecallSnapshots.Place, RecallFolderState.Unread, "acces refuzat");
+
+    public static TheoryData<string, RecallFacts?, string> NotKnown => new()
+    {
+        { "the check failed", null, "Nu s-a putut vedea dacă în profilurile stației există poze salvate de Recall." },
+        { "no profile was listed", new RecallFacts([], [], 0), "Lista profilurilor stației este goală, deci nu se știe dacă există poze salvate de Recall." },
+        { "no profile could be looked at", new RecallFacts([], [Refused], 1), "Nu s-a putut vedea dacă există poze Recall în profilul contului ionescu (acces refuzat)." },
+        { "one of three could not", new RecallFacts([], [Refused], 3), "Nu s-a putut vedea dacă există poze Recall în profilul contului ionescu (acces refuzat)." },
+        { "more profiles than were looked at", new RecallFacts([], [], 200, MoreProfiles: true), "Nu s-a putut vedea dacă există poze Recall în toate profilurile: au fost privite primele 200 de profiluri, iar stația are mai multe." },
+    };
+
+    /// <summary>„Conform” would calm without having looked (R29-4): the reason stands first, and what to do beside it.</summary>
+    [Theory]
+    [MemberData(nameof(NotKnown))]
+    public void What_was_not_looked_at_is_never_conform(string because, RecallFacts? seen, string reason)
+    {
+        foreach (var build in new[] { "26100", "26200", "", StationFactCollector.Absent, "nu e un număr" })
+        {
+            var c = P20(seen, admin: false, build: build);
+            Assert.True(c.Status == ControlStatus.DeVerificat, $"{because}, build „{build}”: {c.Status}");
+            Assert.Equal(reason, ControlConclusion.Finding(c));
+            Assert.Contains(AllOff, c.Detail);
+            Assert.StartsWith("Porniți aplicația ca administrator și repetați controlul. ", c.Recommendation);
+            Assert.Contains(RecallSnapshots.Place, c.Recommendation);
+        }
+        Assert.DoesNotContain("ca administrator", P20(seen, admin: true).Recommendation);
+        Assert.Equal(ControlStatus.Neconform, P20(seen, recall: "0").Status);   // what the policies allow stays a non-conformity
+        Assert.Equal(ControlStatus.Nedeterminat, P20(seen, recall: "", copilot: "").Status);
+    }
+
+    /// <summary>Windows before 11 24H2 (build 26100) has no Recall: there the profiles need not be looked at, and it is said why.</summary>
+    [Theory]
+    [MemberData(nameof(NotKnown))]
+    public void A_Windows_that_cannot_have_Recall_stays_conform_and_says_so(string because, RecallFacts? seen, string reason)
+    {
+        var c = P20(seen, admin: false, build: "19045");
+        Assert.True(c.Status == ControlStatus.Conform, because);
+        Assert.StartsWith(AllOff, c.Detail);
+        Assert.Contains(reason, c.Detail);
+        Assert.EndsWith(" Windows Recall nu există însă pe această versiune de Windows (build 19045): a apărut odată cu Windows 11 24H2 (build 26100).", c.Detail);
+        Assert.Equal("", c.Recommendation);
+        // a folder that is there is there, whatever the version says
+        Assert.Equal(ControlStatus.Neconform, P20(new RecallFacts([Refused with { State = RecallFolderState.Images, Reason = "" }], [], 1), build: "19045").Status);
     }
 }

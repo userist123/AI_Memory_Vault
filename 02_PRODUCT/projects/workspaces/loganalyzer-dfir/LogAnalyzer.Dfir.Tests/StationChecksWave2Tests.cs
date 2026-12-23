@@ -135,7 +135,10 @@ public class StationChecksWave2Tests
         Assert.Equal(ControlStatus.DeVerificat, allow.Status);
         Assert.Contains("fizic", allow.Detail);
 
-        Assert.Equal(ControlStatus.Conform, Check(Station(true, ("AI.DisableAIDataAnalysis", "1"), ("AI.AllowRecallEnablement", Absent), ("AI.CopilotTurnOffHklm", "1"), ("AI.CopilotTurnOffHkcu", Absent)), "P20").Status);
+        var off = Station(true, ("AI.DisableAIDataAnalysis", "1"), ("AI.AllowRecallEnablement", Absent), ("AI.CopilotTurnOffHklm", "1"), ("AI.CopilotTurnOffHkcu", Absent));
+        Assert.Equal(ControlStatus.DeVerificat, Check(off, "P20").Status);   // the profiles were not looked at: „Conform” was a calm that nobody had checked (R29-4)
+        off.Recall = new RecallFacts([], [], 1);
+        Assert.Equal(ControlStatus.Conform, Check(off, "P20").Status);
         var recall = Check(Station(true, ("AI.DisableAIDataAnalysis", "0"), ("AI.AllowRecallEnablement", Absent), ("AI.CopilotTurnOffHklm", "1"), ("AI.CopilotTurnOffHkcu", Absent)), "P20");
         Assert.Equal(ControlStatus.Neconform, recall.Status);
         Assert.Contains("poze periodice", recall.Detail);
