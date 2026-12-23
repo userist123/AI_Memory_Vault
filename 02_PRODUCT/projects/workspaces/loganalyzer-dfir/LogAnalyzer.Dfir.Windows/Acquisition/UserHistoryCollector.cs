@@ -128,10 +128,10 @@ public sealed class UserHistoryCollector : ICollector
     private void CollectPsReadLine(CollectorContext ctx, CollectorOutcome o, UserProfileEntry p, StrongBox<bool> vssUsed, string logDir, CancellationToken ct)
     {
         var folder = Path.Combine([p.ProfilePath, .. PsReadLineFolder]);
+        if (!DirectoryUsable(o, $"PSReadLine ({p.KeyName})", folder, p.ProfilePath)) return;
         List<string> names;
         try
         {
-            if (!Directory.Exists(folder)) return;
             names = [.. Directory.EnumerateFiles(folder).Select(Path.GetFileName).OfType<string>().Where(PsReadLineHistoryParser.IsHistoryFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase)];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -249,24 +249,27 @@ public sealed class UserHistoryCollector : ICollector
 
     private static bool DirectoryUsable(CollectorOutcome o, string label, string dir, string profilePath)
     {
+        // the links first: only a look at a folder behind one is enough to make Windows sign in at another computer
+        var link = UserArtifactsCollector.ReparseOnPath(dir, out var unreadable);
+        if (unreadable.Length > 0) { o.Errors.Add($"{label}: folderul nu poate fi citit ({unreadable})."); return false; }
+        if (link.Length > 0) { o.Errors.Add($"{label}: calea trece printr-o legătură (reparse point: {Shorten(link)}), care nu este urmată; nu a fost colectat."); return false; }
         var p = ProbePath(dir, out var detail);
         if (p == Probe.Missing) return false;
         if (p == Probe.Unreadable) { o.Errors.Add($"{label}: folderul nu poate fi citit ({detail})."); return false; }
         if (!Directory.Exists(dir)) { o.Errors.Add($"{label}: {Shorten(dir)} nu este un folder; omis."); return false; }
-        if (UserArtifactsCollector.ReparseOnPath(dir) is { Length: > 0 } link)
-        { o.Errors.Add($"{label}: calea trece printr-o legătură (reparse point: {Shorten(link)}), care nu este urmată; nu a fost colectat."); return false; }
         return true;
     }
 
     /// <summary>True when the file exists, is a file and no component of its path is a link; a missing file is not an error (unless <paramref name="quietWhenMissing"/> is false, still not an error).</summary>
     private static bool Present(CollectorOutcome o, string label, string path, string name, string profilePath, bool quietWhenMissing = true)
     {
+        var link = UserArtifactsCollector.ReparseOnPath(path, out var unreadable);   // first, as in DirectoryUsable
+        if (unreadable.Length > 0) { o.Errors.Add($"{label}: {name} nu poate fi citit ({unreadable})."); return false; }
+        if (link.Length > 0) { o.Errors.Add($"{label}: {name}: calea trece printr-o legătură (reparse point: {Shorten(link)}), care nu este urmată; nu a fost colectat."); return false; }
         var p = ProbePath(path, out var detail);
         if (p == Probe.Missing) return false;
         if (p == Probe.Unreadable) { o.Errors.Add($"{label}: {name} nu poate fi citit ({detail})."); return false; }
         if (Directory.Exists(path)) { o.Errors.Add($"{label}: {name} este un folder, nu un fișier; omis."); return false; }
-        if (UserArtifactsCollector.ReparseOnPath(path) is { Length: > 0 } link)
-        { o.Errors.Add($"{label}: {name}: calea trece printr-o legătură (reparse point: {Shorten(link)}), care nu este urmată; nu a fost colectat."); return false; }
         return true;
     }
 

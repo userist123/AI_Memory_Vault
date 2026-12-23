@@ -627,19 +627,19 @@ public static class RemoteCollection
                         $copied = 0; $failed = 0; $skipped = 0; $links = 0; $unc = 0; $badDir = 0; $found = 0; $ownSkipped = 0
                         $cutDepth = New-Object System.Collections.Generic.List[string]; $cutFolders = New-Object System.Collections.Generic.List[string]
                         $cutDates = New-Object System.Collections.Generic.List[string]; $cutFiles = New-Object System.Collections.Generic.List[string]
-                        $linkDirs = New-Object System.Collections.Generic.List[string]; $profilesLeft = 0
+                        $linkDirs = New-Object System.Collections.Generic.List[string]; $unreadDirs = New-Object System.Collections.Generic.List[string]; $profilesLeft = 0
                         $nameRx = '^PowerShell_transcript\.[^\\/]{1,200}\.\d{14}\.txt$'
                         $ownPid = [int]$PID
                         $ownStartUtc = [Diagnostics.Process]::GetCurrentProcess().StartTime.ToUniversalTime()
                         function Get-NormPath([string]$q) { try { return [IO.Path]::GetFullPath($q).TrimEnd('\') } catch { return $q.TrimEnd('\') } }
-                        # the first component of the path (below the volume root) that is a reparse point, '' when none (an absent component ends the check)
+                        # the first component of the path (below the volume root) that is a reparse point, '?' when one cannot be asked (it may be a link), '' when none (an absent component ends the check)
                         function Get-LinkOnPath([string]$full) {
                             $root = [IO.Path]::GetPathRoot($full); $cur = $root
                             foreach ($part in @($full.Substring($root.Length).Split('\') | Where-Object { $_.Length -gt 0 })) {
                                 $cur = Join-Path $cur $part
-                                $gi = Get-Item -LiteralPath $cur -Force -ErrorAction SilentlyContinue
-                                if (-not $gi) { return '' }
-                                if ($gi.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $cur }
+                                try { if ([IO.File]::GetAttributes($cur) -band [IO.FileAttributes]::ReparsePoint) { return $cur } }
+                                catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return '' }
+                                catch { return '?' }
                             }
                             return ''
                         }
@@ -665,10 +665,11 @@ public static class RemoteCollection
                             $d = [Environment]::ExpandEnvironmentVariables([string]$od).Trim()
                             if ($d -match '^\\{2}' -or $d -match '^//') { $unc++; continue }
                             if ($d -notmatch '^[A-Za-z]:\\' -or $d.Contains('%')) { $badDir++; continue }
-                            if (-not (Test-Path -LiteralPath $d -PathType Container)) { continue }
                             $norm = Get-NormPath $d
                             $lk = Get-LinkOnPath $norm
+                            if ($lk -eq '?') { $unreadDirs.Add($norm); continue }
                             if ($lk.Length -gt 0) { $linkDirs.Add($norm); continue }
+                            if (-not (Test-Path -LiteralPath $norm -PathType Container)) { continue }
                             $cands.Add(@{ Dir = $norm; Out = 'Policy'; Walk = $true })
                         }
                         $profs = @(Get-ChildItem -LiteralPath (Join-Path $env:SystemDrive 'Users') -Directory -Force -ErrorAction SilentlyContinue | Sort-Object Name)
@@ -734,9 +735,10 @@ public static class RemoteCollection
                             if ($dirs.Count -gt 2000 -and $cutFolders.Count -lt 5) { $cutFolders.Add($t.Dir) }
                         }
                         $ownNote = $(if ($ownSkipped -gt 0) { "; transcrierea propriei sesiuni de colectare, exclusă: $ownSkipped" } else { '' })
-                        if ($failed -gt 0 -or $skipped -gt 0 -or $links -gt 0 -or $unc -gt 0 -or $badDir -gt 0 -or $linkDirs.Count -gt 0 -or $cutDepth.Count -gt 0 -or $cutFolders.Count -gt 0 -or $cutDates.Count -gt 0 -or $cutFiles.Count -gt 0 -or $profilesLeft -gt 0) {
+                        if ($failed -gt 0 -or $skipped -gt 0 -or $links -gt 0 -or $unc -gt 0 -or $badDir -gt 0 -or $linkDirs.Count -gt 0 -or $unreadDirs.Count -gt 0 -or $cutDepth.Count -gt 0 -or $cutFolders.Count -gt 0 -or $cutDates.Count -gt 0 -or $cutFiles.Count -gt 0 -or $profilesLeft -gt 0) {
                             throw ("transcrieri copiate: $copied; necopiate (fișier deschis sau acces refuzat): $failed; sărite (peste 5 MiB sau peste 2000 de fișiere în total): $skipped; legături neurmate: $links; director de transcriere în rețea, necolectat: $unc; director din politică care nu este o cale locală completă: $badDir" +
                                 $(if ($linkDirs.Count -gt 0) { '; director de transcriere printr-o legătură (junction/symlink), necolectat: ' + ($linkDirs -join ', ') } else { '' }) +
+                                $(if ($unreadDirs.Count -gt 0) { '; director de transcriere care nu poate fi citit, necolectat: ' + ($unreadDirs -join ', ') } else { '' }) +
                                 $(if ($cutDepth.Count -gt 0) { '; limita de adâncime (8 niveluri) atinsă, subfolderele mai adânci necitite, în: ' + ($cutDepth -join ', ') } else { '' }) +
                                 $(if ($cutFolders.Count -gt 0) { '; limita de 2000 de foldere parcurse atinsă, restul necitit, în: ' + ($cutFolders -join ', ') } else { '' }) +
                                 $(if ($cutDates.Count -gt 0) { '; limita de 400 de subfoldere de dată atinsă, restul necitit, în: ' + ($cutDates -join ', ') } else { '' }) +
@@ -981,7 +983,25 @@ public static class RemoteCollection
                     New-Item -ItemType Directory -Path $d -Force | Out-Null
                     Step $a { Copy-Item -Path (Join-Path $env:SystemRoot 'Prefetch\*.pf') -Destination $d -ErrorAction Stop }
                 } elseif ($a -eq 'tasks') {
-                    Step $a { Copy-Item -Path (Join-Path $env:SystemRoot 'System32\Tasks') -Destination (Join-Path $files 'Tasks') -Recurse -ErrorAction Stop }
+                    # folder by folder, not with -Recurse: any user may create files in this folder of Windows, so a link in it can lead to another computer; it is counted, not followed
+                    Step $a {
+                        $copied = 0; $failed = 0; $links = 0; $unread = 0
+                        $src = Join-Path $WinDir 'System32\Tasks'
+                        if ((Get-Item -LiteralPath $src -Force -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'folderul activităților planificate este o legătură, care nu este urmată' }
+                        $dirs = New-Object System.Collections.Generic.List[string]; $dirs.Add($src)
+                        for ($di = 0; $di -lt $dirs.Count; $di++) {
+                            $to = Join-Path $files ('Tasks' + $dirs[$di].Substring($src.Length))
+                            New-Item -ItemType Directory -Path $to -Force | Out-Null
+                            $items = @()
+                            try { $items = @(Get-ChildItem -LiteralPath $dirs[$di] -Force -ErrorAction Stop) } catch { $unread++ }
+                            foreach ($it in $items) {
+                                if ($it.Attributes -band [IO.FileAttributes]::ReparsePoint) { $links++; continue }
+                                if ($it.PSIsContainer) { $dirs.Add($it.FullName); continue }
+                                try { Copy-Item -LiteralPath $it.FullName -Destination $to -ErrorAction Stop; $copied++ } catch { $failed++ }
+                            }
+                        }
+                        if ($failed -gt 0 -or $links -gt 0 -or $unread -gt 0) { throw "activități planificate copiate: $copied; necopiate (fișier deschis sau acces refuzat): $failed; foldere care nu au putut fi citite: $unread; legături neurmate: $links" }
+                    }
                 } elseif ($a -eq 'defender-history') {
                     # one file per detection, kept after the Defender log is cleared; readable by administrators only
                     $src = Join-Path $env:ProgramData 'Microsoft\Windows Defender\Scans\History\Service\DetectionHistory'
