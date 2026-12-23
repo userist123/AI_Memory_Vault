@@ -173,7 +173,11 @@ public class SameFactOnceTests
         Assert.Equal(3, found.Count);
         var burst = Assert.Single(found, x => x.Severity == Severity.Low);
         Assert.Contains("5.000 de fișiere", burst.Title);
-        Assert.Equal(20, burst.SupportingEvidence.Count);
+        // the first 19 by age and the last one, then the 20 programs that the text names: the same first 19 and one more
+        Assert.Equal(21, burst.SupportingEvidence.Count);
+        var cited = burst.SupportingEvidence.Select(x => x.Locator).ToList();
+        Assert.Equal(cited.Distinct(), cited);
+        Assert.All(Enumerable.Range(0, 20).Append(4999), n => Assert.Contains($"record={n}", cited));
         Assert.Contains("Analysis/timeline.csv", burst.Description);
         Assert.Contains(found, x => x.Severity == Severity.Medium && x.File == Kit + "evil.exe");
         Assert.Contains(found, x => x.Severity == Severity.Medium && x.File.EndsWith("x.exe", StringComparison.Ordinal));

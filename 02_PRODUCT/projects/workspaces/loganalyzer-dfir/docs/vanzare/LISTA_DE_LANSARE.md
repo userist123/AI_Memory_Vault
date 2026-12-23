@@ -9,7 +9,6 @@ Explicațiile și comenzile sunt în alte pagini; cifra de după nume este secț
 - [ ] Juristul a răspuns, iar data de sfârșit a suportului și licența QuestPDF sunt hotărâte (Hotărâri, 1 și 3).
 - [ ] Lista „Înainte de prima vânzare” din [procedura pentru vulnerabilități](PROCEDURA_VULNERABILITATI.md) este bifată.
 - [ ] Ați citit constatările deschise din `release-gate/findings-register.json`. Poarta oprește lansarea numai pentru una `critical`; pentru cele `high` hotărâți dumneavoastră. Alertele CodeQL din GitHub (Security → Code scanning) poarta nu le citește: uitați-vă și acolo.
-
 - [ ] Folderul vechi `_recovered/` din depozitul public: hotărât dacă se șterge. Nu intră în pachete, dar zece fișiere din `legacy_root_ui_2026-11-04/Categories/` au încă textele copiate din „Ultimate Windows Security”, scoase din program; rămân și în istoria Git.
 
 ## 2. Depozitul GitHub

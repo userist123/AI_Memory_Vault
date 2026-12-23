@@ -1,4 +1,3 @@
-using System.Globalization;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Network;
@@ -48,7 +47,7 @@ public static partial class Wp14Rules
     /// <summary>The field's value, or the plain statement that the event does not carry it (never a guessed value).</summary>
     private static string Field(TimelineEvent e, string name) => F(e, name) is { Length: > 0 } v ? $"„{v}”" : $"(câmpul {name} lipsește din eveniment, format neașteptat)";
 
-    private static string Bytes(long b) => b >= 1_000_000 ? (b / 1_000_000.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB" : b >= 1_000 ? (b / 1_000.0).ToString("0.0", CultureInfo.InvariantCulture) + " kB" : $"{b} B";
+    private static string Bytes(long b) => b >= 1_000_000 ? LogAnalyzer.Dfir.Language.RoText.Number(b / 1_000_000.0, "0.#") + " MB" : b >= 1_000 ? LogAnalyzer.Dfir.Language.RoText.Number(b / 1_000.0, "0.#") + " kB" : $"{b} B";
 
     /// <summary>The window of each connection: from the 10000 record to the first disconnect (10001 of the same network or WLAN 8003), else an assumed hour.</summary>
     internal static List<(DateTimeOffset Start, DateTimeOffset End, bool EndObserved, string EndSource)> Windows(Ctx c, string name, IReadOnlyList<TimelineEvent> ups)

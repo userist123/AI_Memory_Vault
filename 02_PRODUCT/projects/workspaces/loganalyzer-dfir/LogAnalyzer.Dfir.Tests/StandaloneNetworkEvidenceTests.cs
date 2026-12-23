@@ -143,7 +143,7 @@ public sealed class StandaloneNetworkEvidenceTests : IDisposable
         Assert.Contains("gateway 192.168.1.1", x.Description);                  // DHCP (only because the field is in the event)
         Assert.Contains("MAC gateway AA-BB-CC-DD-EE-FF", x.Description);        // NetworkList signature
         Assert.Contains("93.184.216.34", x.Description);                        // firewall 5156
-        Assert.Contains("50.0 MB primiți", x.Description);                      // SRUM volume
+        Assert.Contains("50 MB primiți", x.Description);                      // SRUM volume
         Assert.Contains("NCSI a raportat acces la internet", x.Description);    // NCSI 4042 (rendered text value)
         Assert.Contains("20 min din 1 conectare", x.Description);               // 10001 duration
         Assert.Contains("SRUM Network Connectivity: 20 min", x.Description);    // SRUM duration
