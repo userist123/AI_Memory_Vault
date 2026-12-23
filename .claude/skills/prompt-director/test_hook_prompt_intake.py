@@ -144,9 +144,9 @@ class IntakeTests(unittest.TestCase):
     def test_hostile_paste_is_fast(self):
         import time
         prompt = "<pasted_content id=\"a\">\n" * 200000 + "fă-mi un raport"
-        t = time.perf_counter()
+        t = time.process_time()  # the work itself, whatever else the machine is doing
         mod.is_task(prompt)
-        self.assertLess(time.perf_counter() - t, 1.0)
+        self.assertLess(time.process_time() - t, 1.0)
 
     def test_many_blank_lines_are_fast(self):
         import time
@@ -154,9 +154,9 @@ class IntakeTests(unittest.TestCase):
             for unit in ("\n", "\n\t", "\r\n", "\n \n", "\t", "; \n", ". ", "?", "? ", "\nnow ", "\u2028\n"):
                 with self.subTest(pattern=pattern.pattern[:12], unit=unit):
                     text = (unit * 5000)[:5000] + "x"  # small, so that a slow pattern fails in seconds, not in hours
-                    t = time.perf_counter()
+                    t = time.process_time()
                     self.assertIsNone(pattern.search(text))
-                    self.assertLess(time.perf_counter() - t, 0.05)
+                    self.assertLess(time.process_time() - t, 0.05)
 
     def test_blank_lines_and_tabs_before_an_order_change_nothing(self):
         for blank in ("\n", "\n\n\n", "\n\t", "\n \n\t \n", "\r\n\r\n", ".\n\n", "; \t", "\n\u2028\n", "\n\x0b\x0c"):

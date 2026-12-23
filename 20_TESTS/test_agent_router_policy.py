@@ -532,11 +532,11 @@ def test_a_harmless_word_does_not_join_its_neighbours_into_a_risk():
 def test_the_risk_reading_is_linear_in_the_length_of_the_text(unit):
     from routing.agent_router import _readings
     text = unit * (100_000 // len(unit))
-    start = time.perf_counter()
+    start = time.process_time()
     for reading in _readings(text, ROUTER._risk_exceptions):
         for pattern in ROUTER._risk_signals.values():
             pattern.search(reading)
-    assert time.perf_counter() - start < 0.5
+    assert time.process_time() - start < 0.5
 
 
 # -- privacy ---------------------------------------------------------------------------

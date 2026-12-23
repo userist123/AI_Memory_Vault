@@ -234,9 +234,9 @@ class DesignerHookTests(unittest.TestCase):
                        "fix website " * 17000, "redesign a b c " * 13000, "care " * 40000,
                        "check " * 33000, "a. " * 60000, "site " * 40000):
             with self.subTest(filler=filler[:24]):
-                t = time.perf_counter()
+                t = time.process_time()  # the work itself, whatever else the machine is doing
                 mod.is_design_request(filler)
-                self.assertLess(time.perf_counter() - t, 1.0)
+                self.assertLess(time.process_time() - t, 1.0)
 
 
 if __name__ == "__main__":

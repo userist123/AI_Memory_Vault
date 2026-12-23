@@ -741,9 +741,9 @@ def test_words_and_questions_are_read_in_time():
         brief = {"prompt": text * (100_000 // len(text))}
         for work in (lambda: hook._looks_for_weaknesses(ROOT, brief), lambda: hook._orders_a_live_step(policy, Reader, risky, brief),
                      lambda: re.search(hook._ORDERS_CHECK, mod.fold_text(brief["prompt"]))):
-            start = time.monotonic()
+            start = time.process_time()
             work()
-            assert time.monotonic() - start < 0.5, text
+            assert time.process_time() - start < 0.5, text
     assert hook._orders_a_live_step(policy, mod, risky, {"prompt": "Rotate the keys"})
     assert not hook._orders_a_live_step(policy, mod, risky, {"prompt": "How do we rotate the keys?"})
 
