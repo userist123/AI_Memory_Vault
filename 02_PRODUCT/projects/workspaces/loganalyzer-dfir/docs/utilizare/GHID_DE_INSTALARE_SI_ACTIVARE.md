@@ -6,7 +6,7 @@ Pentru operator și pentru administratorul stației. Textele în ghilimele „�
 
 Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64.zip`, și lângă ea fișierul `.sha256`.
 
-| Modul (pe ecran) | Ediție (în pachet și în rapoarte) | Program | Pentru |
+| Modul (pe ecran și în rapoarte) | Ediție (numele din pachet) | Program | Pentru |
 |---|---|---|---|
 | „Insula — Stație izolată” | Standalone | `LogAnalyzer.Standalone.exe` | calculator izolat, fără rețea |
 | „Arhipelag — Rețea izolată” | Rețea air-gap (`Retea`) | `LogAnalyzer.Retea.exe` | rețea închisă, fără internet |
@@ -14,12 +14,15 @@ Un pachet pentru un singur modul, o arhivă `LogAnalyzer-<Ediție>-1.0.0-win-x64
 
 În arhivă: aplicația (programul din tabel, `LogAnalyzer.Motor.exe` și fișierele lor), `VERSIUNE.txt` (versiunea pachetului), `SHA256SUMS`, semnătura `SHA256SUMS.p7s` (numai la versiunile semnate), `Install-LogAnalyzer.ps1` cu scripturile lui, lista componentelor software (SBOM, fișierul `.cdx.json`), `Instaleaza.cmd`, `Dezinstaleaza.cmd`, `LICENTA.html` (contractul), `THIRD_PARTY_NOTICES.md` și folderul `third-party-licenses/` (componentele altora și licențele lor) și folderul `docs/`. În `docs/` sunt: ghidul de utilizare (`GHID_DE_UTILIZARE.html`), acest ghid (`GHID_DE_INSTALARE_SI_ACTIVARE.html`), notele de lansare (`NOTE_DE_LANSARE.html`), anexa verificărilor și a codurilor (`ANEXA_VERIFICARI_SI_CODURI.html`), anexa regulilor de detecție (`ANEXA_REGULI_DE_DETECTIE.html`), pagina „Raportarea unei vulnerabilități” (`RAPORTAREA_UNEI_VULNERABILITATI.html`) și declarația de accesibilitate (`DECLARATIE_DE_ACCESIBILITATE.html`). Fișierele `.html` se deschid cu dublu clic, în browser, și se citesc fără rețea.
 
-**Ce este `LogAnalyzer.Motor.exe`.** Este partea aplicației care citește, la o investigație, jurnalele de evenimente Windows ale cazului; o pornește numai aplicația, nu dumneavoastră. Un jurnal poate veni de pe o stație compromisă, de aceea este citit într-un proces separat, cu drepturi reduse (fără drepturile de administrator), care nu poate porni alte programe. Protecția nu este completă: procesul poate citi fișierele pe care le poate citi contul, iar unele înregistrări, sau tot jurnalul când motorul nu îl poate citi, sunt citite de componenta Windows, în aplicație.
+**Ce este `LogAnalyzer.Motor.exe`.** Este partea aplicației care citește, la o investigație, jurnalele de evenimente Windows ale cazului; o pornește numai aplicația, nu dumneavoastră. Un jurnal poate veni de pe o stație compromisă, de aceea este citit într-un proces separat, pe care Windows îl ține izolat: fără rețea, fără fișierele dumneavoastră, fără drepturile de administrator și fără să poată porni alte programe. Protecția are două limite:
+
+- dacă stația nu permite izolarea, procesul pornește numai cu drepturi reduse și poate citi fișierele pe care le poate citi contul. Verificarea opțională de la sfârșitul secțiunii 4 spune care dintre cele două este;
+- unele înregistrări, sau tot jurnalul când motorul nu îl poate citi, sunt citite de componenta Windows, în aplicație.
 
 ## 2. Cerințe
 
 - Windows pe 64 de biți. Ținta declarată: Windows 11 (23H2, 24H2, 25H2), Windows 10 LTSC 2019 / 2021, Windows Server 2022 / 2025 cu interfață grafică. Ținta extinsă, fără garanție: Windows Server 2016 / 2019, Windows 10 22H2 și LTSB 2016.
-- Matricea de versiuni **nu a fost testată integral în laborator**. Testele automate rulează pe Windows-ul serverului de construire.
+- Versiunile din listă **nu au fost verificate pe rând în laborator**. Testele automate și proba completă a programului (instalare, activare, control, investigație, rapoarte) rulează pe o mașină virtuală cu Windows Server 2025. Încercați programul pe o stație de același fel cu ale dumneavoastră înainte să vă bazați pe el.
 - Pentru o licență de probă: faceți pașii din secțiunea 5 și trimiteți cererea furnizorului. Aplicația nu pornește fără licență.
 - Nu trebuie instalat .NET: pachetul îl conține.
 - Drepturi de administrator, la instalare și la fiecare pornire (Windows le cere singur).
@@ -152,9 +155,13 @@ După `EROARE:` apare motivul. La un refuz versiunea instalată rămâne cum era
 
 ### Dezinstalare
 
-Clic dreapta pe `Dezinstaleaza.cmd` (din folderul programului sau din pachet), „Executare ca administrator”; sau din „Aplicații instalate” din Windows. Cazurile, registrele și jurnalul sigilat **nu se șterg**. `license.lic` și fișierele care nu vin din pachet sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\LogAnalyzer.<Ediție>\`, într-un folder cu data și ora.
+Clic dreapta pe `Dezinstaleaza.cmd` (din folderul programului sau din pachet), „Executare ca administrator”; sau din „Aplicații instalate” din Windows, unde programul se numește „LogAnalyzer (Standalone)”, „LogAnalyzer (Retea)” sau „LogAnalyzer (Internet)”. Cazurile, registrele și jurnalul sigilat **nu se șterg**. `license.lic` și fișierele care nu vin din pachet sunt copiate în `%ProgramFiles%\LogAnalyzer\_Pastrate\LogAnalyzer.<Ediție>\`, într-un folder cu data și ora.
 
 După o instalare întreruptă, folderul programului poate lipsi. Rulați atunci `Dezinstaleaza.cmd` din pachet: resturile lăsate de instalator (`.old-…`, `.staging-…`, `.removing-…`) sunt numite și șterse, după ce `license.lic` este copiat în `_Pastrate`. Un rest care este o joncțiune sau poate fi modificat de alte conturi nu este șters; mesajul îl arată.
+
+**Ce rămâne pe calculator.** Datele dumneavoastră, din tabelul de mai jos. Dacă ele nu mai trebuie, le ștergeți dumneavoastră, după copia de siguranță și după regulile unității.
+
+**Folderul gol al motorului.** Cât timp rulează, aplicația înregistrează în Windows, pentru contul care a pornit-o, un spațiu izolat și gol în care pornește `LogAnalyzer.Motor.exe`: folderul `%LOCALAPPDATA%\Packages\loganalyzer.motor`. Nu conține probe și nici date ale dumneavoastră. Aplicația îl șterge singură la închidere. Dacă a fost oprită forțat (din „Manager de activități” sau la o pană de curent), folderul gol poate rămâne: îl puteți șterge.
 
 | Date | Unde sunt |
 |---|---|
@@ -173,7 +180,7 @@ Start-Process -FilePath "$env:ProgramFiles\LogAnalyzer\LogAnalyzer.Standalone\Lo
 Get-Content "$env:TEMP\autotest.txt"
 ```
 
-La final trebuie să apară `SELF-TEST PASSED`.
+La final trebuie să apară `SELF-TEST PASSED`. Tot aici scrie cum pornește motorul de citire a jurnalelor: „motorul rulează izolat, fără rețea și fără fișierele utilizatorului” sau „motorul rulează cu drepturi reduse; izolarea nu este posibilă aici”, urmat de motiv. Dacă scrie „motorul rapid nu poate fi folosit pe această stație”, jurnalele sunt citite de componenta Windows, în aplicație.
 
 ## 5. Activarea licenței (fără internet)
 
