@@ -43,6 +43,7 @@
     "LIVE-SERVICE-USERPATH": "Verificați serviciul care pornește un program dintr-un folder de utilizator și opriți-l și dezactivați-l dacă nu îl recunoașteți.",
     "LIVE-TASK-USERPATH": "Verificați sarcina programată care pornește un program dintr-un folder de utilizator și dezactivați-o dacă nu o recunoașteți.",
     "FIREWALL-OFF-COMMAND": "Verificați dacă paravanul de protecție Windows este pornit (Securitate Windows, Firewall și protecția rețelei), porniți-l dacă nu îi ține locul alt produs și aflați cine a dat comanda.",
+    "EXEC-DISGUISED-NAME": "Nu deschideți fișierul și anunțați un specialist, care să verifice ce este și de unde a venit.",
     "DEF-TAMPER": "Porniți din nou protecția Microsoft Defender și cereți unui specialist să verifice cine a modificat setările.",
     "DEF-DETECTION": "Deschideți Securitate Windows, vedeți ce a găsit antivirusul și lăsați-l să pună fișierul în carantină (nu alegeți ștergerea).",
     "LOG-TAMPER": "Nu reporniți și nu curățați calculatorul; anunțați un specialist, pentru că jurnalele au fost șterse sau modificate.",

@@ -53,6 +53,7 @@ internal static class PlainRuleSentences
         ["PERSIST-WINLOGON"] = "Programul pe care Windows îl pornește la autentificare diferă de cel obișnuit{o}",
         ["EXEC-USERPATH"] = "Au fost rulate sau sunt prezente programe în foldere în care se poate scrie fără drepturi de administrator",
         ["EXEC-SCRIPT-VIA-LOLBIN"] = "Un instrument al Windows a rulat scripturi din foldere în care se poate scrie fără drepturi de administrator{o}",
+        ["EXEC-DISGUISED-NAME"] = "Fișierul{o} pare după nume un document sau o imagine, dar este un program sau o scurtătură",
         ["EXEC-USERPATH-CORRELATED"] = "Un program dintr-un folder în care se poate scrie fără drepturi de administrator apare lângă alte constatări grave{o}",
         ["NET-LOLBIN-TRAFFIC"] = "Un instrument al Windows folosit des de atacatori a schimbat date prin rețea{o}",
         ["NET-USERPATH-UPLOAD"] = "Un program dintr-un folder în care se poate scrie fără drepturi de administrator a trimis date prin rețea{o}",
