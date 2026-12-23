@@ -99,6 +99,22 @@ public class TriageCsvHostileTableTests
     }
 
     [Fact]
+    public async Task A_refusal_names_what_is_wrong_and_the_known_tables_are_a_separate_text()
+    {
+        var (_, report) = await Read("a,b\n1,2\n");
+        Assert.Equal("a.csv (CSV): nu recunosc coloanele. Găsite: a, b.", report.Problem("a.csv"));
+        Assert.True(report.UnknownColumns);
+        Assert.Contains("procese (", CsvImportReport.KnownTables);
+    }
+
+    [Fact]
+    public async Task The_column_Mesaj_is_the_message_of_the_event()
+    {
+        var (rows, _) = await Read("Nivel;Data și ora;Sursă;ID eveniment;Mesaj\nInformații;13.04.2026 10:11:12;s;1;Serviciul a pornit.\n");
+        Assert.Equal("Serviciul a pornit.", Assert.Single(rows).Message);
+    }
+
+    [Fact]
     public async Task The_administrators_file_of_our_collector_says_administrator()
     {
         var row = Assert.Single((await Read("Name,SID,PrincipalSource\nLAB-PC\\user,S-1-5-21-1-2-3-1001,Local\n", "LAB-PC_LocalAdmins.csv")).Rows);

@@ -139,7 +139,7 @@ namespace LogAnalyzer.Infrastructure.Parsers
                     int extra = r.Header.Count;   // the description stands after the last named column
                     var description = string.Join("\n", r.Cells.Skip(extra).Where(c => c.Length > 0));
                     return Event(r, r["eventid", "ideveniment", "iddeeveniment", "idulevenimentului"], r["source", "sursa"], r["level", "nivel"],
-                        description.Length > 0 ? description : r.AsWritten(), null, "Rând dintr-un export al Vizualizatorului de evenimente.");
+                        description.Length > 0 ? description : r["mesaj", "message"] is { Length: > 0 } message ? message : r.AsWritten(), null, "Rând dintr-un export al Vizualizatorului de evenimente.");
                 }) { TimeColumns = ["dateandtime", "datasiora", "datasiulora"] },
             new("Prefetch (PECmd)", "ExecutableName, RunCount, LastRun", [Any("executablename"), Any("runcount"), Any("lastrun")],
                 r => One(Row(0, "Triage-Prefetch", $"[Prefetch] Program: {r["executablename"]} | Rulări: {Or(r["runcount"])} | Ultima rulare (din fișier): {Or(r["lastrun"])} | Fișier: {r["sourcefilename"]}", null,

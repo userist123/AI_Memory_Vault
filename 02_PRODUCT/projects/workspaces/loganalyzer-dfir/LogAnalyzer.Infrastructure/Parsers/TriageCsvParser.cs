@@ -206,8 +206,8 @@ namespace LogAnalyzer.Infrastructure.Parsers
                 if (kind is not null) return new Table(kind, separator, header, columns);
 
                 var found = string.Join(", ", header.Take(12).Select(h => new string(h.Take(40).Where(c => !char.IsControl(c)).ToArray())));
-                report.Refusal = $"nu recunosc coloanele. Găsite: {found}{(header.Count > 12 ? $" și încă {header.Count - 12}" : "")}. Se așteaptă coloanele unuia dintre tabelele: "
-                    + string.Join("; ", CsvKind.All.Select(k => $"{k.Name} ({k.Expected})"));
+                report.Refusal = $"nu recunosc coloanele. Găsite: {found}{(header.Count > 12 ? $" și încă {header.Count - 12}" : "")}";
+                report.UnknownColumns = true;
                 return null;
             }
             report.Refusal = "fișierul nu are niciun antet";
