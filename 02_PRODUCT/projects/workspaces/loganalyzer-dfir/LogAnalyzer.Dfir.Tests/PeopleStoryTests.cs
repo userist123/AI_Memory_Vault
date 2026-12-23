@@ -53,6 +53,8 @@ public sealed class PeopleStoryTests
         ]);
         Assert.DoesNotContain(s, x => x.Kind == PersonStoryKind.Person);
         Assert.Equal(["F-1", "F-2"], s.Single(x => x.Kind == PersonStoryKind.NoAuthor).Lines.Select(l => l.FindingId));
+        // tester P3-17: „cine este implicat scrie în fiecare propoziție” was not so; the account stands in the finding, at „Unde”
+        Assert.Equal("Fără un autor anume (contul, când constatarea are unul, este în raport, la „Unde”)", s.Single(x => x.Kind == PersonStoryKind.NoAuthor).Heading);
         Assert.Equal(["F-3"], s.Single(x => x.Kind == PersonStoryKind.Windows).Lines.Select(l => l.FindingId));
         Assert.Contains("nu stabilește vinovăția", PeopleStory.Intro);
     }

@@ -72,6 +72,10 @@ public sealed class PlainStoryTests
         Assert.Equal("unul dintre conturile conectate atunci (contul „ana.pop”, contul „ion”)", PlainStory.Alone(PlainStory.Who("ana.pop, ion", null)));
         Assert.Equal("cineva (probele nu arată contul)", PlainStory.Alone(PlainStory.Who("", null)));
         Assert.Equal("Windows (un serviciu al sistemului, nu o persoană)", PlainStory.Alone(PlainStory.Who("S-1-5-18", null)));
+        // a masked output still hides the holder of the account
+        var masked = new LogAnalyzer.Dfir.Privacy.PiiMasker().KnownUser("ion.popescu").KnownPerson("Popescu Ion").Mask(Told("a rulat un script", "ion.popescu"));
+        Assert.DoesNotMatch("(?i)popescu", masked);
+        Assert.EndsWith("a rulat un script.", masked);
     }
 
     [Fact]
