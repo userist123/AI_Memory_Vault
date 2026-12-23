@@ -360,9 +360,9 @@ public static class InvestigationReportPdf
                 if (closure is not null) P(col, ClosureSection.Line(closure, zone)).FontSize(8).Bold().FontColor(open || closure.Problem.Length > 0 ? "#92400e" : Ink);
                 // Red: a source changed or vanished. Amber: every hash matches, but a source was empty or of an unexpected format (not interpreted), or has the name of a file that was already deleted.
                 var (ibg, iborder, ifg) = !integrity.AllIntact ? ("#fef2f2", "#b91c1c", "#7f1d1d")
-                                        : integrity.HasNotices ? ("#fffbeb", "#d97706", "#78350f")
+                                        : integrity.HasNotices || integrity.DeletedNames ? ("#fffbeb", "#d97706", "#78350f")
                                         : ("#ecfdf5", "#10b981", "#065f46");
-                var banner = W(RoText.FixSentences(integrity.Banner));
+                var banner = W(Page1(RoText.FixSentences(integrity.Banner)));
                 printed.Add(banner);
                 col.Item().Background(ibg).Border(1).BorderColor(iborder).Padding(5).Text(banner).FontSize(8).Bold().FontColor(ifg);
                 // WP4: one verification line (automatic cross-check by a separate module of this application, not an external verification) and a warning when needed.
@@ -464,10 +464,10 @@ public static class InvestigationReportPdf
                         if (rest.Count == 0) P(col, "Nicio constatare.").FontColor(Muted);
                         foreach (var g in rest) foreach (var l in InvestigationReportPdfShort.RestLines(g, Plain)) P(col, l).FontSize(8);
                     }
-                    var general = InvestigationReportText.GenericLimitations(others);
+                    var general = InvestigationReportText.GenericLimitationLines(r.Findings);
                     if (general.Count > 0)
                     {
-                        Head("Limitări generale (valabile pentru toate constatările)");
+                        Head(InvestigationReportText.GenericLimitationsHeading);
                         foreach (var l in general) P(col, "• " + l).FontSize(7.5f);
                     }
                 }
@@ -533,10 +533,10 @@ public static class InvestigationReportPdf
                     else if (rest.Count == 0) P(col, "Nicio constatare.").FontColor(Muted);
                     foreach (var g in rest) FindingCard(g);
 
-                    var general = InvestigationReportText.GenericLimitations(others);
+                    var general = InvestigationReportText.GenericLimitationLines(r.Findings);
                     if (general.Count > 0)
                     {
-                        Head("Limitări generale (valabile pentru toate constatările)");
+                        Head(InvestigationReportText.GenericLimitationsHeading);
                         foreach (var l in general) P(col, "• " + l).FontSize(7.5f);
                         P(col, "Limitările specifice unei constatări sunt trecute la constatarea respectivă.").FontSize(7).Italic().FontColor(Muted);
                     }
