@@ -42,24 +42,24 @@ namespace LogAnalyzer.Core.Services
         /// <param name="policy">Approved accounts and maintenance windows for clearing logs; null = no procedure profile.</param>
         public static EventJudgement? Judge(ParsedEvent e, LogMaintenancePolicy? policy = null)
         {
-            if ((e.Message?.Length ?? 0) + (e.XmlData?.Length ?? 0) < LongEvent) return JudgeText(e, policy);
+            if (!LastJudged.IsLong(e)) return JudgeText(e, policy);
             if (_last is { } last && last.Is(e, policy)) return last.Judged;
             var judged = JudgeText(e, policy);
-            _last = new LastJudged(e, policy, e.EventId, e.TimeCreated, e.Message, e.XmlData, e.ProviderName, e.MachineName, judged);
+            _last = new LastJudged(e, policy, LastJudged.Read(e), judged);
             return judged;
         }
-
-        private const int LongEvent = 8000;
 
         /// <summary>
         /// The live monitoring asks three times in a row about one event: for the alert, for its sentence and for what it repeats. A long text, which costs, is read once and not three
         /// times. An event that was changed in between, or another policy, is judged again.
         /// </summary>
-        private sealed record LastJudged(ParsedEvent Event, LogMaintenancePolicy? Policy, int Id, DateTime Time, string? Message, string? Xml, string? Provider, string? Machine, EventJudgement? Judged)
+        private sealed record LastJudged(ParsedEvent Event, LogMaintenancePolicy? Policy, (int, DateTime, string?, string?, string?, string?) AsRead, EventJudgement? Judged)
         {
-            public bool Is(ParsedEvent e, LogMaintenancePolicy? policy) =>
-                ReferenceEquals(Event, e) && ReferenceEquals(Policy, policy) && Id == e.EventId && Time == e.TimeCreated && ReferenceEquals(Message, e.Message) && ReferenceEquals(Xml, e.XmlData)
-                && Provider == e.ProviderName && Machine == e.MachineName;
+            public bool Is(ParsedEvent ev, LogMaintenancePolicy? policy) => ReferenceEquals(Event, ev) && ReferenceEquals(Policy, policy) && AsRead == Read(ev);
+            public static bool IsLong(ParsedEvent ev) => (ev.Message?.Length ?? 0) + (ev.XmlData?.Length ?? 0) >= 8000;
+
+            /// <summary>Every field of an event that the rules read.</summary>
+            public static (int, DateTime, string?, string?, string?, string?) Read(ParsedEvent ev) => (ev.EventId, ev.TimeCreated, ev.Message, ev.XmlData, ev.ProviderName, ev.MachineName);
         }
 
         [ThreadStatic] private static LastJudged? _last;
@@ -780,7 +780,7 @@ namespace LogAnalyzer.Core.Services
                 $"{On(e)} politica de audit a fost schimbată{By(e)} (Security 4719): {(change.Removes ? "a fost oprită înregistrarea unor evenimente" : "schimbarea nu oprește înregistrarea vreunei categorii de evenimente")}{category}.",
                 change.Assessed.Lifecycle == LogClearLifecycle.Routine ? change.Profile : $"{change.Profile} {PolicyChangeSteps}",
                 change.Removes ? $"{{who}} a oprit înregistrarea unor evenimente ale Windows{category}: ce s-a făcut după aceea poate lipsi din jurnal"
-                    : $"{{who}} a schimbat ce fel de evenimente înregistrează Windows{category}, fără să oprească vreo categorie") { Item = change.Subcategory.Length > 0 ? change.Subcategory : "categorie nenumită în eveniment" };
+                    : $"{{who}} a schimbat ce fel de evenimente înregistrează Windows{category}, fără să oprească vreo categorie") { Item = change.Actor.Length > 0 ? EventFacts.Shown(change.Actor, 120) : "cont nenumit în eveniment" };   // not the category: one command writes an event for each of the 59
         }
 
         // ================================================================ services and drivers

@@ -510,6 +510,26 @@ namespace LogAnalyzer.UI.Tests
             Assert.Contains("nu oprește înregistrarea", added.Seen);
         }
 
+        /// <summary>Clearing the audit policy writes an event for each category: one alert with the others inside, as the page has one row.</summary>
+        [Fact]
+        public void Auditing_switched_off_category_by_category_is_one_live_alert()
+        {
+            var live = new LiveSecurityMonitoringEngine();
+            var throttle = new LiveAlertThrottle();
+            string[] categories = ["{0cce922b-69ae-11d9-bed3-505054503030}", "{0cce9215-69ae-11d9-bed3-505054503030}", "{0cce9216-69ae-11d9-bed3-505054503030}"];
+            (DetectedIssue Alert, bool Shown) Seen(ParsedEvent e) => live.EvaluateLiveEvent(e) is { } alert ? (alert, throttle.Admit(alert, e)) : default;
+
+            var alerts = categories.Select((c, i) => Seen(AuditPolicyChanged("ana", "%%8448", c, i))).ToList();
+            Assert.Equal([true, false, false], alerts.Select(a => a.Shown));
+            Assert.Equal(3, alerts[0].Alert.RelatedEvents.Count);
+            Assert.Equal("High", alerts[0].Alert.Severity);
+            Assert.Contains("a oprit înregistrarea unor evenimente ale Windows", alerts[0].Alert.Plain);
+
+            Assert.True(Seen(AuditPolicyChanged("altul", "%%8448", categories[0], 3)).Shown);   // another person is another alert
+            Assert.True(Seen(AuditPolicyChanged("ana", "%%8449", categories[0], 4)).Shown);      // and so is a change that stops nothing
+            Assert.Null(Seen(AuditPolicyChanged("LAB-PC$", "%%8449", categories[0], 5)).Alert);
+        }
+
         [Fact]
         public void The_audit_policy_set_by_Windows_raises_no_alert_and_planned_work_is_information()
         {
