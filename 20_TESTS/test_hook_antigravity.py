@@ -797,6 +797,7 @@ def test_only_a_real_router_call_opens_the_gate(command):
     "env A=b python3.13 -m cognitive_core.route_cli route --risk high --goal x",
     f"{CLI}{GOAL} --visual --capability a --capability=b --min-quality light",
     f'{CLI} advise --goal "implement x"', f'{CLI} advise --host antigravity --local-only --goal="implement x"',
+    f'{CLI} advise --client antigravity --goal "implement x"',
 ])
 def test_the_router_call_is_recognised_in_its_usual_forms(command):
     from hook_antigravity import _is_router_call
@@ -806,10 +807,14 @@ def test_the_router_call_is_recognised_in_its_usual_forms(command):
 def test_the_known_options_are_those_of_the_router():
     import hook_antigravity
     text = (REPO / "03_IMPLEMENTATION/packages/routing/route_cli.py").read_text(encoding="utf-8")
+    def names(block):  # every spelling of every option, aliases included
+        return {name for group in re.findall(r'add_argument\(((?:"--[a-z-]+",)+|"--[a-z-]+")', block)
+                for name in re.findall(r"--[a-z-]+", group)} | {"--goal"}
+
     route = text[text.index("for name,codes in"):text.index('sub.add_parser("verify"')]
-    assert set(hook_antigravity.ROUTER_OPTIONS) == set(re.findall(r'add_argument\("(--[a-z-]+)"', route)) | {"--goal"}
+    assert set(hook_antigravity.ROUTER_OPTIONS) == names(route)
     advise = text[text.index('sub.add_parser("advise"'):text.index("for name,codes in")]
-    assert set(hook_antigravity.ADVISE_OPTIONS) == set(re.findall(r'add_argument\("(--[a-z-]+)"', advise)) | {"--goal"}
+    assert set(hook_antigravity.ADVISE_OPTIONS) == names(advise)
 
 
 def test_the_command_a_refused_agent_is_told_to_run_opens_the_gate():
@@ -867,7 +872,7 @@ def _model_after(model, prompt="Find all callers of symbol Q", hook=HOOK_PATH):
                                    "gemini-4-neon-high", "Gemini-4-Argon-High", "gemini-9-ultra", "gemini-9-flash-pro",
                                    "brand-new-model", ["pro"]])
 def test_a_main_chat_model_never_reaches_a_subagent(model):
-    assert _model_after(model) == "flash"
+    assert _model_after(model) == "flash_lite"  # a look-up takes the light model
 
 
 @pytest.mark.parametrize("model", ["flash", "Flash", "flash_lite", "flash-lite", "gemini-3.8-flash-medium",
@@ -887,8 +892,8 @@ def test_an_installed_copy_reads_the_catalogue_beside_it(tmp_path):
     installed = tmp_path / "skills" / "cost-router"
     shutil.copytree(CR_DIR, installed, ignore=shutil.ignore_patterns("__pycache__"))
     hook = installed / "hook_antigravity.py"
-    assert _model_after("gemini-4-neon-high", hook=hook) == "flash"
-    assert _model_after("gemini-4-hydrogen-high", hook=hook) == "flash", "unknown without a catalogue: treated as heavy"
+    assert _model_after("gemini-4-neon-high", hook=hook) == "flash_lite"
+    assert _model_after("gemini-4-hydrogen-high", hook=hook) == "flash_lite", "unknown without a catalogue: treated as heavy"
     (installed / "native_catalogue.json").write_text(json.dumps(
         {"tier_map": {"sonnet": "gemini-4-hydrogen-high", "opus": "gemini-4-neon-high"}}), encoding="utf-8")
     assert _model_after("gemini-4-hydrogen-high", hook=hook) == "gemini-4-hydrogen-high"
@@ -1205,3 +1210,29 @@ def test_without_a_usable_state_only_the_first_call_is_told(payload, blocked, tm
 
     assert "class=implement" in _said(call(0))
     assert call(1) == {} and call(49) == {}
+
+
+# -- the line and the model of a prompt ---------------------------------------
+
+@pytest.mark.parametrize("prompt, model", [
+    ("find which files import the router", "flash_lite"),
+    ("implement a parser for the export file, with tests", "flash"),
+    ("list the threats against the sync server", "flash"),  # given to a reviewer, so not a look-up
+])
+def test_a_prompt_gets_the_shared_line_and_no_claude_name(prompt, model, own_home_and_modules):
+    said = _said(_run_hook("PreInvocation", {"prompt": prompt, "session_id": "s-line"}))
+    assert "[cost-router:antigravity] vault-route: class=" in said and f"(subagent_model={model}," in said
+    assert not re.search(r"\b(opus|sonnet|haiku|fable|claude|explore subagent|vault-worker|vault-reviewer)\b", said, re.I)
+    assert "model=gemini" not in said and "effort=" not in said, "the hook alone names the subagent's model"
+
+
+def test_a_copy_outside_the_vault_names_no_claude_model_either(tmp_path):
+    installed = tmp_path / "skills" / "cost-router"
+    shutil.copytree(CR_DIR, installed, ignore=shutil.ignore_patterns("__pycache__"))
+    for name, source in (("claude_model_router.py", "03_IMPLEMENTATION/packages/routing/claude_model_router.py"),):
+        shutil.copy2(REPO / source, installed / "lib" / name)
+    shutil.copy2(REPO / "04_CONFIG" / "claude_model_routing.json", installed / "policy.json")
+    said = _said(_run_hook("PreInvocation", {"prompt": "implement a parser for the logs", "session_id": "s-copy"},
+                           installed / "hook_antigravity.py"))
+    assert "class=implement" in said and "subagent_model=flash" in said
+    assert not re.search(r"\b(opus|sonnet|haiku|fable|vault-worker|vault-reviewer)\b", said, re.I)

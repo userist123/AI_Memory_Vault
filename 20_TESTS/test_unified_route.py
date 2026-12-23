@@ -19,7 +19,7 @@ from routing.unified_route import MAX_GOAL_CHARS, MAX_LINE, render_line, unified
 REPO = Path(__file__).resolve().parents[1]
 CONFIGS = ("claude_model_routing.json", "agent_router.json", "provider_native_catalogues.json")
 KEYS = {
-    "schema", "status", "reason", "task_class", "risk", "tier", "claude_model", "native_model", "runtime", "run_in",
+    "schema", "status", "reason", "task_class", "risk", "tier", "claude_model", "native_model", "effort", "runtime", "run_in",
     "role", "agent", "verify", "skill", "vault_agent", "applied_rules", "policy_version", "policy_sha256",
 }
 GOALS = {
@@ -331,3 +331,77 @@ def test_risky_local_work_names_no_hosted_reviewer():
 def test_claude_code_is_told_its_own_spelling_of_explore():
     helper = sys.modules[unified_route.__module__]._helper
     assert helper(REPO, "claude_code", "explore") == "Explore" and helper(REPO, "codex", "explore") == "explore"
+
+
+# -- the effort beside the model ----------------------------------------------
+
+@pytest.mark.parametrize("task_class, effort", [("explore", "low"), ("implement", "medium"), ("review", "high"),
+                                                ("design", "xhigh")])
+def test_the_effort_of_the_class_stands_beside_the_model(task_class, effort):
+    for runtime in ("claude_code", "codex", "gemini_cli", "antigravity"):
+        got = unified_route(GOALS[task_class], runtime=runtime)
+        assert got["effort"] == effort, runtime
+        line = render_line(got)
+        if runtime == "antigravity":  # its model names carry the level
+            assert "effort=" not in line
+        else:
+            model = got["native_model"] or got["claude_model"]
+            assert f" model={model} effort={effort} " in line, runtime
+    assert "effort=" not in render_line(unified_route(GOALS[task_class], runtime="chatgpt")), "no model, no effort"
+
+
+def test_local_work_and_an_error_have_no_effort():
+    assert unified_route(GOALS["implement"], runtime="codex", local_only=True)["effort"] is None
+    assert unified_route("", runtime="codex")["effort"] is None
+
+
+@pytest.mark.parametrize("goal", ["list the threats against the sync server", "find vulnerabilities in the login module"])
+def test_a_reviewer_never_gets_less_than_high(goal):
+    got = unified_route(goal, runtime="claude_code")
+    assert (got["role"], got["effort"]) == ("reviewer", "high")
+
+
+def test_the_effort_of_a_main_session_is_not_handed_to_a_helper():
+    work = sys.modules[unified_route.__module__].work_effort
+    for task_class in ("design", "frontier", "unclassified"):
+        for effort in ("xhigh", "max"):
+            assert work(task_class, effort, helper=True, reviewer=False) == "high"
+            assert work(task_class, effort, helper=False, reviewer=False) == effort
+        assert work(task_class, "medium", helper=True, reviewer=False) == "medium"
+    assert work("review", "xhigh", helper=True, reviewer=True) == "xhigh"
+    assert work("explore", "low", helper=False, reviewer=True) == "high"
+    assert work("explore", "low", helper=True, reviewer=False) == "low"
+
+
+def test_the_effort_leaves_a_long_line_together_with_the_model():
+    base = {"status": "ok", "task_class": "implement", "risk": "critical", "tier": "standard", "run_in": "subagent",
+            "role": "worker", "runtime": "codex", "native_model": "m" * 32, "effort": "medium",
+            "verify": {"required": True}, "vault_agent": {"status": "PLANNED", "primary": "p" * 24, "runtime": "other"}}
+    seen = set()
+    blocked = {**base, "status": "blocked", "reason": "r" * 40}  # long enough to push the model out too
+    for answer, size in [(a, n) for a in (base, blocked) for n in range(1, 41)]:
+        line = render_line({**answer, "agent": "a" * size, "skill": {"id": "s" * size}})
+        assert len(line) <= MAX_LINE and (" model=" in line) == (" effort=medium" in line)
+        seen.add(" model=" in line)
+    assert seen == {True, False}
+
+
+# -- a skill that the session follows itself ----------------------------------
+
+@pytest.mark.parametrize("goal, skill", [
+    ("analizeaza conformitatea formularului cu GDPR", "analist-juridic"),  # review class, reads and writes text
+    ("fa un site de prezentare pentru firma de constructii", "designer-ui"),  # implement class
+])
+@pytest.mark.parametrize("runtime", ["claude_code", "codex", "gemini_cli"])
+def test_a_skill_without_a_helper_is_the_work_of_the_session(runtime, goal, skill):
+    got = unified_route(goal, runtime=runtime)
+    assert got["skill"]["id"] == skill
+    assert (got["run_in"], got["role"], got["agent"]) == ("main", "main", None)
+    assert "skill:main_session" in got["applied_rules"]
+
+
+@pytest.mark.parametrize("runtime", ["claude_code", "codex", "gemini_cli"])
+def test_a_review_of_code_keeps_its_reviewer_beside_a_skill(runtime):
+    got = unified_route("fa un audit de securitate pe aplicatia mea", runtime=runtime)
+    assert got["skill"]["id"] == "security-lockdown"
+    assert (got["run_in"], got["role"], got["agent"], got["effort"]) == ("subagent", "reviewer", "vault-reviewer", "high")

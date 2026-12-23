@@ -80,6 +80,19 @@ def test_advise_is_the_answer_of_the_tool(tmp_path, monkeypatch):
     assert json.loads(_run(tmp_path, bindir, "advise", "--goal", asked[0][0]).stdout)["skill"]["id"] == "designer-ui"
 
 
+@pytest.mark.parametrize("command", ["advise", "route"])
+def test_client_is_another_name_of_host(tmp_path, command):
+    bindir = _fakes(tmp_path)
+    goal = ("--goal", "add a test")
+    by_host = _run(tmp_path, bindir, command, *goal, "--host", "codex")
+    by_client = _run(tmp_path, bindir, command, *goal, "--client", "codex")
+    assert by_client.returncode == by_host.returncode == 0, by_client.stderr
+    a, b = json.loads(by_host.stdout), json.loads(by_client.stdout)
+    for key in ("runtime", "line", "status"):
+        assert a.get(key) == b.get(key)
+    assert "--client" in _run(tmp_path, bindir, command, "--help").stdout
+
+
 @pytest.mark.parametrize("inside, asks", [("1", "claude_code"), ("", "unknown")])
 def test_advise_knows_that_claude_code_asks(monkeypatch, capsys, inside, asks):
     monkeypatch.syspath_prepend(str(PKGS))

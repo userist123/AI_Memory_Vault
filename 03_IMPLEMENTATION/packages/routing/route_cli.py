@@ -59,13 +59,13 @@ def build_parser():
     w=sub.add_parser("advise",help="the answer of the MCP tool vault_route: skill, tier, model, reviewer; starts nothing",
                      epilog=_ADVISE_CODES,formatter_class=plain)
     _add_goal(w); w.add_argument("--local-only",action="store_true",help="private work: no cloud model, no cloud agent")
-    w.add_argument("--host",help="the program that asks: claude_code, codex, gemini, antigravity")
+    w.add_argument("--client","--host",dest="host",metavar="NAME",help="the program that asks: claude_code, codex, gemini, antigravity")
     for name,codes in (("route",_ROUTE_CODES),("dispatch",_DISPATCH_CODES)):
         x=sub.add_parser(name,epilog=codes,formatter_class=plain)
         _add_goal(x); x.add_argument("--capability",action="append",default=[])
         x.add_argument("--runtime"); x.add_argument("--agent"); x.add_argument("--risk",choices=["low","medium","high","critical"],default="medium")
         x.add_argument("--subagent",help="judge this Claude Code subagent type (vault-worker, vault-reviewer, Explore)")
-        x.add_argument("--host",help="the runtime that asks, e.g. claude_code or codex")
+        x.add_argument("--client","--host",dest="host",metavar="NAME",help="the runtime that asks, e.g. claude_code or codex")
         x.add_argument("--min-quality",choices=["light","standard","heavy","frontier"],default=None)
         x.add_argument("--local-only",action="store_true"); x.add_argument("--research",action="store_true")
         x.add_argument("--code-exec",action="store_true"); x.add_argument("--visual",action="store_true")

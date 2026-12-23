@@ -202,6 +202,9 @@ class RuntimeAdapter(Protocol):
     def dispatch(self, packet: WorkPacket, run_dir: Path|None=None) -> DispatchResult: ...
 
 _MODEL_RE=re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
+EFFORTS=("low","medium","high","xhigh")  # what may reach a command line
+# gemini_cli and antigravity have no option for the effort (an Antigravity model name carries it), ollama none either
+EFFORT_RUNTIMES=("claude_code","codex")
 
 class CommandAdapter:
     # Fallback for an adapter built by hand without registry data. The registry
@@ -252,14 +255,17 @@ class CommandAdapter:
             "","Return evidence, changes, failures and unknowns. Do not claim work was done unless it was executed."
         ])
 
-    def _command(self, program: str, run: Path, model: str|None, write: bool) -> list[str]:
-        """Constants, the model name and a path of ours. The goal is never an argument: arguments are visible to
+    def _command(self, program: str, run: Path, model: str|None, write: bool, effort: str|None=None) -> list[str]:
+        """Constants, the model name, the effort and a path of ours. The goal is never an argument: arguments are visible to
         other processes, and on Windows a .cmd shim would hand them to a shell."""
         mode=list(self.MODES[self.runtime_id][1 if write else 0])
         named=["--model",model] if model else []
         if self.runtime_id=="codex":
-            return [program,"exec","--json","--ephemeral","--skip-git-repo-check",*mode,*(["-m",model] if model else []),"-o",str(run/"final.txt"),"-"]
-        if self.runtime_id=="claude_code": return [program,"-p","--output-format","text",*mode,*named]
+            # no quotes around the value: a .cmd shim on Windows would mangle them, and codex reads a bare word as text
+            level=["-c",f"model_reasoning_effort={effort}"] if effort else []
+            return [program,"exec","--json","--ephemeral","--skip-git-repo-check",*mode,*(["-m",model] if model else []),*level,"-o",str(run/"final.txt"),"-"]
+        if self.runtime_id=="claude_code":
+            return [program,"-p","--output-format","text",*mode,*named,*(["--effort",effort] if effort else [])]
         if self.runtime_id=="gemini_cli": return [program,*(["-m",model] if model else []),*mode,"-o","json"]
         if self.runtime_id=="antigravity": return [program,"--input-format","stream-json","--output-format","stream-json",*mode,*named]
         return [program,"run",str(model)]
@@ -289,6 +295,9 @@ class CommandAdapter:
         if self.runtime_id=="local_llm" and not model: return refuse("local_llm model is not configured")
         if model is not None and not (isinstance(model,str) and _MODEL_RE.fullmatch(model)): return refuse("invalid model name")
         if self.runtime_id=="local_llm" and model.endswith(("-cloud",":cloud")): return refuse(f"{model} is a hosted model, not a local one")
+        effort=p.metadata.get("effort")
+        if effort is not None and effort not in EFFORTS: return refuse("invalid effort")
+        if self.runtime_id not in EFFORT_RUNTIMES: effort=None  # nothing to pass: the receipt names none
         # One output directory per task: when the dispatcher passes its run directory, route.json and
         # result.json land together; a standalone adapter derives its own from its root.
         run=Path(run_dir) if run_dir is not None else _run_dir(self.artifact_root,p.task_id)
@@ -297,7 +306,7 @@ class CommandAdapter:
         # Receipts keep only its digest (protocol: sensitive goal text is not copied into
         # durable receipts).
         text=self._brief(p)
-        facts={"brief_sha256":_digest(text),"folder_sha256":_digest(str(self.working_directory)),"mode":"write" if p.write_required else "read-only","model":model,
+        facts={"brief_sha256":_digest(text),"folder_sha256":_digest(str(self.working_directory)),"mode":"write" if p.write_required else "read-only","model":model,"effort":effort,
                **{k:p.metadata[k] for k in ("tier","model_alias","model_note","proposal","route_sha256") if p.metadata.get(k)}}
         result=run/"result.json"
         def finish(status,exit_code,final,error=None,**extra):
@@ -307,7 +316,7 @@ class CommandAdapter:
             return DispatchResult(p.task_id,p.route_id,status,p.target_runtime,p.target_agent,exit_code,final,str(result),error=error,metadata={**facts,**extra})
         stdin=text if self.runtime_id!="antigravity" else json.dumps({"event":"user","message":{"content":text}},ensure_ascii=False)+"\n"
         before=_changed_state(self.working_directory) if p.write_required else None
-        try: done=run_program(self._command(program,run,model,p.write_required),stdin,p.timeout_seconds,self.working_directory,self._environment())
+        try: done=run_program(self._command(program,run,model,p.write_required,effort),stdin,p.timeout_seconds,self.working_directory,self._environment())
         except (OSError, ValueError) as exc: return finish(DispatchStatus.FAILED,None,"",str(exc) or type(exc).__name__)
         extra={}
         if p.write_required:
@@ -423,23 +432,26 @@ def _earlier_verdicts(path:Path)->list[dict]:
     except (OSError, ValueError): return []
     if not isinstance(old,dict): return []
     kept=old.get("earlier") if isinstance(old.get("earlier"),list) else []
-    return [*kept,{k:old[k] for k in ("verdict","reason","verifier_runtime","model") if old.get(k)}][-20:]
+    return [*kept,{k:old[k] for k in ("verdict","reason","verifier_runtime","model","effort") if old.get(k)}][-20:]
 
 class AgentDispatcher:
     def __init__(self,registry:RouteRegistry,adapters:dict[str,RuntimeAdapter]|None=None,artifact_root:str|Path|None=None):
         self.registry=registry; self.adapters=adapters or {}
         self.artifact_root=dispatch_root(artifact_root)
     def _worker_model(self,goal:str,runtime_id:str,risk:str,role:str|None=None)->dict[str,str]:
-        """Tier and model for the worker, from the classifier and the catalogue that every other client uses.
+        """Tier, model and effort for the worker, from the classifier and the catalogue that every other client uses.
         Without a usable catalogue no model flag is passed: the program's own default runs, and the receipt says so."""
         from .claude_model_router import ClaudeModelPolicy, route
-        from .unified_route import ROOT, native_model, tier_word
+        from .unified_route import ROOT, native_model, tier_word, work_effort
         policy=ClaudeModelPolicy.from_file()
-        alias=route(policy,goal,risk=risk,role=role).model
+        decision=route(policy,goal,risk=risk,role=role)
+        alias=decision.model
         rt=self.registry.runtimes[runtime_id]
         if rt.model_local: return {"tier":rt.quality.name.lower()}
         name,note=(alias,None) if rt.id=="claude_code" else native_model(ROOT,rt.id,alias)
-        return {"tier":tier_word(policy,alias),"model_alias":alias,**({"model":name} if name else {}),
+        # a started program is a helper of the session that dispatched it
+        effort=work_effort(decision.task_class,decision.effort,helper=True,reviewer=role=="reviewer")
+        return {"tier":tier_word(policy,alias),"model_alias":alias,"effort":effort,**({"model":name} if name else {}),
                 **({"model_note":note or "no model name known for this runtime"} if not name else {})}
     def make_packet(self,decision:RouteDecision,goal:str,source_agent:str,acceptance_criteria:tuple[str,...]=(),constraints:tuple[str,...]=(),memory_refs:tuple[str,...]=(),timeout_seconds:int=3600)->WorkPacket:
         if decision.status==RouteStatus.BLOCKED or not decision.primary: raise DispatchError("route is not dispatchable")
@@ -558,7 +570,7 @@ class AgentDispatcher:
         adapter=self._adapter(rt,timeout_seconds)
         done=adapter.dispatch(check,run_dir=run/"verifier") if _accepts_run_dir(adapter) else adapter.dispatch(check)
         if done.status!=DispatchStatus.COMPLETED: return blocked(f"the verifier did not finish: {(done.error or done.status.value)[:500]}")
-        facts={"model":check.metadata.get("model"),"tier":check.metadata.get("tier"),"answer":done.final_message}
+        facts={"model":check.metadata.get("model"),"effort":done.metadata.get("effort"),"tier":check.metadata.get("tier"),"answer":done.final_message}
         verdict=_verdict(done.final_message,token)
         if verdict is None: return blocked("the verifier gave no clear verdict",**facts)
         return close(verdict,"the verifier's own verdict",**facts)

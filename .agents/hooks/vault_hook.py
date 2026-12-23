@@ -1014,9 +1014,17 @@ def session_context(runtime: str) -> str:
             "need by its path, .agents/skills/<name>/SKILL.md; do not read the list of skills.") + dialect.get("helpers", "")
 
 
+def shared_route(runtime: str, text: str, *, local_only: bool = False, cloud_ok: bool = False):
+    """(the shared router's answer, the function that renders its line); also asked by the Antigravity prompt hook."""
+    sys.path.insert(0, str(PACKAGES))
+    from routing.unified_route import render_line, unified_route  # noqa: E402
+    return unified_route(text, runtime=runtime, local_only=local_only, cloud_ok=cloud_ok), render_line
+
+
 def prompt_context(runtime: str, call: Call) -> str:
-    """The route of the owner's prompt as one line, or "" (short answers, slash commands, machine-made turns). With the
-    mark #local there is always a line: nothing else tells these runtimes that the work stays here."""
+    """The route of the owner's prompt as one line, or "" (short answers, slash commands, machine-made turns, and a route
+    that says nothing: the session does the work, with no skill, no reviewer and no mark). With the mark #local there is
+    always a line: nothing else tells these runtimes that the work stays here."""
     if call.agent:  # a helper agent's brief is not a prompt of the owner
         return ""
     shared = _load("_vault_hook_shared", ROUTER_LIB / "hook_shared.py")
@@ -1028,10 +1036,8 @@ def prompt_context(runtime: str, call: Call) -> str:
     if not local and (prompt.startswith("/") or len(prompt.split()) < 4):
         return ""
     try:
-        sys.path.insert(0, str(PACKAGES))
-        from routing.unified_route import render_line, unified_route  # noqa: E402
-        answer = unified_route(text, runtime=DIALECTS[runtime]["router_name"], local_only=local,
-                               cloud_ok=not local and "#cloud" in shared.owner_marks(text, typed)[0])
+        cloud = not local and "#cloud" in shared.owner_marks(text, typed)[0]
+        answer, render_line = shared_route(DIALECTS[runtime]["router_name"], text, local_only=local, cloud_ok=cloud)
         if answer.get("status") == "error":
             raise ValueError(answer.get("reason"))
     except Exception as exc:  # noqa: BLE001 - the mark does not need the router
@@ -1040,6 +1046,9 @@ def prompt_context(runtime: str, call: Call) -> str:
         return (f"vault-route: run_in=local (#local: no helper agent and no cloud model for this work; class unknown:"
                 f" {type(exc).__name__})")
     skill = answer.get("skill") or {}
+    if (not (local or cloud or skill) and answer.get("status") == "ok" and answer.get("run_in") == "main"
+            and not (answer.get("verify") or {}).get("required")):
+        return ""
     return render_line(answer) + (f" (read {skill['path']})" if skill.get("path") else "")
 
 

@@ -728,6 +728,21 @@ def test_a_prompt_gets_the_shared_route_in_the_runtimes_model_names(runtime, mod
     assert line.startswith("vault-route: class=implement") and f"model={model}" in line and "\n" not in line
 
 
+@pytest.mark.parametrize("runtime", ["codex", "gemini"])
+def test_a_route_that_says_nothing_adds_no_line(runtime):
+    """The session does the work, with no skill, no reviewer and no mark: a line would tell it nothing."""
+    goal = "propose an architecture for the sync service and explain the trade-offs"
+
+    def said(prompt):
+        return context_of(runtime, vh.answer_for(runtime, PROMPT_EVENT[runtime], {"prompt": prompt}))
+
+    assert said(goal) == ""
+    assert "run_in=main" in said(f"#cloud {goal}")
+    assert "run_in=local" in said(f"#local {goal}")
+    assert "verify=yes" in said("deploy the release to production and migrate the database")
+    assert "skill=analist-juridic" in said("analizeaza conformitatea formularului cu GDPR")
+
+
 CONTRACT = "Summarize the signed contract in this folder and do not send it to any cloud service"
 
 

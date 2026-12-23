@@ -63,10 +63,12 @@ def run(tmp_path, runtime_id="claude_code", goal="say something", timeout=30, **
     rt = REG.runtimes[runtime_id]
     folder = options.pop("cwd", tmp_path)
     write = options.pop("write", False)
+    effort = options.pop("effort", None)
     adapter = CommandAdapter(runtime_id, rt.adapter_ref, rt.model, artifact_root=tmp_path / "out", executable=rt.executable,
                              working_directory=folder, endpoint=rt.endpoint, **options)
     packet = WorkPacket("task-1", "route-1", "test", "agent", runtime_id, "profile", "command", goal, timeout_seconds=timeout,
-                        write_required=write, metadata={"model": "some-model", "tier": "standard"})
+                        write_required=write,
+                        metadata={"model": "some-model", "tier": "standard", **({"effort": effort} if effort else {})})
     result = adapter.dispatch(packet)
     stored = json.loads(Path(result.result_path).read_text(encoding="utf-8")) if result.result_path else None
     return result, stored
@@ -92,17 +94,20 @@ def test_the_goal_arrives_unchanged_on_standard_input_and_nowhere_else(program, 
 @posix_only
 def test_every_program_gets_its_read_only_flag_and_the_model(program, tmp_path):
     expected = {
-        "codex": ["exec", "--json", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-m", "some-model", "-o",
+        "codex": ["exec", "--json", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-m", "some-model", "-c",
+                  "model_reasoning_effort=medium", "-o",
                   str((tmp_path / "out" / "ai-memory-vault-dispatch" / "task-1" / "final.txt").resolve()), "-"],
-        "claude_code": ["-p", "--output-format", "text", "--permission-mode", "plan", "--model", "some-model"],
+        "claude_code": ["-p", "--output-format", "text", "--permission-mode", "plan", "--model", "some-model",
+                        "--effort", "medium"],
         "gemini_cli": ["-m", "some-model", "--approval-mode", "plan", "-o", "json"],
         "antigravity": ["--input-format", "stream-json", "--output-format", "stream-json", "--mode", "plan", "--model", "some-model"],
         "local_llm": ["run", REG.runtimes["local_llm"].model],
     }
     for runtime_id, args in expected.items():
         program(PROGRAM[runtime_id], ANSWER[PROGRAM[runtime_id]])
-        _, stored = run(tmp_path, runtime_id)
+        _, stored = run(tmp_path, runtime_id, effort="medium")
         assert program.call()["argv"][1:] == args
+        assert stored["effort"] == ("medium" if runtime_id in ("codex", "claude_code") else None)
         assert stored["mode"] == "read-only" and stored["model"] == args[-1 if runtime_id == "local_llm" else args.index("some-model")]
     assert program.call()["host"] == REG.runtimes["local_llm"].endpoint
 
@@ -258,6 +263,35 @@ def test_a_strange_model_name_is_not_put_on_a_command_line(tmp_path, monkeypatch
     monkeypatch.setattr(D, "run_program", lambda *a, **k: pytest.fail("started"))
     packet = WorkPacket("t", "r", "s", "a", "codex", "p", "command", "g", metadata={"model": model})
     assert CommandAdapter("codex", artifact_root=tmp_path, working_directory=tmp_path).dispatch(packet).status is DispatchStatus.FAILED
+
+
+@pytest.mark.parametrize("runtime_id", ["codex", "claude_code", "gemini_cli"])
+@pytest.mark.parametrize("effort", ["max", "High", "low -c x=1", "high\n", "--yolo", "", 3, ["low"]])
+def test_a_strange_effort_is_not_put_on_a_command_line(tmp_path, monkeypatch, runtime_id, effort):
+    monkeypatch.setattr(D.shutil, "which", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(D, "run_program", lambda *a, **k: pytest.fail("started"))
+    packet = WorkPacket("t", "r", "s", "a", runtime_id, "p", "command", "g", metadata={"effort": effort})
+    result = CommandAdapter(runtime_id, artifact_root=tmp_path, working_directory=tmp_path).dispatch(packet)
+    assert result.status is DispatchStatus.FAILED and result.error == "invalid effort"
+
+
+@posix_only
+@pytest.mark.parametrize("runtime_id", ["codex", "claude_code", "gemini_cli", "antigravity"])
+@pytest.mark.parametrize("goal, effort", [
+    ("find which files import the router", "low"), ("review the diff of the parser", "high"),
+    ("propose an architecture for the sync service and explain the trade-offs", "high")])  # xhigh is the main session's
+def test_the_program_is_started_with_the_effort_of_the_work(program, tmp_path, runtime_id, goal, effort):
+    program(PROGRAM[runtime_id], ANSWER[PROGRAM[runtime_id]])
+    result, packet = dispatch(tmp_path, goal, runtime_id)
+    assert result.status is DispatchStatus.COMPLETED, result.error
+    assert packet.metadata["effort"] == effort
+    argv = program.call()["argv"]
+    passed = {"codex": ("-c", f"model_reasoning_effort={effort}"), "claude_code": ("--effort", effort)}.get(runtime_id)
+    stored = json.loads(Path(result.result_path).read_text(encoding="utf-8"))
+    if passed:
+        assert argv[argv.index(passed[0]) + 1] == passed[1] and stored["effort"] == effort
+    else:
+        assert not [a for a in argv if "effort" in a or a == "-c"] and stored["effort"] is None
 
 
 @pytest.mark.parametrize("model", ["qwen3-coder:480b-cloud", "gpt-oss:cloud"])

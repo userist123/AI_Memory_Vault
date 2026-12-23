@@ -40,7 +40,7 @@ MAIN_CHAT_MODELS = frozenset({"inherit", "pro"})
 SUBAGENT_MODEL_BY_CLASS = {
     "summarize": "flash_lite",
     "mechanical": "flash_lite",
-    "explore": "flash",
+    "explore": "flash_lite",
     "implement": "flash",
     "review": "flash",
     "design": "flash",
@@ -60,11 +60,11 @@ ROUTER_MODULES = ("cognitive_core.route_cli", "routing.route_cli")
 ROUTER_OPTIONS = {
     **dict.fromkeys(("--local-only", "--research", "--code-exec", "--visual", "--write", "--tool-use", "--verify",
                      "--execute")),
-    **dict.fromkeys(("--goal", "--capability", "--runtime", "--agent", "--subagent", "--host", "--source-agent",
+    **dict.fromkeys(("--goal", "--capability", "--runtime", "--agent", "--subagent", "--client", "--host", "--source-agent",
                      "--accept"), ()),
     "--risk": ("low", "medium", "high", "critical"), "--min-quality": ("light", "standard", "heavy", "frontier"),
 }
-ADVISE_OPTIONS = {"--goal": (), "--host": (), "--local-only": None}
+ADVISE_OPTIONS = {"--goal": (), "--client": (), "--host": (), "--local-only": None}
 ROUTE_TOOL = ("vault-memory", "vault_route")  # MCP server and tool
 MAX_LOG_BYTES = 1_000_000
 READ_TOOLS = frozenset({"read_file", "view_file", "list_dir", "grep_search", "find_by_name"})
@@ -243,12 +243,13 @@ def handle_pre_invocation(payload: dict) -> dict | None:
         return tell(brief, _persist(session_id, prompt, privacy))
 
     saved = _persist(session_id, prompt, privacy, d, direct=direct)
-    msg = f"[cost-router:antigravity] {route.one_line(d)}"
     if private:
-        msg += f"; {ends}. "
+        msg = f"[cost-router:antigravity] {route.one_line(d)}; {ends}. "
     else:
-        sub_model = SUBAGENT_MODEL_BY_CLASS.get(d.task_class, "flash")
-        msg += (f" (subagent_model={sub_model}, distinct from main chat). "
+        line, role = _shared_line(text, d, "cloud_ok" in privacy)
+        # work that the shared router gives to a reviewer is no look-up, whatever its words say
+        sub_model = SUBAGENT_MODEL_BY_CLASS.get("review" if role == "reviewer" else d.task_class, "flash")
+        msg = (f"[cost-router:antigravity] {line} (subagent_model={sub_model}, distinct from main chat). "
                 "Subagents MUST NOT use Model='inherit' or the main chat model; use 'flash' or 'flash_lite'. ")
     msg += (
         "Write to the owner in Romanian: replies, commit messages, PR titles, descriptions and comments. "
@@ -262,6 +263,33 @@ def handle_pre_invocation(payload: dict) -> dict | None:
         msg += (f" Before a subagent other than `research`, call the tool vault_route or run `{ROUTER_COMMAND}` on its own,"
                 " from the repository root, with the task filled in.")
     return tell(msg, saved)
+
+
+def _in_vault_checkout() -> bool:
+    return HERE == REPO / ".agents" / "skills" / "cost-router" and (REPO / "03_IMPLEMENTATION" / "packages").is_dir()
+
+
+def _adapter():
+    """The hook of the other programs, loaded from this repository, never from the workspace a payload names."""
+    spec = importlib.util.spec_from_file_location("_vault_hook", REPO / ".agents" / "hooks" / "vault_hook.py")
+    adapter = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = adapter
+    spec.loader.exec_module(adapter)
+    return adapter
+
+
+def _shared_line(text: str, d, cloud_ok: bool) -> tuple[str, str]:
+    """(the route line every runtime gets, the role in it), without a model name: the subagent's model is named by this
+    hook. A copy installed outside the vault has no shared router and says the class alone, with no role."""
+    try:
+        if _in_vault_checkout():
+            answer, render_line = _adapter().shared_route("antigravity", text, cloud_ok=cloud_ok)
+            # "local" where this hook follows no privacy wish (one buried in a long text) would contradict its own line
+            if answer.get("status") != "error" and answer.get("run_in") != "local":
+                return render_line({**answer, "native_model": None}), str(answer.get("role") or "")
+    except Exception:  # noqa: BLE001 - the plain line below still says what the work is
+        pass
+    return f"class={d.task_class} ({d.confidence})", ""
 
 
 def _classify_subagent_entry(entry: dict, parent_state: dict | None) -> tuple[str, str]:
@@ -280,7 +308,7 @@ def _classify_subagent_entry(entry: dict, parent_state: dict | None) -> tuple[st
     if parent_state:
         t_cls = str(parent_state.get("task_class") or "implement")
         return t_cls, SUBAGENT_MODEL_BY_CLASS.get(t_cls, "flash")
-    return "explore", "flash"
+    return "explore", SUBAGENT_MODEL_BY_CLASS["explore"]
 
 
 def _heavy_models() -> dict:
@@ -572,14 +600,10 @@ def _handle_run_command(payload: dict, tool_args: dict) -> dict | None:
 def _guard_answer(payload: dict | None) -> dict | None:
     """The integrity guard's answer to a tool call, or None where this file is not part of the vault's checkout.
     The adapter is loaded from this repository, never from the workspace the payload names."""
-    if HERE != REPO / ".agents" / "skills" / "cost-router" or not (REPO / "03_IMPLEMENTATION" / "packages").is_dir():
+    if not _in_vault_checkout():
         return None
     try:
-        spec = importlib.util.spec_from_file_location("_vault_hook", REPO / ".agents" / "hooks" / "vault_hook.py")
-        adapter = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = adapter
-        spec.loader.exec_module(adapter)
-        return adapter.answer_for("antigravity", "PreToolUse", payload)
+        return _adapter().answer_for("antigravity", "PreToolUse", payload)
     except (Exception, SystemExit) as exc:
         call = (payload or {}).get("toolCall")
         if isinstance(call, dict) and call.get("name") in READ_TOOLS:

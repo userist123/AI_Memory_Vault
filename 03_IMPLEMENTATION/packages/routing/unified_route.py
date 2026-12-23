@@ -5,6 +5,7 @@
   - the runtime's own model name from 04_CONFIG/provider_native_catalogues.json;
   - the agent, runtime and verifier from `AgentRouter` (04_CONFIG/agent_router.json);
   - the specialist from the cost-router's registry (compiled in memory from the shipped entries).
+`effort` is the classifier's effort for the routed work and stands beside the model.
 
 It is advice: nothing is executed, dispatched, written or sent, and no model is called.
 
@@ -48,6 +49,8 @@ _ROLE_BY_CLASS = {"explore": "explorer", "summarize": "explorer", "implement": "
 # The helper file of each role; `Explore` is the spelling of Claude Code.
 _HELPER_BY_ROLE = {"explorer": "explore", "worker": "vault-worker", "reviewer": "vault-reviewer"}
 MAX_NAME = 40  # a longer name is left out of the line rather than cut
+_EFFORT_ORDER = ("low", "medium", "high", "xhigh", "max")
+_MAIN_EFFORT_CLASSES = ("design", "frontier", "unclassified")  # their policy effort is meant for a main session
 _RUNTIME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
 
 
@@ -155,7 +158,8 @@ def _helper(root: Path, runtime: str, name: Optional[str]) -> Optional[str]:
 
 def _specialist(root: Path, goal: str, task_class: str, runtime: str,
                 local: bool) -> Optional[dict[str, str]]:
-    """{id, path} of the matching specialist, with `agent` when it is a helper agent itself, or None."""
+    """{id, path} of the matching specialist, with `agent` when it is a helper agent itself and `runs` when it runs
+    what it works on, or None."""
     try:
         module = _specialists_module()
         # a checkout holds no compiled registry: without a path the selector compiles the shipped entries itself
@@ -171,7 +175,9 @@ def _specialist(root: Path, goal: str, task_class: str, runtime: str,
         path, agent = files[chosen["id"]], entries[chosen["id"]].get("subagent_type")
         if agent:  # the file that was found names the helper; Claude Code is addressed by its registry spelling
             agent = _helper(root, runtime, agent if runtime == "claude_code" else Path(path).stem)
-        return {"id": chosen["id"], "path": path, **({"agent": agent} if agent else {})}
+        runs = bool((entries[chosen["id"]].get("authority") or {}).get("execute"))
+        return {"id": chosen["id"], "path": path, **({"agent": agent} if agent else {}),
+                **({"runs": True} if runs else {})}
     except Exception:  # noqa: BLE001 - a specialist is optional; the route does not depend on it
         return None
 
@@ -222,7 +228,8 @@ def _vault_agent(registry: RouteRegistry, policy: ClaudeModelPolicy, goal: str, 
 def _answer(runtime: str, **values: Any) -> dict[str, Any]:
     out: dict[str, Any] = {
         "schema": SCHEMA, "status": "error", "reason": None, "task_class": None, "risk": None, "tier": None,
-        "claude_model": None, "native_model": None, "runtime": runtime, "run_in": None, "role": None, "agent": None,
+        "claude_model": None, "native_model": None, "effort": None,
+        "runtime": runtime, "run_in": None, "role": None, "agent": None,
         "verify": {"required": False, "role": None, "agent": None, "reason": None}, "skill": None, "vault_agent": None,
         "applied_rules": [], "policy_version": None, "policy_sha256": None,
     }
@@ -233,6 +240,17 @@ def _answer(runtime: str, **values: Any) -> dict[str, Any]:
 def tier_word(policy: ClaudeModelPolicy, alias: str) -> str:
     rank = policy.rank(alias)
     return "light" if rank <= 1 else "standard" if rank == 2 else "heavy"
+
+
+def work_effort(task_class: str, effort: str, *, helper: bool, reviewer: bool) -> str:
+    """The classifier's effort as the one who does the work gets it: a helper agent gets at most `high` for design,
+    frontier and unclassified work, a reviewer never less than `high`."""
+    if effort not in _EFFORT_ORDER:
+        return effort
+    rank, high = _EFFORT_ORDER.index(effort), _EFFORT_ORDER.index("high")
+    if (helper and task_class in _MAIN_EFFORT_CLASSES and rank > high) or (reviewer and rank < high):
+        return "high"
+    return effort
 
 
 def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = False, cloud_ok: bool = False,
@@ -306,6 +324,13 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
         why += "; independent review in a fresh context"
     skill = _specialist(root, goal, decision.task_class, name, local)
     specialist_agent = skill.pop("agent", None) if skill else None
+    runs = skill.pop("runs", False) if skill else False
+    reviews = role == "reviewer"
+    # A skill without a helper agent of its own is followed by the session itself. A review keeps its reviewer when
+    # the skill works on something that runs (code); a skill that only reads and writes text, a legal one, does not.
+    if skill and not specialist_agent and role != "main" and not (reviews and runs):
+        role, run_in = "main", "main"
+        rules.append("skill:main_session")
     agent = None
     if run_in == "subagent" and not local:  # a hosted helper is not local work
         if specialist_agent:
@@ -313,10 +338,12 @@ def unified_route(goal: str, *, runtime: str = "unknown", local_only: bool = Fal
         else:
             agent = _helper(root, name, _HELPER_BY_ROLE.get(role))
     verifier = _helper(root, name, _HELPER_BY_ROLE["reviewer"]) if why and not local else None
+    effort = None if local else work_effort(decision.task_class, decision.effort,
+                                            helper=run_in == "subagent", reviewer=reviews)
     return _answer(
         name, status="blocked" if blocked else "ok", reason=blocked,
         task_class=decision.task_class, risk=risk, tier=tier_word(policy, decision.model),
-        claude_model=None if local else decision.model, native_model=native,
+        claude_model=None if local else decision.model, native_model=native, effort=effort,
         run_in="local" if local else run_in, role=role, agent=agent,
         verify={"required": why is not None, "role": "reviewer" if why else None, "agent": verifier, "reason": why},
         skill=skill, vault_agent=vault_agent,
@@ -346,7 +373,9 @@ def render_line(d: Any) -> str:
     optional = []  # left out whole, the first one first, when the line would be too long
     model = d.get("native_model") or (d.get("claude_model") if str(d.get("runtime")).startswith("claude") else None)
     if model:  # another runtime without a catalogue has only the tier: "sonnet" is no model it could start
-        parts.append(f"model={_token(model)}")
+        effort = d.get("effort")  # Antigravity's model names carry the level themselves
+        level = f" effort={_token(effort, 8)}" if effort and d.get("runtime") != "antigravity" else ""
+        parts.append(f"model={_token(model)}{level}")
         optional.insert(0, parts[-1])
     parts.append(f"verify={'yes' if verify.get('required') else 'no'}")
     if d["status"] == "blocked":
