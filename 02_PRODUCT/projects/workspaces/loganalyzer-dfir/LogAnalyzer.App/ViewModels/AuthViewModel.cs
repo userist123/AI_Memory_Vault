@@ -105,7 +105,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var s = Session;
             CurrentUser = s is null ? "(nicio sesiune)" : $"{s.Account} - {(s.Role == AuthRole.Administrator ? "administrator global" : "operator")}{(s.IsPrimaryAdmin ? " (principal)" : "")} - " +
-                          (s.Mode == SignInMode.Card ? $"card {s.CardThumbprint?[..Math.Min(12, s.CardThumbprint.Length)]} în {s.CardReader}" : "cont + parolă") + $" - de la ora {TableClock.Instance.Format(s.SignedInUtc, "HH:mm:ss")} ({TableClock.Instance.Name})";
+                          (s.Mode == SignInMode.Card ? $"card {s.CardThumbprint?[..Math.Min(12, s.CardThumbprint.Length)]} în {s.CardReader}" : "cont + parolă") + $" - din {LogAnalyzer.Dfir.Language.StationClock.Romanian(s.SignedInUtc, "HH:mm:ss")}, ora României";
             IsAdministrator = s?.IsAdministrator == true;
             IsPrimaryAdmin = s?.IsPrimaryAdmin == true;
             var svc = AuthApp.Service;

@@ -17,8 +17,8 @@ public sealed record AcquisitionRunRow(
     IReadOnlyList<AcquisitionCollectorRow> Collectors)
 {
     /// <summary>Local time for the grid ("—" when the record could not be trusted).</summary>
-    public string StartLocalText => StartUtc is { } t ? t.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "—";
-    public string EndLocalText => EndUtc is { } t ? t.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "—";
+    public string StartLocalText => StartUtc is { } t ? Language.StationClock.Shown(t) : "—";
+    public string EndLocalText => EndUtc is { } t ? Language.StationClock.Shown(t) : "—";
     /// <summary>False for a record that is unregistered, modified, invalid or unreadable: only the reason is shown for it.</summary>
     public bool IsTrusted => StartUtc is not null;
 }
@@ -64,7 +64,7 @@ public static class AcquisitionRunOverview
         IReadOnlyDictionary<string, string>? knownActualHashes = null, IReadOnlyDictionary<string, string>? registeredOutputs = null)
     {
         var inspected = AcquisitionRunVerifier.Inspect(ws, ct, knownActualHashes, registeredOutputs);
-        var when = $" (verificare din {DateTimeOffset.Now:dd.MM.yyyy HH:mm})";
+        var when = $" (verificare din {Language.StationClock.Romanian(DateTimeOffset.Now, "dd.MM.yyyy HH:mm")}, ora României)";
         var rows = new List<AcquisitionRunRow>();
         if (inspected.FolderProblem is { } fp)
         {

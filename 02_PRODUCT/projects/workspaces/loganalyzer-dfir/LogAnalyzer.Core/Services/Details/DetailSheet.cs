@@ -30,7 +30,7 @@ namespace LogAnalyzer.Core.Services.Details
         public object? Source { get; init; }
 
         public string TimeText => TimeUtc is { } t
-            ? $"{t:yyyy-MM-dd HH:mm:ss} UTC  ·  {TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(t, DateTimeKind.Utc), TimeZoneInfo.Local):yyyy-MM-dd HH:mm:ss} ora locală"
+            ? $"{t:yyyy-MM-dd HH:mm:ss} UTC  ·  {LogAnalyzer.Dfir.Language.StationClock.Romanian(new DateTimeOffset(DateTime.SpecifyKind(t, DateTimeKind.Utc)), "yyyy-MM-dd HH:mm:ss")} ora României"
             : "fără timestamp (nu se completează cu ora curentă)";
 
         public string ToPlainText()

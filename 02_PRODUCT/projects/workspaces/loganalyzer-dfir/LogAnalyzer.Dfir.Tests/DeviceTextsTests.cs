@@ -51,7 +51,7 @@ public sealed class DeviceTextsTests
         var rows = DeviceDetails.For(new DeviceAssessment(device, RegisterMatch.NotRegistered, "", "v", "w"));
         var hours = rows.Where(r => r.Value.Contains("2027-03-01") || r.Label.Contains("2027-03-01")).ToList();
         Assert.Equal(3, hours.Count);
-        Assert.All(hours, r => Assert.Contains("ora stației", r.Label + r.Value));
+        Assert.All(hours, r => Assert.Contains("(România)", r.Label + r.Value));
     }
 
     [Fact]

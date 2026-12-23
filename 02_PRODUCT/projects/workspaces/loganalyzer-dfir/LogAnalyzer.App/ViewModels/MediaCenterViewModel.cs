@@ -19,7 +19,7 @@ namespace LogAnalyzer.UI.ViewModels
     /// <summary>One line of the live feed: when, what happened, which device, and its verdict against the media register.</summary>
     public sealed record LiveDeviceEntry(DateTimeOffset TimeUtc, string What, string Device, string Serial, string Verdict, bool NeedsAttention)
     {
-        public string TimeText => TimeUtc.ToLocalTime().ToString("HH:mm:ss");
+        public string TimeText => LogAnalyzer.Dfir.Language.StationClock.Shown(TimeUtc, "HH:mm:ss");
     }
 
     /// <summary>Result line of the quick check of one inserted removable volume, shown on the medium card.</summary>

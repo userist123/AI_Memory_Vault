@@ -315,12 +315,13 @@ namespace LogAnalyzer.UI.ViewModels
     {
         public static string Format(ProcessIncident i)
         {
-            string L(DateTimeOffset? t) => t is { } v ? TimeZoneInfo.ConvertTime(v, TimeZoneInfo.Local).ToString("yyyy-MM-dd HH:mm:ss") : "—";
+            string L(DateTimeOffset? t) => t is { } v ? LogAnalyzer.Dfir.Language.CaseClock.AtSeconds(v, LogAnalyzer.Dfir.Language.StationClock.Romania) : "—";
             var sb = new StringBuilder();
             var s = i.Scan;
             sb.AppendLine($"{i.IncidentId} — {Path.GetFileName(i.ProgramPath)} — {ContainmentText.State(i)}");
             foreach (var line in ContainmentText.Verification("Re-verificarea izolării", i.Verification)) sb.AppendLine(line);
             if (i.ReleaseVerification is not null) foreach (var line in ContainmentText.Verification("Re-verificarea ridicării", i.ReleaseVerification)) sb.AppendLine(line);
+            sb.AppendLine("Orele sunt ale României, cu ora UTC în paranteze.");
             sb.AppendLine($"Declanșator: {SecretMask.Apply(i.Trigger)}");
             sb.AppendLine($"Izolat la: {L(i.CreatedUtc)}   Suspendat: {(i.ProcessSuspended ? "da" : "nu")}");
             sb.AppendLine($"Cale: {i.ProgramPath}");

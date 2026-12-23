@@ -73,7 +73,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             Sets.Clear();
             foreach (var s in loaded)
-                Sets.Add(new HashSetRow(s.Info.Id, s.Info.Name, s.Info.Category, s.Info.EntryCount, s.Info.SourceFileName, s.Info.ImportedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+                Sets.Add(new HashSetRow(s.Info.Id, s.Info.Name, s.Info.Category, s.Info.EntryCount, s.Info.SourceFileName, LogAnalyzer.Dfir.Language.StationClock.Shown(s.Info.ImportedUtc),
                     string.Join(", ", s.Info.Algorithms), s.Info.CoversEvidenceSamples));
             Problems.Clear();
             foreach (var p in problems) Problems.Add(p);

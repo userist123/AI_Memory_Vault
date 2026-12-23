@@ -15,6 +15,13 @@ namespace LogAnalyzer.Core.Services.Network
     /// </summary>
     public static class LivePlain
     {
+        /// <summary>The sentence of a live alert, told on Romania's clock whatever the zone of this computer, and saying so.</summary>
+        public static string InRomanianTime(DetectedIssue issue, ParsedEvent ev)
+        {
+            var sentence = Tell(issue, ev, LogAnalyzer.Dfir.Language.StationClock.Romania);
+            return sentence.Length == 0 || ev.TimeCreated == default ? sentence : sentence + " (Ora din această frază este ora României.)";
+        }
+
         public static string Tell(DetectedIssue issue, ParsedEvent ev, TimeZoneInfo zone)
         {
             string? F(string name) => EventFields.Xml(ev.XmlData, name);
