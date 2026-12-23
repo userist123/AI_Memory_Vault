@@ -109,6 +109,18 @@ public sealed class SearchBoxTests : IDisposable
     }
 
     [Fact]
+    public void A_clients_word_finds_the_other_names_of_the_same_thing_also_in_the_timeline_of_the_case()
+    {
+        var result = OpenCase();
+        result.Findings.Add(new Finding { FindingId = "F-0003", RuleId = "R", Title = "Fișiere șterse", Description = "d", Severity = Severity.Low, Classification = Classification.Candidate });
+        result.Timeline.Add(new TimelineEvent { Time = Timestamp.Unknown(), Source = "USN", EvidenceId = "EV-2", Summary = "File deleted: raport.docx" });
+        var answer = SearchFor("stergere");
+        Assert.Equal("F-0003 · Fișiere șterse", Hit(answer, SearchPlace.Finding).Title);
+        Assert.Equal("delet", Hit(answer, SearchPlace.Timeline).Target);
+        Assert.Contains("S-au căutat și formele „șters”", answer.Note);
+    }
+
+    [Fact]
     public void Typing_filters_no_page_and_reads_nothing()
     {
         _vm.SearchText = "whoami";
@@ -129,13 +141,13 @@ public sealed class SearchBoxTests : IDisposable
         Assert.Equal("Rezultate pentru „WhoAmI”", answer.Title);
         // what the case holds first; the rest is of the files loaded beside it, and says so
         Assert.Equal(["Constatările cazului deschis: 1", "Stick-uri și discuri USB din caz: 1", "Conturi din caz: 1", "Evenimente din jurnalele Windows, din fișierele încărcate, nu din caz: 30 (mai jos primele 20)",
-            "Alerte, din fișierele încărcate, nu din caz: 1", "Artefacte de registru, din fișierele încărcate, nu din caz: 1", "Reguli de detecție: 1"], answer.Groups.Select(g => g.Title));
+            "Alerte, din fișierele încărcate, nu din caz: 1", "Artefacte de registru, din fișierele încărcate, nu din caz: 1", "Reguli de detecție: 1", "Cronologia cazului deschis: 2"], answer.Groups.Select(g => g.Title));
         Assert.Contains("artefacte de registru (toate din fișierele încărcate, nu din caz); constatările", answer.Note);
         Assert.Equal(21, answer.Groups[3].Hits.Count);                  // twenty events and the line that shows all of them
         Assert.Equal("Arată toate cele 30 de evenimente în „Jurnale Windows (EVTX)”", answer.Groups[3].Hits[^1].Title);
         Assert.Contains("EID 4688", answer.Groups[3].Hits[0].Detail);
         Assert.Equal("Alertă din monitorizare", Hit(answer, SearchPlace.Alert).Title);
-        Assert.Contains("Nu s-a căutat în restul cronologiei cazului", answer.Note);
+        Assert.Contains("În cronologia cazului s-a căutat în descrierea, calea și adresa rândurilor, nu în conținutul fișierelor.", answer.Note);
     }
 
     [Fact]

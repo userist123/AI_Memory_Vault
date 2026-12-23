@@ -617,7 +617,9 @@ namespace LogAnalyzer.UI.ViewModels
             Containment = featureViews.CreateViewModel(FeatureKeys.Containment);
             DomainInvestigation = featureViews.CreateViewModel(FeatureKeys.DomainInvestigation);
             Investigation = new InvestigationViewModel(inv => featureViews.CreateViewModel(FeatureKeys.AiAnalysis, inv));
-            Investigation.StateChanged += OnInvestigationStateChanged;   // evaluation 2026-11-05: the advanced pages show the open case
+            Investigation.StateChanged += OnInvestigationStateChanged;
+            Investigation.StateChanged += (_, _) => RaiseHasLoadedData();
+            DetectedIssues.CollectionChanged += (_, _) => RaiseHasLoadedData();   // evaluation 2026-11-05: the advanced pages show the open case
             // The account's language level (default Simple) before any page reads a glossary term.
             LogAnalyzer.Dfir.Language.LanguageLevelContext.Set(_languagePreferences.Load(PreferenceAccount));
             IsExpertLevel = LogAnalyzer.Dfir.Language.LanguageLevelContext.IsExpert;
@@ -625,6 +627,7 @@ namespace LogAnalyzer.UI.ViewModels
             Home = new HomeViewModel(Investigation, tab => OpenTab(tab), profile: RoleProfile, quickControl: StationControl);
             // 2026-10-22 PC walkthrough: the status bar follows the last control or investigation instead of staying on „Nicio analiză încă.”
             LogAnalyzer.UI.Services.CollectAllState.Instance.ActivityRecorded += line => StatusMessage = ActivityStatusLine(line, AuditHealth.HasWarning ? AuditHealth.Warning : null);
+            LogAnalyzer.UI.Services.CollectAllState.Instance.ActivityRecorded += _ => _activityLine = StatusMessage;
             // G3: „Colectează tot” anywhere in the window runs the complete collection and analysis for the role; the control station also runs its control.
             LogAnalyzer.UI.Services.CollectAllState.Handler = async () =>
             {
@@ -1410,6 +1413,7 @@ namespace LogAnalyzer.UI.ViewModels
                     StatusMessage = $"Eroare la citirea directorului: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}";
                     return;
                 }
+                if (TakesTheFolderToTheCase(dialog.FolderName, files)) return;
                 await ProcessFilesAsync(files);
             }
         }
@@ -1792,7 +1796,7 @@ namespace LogAnalyzer.UI.ViewModels
                         var copyOf = run.CopyOf(file, received.Sha256, received.Length);
                         if (copyOf is null) acceptedFiles.Add(file);
                         // the hash of the chain of custody: the file is read once for it, and the report names the same one
-                        hashesSb.AppendLine($"[SHA-256] {received.Sha256}  |  {Path.GetFileName(file)} ({received.Length:N0} bytes{(copyOf is null ? "" : $", copie a fișierului „{copyOf}”, citită o singură dată")})");
+                        hashesSb.AppendLine($"[SHA-256] {received.Sha256}  |  {Path.GetFileName(file)} ({LogAnalyzer.Dfir.Language.RoText.Count(received.Length, "octet", "octeți")}{(copyOf is null ? "" : $", copie a fișierului „{copyOf}”, citită o singură dată")})");
                     }
                     catch (Exception ex)
                     {
@@ -1846,6 +1850,8 @@ namespace LogAnalyzer.UI.ViewModels
                 // everything is stored: what is missing now is missing for good, and a later start says the same
                 var stored = _databaseService.KnownTotals;
                 missing = $"{run.Partial(stored?.Events ?? _databaseService.GetEventsCount(null!, null!, null!), stored?.RegistryValues ?? _databaseService.GetRegistryArtifactsCount(null!))} {run.Copies}".Trim();
+                missing = $"{missing} {LeftOutFiles(skipped)}".Trim();
+                if (skipped.Count > 0) _auditService.LogAction("IMPORT_SKIPPED", LeftOutFiles(skipped, int.MaxValue));
                 KeepOrigin("", missing);
 
                 // ==========================================
@@ -1937,11 +1943,12 @@ namespace LogAnalyzer.UI.ViewModels
             if (!string.IsNullOrEmpty(run.Partial(TotalEventsCount, TotalRegistryCount))) warning.Add("Datele nu sunt întregi: vedeți rândul de deasupra paginilor.");
             if (skipped.Count > 0) warning.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(skipped.Count, "fișier de alt tip nu a fost citit", "fișiere de alte tipuri nu au fost citite")}.");
             if (warning.Count > 0) StatusMessage += " " + string.Join(" ", warning);
+            var aboutImport = warning.Count > 0 ? AboutTheImport + string.Join(" ", warning) : "";
             var notes = run.Notes;
             if (notes.Count > 0) _auditService.LogAction("IMPORT_NOTES", string.Join(" | ", notes));
-            _ = AnalyseThenSayAsync(string.Join(" ", warning));
-            if (importErrors.Count > 0 || notes.Count > 0)
-                TellTheImport(ImportReportText(importErrors, notes), importErrors.Count > 0 ? "Import incomplet" : "Import terminat",
+            _ = AnalyseThenSayAsync(aboutImport);
+            if (importErrors.Count > 0 || notes.Count > 0 || skipped.Count > 0)
+                TellTheImport(string.Join("\n\n", new[] { ImportReportText(importErrors, notes), LeftOutFiles(skipped) }.Where(t => t.Length > 0)), importErrors.Count > 0 ? "Import incomplet" : "Import terminat",
                     importErrors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
         }
 

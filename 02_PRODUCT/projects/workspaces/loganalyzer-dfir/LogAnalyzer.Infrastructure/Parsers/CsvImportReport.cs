@@ -20,6 +20,16 @@ namespace LogAnalyzer.Infrastructure.Parsers
         public static string KnownTableNames { get; } = string.Join(", ", CsvKind.All.Select(k => k.Name));
         /// <summary>How the refusal of a file with unknown columns begins.</summary>
         public const string ColumnsNotKnown = "nu recunosc coloanele";
+        /// <summary>The page that reads a file this import does not; null = none is known.</summary>
+        public static string? PageThatReads(string file)
+        {
+            string name = System.IO.Path.GetFileName(file).ToLowerInvariant(), ext = System.IO.Path.GetExtension(name);
+            bool read = ext == ".csv" ? name.Contains("usn")
+                : ext is ".pf" or ".lnk" or ".pcap" or ".pcapng" or ".hve" or ".hiv" or ".sqlite" || name is "system" or "software" or "sam" or "security" or "hosts" or "history" or "srudb.dat";
+            return read ? "Îl citește „Investigație completă (caz)”" : null;
+        }
+        /// <summary>Said of the timeline.csv of a case: it is read by opening the case, not by an import.</summary>
+        public const string CaseTimeline = "acest fișier este cronologia unui caz: deschideți cazul cu «Deschide un caz»";
         public long Read { get; internal set; }
         /// <summary>Rows cut off, too long, or with a quote that never closes.</summary>
         public long Cut { get; internal set; }
