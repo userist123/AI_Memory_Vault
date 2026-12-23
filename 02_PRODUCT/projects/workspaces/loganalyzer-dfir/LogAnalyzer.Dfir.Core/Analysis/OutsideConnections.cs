@@ -41,10 +41,31 @@ public static class OutsideConnections
             return new(FirewallLog, e, path.Equals("SEND", StringComparison.OrdinalIgnoreCase) ? true : path.Equals("RECEIVE", StringComparison.OrdinalIgnoreCase) ? false : null, src, dst, e.RemotePort, "");
         }
         if (Wp11Rules.Ev(e, Wp11Rules.Sysmon, 3))
-            return new(SysmonLog, e, F("Initiated") is { Length: > 0 } i ? i.Equals("true", StringComparison.OrdinalIgnoreCase) : null, F("SourceIp"), F("DestinationIp"), Number(F("DestinationPort")), WinPath.GetFileName(F("Image")));
+            return F("DestinationIp").Length == 0 ? Bare(SysmonLog, e)
+                : new(SysmonLog, e, F("Initiated") is { Length: > 0 } i ? i.Equals("true", StringComparison.OrdinalIgnoreCase) : null, F("SourceIp"), F("DestinationIp"), Number(F("DestinationPort")), WinPath.GetFileName(F("Image")));
         if (Wp11Rules.Ev(e, "Security", 5156))
-            return new(SecurityLog, e, F("Direction") switch { "%%14593" => true, "%%14592" => false, _ => null }, F("SourceAddress"), F("DestAddress"), Number(F("DestPort")), WinPath.GetFileName(F("Application")));
+            return F("DestAddress").Length == 0 ? Bare(SecurityLog, e) : new(SecurityLog, e, F("Direction") switch { "%%14593" => true, "%%14592" => false, _ => null }, F("SourceAddress"), F("DestAddress"), Number(F("DestPort")), WinPath.GetFileName(F("Application")));
         return null;
+    }
+
+    /// <summary>
+    /// A connection of a reopened case: only the columns of timeline.csv, as <see cref="Kept"/> wrote them. An outside address without a port does not say which side opened the connection,
+    /// so the row is one that keeps no address (<see cref="WithoutAddress"/>): never denied, never told as outgoing.
+    /// </summary>
+    private static Row Bare(string log, TimelineEvent e) =>
+        e.RemotePort is null && IpClassifier.IsExternal(e.RemoteIp) ? new(log, e, null, "", "", null, e.Process)
+        : new(log, e, e.RemotePort is > 0, "", e.RemoteIp, e.RemotePort, WinPath.GetFileName(e.Process));
+
+    /// <summary>
+    /// What timeline.csv must keep of a connection row, in RemoteIp and RemotePort, since it holds no fields: the other end, with its port when the connection left the network and with port 0
+    /// when an outside address did not get there by the station's own act (it came in, or it is a neighbour). Any other row keeps the two columns it has.
+    /// </summary>
+    public static (string Ip, int? Port) Kept(TimelineEvent e)
+    {
+        if (e.Fields.Count == 0 || Read(e) is not { Destination.Length: > 0, Log: SysmonLog or SecurityLog } r) return (e.RemoteIp, e.RemotePort);
+        if (LeavesTheNetwork(r)) return (r.Destination, r.Port);
+        var other = r.Outgoing == false ? r.Source : r.Destination;
+        return (other, IpClassifier.IsExternal(other) ? 0 : r.Port);
     }
 
     /// <summary>The outside addresses, the ones with the most connections first.</summary>
@@ -61,6 +82,13 @@ public static class OutsideConnections
 
     /// <summary>How many connection rows keep no address: Sysmon and Security rows of a reopened case, whose fields timeline.csv does not hold.</summary>
     public static int WithoutAddress(IEnumerable<TimelineEvent> timeline) => timeline.Select(Read).OfType<Row>().Count(r => r.Destination.Length == 0);
+
+    /// <summary>What a reopened case must say instead of denying: how many connections it holds without their address; "" when none.</summary>
+    public static string LostText(IReadOnlyList<TimelineEvent> timeline) => WithoutAddress(timeline) is > 0 and var n
+        ? $"Cazul păstrează {LostRows(n)}: dacă {(n == 1 ? "conexiunea a ieșit" : "au ieșit conexiuni")} din rețea se află numai analizând din nou cazul."
+        : "";
+
+    internal static string LostRows(int n) => LogAnalyzer.Dfir.Language.RoText.CountFem(n, "înregistrare de conexiune fără adresă", "înregistrări de conexiuni fără adresă") + $" ({SysmonLog}, {SecurityLog})";
 
     private static bool LeavesTheNetwork(Row r) =>
         r.Outgoing != false && IpClassifier.IsExternal(r.Destination) && !SameNetwork(r.Source, r.Destination)

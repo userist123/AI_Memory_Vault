@@ -622,6 +622,7 @@ public static class InvestigationReportText
         if (undetermined > 0) notChecked.Add($"{RoText.Capitalize(RoText.CountFem(undetermined, "verificare", "verificări"))} de ascundere a urmelor {(undetermined == 1 ? "este nedeterminată" : "sunt nedeterminate")} (sursa lipsește sau nu a putut fi citită).");
         if (r.DetectionsNotKept.Length > 0) notChecked.Add(r.DetectionsNotKept);
         if (r.AntiForensicsNotKept.Length > 0) notChecked.Add(r.AntiForensicsNotKept);
+        if (DeclaredIsolation.NotKnown(r.Case.Info, r.Timeline) is { Length: > 0 } notKnown) notChecked.Add(notKnown);
         if (integrity.HasNotices) notChecked.Add("Unele elemente de probă sunt goale sau de format neașteptat și nu au fost interpretate.");
         if (notChecked.Count == 0) notChecked.Add("Nicio sursă lipsă raportată pentru această analiză.");
 
@@ -718,8 +719,7 @@ public static class InvestigationReportText
         }
         if (Srum(timeline, zone) is { Length: > 0 } srum) lines.Add(srum);
         // timeline.csv keeps no fields: a case that is only reopened would tell less than on the day of the analysis, and say nothing about it
-        if (OutsideConnections.WithoutAddress(timeline) is > 0 and var lost)
-            lines.Add($"Cronologia salvată are și {RoText.CountFem(lost, "înregistrare de conexiune", "înregistrări de conexiuni")} fără adresă (Sysmon 3, Security 5156): pentru ele analizați din nou cazul.");
+        if (OutsideConnections.LostText(timeline) is { Length: > 0 } lost) lines.Add(lost);
         return lines;
     }
 
@@ -762,9 +762,12 @@ public static class InvestigationReportText
         var found = new List<string>();
         if (copies.Count > 0) found.Add($"{RoText.CountFem(copies.Count, "comandă de copiere sau de arhivare", "comenzi de copiere sau de arhivare")} pe un suport amovibil ({string.Join(", ", copies.Take(3).Select(f => f.FindingId))}{(copies.Count > 3 ? $" și încă {copies.Count - 3}" : "")})");
         if (outside.Count > 0) found.Add($"{RoText.CountFem(connections, "conexiune permisă", "conexiuni permise")} către {(outside.Count == 1 ? $"o adresă din afara rețelei, {outside[0].Ip}" : RoText.Count(outside.Count, "adresă din afara rețelei", "adrese din afara rețelei"))}");
+        // a reopened case may not keep the addresses: it never says that there was no connection when it can no longer know
+        var lost = OutsideConnections.LostText(timeline);
+        if (found.Count == 0 && lost.Length > 0) return $"{DataLeftHeading} Nu se poate spune din ce păstrează cazul. {lost} Nu s-a găsit nicio comandă de copiere pe un suport.";
         if (found.Count == 0)
             return $"{DataLeftHeading} Probele citite nu răspund: nu s-a găsit nicio comandă de copiere pe un suport și nicio conexiune permisă cu o adresă din afara rețelei. Aceasta nu dovedește că nu au plecat date.";
-        return $"{DataLeftHeading} Posibil: {string.Join(" și ", found)}. Nu se știe ce {(copies.Count > 0 ? outside.Count > 0 ? "a ajuns pe suport și nici ce s-a trimis" : "a ajuns pe suport" : "s-a trimis")}.";
+        return $"{DataLeftHeading} Posibil: {string.Join(" și ", found)}. Nu se știe ce {(copies.Count > 0 ? outside.Count > 0 ? "a ajuns pe suport și nici ce s-a trimis" : "a ajuns pe suport" : "s-a trimis")}.{(lost.Length > 0 ? " " + lost : "")}";
     }
 
     /// <summary>The line under the title of the report: the investigator named in the case and, apart from him, the account that made this document.</summary>

@@ -78,6 +78,89 @@ public sealed class OutsideConnectionsTests(DemoFixture demo) : IClassFixture<De
         Assert.Empty(Lines([], Firewall(1, "10.0.0.20")));
     }
 
+    // ---- a case written to disk and read back (review R16B-3) ----
+
+    private static TimelineEvent[] Reopened(params TimelineEvent[] live)
+    {
+        var file = Path.Combine(Path.GetTempPath(), "ladfir_v4_" + Guid.NewGuid().ToString("N") + ".csv");
+        try { LogAnalyzer.Dfir.IO.TimelineCsv.Write(file, live); return [.. LogAnalyzer.Dfir.IO.TimelineCsv.Read(file)]; }
+        finally { File.Delete(file); }
+    }
+
+    /// <summary>A row with the columns that timeline.csv keeps, as <see cref="OutsideConnections.Kept"/> gives them.</summary>
+    private static TimelineEvent WithColumns(TimelineEvent e)
+    {
+        var (ip, port) = OutsideConnections.Kept(e);
+        return new() { Time = e.Time, Source = e.Source, EventId = e.EventId, EvidenceId = e.EvidenceId, Locator = e.Locator, Summary = e.Summary, Process = e.Process, RemoteIp = ip, RemotePort = port, Fields = e.Fields };
+    }
+
+    private static CaseInfo Isolated => new() { CaseId = "C", Name = "N", Host = "LAB-PC", Scope = new CaseScope { Network = NetworkCategory.AirGappedNetwork, SystemsInScope = ["LAB-PC"] } };
+
+    private static TimelineEvent[] ThreeOut() =>
+    [
+        .. Enumerable.Range(1, 3).Select(n => Sysmon(3, n, ("Initiated", "true"), ("SourceIp", Station), ("DestinationIp", Outside), ("DestinationPort", "443"), ("Image", @"C:\Demo\sinc.exe"))),
+        // came in from outside, a neighbour with a public address, and the inside: none of them left
+        Sysmon(3, 5, ("Initiated", "false"), ("SourceIp", "198.51.100.7"), ("DestinationIp", Station), ("DestinationPort", "3389")),
+        Sec(5156, 6, ("Direction", "%%14593"), ("SourceAddress", "198.51.100.10"), ("DestAddress", "198.51.100.20"), ("DestPort", "445")),
+        Sec(5156, 7, ("Direction", "%%14593"), ("SourceAddress", Station), ("DestAddress", "10.0.0.9"), ("DestPort", "445")),
+    ];
+
+    [Fact]
+    public void A_case_that_keeps_the_addresses_says_the_same_when_it_is_reopened()
+    {
+        var live = ThreeOut().Select(WithColumns).ToArray();
+        var reopened = Reopened(live);
+        Assert.All(reopened, e => Assert.Empty(e.Fields));
+        var line = InvestigationReportText.DataLeftLine([], live);
+        Assert.Contains($"3 conexiuni permise către o adresă din afara rețelei, {Outside}", line);
+        Assert.Equal(line, InvestigationReportText.DataLeftLine([], reopened));
+        var doubt = DeclaredIsolation.Doubt(Isolated, live);
+        Assert.Contains($"3 conexiuni permise către adresa {Outside}", doubt);
+        Assert.Equal(doubt, DeclaredIsolation.Doubt(Isolated, reopened));
+        Assert.Equal("", DeclaredIsolation.NotKnown(Isolated, reopened));
+        Assert.Equal((Outside, (int?)443), OutsideConnections.Kept(live[0]));
+        Assert.Equal(("198.51.100.7", (int?)0), OutsideConnections.Kept(live[3]));
+    }
+
+    /// <summary>The rows as the event log reader writes them: the address is only in the fields, which timeline.csv does not hold. The reopened case never says that there was no connection.</summary>
+    [Fact]
+    public void A_case_that_lost_the_addresses_says_that_it_cannot_know()
+    {
+        TimelineEvent Lost(int id) => new() { Time = Timestamp.FromUtc(T0, "", "test"), Source = id == 3 ? "EventLog:Microsoft-Windows-Sysmon/Operational" : "EventLog:Security", EventId = id.ToString(), EvidenceId = "EV-1", Locator = "r=" + id, Summary = "s" };
+        var line = InvestigationReportText.DataLeftLine([], Reopened(Lost(3), Lost(5156)));
+        Assert.DoesNotContain("nicio conexiune", line);
+        Assert.Contains("Nu se poate spune din ce păstrează cazul. Cazul păstrează 2 înregistrări de conexiuni fără adresă (Sysmon 3, Security 5156)", line);
+        Assert.Contains("analizând din nou cazul", line);
+        Assert.Equal("", DeclaredIsolation.Doubt(Isolated, [Lost(3)]));
+        Assert.StartsWith("Stația este declarată izolată, iar cazul păstrează o înregistrare de conexiune fără adresă", DeclaredIsolation.NotKnown(Isolated, [Lost(3)]));
+        Assert.Equal("", DeclaredIsolation.NotKnown(new() { CaseId = "C", Name = "N", Host = "LAB-PC" }, [Lost(3)]));
+        // an outside address that does not say who opened the connection is neither denied nor told as outgoing
+        var half = new TimelineEvent { Time = Timestamp.FromUtc(T0, "", "test"), Source = "EventLog:Security", EventId = "5156", EvidenceId = "EV-1", Locator = "r=1", Summary = "s", RemoteIp = Outside };
+        Assert.Contains("Nu se poate spune", InvestigationReportText.DataLeftLine([], [half]));
+        // without any connection in the case the old sentence stays
+        Assert.Contains("nicio conexiune permisă cu o adresă din afara rețelei", InvestigationReportText.DataLeftLine([], []));
+    }
+
+    /// <summary>Review R16B-6: a download that brought nothing is not „o descărcare”; that the server answered is still said.</summary>
+    [Fact]
+    public void A_cancelled_or_empty_download_is_not_told_as_a_download()
+    {
+        TimelineEvent Download(string state, string bytes, bool fields = true, string browser = "") => new()
+        {
+            Time = Timestamp.FromUtc(T0, "", "test"), Source = "BrowserDownload", EvidenceId = "EV-000011", Locator = "d=1", Dns = "server.example", Summary = $"Descărcare: a.zip de pe https://server.example/a.zip ({bytes} octeți, {state})",
+            Fields = fields ? new() { ["State"] = state, ["ReceivedBytes"] = bytes, ["Browser"] = browser } : [],
+        };
+        string Doubt(params TimelineEvent[] rows) => DeclaredIsolation.Doubt(Isolated, rows);
+        Assert.Contains("arată o descărcare de pe „server.example” (EV-000011)", Doubt(Download("complete", "120")));
+        Assert.Contains("arată o descărcare de pe", Doubt(Download("1", "", browser: "Firefox")));
+        foreach (var nothing in new[] { Download("cancelled", "0"), Download("interrupted", "10"), Download("complete", "0"), Download("cancelled", "0", fields: false), Download("3", "", browser: "Firefox") })
+        {
+            Assert.DoesNotContain("o descărcare de pe", Doubt(nothing));
+            Assert.Contains("o descărcare anulată, întreruptă sau goală de pe „server.example”", Doubt(nothing));
+        }
+        Assert.Contains("arată o descărcare de pe „server.example” (EV-000011) și 2 descărcări anulate, întrerupte sau goale de pe", Doubt(Download("cancelled", "0"), Download("complete", "7"), Download("cancelled", "0")));
+    }
+
     [Fact]
     public void Traffic_measured_without_an_address_is_told_as_such()
     {
