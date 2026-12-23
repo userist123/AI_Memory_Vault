@@ -593,9 +593,22 @@ public sealed class InvestigationPipeline
 
     private static void WriteState(CaseWorkspace ws, OperationState state, string reason, DateTimeOffset at)
     {
-        var dir = Path.Combine(ws.Root, "Analysis");
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "run_state.json"), JsonSerializer.Serialize(new RunState(ws.Info.CaseId, state, reason, at), new JsonSerializerOptions { WriteIndented = true }));
+        var path = Path.Combine(ws.Root, "Analysis", "run_state.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        for (int attempt = 0; ; attempt++)
+            try
+            {
+                // whole and on the disk before it takes the place of the old one: this is the file that is read after a power cut
+                using (var fs = new FileStream(path + ".tmp", FileMode.Create, FileAccess.Write, FileShare.Read))
+                {
+                    JsonSerializer.Serialize(fs, new RunState(ws.Info.CaseId, state, reason, at), new JsonSerializerOptions { WriteIndented = true });
+                    fs.Flush(flushToDisk: true);
+                }
+                File.Move(path + ".tmp", path, overwrite: true);
+                break;
+            }
+            // an antivirus that still reads the file: an end that is not written would be read as an analysis that was cut off
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 5) { Thread.Sleep(100); }
         ws.RecordOutput("Analysis/run_state.json", Producer, DfirInfo.ApplicationVersion);
     }
 
