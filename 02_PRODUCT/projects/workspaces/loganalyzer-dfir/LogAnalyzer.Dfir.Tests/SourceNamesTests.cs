@@ -38,5 +38,6 @@ public sealed class SourceNamesTests
     {
         Assert.Equal("Jurnalele Windows [EventLogCollector]", SourceNames.WithId("EventLogCollector"));
         Assert.Equal("jurnalele Windows", SourceNames.Of("EventLogCollector"));
+        Assert.StartsWith("Evenimente inventate pentru demonstrație · cititor de probă", SourceNames.WithId("DemoSyntheticEventParser"));   // tester P3-21
     }
 }

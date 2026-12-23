@@ -45,6 +45,44 @@ public sealed class RedactionPolicyTests : IDisposable
         Assert.DoesNotContain("10.66.0.21", all.Summary);
     }
 
+    /// <summary>
+    /// Tester P3-24: in the masked report the address of the other end was „IP-1”, but the number by which AnyDesk knows it was printed, twice; and the identity of a volume was masked only by half
+    /// („volumul 01dc000000000001-Serial-4”).
+    /// </summary>
+    [Fact]
+    public void The_number_of_the_remote_partner_and_the_whole_identity_of_a_volume_are_masked()
+    {
+        static TimelineEvent Row(string source, string summary, params (string K, string V)[] f) => new()
+        {
+            Time = Timestamp.FromUtc(new DateTime(2026, 11, 11, 9, 5, 0, DateTimeKind.Utc), "x", "test"), Source = source, EvidenceId = "EV-7", Locator = "connection_trace.txt:line=1", Summary = summary,
+            Fields = f.ToDictionary(x => x.K, x => x.V, StringComparer.OrdinalIgnoreCase),
+        };
+        List<TimelineEvent> rows =
+        [
+            Row("AnyDesk", "AnyDesk: sesiune de intrare, acceptată, partener 000000001, ora locală 2026-11-11 11:05", ("Remote Id", "000000001"), ("Remote Id Valid", "da")),
+            Row("TeamViewer", "TeamViewer (jurnal): sesiune de intrare acceptată, partener 123456789", ("Remote Id", "123456789"), ("Other Remote Ids", "987654321, 555666777"), ("Partner Name", "Popescu Ion")),
+            Row("Prefetch", "SITUATIE.EXE (volumul 01dc000000000001-de400c00)", ("VolumeSerial", "de400c00")),
+        ];
+        var masker = RedactionPolicy.Default.Apply(PiiMasker.FromTimeline(rows));
+        var masked = rows.Select(r => masker.Mask(r)).ToList();
+        Assert.Matches(@"acceptată, partener Serial-\d+, ora locală 2026-11-11 11:05$", masked[0].Summary);
+        Assert.Equal("da", masked[0].Fields["Remote Id Valid"]);
+        Assert.Matches(@"^Serial-\d+$", masked[0].Fields["Remote Id"]);
+        var all = string.Join("\n", masked.SelectMany(m => m.Fields.Values.Append(m.Summary)));
+        foreach (var secret in new[] { "000000001", "123456789", "987654321", "555666777", "Popescu", "01dc", "de400c00" }) Assert.DoesNotContain(secret, all, StringComparison.OrdinalIgnoreCase);
+        Assert.Matches(@"^SITUATIE\.EXE \(volumul Serial-\d+\)$", masked[2].Summary);
+        Assert.Equal(masked[2].Summary, masker.Mask(masked[2].Summary));
+        // the same number in a sentence of a finding, and the same volume as Prefetch writes it
+        Assert.Equal($"o sesiune de la partenerul {masked[0].Fields["Remote Id"]}", masker.Mask("o sesiune de la partenerul 000000001"));
+        Assert.Equal($@"\VOLUME{{{masked[2].Fields["VolumeSerial"]}}}\X.EXE", masker.Mask(@"\VOLUME{01dc000000000001-de400c00}\X.EXE"));
+
+        // where the policy leaves the serials readable, the identity comes back whole
+        var kept = new RedactionPolicy(RedactionMode.Irreversible, [PiiCategory.Users]).Apply(PiiMasker.FromTimeline(rows));
+        Assert.Equal(rows[2].Summary, kept.Mask(rows[2]).Summary);
+        Assert.Equal(@"\VOLUME{01dc000000000001-de400c00}\X.EXE", kept.Mask(@"\VOLUME{01dc000000000001-de400c00}\X.EXE"));
+        Assert.Contains("numele folderelor și ale documentelor (de exemplu „Proiect-Demo”)", RedactionPolicy.NotSeen);
+    }
+
     [Fact]
     public void An_irreversible_export_keeps_no_table_and_cannot_be_revealed()
     {

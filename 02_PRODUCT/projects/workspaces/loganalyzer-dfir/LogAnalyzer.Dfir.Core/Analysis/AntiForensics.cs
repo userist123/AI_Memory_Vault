@@ -6,7 +6,7 @@ using LogAnalyzer.Dfir.Policy;
 
 namespace LogAnalyzer.Dfir.Analysis;
 
-/// <summary>DETECTED: a trace was observed. NOT_DETECTED: the source that would show it was analysed and shows none. UNDETERMINED: it was not.</summary>
+/// <summary>DETECTED: a trace was observed. NOT_DETECTED: the source that would show it was read, covers the period and shows none. UNDETERMINED: it was not read, or it does not cover it.</summary>
 public enum AntiForensicResult { Detected, NotDetected, Undetermined }
 
 public sealed record AntiForensicCheck(string Id, string Technique, string Attack, AntiForensicResult Result, string Reason, IReadOnlyList<EvidenceRef> Evidence, string Detail = "")
@@ -123,6 +123,16 @@ public static class AntiForensics
             checks.Add(new AntiForensicCheck(id, technique, attack, r, reason, (ev ?? []).Take(200).ToList(), detail));
         string Missing(params string[] s) => "lipsește " + string.Join(" și ", s.Where(x => !Has(x)).Select(x => x["EventLog:".Length..]));
 
+        // „NEDETECTAT” is said only over records that cover the period (tester P3-4, P3-6): the log was read whole, no number is missing, it reaches the serious findings
+        // and it does not stop long before the others. Over anything else the result is „NEDETERMINAT”, with how many records there are, from when to when and how many are missing.
+        var usn = events.Where(e => e.Source == "USN").ToList();
+        (DateTimeOffset? From, DateTimeOffset? To) journal = (usn.Min(e => e.Time.Utc), usn.Max(e => e.Time.Utc));
+        var logFiles = LogCover.Files(evtxSources);
+        var serious = otherHighFindingTimesUtc ?? [];
+        LogCover Cover(string source) => LogCover.Of(source, logFiles, gaps, journal, serious);
+        string? NotReached(DateTimeOffset? from) => LogCover.Older(serious, logFiles, journal, from) is { } t ? LogAnalyzer.Dfir.Language.CaseClock.At(t) : null;
+        var notReadWhole = LogCover.NotReadWhole(gaps);
+
         // AF01 — EVTX cleared: Security 1102 / System 104, written by the Eventlog service itself.
         {
             var hits = events.Where(e => e.Provider.Equals("Microsoft-Windows-Eventlog", StringComparison.OrdinalIgnoreCase)
@@ -139,7 +149,14 @@ public static class AntiForensics
                     hits.Select(e => Ref(e, "eveniment de golire a jurnalului")));
             }
             else if (Has(Security) && Has(System))
-                Add("AF01", "Jurnal EVTX golit", "T1070.001", AntiForensicResult.NotDetected, "Security și System analizate: niciun 1102 / 104.");
+            {
+                LogCover security = Cover(Security), system = Cover(System);
+                if (security.Whole && system.Whole)
+                    Add("AF01", "Jurnal EVTX golit", "T1070.001", AntiForensicResult.NotDetected, $"Niciun 1102 / 104: {security.Said}; {system.Said}. O golire mai veche decât prima înregistrare nu se vede.");
+                else
+                    Add("AF01", "Jurnal EVTX golit", "T1070.001", AntiForensicResult.Undetermined,
+                        $"În înregistrările aduse nu este niciun 1102 / 104, dar ele nu acoperă toată perioada, deci nu se poate spune că nu a fost golit niciun jurnal. {security.Said}. {system.Said}.");
+            }
             else Add("AF01", "Jurnal EVTX golit", "T1070.001", AntiForensicResult.Undetermined, Missing(Security, System) + ": golirea nu poate fi verificată.");
         }
 
@@ -155,6 +172,8 @@ public static class AntiForensics
             string Said(List<EvidenceGap> of) => string.Join("; ", of.Select(g => $"{g.Artifact}: {g.Reason}"));
             if (With(markers) is { Count: > 0 } hits) Add(id, technique, "T1070.001", AntiForensicResult.Detected, Said(hits));
             else if (With(undecided) is { Count: > 0 } unverified) Add(id, technique, "T1070.001", AntiForensicResult.Undetermined, "Nedeterminat: " + Said(unverified));
+            else if (gaps.Where(g => g.Status == EvidenceStatus.Failed && notReadWhole.Contains(g.Artifact, StringComparer.OrdinalIgnoreCase)).ToList() is { Count: > 0 } unread)
+                Add(id, technique, "T1070.001", AntiForensicResult.Undetermined, $"Nu se poate spune despre {(unread.Count == 1 ? "fișierul care nu a putut fi citit" : "fișierele care nu au putut fi citite")}: {Said(unread)}");
             else if (anyEvtx) Add(id, technique, "T1070.001", AntiForensicResult.NotDetected, whole);
             else Add(id, technique, "T1070.001", AntiForensicResult.Undetermined, NoEvtx);
         }
@@ -196,7 +215,12 @@ public static class AntiForensics
                     $"{LogAnalyzer.Dfir.Language.RoText.Count(holes.Count, "anomalie", "anomalii")}" + (holes.Count > 3 ? $"; primele 3: " : ": ") + string.Join("; ", holes.Take(3)) +
                     (holes.Count > 3 ? $"; lista completă ({holes.Count}) este în Analysis/anti_forensics.json, câmpul Detail" : "") +
                     (gaps.Any(x => x.Reason.Contains(CorruptChunksMarker, StringComparison.Ordinal)) ? ". Unele pot proveni din chunk-urile corupte eliminate (AF02)." : ""), refs, string.Join("\n", holes));
-            else if (anyEvtx) Add("AF04", "Goluri în RecordID", "T1070.001", AntiForensicResult.NotDetected, "RecordID continuu și fără repetări în fiecare fișier EVTX analizat.");
+            else if (anyEvtx && logFiles.All(f => f.FirstId == 0))
+                Add("AF04", "Goluri în RecordID", "T1070.001", AntiForensicResult.Undetermined, "Din fișierele EVTX nu s-a citit nicio înregistrare cu număr.");
+            else if (anyEvtx && notReadWhole.Count > 0)
+                Add("AF04", "Goluri în RecordID", "T1070.001", AntiForensicResult.Undetermined,
+                    $"RecordID este continuu în ce s-a citit, dar nu s-a citit tot: {string.Join(", ", notReadWhole.Take(5))}{(notReadWhole.Count > 5 ? $" și încă {notReadWhole.Count - 5}" : "")}. Un gol din partea necitită nu se vede.");
+            else if (anyEvtx) Add("AF04", "Goluri în RecordID", "T1070.001", AntiForensicResult.NotDetected, "RecordID continuu și fără repetări în fiecare fișier EVTX analizat, de la prima la ultima lui înregistrare.");
             else Add("AF04", "Goluri în RecordID", "T1070.001", AntiForensicResult.Undetermined, NoEvtx);
         }
 
@@ -225,13 +249,18 @@ public static class AntiForensics
                 checks[^1] = checks[^1] with { Plain = ClockPlain(jumps, tm.Inversions.Count, LogAnalyzer.Dfir.Language.CaseClock.Zone) };
             }
             else if (Has(System))
-                Add("AF05", "Manipularea orei sistemului", "", AntiForensicResult.NotDetected,
-                    "System analizat: schimbările de oră (Kernel-General 1) sunt doar sincronizări, ceasul hardware sau fusul orar." + zones);
+            {
+                var system = Cover(System);
+                // no count: one change is written in both logs
+                string seen = tm.Jumps.Count + tm.ZoneChanges.Count == 0 ? "Nicio înregistrare despre schimbarea orei (Kernel-General 1, Security 4616)."
+                    : "Schimbările de oră din jurnale (Kernel-General 1, Security 4616) sunt doar sincronizări, ceasul hardware sau fusul orar.";
+                Add("AF05", "Manipularea orei sistemului", "", system.Whole ? AntiForensicResult.NotDetected : AntiForensicResult.Undetermined,
+                    seen + $" {system.Said}" + (system.Whole ? "." : ": pentru restul perioadei nu se poate spune dacă ceasul a fost schimbat.") + zones);
+            }
             else Add("AF05", "Manipularea orei sistemului", "", AntiForensicResult.Undetermined, "Lipsește jurnalul System (Kernel-General 1).");
         }
 
         // AF06 — Prefetch disabled (registry) or .pf files deleted (change journal).
-        var usn = events.Where(e => e.Source == "USN").ToList();
         string Window() => usn.Count == 0 ? "" : LogAnalyzer.Dfir.Language.CaseClock.Span(usn.Min(e => e.Time.Utc), usn.Max(e => e.Time.Utc));
         {
             var cfg = events.Where(e => e.Source == "SystemConfig" && e.Fields.ContainsKey("EnablePrefetcher")).ToList();
@@ -259,9 +288,13 @@ public static class AntiForensics
                 Add("AF06", "Prefetch dezactivat / șters", "T1070.004", AntiForensicResult.Detected, string.Join(". ", parts),
                     off.Select(e => Ref(e, "EnablePrefetcher")).Concat(pfDeleted.Select(e => Ref(e, "fișier Prefetch șters"))));
             else if (usn.Count > 0)
-                Add("AF06", "Prefetch dezactivat / șters", "T1070.004", AntiForensicResult.NotDetected,
-                    $"Jurnalul USN ({Window()}) nu conține ștergeri de fișiere .pf" + (cfg.Count > 0 ? $"; Prefetch activ (EnablePrefetcher = {F(cfg[0], "EnablePrefetcher")})." : ". Ce s-a întâmplat înaintea jurnalului nu se vede."),
+            {
+                var unreached = NotReached(journal.From);
+                Add("AF06", "Prefetch dezactivat / șters", "T1070.004", cfg.Count > 0 && unreached is null ? AntiForensicResult.NotDetected : AntiForensicResult.Undetermined,
+                    $"Jurnalul USN ({Window()}) nu conține ștergeri de fișiere .pf" + (cfg.Count > 0 ? $"; Prefetch activ (EnablePrefetcher = {F(cfg[0], "EnablePrefetcher")})." : ", dar configurația Prefetch (hive SYSTEM) nu a fost analizată, deci nu se știe dacă Windows mai face asemenea fișiere.") +
+                    " Ce s-a întâmplat înaintea jurnalului nu se vede" + (unreached is null ? "." : $", iar jurnalul începe după o constatare gravă, din {unreached}."),
                     cfg.Select(e => Ref(e, "EnablePrefetcher")));
+            }
             else
                 Add("AF06", "Prefetch dezactivat / șters", "T1070.004", AntiForensicResult.Undetermined,
                     (cfg.Count > 0 ? $"Prefetch activ (EnablePrefetcher = {F(cfg[0], "EnablePrefetcher")}). " : "Configurația Prefetch (hive SYSTEM) nu a fost analizată. ") +
@@ -311,12 +344,17 @@ public static class AntiForensics
                 Add("AF07", Af07Title, "T1070.004", AntiForensicResult.Undetermined,
                     $"Un singur jurnal USN ({ids[0]}), dar ora creării lui nu se poate citi din ID, deci nu a fost comparată cu jurnalele de evenimente.", [Ref(usn[0], "ID jurnal")]);
             else
-                Add("AF07", Af07Title, "T1070.004", AntiForensicResult.NotDetected,
+            {
+                // compared with nothing, or created after a serious finding: that there was no other journal before it cannot be said
+                var before = serious.Where(t => t < made && t >= earliestLog).ToList();
+                Add("AF07", Af07Title, "T1070.004", earliestLog != default && before.Count == 0 ? AntiForensicResult.NotDetected : AntiForensicResult.Undetermined,
                     $"Un singur jurnal USN ({ids[0]}), creat la {LogAnalyzer.Dfir.Language.CaseClock.At(made)}. " +
                     (earliestLog != default
                         ? $"Am comparat această oră cu începutul jurnalelor de evenimente ({LogAnalyzer.Dfir.Language.CaseClock.At(earliestLog)}{oldestSetAside}): jurnalul USN nu este mai nou cu peste {tolerance.TotalHours:0} de ore, deci comparația nu arată o ștergere urmată de recreare. Un ceas greșit sau jurnale de evenimente rotite pot schimba rezultatul. "
                         : "Nu există jurnale de evenimente cu oră, deci momentul creării nu a fost comparat cu nimic. ") +
+                    (before.Count > 0 ? $"O constatare gravă, din {LogAnalyzer.Dfir.Language.CaseClock.At(before.Min())}, este dinaintea creării lui: nu se știe dacă atunci era alt jurnal. " : "") +
                     $"Perioada acoperită de jurnalul USN: {Window()}. Limită: ora formatării sau a instalării volumului nu este în probe, deci un jurnal recreat imediat după instalare nu se vede.", [Ref(usn[0], "ID jurnal")]);
+            }
         }
 
         // AF08 — timestomp: the NTFS-TIMESTOMP test over $MFT (+ USN), the same one the finding uses (NtfsTimestomp, calibrated on Corpus/NtfsCalib).
@@ -369,7 +407,9 @@ public static class AntiForensics
                 Add("AF09", "Modificări în registru ale jurnalizării", "T1112", AntiForensicResult.Detected,
                     string.Join("; ", hits.Take(10).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} {F(e, "TargetObject")}{F(e, "ObjectName")}")), hits.Select(e => Ref(e, "modificare de registru")));
             else if (regAudit.Count > 0)
-                Add("AF09", "Modificări în registru ale jurnalizării", "T1112", AntiForensicResult.NotDetected, $"{LogAnalyzer.Dfir.Language.RoText.Count(regAudit.Count, "eveniment", "evenimente")} de audit al registrului, niciunul pe cheile de jurnalizare.");
+                Add("AF09", "Modificări în registru ale jurnalizării", "T1112", AntiForensicResult.Undetermined,
+                    $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountMasc(regAudit.Count, "eveniment", "evenimente"))} de audit al registrului, niciunul pe cheile de jurnalizare; nu se știe însă dacă acele chei erau urmărite: " +
+                    "4657 apare numai pentru cheile cu o listă de auditare, iar Sysmon 12–14 numai pentru cheile din configurația lui.");
             else Add("AF09", "Modificări în registru ale jurnalizării", "T1112", AntiForensicResult.Undetermined, "Nu există audit al registrului (Sysmon 12–14 sau Security 4657).");
         }
 
@@ -405,11 +445,12 @@ public static class AntiForensics
                 var names = configured.Select(e => F(e, "DisplayName")).Concat(configured.Select(e => e.Service)).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var images = configured.Select(e => F(e, "ImagePath").Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var gone = installed.Where(e => !names.Contains(F(e, "ServiceName")) && !images.Contains(F(e, "ImagePath").Trim())).ToList();
-                Add("AF11", "Ștergerea unui serviciu", "T1070.009", gone.Count > 0 ? AntiForensicResult.Detected : AntiForensicResult.NotDetected,
+                var system = Cover(System);
+                Add("AF11", "Ștergerea unui serviciu", "T1070.009", gone.Count > 0 ? AntiForensicResult.Detected : system.Whole ? AntiForensicResult.NotDetected : AntiForensicResult.Undetermined,
                     gone.Count > 0
                         ? MissingServices(gone.Count, installed.Count) + " în configurația curentă (dezinstalare legitimă sau ștergere): " +
                           string.Join("; ", gone.Take(15).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} {F(e, "ServiceName")} ({F(e, "ImagePath")})"))
-                        : InstalledServicesPresent(installed.Count),
+                        : InstalledServicesPresent(installed.Count) + $" {system.Said}" + (system.Whole ? ". Un serviciu instalat înaintea lor și șters nu se vede." : ": un serviciu instalat în restul perioadei și șters nu se vede."),
                     gone.Select(e => Ref(e, "serviciu instalat, absent din configurație")));
             }
             else Add("AF11", "Ștergerea unui serviciu", "T1070.009", AntiForensicResult.Undetermined,
@@ -424,7 +465,11 @@ public static class AntiForensics
                     $"{LogAnalyzer.Dfir.Language.RoText.CountFem(hits.Count, "ștergere", "ștergeri")}: " + string.Join("; ", hits.Take(15).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} {F(e, "TaskName")} de {F(e, "SubjectUserName")}{F(e, "UserName")}")),
                     hits.Select(e => Ref(e, "activitate planificată ștearsă")));
             else if (Has(TaskOps))
-                Add("AF12", "Ștergerea unei activități planificate", "T1070.009", AntiForensicResult.NotDetected, "TaskScheduler/Operational analizat: niciun eveniment 141.");
+            {
+                var tasks = Cover(TaskOps);
+                Add("AF12", "Ștergerea unei activități planificate", "T1070.009", tasks.Whole ? AntiForensicResult.NotDetected : AntiForensicResult.Undetermined,
+                    $"Niciun eveniment 141 în înregistrările aduse. {tasks.Said}" + (tasks.Whole ? ". O ștergere mai veche decât prima înregistrare nu se vede." : ": pentru restul perioadei nu se poate spune dacă a fost ștearsă o activitate."));
+            }
             else Add("AF12", "Ștergerea unei activități planificate", "T1070.009", AntiForensicResult.Undetermined,
                      "Lipsește TaskScheduler/Operational; 4699 apare doar dacă Other Object Access Events este auditat.");
         }
@@ -440,8 +485,15 @@ public static class AntiForensics
                     string.Join("; ", hits.GroupBy(e => e.Path, StringComparer.OrdinalIgnoreCase).Take(15).Select(g => $"{g.Key} ({string.Join(", ", g.Select(x => x.Source).Distinct())})")),
                     hits.Select(e => Ref(e, "binar de sistem în afara locației lui")));
             else if (withPath.Count > 0)
-                Add("AF13", "Deghizare de proces (nume de sistem în altă locație)", "T1036.005", AntiForensicResult.NotDetected,
-                    $"{withPath.Count} căi de execuție verificate: niciun proces de sistem în afara locației lui.");
+            {
+                // Amcache and ShimCache keep the paths of the programs for months, whatever the audit policy; without either of them, a program that ran and left no other trace is not seen
+                bool lists = withPath.Any(e => e.Source is "Amcache" or "ShimCache");
+                var from = string.Join(", ", withPath.Select(e => e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) ? $"{e.Source["EventLog:".Length..]} {e.EventId}" : e.Source).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase));
+                Add("AF13", "Deghizare de proces (nume de sistem în altă locație)", "T1036.005", lists ? AntiForensicResult.NotDetected : AntiForensicResult.Undetermined,
+                    $"{LogAnalyzer.Dfir.Language.RoText.Count(withPath.Count, "cale de execuție verificată", "căi de execuție verificate")} ({from}): niciun proces de sistem în afara locației lui. " +
+                    (lists ? "Un program care nu a lăsat urmă în aceste surse nu se vede."
+                           : "Listele în care Windows ține mai mult timp programele (Amcache, ShimCache) nu sunt în caz, deci nu se poate spune că niciun program nu s-a dat drept unul al Windows."));
+            }
             else Add("AF13", "Deghizare de proces (nume de sistem în altă locație)", "T1036.005", AntiForensicResult.Undetermined, "Nicio sursă cu căi de execuție analizată.");
         }
 
@@ -457,7 +509,7 @@ public static class AntiForensics
                     string.Join("; ", hits.Take(15).Select(e => $"{e.Path} (OriginalFileName {F(e, "OriginalFileName")})")), hits.Select(e => Ref(e, "utilitar redenumit")));
             else if (amcache.Any(e => F(e, "OriginalFileName").Length > 0))
                 Add("AF15", "Executabil de sistem redenumit", "T1036.003", AntiForensicResult.NotDetected,
-                    $"{amcache.Count(e => F(e, "OriginalFileName").Length > 0)} intrări Amcache cu OriginalFileName: niciun utilitar de sistem sub alt nume.");
+                    $"{amcache.Count(e => F(e, "OriginalFileName").Length > 0)} intrări Amcache cu OriginalFileName: niciun utilitar de sistem sub alt nume. Un program care nu este în Amcache nu se vede.");
             else Add("AF15", "Executabil de sistem redenumit", "T1036.003", AntiForensicResult.Undetermined, "Amcache (cu OriginalFileName) nu a fost analizat.");
         }
 
@@ -474,20 +526,22 @@ public static class AntiForensics
             var allowUser = events.Where(e => Ev(e, Firewall, "2004", "2005", "2097", "2099") && F(e, "Action") == "3"
                                               && F(e, "ApplicationPath").Length > 0 && Correlation.IsUserWritable(F(e, "ApplicationPath"))).ToList();
             var hits = allDeleted.Concat(allowUser).ToList();
+            var firewall = Cover(Firewall);
+            string covered = $"Jurnalul {firewall.Said}" + (firewall.Whole ? ". Ce a fost înaintea primei înregistrări nu se vede." : ": pentru restul perioadei nu se poate spune.");
             if (hits.Count > 0)
                 Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.Detected,
                     string.Join("; ", allDeleted.Take(5).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} toate regulile șterse ({StoreName(F(e, "Store Type"))}) de {F(e, "ModifyingApplication")}")
                         .Concat(allowUser.Take(10).Select(e => $"{LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)} regulă Allow pentru {F(e, "ApplicationPath")}"))),
                     hits.Select(e => Ref(e, "modificare a firewall-ului")));
             else if (bySystem.Count > 0)
-                Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.NotDetected,
+                Add("AF16", "Manipularea firewall-ului", "T1562.004", firewall.Whole ? AntiForensicResult.NotDetected : AntiForensicResult.Undetermined,
                     $"Există {LogAnalyzer.Dfir.Language.RoText.CountFem(bySystem.Count, "ștergere", "ștergeri")} a tuturor regulilor dintr-un depozit intern al firewall-ului (nu cel local și nu cel al politicii de grup), făcută de serviciul de sistem al Windows (C:\\Windows\\System32\\svchost.exe, cont de sistem), cum se întâmplă la primele porniri sau la actualizări; " +
                     $"nu este un semn de ascundere. Momente: {string.Join(", ", bySystem.Take(10).Select(e => LogAnalyzer.Dfir.Language.CaseClock.At(e.Time.Utc)))}{(bySystem.Count > 10 ? $" și încă {bySystem.Count - 10}" : "")}. " +
-                    "Momentul instalării Windows nu este comparat. Nicio regulă Allow pentru programe din foldere în care conturi fără drepturi de administrator pot scrie.",
+                    $"Momentul instalării Windows nu este comparat. Nicio regulă Allow pentru programe din foldere în care conturi fără drepturi de administrator pot scrie. {covered}",
                     bySystem.Select(e => Ref(e, "ștergerea regulilor de către serviciul de sistem")));
             else if (Has(Firewall))
-                Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.NotDetected,
-                    "Jurnalul firewall analizat: nicio ștergere a tuturor regulilor și nicio regulă Allow pentru programe din foldere în care conturi fără drepturi de administrator pot scrie.");
+                Add("AF16", "Manipularea firewall-ului", "T1562.004", firewall.Whole ? AntiForensicResult.NotDetected : AntiForensicResult.Undetermined,
+                    $"Nicio ștergere a tuturor regulilor și nicio regulă Allow pentru programe din foldere în care conturi fără drepturi de administrator pot scrie. {covered}");
             else Add("AF16", "Manipularea firewall-ului", "T1562.004", AntiForensicResult.Undetermined, "Lipsește jurnalul Windows Firewall With Advanced Security/Firewall.");
         }
         return checks;

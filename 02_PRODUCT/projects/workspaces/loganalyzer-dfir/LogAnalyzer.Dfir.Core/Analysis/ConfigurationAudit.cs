@@ -163,6 +163,12 @@ public static class ConfigurationAudit
 
     private static string OriginNote(ConfigHive h) => h.Origin.Length > 0 ? $" (copie din {h.Origin}, nu starea de la colectare)" : "";
 
+    private const string AtCollection = "Valoarea este starea din hive la colectare";
+
+    /// <summary>The limit of a rule says „starea din hive la colectare”; of a hive that came as a file among the evidence the title says the opposite, so its limit names the file (tester P3-16).</summary>
+    private static string LimitOf(ConfigHive h, string limit) =>
+        h.Origin.Length == 0 ? limit : limit.Replace(AtCollection, $"Valoarea este cea din {h.Origin} (stația poate avea azi altă valoare)", StringComparison.Ordinal);
+
     private static bool Read(ConfigHive h, ConfigProbe p, ConfigAuditResult res, out uint number, out ConfigValue? value)
     {
         number = 0; value = null;
@@ -278,7 +284,7 @@ public static class ConfigurationAudit
             res.Findings.Add(Make(h, host, nextId, RuleLsa, Severity.Low, Confidence.Low,
                 "Protecția LSA nu este setată în registru: RunAsPPL lipsește",
                 "Valoarea RunAsPPL nu există în registru, deci protecția procesului de securitate lsass nu este cerută explicit.",
-                "Windows nu are cerută explicit protecția procesului de securitate lsass (LSA)",
+                "Setarea care apără parolele din memorie (protecția LSA, RunAsPPL) nu este scrisă în registru; Windows 11 o poate porni singur, deci nu se știe dacă este oprită",
                 "gravitate scăzută: este o măsură de întărire suplimentară și nu se poate spune din registru dacă Windows o aplică implicit",
                 [(lsa, new ConfigValue("lipsă", lv.KeyLastWriteUtc))],
                 ["Windows 11 (22H2 și ulterior) poate activa protecția implicit fără a scrie valoarea; valoarea lipsă nu dovedește că protecția este oprită."],
@@ -593,11 +599,12 @@ public static class ConfigurationAudit
                 : rule is RuleOsEol or RuleOsInsider or RulePsv2 ? "faceți o nouă colectare și rulați din nou analiza."
                 : ConfigurationSteps.Registry(evidence.Select(e => e.Locator)),
                 rule == RuleAutologon ? (evidence.Any(e => e.Quote.Contains(SecretNotShown, StringComparison.Ordinal))
-                    ? "Opriți autentificarea automată (AutoAdminLogon = 0), ștergeți valoarea DefaultPassword din registru fără să o copiați, apoi schimbați parola contului, pentru că a stat în clar."
-                    : "Opriți autentificarea automată (AutoAdminLogon = 0) dacă nu aveți un motiv documentat; dacă parola este în secretele LSA, schimbați parola contului.") : null),
+                    ? ConfigurationSteps.Gate + "opriți autentificarea automată (AutoAdminLogon = 0), ștergeți valoarea DefaultPassword din registru fără să o copiați, apoi schimbați parola contului, pentru că a stat în clar."
+                    : ConfigurationSteps.Gate + "verificați dacă aveți un motiv documentat pentru autentificarea automată; dacă nu aveți, opriți-o (AutoAdminLogon = 0), iar dacă parola este în secretele LSA, schimbați parola contului.") : null),
             ClassificationReason = $"Valoare citită direct din hive-ul {h.Hive} păstrat în caz (SHA-256 în indexul probelor); {sevReason}.",
             AlternativeExplanations = [.. alternatives],
-            Limitations = [.. limitations, "Ora afișată este ultima scriere a cheii care conține valoarea (Registry LastWrite), nu momentul în care valoarea a fost setată." + OriginNote(h)],
+            // no time was read: nothing is said about „the time shown”
+            Limitations = [.. limitations.Select(l => LimitOf(h, l)), .. times.Count > 0 ? new[] { "Ora afișată este ultima scriere a cheii care conține valoarea (Registry LastWrite), nu momentul în care valoarea a fost setată." + OriginNote(h) } : []],
         };
     }
 }

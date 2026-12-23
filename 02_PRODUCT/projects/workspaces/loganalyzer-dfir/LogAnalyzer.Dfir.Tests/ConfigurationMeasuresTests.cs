@@ -20,8 +20,33 @@ public class ConfigurationMeasuresTests
     {
         var f = Assert.Single(Run((ConfigurationAudit.AutoAdminLogon, "1"), (ConfigurationAudit.DefaultUserName, "user"), (ConfigurationAudit.DefaultPassword, ConfigurationAudit.SecretPresent)));
         var todo = OwnerActions.For(f);
+        Assert.StartsWith(ConfigurationSteps.Gate, todo);
         foreach (var part in new[] { "AutoAdminLogon = 0", "ștergeți valoarea DefaultPassword", "schimbați parola", "Face:" }) Assert.Contains(part, todo);
         Assert.Contains(f.RecommendedNextSteps, s => s.StartsWith("După remediere") && s.Contains("AutoAdminLogon") && !s.Contains("/v DefaultPassword"));
+    }
+
+    /// <summary>
+    /// Tester P3-16: the title of the finding said „copie din fișierul SYSTEM, nu starea de la colectare” and its limit „Valoarea este starea din hive la colectare”; „Ora afișată este…” stood under
+    /// „oră necunoscută”; and the sentence for the owner was „Windows nu are cerută explicit protecția procesului de securitate lsass (LSA)”.
+    /// </summary>
+    [Fact]
+    public void The_missing_protection_of_LSA_is_told_in_plain_words_and_a_copied_hive_as_a_copy()
+    {
+        static Finding Of(string origin, DateTimeOffset? written)
+        {
+            var hive = new ConfigHive { Hive = "SYSTEM", EvidenceId = "EV-000020", Sha256 = new string('a', 64), Origin = origin };
+            hive.Values[ConfigurationAudit.Lsa(hive.ControlSet).Locator] = new ConfigValue(null, written);
+            return Assert.Single(ConfigurationAudit.Evaluate([hive], "LAB-PC", () => "F-1").Findings, f => f.RuleId == ConfigurationAudit.RuleLsa);
+        }
+        var copy = Of("fișierul SYSTEM, proba EV-000020", null);
+        Assert.Equal("Pe calculatorul LAB-PC, setarea care apără parolele din memorie (protecția LSA, RunAsPPL) nu este scrisă în registru; Windows 11 o poate porni singur, deci nu se știe dacă este oprită.",
+            LogAnalyzer.Dfir.Language.PlainStory.Tell(copy, null, TimeZoneInfo.Utc));
+        Assert.Contains(copy.Limitations, l => l == "Valoarea este cea din fișierul SYSTEM, proba EV-000020 (stația poate avea azi altă valoare).");
+        Assert.DoesNotContain(copy.Limitations, l => l.Contains("la colectare", StringComparison.Ordinal) || l.Contains("Ora afișată", StringComparison.Ordinal));
+
+        var live = Of("", new DateTimeOffset(2026, 11, 3, 9, 0, 0, TimeSpan.Zero));
+        Assert.Contains(live.Limitations, l => l == "Valoarea este starea din hive la colectare.");
+        Assert.Contains(live.Limitations, l => l.StartsWith("Ora afișată este ultima scriere a cheii", StringComparison.Ordinal));
     }
 
     [Fact]

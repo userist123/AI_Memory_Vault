@@ -59,7 +59,7 @@ public static class ManualVerification
     /// <param name="row">The timeline row of the reference (gives the event id and time for an EVTX record), or null.</param>
     public static IReadOnlyList<VerificationStep> For(EvidenceRef reference, EvidenceItem? item, string? caseRoot = null, TimelineEvent? row = null) =>
         // a line break in a name would look like one more step
-        Steps(reference, item, caseRoot, row).Select(s => s with { Action = Clean(s.Action), Compare = Clean(s.Compare) }).ToList();
+        Steps(reference, item, caseRoot, row).Select(s => s with { Tool = s.IsCommand && OnlyInPowerShell(s.Action) ? "Numai în " + s.Tool : s.Tool, Action = Clean(s.Action), Compare = Clean(s.Compare) }).ToList();
 
     private static IReadOnlyList<VerificationStep> Steps(EvidenceRef reference, EvidenceItem? item, string? caseRoot, TimelineEvent? row)
     {
@@ -73,7 +73,11 @@ public static class ManualVerification
             string id = ev.Groups[1].Value;
             // the copy in the case may be an exported log (JSON, CSV), which Get-WinEvent cannot open
             bool evtxCopy = stored is not null && (stored.EndsWith(".evtx", StringComparison.OrdinalIgnoreCase) || stored.EndsWith(".evt", StringComparison.OrdinalIgnoreCase));
-            if (stored is not null && !evtxCopy)
+            if (stored is not null && stored.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                // such a file is one long line: a text search in it shows all the records, this shows the asked one (the brackets are for Windows PowerShell 5.1, which gives the whole list as one object)
+                steps.Add(new("PowerShell", $"(Get-Content -Raw -LiteralPath {Sq(stored)} | ConvertFrom-Json) | Where-Object Record -eq {id} | ConvertTo-Json",
+                    $"{EventText(row, id)}; copia din caz este un fișier JSON, nu un fișier .evtx: câmpurile înregistrării {id} trebuie să se potrivească cu constatarea{QuoteHint(reference)}", true));
+            else if (stored is not null && !evtxCopy)
                 steps.Add(new("PowerShell", $"Select-String -LiteralPath {Sq(stored)} -Pattern {Sq(id)} -Context 3,10",
                     $"{EventText(row, id)}; copia din caz este un jurnal exportat ca text: câmpurile înregistrării {id} trebuie să se potrivească cu constatarea{QuoteHint(reference)}", true));
             else if (stored is not null)
@@ -170,7 +174,7 @@ public static class ManualVerification
         if (LocalAccount.Match(loc) is { Success: true } la)
         {
             string name = la.Groups["x"].Value;
-            if (!InProgram(name))
+            if (!InSentence(name))
                 steps.Add(new("PowerShell", NetUser(name), NotWritten("numele contului", name, "toate conturile locale")
                     + "câmpul Enabled cu starea din citat, iar PasswordRequired și PasswordExpires (dată goală = parola nu expiră) cu indicatorii parolei" + QuoteHint(reference), true));
             else steps.Add(new("PowerShell", NetUser(name), $"linia „Account active” (în Windows în limba română „Cont activ”) cu starea „Enabled” din citat: Yes = activ, No = dezactivat; indicatorii parolei: liniile „Password required” și „Password expires” cu valorile passwordRequired / passwordExpires din citat (Yes = true, No = false). Etichetele sunt localizate: în Windows în limba română apar în română{QuoteHint(reference)}", true));
@@ -344,7 +348,7 @@ public static class ManualVerification
     private static void AddSize(List<VerificationStep> steps, EvidenceItem? item, string? stored)
     {
         if (stored is null || item is null || item.Size <= 0) return;
-        steps.Add(new("Proprietăți fișier", $"clic dreapta pe copia din caz ({item.StoredPath}) → Proprietăți → General", $"dimensiunea trebuie să fie {item.Size} octeți", false));
+        steps.Add(new("Proprietăți fișier", $"clic dreapta pe copia din caz ({item.StoredPath}) → Proprietăți → General", $"dimensiunea trebuie să fie {LogAnalyzer.Dfir.Language.RoText.Count(item.Size, "octet", "octeți")}", false));
     }
 
     private static VerificationStep Snapshot(string what) =>
@@ -393,6 +397,15 @@ public static class ManualVerification
 
     // The printed report breaks a word longer than its line at any character, and the command is copied from it as two lines. In „'…'” that is never a new command: the two marks of a doubled one
     // part into the end of a text and the beginning of the next. In „"…"” a break between a backtick and the character it protects ends the text or runs a „$(…)”.
+    // The command prompt does not wait for the closing mark: there the second line is a command of its own, whatever the marks around it. So the step says „Numai în PowerShell” (review r18a, F6).
+
+    /// <summary>
+    /// True when a text in quotation marks of the command has a space or a sign that begins another command in the command prompt: broken there by the paper, „calc&amp;calc” or „ana shutdown -s” would run from
+    /// the second line. PowerShell waits for the end of the text and runs nothing.
+    /// </summary>
+    internal static bool OnlyInPowerShell(string command) => QuotedText.Matches(command).Any(m => ConsoleSign.IsMatch(m.Value));
+    private static readonly Regex QuotedText = new("'[^']*'|\"(?:`.|[^\"`])*\"", RegexOptions.Compiled | RegexOptions.Singleline);
+    private static readonly Regex ConsoleSign = new(@"[\s&|<>^]", RegexOptions.Compiled);
 
     /// <summary>A name that can be given to a PowerShell cmdlet, in quotation marks: any, without control characters (with a space in their place it would be another name).</summary>
     private static bool InCmdlet(string name) => !name.Any(IsControl);
@@ -401,9 +414,13 @@ public static class ManualVerification
     /// A name that can be given to a program (reg, sc.exe, schtasks, net), which people also start from the command prompt. Windows PowerShell gives a program the „"” inside a name, and a „\” that
     /// ends it, without protecting them: what follows would be other arguments (net user … /delete). The command prompt ends the text at „"”, puts another text in place of „%…%” and does not know
     /// „'…'”: the text stays in „"…"”, so nothing that needs a backtick there is written, except „$” before a letter (LAB-PC$, MSSQL$X), which at worst names something else.
+    /// This holds for a command pasted in one piece; one that the paper broke is for PowerShell only (<see cref="OnlyInPowerShell"/>).
     /// </summary>
     private static bool InProgram(string name) => InCmdlet(name) && !RunsInText.IsMatch(name) && !name.EndsWith('\\') && name.Count(c => c == '%') < 2;
     private static readonly Regex RunsInText = new("[`\"\u201C\u201D\u201E]|\\$[({]", RegexOptions.Compiled);
+
+    /// <summary>A name for a command that a finding also gives in a sentence, where nothing says „Numai în PowerShell”: without the signs that begin another command in the command prompt.</summary>
+    private static bool InSentence(string name) => InProgram(name) && name.IndexOfAny(['&', '|', '<', '>', '^']) < 0;
 
     /// <summary>Said when the name is not in the command.</summary>
     private static string NotWritten(string what, string name, string shown) =>
@@ -430,10 +447,10 @@ public static class ManualVerification
     private static readonly Regex PlainWord = new(@"\A[A-Za-z0-9_]{1,40}\z", RegexOptions.Compiled);
 
     /// <summary>The command that shows one local account, or all of them when its name cannot be written in a command; also for the sentences of a finding.</summary>
-    public static string NetUser(string name) => InProgram(name) ? $"net user {Dq(name)}" : "Get-LocalUser | Format-List Name,Enabled,PasswordRequired,PasswordExpires,SID";
+    public static string NetUser(string name) => InSentence(name) ? $"net user {Dq(name)}" : "Get-LocalUser | Format-List Name,Enabled,PasswordRequired,PasswordExpires,SID";
 
     /// <summary>The command that shows one audit subcategory: by its name in the language of the examined Windows, or by its identifier when the name cannot be written in a command.</summary>
-    public static string AuditPolicyQuery(string name, string guid) => $"auditpol /get /subcategory:{Dq(name.Length > 0 && InProgram(name) ? name : "{" + guid.Trim('{', '}') + "}")}";
+    public static string AuditPolicyQuery(string name, string guid) => $"auditpol /get /subcategory:{Dq(name.Length > 0 && InSentence(name) ? name : "{" + guid.Trim('{', '}') + "}")}";
 
     /// <summary>The command that shows one registry value, or the closest key above when a name cannot be written in a command; also for the sentences of a finding.</summary>
     public static string RegQuery(string key, string value)

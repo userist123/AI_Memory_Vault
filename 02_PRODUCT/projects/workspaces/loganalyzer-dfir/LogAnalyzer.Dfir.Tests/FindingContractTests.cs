@@ -142,6 +142,20 @@ public sealed class FindingContractTests : IDisposable
         Assert.Equal(["AmcacheParser"], f.Provenance!.Parsers);
     }
 
+    /// <summary>Tester P3-21: „Transcrierile PowerShell … nu poate dovedi” was printed three times.</summary>
+    [Fact]
+    public void A_plural_source_cannot_prove_in_the_plural()
+    {
+        foreach (var d in WindowsParsers.Registry.Descriptors)
+        {
+            var label = FindingContract.ParserLabel(d.ParserId);
+            // the first word of a Romanian plural with its article: „Jurnalele”, „Conturile”, „Transcrierile”; „Filele” of Notepad too
+            bool plural = System.Text.RegularExpressions.Regex.IsMatch(label, "^\\p{Lu}\\p{Ll}+(ele|ile)\\b");
+            Assert.True(plural == (FindingContract.CannotProveVerb(label) == "nu pot"), label);
+        }
+        Assert.Equal("nu pot", FindingContract.CannotProveVerb(FindingContract.ParserLabel("PowerShellTranscriptParser")));
+    }
+
     [Fact]
     public void Every_registered_parser_exposes_what_it_can_and_cannot_prove()
     {

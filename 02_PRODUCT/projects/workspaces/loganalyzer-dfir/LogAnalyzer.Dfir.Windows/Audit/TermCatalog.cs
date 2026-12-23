@@ -47,6 +47,8 @@ public static class TermCatalog
         var found = new List<GlossaryTerm>();
         foreach (var t in All)
             if (t.Spellings.Any(s => Appears(text, s))) found.Add(t);
+        // „amprenta SHA-256” holds „SHA-256”: one explanation of the same code is enough
+        if (found.Any(t => t.Key == "sha256")) found.RemoveAll(t => t.Key == "hash_fingerprint");
         return found;
     }
 

@@ -110,7 +110,7 @@ public sealed class TeamDPsv2InsiderTests
     [Fact]
     public void New_rule_ids_have_owner_actions_and_contracts()
     {
-        Assert.StartsWith("Dezactivați caracteristica Windows PowerShell 2.0", OwnerActions.ForRule("CFG-PSV2"));
-        Assert.StartsWith("Folosiți o versiune Insider doar pe un calculator de test", OwnerActions.ForRule("CFG-OS-INSIDER"));
+        Assert.Contains("dacă nu o cere niciuna, dezactivați caracteristica Windows PowerShell 2.0", OwnerActions.ForRule("CFG-PSV2"));
+        Assert.Contains("o versiune Insider se folosește doar pe un calculator de test", OwnerActions.ForRule("CFG-OS-INSIDER"));
     }
 }

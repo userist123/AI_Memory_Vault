@@ -74,6 +74,8 @@ public sealed partial class PiiMasker
     // A volume is told by its GUID (Volume{…}, MountPoints2\{…}) and by its serial, which Prefetch writes after the creation time: \VOLUME{time-serial}.
     private static readonly Regex VolumeGuid = Make(@"(?:Volume|MountPoints2\\{1,2}(?:CPC\\{1,2}Volume\\{1,2})?)\{(?<s>[0-9A-F]{8}-(?:[0-9A-F]{4}-){3}[0-9A-F]{12})\}", RegexOptions.IgnoreCase);
     private static readonly Regex PrefetchVolume = Make(@"(?<pre>VOLUME\{)[0-9A-F]{16}-(?<s>[0-9A-F]{8})(?=\})", RegexOptions.IgnoreCase);
+    // The reports write the same identity without the braces: „volumul 01dc0000de400000-de409999”. The time in front of the serial belongs to that volume alone, so it is masked with it.
+    private static readonly Regex VolumeIdentity = Make(@"(?<![\p{L}\p{N}-])[0-9A-F]{16}-(?<s>[0-9A-F]{8})(?![\p{L}\p{N}-])", RegexOptions.IgnoreCase);
     private static readonly Regex Fqdn = Make(@"(?<![\p{L}\p{N}])(?<![\p{L}\p{N}]\.)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}" + Right);
     private static readonly HashSet<string> PrivateSuffix = new(StringComparer.OrdinalIgnoreCase) { "local", "lan", "corp", "internal", "intranet", "home", "domain", "localdomain" };
     // C:\Users\nume, also with „/”, with doubled backslashes and inside a file:/// address. The name ends at the next separator; without one, see ProfileName.
@@ -228,8 +230,11 @@ public sealed partial class PiiMasker
 
     private static string Rot13(string s) => new(s.Select(c => c is >= 'a' and <= 'z' ? (char)('a' + (c - 'a' + 13) % 26) : c is >= 'A' and <= 'Z' ? (char)('A' + (c - 'A' + 13) % 26) : c).ToArray());
 
+    /// <summary>
+    /// Also the number by which AnyDesk and TeamViewer know the other end of a session („Remote Id”): with it the person at the other end is found, as with an address (tester P3-24).
+    /// </summary>
     private static bool IsSerialField(string key) =>
-        key.Contains("serial", StringComparison.OrdinalIgnoreCase);
+        key.Contains("serial", StringComparison.OrdinalIgnoreCase) || key.Equals("Remote Id", StringComparison.OrdinalIgnoreCase);
 
     private void LearnSerialsIn(string text)
     {
@@ -237,6 +242,7 @@ public sealed partial class PiiMasker
         void From(Regex rx) { foreach (Match m in rx.Matches(text)) LearnSerial(m.Groups["s"].Value); }
         if (text.Contains('&') || text.Contains("USB", StringComparison.OrdinalIgnoreCase)) { if (text.Contains('\\')) From(InstanceSerial); if (text.Contains('#')) From(InstanceSerialHash); }
         if (text.Contains('{')) { From(PrefetchVolume); From(VolumeGuid); }
+        if (text.Contains("volum", StringComparison.OrdinalIgnoreCase)) From(VolumeIdentity);
         if (text.Contains("seri", StringComparison.OrdinalIgnoreCase) || text.Contains("medi", StringComparison.OrdinalIgnoreCase) || text.Contains("suport", StringComparison.OrdinalIgnoreCase)) From(SpokenSerial);
     }
 
@@ -522,10 +528,12 @@ public sealed partial class PiiMasker
             if (e.User.Length > 0) m.KnownUser(e.User);
             if (e.Host.Length > 0) m.KnownHost(e.Host);
             foreach (var k in UserFields) if (e.Fields.TryGetValue(k, out var v) && v.Length > 0) m.KnownUser(v);
+            if (e.Fields.TryGetValue("Partner Name", out var partner)) m.KnownAccountOrPerson(partner);   // the name that TeamViewer shows for the other end
             foreach (var k in HostFields.Except(RemoteHostFields)) if (e.Fields.TryGetValue(k, out var v) && v.Length > 0) m.KnownHost(v);
             foreach (var (k, v) in e.Fields)
             {
                 if (IsSerialField(k)) m.KnownSerial(v);
+                else if (k.Equals("Other Remote Ids", StringComparison.OrdinalIgnoreCase)) foreach (var id in Names(v)) m.KnownSerial(id);
                 else m.LearnSerialsIn(v);
             }
             m.LearnSerialsIn(e.Summary);
@@ -568,7 +576,12 @@ public sealed partial class PiiMasker
         if (s.Contains('@')) s = Email.Replace(s, m => Pseudo(_mails, m.Value, "email", "@mascat.invalid"));
         if (s.Contains("S-1-", StringComparison.OrdinalIgnoreCase)) s = Sid.Replace(s, m => Pseudo(_sids, m.Value, "SID"));
         LearnSerialsIn(s);
-        if (s.Contains('{')) s = PrefetchVolume.Replace(s, m => _serials.TryGetValue(m.Groups["s"].Value, out var v) ? m.Groups["pre"].Value + v : m.Value);
+        // the whole identity of a volume is one pseudonym; where the policy leaves the serials readable, only the serial is taken and put back, so the time in front of it is not lost
+        if (!Keep.Contains(PiiCategory.Serials))
+        {
+            if (s.Contains('{')) s = PrefetchVolume.Replace(s, m => _serials.TryGetValue(m.Groups["s"].Value, out var v) ? m.Groups["pre"].Value + v : m.Value);
+            if (s.Contains("volum", StringComparison.OrdinalIgnoreCase)) s = VolumeIdentity.Replace(s, m => _serials.TryGetValue(m.Groups["s"].Value, out var v) ? v : m.Value);
+        }
         s = MaskKnownSerials(s);
         if (s.Contains(':') || s.Contains('-')) s = Mac.Replace(s, m => Pseudo(_macs, MacKey(m.Value), "MAC"));
         if (s.Contains('.')) s = MacDotted.Replace(s, m => Pseudo(_macs, MacKey(m.Value), "MAC"));

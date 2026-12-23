@@ -195,8 +195,10 @@ public sealed class UsnJournalDeletionTests
         var events = sink.Events.ToList();
         Assert.Contains(events, e => e.Source == "USN");
         var c = Af07(events);
-        Assert.NotEqual(AntiForensicResult.Detected, c.Result);
-        Assert.Equal(AntiForensicResult.NotDetected, c.Result);
+        Assert.Equal(AntiForensicResult.Undetermined, c.Result);   // nothing suspect, but the creation of the journal was compared with no event log
+        Assert.Contains("nu a fost comparat cu nimic", c.Reason);
+        var created = UsnJournalParser.JournalCreatedUtc(events.First(e => e.Source == "USN").Fields["JournalId"])!.Value.UtcDateTime;
+        Assert.Equal(AntiForensicResult.NotDetected, Af07([.. events, Row("EventLog:System", "6005", created.AddMinutes(5))]).Result);
         Assert.Empty(Rule(events.ToArray()));
     }
 }

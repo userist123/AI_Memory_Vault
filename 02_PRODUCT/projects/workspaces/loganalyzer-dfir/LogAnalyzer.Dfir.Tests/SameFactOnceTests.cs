@@ -266,7 +266,12 @@ public class SameFactOnceTests
     [Fact]
     public void Rules_deleted_by_the_firewall_service_itself_are_told_but_not_detected_and_by_anything_else_are()
     {
-        TimelineEvent D(double m, string app, string user) => Ev(Firewall, 2059, m, "", ("ModifyingApplication", app), ("ModifyingUser", user), ("Store Type", "12"));
+        int n = 0;   // consecutive numbers: other test classes take numbers from Ev at the same time, and a missing record makes the log no longer whole
+        TimelineEvent D(double m, string app, string user)
+        {
+            var e = Ev(Firewall, 2059, m, "", ("ModifyingApplication", app), ("ModifyingUser", user), ("Store Type", "12"));
+            return new() { Time = e.Time, Source = e.Source, EventId = e.EventId, Provider = e.Provider, EvidenceId = e.EvidenceId, Locator = $"EventRecordID={++n}", Fields = e.Fields, Summary = e.Summary };
+        }
         var own = D(0, @"C:\Windows\System32\svchost.exe", "S-1-5-19");
         AntiForensicCheck Check(params TimelineEvent[] e) => AntiForensics.Evaluate(e, []).Single(c => c.Id == "AF16");
         var check = Check(own, D(1, @"C:\Windows\System32\svchost.exe", "S-1-5-18"));

@@ -75,6 +75,7 @@ public static class SourceNames
         ["AnyDeskConnectionTraceParser"] = "conexiunile AnyDesk",
         ["RustDeskLogParser"] = "jurnalul RustDesk",
         ["VolatilityJsonParser"] = "rezultatele Volatility (memorie)",
+        ["DemoSyntheticEventParser"] = "evenimente inventate pentru demonstrație · cititor de probă",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>True when <paramref name="id"/> is the id of a known collector or parser.</summary>

@@ -18,6 +18,8 @@ public sealed class C3LeftoverTests
         Assert.Contains("1 jurnal exportat", text);
         Assert.Contains("1 copie de registru (hive)", text);
         Assert.Contains("21 de alte copii de fișiere", text);
+        // tester P3-21: 25 were said to be reports; the files of the analysis are among them
+        Assert.Contains("Fișiere scrise în caz de aplicație (analiză și rapoarte, înregistrate în custodie): 25.", new LogAnalyzer.Dfir.Case.AnalysisFootprint("x", false, 0, 0, 0, 0, 25).Lines());
     }
 
     [Fact]
