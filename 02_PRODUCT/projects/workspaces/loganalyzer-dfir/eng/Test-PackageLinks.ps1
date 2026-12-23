@@ -3,7 +3,7 @@
   Checks the documents as they are really shipped: the .html pages at the root and under docs\. Every relative link and picture must lead to a
   file inside the package, with the same letter case, and every #anchor to an id of that page. No link to a .md file, no absolute path, no script.
   The only .md file a package holds is THIRD_PARTY_NOTICES.md (the application reads it). No file or folder of the vendor anywhere in the
-  package: licence, private key (by its name and by its text), issuing tools, the vendor's documents, the demonstration (name with DEMONSTRATI
+  package: licence, private key (by its name and by its text, with a PEM header or in the vendor's own form), issuing tools, the vendor's documents, the demonstration (name with DEMONSTRATI
   or DATE-SINTETICE); no debug symbols and no test library. Exit 1 otherwise. Run on the folder before it is signed and on the extracted archive.
 .EXAMPLE
   ./eng/Test-PackageLinks.ps1 -PackageDirectory publish/LogAnalyzer.Retea/win-x64
@@ -39,8 +39,13 @@ $buildOnly = '(?i)\.pdb$|(^|/)(xunit\.|testhost|vstest|coverlet\.|Microsoft\.(Te
 # A private key under any name: its PEM header, also in a file written as UTF-16. A program may hold the header alone (code that reads keys), so there it
 # counts only with the key after it. Read in pieces: the application has over 130 MB.
 $keyHeader = '-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----'
-$keyInText = [regex]::new($keyHeader, 'CultureInvariant')
-$keyInProgram = [regex]::new($keyHeader + '\s+(?:[A-Za-z\-]+: [^\r\n]{0,200}\s+){0,4}[A-Za-z0-9+/=]{16}', 'CultureInvariant')
+# The keys of the vendor have no such header (ReportSignature.GenerateKey, ReportKeyProtection, KeyGen, release-gate): the bare Base64 of the key (PKCS#8, and what other tools
+# write: PKCS#1, SEC1, encrypted PKCS#8, PFX; each begins with the same letters, those of its lengths apart), or the same key protected with a password or for a Windows account.
+# A public key begins otherwise. The programs know the words „LAPK1-DPAPI:” and „LAPK1-PASS:”, so there they count only with the key after them.
+$b64 = '[A-Za-z0-9+/]'
+$bareKey = "MI[GH]${b64}AgE(?:AMB[A-Z]G|BB[A-Z])|MII[A-P]${b64}[AQgw]IB(?:ADA[A-Z]|AAK[BC]|AzCC)|M[A-H]${b64}CAQ(?:AwEwYH|AwEAYH|AwBQYD|EEI)|SqGSIb3DQEFDT|YJKoZIhvcNAQUN|BgkqhkiG9w0BBQ0"
+$keyInText = [regex]::new("$keyHeader|LAPK1-[A-Z0-9]+:|$bareKey", 'CultureInvariant')
+$keyInProgram = [regex]::new($keyHeader + '\s+(?:[A-Za-z\-]+: [^\r\n]{0,200}\s+){0,4}[A-Za-z0-9+/=]{16}|LAPK1-[A-Z0-9]+:[A-Za-z0-9+/]{40}', 'CultureInvariant')
 $buffer = [byte[]]::new(8MB)
 function Test-PrivateKey([string]$path) {
     $pattern = if ($path -match '(?i)\.(exe|dll)$') { $keyInProgram } else { $keyInText }
