@@ -8,7 +8,7 @@ using S = LogAnalyzer.Dfir.Tests.Demo.DemoStory;
 namespace LogAnalyzer.Dfir.Tests.Demo;
 
 /// <summary>One invented Windows event.</summary>
-internal sealed record DemoEvent(string Channel, int Id, string Provider, long Record, DateTime TimeUtc, Dictionary<string, string> Fields);
+internal sealed record DemoEvent(string Channel, int Id, string Provider, long Record, DateTime TimeUtc, int Level, Dictionary<string, string> Fields);
 
 /// <summary>
 /// The event logs of the story. A real .evtx needs the Windows API to be written and read, so the demonstration case takes the events from a
@@ -35,20 +35,21 @@ internal static class DemoEvents
     private static IEnumerable<DemoEvent> Security()
     {
         long record = 1000;
-        DemoEvent E(int id, DateTime t, Dictionary<string, string> f) => new("Security", id, Auditing, ++record, t, f);
+        DemoEvent E(int id, DateTime t, Dictionary<string, string> f) => new("Security", id, Auditing, ++record, t, 0, f);   // 0, as Windows writes its audit records
         DemoEvent Logon(DateTime t) => E(4624, t, F(("TargetUserName", S.User), ("TargetDomainName", S.Station), ("TargetUserSid", S.Sid), ("TargetLogonId", "0x5a1c0"), ("LogonType", "2"), ("IpAddress", "-"), ("WorkstationName", S.Station)));
-        DemoEvent Start(DateTime t, string path, string parent) => E(4688, t, F([.. Subject, ("NewProcessName", path), ("ParentProcessName", parent), ("CommandLine", "\"" + path + "\""), ("NewProcessId", "0x1f40"), ("ProcessId", "0x0c10")]));
-        const string explorer = @"C:\Windows\explorer.exe";
+        // the number a program got is the number its child names as parent; Explorer gets a new one at the logon of each day
+        DemoEvent Start(DateTime t, string path, string id, string parent, string parentId) => E(4688, t, F([.. Subject, ("NewProcessName", path), ("ParentProcessName", parent), ("CommandLine", "\"" + path + "\""), ("NewProcessId", id), ("ProcessId", parentId)]));
+        const string explorer = @"C:\Windows\explorer.exe", word = @"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", explorerDay1 = "0x1164", explorerDay2 = "0x13d8";
         yield return Logon(S.Logon1);
-        yield return Start(S.OfficeWork, @"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE", explorer);
-        yield return Start(S.Printing, @"C:\Windows\splwow64.exe", @"C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE");
+        yield return Start(S.OfficeWork, word, "0x1e2c", explorer, explorerDay1);
+        yield return Start(S.Printing, @"C:\Windows\splwow64.exe", "0x2a04", word, "0x1e2c");
         yield return E(4625, S.Logon2.AddMinutes(-1), F(("TargetUserName", S.User), ("TargetDomainName", S.Station), ("LogonType", "2"), ("Status", "0xc000006d"), ("SubStatus", "0xc000006a"), ("IpAddress", "-"), ("WorkstationName", S.Station)));
         yield return Logon(S.Logon2);
         yield return E(6416, S.UnknownArrival, F([.. Subject, ("DeviceId", $@"USBSTOR\Disk&Ven_Demo&Prod_Stick_Necunoscut&Rev_1.00\{S.UnknownStick}&0"), ("DeviceDescription", "Disk drive"), ("ClassName", "DiskDrive")]));
-        yield return Start(S.DocumentOpened, S.Document, explorer);
-        yield return Start(S.ProgramStarted, S.Program, S.Document);
+        yield return Start(S.DocumentOpened, S.Document, "0x1c58", explorer, explorerDay2);
+        yield return Start(S.ProgramStarted, S.Program, "0x2110", S.Document, "0x1c58");
         yield return E(4698, S.TaskCreated, F([.. Subject, ("TaskName", "\\" + S.TaskName), ("TaskContent", $"<Task><Actions><Exec><Command>{S.Program}</Command></Exec></Actions></Task>")]));
-        yield return Start(S.RemoteSession, S.Profile + @"\Desktop\AnyDesk.exe", explorer);
+        yield return Start(S.RemoteSession, S.Profile + @"\Desktop\AnyDesk.exe", "0x26e4", explorer, explorerDay2);
         // day 3: the numbering jumps — records are missing (selective deletion or a damaged log). A "log cleared" event is deliberately not
         // here: a cleared log cannot still hold the older records above, and the verification module rightly calls such a story contradictory.
         record = 1990;
@@ -58,7 +59,7 @@ internal static class DemoEvents
     private static IEnumerable<DemoEvent> SystemLog()
     {
         long record = 500;
-        DemoEvent E(int id, string provider, DateTime t, Dictionary<string, string> f) => new("System", id, provider, ++record, t, f);
+        DemoEvent E(int id, string provider, DateTime t, Dictionary<string, string> f) => new("System", id, provider, ++record, t, 4, f);   // 4 = information
         yield return E(19, "Microsoft-Windows-WindowsUpdateClient", S.Update, F(("updateTitle", "Actualizare de securitate (KB0000001, demonstrație)")));
         yield return E(7045, "Service Control Manager", S.Update.AddMinutes(3), F(("ServiceName", "DemoPrintHelper"), ("ImagePath", @"C:\Program Files\DemoPrint\helper.exe"), ("StartType", "demand start"), ("AccountName", "LocalSystem")));
     }
@@ -92,7 +93,7 @@ internal static class DemoEvents
             Host = S.Station, User = user, Path = path, Process = path.Length > 0 ? path[(path.LastIndexOf('\\') + 1)..] : "",
             Summary = $"{d.Provider} {d.Id}: {Sentence(d)} (date sintetice)",
             TimeSemantics = "event recorded", TemporalType = TemporalType.Historical, Classification = Classification.Direct, Confidence = Confidence.High,
-            Locator = $"EventRecordID={d.Record}", Fields = new Dictionary<string, string>(d.Fields, StringComparer.OrdinalIgnoreCase),
+            Locator = $"EventRecordID={d.Record}", Fields = new Dictionary<string, string>(d.Fields, StringComparer.OrdinalIgnoreCase) { ["_xLevel"] = d.Level.ToString() },
         };
     });
 }

@@ -13,7 +13,7 @@ namespace LogAnalyzer.Dfir.Analysis;
 public static class MissingEvidenceCheck
 {
     /// <summary>What one part of a fixed text asks for.</summary>
-    internal enum Ask { Nothing, Parent, CommandLine, Account, Hash, Ran, RanBefore, Prefetch, TaskRuns, TaskCreated, TaskChanged, ServiceRuns, ServiceInstall, ToolLogs, LaterLogon, Medium, RanOther, ScriptBlock, LaunchSeen, Children, SmbSource }
+    internal enum Ask { Nothing, Parent, CommandLine, Account, Hash, Ran, RanBefore, Prefetch, TaskRuns, TaskCreated, TaskChanged, ServiceRuns, ServiceInstall, ToolLogs, LaterLogon, Medium, RanOther, ScriptBlock, LaunchSeen, Children, SmbSource, Connections, OthersConnections }
 
     /// <summary>One part of a fixed text; <paramref name="Instead"/> is what is still missing when the case answers the question ("" = nothing).</summary>
     internal sealed record Part(string Text, Ask Ask = Ask.Nothing, string Instead = "");
@@ -35,6 +35,8 @@ public static class MissingEvidenceCheck
     private static Fixed Text(params Part[] parts) => new("", ".", ", ", parts);
     private static Fixed And(params Part[] parts) => new("", ".", " și ", parts);
     private static Part P(string text, Ask ask = Ask.Nothing, string instead = "") => new(text, ask, instead);
+    /// <summary>Said beside the connections that the case has, when none of them names the program of the finding (the firewall's log names no program).</summary>
+    private static Part NotOfThisProgram => P("", Ask.OthersConnections, "ce conexiuni a deschis chiar acest program (jurnalele cu conexiuni din caz nu îl numesc)");
 
     /// <summary>The fixed texts the case can disprove (the others name things that are never in a case: contents, approvals, other computers).</summary>
     internal static readonly IReadOnlyList<Fixed> Known =
@@ -53,8 +55,8 @@ public static class MissingEvidenceCheck
         Text(P("conținutul scriptului (PowerShell 4104)"), P("linia de comandă (4688)", Ask.CommandLine)),
         And(P("procesul părinte (4688 / Sysmon 1, Prefetch, BAM)", Ask.Parent), P("contul care a pornit PowerShell", Ask.Account)),
         Text(P("autentificări reușite ulterioare (4624) de la aceeași adresă", Ask.LaterLogon)),
-        Text(P("artefacte de execuție (Prefetch, BAM, 4688, Sysmon 1)", Ask.Ran), P("jurnalele propriei unelte", Ask.ToolLogs), P("conexiunile de rețea")),
-        Text(P("jurnalele propriei unelte (sesiuni, parteneri)", Ask.ToolLogs), P("conexiunile de rețea"), P("contul care a pornit-o", Ask.Account)),
+        Text(P("artefacte de execuție (Prefetch, BAM, 4688, Sysmon 1)", Ask.Ran), P("jurnalele propriei unelte", Ask.ToolLogs), P("conexiunile de rețea", Ask.Connections), NotOfThisProgram),
+        Text(P("jurnalele propriei unelte (sesiuni, parteneri)", Ask.ToolLogs), P("conexiunile de rețea", Ask.Connections), NotOfThisProgram, P("contul care a pornit-o", Ask.Account)),
         Text(P("hash-ul și semnătura programului", Ask.Hash, "semnătura programului"), P("linia de comandă", Ask.CommandLine), P("contul (Prefetch nu îl conține)", Ask.Account), P("suportul de pe care a rulat", Ask.Medium)),
         Text(P("urme de execuție ale țintei (Prefetch, 4688)", Ask.Ran), P("hash-ul și semnătura țintei", Ask.Hash, "semnătura țintei"), P("cine a creat intrarea")),
         Text(P("urme de execuție pentru ținta scurtăturii (Prefetch, Security 4688, Sysmon 1)", Ask.Ran), P("conținutul folderului ascuns"), P("celelalte stații pe care a fost folosit suportul")),
@@ -94,6 +96,9 @@ public static class MissingEvidenceCheck
         public readonly Dictionary<string, DateTimeOffset> LastLogon = new(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<(string, string), TimelineEvent> Cited = [];
         public readonly List<string> Scripts = [];
+        /// <summary>The time each log with allowed connections covers, and the programs that opened them.</summary>
+        public readonly Dictionary<string, (DateTimeOffset From, DateTimeOffset To)> Connections = new(StringComparer.Ordinal);
+        public readonly HashSet<string> Connected = new(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Corrects the lists of the findings in place.</summary>
@@ -118,6 +123,12 @@ public static class MissingEvidenceCheck
         foreach (var e in timeline)
         {
             if (wanted.Contains((e.EvidenceId, e.Locator))) c.Cited.TryAdd((e.EvidenceId, e.Locator), e);
+            if (OutsideConnections.Read(e) is { } row && e.Time.Utc is { } seen)
+            {
+                c.Connections[row.Log] = c.Connections.TryGetValue(row.Log, out var span) ? (seen < span.From ? seen : span.From, seen > span.To ? seen : span.To) : (seen, seen);
+                if (row.Program.Length > 0) c.Connected.Add(row.Program);
+                continue;
+            }
             string F(string k) => e.Fields.TryGetValue(k, out var v) ? v.Trim() : "";
             static string Told(string v) => v is "-" ? "" : v;
             bool security = Wp11Rules.Ev(e, "Security", 4688), sysmon = Wp11Rules.Ev(e, Wp11Rules.Sysmon, 1);
@@ -213,6 +224,8 @@ public static class MissingEvidenceCheck
             case Ask.Children: return programs.Count > 0 && c.Starts.Values.SelectMany(s => s).Any(s => s.Parent.Length > 0 && programs.Any(p => Same(p, s.Parent, f, s.Event.Time.Utc)));
             case Ask.SmbSource: return CitedBy(f, c).Any(e => Wp11Rules.Ev(e, "Security", 5145) && (e.Fields.GetValueOrDefault("IpAddress") ?? "").Trim() is { Length: > 1 });
             case Ask.Prefetch: return Ran().Any(r => r.Prefetch);
+            case Ask.Connections: return HasConnections(f, c);
+            case Ask.OthersConnections: return HasConnections(f, c) && !programs.Any(p => c.Connected.Contains(Leaf(p)));
             case Ask.RanBefore: return (f.FirstSeenUtc ?? f.LastSeenUtc) is { } detected && Ran().Any(r => r.At is { } t && t <= detected);
             case Ask.TaskRuns: return TaskNames(f, c).Any(c.TaskRuns.Contains);
             case Ask.TaskCreated: return TaskNames(f, c).Any(c.TasksCreated.Contains);
@@ -226,6 +239,14 @@ public static class MissingEvidenceCheck
                 return (f.FirstSeenUtc ?? f.LastSeenUtc) is { } when && programs.Select(CopyCommands.Letter).FirstOrDefault(l => l.Length > 0) is { } letter && Wp14Rules.MediumAt(timeline, letter, when) is not null;
             default: return false;
         }
+    }
+
+    /// <summary>A log with allowed connections covers the time of the finding (any such log, for a finding without a time).</summary>
+    private static bool HasConnections(Finding f, Case c)
+    {
+        var margin = TimeSpan.FromMinutes(5);
+        return (f.FirstSeenUtc ?? f.LastSeenUtc) is not { } first ? c.Connections.Count > 0
+            : c.Connections.Values.Any(s => s.From - margin <= (f.LastSeenUtc ?? first) && s.To + margin >= first);
     }
 
     private static IEnumerable<string> Names(Finding f, Case c, params string[] fields) =>

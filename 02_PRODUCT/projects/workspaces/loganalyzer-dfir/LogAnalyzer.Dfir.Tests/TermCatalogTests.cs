@@ -63,7 +63,8 @@ public class TermCatalogTests
     {
         var t = TermCatalog.Find("NEDETERMINAT")!.Explanation;
         Assert.Contains("codul de ancorare nu a fost introdus", t);
-        Assert.Contains("nu se poate compara (vezi A11)", t);
+        Assert.Contains("nu se poate compara", t);
+        Assert.DoesNotContain("A11", t);   // a code of the station control: the case report explains the same word and has no such check
     }
 
     [Fact]

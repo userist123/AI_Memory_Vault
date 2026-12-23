@@ -20,7 +20,8 @@ internal static class DemoEvidence
         {
             ["registru-windows/SYSTEM"] = SystemHive(),
             ["registru-windows/SOFTWARE"] = SoftwareHive(),
-            ["registru-windows/NTUSER.DAT"] = NtUserHive(),
+            // the profile folder says whose registry it is, as on a real disk
+            ["Users/" + S.User + "/NTUSER.DAT"] = NtUserHive(),
             ["sarcini-programate/" + S.TaskName] = TaskXml(),
             ["jurnale-text/setupapi.dev.log"] = SetupApiLog(),
             ["jurnale-text/pfirewall.log"] = FirewallLog(),

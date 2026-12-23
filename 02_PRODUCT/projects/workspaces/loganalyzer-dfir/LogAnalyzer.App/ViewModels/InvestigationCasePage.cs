@@ -30,10 +30,29 @@ namespace LogAnalyzer.UI.ViewModels
         public static IEnumerable<Finding> BySeverity(IEnumerable<Finding> findings) =>
             findings.OrderByDescending(f => f.Severity).ThenBy(f => f.FirstSeenUtc ?? DateTimeOffset.MaxValue);
 
-        /// <summary>The gravest findings (severity, then time), each as the plain sentence of the findings table.</summary>
-        public static List<string> Gravest(IReadOnlyList<Finding> findings) =>
-            BySeverity(findings).Take(MaxGravest)
-                .Select(f => $"{RoLabels.Severity(f.Severity)} · {PlainStory.Current(f)}").ToList();
+        /// <summary>
+        /// The gravest findings (severity, then time), each as the plain sentence of the findings table. The chain that ties them is not one of the five, and what is as grave but does not
+        /// fit is said on its own line, never left out in silence.
+        /// </summary>
+        public static List<string> Gravest(IReadOnlyList<Finding> findings)
+        {
+            var steps = findings.Where(f => f.RuleId != "INCIDENT-CHAIN").ToList();
+            var shown = BySeverity(steps.Count > 0 ? steps : findings).Take(MaxGravest).ToList();
+            var lines = shown.Select(f => $"{RoLabels.Severity(f.Severity)} · {PlainStory.Current(f)}").ToList();
+            var grave = findings.Where(f => f.Severity >= Severity.High).ToList();
+            if (grave.Count > 0 && InvestigationReportText.GraveLeftOut(grave, shown.Where(f => f.Severity >= Severity.High).ToList()) is { Length: > 0 } left)
+                lines.Add(left.Replace("în secțiunile de mai jos", "în „Constatări”", StringComparison.Ordinal));
+            return lines;
+        }
+
+        /// <summary>The same for the page of a case: first what contradicts a station declared isolated, last the answer to „au plecat date?”.</summary>
+        public static List<string> Gravest(InvestigationResult r)
+        {
+            var lines = Gravest(r.Findings);
+            if (LogAnalyzer.Dfir.Analysis.DeclaredIsolation.Doubt(r.Case.Info, r.Timeline) is { Length: > 0 } doubt) lines.Insert(0, doubt);
+            lines.Add(InvestigationReportText.DataLeftLine(r.Findings, r.Timeline));
+            return lines;
+        }
 
         public static string MoreLine(int total) =>
             total <= MaxGravest ? "" : $"Aici sunt cele mai grave {MaxGravest}; toate cele {RoText.Count(total, "constatare", "constatări")} sunt în „Constatări”.";

@@ -139,7 +139,7 @@ public class SameObjectViewsTests
     public void One_install_seen_in_the_event_and_the_registry_is_still_one_finding_with_what_both_told()
     {
         var f = Assert.Single(Of(Installed(0, Exe), Hive(Exe)));
-        Assert.Contains(f.Limitations, l => l.StartsWith("Din vederea unită", StringComparison.Ordinal) && l.Contains("Upd (", StringComparison.Ordinal));
+        Assert.Contains(f.Limitations, l => l.StartsWith("Ce spune despre același element altă sursă", StringComparison.Ordinal) && l.Contains("Upd (", StringComparison.Ordinal));
     }
 
     private static Finding LiveService(string path, string start = "Auto") => new()

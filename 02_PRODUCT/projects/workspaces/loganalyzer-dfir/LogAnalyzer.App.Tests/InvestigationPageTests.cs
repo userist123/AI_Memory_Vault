@@ -96,6 +96,65 @@ public sealed class InvestigationPageTests : IDisposable
         Assert.Contains("nu înseamnă „curat”", InvestigationCasePage.SeverityLine([]));
     }
 
+    private static Finding At(string id, Severity s, int minute, string rule = "R", params string[] related) => new()
+    {
+        FindingId = id, RuleId = rule, Title = "t " + id, Severity = s, Description = "d", Plain = "fraza " + id, RelatedFindingIds = [.. related],
+        FirstSeenUtc = new DateTimeOffset(2026, 11, 11, 9, minute, 0, TimeSpan.Zero),
+    };
+
+    [Fact]
+    public void What_is_as_grave_as_the_five_is_never_left_out_in_silence()
+    {
+        // tester T4: six grave findings, the chain among the five and the last step, the copy to the stick, left out without a word
+        var steps = Enumerable.Range(1, 5).Select(n => At("F" + n, Severity.High, n)).ToList();
+        var six = InvestigationCasePage.Gravest([At("F9", Severity.High, 1, "INCIDENT-CHAIN", "F1", "F2", "F3", "F4", "F5"), .. steps]);
+        Assert.Equal(["RIDICATĂ · fraza F1", "RIDICATĂ · fraza F2", "RIDICATĂ · fraza F3", "RIDICATĂ · fraza F4", "RIDICATĂ · fraza F5", "A șasea constatare gravă este lanțul care le leagă (F9)."], six);
+        var seven = InvestigationCasePage.Gravest([.. steps, At("F6", Severity.High, 6), At("F7", Severity.High, 7)]);
+        Assert.Equal("Din cele 7 constatări grave, aici sunt 5. Celelalte 2 sunt în „Constatări”: 2 de alt fel.", seven[^1]);
+        Assert.Equal("RIDICATĂ · fraza F9", Assert.Single(InvestigationCasePage.Gravest([At("F9", Severity.High, 1, "INCIDENT-CHAIN")])));   // the chain alone is told
+    }
+
+    [Fact]
+    public void The_page_of_a_case_says_what_contradicts_the_declared_isolation_and_whether_data_left()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "la-casepage-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            LogAnalyzer.Dfir.Windows.Investigation.InvestigationResult R(string id, NetworkCategory network)
+            {
+                var r = new LogAnalyzer.Dfir.Windows.Investigation.InvestigationResult
+                {
+                    Case = LogAnalyzer.Dfir.Case.CaseWorkspace.Create(Path.Combine(dir, id), new CaseInfo
+                    {
+                        CaseId = id, Name = id, Host = "LAB-PC", CreatedAtUtc = DateTimeOffset.UtcNow, Timezone = "UTC",
+                        Scope = new CaseScope { Purpose = "test", PeriodFromUtc = DateTimeOffset.UtcNow.AddDays(-1), PeriodToUtc = DateTimeOffset.UtcNow, SystemsInScope = ["LAB-PC"], Approver = "x", LegalBasis = LegalBasis.Control, Network = network, Classification = ClassificationLevel.Unclassified },
+                    }),
+                };
+                r.Findings.Add(At("F1", Severity.High, 1));
+                r.Timeline.Add(new TimelineEvent
+                {
+                    Time = Timestamp.FromUtc(new DateTime(2026, 11, 11, 9, 0, 0, DateTimeKind.Utc), "", "test"), Source = "BrowserDownload", EvidenceId = "EV-000011", Locator = "d=1", Summary = "s", Dns = "server.example",
+                });
+                return r;
+            }
+            var isolated = InvestigationCasePage.Gravest(R("CASE-1", NetworkCategory.AirGappedNetwork));
+            Assert.Equal("Stația este declarată izolată, dar probele arată o descărcare de pe „server.example” (EV-000011).", isolated[0]);
+            Assert.Equal("RIDICATĂ · fraza F1", isolated[1]);
+            Assert.StartsWith("Au plecat date?", isolated[^1]);
+            var connected = InvestigationCasePage.Gravest(R("CASE-2", NetworkCategory.Connected));
+            Assert.Equal("RIDICATĂ · fraza F1", connected[0]);
+            Assert.StartsWith("Au plecat date?", connected[^1]);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+                Directory.Delete(dir, true);
+            }
+        }
+    }
+
     [Fact]
     public void A_stopped_or_failed_run_says_what_was_kept_and_what_to_do()
     {

@@ -21,7 +21,7 @@ public sealed class P5ReportSaysTests(DemoFixture demo) : IClassFixture<DemoFixt
     public void The_archive_written_to_the_stick_is_found_and_is_the_last_step_of_the_incident()
     {
         var copy = One("MEDIA-COPY-COMMAND");
-        Assert.Equal(Severity.High, copy.Severity);
+        Assert.Equal(Severity.Medium, copy.Severity);   // high on a classified station (P5CopyOutTests); the demonstration is declared „Neclasificat”
         Assert.Contains(@"E:\copie-demo.zip", copy.Title);
         Assert.Contains("DEMOSTICK9999", copy.Description);
         // the transcript and the typed history tell the same command; the history was imported, so it names no profile (once: the kind of the file, „ps_readline_history”)

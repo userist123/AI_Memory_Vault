@@ -19,7 +19,7 @@ internal static class DemoPackage
         "",
         "Ce conține:",
         "  probe\\                              probele de importat în aplicație (pagina „Investigație completă”)",
-        "  caz\\" + DemoCase.CaseId + "\\   un caz gata analizat (se deschide din „Cazuri deschise” sau „Deschide un control anterior”)",
+        "  caz\\" + DemoCase.CaseId + "\\   un caz gata analizat (se deschide din „Cazuri recente” sau „Deschide un control anterior”)",
         "  " + ReportName + "  raportul cazului de mai sus",
         "",
         "În cazul gata făcut, evenimentele de jurnal Windows nu vin din fișiere .evtx, ci din două fișiere JSON cu „DATE-SINTETICE” în nume.",
@@ -40,7 +40,10 @@ internal static class DemoPackage
         using var operatorSession = DemoCase.SignedIn(folder);
         var result = DemoCase.Write(folder);
         File.WriteAllText(Path.Combine(folder, NoteName), Note, new UTF8Encoding(true));
-        InvestigationReportPdf.Write(result, Path.Combine(folder, ReportName), S.Marking);
+        // the demonstration is of the edition for isolated stations, which has no AI module: the report is the one it prints
+        LogAnalyzer.Dfir.AI.AiValidationText.ModuleHere.Value = false;
+        try { InvestigationReportPdf.Write(result, Path.Combine(folder, ReportName), S.Marking); }
+        finally { LogAnalyzer.Dfir.AI.AiValidationText.ModuleHere.Value = null; }
         return result;
     }
 }

@@ -285,7 +285,7 @@ public class SameFactOnceTests
         foreach (var id in new[] { "AF02", "AF03", "AF04" })
         {
             var c = AntiForensics.Evaluate(events, [], evtxFiles: 0).Single(x => x.Id == id);
-            Assert.Equal((AntiForensicResult.Undetermined, "Nedeterminat: niciun fișier EVTX în caz."), (c.Result, c.Reason));
+            Assert.Equal((AntiForensicResult.Undetermined, "Niciun fișier EVTX în caz."), (c.Result, c.Reason));
             Assert.Equal(AntiForensicResult.NotDetected, AntiForensics.Evaluate(events, [], evtxFiles: 1).Single(x => x.Id == id).Result);
         }
     }

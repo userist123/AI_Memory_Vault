@@ -68,6 +68,10 @@ public static class HostsFileRules
     public static List<Finding> Run(IReadOnlyList<TimelineEvent> events, Func<string> nextId)
     {
         var found = new List<(int Rank, Func<Finding> Make)>();
+        var outside = new Lazy<IReadOnlyList<OutsideConnections.Address>>(() => OutsideConnections.Of(events));
+        // what the case has about the address itself: said as a fact, it does not make the entry worse or surer
+        string Connections(System.Net.IPAddress to) => outside.Value.FirstOrDefault(a => a.Ip == (to.IsIPv4MappedToIPv6 ? to.MapToIPv4() : to).ToString()) is not { } a ? ""
+            : $"La această adresă stația a avut {RoText.CountFem(a.Count, "conexiune permisă", "conexiuni permise")}, {CaseClock.Between(a.First, a.Last)} ({string.Join(", ", a.Logs)}, {string.Join(", ", a.Evidence.Take(3))}); nu se știe ce s-a trimis. ";
         foreach (var e in events.Where(e => e.Source == HostsFileParser.EventSource && e.EventId == "Entry"))
         {
             if (!e.Fields.TryGetValue("Valid", out var valid) || valid != "da") continue;
@@ -92,7 +96,7 @@ public static class HostsFileRules
                     Host = e.Host,
                     PlainWhat = redirect ? $"Fișierul hosts de pe calculator trimite {shown} la adresa {ipText}" : $"Fișierul hosts de pe calculator trimite {shown} la {ipText}, adică numele nu se mai rezolvă către serverul real",
                     Description = $"Ce s-a întâmplat: în fișierul hosts, rândul {line}, este scris „{Visible(raw)}”. Numele {Visible(shown)} aparține domeniului {sec[0].Domain}, folosit de actualizările Windows, de Microsoft sau de un producător de antivirus. " +
-                                  (redirect ? $"Rândul îl asociază cu {ipText}, o adresă care nu este adresa locală a calculatorului (loopback). " : $"Rândul îl asociază cu {ipText}, deci rezolvarea numelui este blocată. ") +
+                                  (redirect ? $"Rândul îl asociază cu {ipText}, o adresă care nu este adresa locală a calculatorului (loopback). " + Connections(ip) : $"Rândul îl asociază cu {ipText}, deci rezolvarea numelui este blocată. ") +
                                   "De ce contează: mutarea sau blocarea acestor nume împiedică actualizările și verificările de securitate; dar unele programe de confidențialitate sau de administrare scriu astfel de rânduri. Ce verificați: cine a adăugat rândul și când (fișierul nu are ore; ora ultimei modificări se vede în proprietățile fișierului).",
                     ClassificationReason = "Rândul este în copia fișierului hosts din caz (Direct). Faptul că numele a fost într-adevăr rezolvat așa pe stație nu este dovedit (cache DNS, proxy, DNS peste HTTPS); intenția nu este dovedită.",
                     SupportingEvidence = [new EvidenceRef(e.EvidenceId, e.Locator, rd, e.SourceSha256)],
@@ -112,7 +116,7 @@ public static class HostsFileRules
                     Classification = benign is null ? Classification.Direct : Classification.BenignKnown, Confidence = e.Confidence, MitreTechniqueId = "T1565.001",
                     Host = e.Host,
                     PlainWhat = $"Fișierul hosts de pe calculator asociază {shown} cu adresa {ipText}",
-                    Description = $"Ce s-a întâmplat: în fișierul hosts, rândul {line}, este scris „{Visible(raw)}”. Rândul asociază {Visible(shown)} cu {ipText}, o adresă care nu este adresa locală a calculatorului (loopback). " +
+                    Description = $"Ce s-a întâmplat: în fișierul hosts, rândul {line}, este scris „{Visible(raw)}”. Rândul asociază {Visible(shown)} cu {ipText}, o adresă care nu este adresa locală a calculatorului (loopback). " + Connections(ip) +
                                   "De ce contează: o asociere manuală poate muta un serviciu către alt server; este și o practică obișnuită pentru servere interne, VPN sau unelte pentru containere. Ce verificați: dacă asocierea este cunoscută și aprobată (fișierul nu are ore).",
                     ClassificationReason = benign is null ? "Rândul este în copia fișierului hosts din caz (Direct); nu este dovedit că numele a fost rezolvat așa și nici scopul rândului."
                         : $"{char.ToUpperInvariant(benign.Reason[0]) + benign.Reason[1..]} (nume sau bloc din lista de intrări cunoscute); rândul este în copia fișierului hosts din caz.",

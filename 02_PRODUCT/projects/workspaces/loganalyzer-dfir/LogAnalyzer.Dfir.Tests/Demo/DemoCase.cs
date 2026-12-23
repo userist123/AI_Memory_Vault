@@ -22,7 +22,7 @@ internal static class DemoCase
         Purpose = S.Marking + ": control al stației după conectarea unui stick de memorie necunoscut",
         PeriodFromUtc = new DateTimeOffset(S.Utc(10, 0, 0)), PeriodToUtc = new DateTimeOffset(S.CaseEnd),
         SystemsInScope = [S.Station + " (" + S.Marking + ")"], Approver = S.Marking,
-        LegalBasis = LegalBasis.Control, Network = NetworkCategory.AirGappedNetwork, Classification = ClassificationLevel.Classified,
+        LegalBasis = LegalBasis.Control, Network = NetworkCategory.AirGappedNetwork, Classification = ClassificationLevel.Unclassified,   // synthetic data carry no classification level
     };
 
     private static ParserRegistry Registry()
