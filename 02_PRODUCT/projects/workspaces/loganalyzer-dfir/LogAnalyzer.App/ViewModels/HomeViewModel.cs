@@ -52,7 +52,9 @@ namespace LogAnalyzer.UI.ViewModels
             RefreshShownIntents();
             System.ComponentModel.PropertyChangedEventManager.AddHandler(LogAnalyzer.UI.Services.LanguageLevelState.Instance, OnLanguageLevelChanged, nameof(LogAnalyzer.UI.Services.LanguageLevelState.IsSimple));
             _investigation.StateChanged += (_, _) => { Refresh(); RecordSessionCase(); };
-            _investigation.LifecycleChanged += (_, state) => { Refresh(); if (_investigation.CurrentResult is { } r) RecordCase(r.Case, state); };
+            _investigation.LifecycleChanged += (_, state) => { Refresh(); if (_investigation.CurrentResult is { } r) RecordCase(r, state); };
+            // a decision written in „Flux de lucru” changes what is left to do: that page answers each of them here
+            _investigation.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(InvestigationViewModel.WorkflowStatus) && _investigation.WorkflowStatus.Length > 0) Refresh(); };
             // weak: the state is a process-wide singleton and must not keep a closed page's view model alive
             var weak = new WeakReference<HomeViewModel>(this);
             Action? onControl = null;
@@ -88,10 +90,13 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _caseTitle = "";
         [ObservableProperty] private bool _hasCase;
         [ObservableProperty] private bool _isReadOnly;
-        /// <summary>The top of the page says that a case is open: its answers start below the fold (tester T1, 22.12.2026).</summary>
-        public string OpenCaseLine => HasCase ? $"Caz deschis: {CaseTitle}. Rezultatul lui este mai jos, în această pagină." : "";
+        /// <summary>„închis la … de …” when the case shown was closed and not reopened; empty for an open one (T10-6).</summary>
+        [ObservableProperty] private string _closedText = "";
+        /// <summary>The top of the page says that a case is open: its answers start below the fold (tester T1, 22.12.2026). A closed one is shown, not open.</summary>
+        public string OpenCaseLine => !HasCase ? "" : (ClosedText.Length == 0 ? $"Caz deschis: {CaseTitle}." : $"Cazul arătat: {CaseTitle}, {ClosedText}.") + " Rezultatul lui este mai jos, în această pagină.";
         partial void OnHasCaseChanged(bool value) => OnPropertyChanged(nameof(OpenCaseLine));
         partial void OnCaseTitleChanged(string value) => OnPropertyChanged(nameof(OpenCaseLine));
+        partial void OnClosedTextChanged(string value) => OnPropertyChanged(nameof(OpenCaseLine));
         [ObservableProperty] private string _readOnlyNotice = "";
         [ObservableProperty] private string _openStatus = "";
         /// <summary>Non-blocking warning from the application's time memory (clock behind its own record or before the Windows install); empty when fine.</summary>
@@ -171,7 +176,8 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>The one line under the big button: what happens when it is pressed.</summary>
-        public const string WhatHappensQuickControlText = "Ce se întâmplă: face chiar aici controlul pentru procesul-verbal, pe perioada afișată mai sus; nu face și investigația unui incident. Aplicația doar citește; nu modifică nimic pe stație.";
+        // the period is written above only until a control was made, „Schimbă perioada” always: the line holds before and after it (T10-16)
+        public const string WhatHappensQuickControlText = "Ce se întâmplă: face chiar aici controlul pentru procesul-verbal, pe perioada controlului (o puteți schimba din „Schimbă perioada”); nu face și investigația unui incident. Aplicația doar citește; nu modifică nimic pe stație.";
         public string WhatHappensQuickControl => WhatHappensQuickControlText;
 
         /// <summary>„Ghidul de început” (3 ecrane): reopened from Home at any time.</summary>
@@ -228,7 +234,7 @@ namespace LogAnalyzer.UI.ViewModels
         private async Task RunStationControl()
         {
             if (QuickGate() is not { } q || q.IsBusy) return;
-            OpenStatus = "";
+            OpenStatus = LogAnalyzer.UI.Services.LiveCase.ClosedNotice;   // said before the work: the report of this control cannot go into a closed case (R18B-7)
             await q.RunQuickAsync();
             RecordLiveCase();
         }
@@ -273,10 +279,13 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 // closed on this page: the opened case does not hold the reason; reopened on this page: it holds one that is no longer true
                 var readOnlyReasons = !_investigation.IsReadOnlyCase ? null : _investigation.Loaded?.ReadOnlyReasons is { Count: > 0 } why ? why : [r.Case.ReadOnlyReason ?? ""];
+                var closing = _investigation.IsReadOnlyCase ? CaseClosing.Of(r.Case.Root) : null;
                 h = HomeBuilder.Build(r, r.Case, null, readOnlyReasons);
+                h = HomeAggregator.Build(h.Inputs with { Closed = closing is not null, DecidedBySeverity = Decided(r) });
                 ForgetStatusOfAnotherCase(r.Case.Root);
                 HasCase = true;
                 CaseTitle = $"{r.Case.Info.Name} ({r.Case.Info.CaseId})";
+                ClosedText = closing?.Words ?? "";
                 IsReadOnly = _investigation.IsReadOnlyCase;
                 ReadOnlyNotice = _investigation.ReadOnlyNotice;
             }
@@ -284,13 +293,29 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 h = HomeBuilder.NoCase();
                 ForgetStatusOfAnotherCase("");
-                HasCase = false; CaseTitle = ""; IsReadOnly = false; ReadOnlyNotice = "";
+                HasCase = false; CaseTitle = ""; ClosedText = ""; IsReadOnly = false; ReadOnlyNotice = "";
             }
             Attention = h.Attention; AttentionLabel = h.AttentionLabel; Problem = h.Problem; Seriousness = h.Seriousness; Trust = h.Trust; Found = h.Found;
             CoverageLine = h.CoverageLine;
             NextSteps.Clear(); foreach (var s in h.NextSteps) NextSteps.Add(s);
             CoverageRows.Clear(); foreach (var row in h.Coverage.Rows) CoverageRows.Add(row);
             CoverageSentences.Clear(); foreach (var line in CoverageStory.Lines(h.Coverage)) CoverageSentences.Add(line);
+        }
+
+        /// <summary>
+        /// The findings that already have a decision in „Flux de lucru”, so „Ce urmează?” does not ask for them again (T10-6). Null when the case has no such log or it cannot be trusted: then all of
+        /// them are still to be reviewed. A decision that asks for more evidence leaves the finding open, as in the closing list.
+        /// </summary>
+        private static Dictionary<LogAnalyzer.Dfir.Model.Severity, int>? Decided(InvestigationResult r)
+        {
+            try
+            {
+                var flow = new CaseWorkflow(r.Case);
+                if (r.Findings.Count == 0 || !System.IO.File.Exists(flow.LogPath) || flow.Load() is not { Chain.Status: not ChainStatus.Broken } state) return null;
+                return r.Findings.Where(f => state.Reviews.TryGetValue(f.FindingId, out var review) && review.Decision != FindingDecision.NeedsMoreEvidence)
+                    .GroupBy(f => f.Severity).ToDictionary(g => g.Key, g => g.Count());
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         }
 
         private string? _casePlace;
@@ -304,12 +329,19 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>
         /// 2026-10-22 PC walkthrough: a case created in this session (by an investigation) is listed under „Cazuri recente” like one opened from disk.
-        /// A case opened from disk is already recorded by <see cref="CaseLoader"/>; this only handles the freshly created one.
+        /// A case opened from disk is already recorded by <see cref="CaseLoader"/>, without the station its evidence names: only that is added.
         /// </summary>
         private void RecordSessionCase()
         {
-            if (_investigation.CurrentResult is { } r && _investigation.Loaded is null) RecordCase(r.Case);
+            if (_investigation.CurrentResult is not { } r) return;
+            if (_investigation.Loaded is null) { RecordCase(r); return; }
+            _recent.NoteStation(r.Case.Root, StationOf(r));
+            ReloadRecent();
         }
+
+        /// <summary>The station the evidence names, as in the report; "" when it names none: the computer of the analysis is not said to be the station (T10-15).</summary>
+        private static string StationOf(InvestigationResult r) =>
+            LogAnalyzer.Dfir.Analysis.StationIdentity.FromEvidence(r.Timeline, r.Case.Info.Host, "").Station is var s && s == LogAnalyzer.Dfir.Analysis.StationIdentity.Unknown ? "" : s;
 
         /// <summary>Folder of the station's LIVE case; settable so tests do not touch the real profile.</summary>
         public string LiveCaseRoot { get; set; } = LogAnalyzer.UI.Services.LiveCase.Root;
@@ -343,15 +375,16 @@ namespace LogAnalyzer.UI.ViewModels
                 }
                 catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException) { /* a corrupt case file still lists the folder */ }
                 System.IO.Directory.CreateDirectory(root);
-                _recent.Record(root, title, CaseLifecycle.Active);
+                _recent.Record(root, title, CaseClosing.Of(root) is null ? CaseLifecycle.Active : CaseLifecycle.Sealed, station: Environment.MachineName);
                 ReloadRecent();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { /* the list is a convenience */ }
         }
 
-        private void RecordCase(CaseWorkspace ws, CaseLifecycle state = CaseLifecycle.Active)
+        private void RecordCase(InvestigationResult r, CaseLifecycle state = CaseLifecycle.Active)
         {
-            _recent.Record(ws.Root, string.IsNullOrWhiteSpace(ws.Info.Name) ? ws.Info.CaseId : ws.Info.Name, state);
+            var ws = r.Case;
+            _recent.Record(ws.Root, string.IsNullOrWhiteSpace(ws.Info.Name) ? ws.Info.CaseId : ws.Info.Name, state, station: StationOf(r));
             ReloadRecent();
         }
 
