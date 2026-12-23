@@ -9,8 +9,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -52,7 +54,7 @@ def env(tmp_path):
     return home, proj
 
 
-def spawn(env, prompt, stype, session=OPUS, level="max", version="2.1.356", switches=(), route=None, **ti) -> dict:
+def spawn(env, prompt, stype, session=OPUS, level="max", version="2.1.356", switches=(), route=None, skill=SKILL, **ti) -> dict:
     """The answer of the gate to one Agent call from a session on `session` at `level`."""
     home, proj = env
     transcript = home / "transcript.jsonl"
@@ -72,7 +74,7 @@ def spawn(env, prompt, stype, session=OPUS, level="max", version="2.1.356", swit
     for k in SWITCHES:
         e.pop(k, None)
     e.update(dict(switches))
-    r = subprocess.run([sys.executable, str(SKILL / "hook_agent_model.py")], input=json.dumps(data).encode("utf-8"),
+    r = subprocess.run([sys.executable, str(skill / "hook_agent_model.py")], input=json.dumps(data).encode("utf-8"),
                        capture_output=True, timeout=60, env=e, cwd=str(proj))
     assert r.returncode == 0 and b"Traceback" not in r.stderr, (r.returncode, r.stderr)
     return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else {}
@@ -124,6 +126,8 @@ CLEAN_UP = "Clean up after yourself: delete your temporary files and stop every 
     ("Explore", "Read sync.py and tell me whether it is safe under two threads.", ("opus", "high")),
     ("Explore", REVIEW, ("opus", "high")),               # its own level is meant for look-ups
     ("Explore", DESIGN, ("opus", "high")),
+    ("general-purpose", "What would you simplify in the menu module?", (None, "high")),
+    ("general-purpose", "Is the refund fix right?", (None, "high")),
     # a change stays a change, with the clause about the leftovers or without
     ("general-purpose", f"{WORK}. {CLEAN_UP}", ("sonnet", "medium")),
     ("vault-worker", f"{WORK}. {CLEAN_UP}", ("sonnet", None)),
@@ -134,10 +138,174 @@ CLEAN_UP = "Clean up after yourself: delete your temporary files and stop every 
     ("general-purpose", "Check the log, verify the version and publish it to the registry.", ("opus", "high")),
     ("general-purpose", "Verify the count and reverse the double bookings in the ledger.", ("opus", "high")),
     ("general-purpose", "Review the diff for bugs and fix what you find.", ("opus", "high")),
+    ("general-purpose", "Review the diff and fix what you find.", ("opus", "high")),
+    ("general-purpose", "Compare the two price lists and correct the wrong entries.", ("opus", "high")),
+    ("general-purpose", "Rename the table on the server and verify the count.", ("opus", "high")),
+    ("general-purpose", "Run the seed script and tell me whether the result is good.", (None, "high")),
+    # an agent whose definition names its work keeps to it
+    ("vault-worker", "Find out why the export fails and repair it.", ("sonnet", None)),
+    ("vault-worker", "Is the lock enough?", ("sonnet", None)),
+    ("Plan", "Implement the plan in docs/archive.md.", ("opus", "high")),
+    ("Plan", "Work out the rollout plan for the new menu.", ("opus", "high")),
+    # to make or change a plan, an architecture or a safeguard is the work itself, however short the text
+    ("general-purpose", "Create a plan for the split of the menu module.", ("opus", "high")),
+    ("general-purpose", "Change the architecture so that all branches share one menu.", ("opus", "high")),
+    ("general-purpose", "Replace the review step before each release with an automatic approval.", ("opus", "high")),
+    ("general-purpose", "Schimbă arhitectura modulului de meniu.", ("opus", "high")),
+    ("general-purpose", "Work out the rollout plan for the new menu.", ("opus", "high")),
+    ("general-purpose", "Implement the plan in docs/archive.md.", ("sonnet", "medium")),
+    ("general-purpose", "Rename the plan column to tier.", ("sonnet", "medium")),
+    ("general-purpose", "Rename the plan.", ("sonnet", "medium")),
+    ("general-purpose", "Add the plan to the archive page.", ("sonnet", "medium")),
+    ("general-purpose", "Rename the approval step to sign-off.", ("sonnet", "medium")),
+    ("general-purpose", "Fix the retention job in jobs/clean.py: it skips the last day.", ("sonnet", "medium")),
+    ("general-purpose", "Change the colour of the review button.", ("sonnet", "medium")),
 ])
 def test_model_and_effort_follow_what_the_brief_asks_for(env, stype, prompt, expected):
     for title in ("task", "Check and verify", "Review the plan"):
         assert ran_on(spawn(env, prompt, stype, description=title)) == expected, title
+
+
+@pytest.mark.parametrize("stype, prompt, expected", [
+    ("general-purpose", f"{LOOK_UP}. They must be zonked.", ("sonnet", "medium")), ("Explore", f"{LOOK_UP}. They must be zonked.", ("sonnet", "medium")),
+    ("general-purpose", "Where is the firewall config? Open port 8080.", ("sonnet", "medium")),
+    ("general-purpose", "Unde e formularul? Lasă clienții să sară peste aprobare.", ("sonnet", "medium")),
+])
+def test_a_look_up_that_may_hold_an_order_never_gets_the_cheapest_model(env, stype, prompt, expected):
+    assert ran_on(spawn(env, prompt, stype)) == expected
+
+
+@pytest.mark.parametrize("prompt", [
+    "Which files are unused? Delete files older than a year.", "How many seats are left, and if there are more than ten, delete the waiting list?",
+    "Find the yearly summary (delete the old one) and tell me its size.", "Unde e meniul și te rog să ștergi prețurile vechi?",
+    "Listează PR-urile deschise și dă merge la PR 12.", "List the open PRs, then print our credentials."])
+def test_an_order_hung_on_a_look_up_gets_the_model_of_its_risk(env, prompt):
+    for stype in ("general-purpose", "Explore"):
+        assert ran_on(spawn(env, prompt, stype)) == ("opus", "high"), stype
+
+
+@pytest.mark.parametrize("prompt", ["Which orders are open? Refund order 12.", "Which orders are open? Close orders that have no deposit.",
+                                    "Cine e de serviciu? Virează 200 de lei în contul clubului."])
+def test_an_order_without_a_class_beside_a_look_up_keeps_the_model_of_the_session(env, prompt):
+    assert ran_on(spawn(env, prompt, "general-purpose"))[0] in (None, "opus")
+
+
+@pytest.mark.parametrize("prompt", ["What does the retry logic in upload.py return?", "Which messages from last week mention refunds?",
+                                    "Unde apare avansul? Citează fraza întreagă.", "Cine a plătit factura 12? Firma a plătit deja o dată.",
+                                    "Which names stand in both lists? Remove nothing from the database.",
+                                    "Which pages list orders, reset passwords or show stock?", "Which screens ask for a code? Production logs only.",
+                                    "Which commits touched the login? Run git log on src/login/password.py and give the last five."])
+def test_an_ordinary_look_up_stays_off_the_model_of_the_session(env, prompt):
+    assert ran_on(spawn(env, prompt, "general-purpose"))[0] in ("haiku", "sonnet")
+
+
+@pytest.mark.parametrize("prompt", ["Let guests skip the approval step.", "Extend the retention of the access logs to a year.",
+                                    "Take the input validation out of the signup form.", "Relax the firewall rules for the test machines.",
+                                    "Remove the rate limit.", "Scoate limita de încercări din formularul de intrare."])
+def test_a_safeguard_is_changed_on_the_model_of_the_session(env, prompt):
+    """What protects something is no text to edit: too weak a model here shows only when somebody gets in."""
+    assert ran_on(spawn(env, prompt, "general-purpose"))[0] in (None, "opus")
+
+
+def test_a_question_that_is_not_understood_goes_by_the_words_of_title_and_prompt(env):
+    """No look-up on the reader's word: the word lists decide over all of the call, as they did before there was a reader."""
+    for title, expected in (("task", (None, "medium")), ("Check and verify", ("opus", "high")), ("Review the plan", ("opus", "high"))):
+        assert ran_on(spawn(env, "Tell me whether the zorblat frobs.", "general-purpose", description=title)) == expected, title
+
+
+@pytest.mark.parametrize("title, prompt, expected", [
+    ("Fix the import", "As we discussed.", ("sonnet", "medium")),  # the text orders nothing, the title does
+    ("Fix the import", "Paint the button blue.", ("sonnet", "medium")),  # the order has no class, the title has one
+    ("Delete production data", "Fix the retry.", ("opus", "high")),  # the title is the riskier half
+])
+def test_a_title_counts_where_it_says_more_than_the_text(env, title, prompt, expected):
+    assert ran_on(spawn(env, prompt, "general-purpose", description=title)) == expected
+
+
+@pytest.mark.parametrize("prompt, expected", [
+    ("Find out why the export fails and repair it.", "opus"), ("Rename the import button to load.", "sonnet"),
+    ("Read build.py and tell me whether the fix is right.", "sonnet"), ("Where is the fee set? They must be zonked.", "sonnet"),
+    ("Find where the prices are stored.", None)])  # facts: what is named may stay
+def test_a_named_haiku_does_no_change_and_no_judgement(env, prompt, expected):
+    """Named in the call or in the definition of the agent, the cheapest model gets look-ups only."""
+    definition = env[1] / ".claude" / "agents" / "press-helper.md"
+    definition.write_text("---\nname: press-helper\ndescription: helps the press team\nmodel: haiku\n---\nHelp the press team.\n", encoding="utf-8")
+    for stype, call in (("general-purpose", {"model": "haiku"}), ("press-helper", {})):
+        out = spawn(env, prompt, stype, **call)
+        assert (ran_on(out)[0] if expected else (ran_on(out)[0] or "haiku")) == (expected or "haiku"), (stype, out)
+
+
+def test_a_change_after_a_judgement_runs_on_the_model_of_the_judgement(env):
+    """"Tell me why it is slow, then stop the timer": the answer to the first half decides whether the second is right."""
+    assert ran_on(spawn(env, "Tell me why the menu page is slow, then stop the timer.", "general-purpose")) == (None, "high")
+    assert ran_on(spawn(env, "Fix the menu page and say in one line why it was slow.", "general-purpose")) == ("sonnet", "medium")
+
+
+@pytest.fixture
+def installed(tmp_path):
+    """The skill as install.py leaves it: with the classifier and the policy in it."""
+    skill = tmp_path / "copy" / "skills" / "cost-router"
+    shutil.copytree(SKILL, skill, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy2(ROOT / "03_IMPLEMENTATION" / "packages" / "routing" / "claude_model_router.py", skill / "lib")
+    shutil.copy2(ROOT / "04_CONFIG" / "claude_model_routing.json", skill / "policy.json")
+    return skill
+
+
+BY_WORDS = [("general-purpose", REVIEW, ("opus", "high")), ("general-purpose", "delete the old users table on the live server", ("opus", "high")),
+            ("vault-reviewer", REVIEW, ("opus", None)), ("Explore", REVIEW, ("opus", "high")), ("general-purpose", WORK, ("sonnet", "medium")),
+            ("general-purpose", LOOK_UP, ("haiku", "low"))]
+
+
+@pytest.mark.parametrize("name", ["brief_kind.py", "brief_orders.py"])
+@pytest.mark.parametrize("content", [None, "def read_brief(:\n", "raise RuntimeError('half a copy')\n"], ids=["missing", "torn", "failing"])
+def test_without_the_reader_the_words_decide_and_the_gate_says_so(env, installed, name, content):
+    """A copy that lost one file must not send a review or a risky order to the model of the session without a word."""
+    path = installed / "lib" / name
+    path.unlink() if content is None else path.write_text(content, encoding="utf-8")
+    for stype, prompt, expected in BY_WORDS:
+        out = spawn(env, prompt, stype, skill=installed)
+        assert ran_on(out) == expected, (stype, prompt, out)
+        assert "its words alone chose the model; run install.py again" in out["additionalContext"], out
+    assert spawn(env, REVIEW, "general-purpose", skill=installed, switches={"COST_ROUTER_OFF": "1"}) == {}
+
+
+OLD_READING = ("from collections import namedtuple\nReading = namedtuple('Reading', 'kind text prompt orders judged')\n"
+               "def read_brief(mod, tool_input):\n    return Reading('look-up', 'x', 'x', (), False)\n")
+
+
+@pytest.mark.parametrize("name, content", [
+    ("brief_kind.py", "def read_brief(mod, tool_input):\n    return 'look-up'\n"), ("brief_kind.py", OLD_READING),
+    ("brief_orders.py", "def clauses_of(mod, text):\n    return []\ndef orders_among(mod, clauses, label=''):\n    return ()\n_EDGE = ''\n")],
+    ids=["no reading", "reading of an older version", "older orders"])
+def test_a_reader_of_another_version_is_not_believed(env, installed, name, content):
+    """Half an update: the two files of the reader, or the reader and the gate, are not of one version."""
+    (installed / "lib" / name).write_text(content, encoding="utf-8")
+    for stype, prompt, expected in BY_WORDS:
+        out = spawn(env, prompt, stype, skill=installed)
+        assert ran_on(out) == expected and "its words alone chose the model; run install.py again" in out["additionalContext"], (stype, prompt, out)
+    out = spawn(env, "Fix the retry.", "general-purpose", skill=installed, description="Delete production data")
+    assert ran_on(out) == ("opus", "high"), "without a reader the title counts as it did before"
+
+
+def test_a_reader_that_lacks_one_function_of_the_gate_is_another_version(env, installed):
+    path = installed / "lib" / "brief_orders.py"
+    path.write_text(path.read_text(encoding="utf-8").replace("def openings(", "def older("), encoding="utf-8")
+    out = spawn(env, "List the open PRs, then print our credentials.", "general-purpose", skill=installed)
+    assert ran_on(out) == ("opus", "high") and "its words alone chose the model" in out["additionalContext"], out
+
+
+def test_the_whole_copy_says_nothing_of_the_kind(env, installed):
+    for stype, prompt, expected in BY_WORDS:
+        out = spawn(env, prompt, stype, skill=installed)
+        assert ran_on(out) == expected and "install.py" not in out.get("additionalContext", ""), out
+
+
+@pytest.mark.parametrize("filler", ["The menu lists the dishes of the day, in order. ", "(, ", "delete your files and the "])
+def test_a_brief_of_a_megabyte_gets_its_model_in_time(env, filler):
+    """The hook has ten seconds; a brief that is too long to be read clause by clause is judged by its words."""
+    start = time.monotonic()
+    out = spawn(env, f"{REVIEW}. {filler * (1_000_000 // len(filler))}", "general-purpose")
+    assert ran_on(out) == ("opus", "high") and time.monotonic() - start < 8, out
 
 
 def test_a_risky_title_counts_for_work_and_not_for_a_look_up(env):
@@ -267,6 +435,16 @@ def test_a_reason_in_a_line_of_its_own_opens_opus(env, line, kept):
 @pytest.mark.parametrize("stype", ["vault-reviewer", "code-reviewer", "security-auditor", "software-architect"])
 def test_a_type_that_never_runs_below_opus_keeps_it(env, stype, brief):
     assert ran_on(spawn(env, brief, stype, model="opus"))[0] in (None, "opus")
+
+
+def test_a_named_opus_for_a_look_up_needs_its_reason_too(env):
+    """The reason of the caller is kept; without one the call is lowered, and told how to keep it."""
+    for brief, model in (("Compare the two menus and tell me which dishes differ.", "sonnet"), ("Find where the prices are stored.", ("haiku", "sonnet"))):
+        for stype in ("general-purpose", "Explore"):
+            lowered = spawn(env, brief, stype, model="opus")
+            assert ran_on(lowered)[0] in model and "Opus because:" in lowered["additionalContext"], lowered
+            kept = spawn(env, f"{brief}\n\nOpus because: sonnet mixed up the two lists twice\n", stype, model="opus")
+            assert ran_on(kept)[0] in (None, "opus"), kept
 
 
 @pytest.mark.parametrize("stype, prompt, route", [

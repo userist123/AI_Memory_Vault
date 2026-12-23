@@ -40,6 +40,7 @@ import sys
 import time
 import unicodedata
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 
@@ -1093,6 +1094,9 @@ def apply_session_policy(policy, d, reviewer: bool, target, tool_input: dict, se
     if target and policy.rank(target) > policy.rank(s_tier):
         if authorized:
             return target, None, f"escalated {s_name} -> {target} (authorized by #escalate)" + (f"; {note}" if note else "")
+        if d.task_class == "unclassified" and raw is None and agent_default not in (None, UNKNOWN_DEFAULT) \
+                and _resolve_model(policy, agent_default) == s_tier:
+            return None, None, note  # a definition that names the tier of the session stays as it is
         cap = f"not escalated: session {s_name}; #escalate allows {target}"
         return s_tier, None, cap + (f"; {note}" if note else "")
     if not target and raw is None:
@@ -1253,8 +1257,8 @@ def _role_choice(policy, mod, stype: str, reading, d, explicit):
     lo, default, hi = tiers
     if task_class == "implement":  # more than a check: never below the model of that work, whatever the caller names
         lo = default = policy.max_tier(default, policy.task_classes["implement"].model)
-    if explicit and (task_class == "implement" or task_class == "unclassified" and not checks):
-        hi = policy.max_tier(hi, explicit)  # apply_session_policy keeps it at the tier of the session
+    if explicit and (explicit == "opus" or task_class == "implement" or task_class == "unclassified" and not checks):
+        hi = policy.max_tier(hi, explicit)  # apply_session_policy keeps it at the tier of the session; Opus takes a reason
     target = max(lo, min(explicit or default, hi, key=policy.rank), key=policy.rank)
     shown = "explore" if task_class == "unclassified" else task_class
     return target, dataclasses.replace(d, task_class=shown, applied_rules=(f"role:read_only({d.task_class}->{shown})",))
@@ -1280,10 +1284,33 @@ def _brief(tool_input: dict) -> str:
     return f"{tool_input.get('description') or ''}\n\n{tool_input.get('prompt') or ''}"
 
 
+class _ByWords(NamedTuple):
+    """A brief that could not be read for what it asks: the word lists decide over all of its text, the title included."""
+    text: str
+    prompt: str
+    kind: str = ""
+    orders: tuple = ()
+    judged: bool = False
+    doubtful: bool = False
+
+
+_NOT_READ: list = []  # why the brief was judged by its words alone
+
+
 def _reading(mod, tool_input: dict):
-    """What the brief asks for, and the words of it that count (lib/brief_kind.py)."""
-    from brief_kind import read_brief  # noqa: E402
-    return read_brief(mod, tool_input)
+    """What the brief asks for, and the words of it that count (lib/brief_kind.py). A copy of that file that is missing or
+    broken takes neither the risk floor nor the reviewer's Opus with it: then the words decide, as they did before it."""
+    try:
+        from brief_kind import Reading, read_brief  # noqa: E402
+        from brief_orders import alters_the_design, changes_the_design, on_a_live_system, only_edits, openings  # noqa: E402, F401
+        reading = read_brief(mod, tool_input)
+        if not isinstance(reading, Reading) or reading.doubtful is None:  # a reader of another version has no such field
+            raise TypeError("no reading")
+        return reading
+    except Exception as exc:
+        _NOT_READ[:] = [f"the brief could not be read for what it asks ({type(exc).__name__} in lib/brief_kind.py), so its"
+                        " words alone chose the model; run install.py again from the checkout"]
+        return _ByWords(_brief(tool_input), str(tool_input.get("prompt") or ""))
 
 
 def _by_words_alone() -> bool:
@@ -1315,30 +1342,60 @@ def _routed(policy, mod, tool_input: dict, reading, role):
     if _risk_label(d) or role == "reviewer" or _by_words_alone():
         return d
     looks = d.task_class in ("explore", "summarize")
-    if reading.kind == "change" and (looks or _only_counted(d, reading)):
-        work = policy.task_classes["implement"]
+    stype = str(tool_input.get("subagent_type") or "").strip().lower()
+    if reading.kind == "change" and reading.judged and role is None and (looks or d.task_class in ("implement", "unclassified")):
+        from brief_orders import only_edits
+        judged = not only_edits(reading.orders)  # "find out why it fails, then remove the clips", not "fix it and say why"
+    else:
+        judged = reading.kind == "judgement" and role is None and (looks or d.task_class in ("implement", "unclassified"))
+    if looks and reading.doubtful or reading.kind == "change" and not judged and (looks or stype != "plan" and _only_counted(d, reading)):
+        work = policy.task_classes["implement"]  # what may be more than a look-up is no work for Haiku either
         return dataclasses.replace(d, task_class="implement", model=work.model, effort=work.effort,
-                                   applied_rules=(f"brief:change({d.task_class}->implement)",))
-    if reading.kind == "judgement" and role is None and (looks or d.task_class in ("implement", "unclassified")):
+                                   applied_rules=(f"brief:{reading.kind or 'doubtful'}({d.task_class}->implement)",))
+    if judged:
         return dataclasses.replace(d, task_class="unclassified", model=policy.default_model, effort=policy.default_effort,
                                    applied_rules=("unclassified->default", JUDGEMENT))
+    if reading.kind == "change" and d.task_class == "implement" and role is None and _alters_the_design(reading):
+        return dataclasses.replace(d, task_class="unclassified", model=policy.default_model, effort=policy.default_effort,
+                                   applied_rules=("unclassified->default", "brief:design"))
     return d
+
+
+def _alters_the_design(reading) -> bool:
+    from brief_orders import alters_the_design
+    return alters_the_design(reading.orders)
 
 
 def _only_counted(d, reading) -> bool:
     """The words of a review or a design were counted in a brief that only wants files changed: "add the missing test for the
-    race". An order that may reach something in use stays where the count put it."""
-    from brief_orders import on_a_live_system, only_edits
+    race". An order that may reach something in use stays where the count put it, and so does one that makes or changes the
+    design itself."""
+    from brief_orders import changes_the_design, on_a_live_system, only_edits
     return (d.task_class in ("review", "design") and not reading.judged and not any(rule.startswith("intent:") for rule in d.applied_rules)
-            and only_edits(reading.orders) and not on_a_live_system(reading.orders, reading.text))
+            and only_edits(reading.orders) and not changes_the_design(reading.orders)
+            and not on_a_live_system(reading.orders, reading.text))
 
 
-def _look_up_choice(policy, stype: str, data, d, explicit):
+def _opens_with_a_risk(policy, mod, text: str) -> bool:
+    """A clause beside the question opens with an action that the policy calls risky and names a thing at risk: "list the open
+    PRs and merge PR 12", "...si da merge la PR 12". Whatever the reader made of it, that risk is no mere mention."""
+    from brief_orders import openings
+    for word, clause in openings(mod, text):
+        if any(isinstance(tag, tuple) and tag[1] == 0 for tag in policy.risk_words.tags(word)):
+            named = mod.detect_risk(policy, clause)[1]
+            # "run it in production", but not "run git log on delete.py": to run something is how much is looked up
+            if named and (not word.startswith(("run", "rul")) or any(hit.split()[0] == word for hit in named)):
+                return True
+    return False
+
+
+def _look_up_choice(policy, mod, stype: str, data, reading, d, explicit):
     """(target, decision) for a brief that only asks for facts, whatever it is about: "check which test covers the login"
     is no review, and "where are users deleted" deletes nothing. It runs on haiku when its words say so too, else on sonnet
-    at medium effort. None: critical risk, or an agent whose own definition names the model for what has no class."""
+    at medium effort. None: critical risk, a risky action beside the question, or an agent whose own definition names the
+    model for what has no class."""
     risk = _risk_label(d)
-    if risk == "critical" or _by_words_alone():
+    if risk == "critical" or _by_words_alone() or risk and _opens_with_a_risk(policy, mod, reading.text):
         return None
     if d.task_class == "unclassified" and not risk and explicit is None and _agent_default_model(stype, data) is not None:
         return None
@@ -1349,8 +1406,19 @@ def _look_up_choice(policy, stype: str, data, d, explicit):
     rule = f"{LOOK_UP}{d.task_class})"
     if risk or not looks:
         usual, most, rule = most, "opus", f"{LOOK_UP}{d.task_class}->explore{', risk high' if risk else ''})"
+    if explicit == "opus":
+        most = "opus"  # it stays where the brief gives a reason; without one _opus_without_reason() says how to keep it
     target = max(least, min(explicit or usual, most, key=policy.rank), key=policy.rank)
     return target, dataclasses.replace(d, task_class=d.task_class if looks else "explore", applied_rules=(rule,))
+
+
+def _names_less(policy, explicit, stype: str, data, least: str) -> bool:
+    """The call, or else the definition of the agent, names a model below `least`: Haiku for a brief that orders a change."""
+    named = explicit
+    if named is None:
+        default = _agent_default_model(stype, data)
+        named = None if default is UNKNOWN_DEFAULT else _alias(policy, default)
+    return named in policy.models and policy.rank(named) < policy.rank(least)
 
 
 def choose(policy, mod, tool_input: dict, data: dict | None = None):
@@ -1383,7 +1451,7 @@ def choose(policy, mod, tool_input: dict, data: dict | None = None):
     if role is None and not reviewer:
         chosen = (_page_reader_choice(policy, stype, d, explicit)
                   or _role_choice(policy, mod, stype, reading, d, explicit)
-                  or reading.kind == "look-up" and _look_up_choice(policy, stype, data, d, explicit))
+                  or reading.kind == "look-up" and _look_up_choice(policy, mod, stype, data, reading, d, explicit))
         if chosen:
             return chosen
     if (role is None and not reviewer and not risky and d.task_class not in ("unclassified", "review", "design", "frontier")
@@ -1403,6 +1471,9 @@ def choose(policy, mod, tool_input: dict, data: dict | None = None):
     if d.task_class == "unclassified" and not risky:
         if reviewer and (explicit is None or policy.rank(explicit) < policy.rank("opus") or explicit == "fable"):
             return "opus", d
+        least = policy.task_classes["implement"].model
+        if reading.kind in ("change", "judgement") and not _by_words_alone() and _names_less(policy, explicit, stype, data, least):
+            return least, d
         if explicit is None:
             frontmatter_model = _agent_frontmatter_model(stype)
             if (_requests_fable(frontmatter_model)
@@ -1487,8 +1558,9 @@ def choose_effort(policy, d, stype: str, runs_on, tool_input: dict, own, session
     want = own or stype != PAGE_READER and _effort(tc.effort if tc else d.effort) or "medium"
     if JUDGEMENT in d.applied_rules:  # like a review, but never above the level of the session
         want = max(want, min("high", session_level or "high", key=rank), key=rank)
-    elif own and (review or d.task_class in ("design", "frontier")) and _role_range(stype):
-        want = max(want, "high", key=rank)  # the level in the definition of a look-up agent is meant for look-ups
+    elif own and (review or d.task_class in ("implement", "design", "frontier")) and _role_range(stype):
+        # the level in the definition of a look-up agent is meant for look-ups
+        want = max(want, "medium" if d.task_class == "implement" and not review else "high", key=rank)
     elif any(r.startswith(LOOK_UP) and "->" in r for r in d.applied_rules):
         want = max(want, "medium", key=rank)
     if risky:
@@ -2122,6 +2194,8 @@ def _main() -> int:
         pnote = "; ".join(x for x in (pnote, definition_note) if x)
     if effort_note:
         pnote = "; ".join(x for x in (pnote, effort_note) if x)
+    if _NOT_READ and not off:
+        pnote = "; ".join(x for x in (pnote, *_NOT_READ) if x)
     if d is not None and not off:
         _note_spawn(policy, mod, d, tool_input)
     reason = None if off else gate_and_mark(data)  # OFF: no Vault-router gate, no delegation marker

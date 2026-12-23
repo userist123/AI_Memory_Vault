@@ -1039,12 +1039,15 @@ def test_a_changed_explicit_model_is_one_context_line_and_the_prompt_is_never_to
     ti = dict(description="d", prompt="find which files import memory_controller" + chr(10) + "  x",
               subagent_type="general-purpose", model="opus")
     out = json.loads(run(AGENT, agent_call(**ti), tmp_path).stdout)["hookSpecificOutput"]
-    # phase 6: exact reason and model (was a "cost-router" substring): explore route on an opus session, opus capped
+    # phase 6: exact reason and model (was a "cost-router" substring): explore route on an opus session, opus capped. Opus named for a
+    # look-up can be kept with a reason, as for implementation work, so a second line says how
     reason = "cost-router: subagent model opus -> sonnet (class explore)"
-    assert out["additionalContext"] == reason + "." and out["permissionDecisionReason"] == reason
+    how = ("opus for this work takes a check that failed on sonnet (lib/check.py run --tier sonnet) or a line in the brief, "
+           '"Opus because: <what sonnet cannot do here>"')
+    assert out["additionalContext"] == f"{reason}.\n{how}" and out["permissionDecisionReason"] == f"{reason}; {how}"
     assert out["updatedInput"] == dict(ti, model="sonnet")
     out = json.loads(run(AGENT, agent_call(**ti), tmp_path, env_extra={"COST_ROUTER_VERBOSE_ROUTE": "1"}).stdout)["hookSpecificOutput"]
-    assert out["additionalContext"] == reason + "." and out["updatedInput"] == dict(ti, model="sonnet")
+    assert out["additionalContext"] == f"{reason}.\n{how}" and out["updatedInput"] == dict(ti, model="sonnet")
     del ti["model"]  # nothing the caller asked for was changed: silent
     assert "additionalContext" not in json.loads(run(AGENT, agent_call(**ti), tmp_path).stdout)["hookSpecificOutput"]
 
