@@ -109,6 +109,7 @@ namespace LogAnalyzer.UI.ViewModels
             SavedReportInfo = ""; OfficerInfo = ""; VerifyResult = "";
             OfficerStatus = ControlReportPdf.OfficialLabel + ".";
             Result = null; Comparison = null; ComparisonChanges.Clear();
+            ReportAnswer = OfficerAnswer = UsersEmptyText = ActionsEmptyText = ""; ComparisonOpen = false;
             Checks.Clear(); Users.Clear(); Actions.Clear(); SelectedCheck = null; SelectedAction = null;
             ClassifiedFiles.Clear(); SelectedClassifiedFile = null; ClassifiedSummary = "";
             Summary = ""; GapsText = "";

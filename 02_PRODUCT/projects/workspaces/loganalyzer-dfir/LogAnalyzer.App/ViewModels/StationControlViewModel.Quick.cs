@@ -194,7 +194,9 @@ namespace LogAnalyzer.UI.ViewModels
         /// cannot be written) and every written file is recorded with its SHA-256.
         /// </summary>
         [RelayCommand]
-        private void ExportForOfficer()
+        private void ExportForOfficer() => AnswerBeside(officer: false, ExportForOfficerNow);
+
+        private void ExportForOfficerNow()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (_report is null) { Status = "Rulați întâi controlul."; return; }

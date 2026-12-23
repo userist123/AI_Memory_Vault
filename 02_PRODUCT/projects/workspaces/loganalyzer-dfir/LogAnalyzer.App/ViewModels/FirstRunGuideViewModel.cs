@@ -8,14 +8,15 @@ using LogAnalyzer.Dfir.Language;
 namespace LogAnalyzer.UI.ViewModels
 {
     /// <summary>
-    /// The first-run guide (owner decision 2026-10-22, proposal 5 of the beginner walkthrough): three short screens shown once after the first sign-in on the station —
-    /// what the application does, the usual path, where help is. It only explains; it changes nothing and never blocks the window behind it.
+    /// The first-run guide (owner decision 2026-10-22, proposal 5 of the beginner walkthrough): short screens shown once after the first sign-in on the station —
+    /// what the application does, what stops a beginner (profile, scope, registers, measures), the usual path, where help is. It only explains; it changes nothing and never blocks the window behind it.
     /// </summary>
     public sealed partial class FirstRunGuideViewModel : ObservableObject
     {
-        public sealed record Screen(string Title, IReadOnlyList<string> Lines);
+        /// <param name="GoText">The words of the button that leads to the page of this screen; empty = the screen has none.</param>
+        public sealed record Screen(string Title, IReadOnlyList<string> Lines, string GoText = "", int GoTab = -1);
 
-        /// <summary>The three screens of this module.</summary>
+        /// <summary>The screens of this module.</summary>
         public static IReadOnlyList<Screen> Screens => ScreensFor(StationPostureContext.Current);
 
         /// <summary>Only Insula has no code that changes the station; the other modules say what can change it.</summary>
@@ -31,6 +32,26 @@ namespace LogAnalyzer.UI.ViewModels
                 ChangesLine(posture),
                 "Tot ce găsește se salvează într-un caz, cu o amprentă care arată dacă ceva a fost schimbat după aceea.",
             ]),
+            new("Întâi: profilul de proceduri",
+            [
+                "Pe pagina „Profil de proceduri” scrieți regulile unității: nivelul stației, programele aprobate, orele de lucru și celelalte.",
+                "O secțiune necompletată nu oprește controlul, dar verificările care depind de ea nu pot ieși CONFORME.",
+            ], "Deschide „Profil de proceduri”", RoleProfiles.TabProcedureProfile),
+            new("Apoi: scopul controlului",
+            [
+                "La începutul controlului vi se cere scopul: actul care autorizează (ordinul), cine aprobă, sistemele și perioada.",
+                "Ele se tipăresc pe raport. Le puteți schimba pe pagina „Control stație”, cu „Schimbă scopul…”.",
+            ], "Deschide „Control stație”", RoleProfiles.TabStationControl),
+            new("Registrele",
+            [
+                "Aplicația compară ce găsește pe stație cu registrele unității, de pildă „Registru utilizatori” și „Registrul de transferuri”.",
+                "Fără ele, aplicația nu poate spune dacă un cont sau o copiere au fost aprobate.",
+            ], "Deschide „Registru utilizatori”", RoleProfiles.TabUsersRegister),
+            new("Măsurile, înainte de raport",
+            [
+                "După control, fiecare neconformitate primește o măsură, un responsabil și un termen (butonul „Completează măsurile”).",
+                "Până atunci, raportul pentru proces-verbal nu se face.",
+            ], "Deschide „Control stație”", RoleProfiles.TabStationControl),
             new("Drumul obișnuit",
             [
                 "1. Faceți controlul stației (butonul mare de pe pagina Acasă).",
@@ -55,6 +76,20 @@ namespace LogAnalyzer.UI.ViewModels
 
         public string Title => Screens[Index].Title;
         public IReadOnlyList<string> Lines => Screens[Index].Lines;
+        public string GoText => Screens[Index].GoText;
+        public bool CanGo => Screens[Index].GoTab >= 0;
+
+        /// <summary>Opens a page of the main window (false = it could not); replaceable by tests.</summary>
+        internal static Func<int, bool> OpenPage { get; set; } =
+            tab => System.Windows.Application.Current?.MainWindow?.DataContext is MainViewModel main && main.OpenTab(tab);
+
+        /// <summary>The button of a screen: the page is opened and the guide is closed, so that it does not cover it.</summary>
+        [RelayCommand]
+        public void Go()
+        {
+            if (CanGo && OpenPage(Screens[Index].GoTab)) Close();
+        }
+
         public string Progress => $"Ecranul {Index + 1} din {Screens.Count}";
         public bool CanGoBack => Index > 0;
         public bool IsLast => Index == Screens.Count - 1;
@@ -66,7 +101,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         partial void OnIndexChanged(int value)
         {
-            foreach (var n in new[] { nameof(Title), nameof(Lines), nameof(Progress), nameof(CanGoBack), nameof(IsLast), nameof(NextText) }) OnPropertyChanged(n);
+            foreach (var n in new[] { nameof(Title), nameof(Lines), nameof(Progress), nameof(CanGoBack), nameof(IsLast), nameof(NextText), nameof(GoText), nameof(CanGo) }) OnPropertyChanged(n);
         }
 
         [RelayCommand]

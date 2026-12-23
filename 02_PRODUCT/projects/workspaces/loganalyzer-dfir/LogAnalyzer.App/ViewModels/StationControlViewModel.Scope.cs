@@ -40,7 +40,12 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>The marking the next report will carry, as the field holds it now.</summary>
-        public string ReportMarkingLine => string.IsNullOrWhiteSpace(MarkingLevel) ? NoMarking : $"Marcajul raportului: „{MarkingLevel.Trim()}”.";
+        public string ReportMarkingLine => string.IsNullOrWhiteSpace(MarkingLevel) ? NoMarking
+            : !MarkingTyped && !LiveCase.ScopeConfirmedThisSession ? $"Marcajul raportului (propus, până confirmați scopul): „{MarkingLevel.Trim()}”."
+            : $"Marcajul raportului: „{MarkingLevel.Trim()}”.";
+
+        /// <summary>The level of the station may have been written since the page was made (T7-24): the page and Acasă ask again when they are shown.</summary>
+        public void RefreshMarkingProposal() => ProposeMarking();
 
         /// <summary>„Schimbă scopul…”: the window of the scope again. The reports made from now on carry what is confirmed there; the ones already saved stay as they are.</summary>
         [RelayCommand]
