@@ -25,8 +25,8 @@
             <DatePicker Grid.Row="3" Grid.Column="1" x:Name="FromPicker" AutomationProperties.Name="Perioada de la" Margin="0,4" HorizontalAlignment="Left" Width="160"/>
             <TextBlock Grid.Row="4" Text="până la *:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>
             <DatePicker Grid.Row="4" Grid.Column="1" x:Name="ToPicker" AutomationProperties.Name="Perioada până la" Margin="0,4" HorizontalAlignment="Left" Width="160"/>
-            <TextBlock Grid.Row="5" Text="Temei *:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>
-            <ComboBox Grid.Row="5" Grid.Column="1" x:Name="LegalBox" AutomationProperties.Name="Temei legal" Margin="0,4" HorizontalAlignment="Left" Width="160"/>
+            <TextBlock Grid.Row="5" Text="Motivul *:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>
+            <ComboBox Grid.Row="5" Grid.Column="1" x:Name="LegalBox" AutomationProperties.Name="Motivul" Margin="0,4" HorizontalAlignment="Left" Width="160"/>
             <TextBlock Grid.Row="6" Text="Categoria sistemului *:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>
             <ComboBox Grid.Row="6" Grid.Column="1" x:Name="NetworkBox" AutomationProperties.Name="Categoria sistemului" Margin="0,4" HorizontalAlignment="Left" Width="200"/>
             <TextBlock Grid.Row="7" Text="Clasificare *:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,4"/>

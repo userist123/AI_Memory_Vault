@@ -7,7 +7,7 @@ using Xunit;
 
 namespace LogAnalyzer.App.Tests;
 
-/// <summary>The optional "user-hives" artifact of the remote collection package: the checkbox of the "Colectare la distanță" tab and the list it sends to Authorize.</summary>
+/// <summary>The optional "user-hives" artifact of the remote collection package: the checkbox of the "Colectare de pe altă stație (cu un suport)" tab and the list it sends to Authorize.</summary>
 [Collection(GlobalStateCollection.Name)]
 public sealed class RemoteUserHivesOptionTests
 {
@@ -32,9 +32,9 @@ public sealed class RemoteUserHivesOptionTests
         var box = doc.Descendants().Single(e => e.Name.LocalName == "CheckBox" && (string?)e.Attribute("Content") == Label);
         Assert.Equal(Label, (string?)box.Attributes().Single(a => a.Name.LocalName == "AutomationProperties.Name").Value);
         Assert.Equal("{Binding RemoteIncludeUserHives}", (string?)box.Attribute("IsChecked"));
-        // it sits in the "Colectare la distanță" tab
+        // it sits in the "Colectare de pe altă stație (cu un suport)" tab
         var tab = box.Ancestors().First(e => e.Name.LocalName == "TabItem");
-        Assert.Equal("Colectare la distanță", (string?)tab.Attribute("Header"));
+        Assert.Equal("Colectare de pe altă stație (cu un suport)", (string?)tab.Attribute("Header"));
 
         var vm = new InvestigationViewModel();
         Assert.False(vm.RemoteIncludeUserHives);
@@ -78,7 +78,7 @@ public sealed class RemoteUserHivesOptionTests
         var box = doc.Descendants().Single(e => e.Name.LocalName == "CheckBox" && (string?)e.Attribute("Content") == HistoryLabel);
         Assert.Equal(HistoryLabel, (string?)box.Attributes().Single(a => a.Name.LocalName == "AutomationProperties.Name").Value);
         Assert.Equal("{Binding RemoteIncludePersonalHistory}", (string?)box.Attribute("IsChecked"));
-        Assert.Equal("Colectare la distanță", (string?)box.Ancestors().First(e => e.Name.LocalName == "TabItem").Attribute("Header"));
+        Assert.Equal("Colectare de pe altă stație (cu un suport)", (string?)box.Ancestors().First(e => e.Name.LocalName == "TabItem").Attribute("Header"));
         Assert.False(new InvestigationViewModel().RemoteIncludePersonalHistory);
     }
 

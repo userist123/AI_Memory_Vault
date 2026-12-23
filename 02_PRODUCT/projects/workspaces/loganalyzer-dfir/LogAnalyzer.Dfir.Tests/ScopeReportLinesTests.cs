@@ -15,7 +15,7 @@ public class ScopeReportLinesTests
         Assert.Contains(lines, l => l.StartsWith("Scop: ") && !l.Contains("nespecificat"));
         Assert.Contains(lines, l => l.StartsWith("Aprobator: ") && !l.Contains("nespecificat"));
         Assert.Contains(lines, l => l.StartsWith("Perioada: ") && !l.Contains("nespecificat"));
-        Assert.Contains(lines, l => l.StartsWith("Temei: ") && !l.Contains("nespecificat"));
+        Assert.Contains(lines, l => l.StartsWith("Motivul: ") && !l.Contains("nespecificat"));
         Assert.Contains(lines, l => l.StartsWith("Actul care autorizează: "));
     }
 

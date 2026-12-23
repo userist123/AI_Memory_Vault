@@ -302,12 +302,12 @@
                         </WrapPanel>
                         <WrapPanel>
                             <StackPanel Style="{StaticResource FieldPairStyle}">
-                                <TextBlock Text="Temei:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <ComboBox AutomationProperties.Name="Temei legal" ItemsSource="{Binding LegalBases}" SelectedIndex="{Binding LegalBasisIndex}" Width="100"/>
+                                <TextBlock Text="Motivul:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ComboBox AutomationProperties.Name="Motivul" ItemsSource="{Binding LegalBases}" SelectedIndex="{Binding LegalBasisIndex}" Width="100"/>
                             </StackPanel>
                             <StackPanel Style="{StaticResource FieldPairStyle}">
                                 <TextBlock Text="Sistemul este:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                <ComboBox AutomationProperties.Name="Categoria sistemului" ItemsSource="{Binding NetworkCategories}" SelectedIndex="{Binding NetworkIndex}" Width="140"/>
+                                <ComboBox AutomationProperties.Name="Categoria sistemului" ItemsSource="{Binding NetworkCategories}" SelectedIndex="{Binding NetworkIndex}" Width="210"/>
                             </StackPanel>
                             <StackPanel Style="{StaticResource FieldPairStyle}">
                                 <TextBlock Text="Nivel de clasificare:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -386,12 +386,12 @@
                             <DatePicker AutomationProperties.Name="Perioada până la" SelectedDate="{Binding ScopeTo}" Width="130"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource FieldPairStyle}">
-                            <TextBlock Text="Temei:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <ComboBox AutomationProperties.Name="Temei legal" ItemsSource="{Binding LegalBases}" SelectedIndex="{Binding LegalBasisIndex}" Width="100"/>
+                            <TextBlock Text="Motivul:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ComboBox AutomationProperties.Name="Motivul" ItemsSource="{Binding LegalBases}" SelectedIndex="{Binding LegalBasisIndex}" Width="100"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource FieldPairStyle}">
                             <TextBlock Text="Sistem:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <ComboBox AutomationProperties.Name="Categoria sistemului" ItemsSource="{Binding NetworkCategories}" SelectedIndex="{Binding NetworkIndex}" Width="140"/>
+                            <ComboBox AutomationProperties.Name="Categoria sistemului" ItemsSource="{Binding NetworkCategories}" SelectedIndex="{Binding NetworkIndex}" Width="210"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource FieldPairStyle}">
                             <TextBlock Text="Nivel de clasificare:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -729,7 +729,7 @@
                 </DockPanel>
             </TabItem>
             <!-- T5-27: „Insula” is the module of one station alone, so it does not list the section -->
-            <TabItem Header="Colectare la distanță" Style="{StaticResource NavExpertItemStyle}" Visibility="{Binding HasRemoteCollection, Converter={StaticResource BoolToVis}}">
+            <TabItem Header="Colectare de pe altă stație (cu un suport)" Style="{StaticResource NavExpertItemStyle}" Visibility="{Binding HasRemoteCollection, Converter={StaticResource BoolToVis}}">
                 <StackPanel Margin="12">
                     <WrapPanel Margin="0,0,0,8">
                         <StackPanel Style="{StaticResource FieldPairStyle}">
@@ -750,6 +750,8 @@
                         <Button Content="Verifică și importă pachetul…" Command="{Binding ImportRemotePackageCommand}" Style="{StaticResource OutlineButtonStyle}"/>
                     </WrapPanel>
                     <TextBlock Text="{Binding RemoteStatus}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBox Text="{Binding RemoteSteps, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Margin="0,8,0,0" Foreground="{StaticResource TextPrimaryBrush}"
+                             Visibility="{Binding HasRemoteSteps, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Pașii de urmat pe cealaltă stație"/>
                 </StackPanel>
             </TabItem>
             <!-- Master plan 6.10: identities keyed by SID, host-scoped sessions, directory and GPO changes, and what the logs cannot show. -->

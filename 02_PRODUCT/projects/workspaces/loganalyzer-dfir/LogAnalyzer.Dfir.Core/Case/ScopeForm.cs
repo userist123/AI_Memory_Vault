@@ -9,7 +9,7 @@ namespace LogAnalyzer.Dfir.Case;
 public sealed class ScopeForm
 {
     public static readonly string[] LegalBases = ["Incident", "Audit", "Control"];
-    public static readonly string[] NetworkCategories = ["Rețea izolată (fără legătură în afară)", "PC standalone", "Conectat"];
+    public static readonly string[] NetworkCategories = ["Rețea izolată (fără legătură în afară)", "calculator izolat, fără rețea", "Conectat"];
     public static readonly string[] ClassificationLevels = ["Clasificat", "Neclasificat"];
 
     /// <summary>
@@ -48,7 +48,7 @@ public sealed class ScopeForm
             $"Perioada: {Day(s.PeriodFromUtc)} – {Day(s.PeriodToUtc)}",
             "Sisteme în scop: " + Or(string.Join(", ", s.SystemsInScope.Where(x => !string.IsNullOrWhiteSpace(x)))),
             "Aprobator: " + Or(s.Approver),
-            "Temei: " + Pick(LegalBases, f.LegalBasisIndex) + " · Categoria sistemului: " + Pick(NetworkCategories, f.NetworkIndex) + " · " + Pick(ClassificationLevels, f.ClassificationIndex),
+            "Motivul: " + Pick(LegalBases, f.LegalBasisIndex) + " · Categoria sistemului: " + Pick(NetworkCategories, f.NetworkIndex) + " · " + Pick(ClassificationLevels, f.ClassificationIndex),
             "Actul care autorizează: " + Or(s.AuthorizingAct),
         ];
     }
@@ -76,7 +76,7 @@ public sealed class ScopeForm
             ("Sisteme în scop", string.Join(", ", s.SystemsInScope.Select(Text).Where(x => x.Length > 0))),
             ("Perioada de la", Day(s.PeriodFromUtc)),
             ("Perioada până la", Day(s.PeriodToUtc)),
-            ("Temei", Label(LegalBases, LegalBasisIndexOf(s.LegalBasis))),
+            ("Motivul", Label(LegalBases, LegalBasisIndexOf(s.LegalBasis))),
             ("Categoria sistemului", Label(NetworkCategories, NetworkIndexOf(s.Network))),
             ("Clasificare", Label(ClassificationLevels, ClassificationIndexOf(s.Classification))),
             ("Observații", Text(s.Notes)),

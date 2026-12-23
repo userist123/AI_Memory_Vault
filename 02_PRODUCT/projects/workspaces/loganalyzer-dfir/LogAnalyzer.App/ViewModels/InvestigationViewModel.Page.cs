@@ -108,7 +108,7 @@ namespace LogAnalyzer.UI.ViewModels
             FormOpen = true;
         }
 
-        /// <summary>„Colectare la distanță” brings the evidence of another station; „Insula” is the module of one station alone.</summary>
+        /// <summary>„Colectare de pe altă stație” brings the evidence of another station; „Insula” is the module of one station alone.</summary>
         public bool HasRemoteCollection => RemoteCollectionIn(LogAnalyzer.Core.Services.Edition.StationPostureContext.Current);
         internal static bool RemoteCollectionIn(LogAnalyzer.Core.Services.Edition.StationPosture posture) => posture != LogAnalyzer.Core.Services.Edition.StationPosture.Standalone;
 

@@ -49,7 +49,7 @@ public class StationControlBrokenRunTests
     public void The_scope_window_marks_its_required_fields_and_the_page_explains_the_two_home_buttons()
     {
         var scope = Read("Views", "ScopeDialog.xaml");
-        foreach (var label in new[] { "Scop *:", "Aprobator *:", "Sisteme în scop *:", "Perioada de la *:", "până la *:", "Temei *:", "Categoria sistemului *:", "Clasificare *:" })
+        foreach (var label in new[] { "Scop *:", "Aprobator *:", "Sisteme în scop *:", "Perioada de la *:", "până la *:", "Motivul *:", "Categoria sistemului *:", "Clasificare *:" })
             Assert.Contains($"Text=\"{label}\"", scope);
         Assert.DoesNotContain("LIVE,", scope);
         var page = Read("Views", "StationControlView.xaml");
