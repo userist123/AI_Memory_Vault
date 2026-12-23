@@ -273,7 +273,7 @@ Pe ecran apare doar **numele stației** (de exemplu `1234DOC5143SV` sau `NETWS01
 - dacă ceva aparține altui cont sau este o legătură (junction, legătură simbolică sau fizică), apare o fereastră cu lista. „Închide aplicația” este alegerea implicită. „Am verificat conținutul: preia folderul” apare activ doar când nu există legături; el închide întâi folderul pentru celelalte conturi, apoi înlocuiește fiecare fișier acceptat cu o copie verificată (octet cu octet, după amprenta SHA-256), deținută de Administrators, și trece în audit căile și amprentele. Un fișier care nu poate fi copiat și verificat oprește preluarea și este numit în mesaj. O legătură se șterge de mână;
 - dacă verificarea însăși nu reușește, aplicația spune că folderul **nu a fost verificat**, trece faptul în audit și pornește.
 
-În `%ProgramData%\LogAnalyzer\AuditLogs\<ediția>` aplicația ține jurnalul de lucru, câte un fișier pe zi (`SOC_Audit_<data>.log`), și registrul `provenance_ledger.json`. Le pot citi numai administratorii și SYSTEM. Versiunile de dinainte le scriau lângă program, unde le putea citi orice cont; la prima pornire, versiunea nouă le mută singură.
+În `%ProgramData%\LogAnalyzer\AuditLogs\LogAnalyzer.<Ediție>` (de exemplu `LogAnalyzer.Standalone`) aplicația ține jurnalul de lucru, câte un fișier pe zi (`SOC_Audit_<data>.log`), și registrul `provenance_ledger.json`. Le pot citi numai administratorii și SYSTEM. Versiunile de dinainte le scriau lângă program, unde le putea citi orice cont; la prima pornire, versiunea nouă le mută singură.
 
 Folderul `auth` își păstrează propria verificare la autentificare. O legătură, un folder sau un fișier prea mare pus în locul jurnalului monitorului nu oprește pornirea: este înlocuit, iar faptul se trece în audit.
 

@@ -10,7 +10,7 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Es
 - **Urme noi:** programele pornite pe Windows 11 (listele PCA), și la colectarea de pe altă stație, și ultima folosire a camerei și a microfonului.
 - **„Ce s-a șters și de cine?”** Pagina cazului și raportul răspund la această întrebare: ce fișiere au fost șterse, când, din ce cont și ce sursă o arată. Unde sursa nu arată contul, cum este jurnalul de modificări al discului, răspunsul o spune și nu numește pe nimeni.
 - **Monitorul dispozitivelor,** cu numărul de înregistrare al fiecărui mediu de stocare și alertă la cele fără număr.
-- **O singură căutare,** sus în fereastră, în evenimentele încărcate, în reguli și în urmele găsite pe stație.
+- **O singură căutare,** sus în fereastră, în alerte, în evenimentele și cheile de registru încărcate, în cazul deschis, în reguli și în paginile programului. Alertele apar primele.
 - **Tabele făcute cu alte unelte (CSV).** Dacă un tabel nu este recunoscut sau are rânduri care nu pot fi citite, programul spune care și de ce.
 - **Un caz închis se poate redeschide** din „Flux de lucru”, de aprobatorul lui, cu un motiv, și după ce programul a fost pornit din nou. Rămâne numai pentru citire un caz închis pe altă cale sau unul ale cărui probe s-au schimbat. Raportul unui caz închis spune cine l-a închis, cine a aprobat și ce s-a hotărât.
 - **Dacă se pierde cheia cu care este sigilat jurnalul de audit,** programul o spune la pornire. Un jurnal deja folosit nu este sigilat din nou de program: hotărăște administratorul principal, cu parola lui.
@@ -99,7 +99,7 @@ Fără ele, aplicația nu poate arăta faptele și raportează NEDETERMINAT sau 
 - La explicațiile date de un model AI (numai în Continent) se verifică valorile citate, nu și sensul frazelor.
 - Izolarea unui program și blocarea unei adrese (Arhipelag, Continent) sunt testate automat cu înlocuitori, nu pe un firewall real.
 - Jurnalul de audit al unui caz este înlănțuit, dar nu sigilat cu cheie.
-- Același server de domeniu, scris o dată cu numele scurt și altă dată cu numele complet, apare ca două stații. Rândurile CSV identice din probe diferite se numără de două ori.
+- Același server de domeniu, scris o dată cu numele scurt și altă dată cu numele complet, apare ca două stații. Rândurile CSV identice din fișiere diferite se numără de două ori, în afară de autentificări: aceeași autentificare se numără o dată.
 - O decizie de revizuire este ținută pe numărul constatării, împreună cu regula și titlul ei. Dacă la o nouă analiză constatarea primește alt număr, decizia trebuie luată din nou; lista de închidere o cere.
 - Dacă jurnalul fluxului de lucru și jurnalul de audit al cazului sunt scurtate sau rescrise împreună, potrivit unul cu altul, aplicația nu observă. Rămâne comparația cu codurile afișate de „Amprente pentru registrul de custodie” și trecute de dumneavoastră în registru.
 - Un administrator al calculatorului poate pune la loc o stare mai veche, completă și sigilată, a pachetelor cu informații despre amenințări.
