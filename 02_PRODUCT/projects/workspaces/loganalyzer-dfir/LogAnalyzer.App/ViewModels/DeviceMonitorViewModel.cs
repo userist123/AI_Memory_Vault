@@ -204,6 +204,9 @@ namespace LogAnalyzer.UI.ViewModels
         private DateTimeOffset _unreadSince;
         /// <summary>The sentence about media whose number could not be checked when they were connected ("" = none).</summary>
         private string _unprovenNote = "";
+        /// <summary>The sentence about the start of this run while the sealed audit does not have it ("" = it has it).</summary>
+        private string _startNote = "";
+        internal const string StartNotSealedYet = "Pornirea monitorului nu a putut fi trecută încă în jurnalul de audit (se reîncearcă); fără ea, controlul nu poate dovedi că monitorul a rulat.";
         /// <summary>Identities this process itself saw present: their disconnection may be sealed without asking the sealed audit.</summary>
         private readonly HashSet<string> _seenLive = new(StringComparer.OrdinalIgnoreCase);
         /// <summary>The problem code and active state last sealed for each present device (a change, a first sight or a reconnection is sealed).</summary>
@@ -498,11 +501,15 @@ namespace LogAnalyzer.UI.ViewModels
             var runs = _journal.Runs;
             if (_auditReader is not null) runs = SealedAudit() is { ChainValid: true } sealedRuns ? [.. sealedRuns.Runs] : [];
             _resumeFrom = runs.Count > 0 ? runs.Max(r => r.EndUtc ?? r.LastBeatUtc) : null;
-            if (_audit(OperationAudit.DeviceMonitorStarted, OperationAudit.DeviceMonitorRunDetail(_runId, "pornit")) is { } refused)
-                Problem = "Pornirea monitorului nu a putut fi trecută în jurnalul de audit: " + refused + ". Fără ea, controlul nu poate dovedi că monitorul a rulat.";
-            // sealed at once: should the application be killed before the journal is read, check D05 knows why the journal has nothing of this time
+            // kept and retried like every other record: a run without its start is not in the sealed audit until its first heartbeat
+            Seal(OperationAudit.DeviceMonitorStarted, OperationAudit.DeviceMonitorRunDetail(_runId, "pornit"));
+            // sealed at once: should the application be killed before the journal is read, check D05 knows why the journal has nothing of this time. The time is that of
+            // the start, so the record also belongs to this run where its id is not read
             if (_journal.UnreadReason.Length > 0)
+            {
+                _unreadSince = now;
                 Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, _unreadSince, _unreadSince, DeviceJournalStore.UnreadSince));
+            }
             DeviceJournalMerge.StartRun(_journal, _runId, now);
             _lastReadUtc = now;
             await RefreshAsync(initial: true);
@@ -537,6 +544,8 @@ namespace LogAnalyzer.UI.ViewModels
             (DateTimeOffset From, string Reason)? loss;
             lock (_journal) { loss = _pendingLoss; _pendingLoss = null; }
             if (loss is { } l) Seal(OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail(_runId, l.From, _clock(), l.Reason));
+            // the last chance of what the audit refused: sealed by a later run, the start of this one would be worth nothing (PendingSealStore)
+            RetryUnsealed();
             // the last chance to write what was kept in memory; without it the sealed audit says that the journal never got it
             if (_journal.UnreadReason.Length > 0 && _readAgain is not null) TakeJournal(_readAgain());
             if (_journal.UnreadReason.Length > 0)
@@ -776,6 +785,8 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The records not sealed yet go to the protected pending file, so they survive a restart (check D05 says DE VERIFICAT meanwhile); the journal in memory mirrors them for the page and the report.</summary>
         private void SyncPending()
         {
+            var start = _unsealed.Any(u => u is { Event: OperationAudit.DeviceMonitorStarted, Restored: false }) ? StartNotSealedYet : "";
+            if (start != _startNote || start.Length > 0 && !Problem.Contains(start, StringComparison.Ordinal)) Note(ref _startNote, start);
             StorePending();
             lock (_journal)
             {

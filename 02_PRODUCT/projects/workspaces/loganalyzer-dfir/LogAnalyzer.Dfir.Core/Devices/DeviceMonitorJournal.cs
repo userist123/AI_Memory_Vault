@@ -378,20 +378,39 @@ public static class DeviceJournalStore
 
     /// <summary>
     /// The times whose sealed records may honestly be missing from the journal file: the sealed <see cref="UnreadNeverWritten"/> gaps, and every
-    /// <see cref="UnreadSince"/> record with no <see cref="UnreadRead"/> record of the same start, up to the start of the next monitor run.
+    /// <see cref="UnreadSince"/> record with no <see cref="UnreadRead"/> record of the same start. Each ends at the latest when the next run starts: that one read the
+    /// file as it was left. The run is told by the id in the record, never by order: the start of the run that could not read may itself be missing from the audit,
+    /// and the next run must not be excused in its place. A record without the id (older versions) belongs only to a run that began with it.
     /// </summary>
-    public static IReadOnlyList<SealedGap> Unwritten(IEnumerable<SealedGap> gaps, IEnumerable<MonitorRun> sealedRuns)
+    public static IReadOnlyList<UnwrittenTime> Unwritten(IEnumerable<SealedGap> gaps, IEnumerable<MonitorRun> sealedRuns)
     {
         var all = gaps.ToList();
-        var result = all.Where(g => g.Reason.StartsWith(UnreadNeverWritten, StringComparison.Ordinal)).ToList();
-        var starts = sealedRuns.Select(r => r.StartUtc).Order().ToList();
-        foreach (var open in all.Where(g => g.Reason.StartsWith(UnreadSince, StringComparison.Ordinal)))
+        var runs = sealedRuns.ToList();
+        var result = new List<UnwrittenTime>();
+        foreach (var g in all)
         {
-            if (all.Any(g => g.Reason.StartsWith(UnreadRead, StringComparison.Ordinal) && (g.FromUtc - open.FromUtc).Duration() < TimeSpan.FromSeconds(1))) continue;
-            // the first run that starts from then on is the one that could not read; the one after it read the file as it was left
-            var own = starts.Where(s => s >= open.FromUtc.AddSeconds(-1)).Take(2).ToList();
-            result.Add(new SealedGap(open.FromUtc, own.Count == 2 ? own[1].AddMinutes(-1) : DateTimeOffset.MaxValue.AddDays(-1), UnreadNeverWritten));
+            bool open = g.Reason.StartsWith(UnreadSince, StringComparison.Ordinal);
+            if (!open && !g.Reason.StartsWith(UnreadNeverWritten, StringComparison.Ordinal)) continue;
+            if (open && all.Any(r => r.Reason.StartsWith(UnreadRead, StringComparison.Ordinal) && (r.FromUtc - g.FromUtc).Duration() < TimeSpan.FromSeconds(1)
+                                     && (r.RunId.Length == 0 || g.RunId.Length == 0 || r.RunId == g.RunId))) continue;
+            var next = runs.Where(r => r.StartUtc > g.FromUtc && !UnwrittenTime.Own(g.RunId, g.FromUtc, r)).Select(r => r.StartUtc).DefaultIfEmpty(DateTimeOffset.MaxValue.AddDays(-1)).Min();
+            result.Add(new UnwrittenTime(g.FromUtc, open || next < g.ToUtc ? next : g.ToUtc, next, g.RunId));
         }
+        return result;
+    }
+
+    /// <summary>
+    /// Every time in which the running monitor had no journal: the <see cref="Unwritten"/> ones and those after which the file was read at last. The monitor watched and
+    /// sealed in them, so a sentence about them never says that it was not running or that it saw nothing.
+    /// </summary>
+    public static IReadOnlyList<CoverageGap> WithoutJournal(IEnumerable<SealedGap> gaps, IEnumerable<MonitorRun> sealedRuns)
+    {
+        var all = gaps.ToList();
+        var result = new List<CoverageGap>();
+        foreach (var g in Unwritten(all, sealedRuns).Select(u => new CoverageGap(u.FromUtc, u.ToUtc))
+                     .Concat(all.Where(g => g.Reason.StartsWith(UnreadRead, StringComparison.Ordinal)).Select(g => new CoverageGap(g.FromUtc, g.ToUtc))).OrderBy(g => g.FromUtc))
+            if (result.Count > 0 && g.FromUtc <= result[^1].ToUtc) { if (g.ToUtc > result[^1].ToUtc) result[^1] = result[^1] with { ToUtc = g.ToUtc }; }
+            else result.Add(g);
         return result;
     }
 
@@ -456,13 +475,13 @@ public static class DeviceMonitorReport
     /// <summary>
     /// Every in-scope device the monitor saw in the period (present now, connected, disconnected or first seen since <paramref name="fromUtc"/>), the alerts
     /// raised in it, and the devices that break the policy: a storage medium without a registration number, or a class forbidden on an isolated station.
-    /// Order: storage media first, then the other classes, by name.
+    /// Order: storage media first, then the other classes, by name. When check D05 completed the journal from the sealed audit (<see cref="DeviceJournal.ForControl"/>),
+    /// that content is summed up, so the check and the report section count, list and judge the same devices and alerts.
     /// </summary>
     public static DeviceMonitorSummary Build(DeviceJournal journal, DateTimeOffset fromUtc, DateTimeOffset toUtc, bool isolated)
     {
-        bool InPeriod(DeviceJournalEntry e) => e.FirstSeenUtc <= toUtc &&
-            (e.Present || e.FirstSeenUtc >= fromUtc || e.LastConnectedUtc >= fromUtc || e.LastDisconnectedUtc >= fromUtc);
-        var devices = journal.Devices.Where(DeviceScope.IsInScope).Where(InPeriod)
+        journal = journal.ForControl ?? journal;
+        var devices = InPeriod(journal, fromUtc, toUtc)
             .OrderBy(e => DeviceScope.SortOrder(e.Class)).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         var inScope = new HashSet<string>(devices.Select(d => d.Identity), StringComparer.OrdinalIgnoreCase);
@@ -470,6 +489,11 @@ public static class DeviceMonitorReport
         var offending = devices.Where(e => Offends(e, isolated, fromUtc)).ToList();
         return new DeviceMonitorSummary(devices, alerts, offending);
     }
+
+    /// <summary>The in-scope rows of exactly this content that were seen in the period.</summary>
+    public static IEnumerable<DeviceJournalEntry> InPeriod(DeviceJournal journal, DateTimeOffset fromUtc, DateTimeOffset toUtc) =>
+        journal.Devices.Where(DeviceScope.IsInScope).Where(e => e.FirstSeenUtc <= toUtc &&
+            (e.Present || e.FirstSeenUtc >= fromUtc || e.LastConnectedUtc >= fromUtc || e.LastDisconnectedUtc >= fromUtc));
 
     public static bool Offends(DeviceJournalEntry e, bool isolated, DateTimeOffset? fromUtc = null) =>
         (DeviceMonitorRules.IsStorageMedium(e.Class) && DeviceMonitorRules.EffectiveNumber(e).Trim().Length == 0) || ForbiddenSeen(e, isolated, fromUtc);
@@ -503,7 +527,8 @@ public static class DeviceMonitorReport
         if (e.Model.Length > 0) parts.Add("model " + e.Model);
         if (e.VidPid.Length > 0) parts.Add("VID/PID " + e.VidPid);
         var serialText = DeviceMonitorRules.SerialText(e.Serial, e.NoUniqueSerial, e.GenericSerial);
-        parts.Add(serialText.Length > 0 && serialText == e.Serial && !DeviceMonitorRules.IsGenericSerial(e.Serial) ? "SN " + e.Serial : serialText.Length > 0 ? serialText : DeviceMonitorRules.NoUniqueSerialText);
+        parts.Add(serialText.Length > 0 && serialText == e.Serial && !DeviceMonitorRules.IsGenericSerial(e.Serial) ? "SN " + e.Serial : serialText.Length > 0 ? serialText
+            : e.FromSealedAudit ? "serie necunoscută" : DeviceMonitorRules.NoUniqueSerialText);
         if (e.DuplicateSerial) parts.Add(DeviceMonitorRules.DuplicateSerialMark.ToUpperInvariant());
         if (e.UnidentifiableMedium) parts.Add(DeviceMonitorRules.UnidentifiableMediumText);
         if (DeviceMonitorRules.IsStorageMedium(e.Class))
@@ -512,7 +537,7 @@ public static class DeviceMonitorReport
             if (e.VolumeLetters.Length > 0) parts.Add("litera " + e.VolumeLetters);
             if (e.VolumeLabel.Length > 0) parts.Add("etichetă „" + e.VolumeLabel + "”");
         }
-        parts.Add("utilizator la conectare: " + (e.ConnectedUser.Length > 0 ? e.ConnectedUser : "—"));
+        parts.Add("utilizator la conectare: " + (e.ConnectedUser.Length > 0 ? e.ConnectedUser : e.FromSealedAudit ? "necunoscut" : "—"));
         parts.Add("văzut prima dată " + Utc(e.FirstSeenUtc));
         if (e.LastConnectedUtc is { } lc) parts.Add("ultima conectare " + Utc(lc));
         if (e.LastDisconnectedUtc is { } ld) parts.Add("ultima deconectare " + Utc(ld));
@@ -520,8 +545,12 @@ public static class DeviceMonitorReport
         var state = e.RegistrationMediumMismatch ? RegistryState.NotRegistered : RegistryStateOf(e.Identity, e.RegistrationNumber, audit, pending);
         parts.Add(hasNumber ? "nr. de înregistrare " + e.RegistrationNumber.Trim() : e.RegistrationMediumMismatch ? DeviceMonitorRules.MediumNotRegisteredAlertText : NoRegistration);
         parts.Add("registru: " + RegistryTextOf(state));
+        if (e.FromSealedAudit) parts.Add(FromSealedAuditText);
         return string.Join(" · ", parts);
     }
+
+    /// <summary>The mark of a device the monitor's file does not have: what the line says comes from the sealed audit alone.</summary>
+    public const string FromSealedAuditText = "cunoscut numai din jurnalul sigilat";
 
     public const string RegisteredText = "Înregistrat", NotRegisteredText = "Neînregistrat", UnconfirmedText = "Neconfirmat (nesigilat)";
 
@@ -602,6 +631,104 @@ public static class DeviceJournalRebuild
         live.UnreadReason = "";
         DeviceJournalMerge.RecomputeDuplicateSerials(live);
         DeviceJournalMerge.MarkSuperseded(live);
+    }
+
+    /// <summary>
+    /// What check D05 and the report section count, list and judge: the content of the file, completed with what the sealed audit proves and the file does not hold. A device sealed in a time
+    /// whose records never reached the file (<see cref="DeviceJournalStore.Unwritten"/>) gets its row from the audit, or its row is brought up to date from it, with
+    /// the alerts of that time; a critical alert the file lacks is added whenever it was sealed. When the file cannot be used at all (<see cref="DeviceJournal.Unusable"/>) nothing compares it with the audit, so the kind and the number come from the audit too for
+    /// every device the audit knows. The file itself is not changed: only its own content is compared with the audit, so a deleted row stays a finding.
+    /// </summary>
+    public static DeviceJournal ForControl(DeviceJournal file, DeviceAuditReading audit)
+    {
+        static string K(string identity) => LogAnalyzer.Dfir.Auth.OperationAudit.DeviceField(identity);
+        static DateTimeOffset? Later(DateTimeOffset? a, DateTimeOffset? b) => a is null || b > a ? b : a;
+        var j = file.Copy();
+        var never = audit.Unwritten();
+        bool Lacks(DateTimeOffset t) => file.Unusable || never.Any(u => u.Holds(t));
+        if (file.Unusable || never.Count > 0)
+        {
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ids.UnionWith(audit.Devices.Where(d => Lacks(d.RecordUtc)).Select(d => d.Identity));
+            ids.UnionWith(audit.CriticalAlerts.Concat(audit.InfoAlerts).Where(a => Lacks(a.TimeUtc)).Select(a => a.Identity));
+            ids.UnionWith(audit.Presence.Where(p => Lacks(p.TimeUtc)).Select(p => p.Identity));
+            ids.UnionWith(audit.States.Where(x => Lacks(x.TimeUtc)).Select(x => x.Identity));
+            var rows = new Dictionary<string, DeviceJournalEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var d in j.Devices) rows.TryAdd(K(d.Identity), d);
+            foreach (var (e, lastSign) in SealedRows(audit, ids))
+            {
+                if (!rows.TryGetValue(e.Identity, out var row)) { j.Devices.Add(e); continue; }
+                if (file.Unusable) { row.Class = e.Class; row.RegistrationNumber = e.RegistrationNumber; }
+                if (e.FirstSeenUtc < row.FirstSeenUtc) row.FirstSeenUtc = e.FirstSeenUtc;
+                if (e.LastConnectedUtc > row.LastConnectedUtc || row.LastConnectedUtc is null && e.ConnectedUser.Length > 0) row.ConnectedUser = e.ConnectedUser;
+                row.LastConnectedUtc = Later(row.LastConnectedUtc, e.LastConnectedUtc);
+                row.LastDisconnectedUtc = Later(row.LastDisconnectedUtc, e.LastDisconnectedUtc);
+                row.ActiveSeenUtc = Later(row.ActiveSeenUtc, e.ActiveSeenUtc);
+                if (!Lacks(lastSign)) continue;                       // the file knows what came later
+                row.Present = e.Present;
+                row.ConfigManagerErrorCode = e.ConfigManagerErrorCode;
+                row.RegistrationMediumMismatch |= e.RegistrationMediumMismatch;
+            }
+        }
+        var known = j.Devices.GroupBy(d => K(d.Identity), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Class, StringComparer.OrdinalIgnoreCase);
+        var (critical, info) = DeviceAlertComparison.Missing(file, audit);
+        foreach (var (a, severity) in critical.Select(a => (a, DeviceAlertSeverity.Critical)).Concat(info.Where(a => Lacks(a.TimeUtc)).Select(a => (a, DeviceAlertSeverity.Info))))
+            j.Alerts.Add(new DeviceAlertRecord(a.TimeUtc, a.Identity, a.Device, ClassOf(a.Class, a.Text) ?? known.GetValueOrDefault(a.Identity, DeviceClass.Other), severity, a.Text));
+        return j;
+    }
+
+    /// <summary>The kind a sealed record names; without one (an old record) an alert about a storage medium still says that it is one.</summary>
+    private static DeviceClass? ClassOf(string sealedClass, string alertText = "") =>
+        Enum.TryParse<DeviceClass>(sealedClass, ignoreCase: true, out var c) ? c : alertText.Contains("mediu de stocare", StringComparison.OrdinalIgnoreCase) ? DeviceClass.UsbStorage : null;
+
+    /// <summary>
+    /// The devices with these identities as the sealed audit alone shows them, with the time of their last sealed sign of presence or disconnection. Connected now = the last sign is a presence
+    /// and no later run began (every run seals what is present when it starts); a device a later run did not find is taken as gone when that run began.
+    /// </summary>
+    private static IEnumerable<(DeviceJournalEntry Row, DateTimeOffset LastSign)> SealedRows(DeviceAuditReading audit, IReadOnlyCollection<string> identities)
+    {
+        var ic = StringComparer.OrdinalIgnoreCase;
+        var firsts = audit.Devices.ToLookup(d => d.Identity, ic);
+        var alerts = audit.CriticalAlerts.Concat(audit.InfoAlerts).ToLookup(a => a.Identity, ic);
+        var presence = audit.Presence.ToLookup(p => p.Identity, ic);
+        var states = audit.States.ToLookup(x => x.Identity, ic);
+        var events = audit.Events.ToLookup(x => x.Identity, ic);
+        var kinds = DeviceMonitorAuditCheck.SealedKinds(audit);
+        foreach (var id in identities)
+        {
+            var first = firsts[id].OrderBy(d => d.FirstSeenUtc).FirstOrDefault();
+            var raised = alerts[id].Where(a => !DeviceMonitorRules.IsVolumeChangedAlert(a.Text)).OrderBy(a => a.TimeUtc).ToList();
+            var seen = states[id].OrderBy(x => x.TimeUtc).ToList();
+            var there = presence[id].Where(p => p.Present).Select(p => p.TimeUtc).ToList();
+            var connects = raised.Count > 0 ? raised.Select(a => a.TimeUtc).ToList() : there;      // present when a run started: a connection only when none was sealed
+            var present = connects.Concat(there).Concat(seen.Select(x => x.TimeUtc)).Concat(first is null ? [] : [first.RecordUtc]).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+            var gone = presence[id].Where(p => !p.Present).Select(p => (DateTimeOffset?)p.TimeUtc).Max();
+            var cls = (kinds.TryGetValue(id, out var kind) ? ClassOf(kind.Class) : null)
+                      ?? raised.Select(a => ClassOf(a.Class, a.Text)).Concat(presence[id].Select(p => ClassOf(p.Class))).Concat(seen.Select(x => ClassOf(x.Class))).LastOrDefault(c => c is not null);
+            if (cls is not { } known) continue;                       // a kind this version does not know: its alerts are still listed
+            var e = new DeviceJournalEntry
+            {
+                Identity = id, Class = known, FromSealedAudit = true, Name = first is { Device.Length: > 0 } ? first.Device : raised.LastOrDefault(a => a.Device.Length > 0)?.Device ?? "",
+                Serial = first?.Serial ?? "", NoUniqueSerial = first is { Serial.Length: 0 },
+                FirstSeenUtc = first?.FirstSeenUtc ?? connects.Concat(seen.Select(x => x.TimeUtc)).Append(gone ?? DateTimeOffset.MaxValue).Min(),
+                LastConnectedUtc = connects.Count > 0 ? connects.Max() : null, LastDisconnectedUtc = gone,
+                RegistrationNumber = audit.LastRegistration.GetValueOrDefault(id, ""),
+            };
+            if (seen.Count > 0) e.ConfigManagerErrorCode = seen[^1].Code;
+            if (seen.LastOrDefault(x => x.Active) is { } active) e.ActiveSeenUtc = active.TimeUtc;
+            if (e.LastConnectedUtc is { } at)
+                e.ConnectedUser = events[id].Where(x => x.TimeUtc == at).Select(x => x.Fields.GetValueOrDefault("user", "")).FirstOrDefault(u => u.Length > 0) ?? "";
+            // the medium on the row is not the one its number was given to: the last connection says so, and no number was given since
+            e.RegistrationMediumMismatch = raised.LastOrDefault() is { } last && last.Text.Contains(DeviceMonitorRules.MediumNotRegisteredAlertText, StringComparison.OrdinalIgnoreCase)
+                && !events[id].Any(x => x.Event == LogAnalyzer.Dfir.Auth.OperationAudit.DeviceRegistrationChanged && x.TimeUtc > last.TimeUtc);
+            if (gone is null || gone < present)
+            {
+                var later = audit.Runs.Where(r => r.StartUtc > present).Select(r => (DateTimeOffset?)r.StartUtc).Min();
+                e.Present = later is null;
+                if (later is not null) e.LastDisconnectedUtc = later;
+            }
+            yield return (e, gone is { } g && g > present ? g : present);
+        }
     }
 
     /// <summary>Adds a row for every device the audit sealed as first seen (class, name, serial, first-seen, registration number, last connection and disconnection, last state) and every sealed alert; returns the number of rows.</summary>
