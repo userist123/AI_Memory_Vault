@@ -48,6 +48,7 @@ internal static class PlainRuleSentences
         ["PERSIST-SERVICE-USERPATH"] = "A fost instalat un serviciu al cărui program stă într-un folder în care se poate scrie fără drepturi de administrator{o}",
         ["DRIVER-KNOWN-VULNERABLE"] = "Driverul are amprenta unuia cunoscut ca vulnerabil{o}; asta nu arată că a fost folosit la un atac",
         ["DRIVER-KNOWN-MALICIOUS"] = "Driverul are amprenta unuia cunoscut ca rău intenționat{o}",
+        ["DRIVER-KNOWN-DUAL-USE"] = "Driverul are amprenta unuia legitim, folosit și de atacatori{o}; asta nu arată un atac",
         ["PERSIST-TASK"] = "A fost creată o activitate planificată care rulează un script sau un program dintr-un folder în care se poate scrie fără drepturi de administrator{o}",
         ["PERSIST-TASK-CONFIG"] = "Există o activitate planificată care rulează dintr-un folder în care se poate scrie fără drepturi de administrator{o}",
         ["PERSIST-TASK-NO-SD"] = "Există o activitate planificată configurată astfel încât nu apare în listele obișnuite{o}",

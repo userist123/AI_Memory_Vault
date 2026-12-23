@@ -132,7 +132,8 @@ Copyright (c) 2023 Quentin BRUSA. The event titles and audit setting names in it
 The list of drivers known as vulnerable or malicious (`known_drivers.json`, inside the program) is made from the entries of the project LOLDrivers
 (https://github.com/magicsword-io/LOLDrivers), commit `59c904e1c3f7b6cc4bc600e96950f980a91bd8c5` of 18 December 2026, under the Apache License 2.0
 (text below). Changed: only the file name, the kind, the mark "verified" and the SHA-1 and SHA-256 of each driver are taken, by
-`eng/data/New-KnownDrivers.py`; no driver is in the package. The project has no NOTICE file and its licence names no copyright holder.
+`eng/data/New-KnownDrivers.py`; the kind of the 18 entries in the table `CORRECTIONS` of that script, whose own description says something else than
+their category, is ours, and the finding says so; no driver is in the package. The project has no NOTICE file and its licence names no copyright holder.
 
 ### LOLRMM
 

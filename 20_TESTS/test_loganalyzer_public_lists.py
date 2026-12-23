@@ -1,13 +1,17 @@
 """The generators of LogAnalyzer's public lists (eng/data): what they refuse, and that the same input gives the same bytes. The input is synthetic; no entry and no file of the projects is used."""
 import json
+import runpy
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1] / "02_PRODUCT/projects/workspaces/loganalyzer-dfir"
 COMMIT, DATE = "0123456789abcdef0123456789abcdef01234567", "2026-12-18"
 A1, A2, B1, B2 = "a" * 40, "b" * 64, "c" * 40, "d" * 64
 EMPTY1 = "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+CORRECTIONS = runpy.run_path(str(ROOT / "eng/data/New-KnownDrivers.py"))["CORRECTIONS"]
 
 
 def generate(script, folder, output, *more):
@@ -23,7 +27,14 @@ def driver(folder, file, samples, category="vulnerable driver", verified="'TRUE'
     (folder / file).write_text(f"Id: 1\nCategory: {category}\nVerified: {verified}\nTags:\n- {file[:-5]}.sys\nKnownVulnerableSamples:\n{samples}", encoding="utf-8")
 
 
+def corrections(folder):
+    """The entries of the table CORRECTIONS as the generator expects them, with fingerprints made up here: without them it stops."""
+    for n, (entry, (category, files, meant, _)) in enumerate(CORRECTIONS.items()):
+        driver(folder, entry + ".yaml", "".join(sample(f"{n:02x}{i:02x}" + "7" * 36, "", meant + ".sys") for i in range(files)), category)
+
+
 def drivers(tmp_path, folder):
+    corrections(folder)
     done = generate("New-KnownDrivers.py", folder, tmp_path / "out.json")
     assert done.returncode == 0, done.stderr
     return json.loads((tmp_path / "out.json").read_text(encoding="utf-8")), done.stdout
@@ -60,7 +71,7 @@ def test_a_driver_that_the_project_calls_both_vulnerable_and_malicious_is_in_nei
     driver(folder, "b.yaml", sample(A1, A2), "malicious")
     data, said = drivers(tmp_path, folder)
     assert (data["vulnerable"], data["malicious"]) == ({"x.sys": [f"{B1} {B2}"]}, {})
-    assert "aceeași amprentă la un driver vulnerabil și la unul rău intenționat" in said
+    assert "aceeași amprentă la drivere de feluri diferite (malicious, vulnerable)" in said
 
 
 def test_what_is_kept_only_for_research_is_not_used_to_detect(tmp_path):
@@ -75,9 +86,44 @@ def test_text_that_is_not_understood_stops_the_generator_and_writes_nothing(tmp_
     for n, text in enumerate(["Category: other\nVerified: 'TRUE'\n", "Category: malicious\nVerified: maybe\n", "\tCategory: malicious\n", "Category: malicious\nCategory: malicious\n", "just words\n"]):
         folder = tmp_path / f"y{n}"
         folder.mkdir()
+        corrections(folder)
         (folder / "a.yaml").write_text(text, encoding="utf-8")
         done = generate("New-KnownDrivers.py", folder, tmp_path / f"o{n}.json")
-        assert done.returncode != 0 and not (tmp_path / f"o{n}.json").exists(), text
+        assert done.returncode != 0 and "a.yaml" in done.stderr and not (tmp_path / f"o{n}.json").exists(), text
+
+
+def described(data):
+    """How many files of each kind are in the groups of the corrected entries."""
+    return {k: sum(len(files) for files in v.values()) for k, v in data.items() if "Described" in k}
+
+
+def test_an_entry_whose_own_description_says_something_else_is_kept_apart_with_what_it_says(tmp_path):
+    folder = tmp_path / "yaml"
+    driver(folder, "a.yaml", sample(A1, A2))
+    data, _ = drivers(tmp_path, folder)
+    expected = dict.fromkeys(described(data), 0)
+    for category, files, meant, _ in CORRECTIONS.values():
+        expected[f"{category.split()[0]}Described{meant.capitalize()}"] += files
+    assert described(data) == expected and min(expected.values()) > 0
+    assert (data["vulnerable"], data["malicious"]) == ({"x.sys": [f"{A1} {A2}"]}, {})
+    # the list of the program is made with this table, not with an older one
+    assert described(json.loads((ROOT / "LogAnalyzer.Dfir.Core/Analysis/Data/known_drivers.json").read_text(encoding="utf-8"))) == expected
+
+
+@pytest.mark.parametrize("change", ["gone", "category", "files", "verified"])
+def test_a_correction_that_no_longer_fits_the_list_stops_the_generator(tmp_path, change):
+    folder = tmp_path / "yaml"
+    driver(folder, "a.yaml", sample(A1, A2))
+    corrections(folder)
+    entry, (category, files, _, reason) = next(iter(CORRECTIONS.items()))
+    other = next(c for c, *_ in CORRECTIONS.values() if c != category)
+    if change == "gone":
+        (folder / f"{entry}.yaml").unlink()
+    else:
+        driver(folder, entry + ".yaml", "".join(sample(f"{i + 1:040x}") for i in range(files + (change == "files"))), other if change == "category" else category, "'FALSE'" if change == "verified" else "'TRUE'")
+    done = generate("New-KnownDrivers.py", folder, tmp_path / "out.json")
+    assert done.returncode != 0 and not (tmp_path / "out.json").exists()
+    assert entry in done.stderr and "CORRECTIONS" in done.stderr and "citiți din nou" in done.stderr
 
 
 # ---------------------------------------------------------------- the names of remote-access tools
