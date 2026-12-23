@@ -142,7 +142,7 @@ public static class CaseVerifier
         if (all.Count < 2)
             return ([], $"nu se știe de pe ce stație sunt probele care nu o numesc ({Some(placed.Select(p => p.Ref).Except(here).Select(r => ArtifactKinds.FamilyLabel(r.Family)))}), " +
                         (facts.Stations.Names.Count > 1 ? $"iar cazul are urme de pe mai multe stații ({Some(facts.Stations.Names)})"
-                            : facts.Stations.InScope.Count > 1 ? $"iar cazul a fost deschis pentru {LogAnalyzer.Dfir.Language.RoText.Count(facts.Stations.InScope.Count, "stație", "stații")}" : "fiind aduse în caz din altă parte") + ", deci nu pot confirma ce arată celelalte", "");
+                            : facts.Stations.InScope.Count > 1 ? $"iar cazul a fost deschis pentru {LogAnalyzer.Dfir.Language.RoText.Count(facts.Stations.InScope.Count, "sistem", "sisteme")}" : "fiind aduse în caz din altă parte") + ", deci nu pot confirma ce arată celelalte", "");
         if (RuleContracts.OneObjectKey(f) is null)
         {
             var written = refs.Where(r => r.IsResolved).SelectMany(r => r.Rows.Count > 0 ? r.Rows.Select(x => x.Path) : [""]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

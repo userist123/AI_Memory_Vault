@@ -98,7 +98,7 @@ public sealed class SameStationTests : IDisposable
     {
         Scope("PC01", "PC02");
         Import("pf", "prefetch"); Import("bam", "system_hive");   // no log in the case: only its scope says that there are two
-        Is(StandardState.Supported, Judge([Row("pf", "Prefetch", ""), Row("bam", "BAM", "")]), "cazul a fost deschis pentru 2 stații");
+        Is(StandardState.Supported, Judge([Row("pf", "Prefetch", ""), Row("bam", "BAM", "")]), "cazul a fost deschis pentru 2 sisteme");
     }
 
     [Fact]
