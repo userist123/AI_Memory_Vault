@@ -76,8 +76,7 @@ namespace LogAnalyzer.UI.ViewModels
             try
             {
                 await Task.Run(_databaseService.ClearDatabase);
-                _workspaceCaseId = ""; WorkspaceSourceLine = NoCaseSourceLine;
-                _timelineHosts = null; ShowSourceCaptions(caseOpen: false, 0);
+                PagesShowLoadedFiles();                      // and no report names the files whose rows are gone
                 Events.Clear(); RegistryArtifacts.Clear(); DetectedIssues.Clear(); TimelineItems.Clear();
                 ReloadEvtxFromDb(); ReloadRegistryFromDb(); ReloadTimelineFromDb(); ReloadDashboardStats(); UpdateDatabaseSize();
                 await RunAnalysisAsync(announce: false);
@@ -85,7 +84,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 AuthApp.Record("workspace.empty", "eșuată: " + ex.GetType().Name);
-                return "Baza de lucru nu a putut fi golită: " + ex.Message;
+                return "Baza de lucru nu a putut fi golită: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             }
             finally { _workspaceGate.Release(); }
             AuthApp.Record("workspace.empty", "golită");

@@ -122,7 +122,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (!string.IsNullOrWhiteSpace(SearchEventsText)) filters.Add($"căutare „{SearchEventsText}”");
             if (levels.Any(l => !l.Item1)) filters.Add("severități " + (levels.Any(l => l.Item1) ? string.Join(", ", levels.Where(l => l.Item1).Select(l => l.Item2)) : "niciuna"));
             if (FilterTimeframePreset is "Ultima zi" or "Ultimele 7 zile") filters.Add("perioada: " + FilterTimeframePreset.ToLowerInvariant());
-            string Said(List<string> parts, string order) => (parts.Count == 0 ? "Fără filtre." : "Filtre: " + string.Join("; ", parts) + ".") + " " + order;
+            var missing = MissingRows() is { Length: > 0 } left ? " " + left : "";   // a table made of a part of the files says so in the file too
+            string Said(List<string> parts, string order) => (parts.Count == 0 ? "Fără filtre." : "Filtre: " + string.Join("; ", parts) + ".") + " " + order + missing;
             const string newest = "Ordinea: cele mai noi primele.";
 
             var eventParts = new List<string>(filters);
@@ -137,7 +138,7 @@ namespace LogAnalyzer.UI.ViewModels
             var registrySearch = RegistrySearch(SelectedRegistryCategory, SearchArtifactsText);
             var tab = SelectedTabIndex;
             var alerts = tab == 3 ? IssuesView.Cast<DetectedIssue>().ToList() : [];
-            var alertFilter = HideVerifiedAlerts ? "Alertele verificate sunt ascunse. Ordinea: cea din tabel." : "Toate alertele sesiunii. Ordinea: cea din tabel.";
+            var alertFilter = (HideVerifiedAlerts ? "Alertele verificate sunt ascunse. Ordinea: cea din tabel." : "Toate alertele sesiunii. Ordinea: cea din tabel.") + missing;
 
             return () =>
             {
@@ -234,6 +235,10 @@ namespace LogAnalyzer.UI.ViewModels
             return lines;
         }
 
+        /// <summary>What is missing of the rows on the pages, for a file made of them: what the import of the loaded files left out, or what was not read of a case; "" = nothing.</summary>
+        private string MissingRows() => MissingFromImport(WorkspaceSourceLine)
+            ?? (_databaseService.Origin is { CaseId.Length: > 0, Missing.Length: > 0 } rows ? $"Datele sunt din cazul {rows.CaseId}. {rows.Missing}" : "");
+
         /// <summary>
         /// What the AD / station reports were made from, or null with the reason shown: the numbers and findings belong to the last analysis, so a report
         /// is refused while an analysis runs and when the events in the store are no longer the ones that were analysed. The caller holds the data (<see cref="HoldDataForExport"/>).
@@ -244,7 +249,7 @@ namespace LogAnalyzer.UI.ViewModels
             try
             {
                 int analysed = AdEventsAnalyzedCount;
-                var missing = MissingFromImport(WorkspaceSourceLine) ?? "";
+                var missing = MissingRows();
                 var (scope, refusal) = await Task.Run(() =>
                 {
                     var stored = _databaseService.GetEvents(AdReportScope.ReadLimit, 0, null!, null!, null!).ToList();

@@ -48,6 +48,7 @@ namespace LogAnalyzer.UI.Views
             // owner decision 2026-10-22: the three-screen guide opens once after the first sign-in (this window exists only after it); modeless, so nothing waits for it
             Loaded += (_, _) => Dispatcher.BeginInvoke(new System.Action(() => FirstRunGuideLauncher.ShowIfFirstTime()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Closed += (_, _) => viewModel.MediaCenter.Dispose();
+            Closing += (_, e) => AskBeforeLosingWork(viewModel, e);
 
             // Lab 2026-11-10 (Insula on a VM): a sidebar item only navigated on a click. Checked from the keyboard (arrow keys inside the radio group)
             // or by a screen reader (UI Automation Select), the item showed as selected while the page stayed the old one. A checked item now opens its
@@ -66,6 +67,26 @@ namespace LogAnalyzer.UI.Views
             AddHandler(FrameworkElement.ToolTipOpeningEvent, new System.Windows.Controls.ToolTipEventHandler((_, e) =>
             {
                 if (e.OriginalSource is System.Windows.Controls.RadioButton { GroupName: SidebarGroup } rb && RepeatsUntrimmedName(rb)) e.Handled = true;
+            }));
+        }
+
+        private bool _closeAsked, _closeAgreed;
+
+        /// <summary>
+        /// A window closed in the middle of an import, a collection or a control asks first. The question comes after this call: when the application itself ends (sign-out, the lock window,
+        /// an error, Windows shutting down) the window closes whatever is said here, and nobody is asked a question whose answer does not count.
+        /// </summary>
+        private void AskBeforeLosingWork(MainViewModel viewModel, System.ComponentModel.CancelEventArgs e)
+        {
+            if (e.Cancel || _closeAgreed || viewModel.LostByClosing() is not { } lost) return;
+            e.Cancel = true;
+            if (_closeAsked) return;
+            _closeAsked = true;
+            Dispatcher.BeginInvoke(new System.Action(() =>
+            {
+                try { _closeAgreed = CloseQuestionWindow.Ask(this, lost); }
+                finally { _closeAsked = false; }
+                if (_closeAgreed) Close();
             }));
         }
 

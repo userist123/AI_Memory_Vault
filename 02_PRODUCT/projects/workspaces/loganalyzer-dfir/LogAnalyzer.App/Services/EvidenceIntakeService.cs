@@ -18,7 +18,7 @@ public sealed class EvidenceIntakeService
 
     public EvidenceReceipt Import(string filePath, string actor)
     {
-        if (!_paths.IsSafeRegularFile(filePath)) throw new InvalidDataException("Evidence must be a regular file and cannot be a reparse point.");
+        if (!_paths.IsSafeRegularFile(filePath)) throw new InvalidDataException("nu este un fișier obișnuit: a fost șters între timp sau este o legătură spre alt loc.");
         var fullPath = Path.GetFullPath(filePath);
         var hash = _paths.ComputeSha256(fullPath);
         var info = new FileInfo(fullPath);

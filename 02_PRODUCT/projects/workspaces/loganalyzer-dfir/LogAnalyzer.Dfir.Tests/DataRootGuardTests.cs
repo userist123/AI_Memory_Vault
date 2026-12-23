@@ -296,7 +296,7 @@ public sealed class DataRootGuardTests : IDisposable
 
     /// <summary>
     /// Finding 4 (wave 6): the signed policy and the audit were read, and policy.highwater written, before the check. What may stand above the check is this list: none of these calls
-    /// touches %ProgramData%\LogAnalyzer (the log is in %LOCALAPPDATA%; the self-test ends the process). Before adding a call to the list, look at what it reads.
+    /// touches %ProgramData%\LogAnalyzer (the log and the mark of the one running copy are in %LOCALAPPDATA%; the self-test ends the process). Before adding a call to the list, look at what it reads.
     /// </summary>
     [Fact]
     public void Nothing_but_these_calls_runs_before_the_check_of_the_data_folder()
@@ -309,7 +309,7 @@ public sealed class DataRootGuardTests : IDisposable
         Assert.Empty(calls.Except(new[]
         {
             "OnStartup", "LogAnalyzer.Dfir.Windows.Investigation.SelfTest.IsRequested", "LogAnalyzer.Dfir.Windows.Investigation.SelfTest.Execute", "LogAnalyzer.Dfir.Integrity.ReleaseSignature.CheckLine",
-            "Environment.Exit", "StartupLog.EnsureDirectory", "StartupLog.PathIn", "StartupLog.Append", "StartupLog.Classify", "StartupLog.Redact", "base.OnStartup",
+            "Environment.Exit", "OneCopy.Take", "StartupLog.EnsureDirectory", "StartupLog.PathIn", "StartupLog.Append", "StartupLog.Classify", "StartupLog.Redact", "base.OnStartup",
             "LogAnalyzer.UI.Services.RomanianMessageBox.Install", "Step", "MessageBox.Show", "Shutdown",
         }));
         Assert.DoesNotContain("new ", code);
