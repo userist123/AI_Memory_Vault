@@ -55,6 +55,33 @@ public class DeviceMonitorUnreadTests
         Assert.Contains(_audited, a => a.Ev == OperationAudit.DeviceMonitorGap && a.Detail.Contains(DeviceJournalStore.UnreadRead));
     }
 
+    /// <summary>The start of the run is retried like every other record: a run that dies before its first heartbeat without it would not exist for the control.</summary>
+    [Fact]
+    public async Task A_refused_start_is_sealed_at_the_next_reading_before_everything_else()
+    {
+        bool refuse = true;
+        using var vm = new DeviceMonitorViewModel(() => [Stick], _ => new Dictionary<string, MediumInfo>(),
+            (ev, detail) => { if (refuse) return "jurnalul de audit este ținut de alt program"; lock (_audited) _audited.Add((ev, detail)); return null; },
+            new DeviceJournal { UnreadReason = "Jurnalul nu poate fi citit." }, _ => null, isolated: true, () => _now, readAgain: () => (null, ""));
+        _now = T0.AddMinutes(3);                                                                                // the window opened minutes after the journal was read
+        await vm.StartAsync(eventsAvailable: true);
+        Assert.Empty(_audited);
+        Assert.Contains("Pornirea monitorului nu a putut fi trecută încă", vm.Problem);
+
+        refuse = false;
+        _now = T0.AddMinutes(4);
+        await vm.RefreshAsync(initial: false);
+        Assert.Single(_audited, a => a.Ev == OperationAudit.DeviceMonitorStarted);
+        Assert.Equal(OperationAudit.DeviceMonitorStarted, _audited[0].Ev);
+        // the record of the unread journal carries the id of its run and the time of its start
+        var gap = Assert.Single(_audited, a => a.Ev == OperationAudit.DeviceMonitorGap).Detail;
+        Assert.Contains(DeviceJournalStore.UnreadSince, gap);
+        Assert.StartsWith(_audited[0].Detail.Split("; ")[0] + ";", gap);
+        Assert.Contains("from=" + T0.AddMinutes(3).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), gap);
+        Assert.Contains(_audited, a => a.Ev == OperationAudit.DeviceFirstSeen);
+        Assert.DoesNotContain("Pornirea monitorului", vm.Problem);
+    }
+
     [Fact]
     public async Task A_held_monitor_lock_is_tried_again_and_the_unwatched_time_is_sealed()
     {
