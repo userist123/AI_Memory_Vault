@@ -41,6 +41,7 @@ public static class SourceNames
         ["SystemHiveExecutionParser"] = "programele rulate (ShimCache și BAM)",
         ["ServicesParser"] = "serviciile și driverele",
         ["UsbDevicesParser"] = "dispozitivele USB din registru",
+        ["ScreensParser"] = "ecranele din registru",
         ["AmcacheParser"] = "Amcache (programele văzute de Windows)",
         ["SoftwareHiveParser"] = "registrul programelor instalate (SOFTWARE)",
         ["UserHiveParser"] = "registrul utilizatorului (NTUSER)",

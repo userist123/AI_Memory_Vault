@@ -125,6 +125,7 @@ namespace LogAnalyzer.UI.ViewModels
             "SystemConfig" => "Configurație · setare de sistem",
             "USB" => "Dispozitiv USB",
             "MountedVolume" => "Volum montat",
+            "Ecrane" => "Ecran legat la stație",
             "MountPoints2" => "Volum folosit de un cont",
             "BAM" => "Program rulat (BAM)",
             "ShimCache" => "Program văzut de sistem (ShimCache: nu dovedește rularea)",

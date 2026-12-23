@@ -29,7 +29,7 @@ public static class TimelineSourceNames
         ["BrowserVisit"] = "paginile vizitate în browser", ["BrowserDownload"] = "descărcările din browser",
         ["RunKey"] = "programele pornite automat (cheia Run)", ["Winlogon"] = "setările de intrare în Windows (Winlogon)", ["IFEO"] = "programele legate de pornirea altora (IFEO)",
         ["TaskCache"] = "activitățile planificate din registru (TaskCache)", ["SystemConfig"] = "setările de sistem din registru", ["DeletedRegistryKey"] = "cheile de registru șterse",
-        ["MountedVolume"] = "volumele cunoscute de stație", ["MountPoints2"] = "volumele folosite de un cont (MountPoints2)",
+        ["MountedVolume"] = "volumele cunoscute de stație", ["MountPoints2"] = "volumele folosite de un cont (MountPoints2)", ["Ecrane"] = "ecranele legate la stație",
         ["PCAP:flow"] = "conexiunile din captura de rețea", ["Cameră și microfon"] = "folosirea camerei și a microfonului",
         [Log + "Security"] = "jurnalul Securitate", [Log + "System"] = "jurnalul Sistem", [Log + "Application"] = "jurnalul Aplicație", [Log + "Microsoft-Windows-Sysmon/Operational"] = "jurnalul Sysmon",
         [Log + "Microsoft-Windows-Windows Defender/Operational"] = "jurnalul Microsoft Defender", [Log + "Microsoft-Windows-PowerShell/Operational"] = "jurnalul PowerShell",

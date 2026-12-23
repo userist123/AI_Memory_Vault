@@ -52,6 +52,7 @@ public static class FindingContract
         "BitLockerVolumesParser" => "Starea criptării discului (BitLocker)",
         "ScheduledTaskParser" => "Definițiile activităților planificate",
         "UsbDevicesParser" => "Dispozitivele USB din Registrul Windows",
+        "ScreensParser" => "Ecranele din Registrul Windows",
         "SystemHiveExecutionParser" => "Registrul Windows al sistemului (SYSTEM)",
         "UserHiveParser" => "Registrul Windows al utilizatorului",
         "ShellBagsParser" => "ShellBags (foldere răsfoite în Explorer)",
@@ -171,6 +172,7 @@ public static class FindingContract
         var one = channel switch
         {
             "USB" or "MountedVolume" => "UsbDevicesParser",
+            "Ecrane" => "ScreensParser",
             "Service" or "SystemConfig" => "ServicesParser",
             "BAM" or "ShimCache" => "SystemHiveExecutionParser",
             _ => null,

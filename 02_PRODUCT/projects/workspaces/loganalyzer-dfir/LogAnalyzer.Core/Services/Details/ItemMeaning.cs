@@ -153,7 +153,7 @@ namespace LogAnalyzer.Core.Services.Details
             ("Amcache", "o intrare Amcache despre un program văzut de Windows"), ("PCA", "un program pornit din interfața Windows"), ("UserAssist", "un program pornit de utilizator din interfață"),
             ("MUICache", "un program care a fost afișat de Windows cu numele lui"), ("PsReadLineHistory", "o comandă din istoricul PowerShell"), ("PowerShellTranscript", "o comandă din transcrierea PowerShell"),
             ("BrowserVisit", "o pagină vizitată în browser"), ("BrowserDownload", "o descărcare din browser"), ("HostsFile", "o intrare din fișierul hosts"),
-            ("USB", "o urmă a unui dispozitiv USB"), ("MountPoints2", "un volum folosit în profilul unui utilizator"), ("MountedVolume", "un volum cunoscut de stație"),
+            ("USB", "o urmă a unui dispozitiv USB"), ("MountPoints2", "un volum folosit în profilul unui utilizator"), ("MountedVolume", "un volum cunoscut de stație"), ("Ecrane", "un ecran legat la stație"),
             ("Service", "un serviciu sau un driver instalat"), ("ScheduledTask", "o activitate planificată"), ("TaskCache", "o activitate planificată, așa cum o ține registrul"),
             ("RunKey", "o cheie de pornire automată"), ("Winlogon", "o setare a conectării la Windows"), ("IFEO", "o setare care schimbă felul în care pornește un program"),
             ("WMI", "o urmă WMI (administrarea Windows)"), ("DeletedRegistryKey", "o cheie de registru ștearsă, recuperată din fișierul registrului"), ("SRUM", "consumul de rețea al unui program (SRUM)"),
