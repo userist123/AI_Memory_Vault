@@ -69,6 +69,9 @@ namespace LogAnalyzer.UI.ViewModels
             ? "Încărcarea datelor nu s-a terminat. Exportați după terminare; nu s-a creat niciun fișier."
             : null;
 
+        /// <summary>Why no file that tells what the analysis found is made while it runs: it would say that nothing was looked for. Null when it is over.</summary>
+        private string? AnalysisRefusal() => _aiRunning ? "Analiza evenimentelor este în curs. Exportați după terminarea ei; nu s-a creat niciun fișier." : null;
+
         private bool _exporting;
 
         /// <summary>
@@ -321,7 +324,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// </summary>
         private async Task<AdReportScope?> AdScope()
         {
-            if (_aiRunning) { StatusMessage = "Analiza evenimentelor este în curs. Exportați după terminarea ei; nu s-a creat niciun fișier."; return null; }
+            if (AnalysisRefusal() is { } notOver) { StatusMessage = notOver; return null; }
             try
             {
                 var (analysed, whole) = (AdEventsAnalyzedCount, _wholeSession);

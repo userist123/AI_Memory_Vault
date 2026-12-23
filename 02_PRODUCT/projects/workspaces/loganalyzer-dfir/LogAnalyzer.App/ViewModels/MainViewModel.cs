@@ -1449,6 +1449,7 @@ namespace LogAnalyzer.UI.ViewModels
             using var held = HoldDataForExport();
             if (held is null) return;
             if (AlertsRefusal() is { } notLoaded) { StatusMessage = notLoaded; return; }
+            if (AnalysisRefusal() is { } notOver) { StatusMessage = notOver; return; }
             var dialog = new SaveFileDialog { Filter = "Raport PDF (*.pdf)|*.pdf", FileName = $"Raport_sesiune_{DateTime.Now:yyyyMMdd_HHmmss}.pdf" };
             if (dialog.ShowDialog() == true)
             {
@@ -1492,6 +1493,7 @@ namespace LogAnalyzer.UI.ViewModels
             using var held = HoldDataForExport();
             if (held is null) return;
             if (AlertsRefusal() is { } notLoaded) { StatusMessage = notLoaded; return; }
+            if (AnalysisRefusal() is { } notOver) { StatusMessage = notOver; return; }
             var dialog = new SaveFileDialog { Filter = "STIX 2.1 Bundle (*.json)|*.json", FileName = $"STIX21_Incident_{DateTime.Now:yyyyMMdd_HHmmss}.json" };
             if (dialog.ShowDialog() == true)
             {
@@ -1519,6 +1521,7 @@ namespace LogAnalyzer.UI.ViewModels
             using var held = HoldDataForExport();
             if (held is null) return;
             if (AlertsRefusal() is { } notLoaded) { StatusMessage = notLoaded; return; }
+            if (AnalysisRefusal() is { } notOver) { StatusMessage = notOver; return; }
             var dialog = new SaveFileDialog { Filter = "MISP Event JSON (*.json)|*.json", FileName = $"MISP_Event_{DateTime.Now:yyyyMMdd_HHmmss}.json" };
             if (dialog.ShowDialog() == true)
             {

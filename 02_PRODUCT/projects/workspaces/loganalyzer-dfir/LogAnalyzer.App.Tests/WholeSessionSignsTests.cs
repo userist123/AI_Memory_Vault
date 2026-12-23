@@ -405,6 +405,22 @@ public sealed class WholeSessionSignsTests : IDisposable
         Assert.Null(Scope(vm));
     }
 
+    /// <summary>R21: a file made while the analysis runs said that no security log was analysed, though one was loaded.</summary>
+    [Theory]
+    [InlineData("ExportPdfReport")]
+    [InlineData("ExportStixJson")]
+    [InlineData("ExportMispJson")]
+    public void No_file_of_the_session_is_made_while_the_analysis_runs(string export)
+    {
+        var vm = Start(Database(Old));
+        Set(vm, "_aiRunning", true);
+        ((Task)Call(vm, export)!).GetAwaiter().GetResult();       // comes back before it asks where to save
+        Assert.Equal("Analiza evenimentelor este în curs. Exportați după terminarea ei; nu s-a creat niciun fișier.", vm.StatusMessage);
+        Assert.Null(Call(vm, "LoadingRefusal"));                  // and the data is let go
+        Assert.Null(Scope(vm));                                   // the reports of the domain and of the station say the same
+        Assert.StartsWith("Analiza evenimentelor este în curs.", vm.StatusMessage);
+    }
+
     public class FailsWhileReading : DispatchProxy
     {
         private IDatabaseService _db = null!;
