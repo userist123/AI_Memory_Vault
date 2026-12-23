@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Policy;
 
 namespace LogAnalyzer.Dfir.Windows.Policy;
@@ -12,7 +13,8 @@ public sealed record PolicyNextStep(PolicyStepKind Kind, string Text, string But
 {
     public bool CanAct => Button.Length > 0;
 
-    public static PolicyNextStep For(bool policyOpen, PolicyRecord? record, string currentOperator, bool approvalReasonGiven, bool planComputed, int planToChange, bool canApply)
+    public static PolicyNextStep For(bool policyOpen, PolicyRecord? record, string currentOperator, bool approvalReasonGiven, bool planComputed, int planToChange, bool canApply,
+                                     string? applyRefusal = null, int unreadable = 0, int total = 0)
     {
         if (!policyOpen)
             return new(PolicyStepKind.Open, "Pasul 1: deschideți politica. Alegeți fișierul primit (de exemplu un backup GPO arhivat .zip) sau folderul backup-ului GPO.", "Deschide politica…");
@@ -23,22 +25,33 @@ public sealed record PolicyNextStep(PolicyStepKind Kind, string Text, string But
             case PolicyStatus.Draft:
                 return new(PolicyStepKind.Validate, "Pasul următor: validați politica. Aplicația verifică dacă fiecare regulă este completă și poate fi citită.", "Validează");
             case PolicyStatus.Validated:
+                // A read that could not read every setting leaves the policy validated: saying only „rulare de probă” again sends the person in a circle.
+                if (planComputed && unreadable > 0)
+                    return new(PolicyStepKind.DryRun,
+                        $"La ultima citire a stației: {total - unreadable} din {RoText.Count(total, "setare citită", "setări citite")}; " +
+                        $"{RoText.Count(unreadable, "setare nu a putut fi citită", "setări nu au putut fi citite")}, deci politica rămâne „Validată” și nu poate fi aprobată. " +
+                        "Motivul fiecăreia este în tabelul „Plan”, coloana „Motiv / impact”. Dacă este lipsă de drepturi, porniți aplicația ca administrator Windows („Executare ca administrator”), deschideți aceeași politică și rulați din nou proba.",
+                        "Rulare de probă");
                 return new(PolicyStepKind.DryRun, "Pasul următor: rulare de probă. Aplicația citește fiecare setare de pe stație, fără să schimbe nimic.", "Rulare de probă");
             case PolicyStatus.Tested:
                 if (Same(currentOperator, record.RegisteredBy) || Same(currentOperator, record.Author))
                     return new(PolicyStepKind.WaitForApprover,
-                        $"Pasul următor: aprobarea. Ea trebuie făcută de altă persoană, din alt cont Windows decât {record.RegisteredBy}, care a înregistrat politica (nimeni nu-și aprobă propria politică). " +
-                        "Aprobatorul se autentifică în Windows cu contul lui, deschide aceeași politică și apasă „Aprobă”.", "");
+                        $"Pasul următor: aprobarea. O face alt administrator al aplicației decât {record.RegisteredBy}, care a înregistrat politica (nimeni nu-și aprobă propria politică), în același cont Windows. " +
+                        "Apăsați „Încheie sesiunea și închide aplicația” (pagina „Autentificare și conturi”). El pornește aplicația, se autentifică (un cont creat în aplicație intră numai cu card), " +
+                        "deschide aceeași politică, scrie „Justificare aprobare” și apasă „Aprobă”. Cine aprobă nu mai poate aplica planul: aplicarea o face alt administrator.", "");
                 return approvalReasonGiven
-                    ? new(PolicyStepKind.Approve, "Pasul următor: aprobați politica. Justificarea scrisă se păstrează în istoric.", "Aprobă")
-                    : new(PolicyStepKind.Approve, "Pasul următor: scrieți în câmpul „Justificare aprobare” de ce aprobați politica (de exemplu numărul documentului care o cere), apoi apăsați „Aprobă”.", "");
+                    ? new(PolicyStepKind.Approve, "Pasul următor: aprobați politica. Justificarea scrisă se păstrează în istoric. Cine aprobă nu mai poate aplica planul: aplicarea o face alt administrator.", "Aprobă")
+                    : new(PolicyStepKind.Approve, "Pasul următor: scrieți în câmpul „Justificare aprobare” de ce aprobați politica (de exemplu numărul documentului care o cere), apoi apăsați „Aprobă”. Cine aprobă nu mai poate aplica planul: aplicarea o face alt administrator.", "");
             case PolicyStatus.Approved:
                 if (!planComputed)
-                    return new(PolicyStepKind.ComputePlan, "Pasul următor: calculați planul. Vedeți exact ce setări s-ar schimba pe stație, înainte de orice modificare.", "Calculează planul");
+                    return new(PolicyStepKind.ComputePlan, "Pasul următor: calculați planul. Vedeți exact ce setări s-ar schimba pe stație, înainte de orice modificare." +
+                        (canApply && applyRefusal is not null ? " Atenție, la aplicare: " + applyRefusal : ""), "Calculează planul");
                 if (planToChange == 0)
                     return new(PolicyStepKind.Assess, "Stația respectă deja politica: nu este nimic de schimbat. Puteți face raportul de conformitate.", "Verifică conformitatea");
+                if (canApply && applyRefusal is not null)
+                    return new(PolicyStepKind.Nothing, $"Planul are {RoText.Count(planToChange, "setare de modificat", "setări de modificat")}, dar nu îl puteți aplica acum. {applyRefusal}", "");
                 return canApply
-                    ? new(PolicyStepKind.Apply, $"Pasul următor: aplicați planul ({planToChange} setări). Vi se va cere confirmarea; fiecare setare se recitește după scriere.", "Aplică planul…")
+                    ? new(PolicyStepKind.Apply, $"Pasul următor: aplicați planul ({RoText.Count(planToChange, "setare", "setări")}). Vi se va cere confirmarea; fiecare setare se recitește după scriere.", "Aplică planul…")
                     : new(PolicyStepKind.Assess, "Această ediție nu modifică stația. Puteți doar verifica conformitatea față de politică.", "Verifică conformitatea");
             case PolicyStatus.Deployed:
             case PolicyStatus.Verified:

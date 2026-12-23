@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Policy;
 using LogAnalyzer.Dfir.Windows.Policy;
 using Microsoft.Win32;
@@ -16,7 +17,7 @@ namespace LogAnalyzer.UI.ViewModels
     /// <summary>
     /// "Politici": opens an owner policy (native or imported from GPO/LGPO/INF/audit.csv), takes it through the lifecycle and
     /// applies an approved policy only after the operator confirms the exact plan. Every step runs as the Windows account
-    /// of this process; approval must come from another account using the same policy store.
+    /// of this process; approval must come from another application account in the same Windows account (same policy store).
     /// </summary>
     /// <summary>One registered policy as the library list shows it (2026-10-23: an earlier import must stay visible after a restart).</summary>
     public sealed record PolicyLibraryItem(string Id, string Version, string Title, string StateText, string DateText, string? LibraryPath)
@@ -25,17 +26,7 @@ namespace LogAnalyzer.UI.ViewModels
         public string Name => string.IsNullOrWhiteSpace(Title) ? Id : Title;
         public string Summary => $"{Name} · versiunea {Version} · {StateText} · {DateText}";
 
-        public static string StateName(PolicyStatus s) => s switch
-        {
-            PolicyStatus.Draft => "Ciornă",
-            PolicyStatus.Validated => "Validată",
-            PolicyStatus.Tested => "Testată",
-            PolicyStatus.Approved => "Aprobată",
-            PolicyStatus.Deployed => "Aplicată",
-            PolicyStatus.Verified => "Verificată",
-            PolicyStatus.Retired => "Retrasă",
-            _ => s.ToString(),
-        };
+        public static string StateName(PolicyStatus s) => PolicyWords.State(s);
     }
 
     public partial class PolicyViewModel : ObservableObject
@@ -55,9 +46,9 @@ namespace LogAnalyzer.UI.ViewModels
                 foreach (var e in _bench.LibraryEntries())
                     Library.Add(new PolicyLibraryItem(e.Id, e.Version, e.Title, PolicyLibraryItem.StateName(e.Status),
                         e.LastChangeUtc is { } at ? at.ToLocalTime().ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("ro-RO")) : "—", e.LibraryPath));
-                LibraryNote = Library.Count == 0 ? "" : $"Biblioteca are {Library.Count} politici înregistrate. Alegeți una ca să o redeschideți.";
+                LibraryNote = Library.Count == 0 ? "" : $"Biblioteca are {RoText.Count(Library.Count, "politică înregistrată", "politici înregistrate")}. Alegeți una ca să o redeschideți.";
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { LibraryNote = "Biblioteca de politici nu a putut fi citită: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { LibraryNote = "Biblioteca de politici nu a putut fi citită: " + ErrorText.Of(ex); }
             OnPropertyChanged(nameof(HasLibrary));
             OnPropertyChanged(nameof(NothingOpenAndLibraryEmpty));
         }
@@ -98,7 +89,18 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void UpdateNextStep() =>
             NextStep = PolicyNextStep.For(_policy is not null, _policy is null ? null : _bench.Store.Get(_policy), _bench.Operator,
-                                          !string.IsNullOrWhiteSpace(ApprovalReason), _plan is not null, _plan?.ToChange ?? 0, _registryWriter is not null);
+                                          !string.IsNullOrWhiteSpace(ApprovalReason), _plan is not null, _plan?.ToChange ?? 0, _registryWriter is not null,
+                                          ApplyBlockedReason.Length > 0 ? ApplyBlockedReason : null, _plan?.Unreadable ?? 0, _plan?.Controls.Count ?? 0);
+
+        /// <summary>Why „Aplică planul…” is off, or empty. Computed when the policy or its state changes, not at every keystroke.</summary>
+        [ObservableProperty] private string _applyBlockedReason = "";
+        public bool CanApply => ApplyBlockedReason.Length == 0;
+        partial void OnApplyBlockedReasonChanged(string value) => OnPropertyChanged(nameof(CanApply));
+
+        private void UpdateApplyBlock() =>
+            ApplyBlockedReason = _policy is null ? ""
+                : _edition is not null && !_edition.Has(LogAnalyzer.Core.Services.Edition.EditionFeature.PolicyApply) ? ApplyNotInThisModule
+                : _bench.ApplyRefusal(_policy) ?? "";
 
         [RelayCommand]
         private async Task DoNextStep()
@@ -169,7 +171,7 @@ namespace LogAnalyzer.UI.ViewModels
         partial void OnStoreRootChanged(string value)
         {
             try { _bench = NewBench(value); Refresh(); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { Status = "Depozitul nu poate fi citit: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { Status = "Depozitul nu poate fi citit: " + ErrorText.Of(ex); }
         }
 
         [RelayCommand]
@@ -210,11 +212,11 @@ namespace LogAnalyzer.UI.ViewModels
             PlanRows.Clear();
             Results.Clear();
             PlanSummary = "";
-            return $"Deschisă: {opened.Policy.Controls.Count} controale, {opened.Unsupported.Count} elemente neacceptate (listate). {(OpeningWrites(path) ? "Copie în bibliotecă" : "Fișier")}: {opened.LibraryPath}";
+            return $"Deschisă: {RoText.Count(opened.Policy.Controls.Count, "setare", "setări")}, {RoText.Count(opened.Unsupported.Count, "element neacceptat (listat)", "elemente neacceptate (listate)")}. {(OpeningWrites(path) ? "Copie în bibliotecă" : "Fișier")}: {opened.LibraryPath}";
         });
 
-        [RelayCommand] private void Register() => WithPolicy(p => { _bench.Register(p); return "Înregistrată ca ciornă (DRAFT)."; });
-        [RelayCommand] private void Validate() => WithPolicy(p => { _bench.Validate(p); return "Validare structurală trecută: stare VALIDATĂ (VALIDATED)."; });
+        [RelayCommand] private void Register() => WithPolicy(p => { _bench.Register(p); return "Înregistrată ca ciornă."; });
+        [RelayCommand] private void Validate() => WithPolicy(p => { _bench.Validate(p); return "Validare structurală trecută: politica este „Validată”."; });
 
         [RelayCommand]
         private async Task DryRun()
@@ -227,12 +229,12 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 var plan = await Task.Run(() => _bench.Plan(p));
                 ShowPlan(plan);
-                Step(() => { _bench.Store.MarkTested(p, _bench.Operator, plan.Controls.Count - plan.Unreadable, plan.Unreadable); return "Rulare de probă: toate controalele au fost citite. Stare: TESTATĂ (TESTED).";});
+                Step(() => { _bench.Store.MarkTested(p, _bench.Operator, plan.Controls.Count - plan.Unreadable, plan.Unreadable); return "Rulare de probă: toate setările au fost citite. Politica este „Testată”.";});
             }
             finally { IsBusy = false; }
         }
 
-        [RelayCommand] private void Approve() => WithPolicy(p => { _bench.Approve(p, ApprovalReason); return $"Aprobată de {_bench.Operator}: stare APROBATĂ (APPROVED)."; });
+        [RelayCommand] private void Approve() => WithPolicy(p => { _bench.Approve(p, ApprovalReason); return $"Aprobată de {_bench.Operator}. Aplicarea planului o face alt administrator."; });
 
         [RelayCommand]
         private async Task ComputePlan()
@@ -254,9 +256,15 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (ApplyRefused()) return;
+            if (_policy is not null)
+            {
+                // refused before the question: nobody is asked to confirm a change that cannot be made
+                UpdateApplyBlock();
+                if (ApplyBlockedReason.Length > 0) { Status = ApplyBlockedReason; UpdateNextStep(); return; }
+            }
             if (_policy is null || _plan is null) { Status = "Ca să aplicați, calculați întâi planul: butonul „Calculează planul” arată exact ce se va schimba."; return; }
             if (_plan.ToChange == 0) { Status = "Planul nu are nicio modificare de aplicat."; return; }
-            var text = $"Se vor modifica {_plan.ToChange} setări pe {_plan.Station} ca {_bench.Operator}.\n" +
+            var text = $"Se vor modifica {RoText.Count(_plan.ToChange, "setare", "setări")} pe {_plan.Station} ca {_bench.Operator}.\n" +
                        $"Politica {_plan.PolicyId} {_plan.PolicyVersion}\nSHA-256 politică: {_plan.PolicySha256}\nSHA-256 plan: {_plan.Sha256}\n\n" +
                        string.Join("\n", _plan.Controls.Where(c => c.Action == PlannedAction.Set).Take(15).Select(c => $"• {c.Setting.Display}: {c.Reason}")) +
                        (_plan.ToChange > 15 ? $"\n… și încă {_plan.ToChange - 15}" : "") + "\n\nConfirmați aplicarea exact a acestui plan?";
@@ -268,7 +276,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var exec = _bench.Apply(p, plan, plan.Sha256);
                 ShowResults(exec);
                 _plan = null;
-                return $"Execuția {exec.ExecutionId}: {Word(exec.Status)}; politica {(exec.PolicyCompliantAfter ? "este" : "NU este")} integral conformă după re-citire.";
+                return $"Execuția {exec.ExecutionId}: {PolicyWords.Execution(exec.Status)}; politica {(exec.PolicyCompliantAfter ? "este" : "NU este")} integral conformă după re-citire.";
             });
         }
 
@@ -281,12 +289,12 @@ namespace LogAnalyzer.UI.ViewModels
 
         private string RollbackConfirmed(PolicyDocument p)
         {
-            var last = _bench.Executions(p).FirstOrDefault(e => e.Kind == "apply") ?? throw new PolicyLifecycleException("Nu există nicio execuție pentru această politică.");
-            if (MessageBox.Show($"Se restaurează valorile dinainte de execuția {last.ExecutionId}. Continuați?", "Rollback", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-                return "Rollback anulat.";
+            var last = _bench.Executions(p).FirstOrDefault(e => e.Kind == "apply") ?? throw new PolicyLifecycleException("Nu există nicio aplicare a acestei politici.");
+            if (MessageBox.Show($"Se restaurează valorile dinainte de aplicarea {last.ExecutionId}. Continuați?", "Anularea aplicării", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                return "Nu s-a anulat nimic.";
             var rb = _bench.Rollback(p, last.ExecutionId);
             ShowResults(rb);
-            return $"Rollback {rb.ExecutionId}: {Word(rb.Status)}.";
+            return $"Anularea aplicării ({rb.ExecutionId}): {PolicyWords.Execution(rb.Status)}.";
         }
 
         [RelayCommand] private Task AssessAgainstPolicy() => Assess(null);
@@ -313,7 +321,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException or PolicyLifecycleException or YamlDotNet.Core.YamlException)
             {
-                Status = "Oprit: " + ex.Message;
+                Status = "Oprit: " + ErrorText.Of(ex);
             }
             finally { IsBusy = false; }
         }
@@ -324,14 +332,6 @@ namespace LogAnalyzer.UI.ViewModels
             Directory.CreateDirectory(_bench.EvidenceDir);
             if (LogAnalyzer.UI.Services.ShellOpen.OpenFolder(_bench.EvidenceDir) is { } notOpened) Status = notOpened;
         }
-
-        private static string Word(ExecutionStatus s) => s switch
-        {
-            ExecutionStatus.Verified => "VERIFIED (re-citirea confirmă)",
-            ExecutionStatus.NotVerified => "NOT_VERIFIED (scris, dar nu s-a putut confirma)",
-            ExecutionStatus.Failed => "FAILED",
-            _ => "nimic aplicat",
-        };
 
         private void ShowPlan(PolicyPlan plan)
         {
@@ -363,7 +363,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is PolicyLifecycleException or LogAnalyzer.Dfir.Auth.HostChangeNotAuthorizedException or FormatException or InvalidDataException or NotSupportedException or IOException
                                           or UnauthorizedAccessException or YamlDotNet.Core.YamlException)
             {
-                Status = "Oprit: " + ex.Message;
+                Status = "Oprit: " + ErrorText.Of(ex);
             }
             Refresh();
         }
@@ -371,6 +371,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void Refresh()
         {
             OnPropertyChanged(nameof(Operator));
+            UpdateApplyBlock();
             UpdateNextStep();
             History.Clear();
             OnPropertyChanged(nameof(NothingOpen));
@@ -379,7 +380,7 @@ namespace LogAnalyzer.UI.ViewModels
             var rec = _bench.Store.Get(_policy);
             if (rec is not null) foreach (var h in rec.History) History.Add(h);
             PolicyInfo = $"{_policy.Id} {_policy.Version} — {_policy.Title} · autor {_policy.Author} · SHA-256 {_policy.Sha256[..16]}… · " +
-                         $"stare {(rec is null ? "neînregistrată" : rec.Status.ToString().ToUpperInvariant())}" +
+                         $"stare: {(rec is null ? "neînregistrată" : PolicyWords.State(rec.Status))}" +
                          (rec?.RegisteredBy is { } by ? $" · înregistrată de {by}" : "");
         }
     }

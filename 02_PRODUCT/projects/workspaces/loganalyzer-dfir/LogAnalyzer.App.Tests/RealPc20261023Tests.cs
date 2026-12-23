@@ -73,7 +73,7 @@ public sealed class RealPc20261023Tests : IDisposable
         vm.OpenLibraryEntryCommand.Execute(entry);
         Assert.False(vm.NothingOpen);
         Assert.Contains(entry.Id, vm.PolicyInfo);
-        Assert.Contains("DRAFT", vm.PolicyInfo);
+        Assert.Contains("stare: Ciornă", vm.PolicyInfo);
     }
 
     [Fact]

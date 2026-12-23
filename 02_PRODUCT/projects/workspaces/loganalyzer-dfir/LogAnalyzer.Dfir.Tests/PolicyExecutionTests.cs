@@ -327,7 +327,8 @@ public sealed class PolicyExecutionTests : IDisposable
             """);
         var c = x.Plan(p).Controls.Single();
         Assert.Equal((ControlState.Unreadable, PlannedAction.None), (c.State, c.Action));
-        Assert.Contains("Win32Exception", c.ReadError);
+        Assert.False(string.IsNullOrWhiteSpace(c.ReadError));
+        Assert.DoesNotContain("Exception", c.ReadError);
         var ex = Assert.Throws<System.ComponentModel.Win32Exception>(() => new AuditSettingProvider().Read(p.Controls[0].Setting));
         Assert.Equal(1314, ex.NativeErrorCode); // ERROR_PRIVILEGE_NOT_HELD
     }

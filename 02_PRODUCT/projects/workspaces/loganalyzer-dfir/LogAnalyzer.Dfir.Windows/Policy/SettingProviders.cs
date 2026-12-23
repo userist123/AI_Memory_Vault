@@ -122,7 +122,7 @@ public sealed class AccountPolicyProvider : ISettingProvider
 
     public SettingValue Read(SettingRef s)
     {
-        var p = LocalPasswordPolicy.Query() ?? throw new InvalidOperationException("NetUserModalsGet a eșuat");
+        var p = LocalPasswordPolicy.Query() ?? throw new InvalidOperationException("politica de cont a stației nu a putut fi citită (NetUserModalsGet)");
         long v = s.Name.ToLowerInvariant() switch
         {
             "minimumpasswordlength" => p.MinLength,
