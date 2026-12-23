@@ -32,11 +32,29 @@ public sealed class EventSummaryTests
         Assert.Equal(expected, EventSummary.Of(E(id, Security, ("TargetUserName", "ion"), ("TargetDomainName", "LAB"), ("LogonType", type), ("IpAddress", address))));
 
     [Theory]
-    [InlineData("0x2", ", cu drept de modificare")]
-    [InlineData("0x1", "")]
-    public void A_used_file_is_named(string mask, string right) =>
-        Assert.Equal(@"Fișier folosit: D:\Date\plan.docx, de contul LAB\ana, cu programul winword.exe" + right,
+    [InlineData("0x2", "Fișier scris:")]
+    [InlineData("0x1", "Fișier citit:")]
+    [InlineData("0x80", "Fișier folosit:")]
+    [InlineData("0x10000", "Drept de ștergere folosit asupra fișierului")]
+    public void A_used_file_is_named_after_the_right_that_was_used(string mask, string start) =>
+        Assert.Equal(start + @" D:\Date\plan.docx, de contul LAB\ana, cu programul winword.exe",
             EventSummary.Of(E(4663, Security, [.. ByAna, ("ObjectType", "File"), ("ObjectName", @"D:\Date\plan.docx"), ("AccessMask", mask), ("ProcessName", @"C:\Office\winword.exe")])));
+
+    [Fact]
+    public void A_deletion_right_is_read_from_the_codes_and_from_the_text_of_an_export_and_never_called_a_deletion()
+    {
+        Assert.StartsWith("Drept de ștergere folosit", EventSummary.Of(E(4663, Security, ("ObjectType", "File"), ("ObjectName", @"D:\a.xlsx"), ("AccessList", "%%1537\r\n\t\t"))));
+        var csv = new ParsedEvent
+        {
+            EventId = 4663, ProviderName = Security,
+            Message = "An attempt was made to access an object.\r\n\r\nSubject:\r\n\tAccount Name:\t\tion\r\n\r\nObject:\r\n\tObject Type:\t\tFile\r\n\tObject Name:\t\tD:\\a.xlsx\r\n\r\nAccess Request Information:\r\n\tAccesses:\t\tDELETE\r\n",
+        };
+        Assert.Equal(@"Drept de ștergere folosit asupra fișierului D:\a.xlsx, de contul ion", EventSummary.Of(csv));
+        Assert.DoesNotContain("șters", EventSummary.Of(csv));
+        Assert.StartsWith("Fișier sau alt obiect auditat șters, de contul LAB\\ana", EventSummary.Of(E(4660, Security, ByAna)));
+        Assert.StartsWith("Cerere de deschidere cu ștergere a fișierului", EventSummary.Of(E(4659, Security, ("ObjectType", "File"), ("ObjectName", @"D:\a.xlsx"))));
+        Assert.EndsWith(", cu drept de ștergere", EventSummary.Of(E(5145, Security, ("ShareName", @"\\*\Date"), ("RelativeTargetName", "a.txt"), ("AccessMask", "0x10000"))));
+    }
 
     [Fact]
     public void An_installed_service_is_named_with_its_file() =>

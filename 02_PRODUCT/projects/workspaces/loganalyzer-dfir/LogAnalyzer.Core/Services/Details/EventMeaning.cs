@@ -86,7 +86,8 @@ namespace LogAnalyzer.Core.Services.Details
             // Senior review E1: events the engines analyse (Kerberos/AD, file server, employee activity, credentials) and that had no meaning.
             [4656] = "S-a cerut acces la un obiect (fișier, folder sau cheie de registru). Arată cine a încercat să-l deschidă și cu ce drepturi; apare doar dacă auditul accesului la obiecte este pornit.",
             [4662] = "S-a făcut o operație asupra unui obiect din Active Directory. Dacă operația folosește drepturile de replicare a parolelor și contul NU este un controler de domeniu, poate fi un furt al parolelor tuturor conturilor (DCSync).",
-            [4663] = "S-a accesat un obiect (fișier, folder sau cheie de registru). AccessMask arată ce s-a făcut: citire, scriere sau ștergere. Multe ștergeri sau scrieri în scurt timp pot indica criptare (ransomware) sau distrugere de date.",
+            [4663] = "S-a folosit un drept asupra unui obiect (fișier, folder sau cheie de registru). AccessMask arată dreptul folosit: citire, scriere sau ștergere. Dreptul de ștergere (DELETE) este folosit și la redenumire sau mutare: singur, evenimentul nu dovedește că obiectul a fost șters; ștergerea o confirmă evenimentul 4660 cu același HandleId. Multe ștergeri sau scrieri în scurt timp pot indica criptare (ransomware) sau distrugere de date.",
+            [4659] = "S-a cerut deschiderea unui obiect pentru a fi șters. Este o cerere: singur, evenimentul nu dovedește că obiectul a fost șters.",
             [4739] = "Politica domeniului (parole, blocarea conturilor) a fost modificată.",
             [4742] = "Contul unui calculator din domeniu a fost modificat. O schimbare neașteptată (de exemplu nume de serviciu sau delegare) poate pregăti un atac asupra domeniului.",
             [4756] = "Membru adăugat într-un grup universal de securitate (grup valabil în toată pădurea de domenii).",
