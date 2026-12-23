@@ -162,7 +162,7 @@ public sealed class ScreensParser : EvidenceParserBase
         if (id is { Maker.Length: > 0 }) who.Add($"producător {id.Maker}");
         if (id is not null) who.Add($"cod de produs {id.ProductCode}");
         if (id is { Serial.Length: > 0 }) who.Add($"seria „{id.Serial}”");
-        if (id is { Year: { } year }) who.Add($"fabricat în {year}");
+        if (id is { Year: { } year }) who.Add(id.YearOfModel ? $"model din {year}" : $"fabricat în {year}");
         var said = noName ? $"Un ecran care nu își spune numele ({NoName}; poate fi și o ieșire video fără niciun ecran)"
                  : $"Ecranul „{(id is { Name.Length: > 0 } ? id.Name : monitorId)}”";
         if (who.Count > 0) said += $" ({string.Join(", ", who)})";

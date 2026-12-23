@@ -126,6 +126,7 @@ namespace LogAnalyzer.UI.ViewModels
             "USB" => "Dispozitiv USB",
             "MountedVolume" => "Volum montat",
             "Ecrane" => "Ecran legat la stație",
+            "Locație și captură de ecran" => "Locație sau captură de ecran folosită de un program",
             "MountPoints2" => "Volum folosit de un cont",
             "BAM" => "Program rulat (BAM)",
             "ShimCache" => "Program văzut de sistem (ShimCache: nu dovedește rularea)",

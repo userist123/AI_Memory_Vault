@@ -53,6 +53,7 @@ public static class FindingContract
         "ScheduledTaskParser" => "Definițiile activităților planificate",
         "UsbDevicesParser" => "Dispozitivele USB din Registrul Windows",
         "ScreensParser" => "Ecranele din Registrul Windows",
+        "CapabilityHistoryParser" => "Istoricul camerei, al microfonului și al locației (Windows 11)",
         "SystemHiveExecutionParser" => "Registrul Windows al sistemului (SYSTEM)",
         "UserHiveParser" => "Registrul Windows al utilizatorului",
         "ShellBagsParser" => "ShellBags (foldere răsfoite în Explorer)",
@@ -173,6 +174,7 @@ public static class FindingContract
         {
             "USB" or "MountedVolume" => "UsbDevicesParser",
             "Ecrane" => "ScreensParser",
+            "Locație și captură de ecran" => "CapabilityHistoryParser",
             "Service" or "SystemConfig" => "ServicesParser",
             "BAM" or "ShimCache" => "SystemHiveExecutionParser",
             _ => null,

@@ -154,6 +154,8 @@ public static class ArtifactKinds
         "BAM" => "BAM",
         "PCA" => "PCA",
         "Cameră și microfon" => "Cameră și microfon",
+        "Locație și captură de ecran" => "Locație și captură de ecran",
+        "capability_access_db" => "istoricul camerei și al microfonului",
         "Prefetch" or "prefetch" => "Prefetch",
         "Amcache" or "amcache" => "Amcache",
         "SRUM" => "SRUM",

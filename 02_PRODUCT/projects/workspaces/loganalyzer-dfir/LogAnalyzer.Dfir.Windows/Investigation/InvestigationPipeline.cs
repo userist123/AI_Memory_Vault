@@ -166,7 +166,7 @@ public sealed class InvestigationPipeline
          // NtfsMetadata is second on purpose: the case folder usually sits on the system volume, so what the other collectors write rotates $LogFile
          // (measured window ~4.8 h / 64 MiB) before the shadow copy freezes it; live state stays first because it is the most volatile.
          new NtfsMetadataCollector(),
-         new EventLogCollector(), new ArchivedLogsCollector(), new PrefetchCollector(), new ExecutionArtifactsCollector(), new SoftwareHiveCollector(), new SoftwareSubkeyHivesCollector(), new LocalSecurityStateCollector(), new BitLockerCollector(), new SrumCollector(), new AirGapFactsCollector(), new FirewallLogCollector(), new UserArtifactsCollector(), new RemoteToolLogsCollector(), new UserHistoryCollector(), new UsnJournalCollector(), new SetupApiLogCollector(), new RecentItemsCollector(), new DefenderDetectionHistoryCollector(), new WindowsSearchIndexCollector()];
+         new EventLogCollector(), new ArchivedLogsCollector(), new PrefetchCollector(), new ExecutionArtifactsCollector(), new SoftwareHiveCollector(), new SoftwareSubkeyHivesCollector(), new LocalSecurityStateCollector(), new BitLockerCollector(), new SrumCollector(), new AirGapFactsCollector(), new FirewallLogCollector(), new UserArtifactsCollector(), new RemoteToolLogsCollector(), new UserHistoryCollector(), new CapabilityHistoryCollector(), new UsnJournalCollector(), new SetupApiLogCollector(), new RecentItemsCollector(), new DefenderDetectionHistoryCollector(), new WindowsSearchIndexCollector()];
 
     /// <summary>Creates a case. <paramref name="scope"/> is mandatory (owner decision 23): an incomplete scope is refused with <see cref="CaseScopeIncompleteException"/>.</summary>
     public static CaseWorkspace NewCase(string casesRoot, string name, CaseScope scope)
@@ -212,6 +212,9 @@ public sealed class InvestigationPipeline
             // the Windows Search index: Windows.db and the -wal beside it go together into one folder, so the parser finds the journal next to the database;
             // a -wal selected on its own beside a selected Windows.db is taken with it, not imported twice
             if (IsSearchDatabaseType(type)) { list.AddRange(ImportSearchIndex(ws, f, type)); continue; }
+            // the history of the camera and of the microphone: the same, with its own -wal
+            if (type == LogAnalyzer.Dfir.Windows.Parsers.CapabilityHistoryParser.SourceTypeName) { list.AddRange(LogAnalyzer.Dfir.Windows.Acquisition.CapabilityHistoryCollector.Import(ws, f)); continue; }
+            if (LogAnalyzer.Dfir.Windows.Acquisition.CapabilityHistoryCollector.TakenWithDatabase(f, all)) continue;
             // a SRUM set that came from a remote package (its notes carry the set key) stays together, with the original names, in one folder per key:
             // SrumNetworkParser looks for the ESE logs beside the database and checks them against the case index
             if (type is "srum" or LogAnalyzer.Dfir.Windows.Acquisition.SrumCollector.SrumLogSourceType && SrumSetKey(carriedNote) is { } srumKey)
@@ -332,6 +335,7 @@ public sealed class InvestigationPipeline
                 // the gatherer database beside it: the name Windows-gather.db and an SQLite header (the parser checks the tables)
                 _ when Path.GetFileName(f).Equals(LogAnalyzer.Dfir.Windows.Parsers.WindowsSearchGatherParser.DatabaseFileName, StringComparison.OrdinalIgnoreCase) && EvidenceFingerprint.Detect(f) == "sqlite" => LogAnalyzer.Dfir.Windows.Parsers.WindowsSearchGatherParser.SourceTypeName,
                 _ when Path.GetFileName(f).Equals("History", StringComparison.OrdinalIgnoreCase) && EvidenceFingerprint.Detect(f) == "sqlite" => "chromium_history",
+                _ when Path.GetFileName(f).Equals(LogAnalyzer.Dfir.Windows.Parsers.CapabilityHistoryParser.DatabaseFileName, StringComparison.OrdinalIgnoreCase) && EvidenceFingerprint.Detect(f) == "sqlite" => LogAnalyzer.Dfir.Windows.Parsers.CapabilityHistoryParser.SourceTypeName,
                 // planner #13 D2: the files LocalSecurityStateCollector writes, recognised by content on import (B3 residual): the auditpol CSV by its GUID columns (the header is localized),
                 // the local accounts snapshot by the keys of its first JSON object
                 _ when EvidenceFingerprint.Detect(f) == "auditpol_csv" => LogAnalyzer.Dfir.Windows.Acquisition.LocalSecurityStateCollector.AuditSourceType,
@@ -529,6 +533,8 @@ public sealed class InvestigationPipeline
         LogAnalyzer.Dfir.Windows.Acquisition.UserHistoryCollector.ChromiumWalSourceType or LogAnalyzer.Dfir.Windows.Acquisition.UserHistoryCollector.ChromiumJournalSourceType
             or LogAnalyzer.Dfir.Windows.Acquisition.UserHistoryCollector.FirefoxWalSourceType =>
             "însoțitor (-wal / -journal) al istoricului unui browser: nu se citește separat; parserul îl pune lângă copia de lucru a bazei sau, dacă nu îl poate folosi, o spune ca gol",
+        LogAnalyzer.Dfir.Windows.Parsers.CapabilityHistoryParser.WalSourceType =>
+            "însoțitor (-wal) al istoricului camerei și al microfonului: nu se citește separat; parserul îl pune lângă copia de lucru a bazei sau, dacă nu îl poate folosi, o spune ca gol",
         LogAnalyzer.Dfir.Windows.Acquisition.WindowsSearchIndexCollector.EdbSourceType =>
             "Windows.edb (ESE): păstrat doar ca probă; nu există parser pentru el",
         LogAnalyzer.Dfir.Windows.Acquisition.NtfsMetadataCollector.BootSourceType =>

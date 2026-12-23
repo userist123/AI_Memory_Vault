@@ -153,7 +153,7 @@ internal static class SearchSqliteCopy
     /// The check calculates nothing the file wrote: its CHECK constraints are ignored (<see cref="EvidenceSqlite.Open"/>), and with calculated columns there is no check at all,
     /// because quick_check would calculate them for every row and the time limit cannot interrupt one SQL function over long values.
     /// </summary>
-    private static string? QuickCheck(SearchSqliteSpec spec, string copy, CancellationToken ct, bool requireTables = true)
+    internal static string? QuickCheck(SearchSqliteSpec spec, string copy, CancellationToken ct, bool requireTables = true)
     {
         try
         {

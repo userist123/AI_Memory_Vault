@@ -631,7 +631,7 @@ public sealed partial class PiiMasker
             else KnownUser(m.Groups["account"].Value);
     }
 
-    private static readonly string[] SpokenSigns = ["; creat pe ", "rofilul", " pe disc ", "USB ", ", cod de produs ", ", cont local "];
+    private static readonly string[] SpokenSigns = ["; creat pe ", "rofilul", " pe disc ", "USB ", "cod de produs ", ", cont local "];
     private static readonly Regex SpokenName = Make(@"; creat pe (?<host>[^\s;,]{1,64})|[Pp]rofilul(?:ui)? „(?<account>[^”]{1,128})”|Volumul \S{1,80} pe disc (?<serial>[^()]{4,200}?) \(MountedDevices\)|^USB [^()]{0,200}\((?<serial>[^()]{4,200})\): |cod de produs [0-9A-F]{4}, seria „(?<serial>[^”]{4,64})”"
         + @"|(?:intrare|ieșire) \(.{1,200}?\)(?:, la distanță [^,;]{1,160})?, cont local (?<account>[^,;]{1,128}?)(?=, |; |\. |[.;]?$)");
     public static readonly string[] UserFields = ["TargetUserName", "SubjectUserName", "User", "UserName", "Account", "AccountName", "SamAccountName", "MemberName"];

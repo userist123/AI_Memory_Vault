@@ -87,6 +87,8 @@ public sealed class ScreensParserTests : IDisposable
         Assert.Null(Id(Edid(year: 1990))!.Year);                                       // 0 = not given
         Assert.Null(Id(Edid(year: 1990 + 255))!.Year);
         Assert.Equal(2027, Id(Edid(year: 2027))!.Year);
+        var model = Edid(); model[16] = 0xFF;                                          // the year of the model, not the one it was made in
+        Assert.Equal((2019, true, false), (Id(Sum(model))!.Year!.Value, Id(Sum(model))!.YearOfModel, Id(Edid())!.YearOfModel));
         foreach (var n in new uint[] { 0, 0x01010101, uint.MaxValue }) Assert.Equal("", Id(Edid(serial: n))!.Serial);
         foreach (var t in new[] { "0000000000000", "16843009\n", "01010101\n", "\n" }) Assert.Equal("", Id(Edid(texts: (0xFF, T(t))))!.Serial);
         Assert.Equal("4711", Id(Edid(serial: 4711, texts: (0xFF, T("000000\n"))))!.Serial);
@@ -251,7 +253,7 @@ public sealed class ScreensParserTests : IDisposable
     [InlineData("\n", 4711u, "4711")]
     public void The_masked_report_does_not_carry_the_serial_of_a_screen(string text, uint number, string serial)
     {
-        var row = Assert.Single(Parse(k => Screen(k, "DEL41A4", "a", Edid(serial: number, texts: [(0xFC, T("DELL U2419H\n")), (0xFF, T(text))]), ("0066", Ft(T0)))).Rows);
+        var row = Assert.Single(Parse(k => Screen(k, "DEL41A4", "a", Edid(text.Length > 9 ? "D@L" : "DEL", serial: number, texts: [(0xFC, T("DELL U2419H\n")), (0xFF, T(text))]), ("0066", Ft(T0)))).Rows);
         Assert.Contains($"seria „{serial}”", row.Summary);
         // a case opened again has only the sentence, not the fields
         foreach (var known in new[] { new TimelineEvent { Time = row.Time, Source = row.Source, EvidenceId = row.EvidenceId, Summary = row.Summary }, row })

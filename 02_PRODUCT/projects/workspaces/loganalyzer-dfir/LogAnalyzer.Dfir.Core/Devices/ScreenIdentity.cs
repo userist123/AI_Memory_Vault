@@ -11,7 +11,7 @@ namespace LogAnalyzer.Dfir.Devices;
 /// The bytes come from the screen, so whoever builds a device chooses them: a wrong checksum is told, a text is cleaned, a year that cannot be real and a serial that every screen of a kind
 /// carries are left out.
 /// </summary>
-public sealed record ScreenIdentity(string Maker, string ProductCode, uint SerialNumber, string SerialText, string Name, string OtherText, int? Year, bool ChecksumValid)
+public sealed record ScreenIdentity(string Maker, string ProductCode, uint SerialNumber, string SerialText, string Name, string OtherText, int? Year, bool YearOfModel, bool ChecksumValid)
 {
     public const int BlockBytes = 128;
     private const int FirstDescriptor = 54, DescriptorBytes = 18, TextAt = 5, MaxTextChars = 64;
@@ -46,9 +46,9 @@ public sealed record ScreenIdentity(string Maker, string ProductCode, uint Seria
                 case 0xFE: other = Join(other, TextOf(d[TextAt..])); break;
             }
         }
-        int year = 1990 + b[17];   // 0 is „not given”: the format is of 1994
+        int year = 1990 + b[17];   // 0 is „not given”: the format is of 1994; a week of 255 says that it is the year of the model, not the one it was made in
         return new(known ? new string(letters) : "", BinaryPrimitives.ReadUInt16LittleEndian(b[10..]).ToString("X4", CultureInfo.InvariantCulture), BinaryPrimitives.ReadUInt32LittleEndian(b[12..]),
-            serial, name, other, b[17] == 0 || year > thisYear + 1 ? null : year, sum % 256 == 0);
+            serial, name, other, b[17] == 0 || year > thisYear + 1 ? null : year, b[16] == 0xFF, sum % 256 == 0);
     }
 
     /// <summary>The text of a descriptor ends at a line feed, or fills its 13 bytes. One byte is one character, so a hidden or a writing-direction character cannot come from here unseen.</summary>
