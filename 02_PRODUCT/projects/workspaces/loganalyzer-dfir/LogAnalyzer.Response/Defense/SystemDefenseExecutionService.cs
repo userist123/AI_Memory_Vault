@@ -105,7 +105,8 @@ namespace LogAnalyzer.Infrastructure.Services
 
         public static bool IsIpOrCidr(string s)
         {
-            if (string.IsNullOrWhiteSpace(s)) return false;
+            // the zone of an IPv6 address (after „%”) may be any text, and the address goes into the arguments of netsh; a firewall rule has no use for a zone
+            if (string.IsNullOrWhiteSpace(s) || s.Contains('%')) return false;
             var parts = s.Split('/');
             if (parts.Length > 2 || !IPAddress.TryParse(parts[0], out var ip)) return false;
             // IPAddress.TryParse accepts shorthand such as "1" or "1.2"; require the full dotted form for IPv4.
