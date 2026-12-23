@@ -77,6 +77,38 @@ public sealed class ModuleCatalogTests
         Assert.Empty(LogAnalyzer.UI.ViewModels.MainViewModel.PaletteFilter(insula, "active directory"));
     }
 
+    /// <summary>Tester T4, point 11: „custodie” found nothing although „Istoricul probelor” is the chain of custody. Each word finds these pages, by the search and by Ctrl+K.</summary>
+    [Theory]
+    [InlineData("custodie", 9, 16)]
+    [InlineData("USB", 2, 8, 14, 19, 23)]
+    [InlineData("stick", 2, 8, 14, 16, 19, 23)]
+    [InlineData("parolă", 21)]
+    [InlineData("PAROLA", 21)]
+    [InlineData("licență", 24)]
+    [InlineData("raport", 14, 16, 23)]
+    [InlineData("conturi", 8, 14, 16, 20, 21)]
+    [InlineData("lanțul de custodie", 9)]
+    public void A_page_is_found_by_its_subtitle_and_by_the_words_people_use(string typed, params int[] tabs)
+    {
+        // Insula: every page of the edition, with a licence that has every right
+        var pages = ModuleCatalog.Menu(StationPosture.Standalone, AppMode.AirGapped, NoMainTabs, _ => true).SelectMany(s => s.Pages).Select(p => new NavigationEntry(p.Title, p.Tab, true, "")).ToList();
+        var found = LogAnalyzer.UI.ViewModels.MainViewModel.MatchingPages(pages, typed);
+        Assert.Equal(tabs, found.Select(p => p.Tab).Intersect(tabs).Order());
+        Assert.All(LogAnalyzer.UI.ViewModels.MainViewModel.PaletteFilter(pages, typed), p => Assert.Contains(p, found));
+        Assert.DoesNotContain(found, p => p.Tab is 7 or 11 or 13 or 15);
+    }
+
+    [Fact]
+    public void Every_page_of_the_catalog_and_of_every_role_says_what_it_is_for_and_the_page_with_the_word_in_its_title_comes_first()
+    {
+        Assert.All(ModuleCatalog.Pages, p => Assert.True(ModuleCatalog.FoundByWords(p.Tab, p.Title) is { About.Length: > 20, Words.Length: > 0 }, p.Title));
+        Assert.NotEqual(ModuleCatalog.FoundByWords(8, "Conturi locale și USB"), ModuleCatalog.FoundByWords(8, "Active Directory"));
+        var pages = ModuleCatalog.Pages.Select(p => new NavigationEntry(p.Title, p.Tab, true, "")).ToList();
+        Assert.Equal("Conturi locale și USB", LogAnalyzer.UI.ViewModels.MainViewModel.PaletteFilter(pages, "conturi")[0].Title);
+        Assert.Equal("Cronologia evenimentelor", LogAnalyzer.UI.ViewModels.MainViewModel.PaletteFilter(pages, "cronologia")[0].Title);
+        Assert.Empty(LogAnalyzer.UI.ViewModels.MainViewModel.PaletteFilter(pages, "ustodi"));   // the middle of a word of the subtitle is a chance hit, not a page
+    }
+
     [Fact]
     public void A_home_button_is_announced_by_its_title_not_the_type_name()
     {

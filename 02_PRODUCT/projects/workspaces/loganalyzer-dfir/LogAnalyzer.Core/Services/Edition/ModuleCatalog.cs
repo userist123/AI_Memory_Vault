@@ -115,6 +115,44 @@ namespace LogAnalyzer.Core.Services.Edition
         ];
 
         /// <summary>
+        /// What each page is for, as its subtitle says it, and the other words people look for it with: the search and the quick jump (Ctrl+K) find a page by them too, not only by its title
+        /// („custodie” gave „Nimic găsit” although „Istoricul probelor” is the chain of custody). By page key. Only words: which page is listed is decided as for the menu.
+        /// </summary>
+        private static readonly Dictionary<string, (string About, string Words)> FoundBy = new(StringComparer.Ordinal)
+        {
+            ["0"] = ("Situația analizei: evenimente, alerte și artefacte încărcate.", "statistici, rezumat, încarcă jurnale, import"),
+            ["1"] = ("Evenimentele din jurnalele Windows încărcate, cu filtrare și detaliile fiecărui eveniment.", "loguri, log, event viewer, securitate"),
+            ["2"] = ("Cheile din fișierele de registru încărcate sau din cazul deschis (programe pornite automat, dispozitive USB, activitate recentă).", "registry, regedit, persistență, stick"),
+            ["3"] = ("Alerte și testarea regulilor Sigma, YARA și IOC pe datele analizate.", "alarme, viruși, malware, indicatori"),
+            ["4"] = ("Toate evenimentele în ordinea timpului, cu filtre.", "timeline, istoric, oră"),
+            ["5"] = ("Scorul de risc al datelor analizate și punctele din care este făcut.", "punctaj, gravitate"),
+            ["6"] = ("Alertele legate între ele, pas cu pas.", "scenariu, lanțul atacului, incident"),
+            ["7"] = ("Grupuri pentru care sunt raportate public tehnici din alertele de acum.", "actori, atacatori, threat intelligence, atribuire"),
+            ["8.local"] = ("Sesiunile, conturile locale, mediile USB și programele rulate, din jurnalele încărcate.", "stick, stickuri, utilizatori, administratori, ore de lucru, blocări de ecran"),
+            ["8.ad"] = ("Indicii din jurnalele controlerului de domeniu, ale serverului de fișiere și ale serverului DNS.", "domeniu, conturi, utilizatori, grupuri, parole, Kerberos, raport"),
+            ["9"] = ("Lanțul de custodie al cazului deschis: cine a avut fiecare probă, când și ce s-a făcut cu ea.", "predare, primire, amprentă, sigiliu"),
+            ["10"] = ("Numărul de alerte pentru fiecare tehnică de atac.", "tactici, matrice"),
+            ["11"] = ("Evenimentele de securitate ale stației, citite pe măsură ce apar, cu alertele generate din ele.", "live, supraveghere"),
+            ["12"] = ("Colectare cu scriptul de audit al aplicației: doar citire pe acest calculator.", "adună, probe, culegere"),
+            ["13"] = ("Taie accesul la rețea doar programului suspect, îl scanează și păstrează totul în incident.", "carantină, blocare, oprește, firewall"),
+            ["14"] = ("Conturi, politici, autentificări, suporturi USB, rețele și programe instalate; aplicația doar citește.", "raport, proces-verbal, neconformități, stick, stickuri, parole, verificare, audit, conformitate"),
+            ["15"] = ("Utilizatorii și e-mailul domeniului, pentru o investigație.", "mail, poștă, phishing, mesaje"),
+            ["16"] = ("Colectează sau importă probele, construiește cronologia și reconstituie lanțul incidentului, într-un caz.", "raport, constatări, dosar, incident, anchetă, stick, conturi, custodie, probe"),
+            ["17"] = ("Importați, aprobați și aplicați politici de securitate Windows, cu verificare după aplicare.", "GPO, reguli de grup, parole, configurare"),
+            ["18"] = ("Procedurile după care se judecă stația.", "cerințe, norme, reguli interne, perioada de control"),
+            ["19"] = ("Dispozitivele externe conectate la stație: stick USB, card, disc extern, telefon, imprimantă.", "stickuri, medii, suporturi, CD, DVD"),
+            ["20"] = ("Persoanele cu acces la stație și autorizațiile lor.", "conturi, persoane, certificat, nivel de acces"),
+            ["21"] = ("Conturile aplicației și cardurile înregistrate.", "parolă, parole, login, PIN, smart card, utilizatori, roluri, administrator"),
+            ["22"] = ("Pagina de pornire, cu ce aveți de făcut.", "start, început, ajutor"),
+            ["23"] = ("Transferurile de date pe medii de stocare.", "stick, stickuri, USB, copiere, CD, DVD, raport"),
+            ["24"] = ("Toate opțiunile aplicației, fiecare cu valoarea de acum.", "licență, reînnoire, versiune, semnătură, rapoarte, siglă, asistență, suport, scurtături, afișare, mărime text, bază de date, preferințe"),
+        };
+
+        /// <summary>What a page is for and its other words. The title tells apart the two pages of tab 8.</summary>
+        public static (string About, string Words) FoundByWords(int tab, string title) =>
+            Pages.Where(p => p.Tab == tab).OrderByDescending(p => p.Title == title).FirstOrDefault() is { } page && FoundBy.TryGetValue(page.Key, out var words) ? words : ("", "");
+
+        /// <summary>
         /// The „Avansat” menu layout, the single source of the sections and of the order inside them (the flow of a case). Page keys are those of <see cref="Pages"/>.
         /// Acasă (22) is not in it: it is the fixed first entry of the sidebar.
         /// </summary>
