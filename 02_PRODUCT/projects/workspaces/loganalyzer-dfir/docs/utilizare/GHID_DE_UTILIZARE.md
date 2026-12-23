@@ -635,7 +635,7 @@ Pagina se deschide din butonul „Setări” al barei de sus (rotița, la ambele
 ### 10.1 Pachetul pentru asistență
 
 1. Apăsați „Arată conținutul pachetului”. Aplicația se verifică pe ea însăși câteva secunde, apoi arată pe pagină tot ce va conține arhiva.
-2. Citiți textul. Sunt versiunea și ediția, data până la care este valabilă licența, alegerile de afișare, versiunea Windows și .NET, procesoarele, memoria, limba și fusul orar, rezultatul verificărilor și jurnalul de pornire al aplicației.
+2. Citiți textul. Sunt versiunea și modulul, data până la care este valabilă licența, alegerile de afișare, versiunea Windows și .NET, procesoarele, memoria, limba și fusul orar, rezultatul verificărilor și jurnalul de pornire al aplicației.
 3. Apăsați „Salvează pachetul…”. Se scrie exact ce ați citit, iar exportul se trece în jurnalul de audit. Aplicația nu trimite pachetul; îl predați dumneavoastră.
 
 Din jurnal rămân numai orele, pașii programului, tipul erorilor și locul din program în care au apărut. Mesajele erorilor, căile și orice alt rând se scot, iar textul spune câte rânduri lipsesc. Pachetul nu conține nume de persoane, de conturi, de stații sau de organizații, numere de serie, fișierul sau numărul licenței ori date din cazuri.
