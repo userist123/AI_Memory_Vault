@@ -37,6 +37,11 @@ public sealed record RedactionPolicy(RedactionMode Mode, IReadOnlyCollection<Pii
         PiiCategory.Emails => "e-mailuri", PiiCategory.Sids => "SID-uri", _ => "numere de serie",
     };
 
+    /// <summary>What no mask reaches: said where the export is asked for and on the first page of the masked report.</summary>
+    public const string NotSeen = "Rămân vizibile: numele și seriile pe care aplicația nu le cunoaște (de exemplu o persoană scrisă numai în denumirea cazului sau în note); un nume lipit de alt cuvânt, dacă are sub 5 litere sau "
+        + "dacă literele mari și mici nu arată unde începe („cvpopescu.docx”); adresele de internet din afara rețelei (un site nu este o stație); numele din date codificate (Base64, hexazecimal), în afară de codul unei comenzi "
+        + "PowerShell. Citiți tot documentul înainte de a-l trimite.";
+
     public string Describe() => (Mode == RedactionMode.Reversible ? "pseudonimizare reversibilă" : "mascare ireversibilă") + ": "
         + (Masked.Count == 0 ? "nimic mascat" : string.Join(", ", All.Where(Masked.Contains).Select(Name)));
 }
@@ -70,16 +75,32 @@ public static class Redactions
         {
             if (rows.Count >= max / 2) break;
             var after = masker.Mask(f.Title + " — " + f.Description);
-            if (after != f.Title + " — " + f.Description) rows.Add(new RedactionPreviewRow($"constatarea {f.FindingId}", f.Title + " — " + f.Description, after));
+            if (after != f.Title + " — " + f.Description) rows.Add(AtTheChange($"constatarea {f.FindingId}", f.Title + " — " + f.Description, after));
         }
         foreach (var e in timeline)
         {
             if (rows.Count >= max) break;
             var m = masker.Mask(e);
             string before = $"{e.Host} | {e.User} | {e.Summary}", after2 = $"{m.Host} | {m.User} | {m.Summary}";
-            if (before != after2) rows.Add(new RedactionPreviewRow($"cronologie {e.EvidenceId} {e.Locator}", before, after2));
+            if (before != after2) rows.Add(AtTheChange($"cronologie {e.EvidenceId} {e.Locator}", before, after2));
         }
         return rows;
+    }
+
+    /// <summary>How much of the text is shown before the change: a column of the page shows about fifty characters, so the change itself must come before that.</summary>
+    private const int BeforeTheChange = 30;
+
+    /// <summary>A row whose two texts begin, both with „…” in the same place, a few words before the first thing that is changed: side by side, the difference is what is seen.</summary>
+    private static RedactionPreviewRow AtTheChange(string where, string before, string after)
+    {
+        int change = 0;
+        while (change < before.Length && change < after.Length && before[change] == after[change]) change++;
+        int from = change - BeforeTheChange;
+        if (from <= 0) return new(where, before, after);
+        while (from < change && !char.IsWhiteSpace(before[from - 1])) from++;                       // from the beginning of a word
+        if (from == change) from = change - BeforeTheChange;                                        // one long word: a path
+        if (char.IsLowSurrogate(before[from])) from++;
+        return new(where, "…" + before[from..], "…" + after[from..]);
     }
 
     /// <summary>SHA-256 over the hashes of the case files an export is made from (evidence index, findings, timeline), so a record says which case state it shows.</summary>

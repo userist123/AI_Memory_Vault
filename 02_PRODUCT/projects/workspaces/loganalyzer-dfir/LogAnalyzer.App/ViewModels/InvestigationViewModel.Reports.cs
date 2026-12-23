@@ -302,7 +302,9 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private bool _maskEmails = true;
         [ObservableProperty] private bool _maskSids = true;
         [ObservableProperty] private bool _maskSerials = true;
-        [ObservableProperty] private string _redactionPreviewLine = "";
+        /// <summary>The line under the boxes: what the mask does not reach, for the report and for the timeline alike; an empty line (another case on the page) is that sentence again.</summary>
+        [ObservableProperty] private string _redactionPreviewLine = RedactionPolicy.NotSeen;
+        partial void OnRedactionPreviewLineChanged(string value) { if (value.Length == 0) RedactionPreviewLine = RedactionPolicy.NotSeen; }
         [ObservableProperty] private string _revealRecordId = "";
         [ObservableProperty] private string _revealPseudonym = "";
         [ObservableProperty] private string _revealReason = "";
@@ -362,8 +364,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (!ReferenceEquals(result, _result)) return;   // another case is on the page now
             foreach (var row in rows) RedactionPreviewRows.Add(row);
             RedactionPreviewLine = RedactionPreviewRows.Count == 0
-                ? $"Previzualizare ({policy.Describe()}): nimic de înlocuit în primele rânduri."
-                : $"Previzualizare ({policy.Describe()}): primele {RedactionPreviewRows.Count} rânduri care se schimbă. Probele și analiza cazului nu se modifică; se schimbă doar fișierul exportat.";
+                ? $"Previzualizare ({policy.Describe()}): nimic de înlocuit în primele rânduri. {RedactionPolicy.NotSeen}"
+                : $"Previzualizare ({policy.Describe()}): primele {RedactionPreviewRows.Count} rânduri care se schimbă. Probele și analiza cazului nu se modifică; se schimbă doar fișierul exportat. {RedactionPolicy.NotSeen}";
             FillRedactionRecords();
         }
 
