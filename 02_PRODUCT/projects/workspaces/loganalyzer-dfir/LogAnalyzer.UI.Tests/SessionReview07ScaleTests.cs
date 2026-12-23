@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.Core.Services.Network;
 using LogAnalyzer.Infrastructure;
+using LogAnalyzer.Testing;
 using Xunit;
 using static LogAnalyzer.UI.Tests.WindowsEvents;
 
@@ -18,7 +18,7 @@ namespace LogAnalyzer.UI.Tests
         private const string Sys = @"C:\Windows\System32\";
         private static double Seconds(Action work)
         {
-            var watch = Stopwatch.StartNew();
+            var watch = WorkClock.StartNew();
             work();
             return watch.Elapsed.TotalSeconds;
         }

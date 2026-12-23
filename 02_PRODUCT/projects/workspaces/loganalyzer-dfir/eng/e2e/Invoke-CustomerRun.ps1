@@ -587,7 +587,7 @@ function Assert-NoMessage([string] $Where) {
 # What must never be read on a screen: names of types, exceptions, unresolved bindings.
 $Leak = 'System\.[A-Z]\w+\.|NullReference|InvalidOperation|Exception\b|\{Binding|\bNaN\b|LogAnalyzer\.(?!(Standalone|Retea|Internet)\b)\w+\.\w+'
 # The text of an event or of a script found on the station may hold such words: it is evidence, not a text of the application.
-$Evidence = 'HostApplication|Host Version|EncodedCommand|powershell|PowerShell|CommandLine|Volume correlation Id|Windows Firewall exception list|Exception code: 0x'
+$Evidence = 'HostApplication|Host Version|EncodedCommand|powershell|PowerShell|CommandLine|Volume correlation Id|Windows (?:Defender )?Firewall exception list|Exception code: 0x'
 
 function Read-Page([string] $Name, $Main) {
     $texts = Get-Texts $Main

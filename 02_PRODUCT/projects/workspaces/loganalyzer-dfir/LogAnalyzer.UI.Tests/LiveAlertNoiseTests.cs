@@ -94,7 +94,7 @@ namespace LogAnalyzer.UI.Tests
             }
             static double Seconds(int count, int times)
             {
-                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var watch = LogAnalyzer.Testing.WorkClock.StartNew();
                 for (int run = 0; run < times; run++)
                 {
                     Last(count, _ => "ion", _ => "10.0.0.5");

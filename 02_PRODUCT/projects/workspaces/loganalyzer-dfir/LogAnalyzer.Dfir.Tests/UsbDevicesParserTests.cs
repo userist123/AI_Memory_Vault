@@ -19,7 +19,7 @@ public sealed class UsbDevicesParserTests(ITestOutputHelper output) : IDisposabl
 
     private static EvidenceItem Item(string path) => new() { EvidenceId = "EV-U", CaseId = "C", Source = "system_hive", SourceType = "system_hive", StoredPath = path };
 
-    private string Hive(params (string Id, long FileTime)[]? installs)
+    private string Hive(params (string Id, long FileTime)[] installs)
     {
         Directory.CreateDirectory(_dir);
         var path = Path.Combine(_dir, "SYSTEM");
@@ -29,7 +29,7 @@ public sealed class UsbDevicesParserTests(ITestOutputHelper output) : IDisposabl
         var inst = hive.Root.CreateSubKey(@"ControlSet001\Enum\USBSTOR\Disk&Ven_Kingston&Prod_DataTraveler_3.0&Rev_\E0D55EA574B119C128820337&0");
         inst.SetValue("FriendlyName", "Kingston DataTraveler 3.0 USB Device", RegistryValueType.String);
         var props = @"ControlSet001\Enum\USBSTOR\Disk&Ven_Kingston&Prod_DataTraveler_3.0&Rev_\E0D55EA574B119C128820337&0\Properties\{83da6326-97a6-4088-9453-a1923f573b29}";
-        foreach (var (id, at) in installs ?? [("0065", First.ToFileTimeUtc()), ("0064", First.AddSeconds(2).ToFileTimeUtc())])
+        foreach (var (id, at) in installs.Length > 0 ? installs : [("0065", First.ToFileTimeUtc()), ("0064", First.AddSeconds(2).ToFileTimeUtc())])
             hive.Root.CreateSubKey(props + @"\" + id).SetValue("", BitConverter.GetBytes(at), RegistryValueType.Binary);
         hive.Root.CreateSubKey(props + @"\0066").SetValue("", BitConverter.GetBytes(Arrival.ToFileTimeUtc()), RegistryValueType.Binary);
         hive.Root.CreateSubKey(@"ControlSet001\Enum\USB\VID_0951&PID_1666\E0D55EA574B119C128820337");

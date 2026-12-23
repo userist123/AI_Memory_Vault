@@ -31,18 +31,23 @@ public sealed record PreReportCheck(int Ok, int Changed, int Missing, int Unveri
     public bool BlocksConfirmed => Changed > 0 || Missing > 0 || ChainBroken;
 
     /// <summary>The result line printed on page 1 (Romanian).</summary>
-    public string Line
+    public string Line => Told($", {Scope}");
+
+    /// <summary>
+    /// The same line right under the one that names the case. The hour of a report made between midnight and two is written with both dates; with the name of the case beside them the line
+    /// broke in two and pushed the end of page 1 to the next page.
+    /// </summary>
+    public string LineUnderTheCase => Told("");
+
+    private string Told(string scope)
     {
-        get
-        {
-            if (!Applicable)
-                return $"Reverificarea probelor înainte de raport, la {CaseClock.At(AtUtc)}: nedeterminat — {Scope}.";
-            var line = $"Reverificarea probelor înainte de raport, la {CaseClock.At(AtUtc)}, {Scope}: {Ok} OK · {Changed} modificate · {Missing} lipsă" +
-                       (Unverified > 0 ? $" · {Unverified} neverificabile" : "") + (ChainBroken ? " · lanț de custodie sau audit RUPT" : "") + ".";
-            if (BlocksConfirmed)
-                line += " Formularea „confirmat” este blocată în acest raport: cel puțin o probă nu mai este cea achiziționată.";
-            return line + DocumentsNote;
-        }
+        if (!Applicable)
+            return $"Reverificarea probelor înainte de raport, la {CaseClock.At(AtUtc)}: nedeterminat — {Scope}.";
+        var line = $"Reverificarea probelor înainte de raport, la {CaseClock.At(AtUtc)}{scope}: {Ok} OK · {Changed} modificate · {Missing} lipsă" +
+                   (Unverified > 0 ? $" · {Unverified} neverificabile" : "") + (ChainBroken ? " · lanț de custodie sau audit RUPT" : "") + ".";
+        if (BlocksConfirmed)
+            line += " Formularea „confirmat” este blocată în acest raport: cel puțin o probă nu mai este cea achiziționată.";
+        return line + DocumentsNote;
     }
 
     /// <summary>Re-checks every evidence item of a case through <see cref="CaseWorkspace.Recheck"/> (re-hash, chains, outputs; audited as <c>case.recheck</c>).</summary>

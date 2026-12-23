@@ -55,37 +55,33 @@ public sealed class TurnstileStarvationTests(ITestOutputHelper output) : IDispos
         HashChain.RegisterHeadSeal(log, key);
         var chain = new HashChain(log);
         chain.Append(new { Tag = "seed" });
-        var savedAttempts = HashChain.SharingAttempts;
-        HashChain.SharingAttempts = 120;   // review: ~1 s of raw retries, then the turnstile, then enough budget for one slow append (fsync + head move + witness) on a slow runner
-        try
+        // the patience of the product, not a shorter one: on 23 December 2026 a loaded build machine used up the five seconds that were set here, after 226 good reads (the slowest took 1.1 s).
+        // How long real writers keep the log is not in the hands of this test; the one below decides it by itself, so there the budget stays short
+        ForceBackoff(chain, log);
+        var procs = Enumerable.Range(0, 3).Select(i =>
         {
-            ForceBackoff(chain, log);
-            var procs = Enumerable.Range(0, 3).Select(i =>
-            {
-                var psi = new ProcessStartInfo(WorkerExe()) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-                foreach (var a in new[] { "append", log, Convert.ToHexString(key), "200", "W" + i }) psi.ArgumentList.Add(a);
-                return Process.Start(psi)!;
-            }).ToList();
-            var all = Task.WhenAll(procs.Select(p => p.WaitForExitAsync()));
-            long slowest = 0; int checks = 0;
-            Exception? failure = null;
-            var sw = new Stopwatch();
-            while (!all.IsCompleted)
-            {
-                sw.Restart();
-                try { var (_, v) = chain.ReadVerified(); Assert.Equal(ChainStatus.Valid, v.Status); }
-                catch (IOException e) { failure = e; break; }
-                slowest = Math.Max(slowest, sw.ElapsedMilliseconds); checks++;
-                await Task.Delay(5);
-            }
-            if (failure is not null) { foreach (var p in procs) { try { p.Kill(true); } catch { } } }
-            await all;
-            output.WriteLine($"checks={checks} slowestMs={slowest} failure={failure?.Message}");
-            Assert.True(failure is null, "ReadVerified threw: " + failure?.Message);
-            Assert.True(checks >= 1);
-            Assert.Equal(601, new HashChain(log).Head().Seq);
+            var psi = new ProcessStartInfo(WorkerExe()) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var a in new[] { "append", log, Convert.ToHexString(key), "200", "W" + i }) psi.ArgumentList.Add(a);
+            return Process.Start(psi)!;
+        }).ToList();
+        var all = Task.WhenAll(procs.Select(p => p.WaitForExitAsync()));
+        long slowest = 0; int checks = 0;
+        Exception? failure = null;
+        var sw = new Stopwatch();
+        while (!all.IsCompleted)
+        {
+            sw.Restart();
+            try { var (_, v) = chain.ReadVerified(); Assert.Equal(ChainStatus.Valid, v.Status); }
+            catch (IOException e) { failure = e; break; }
+            slowest = Math.Max(slowest, sw.ElapsedMilliseconds); checks++;
+            await Task.Delay(5);
         }
-        finally { HashChain.SharingAttempts = savedAttempts; }
+        if (failure is not null) { foreach (var p in procs) { try { p.Kill(true); } catch { } } }
+        await all;
+        output.WriteLine($"checks={checks} slowestMs={slowest} failure={failure?.Message}");
+        Assert.True(failure is null, "ReadVerified threw: " + failure?.Message);
+        Assert.True(checks >= 1);
+        Assert.Equal(601, new HashChain(log).Head().Seq);
     }
 
     /// <summary>

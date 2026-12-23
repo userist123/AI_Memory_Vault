@@ -1,8 +1,8 @@
 using System;
-using System.Diagnostics;
 using System.Linq;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.UI.Tests
@@ -28,7 +28,7 @@ namespace LogAnalyzer.UI.Tests
 
         private static double Seconds(ParsedEvent[] events)
         {
-            var clock = Stopwatch.StartNew();
+            var clock = WorkClock.StartNew();
             new SigmaCorrelationEngine().CorrelateEvents(events);
             return clock.Elapsed.TotalSeconds;
         }
