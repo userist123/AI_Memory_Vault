@@ -913,7 +913,12 @@ Where is the fee set? Copy the lines into your answer.
 Ce fișier setează taxa, conform configurării din docs?
 Which file sets the fee, per client or for all?
 Look in the logs (last week is enough) for the word timeout.
-Which of the menus (summer, winter, lunch) has the soup?""".splitlines())
+Which of the menus (summer, winter, lunch) has the soup?
+Are there duplicate names in guests.csv?
+Is the print script in preview mode?
+Summarise what the script does before lunch.
+How big is the menu file?
+What exactly would `make clean` do?""".splitlines())
 def test_more_ordinary_look_ups(prompt):
     """A word, a comma or a bracket in each of these looks like an order or like a question of its own."""
     assert read(prompt).kind == "look-up"
@@ -921,7 +926,8 @@ def test_more_ordinary_look_ups(prompt):
 
 @pytest.mark.parametrize("prompt", ["How does the old cache behave under load?", "How does the old cache behave on page load?",
                                     "How does the checkout page in the shop behave when the queue is full?", "What does the old plan in the shop cost us in trust?",
-                                    "What does the header on the page achieve for guests while they read it?"])
+                                    "What does the header on the page achieve for guests while they read it?",
+                                    "What does the header on the page achieve for guests while images load?"])
 def test_how_something_behaves_stands_in_no_file(prompt):
     assert read(prompt).kind != "look-up"
 
