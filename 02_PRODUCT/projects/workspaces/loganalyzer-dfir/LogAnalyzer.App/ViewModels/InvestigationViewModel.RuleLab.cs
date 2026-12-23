@@ -69,7 +69,7 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var g in _ruleRun.Matches.GroupBy(m => m.EvidenceId).OrderByDescending(g => g.Count()))
                 RuleLabLines.Add($"{g.Key}: {LogAnalyzer.Dfir.Language.RoText.Count(g.Count(), "potrivire", "potriviri")}");
             foreach (var m in _ruleRun.Matches.Take(300)) RuleLabLines.Add($"{LogAnalyzer.Dfir.Language.CaseClock.At(m.TimeUtc)}  {m.EvidenceId}  {m.Locator}  {LogAnalyzer.Dfir.Privacy.SecretMask.Apply(m.Match)}");
-            if (_ruleRun.Matches.Count > 300) RuleLabLines.Add($"… încă {_ruleRun.Matches.Count - 300} potriviri");
+            if (_ruleRun.Matches.Count > 300) RuleLabLines.Add($"… încă {LogAnalyzer.Dfir.Language.RoText.CountFem(_ruleRun.Matches.Count - 300, "potrivire", "potriviri")}");
         }
 
         [RelayCommand]

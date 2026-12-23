@@ -196,7 +196,7 @@ public sealed class InvestigationPageTests : IDisposable
         Assert.Equal("5 potriviri", rule.CountText);
         Assert.Contains("E1", rule.Places);
         Assert.Contains("încă 2 potriviri", rule.Places);
-        Assert.Contains("2 reguli încărcate: 1 au avut ce verifica, 1 nu au avut.", InvestigationCasePage.RulesIntro(r));
+        Assert.Contains("2 reguli încărcate: una a avut ce verifica, una nu a avut.", InvestigationCasePage.RulesIntro(r));
         Assert.Contains("jurnalul Sysmon", InvestigationCasePage.RulesIntro(r));
         Assert.StartsWith("1 regulă de detecție cu nivel ridicat sau critic s-a potrivit", InvestigationCasePage.DetectionsLine(r));
         Assert.Contains("nu constatări", InvestigationCasePage.DetectionsLine(r));

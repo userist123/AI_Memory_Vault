@@ -198,4 +198,19 @@ public sealed class CasePageWave19Tests
         // no other column or list of the page shows the id of a source
         Assert.DoesNotContain(Page.Descendants().SelectMany(e => e.Attributes()), a => a.Name.LocalName is "Binding" or "Text" && a.Value == "{Binding Source}" && a.Parent!.Ancestors().All(p => Of(p, "ItemsSource") != "{Binding CoverageRows}"));
     }
+
+    // ---- T10-30
+
+    /// <summary>„1 fișiere de importat”, „1 eșuate”, „100 reguli”: a number stands before a noun only through RoText, which knows „un fișier”, „2 fișiere”, „20 de fișiere”.</summary>
+    [Fact]
+    public void A_number_on_the_page_has_its_noun_in_the_right_form()
+    {
+        Assert.Empty(Page.Descendants().SelectMany(e => e.Attributes()).Where(a => Regex.IsMatch(a.Value, @"StringFormat='?(\{\})?\{0[^}]*\} \p{Ll}")).Select(a => a.Value));
+        string[] mine = ["InvestigationCasePage", "InvestigationViewModel.CaseState", "InvestigationViewModel.Coverage", "InvestigationViewModel.Executables", "InvestigationViewModel.Identities",
+            "InvestigationViewModel.Memory", "InvestigationViewModel.Page", "InvestigationViewModel.Reports", "InvestigationViewModel.RuleLab", "InvestigationViewModel.Runs",
+            "InvestigationViewModel.StationScope", "InvestigationViewModel.Timeline"];
+        var bare = mine.SelectMany(f => Regex.Matches(Source("ViewModels", f + ".cs"), @"\{[^{}""]*\b(Count|Logons|FailedLogons|DuplicatesDropped|Sum\(\)|FileCount|Size:N0|Total:N0|n:N0)\b[^{}""]*\} (?!\w+=)\p{Ll}{3,}")
+            .Select(m => f + ": " + m.Value)).Where(t => !t.Contains(" is {", StringComparison.Ordinal) && !t.Contains("{ Count:", StringComparison.Ordinal)).ToList();
+        Assert.Empty(bare);
+    }
 }
