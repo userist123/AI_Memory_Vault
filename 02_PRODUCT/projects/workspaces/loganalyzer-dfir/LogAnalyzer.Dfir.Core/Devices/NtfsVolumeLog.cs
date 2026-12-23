@@ -98,7 +98,7 @@ public static class NtfsVolumeLog
         var v = (value ?? "").Trim().TrimEnd('\0').Trim();
         if (v.Length == 0 || v.Equals("NULL", StringComparison.OrdinalIgnoreCase)) return "";
         if (v.Length > 4 * MaxText) v = v[..(4 * MaxText)];
-        v = MftParser.SafeText(v);
+        v = MftParser.SafeText(v).Replace('„', '"').Replace('”', '"').Replace('“', '"');   // no quote that would close the one of the sentence, as in ConnectionsFromHere.Shown
         return v.Length > MaxText ? v[..MaxText] + "…" : v;
     }
 
