@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
@@ -192,4 +193,49 @@ public sealed class ErrorTextTests : IDisposable
         Assert.Contains("ErrorText.Of(ex)", code);
         Assert.DoesNotContain(": \" + ex.Message", code);
     }
+}
+
+public sealed class ErrorTextWave14Tests
+{
+    [Theory]
+    [InlineData("An error occurred trying to start process 'C:\\Unelte\\nu-exista.exe' with working directory 'C:\\Caz'. The system cannot find the file specified.")]
+    [InlineData("An error occurred trying to start process '/tmp/nu-exista.exe' with working directory '/tmp'. No such file or directory")]
+    public void Only_the_first_of_two_quoted_paths_is_named(string message)
+    {
+        var ex = new Win32Exception(2, message) { Source = "System.Diagnostics.Process" };
+        var path = message.Split('\'')[1];
+        Assert.Equal($"fișierul „{path}” nu există.", ErrorText.Of(ex));
+    }
+
+    [Fact]
+    public void An_apostrophe_inside_a_path_is_kept() =>
+        Assert.Contains("the kids' photos", ErrorText.Of(new FileNotFoundException("Could not find file 'D:\\the kids' photos\\a.txt'.") { Source = "System.Private.CoreLib" }));
+
+    /// <summary>A real archive whose entry says method 99 (AES with a password), as .NET itself refuses it.</summary>
+    [Theory]
+    [InlineData(99)]
+    [InlineData(12)]
+    public void A_zip_with_a_method_dotnet_does_not_read_is_not_called_damaged(int method)
+    {
+        var made = new MemoryStream();
+        using (var zip = new ZipArchive(made, ZipArchiveMode.Create, leaveOpen: true))
+        using (var entry = zip.CreateEntry("a.txt", CompressionLevel.Optimal).Open())
+            entry.Write("abcabcabcabc"u8);
+        var bytes = made.ToArray();
+        bytes[8] = (byte)method;                                                   // local header
+        var central = bytes.AsSpan().IndexOf("PK\u0001\u0002"u8);
+        bytes[central + 10] = (byte)method;
+        var ex = Record.Exception(() =>
+        {
+            using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
+            using var entry = zip.Entries[0].Open();
+            entry.CopyTo(Stream.Null);
+        });
+        Assert.NotNull(ex);
+        Assert.StartsWith("arhiva are parolă sau folosește o metodă de comprimare", ErrorText.Of(ex!));
+    }
+
+    [Fact]
+    public void An_interrupted_sqlite_statement_was_stopped_not_cancelled() =>
+        Assert.Equal("operația a fost oprită.", ErrorText.Of(new SqliteException("interrupted", 9)));
 }

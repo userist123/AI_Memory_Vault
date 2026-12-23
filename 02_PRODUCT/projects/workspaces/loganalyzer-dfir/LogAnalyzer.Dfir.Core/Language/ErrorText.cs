@@ -89,6 +89,9 @@ public static class ErrorText
             case DriveNotFoundException: return ByCode(15, path);
             case SecurityException: return "accesul este refuzat: " + NoRights;
             case EndOfStreamException: return ByCode(38, path);
+            // a method .NET does not read (99 is AES with a password) is not damage: a new copy of the same archive would fail the same way
+            case InvalidDataException when ex.Message.Contains("compression method", StringComparison.Ordinal) || ex.Message.Contains("was compressed using", StringComparison.Ordinal):
+                return "arhiva are parolă sau folosește o metodă de comprimare pe care aplicația nu o citește; dezarhivați-o cu programul cu care a fost făcută și faceți din nou arhiva ZIP, fără parolă";
             case InvalidDataException: return ReadFailure.Damaged;
             case JsonException json: return "textul JSON este deteriorat sau nu are forma așteptată" + AtLine(json.LineNumber + 1);
             case XmlException xml: return "textul XML este deteriorat sau nu are forma așteptată" + AtLine(xml.LineNumber);
@@ -168,7 +171,7 @@ public static class ErrorText
         5 or 6 => "baza de date este folosită de alt program; încercați din nou",
         7 => NoMemory,
         8 => "baza de date poate fi numai citită: fișierul sau discul este protejat la scriere",
-        9 => Cancelled,
+        9 => "operația a fost oprită",   // also our own time limit, not only a person's cancel
         10 => "baza de date nu poate fi citită sau scrisă: discul este deteriorat ori s-a deconectat",
         11 => "fișierul bazei de date este deteriorat",
         13 => ByCode(112, null),
@@ -202,5 +205,5 @@ public static class ErrorText
     };
 
     /// <summary>The path (or key, or drive) .NET puts between apostrophes in its message.</summary>
-    private static string? InQuotes(string message) => Regex.Match(message, @"(?<=^|[\s:])'(?<what>.+)'", RegexOptions.Singleline) is { Success: true } m ? m.Groups["what"].Value : null;
+    private static string? InQuotes(string message) => Regex.Match(message, @"(?<=^|[\s:])'(?<what>(?:(?!' with working directory ').)+)'", RegexOptions.Singleline) is { Success: true } m ? m.Groups["what"].Value : null;
 }
