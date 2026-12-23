@@ -17,7 +17,9 @@ public static class GapWording
     // …which never count when the same line says that reading failed
     private static readonly string[] Unread = ["necopiat", "nu a putut", "refuzat", "eșuat", "timp depășit"];
 
-    public static bool DoesNotExistHere(IReadOnlyList<string> errors) => errors.Count > 0 && errors.All(e =>
+    private static bool Deleted(string error) => error.Contains(ExecutionArtifactsCollector.PcaDeletedMark, StringComparison.Ordinal);
+
+    public static bool DoesNotExistHere(IReadOnlyList<string> errors) => errors.Count > 0 && errors.All(e => !Deleted(e) &&
         Absent.Any(a => e.Contains(a, StringComparison.OrdinalIgnoreCase)) && !Unread.Any(u => e.Contains(u, StringComparison.OrdinalIgnoreCase)));
 
     public static EvidenceGap Of(string source, EvidenceStatus status, IReadOnlyList<string> errors, bool requiresElevation, bool elevated,
@@ -26,6 +28,11 @@ public static class GapWording
         bool whole = status is EvidenceStatus.NotAvailable or EvidenceStatus.Failed;
         var reason = string.Join("; ", errors.Take(8)) + (errors.Count > 8 ? $"; și încă {errors.Count - 8}" : "");
         var shown = whole ? status : EvidenceStatus.Partial;
+        // one list of a collector that reads more: it is missing although Windows keeps it, whatever happened to the others
+        if (errors.Any(Deleted))
+            return new EvidenceGap(source, shown, reason,
+                "Lista programelor pornite din interfața Windows (PCA) lipsește, deși Windows 11 o ține; poate fi ștearsă" + (errors.Count > 1 ? ". Celelalte motive de mai sus privesc alte surse" : ""),
+                "Prefetch, BAM, UserAssist pentru aceleași programe; import manual dintr-o copie de rezervă", "Necunoscut");
         if (absence == SourceAbsence.Missing)
             return new EvidenceGap(source, shown, reason, "Sursa lipsește, deși ar trebui să existe după configurația stației; poate fi ștearsă", "Import manual al probei (de exemplu dintr-o copie de rezervă)", "Necunoscut");
         if (absence == SourceAbsence.Undetermined)

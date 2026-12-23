@@ -15,7 +15,11 @@ public sealed record CollectorRun(string Collector, EvidenceStatus Status, int E
 /// <summary>Everything the matrix is computed from. All of it is produced by the pipeline (and read back by the case loader).</summary>
 public sealed record CoverageInputs(
     IReadOnlyList<EvidenceItem> Evidence, IReadOnlyList<ParseResult> Parsing, IReadOnlyList<CollectorRun> Collection,
-    IReadOnlyList<EvidenceGap> Gaps, IReadOnlyList<ParserDescriptor> Parsers);
+    IReadOnlyList<EvidenceGap> Gaps, IReadOnlyList<ParserDescriptor> Parsers)
+{
+    /// <summary>The timeline has event log rows (the demonstration case, rows brought in another form), whatever files they came from.</summary>
+    public bool LogRowsInTimeline { get; init; }
+}
 
 /// <summary>One row of the coverage matrix: the family, its state, why, and how far its parser is validated.</summary>
 public sealed record CoverageRow(string FamilyId, string Family, CoverageState State, string Reason, string ParserStatus, IReadOnlyList<string> ParserIds)
@@ -93,6 +97,7 @@ public sealed class CoverageMatrix
         new("amcache", "Amcache", ["AmcacheParser"], ["ExecutionArtifactsCollector"], [], [], "prezență în Amcache nu înseamnă execuție"),
         new("shimcache", "ShimCache (AppCompatCache)", ["SystemHiveExecutionParser"], ["ExecutionArtifactsCollector"], [], [], "citit de același parser ca BAM"),
         new("bam", "BAM", ["SystemHiveExecutionParser"], ["ExecutionArtifactsCollector"], [], [], "citit de același parser ca ShimCache"),
+        new(PcaFamily, "Programele pornite din interfața Windows (PCA)", ["PcaLaunchParser"], ["ExecutionArtifactsCollector"], [], [], "există doar pe Windows 11 22H2 și mai nou"),
         new("srum", "SRUM", ["SrumNetworkParser"], ["SrumCollector"], [], [], "se citesc utilizarea rețelei per aplicație și durata conectării per interfață"),
         new("registry", "Hive-uri de registru (NTUSER, SOFTWARE)", ["UserHiveParser", "SoftwareHiveParser"], ["UserArtifactsCollector", "SoftwareHiveCollector"], [], []),   // not ExecutionArtifactsCollector: it saves only SYSTEM + Amcache (lab WS02 2026-11-17: Standard showed a false "ran but produced no source"); the live SOFTWARE hive comes from SoftwareHiveCollector (Standard / Full)
         new("services", "Servicii și drivere (hive SYSTEM)", ["ServicesParser"], [], [], []),
@@ -114,7 +119,10 @@ public sealed class CoverageMatrix
 
     public static CoverageMatrix Build(CoverageInputs inp)
     {
-        var rows = Families.Select(f => Row(f, inp)).ToList();
+        // PCA exists only on Windows 11: without its lists and without a word of the collector about them, nothing is asked
+        bool pca = inp.Collection.Any(c => c.Errors.Split("; ").Any(IsPcaError))
+                   || inp.Evidence.Any(e => inp.Parsers.Any(d => d.ParserId == "PcaLaunchParser" && d.Accepts(e)));
+        var rows = Families.Where(f => f.Id != PcaFamily || pca).Select(f => Row(f, inp)).ToList();
 
         bool anything = inp.Evidence.Count > 0 || inp.Collection.Count > 0 || inp.Parsing.Count > 0;
         var supported = rows.Where(r => r.State != CoverageState.NotSupported).ToList();
@@ -135,6 +143,22 @@ public sealed class CoverageMatrix
         return new CoverageMatrix(rows, OverallCoverage.Partial, counts + tail);
     }
 
+    private const string PcaFamily = "pca";
+    internal const string LogRowsElsewhere = "Rândurile de jurnal din cronologie nu provin din fișiere .evtx.";
+
+    /// <summary>One sentence of the execution artifacts collector about the PCA lists (its sentences are joined with „; ” and have none inside).</summary>
+    private static bool IsPcaError(string s) => s.StartsWith("Pca", StringComparison.Ordinal) || s.StartsWith("lista programelor pornite (PCA)", StringComparison.Ordinal);
+
+    /// <summary>One collector brings several families: what it says about the PCA lists counts for them only, and the rest does not count for them.</summary>
+    private static CollectorRun For(Family f, CollectorRun c)
+    {
+        if (c.Collector != "ExecutionArtifactsCollector" || c.Status != EvidenceStatus.Partial) return c;
+        var all = c.Errors.Split("; ");
+        var mine = all.Where(s => IsPcaError(s) == (f.Id == PcaFamily)).ToList();
+        if (mine.Count == all.Length) return c;
+        return c with { Errors = string.Join("; ", mine), Status = mine.Count == 0 ? EvidenceStatus.Success : c.Status };
+    }
+
     private static CoverageRow Row(Family f, CoverageInputs inp)
     {
         var registered = f.ParserIds.Where(id => inp.Parsers.Any(d => d.ParserId == id)).ToList();
@@ -146,7 +170,7 @@ public sealed class CoverageMatrix
 
         var descriptors = inp.Parsers.Where(d => registered.Contains(d.ParserId)).ToList();
         var ev = inp.Evidence.Where(e => descriptors.Any(d => d.Accepts(e)) || f.ExtraSourceTypes.Contains(e.SourceType)).ToList();
-        var runs = inp.Collection.Where(c => f.Collectors.Contains(c.Collector)).ToList();
+        var runs = inp.Collection.Where(c => f.Collectors.Contains(c.Collector)).Select(c => For(f, c)).ToList();
         var prs = inp.Parsing.Where(p => registered.Contains(p.Parser) && p.Status != EvidenceStatus.SkippedByDesign).ToList();
         var famGaps = inp.Gaps.Where(g => f.GapPrefixes.Any(p => g.Artifact.StartsWith(p, StringComparison.OrdinalIgnoreCase))
                                          && g.Status is EvidenceStatus.Partial or EvidenceStatus.NotAvailable or EvidenceStatus.Failed).ToList();
@@ -158,7 +182,9 @@ public sealed class CoverageMatrix
                 return R(CoverageState.Unavailable, "colectarea nu a reușit: " + string.Join("; ", bad.Select(Said)));
             if (runs.Count > 0)
                 return R(CoverageState.Unavailable, $"colectarea ({LogAnalyzer.Dfir.Language.SourceNames.Of(runs[0].Collector)}) a rulat, dar nu a produs această sursă (lipsa sursei nu înseamnă că activitatea nu a avut loc)");
-            return R(CoverageState.NotCollected, "sursa nu a fost colectată sau importată în acest caz");
+            return R(CoverageState.NotCollected, f.Id == "evtx" && inp.LogRowsInTimeline
+                ? LogRowsElsewhere
+                : "sursa nu a fost colectată sau importată în acest caz");
         }
 
         CoverageRow Result;

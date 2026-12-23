@@ -438,6 +438,9 @@ public sealed class ExecutionArtifactsCollector : ICollector
         return o;
     }
 
+    /// <summary>The words that mark a list Windows keeps and the station does not have: <see cref="Investigation.GapWording"/> says it was possibly deleted.</summary>
+    internal const string PcaDeletedMark = "deși Windows 11 îl ține";
+
     /// <summary>A larger file is not copied (and that is said): the published samples have tens of kilobytes.</summary>
     internal const long MaxPcaBytes = 64L * 1024 * 1024;
 
@@ -477,7 +480,7 @@ public sealed class ExecutionArtifactsCollector : ICollector
             {
                 o.Commands.Add($"copy {src}: fișierul nu există{(expected ? "" : " (listele PCA apar de la Windows 11 22H2)")}");
                 if (expected && name == PcaLaunchParser.LaunchFileName)
-                    o.Errors.Add($"{name} (programele pornite din interfața Windows) nu există pe stație, deși Windows 11 îl ține de la versiunea 22H2; cauze posibile: serviciul de compatibilitate (PcaSvc) oprit sau fișierul șters");
+                    o.Errors.Add($"{name} (programele pornite din interfața Windows) nu există pe stație, {PcaDeletedMark} de la versiunea 22H2 (cauze posibile: serviciul de compatibilitate (PcaSvc) oprit sau fișierul șters)");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

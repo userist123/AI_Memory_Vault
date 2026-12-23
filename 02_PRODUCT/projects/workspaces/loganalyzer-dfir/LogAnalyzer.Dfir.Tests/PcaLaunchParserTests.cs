@@ -219,7 +219,11 @@ public sealed class PcaLaunchParserTests : IDisposable
 
         var missing = Assert.Single(Collect(ws, none, expected: true).Errors);
         Assert.Contains("PcaAppLaunchDic.txt (programele pornite din interfața Windows) nu există pe stație", missing);
-        Assert.True(GapWording.DoesNotExistHere([missing]));
+        // the list was possibly deleted: not „there is nothing of this kind on this Windows”
+        Assert.False(GapWording.DoesNotExistHere([missing]));
+        var gap = GapWording.Of("ExecutionArtifactsCollector", EvidenceStatus.Partial, [missing], true, true);
+        Assert.Contains("poate fi ștearsă", gap.Impact);
+        Assert.DoesNotContain("nu există pe această stație", gap.Impact);
 
         Assert.True(ExecutionArtifactsCollector.KeepsPcaLists(22621, "Client"));
         Assert.False(ExecutionArtifactsCollector.KeepsPcaLists(22000, "Client"));
