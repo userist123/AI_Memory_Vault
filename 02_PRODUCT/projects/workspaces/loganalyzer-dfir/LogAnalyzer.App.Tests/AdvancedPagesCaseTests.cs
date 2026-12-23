@@ -79,8 +79,8 @@ public class AdvancedPagesCaseTests
     public void The_pages_show_the_command_of_an_event_without_its_password()
     {
         const string command = @"C:\Windows\System32\net.exe use Z: \\10.0.0.5\d Wq7TopSecret /user:LAB\user", shown = @"use Z: \\10.0.0.5\d ••• /user:LAB\user";
-        var row = new TimelineEvent { Source = "EventLog:Security", EventId = "4688", EvidenceId = "E1", Locator = "EventRecordID=1", Summary = "Proces pornit: " + command };
-        var run = new TimelineEvent { Source = "RunKey", EvidenceId = "E1", Locator = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run\Demo", Summary = "Run Demo = " + command };
+        var row = new TimelineEvent { Time = Timestamp.Unknown(), Source = "EventLog:Security", EventId = "4688", EvidenceId = "E1", Locator = "EventRecordID=1", Summary = "Proces pornit: " + command };
+        var run = new TimelineEvent { Time = Timestamp.Unknown(), Source = "RunKey", EvidenceId = "E1", Locator = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run\Demo", Summary = "Run Demo = " + command };
         var start = new LogAnalyzer.Core.Models.ParsedEvent
         {
             EventId = 4688, ProviderName = "Microsoft-Windows-Security-Auditing", Message = "A new process has been created. Process Command Line: " + command,

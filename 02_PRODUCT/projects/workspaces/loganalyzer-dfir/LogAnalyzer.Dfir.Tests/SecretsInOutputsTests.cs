@@ -91,7 +91,7 @@ public sealed class SecretsInOutputsTests : IDisposable
     {
         var row = Row(source, "", ("ActionType", "Exec"), ("Arguments", arguments));
         if (programField.Length > 0) row.Fields[programField] = program;
-        else row = new TimelineEvent { Time = row.Time, Source = source, EvidenceId = row.EvidenceId, Locator = row.Locator, Path = program, Fields = row.Fields };   // a shortcut has its target as the path of the row
+        else row = new TimelineEvent { Time = row.Time, Source = source, EvidenceId = row.EvidenceId, Locator = row.Locator, Path = program, Summary = row.Summary, Fields = row.Fields };   // a shortcut has its target as the path of the row
         var (quote, _, _) = EvidenceQuote.From(row);
         Assert.Contains(expected, quote);
         Assert.DoesNotContain(Password, quote);
@@ -113,6 +113,18 @@ public sealed class SecretsInOutputsTests : IDisposable
         Assert.Contains("ConvertTo-SecureString •••", finding.Description);
         Assert.DoesNotContain(Password[..4], finding.Description);
         Assert.Equal(command, row.Fields["CommandLine"]);
+    }
+
+    /// <summary>The filtered timeline is saved in a file of its own, which is given away; the case keeps the row as it was read.</summary>
+    [Fact]
+    public void A_row_of_the_timeline_that_is_written_out_has_no_password()
+    {
+        var row = new TimelineEvent { Time = Timestamp.Unknown(), Source = "RunKey", EvidenceId = "E-0001", Locator = "l", Summary = "Run Demo = net user ana Wq7TopSecret /add" };
+        var shown = SecretMask.Of(row);
+        Assert.Equal("Run Demo = net user ana ••• /add", shown.Summary);
+        Assert.Equal((row.Source, row.EvidenceId, row.Locator), (shown.Source, shown.EvidenceId, shown.Locator));
+        Assert.EndsWith("Wq7TopSecret /add", row.Summary);
+        Assert.Same(shown, SecretMask.Of(shown));
     }
 
     /// <summary>The event that writes a registry value has its name in one field and the password, alone, in another.</summary>
