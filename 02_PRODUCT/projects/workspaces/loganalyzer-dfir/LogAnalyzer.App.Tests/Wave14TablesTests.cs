@@ -6,9 +6,36 @@ using Xunit;
 
 namespace LogAnalyzer.App.Tests;
 
-/// <summary>Wave 14, T2-11 and T2-26: the selected row on every table, the mouse wheel over a table. Source scans: no window opens here.</summary>
+/// <summary>Wave 14, T2-11, T2-26, T1-4 and L5: the selected row on every table, the wheel over a table (source scans: no window opens here), a refused press.</summary>
+[Collection("CollectAllState")]
 public sealed class Wave14TablesTests
 {
+    /// <summary>The banner of an empty page is not on screen when a page has data: a refused „Colectează tot” also goes to the status bar.</summary>
+    [Fact]
+    public async System.Threading.Tasks.Task A_refused_collect_all_press_is_said_on_the_status_bar()
+    {
+        var state = LogAnalyzer.UI.Services.CollectAllState.Instance;
+        string? shown = null;
+        void Bar(string line) => shown = line;
+        var running = state.IsRunning;
+        var handler = LogAnalyzer.UI.Services.CollectAllState.Handler;
+        state.ActivityRecorded += Bar;
+        try
+        {
+            LogAnalyzer.UI.Services.CollectAllState.Handler = null;
+            await LogAnalyzer.UI.Services.CollectAllState.RunAsync();
+            Assert.Equal(state.Status, shown);   // whichever refusal applies (licence or no handler), both places say it
+            Assert.False(string.IsNullOrEmpty(shown));
+        }
+        finally
+        {
+            state.ActivityRecorded -= Bar;
+            state.IsRunning = running;
+            LogAnalyzer.UI.Services.CollectAllState.Handler = handler;
+            state.Clear();
+        }
+    }
+
     private static string Source(string relative) => File.ReadAllText(Path.Combine(AppSource.Dir(), relative.Replace('/', Path.DirectorySeparatorChar)));
 
     /// <summary>The Fluent table style sets RowStyle to its own, so an implicit row style never reaches a table: the theme has to name it on the table.</summary>

@@ -17,11 +17,12 @@ namespace LogAnalyzer.UI.Views.Controls
         {
             if (e.Handled || sender is not DataGrid table || VisualTreeHelper.GetParent(table) is not UIElement around) return;
             // the nearest scroll viewer between what is under the pointer and the table (the table's own one, or one inside a cell)
-            for (var at = e.OriginalSource as DependencyObject; at is not null; at = at is Visual ? VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at))
+            var at = e.OriginalSource as DependencyObject;
+            for (; at is not null && at != table; at = at is Visual ? VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at))
             {
                 if (at is ScrollViewer inner && !PageWheel.AtItsEnd(e.Delta, inner.VerticalOffset, inner.ScrollableHeight)) return;
-                if (at == table) break;
             }
+            if (at is null) return;   // from a drop-down (its own window, not under the table in the tree): the list keeps the wheel
             e.Handled = true;
             around.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = table });
         }
