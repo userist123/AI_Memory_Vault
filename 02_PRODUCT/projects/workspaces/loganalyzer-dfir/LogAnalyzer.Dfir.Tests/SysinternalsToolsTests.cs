@@ -152,15 +152,44 @@ public sealed class SysinternalsToolsTests : IDisposable
     }
 
     [Fact]
-    public void The_finding_about_PSEXESVC_says_that_PsExec_was_used_on_this_station_too()
+    public void The_finding_about_PSEXESVC_cites_a_licence_accepted_in_the_same_minutes_and_says_what_it_shows()
     {
         var service = Sys(7045, 30.5, "Service Control Manager", ("ServiceName", "PSEXESVC"), ("ImagePath", @"%SystemRoot%\PSEXESVC.exe"), ("AccountName", "LocalSystem"));
         var key = Parse(k => Tool(k, "PsExec")).Rows;
         var f = One(Run([service, .. key]), "REMOTE-PSEXEC");
-        Assert.Contains("Licența uneltei PsExec (Sysinternals) este acceptată în profilul „user”", f.Description);
+        Assert.Contains("Licența uneltei PsExec (Sysinternals) este acceptată în profilul „user”, ultima scriere a cheii: 2026-10-01 10:30 UTC (EV-7), la cel mult două minute de instalarea serviciului. "
+            + "Cheia arată că unealta a fost pornită din acel profil sau că un script a scris-o; nu arată cine a intrat pe calculator de la distanță.", f.Description);
         Assert.Contains(f.SupportingEvidence, r => r.EvidenceId == "EV-7");
         Assert.DoesNotContain("Licența", One(Run([service]), "REMOTE-PSEXEC").Description);
         Assert.DoesNotContain(Run(key), f => f.RuleId == "REMOTE-PSEXEC");   // the key alone is not a finding
+    }
+
+    private static TimelineEvent At(TimelineEvent e, DateTime utc, string account = "coleg.vechi") => new()
+    {
+        Time = Timestamp.FromUtc(utc, "", "test"), Source = e.Source, EvidenceId = e.EvidenceId, Locator = e.Locator, User = account, Summary = e.Summary.Replace("„user”", $"„{account}”"),
+        Fields = new(e.Fields, StringComparer.OrdinalIgnoreCase) { [SysinternalsTools.AccountField] = account },
+    };
+
+    /// <summary>A colleague who once started PsExec has nothing to do with the one who came in years later (R30-2).</summary>
+    [Fact]
+    public void An_old_licence_names_nobody_in_a_finding_whose_account_is_not_known()
+    {
+        var service = Sys(7045, 30.5, "Service Control Manager", ("ServiceName", "PSEXESVC"), ("ImagePath", @"%SystemRoot%\PSEXESVC.exe"), ("AccountName", "LocalSystem"));
+        var share = Sec(5145, 30.4, ("ShareName", @"\\*\ADMIN$"), ("RelativeTargetName", "PSEXESVC.exe"), ("SubjectUserName", "admin.retea"), ("SubjectDomainName", "FIRMA"), ("IpAddress", "192.0.2.9"));
+        var licences = Parse(k => { Tool(k, "PsExec"); Tool(k, "SDelete"); }).Rows;
+        var old = licences.Select(k => At(k, new DateTime(2022, 3, 4, 8, 0, 0, DateTimeKind.Utc))).ToList();
+        var f = One(Run([service, share, .. old]), "REMOTE-PSEXEC");
+        Assert.Equal(Severity.High, f.Severity);
+        Assert.DoesNotContain("coleg.vechi", f.Description + f.PlainWhat);
+        Assert.DoesNotContain("Licența", f.Description);
+        Assert.DoesNotContain(f.SupportingEvidence, r => r.EvidenceId == "EV-7");
+        Assert.DoesNotContain("coleg.vechi", One(Run([service, .. licences.Select(k => At(k, T0.AddMinutes(33)))]), "REMOTE-PSEXEC").Description);   // two minutes and a half after it
+        Assert.Contains("„coleg.vechi”", One(Run([service, .. licences.Select(k => At(k, T0.AddMinutes(32)))]), "REMOTE-PSEXEC").Description);
+
+        // the same for a command that deletes and whose record has no account
+        var command = Sec(4688, 30.5, ("NewProcessName", @"D:\unelte\sdelete64.exe"), ("CommandLine", @"sdelete64 -p 3 ""D:\Acte\contract.docx"""));
+        Assert.DoesNotContain("coleg.vechi", Assert.Single(DeletionFindings.Run([command, .. old], () => "F-0001")).Description);
+        Assert.Contains("nu arată cine a dat comanda.", Assert.Single(DeletionFindings.Run([command, .. licences], () => "F-0001")).Description);
     }
 
     /// <summary>The same account name on two computers: the key of one says nothing about a command given on the other.</summary>

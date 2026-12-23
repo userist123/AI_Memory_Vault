@@ -113,7 +113,7 @@ public static class SysinternalsTools
 
     /// <summary>
     /// For each command: the key of the tool in the profile of the account that gave it, on the same computer, in a sentence for the finding, and the key as evidence when it was written together with the
-    /// command. The timeline is read once, however many commands there are.
+    /// command. For a record without an account, as the installation of a service, only a key written together with it. The timeline is read once, however many commands there are.
     /// </summary>
     internal static Func<string, StationName, IReadOnlyList<DateTimeOffset>, (string Said, List<TimelineEvent> Evidence)> Beside(IReadOnlyList<TimelineEvent> timeline, string tool)
     {
@@ -126,9 +126,13 @@ public static class SysinternalsTools
     private static (string Said, List<TimelineEvent> Evidence) Beside(IEnumerable<TimelineEvent> accepted, string tool, string account, IReadOnlyList<DateTimeOffset> times)
     {
         var name = PlainPhrases.ShortAccount(account);
-        var keys = accepted.Where(e => name.Length == 0 || Field(e, AccountField).Equals(name, StringComparison.OrdinalIgnoreCase)).Take(3).ToList();
+        bool Together(TimelineEvent k) => k.Time.Utc is { } at && times.Any(t => (t - at).Duration() <= TimeSpan.FromMinutes(2));
+        // when the record does not say the account, a profile is named only for a key written together with it: a key of another day can be of somebody who has nothing to do with it (R30-2)
+        var keys = accepted.Where(e => name.Length == 0 ? Together(e) : Field(e, AccountField).Equals(name, StringComparison.OrdinalIgnoreCase)).Take(3).ToList();
         if (keys.Count == 0) return ("", []);
-        return ($"Licența uneltei {tool} (Sysinternals) este acceptată {string.Join(" și ", keys.Select(k => $"{Profile(Field(k, AccountField))}, ultima scriere a cheii: {CaseClock.At(k.Time.Utc)} ({k.EvidenceId})"))}. Cheia apare când unealta este pornită prima dată din acel cont, dar o poate scrie și un script. ",
-            [.. keys.Where(k => k.Time.Utc is { } at && times.Any(t => (t - at).Duration() <= TimeSpan.FromMinutes(2)))]);
+        var said = $"Licența uneltei {tool} (Sysinternals) este acceptată {string.Join(" și ", keys.Select(k => $"{Profile(Field(k, AccountField))}, ultima scriere a cheii: {CaseClock.At(k.Time.Utc)} ({k.EvidenceId})"))}";
+        return (name.Length > 0 ? $"{said}. Cheia apare când unealta este pornită prima dată din acel cont, dar o poate scrie și un script. "
+            : $"{said}, la cel mult două minute de {(tool == Eraser ? "comandă" : "instalarea serviciului")}. Cheia arată că unealta a fost pornită din acel profil sau că un script a scris-o; nu arată cine a "
+                + (tool == Eraser ? "dat comanda. " : "intrat pe calculator de la distanță. "), [.. keys.Where(Together)]);
     }
 }
