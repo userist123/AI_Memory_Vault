@@ -93,6 +93,7 @@ public static partial class ControlEvaluator
             string detail = unreadRights.Count == rights.Length ? "Drepturile de utilizator nu au putut fi citite de la Autoritatea de securitate locală (LSA)." + NoRead
                 : violations.Count > 0 ? "Drepturi periculoase acordate conturilor: " + string.Join("; ", violations) + ". Cine are aceste drepturi poate prelua controlul deplin al stației." + (unreadRights.Count > 0 ? $" Nu s-au putut citi: {string.Join(", ", unreadRights)}." : "")
                 : unreadRights.Count > 0 ? $"Nu s-au putut citi: {string.Join(", ", unreadRights)}; restul drepturilor sunt corecte." + NoRead
+                : S("UserRights.SeDebugPrivilege") == UserRights.Nobody ? "SeTcbPrivilege, SeCreateTokenPrivilege și SeDebugPrivilege nu sunt acordate niciunui cont."
                 : "SeTcbPrivilege și SeCreateTokenPrivilege nu sunt acordate nimănui, iar SeDebugPrivilege este acordat doar grupului Administrators.";
             Add(r, "P42", "Politici", "Drepturi periculoase acordate conturilor", status, detail, evidence,
                 "Scoateți conturile în plus din „Act as part of the operating system”, „Create a token object” (nimeni) și „Debug programs” (doar Administrators), în „User Rights Assignment”.");

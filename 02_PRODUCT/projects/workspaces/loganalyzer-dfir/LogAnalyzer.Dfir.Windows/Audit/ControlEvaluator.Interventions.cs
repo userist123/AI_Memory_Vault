@@ -70,6 +70,8 @@ public static partial class ControlEvaluator
         var evidence = bad.Concat(check).Concat(ok);
         if (bad.Count > 0)
             Add(r, id, area, title, ControlStatus.Neconform, $"{counts}. O intervenție nu are martor diferit de executant sau nu are verificarea după intervenție în termen." + limit, evidence, rec);
+        else if (check.Count == 0 && !ChannelReadable(f, "Application"))
+            Add(r, id, area, title, ControlStatus.DeVerificat, $"{counts}. Jurnalul Application nu a putut fi citit, deci nu se știe dacă au fost instalări sau dezinstalări care lipsesc din registru." + limit, evidence, rec);
         else if (check.Count > 0)
             Add(r, id, area, title, ControlStatus.DeVerificat, $"{counts}." + (uncovered.Count > 0 ? " Aplicația a văzut în jurnale operații de instalare sau dezinstalare fără o intervenție în registru în aceeași zi." : "") + limit, evidence, rec);
         else if (inPeriod == 0)
