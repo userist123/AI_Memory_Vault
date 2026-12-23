@@ -156,6 +156,7 @@ namespace LogAnalyzer.Core.Services.Details
             ("USB", "o urmă a unui dispozitiv USB"), ("MountPoints2", "un volum folosit în profilul unui utilizator"), ("MountedVolume", "un volum cunoscut de stație"),
             ("Service", "un serviciu sau un driver instalat"), ("ScheduledTask", "o activitate planificată"), ("TaskCache", "o activitate planificată, așa cum o ține registrul"),
             ("RunKey", "o cheie de pornire automată"), ("Winlogon", "o setare a conectării la Windows"), ("IFEO", "o setare care schimbă felul în care pornește un program"),
+            ("SRUM resurse", "în câte ore ale unei zile a apărut un program și cât a citit și a scris pe disc (SRUM)"),
             ("WMI", "o urmă WMI (administrarea Windows)"), ("DeletedRegistryKey", "o cheie de registru ștearsă, recuperată din fișierul registrului"), ("SRUM", "consumul de rețea al unui program (SRUM)"),
             ("WindowsSearch", "o intrare din indexul căutării Windows"), ("Artifact", "o urmă din jurnalul sau fișierul unui program"), ("PCAP", "trafic dintr-o captură de rețea"),
             ("Zeek", "trafic din jurnalele Zeek"), ("Memory", "o urmă din analiza memoriei"), ("BitLocker", "starea criptării unui disc"), ("auditpol", "o setare a politicii de audit"),

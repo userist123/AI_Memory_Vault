@@ -11,7 +11,7 @@ namespace LogAnalyzer.Dfir.Analysis;
 public static class AntiOverclaim
 {
     /// <summary>Artifacts that record that something ran. Everything else is presence, configuration or observation.</summary>
-    private static readonly HashSet<string> ExecutionArtifacts = new(StringComparer.OrdinalIgnoreCase) { "Prefetch", "BAM", "UserAssist", "PCA" };
+    private static readonly HashSet<string> ExecutionArtifacts = new(StringComparer.OrdinalIgnoreCase) { "Prefetch", "BAM", FileSystem.SrumResourceUse.EventSource, "UserAssist", "PCA" };
 
     /// <summary>Artifact → what it may be called. Amcache, ShimCache, MUICache, WindowsSearch (index entry), LNK, Jump List, USB, USN are presence/observation, never execution or user action.</summary>
     public static SemanticType SemanticForArtifact(string artifact) => artifact switch

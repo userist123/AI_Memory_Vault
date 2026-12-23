@@ -98,7 +98,7 @@ public sealed class CoverageMatrix
         new("shimcache", "ShimCache (AppCompatCache)", ["SystemHiveExecutionParser"], ["ExecutionArtifactsCollector"], [], [], "citit de același parser ca BAM"),
         new("bam", "BAM", ["SystemHiveExecutionParser"], ["ExecutionArtifactsCollector"], [], [], "citit de același parser ca ShimCache"),
         new(PcaFamily, "Programele pornite din interfața Windows (PCA)", ["PcaLaunchParser"], ["ExecutionArtifactsCollector"], [], [], "există doar pe Windows 11 22H2 și mai nou"),
-        new("srum", "SRUM", ["SrumNetworkParser"], ["SrumCollector"], [], [], "se citesc utilizarea rețelei per aplicație și durata conectării per interfață"),
+        new("srum", "SRUM", ["SrumNetworkParser"], ["SrumCollector"], [], [], "se citesc utilizarea rețelei per aplicație, durata conectării per interfață și, adunate pe zile, procesorul și discul folosite de fiecare program"),
         new("registry", "Hive-uri de registru (NTUSER, SOFTWARE)", ["UserHiveParser", "SoftwareHiveParser"], ["UserArtifactsCollector", "SoftwareHiveCollector"], [], []),   // not ExecutionArtifactsCollector: it saves only SYSTEM + Amcache (lab WS02 2026-11-17: Standard showed a false "ran but produced no source"); the live SOFTWARE hive comes from SoftwareHiveCollector (Standard / Full)
         new("services", "Servicii și drivere (hive SYSTEM)", ["ServicesParser"], [], [], []),
         new("local_security", "Politica de audit, conturi locale și administratori locali (instantaneu)", ["AuditPolicyCsvParser", "LocalAccountsParser"], ["LocalSecurityStateCollector"], [], [], "auditpol cere drepturi de administrator; profilurile Rapid, Standard și Complet; starea la colectare, fără istoric"),

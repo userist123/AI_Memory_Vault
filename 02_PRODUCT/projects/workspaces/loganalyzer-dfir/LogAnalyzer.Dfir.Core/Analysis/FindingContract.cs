@@ -62,7 +62,7 @@ public static class FindingContract
         "FirefoxHistoryParser" => "Istoricul Firefox",
         "JumpListParser" => "Lista de acces rapid (Jump List)",
         "LnkParser" => "Scurtătura LNK",
-        "SrumNetworkParser" => "SRUM (rețea)",
+        "SrumNetworkParser" => "SRUM (rețea, procesor și disc)",
         "DefenderDetectionHistoryParser" => "Istoricul detecțiilor Defender (DetectionHistory)",
         "AnyDeskConnectionTraceParser" => "Jurnalul de sesiuni AnyDesk (connection_trace.txt)",
         "AnyDeskTraceParser" => "Jurnalul AnyDesk (ad.trace / ad_svc.trace)",

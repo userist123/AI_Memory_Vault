@@ -234,6 +234,7 @@ public sealed class FindingContractTests : IDisposable
     [InlineData("RunKey", SemanticType.Configuration)]
     [InlineData("EventLog:Security", SemanticType.Observation)]
     [InlineData("SRUM", SemanticType.Observation)]
+    [InlineData("SRUM resurse", SemanticType.Observation)]   // a run only when the row says that the program used the processor
     [InlineData("USB", SemanticType.Observation)]
     [InlineData("USN", SemanticType.Observation)]
     public void Timeline_sources_map_to_a_semantic_type(string source, SemanticType expected) =>

@@ -156,6 +156,7 @@ public static class ArtifactKinds
         "Prefetch" or "prefetch" => "Prefetch",
         "Amcache" or "amcache" => "Amcache",
         "SRUM" => "SRUM",
+        "SRUM resurse" => "SRUM (procesor și disc)",
         "MFT" => "$MFT",
         "USN" => "jurnalul USN",
         "I30" => "indexul folderului ($I30)",
