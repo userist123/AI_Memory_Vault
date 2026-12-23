@@ -1451,6 +1451,7 @@ public static partial class ControlEvaluator
              @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot → TurnOffWindowsCopilot = " + Shown(cH),
              @"HKCU\Software\Policies\Microsoft\Windows\WindowsCopilot → TurnOffWindowsCopilot = " + Shown(cU) + " (doar utilizatorul care a pornit aplicația)"],
             "Opriți prin politică (gpedit.msc): Computer Configuration → Administrative Templates → Windows Components → Windows AI → „Turn off saving snapshots for Windows” = Enabled; pentru Copilot, User Configuration → Administrative Templates → Windows Components → Windows Copilot → „Turn off Windows Copilot” = Enabled. Dacă opțiunile lipsesc, funcțiile nu există pe această versiune.");
+        RecallSnapshots.Apply(r);   // besides the policies, whether snapshots are there
 
         // P21 LSA protection
         var ppl = S("LSA.RunAsPPL");

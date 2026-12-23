@@ -91,6 +91,8 @@ public sealed class StationFacts
     public List<EgressPathFact>? EgressPaths { get; set; }
     /// <summary>The sources of check N11 that could not be read ("name (reason)"): with any of them N11 is never CONFORM.</summary>
     public List<string> EgressUnread { get; init; } = [];
+    /// <summary>What Windows Recall has left in the profiles of the station (check P20), with the profiles that could not be looked at; null = not looked at.</summary>
+    public RecallFacts? Recall { get; set; }
     /// <summary>Result of the active N13 probe (Network edition only); null = not probed.</summary>
     public DomainControllerProbeResult? DomainController { get; set; }
     public List<UsbDeviceFact> UsbDevices { get; init; } = [];
@@ -297,6 +299,7 @@ public static class StationFactCollector
             facts.Gaps.Add(AuditPolicyGap(facts.IsAdministrator));
         Try(facts, "Setări de securitate", () => ReadSettings(facts));
         Try(facts, "Setări de securitate (extinse)", () => ReadSettingsWave2(facts));
+        Try(facts, "Folderul Windows Recall din profiluri", () => facts.Recall = RecallSnapshots.Collect(ct));
         Try(facts, "Setări de securitate (stație izolată)", () => ReadSettingsWave3(facts));
         Try(facts, "Setări de securitate (reguli STIG)", () => ReadStigSettings(facts));
         Try(facts, "Drepturi de utilizator (LSA)", () => ReadUserRights(facts));

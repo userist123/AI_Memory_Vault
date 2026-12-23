@@ -13,7 +13,7 @@ public class ControlNothingReadTests
     private static readonly string[] Sources =
     [
         "Data instalării aplicației", "Programe aprobate (amprente SHA-256)", "Conturi locale", "Politica de parole", "Politica de audit", "Setări de securitate",
-        "Setări de securitate (extinse)", "Setări de securitate (stație izolată)", "Setări de securitate (reguli STIG)", "Drepturi de utilizator (LSA)", "Volume și BitLocker",
+        "Setări de securitate (extinse)", "Folderul Windows Recall din profiluri", "Setări de securitate (stație izolată)", "Setări de securitate (reguli STIG)", "Drepturi de utilizator (LSA)", "Volume și BitLocker",
         "Arhivele jurnalului Security", "Căi spre internet (configurație locală)", "Apartenența la domeniu", "Regulile de audit ale folderelor clasificate",
         "Profiluri de rețea", "Interfețe de rețea", "Dispozitive USB (USBSTOR)",
     ];
