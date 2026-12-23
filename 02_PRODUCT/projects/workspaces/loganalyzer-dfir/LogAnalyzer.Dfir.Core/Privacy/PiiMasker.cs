@@ -84,8 +84,8 @@ public sealed partial class PiiMasker
     private static readonly Regex Unc = Make(@"(?<pre>(?<![\p{L}\p{N}\\])(?<!" + Left + @"[A-Za-z]:)\\{2,4}(?:\?\\{1,2}UNC\\{1,2})?|\\Device\\(?:Mup|LanmanRedirector)\\(?:;[^\\\s]*\\)*|" + Left + @"file:/{2})(?<h>[A-Za-z0-9](?:[A-Za-z0-9._-]{0,126}[A-Za-z0-9])?)" + Right, RegexOptions.IgnoreCase);
     // http://portal/: a name without a dot in an address is a name of the internal network
     private static readonly Regex UrlHost = Make(@"(?<pre>" + Left + @"(?:https?|wss?|ftps?|sftp|ssh|smb|nfs|ldaps?|rdp)://(?:[^\s/@]{1,64}@)?)(?<h>[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?![\p{L}\p{N}-]|\.[\p{L}\p{N}]|@)", RegexOptions.IgnoreCase);
-    // DOMAIN\account. Inside a longer path („Documents\popescu\cv.docx”) the folder before an account is not a domain.
-    private static readonly Regex DomainUser = Make(@"(?<![\p{L}\p{N}._\\/:-])(?<d>[\p{L}\p{N}](?:[\p{L}\p{N}.-]{0,62}[\p{L}\p{N}])?)\\{1,2}(?<u>[\p{L}\p{N}_](?:[\p{L}\p{N}._-]{0,62}[\p{L}\p{N}_])?)(?![\p{L}\p{N}$\\])");
+    // DOMAIN\account. Inside a longer path („Documents\popescu\cv.docx”) the folder before an account is not a domain. The account is read whole, never „ion” of „Proiect\ion.popescu\cv.docx”.
+    private static readonly Regex DomainUser = Make(@"(?<![\p{L}\p{N}._\\/:-])(?<d>[\p{L}\p{N}](?:[\p{L}\p{N}.-]{0,62}[\p{L}\p{N}])?)\\{1,2}(?<u>(?>[\p{L}\p{N}_](?:[\p{L}\p{N}._-]{0,62}[\p{L}\p{N}_])?))(?![\p{L}\p{N}$\\])");
 
     /// <summary>Names of a domain that Windows itself uses, the same on every computer.</summary>
     private static readonly HashSet<string> WellKnownDomains = new(StringComparer.OrdinalIgnoreCase)
@@ -588,7 +588,7 @@ public sealed partial class PiiMasker
         if (s.Contains('\\')) s = InstanceSerial.Replace(s, MaskInstanceSerial);
         if (s.Contains("Destinations-ms", StringComparison.OrdinalIgnoreCase) || s.Contains("Jump List", StringComparison.OrdinalIgnoreCase) || s.Contains("AppId=", StringComparison.OrdinalIgnoreCase))
             foreach (Match m in ProgramId.Matches(s)) _programIds.Add(m.Value);
-        if (s.Length >= 12) s = HexSerial.Replace(s, m => _macs.TryGetValue(m.Value, out var mac) ? mac : _programIds.Contains(m.Value) ? m.Value : Pseudo(_serials, m.Value, "Serial"));
+        if (s.Length >= 12 && s.AsSpan().ContainsAnyInRange('0', '9')) s = HexSerial.Replace(s, m => _macs.TryGetValue(m.Value, out var mac) ? mac : _programIds.Contains(m.Value) ? m.Value : Pseudo(_serials, m.Value, "Serial"));
         if (s.Contains('\\')) s = MaskDomainUsers(s);
         return MaskNames(s);
     }
@@ -656,7 +656,7 @@ public sealed partial class PiiMasker
     private string MaskProfile(Match m, bool wholeText)
     {
         var u = m.Groups["u"].Value;
-        var name = m.Groups["more"].Success ? u : ProfileName(u, wholeText);
+        var name = m.Groups["more"].Success && u[^1] != ' ' ? u : ProfileName(u, wholeText);   // no folder ends with a blank: „C:\Users\ion și \\SRV\x” are two paths
         if (name.Length == 0 || IsBuiltIn(name) || IsIssued(name) || name[0] is '<' or '$' or '{' || name[0] == '%' && Variable.IsMatch(name)) return m.Value;
         // an address of the browser writes the blank of „Ion Popescu” as %20
         return m.Groups["pre"].Value + User(name.Contains('%') ? Uri.UnescapeDataString(name) : name) + u[name.Length..] + m.Groups["more"].Value;

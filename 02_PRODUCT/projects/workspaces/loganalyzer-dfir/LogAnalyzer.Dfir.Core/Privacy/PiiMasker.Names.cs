@@ -276,12 +276,13 @@ public sealed partial class PiiMasker
                     while (letters < word && char.IsLetter(f[letters])) letters++;
                     if ((pseudonym = NameAt(start, letters)) is not null) break;
                 }
-            if (pseudonym is null && word - i is >= ShortestJoined and <= LongestJoined && !InHexValue(i, word))
+            if (pseudonym is null && word - i is >= ShortestJoined and <= LongestJoined)
             {                                                                                 // „CVPopescu”, „backupPC01”: a name can begin and end where the case changes
                 int count = 0;
                 edges[count++] = i;
                 for (int k = i + 1; k < word; k++) if (IsEdge(k)) edges[count++] = k;
                 edges[count] = word;
+                if (count > 1 && InHexValue(i, word)) count = 0;
                 for (int a = 0; a < count && count > 1 && pseudonym is null; a++)
                     for (int b = count; b > a && pseudonym is null; b--)
                         if (edges[b] - edges[a] > 1) pseudonym = NameAt(start = edges[a], edges[b]);

@@ -65,6 +65,7 @@ public sealed partial class PiiMasker
     /// </summary>
     private string MaskCodes(string s, int depth)
     {
+        if (s.AsSpan().Count('A') < 2) return s;                                                    // the shortest code that is read has two
         StringBuilder? made = null;
         int copied = 0;
         for (int i = 0; i < s.Length;)

@@ -191,6 +191,18 @@ public class MaskedKnownNamesTests
     public void A_folder_with_a_blank_in_its_name_is_no_domain(string text, string expected) => Same(new PiiMasker().KnownUser("ion.popescu").KnownHost("PC01"), expected, text);
 
     [Fact]
+    public void An_account_in_a_path_is_read_whole_and_the_sentence_after_it_stays()
+    {
+        var m = new PiiMasker().KnownPerson("Popescu Ion").KnownUser("ion.popescu").KnownHost("PC01");   // „ion” alone is known too
+        var account = m.User("ion.popescu");
+        Assert.Equal($@"D:\Date Proiect\{account}\raport.docx", m.Mask(@"D:\Date Proiect\ion.popescu\raport.docx"));
+        Assert.Equal($@"Arhiva\{account}\Acte Vechi\raport.docx", m.Mask(@"Arhiva\ion.popescu\Acte Vechi\raport.docx"));
+        Assert.Equal($@"C:\Users\{account} și \\Statie-1\d$", m.Mask(@"C:\Users\ion.popescu și \\PC01\d$"));
+        Assert.Equal($@"C:\\Users\\{account}\\Desktop", m.Mask(@"C:\\Users\\ion.popescu\\Desktop"));
+        Assert.Equal($@"Domeniu-1\{account}.", m.Mask(@"MINISTER\ion.popescu."));
+    }
+
+    [Fact]
     public void The_key_that_keeps_the_path_of_a_program_does_not_say_the_account()
     {
         const string key = @"HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam\NonPackaged\C:#Users#{0}#AppData#Local#Programs#x.exe";
