@@ -50,6 +50,24 @@ namespace LogAnalyzer.Core.Services.Details
             ["DeviceAssessment"] = ("Dispozitiv comparat cu registrul", "Un dispozitiv cunoscut de stație și dacă figurează în registrul suporturilor aprobate."),
         };
 
+        // rows whose sheet has no explanation of the kind, only its name
+        private static readonly Dictionary<string, string> OtherKinds = new()
+        {
+            ["Finding"] = "Constatare", ["TimelineEvent"] = "Eveniment din cronologia cazului", ["ParsedEvent"] = "Eveniment Windows", ["RegistryArtifact"] = "Artefact registry", ["CrossStationFinding"] = "Constatare pe mai multe stații",
+            ["AccountRow"] = "Cont", ["AcquisitionRunRow"] = "Colectare", ["ActionEntry"] = "Acțiune", ["AiClaimRow"] = "Afirmație din analiza AI", ["RejectedStatement"] = "Afirmație respinsă", ["CaseTaskItem"] = "Sarcină a cazului",
+            ["CheckChange"] = "Verificare schimbată", ["ChecklistItem"] = "Punct din lista de închidere", ["ClassifiedFileReport"] = "Fișier clasificat", ["ControlAssessment"] = "Evaluarea unui control", ["ControlResult"] = "Rezultatul unui control",
+            ["PreviousControl"] = "Control anterior", ["CorrectiveAction"] = "Măsură de corectare", ["CoverageRow"] = "Acoperirea unei tehnici", ["CoverageHeatRow"] = "Acoperirea unei tehnici", ["CustodyRow"] = "Intrare în registrul de custodie",
+            ["DeviceDetail"] = "Dispozitiv", ["DeviceMonitorRow"] = "Dispozitiv", ["DeviceRecord"] = "Dispozitiv", ["DeviceJournalEntry"] = "Intrare în jurnalul dispozitivelor", ["Entity"] = "Entitate din graf", ["GraphEdgeRow"] = "Legătură din graf",
+            ["EvidenceItem"] = "Probă", ["EvidenceRef"] = "Trimitere la o probă", ["HashedFile"] = "Fișier cu amprentă", ["HashSetRow"] = "Set de amprente", ["KnownHashSet"] = "Set de amprente", ["IdentityRecord"] = "Identitate",
+            ["ManualCheckItem"] = "Verificare făcută de om", ["MatchedRule"] = "Regulă potrivită", ["WorkbenchRule"] = "Regulă", ["MediaEnrollmentRow"] = "Suport înregistrat", ["MediaRegisterHistoryRow"] = "Modificare în registrul suporturilor",
+            ["PeTriageRow"] = "Program examinat", ["PersonStory"] = "Ce a făcut o persoană", ["PolicyTransition"] = "Schimbare de politică", ["RadioChange"] = "Schimbare la o legătură radio", ["ScenarioRow"] = "Scenariu",
+            ["ShadowCopyInfo"] = "Copie de umbră", ["StagedPackage"] = "Pachet pregătit", ["TransferRow"] = "Transfer", ["UnlistedFile"] = "Fișier nedeclarat", ["DeclaredFileResult"] = "Fișier declarat",
+            ["UnregisteredConnection"] = "Conectare a unui suport neînregistrat", ["UserActivityItem"] = "Urmă a activității unui utilizator", ["WorkflowHistoryRow"] = "Pas din istoricul cazului", ["WorkflowReviewRow"] = "Constatare de revizuit",
+        };
+
+        /// <summary>What a row is, in Romanian; never the name of the type.</summary>
+        internal static string KindName(string type) => Kinds.TryGetValue(type, out var known) ? known.Name : OtherKinds.GetValueOrDefault(type, "Rând din tabel");
+
         private static readonly string[] WhyProps = ["Description", "Explanation", "Details", "Detail", "Reason", "AnomalyReason", "EvidenceSummary", "SecurityImpact", "LegalJustification", "StorageImpact", "Verdict", "MatchText"];
         private static readonly string[] DoProps = ["RemediationActionRo", "ContainmentActionRo", "RequiredAction", "Recommendation", "WhatToDo"];
         private static readonly string[] MitreProps = ["MitreTechniqueId", "MitreId", "TechniqueId", "TechId", "MitreTags", "Attack"];

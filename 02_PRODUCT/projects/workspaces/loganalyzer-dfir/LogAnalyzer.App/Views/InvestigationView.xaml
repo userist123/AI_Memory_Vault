@@ -431,7 +431,7 @@
                     <!-- The grid stays; the card below is the panel of the selected finding (WP6a, U4). -->
                     <DockPanel Grid.Row="0">
                     <TextBlock x:Name="FindingsHidden" DockPanel.Dock="Bottom" Style="{StaticResource HiddenColumnsStyle}" Visibility="Collapsed"/>
-                    <DataGrid x:Name="FindingsGrid" SizeChanged="Findings_SizeChanged" VirtualizingPanel.ScrollUnit="Pixel" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" AutomationProperties.Name="Constatări" ItemsSource="{Binding Findings}" SelectedItem="{Binding SelectedFinding}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single">
+                    <DataGrid x:Name="FindingsGrid" SizeChanged="Findings_SizeChanged" VirtualizingPanel.ScrollUnit="Pixel" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" PreviewKeyDown="Findings_KeyDown" AutomationProperties.Name="Constatări" ItemsSource="{Binding Findings}" SelectedItem="{Binding SelectedFinding}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" SortMemberPath="Severity" Width="110" MinWidth="110"/>
                             <DataGridTextColumn x:Name="FindingsText" Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="260" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
@@ -447,7 +447,7 @@
                     </DockPanel>
                     <TextBlock Grid.Row="0" Text="{Binding FindingsEmpty}" Style="{StaticResource EmptyLineStyle}"/>
                     <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch" AutomationProperties.Name="Separator între lista de constatări și fișa constatării" Focusable="False"/>
-                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="FindingSheet" Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="True" AutomationProperties.Name="Fișa constatării alese">
                         <StackPanel>
                             <TextBlock Text="Alegeți o constatare din listă: fișa ei arată de ce a apărut, dovezile, verificarea și ce trebuie făcut. Selectarea nu modifică nimic în caz."
                                        TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="4">
@@ -730,7 +730,7 @@
                         <RowDefinition Height="3*"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="{Binding SequenceSummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <DataGrid VirtualizingPanel.ScrollUnit="Pixel" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" AutomationProperties.Name="Constatări de tip secvență" Grid.Row="1" ItemsSource="{Binding SequenceFindings}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="0,0,0,6">
+                    <DataGrid VirtualizingPanel.ScrollUnit="Pixel" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" PreviewKeyDown="Findings_KeyDown" AutomationProperties.Name="Constatări de tip secvență" Grid.Row="1" ItemsSource="{Binding SequenceFindings}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="0,0,0,6">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
                             <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="320" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
@@ -899,7 +899,7 @@
                     </WrapPanel>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding AirGapSummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding RegisterLine}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <DataGrid VirtualizingPanel.ScrollUnit="Pixel" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" MinHeight="330" AutomationProperties.Name="Constatări de integritate air-gap" ItemsSource="{Binding AirGapFindings}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                    <DataGrid VirtualizingPanel.ScrollUnit="Pixel" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource TipCellStyle}" MinHeight="330" PreviewKeyDown="Findings_KeyDown" AutomationProperties.Name="Constatări de integritate air-gap" ItemsSource="{Binding AirGapFindings}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="100" MinWidth="100"/>
                             <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="320" ElementStyle="{StaticResource ThreeLineTextStyle}"/>

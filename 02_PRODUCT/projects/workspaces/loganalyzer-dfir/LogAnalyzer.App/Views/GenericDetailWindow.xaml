@@ -32,8 +32,8 @@
                 <DataGrid x:Name="FieldsGrid" Margin="8" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                           CanUserSortColumns="True" SelectionUnit="FullRow" ClipboardCopyMode="IncludeHeader">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Secțiune" Binding="{Binding Section}" Width="130" MinWidth="130"/>
-                        <DataGridTextColumn Header="Câmp" Binding="{Binding Name}" Width="220" MinWidth="220"/>
+                        <DataGridTextColumn Header="Secțiune" Binding="{Binding Group}" Width="150" MinWidth="130"/>
+                        <DataGridTextColumn Header="Câmp" Binding="{Binding Label}" Width="220" MinWidth="220"/>
                         <DataGridTextColumn Header="Valoare" Binding="{Binding Value}" Width="*" MinWidth="80">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">

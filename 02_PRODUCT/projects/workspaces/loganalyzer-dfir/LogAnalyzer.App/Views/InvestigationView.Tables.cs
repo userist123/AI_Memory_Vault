@@ -3,12 +3,16 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
+using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.UI.ViewModels;
 using LogAnalyzer.UI.Views.Controls;
 
 namespace LogAnalyzer.UI.Views
 {
-    /// <summary>The room of the tables (<see cref="CaseTableLayout"/>).</summary>
+    /// <summary>The room of the tables (<see cref="CaseTableLayout"/>) and the way from a row to the sheet of its finding.</summary>
     public partial class InvestigationView
     {
         private ScrollViewer? _page;      // scrolls the whole view when the window is too low for it
@@ -45,6 +49,39 @@ namespace LogAnalyzer.UI.Views
             note.Text = CaseTableLayout.HiddenText(hidden);
             note.Visibility = hidden.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             return hidden;
+        }
+
+        // ---- from a row to the sheet
+
+        /// <summary>Enter on a finding, before the table takes the key to move one row down.</summary>
+        private void Findings_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || (sender as DataGrid)?.SelectedItem is not Finding finding) return;
+            e.Handled = true;
+            ShowSheetOf(finding);
+        }
+
+        /// <summary>The page of the case around a table, null on another page.</summary>
+        internal static InvestigationView? Around(DependencyObject? from)
+        {
+            while (from is not null and not InvestigationView) from = VisualTreeHelper.GetParent(from);
+            return from as InvestigationView;
+        }
+
+        /// <summary>„Constatări” with this finding chosen, its sheet on the screen and the keyboard on it (the arrows then move the sheet).</summary>
+        internal void ShowSheetOf(Finding finding)
+        {
+            if (DataContext is not InvestigationViewModel page) return;
+            page.ShowSheetOf(finding);
+            // the section may be drawn only now
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+            {
+                if (!FindingSheet.IsVisible) return;
+                FindingsGrid.ScrollIntoView(finding);
+                FindingSheet.ScrollToTop();
+                FindingSheet.BringIntoView();
+                FindingSheet.Focus();
+            });
         }
 
         private static ScrollViewer? PageAround(DependencyObject? from)

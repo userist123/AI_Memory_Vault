@@ -112,6 +112,13 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ShowFindings() { IsFindingsSelected = false; IsFindingsSelected = true; }
 
+        /// <summary>„Constatări” with this finding chosen: its sheet is under the table. A finding of another table („Secvențe”, „Integritate air-gap”) is one of the same case.</summary>
+        internal void ShowSheetOf(LogAnalyzer.Dfir.Model.Finding finding)
+        {
+            SelectedFinding = finding;
+            if (!IsFindingsSelected) ShowFindings();
+        }
+
         private string _cardCaseId = "";
 
         private void FillResultCard(InvestigationResult r)

@@ -134,8 +134,10 @@ namespace LogAnalyzer.UI
             // Grids with their own double-click command, alerts (opened on selection) and the detail window's own grids are left alone.
             if (grid.InputBindings.OfType<System.Windows.Input.MouseBinding>().Any(b => b.MouseAction == System.Windows.Input.MouseAction.LeftDoubleClick)) return;
             if (item is LogAnalyzer.Core.Models.DetectedIssue || Window.GetWindow(grid) is GenericDetailWindow) return;
-            GenericDetailWindow.ShowFor(item);
             e.Handled = true;
+            // a finding of the case has its sheet on the page, under the table: the window with every field is for rows without one
+            if (item is LogAnalyzer.Dfir.Model.Finding finding && InvestigationView.Around(grid) is { } page) page.ShowSheetOf(finding);
+            else GenericDetailWindow.ShowFor(item);
         }
 
         // Composition (services, explainers, provider) lives in AppComposition so tests never touch this type and never run its static constructor.
