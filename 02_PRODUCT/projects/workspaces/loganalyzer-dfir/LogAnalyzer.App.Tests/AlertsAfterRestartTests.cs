@@ -26,14 +26,24 @@ public sealed class AlertsAfterRestartTests : IDisposable
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "la-again-" + Guid.NewGuid().ToString("N"));
     private readonly BlockingCollection<Action> _window = [];
     private readonly SynchronizationContext? _before = SynchronizationContext.Current;
+    private readonly List<MainViewModel> _started = [];
 
     public AlertsAfterRestartTests() => SynchronizationContext.SetSynchronizationContext(new Window(_window));
 
     public void Dispose()
     {
         SynchronizationContext.SetSynchronizationContext(_before);
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
+        // a page that nobody waited for may still be read: the read keeps the database open, or makes its file again
+        foreach (var vm in _started)
+            foreach (var reader in new[] { "_pageReader", "_slowWork" }.Select(name => typeof(MainViewModel).GetField(name, Hidden)!.GetValue(vm)).OfType<PageReader>())
+                SpinWait.SpinUntil(() => typeof(PageReader).GetField("_running", Hidden)!.GetValue(reader) is null, TimeSpan.FromSeconds(30));
+        for (int left = 50; left > 0; left--)
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(_dir, true); return; }
+            catch (DirectoryNotFoundException) { return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
+        }
     }
 
     private sealed class Window(BlockingCollection<Action> queue) : SynchronizationContext
@@ -50,6 +60,7 @@ public sealed class AlertsAfterRestartTests : IDisposable
     private MainViewModel Start(IDatabaseService db, IAnalysisEngine? engine = null)
     {
         var vm = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+        _started.Add(vm);
         foreach (var field in typeof(MainViewModel).GetFields(Hidden))
         {
             var type = field.FieldType;
