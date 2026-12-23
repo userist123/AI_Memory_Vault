@@ -1500,38 +1500,69 @@ public static class Correlation
         // one service / task seen by an event and by a stored definition is one fact, so the chain tells it once (the pipeline runs this again after the live snapshot)
         f = SameObjectMerge.Merge(f, events).Findings;
 
-        // 9. Incident chain: serious findings close in time are presented as one ordered story.
-        var timed = f.Where(x => x.Severity >= Severity.High && T(x) is not null && x.RuleId != "DEF-TAMPER").OrderBy(T).ToList();
-        var cluster = new List<Finding>();
-        void Flush()
-        {
-            if (cluster.Select(c => c.RuleId).Distinct().Count() >= 3)
-                f.Add(new Finding
-                {
-                    FindingId = Id(), RuleId = "INCIDENT-CHAIN",
-                    Title = $"Lanț de incident {LogAnalyzer.Dfir.Language.CaseClock.Span(T(cluster[0]), T(cluster[^1]))} ({LogAnalyzer.Dfir.Language.RoText.Count(cluster.Count, "constatare", "constatări")} legate)",
-                    Severity = cluster.Any(c => c.RuleId == "DEF-DETECTION") && cluster.Any(c => c.RuleId is "EXEC-SCRIPT-VIA-LOLBIN" or "NET-LOLBIN-TRAFFIC" or "PERSIST-TASK" or "LOG-TAMPER")
-                        ? Severity.Critical : Severity.High,
-                    Category = "Incident", Classification = Classification.Correlated, Confidence = Confidence.Medium,
-                    FirstSeenUtc = T(cluster[0]), LastSeenUtc = T(cluster[^1]),
-                    PlainWhat = ChainStory(cluster),
-                    Description = ChainSteps(cluster),
-                    ClassificationReason = "Constatări din surse diferite (Prefetch, SRUM, Defender, jurnale) concentrate în aceeași fereastră de timp.",
-                    SupportingEvidence = cluster.SelectMany(c => c.SupportingEvidence.Take(3)).ToList(),
-                    RelatedFindingIds = cluster.Select(c => c.FindingId).ToList(),
-                    AlternativeExplanations = ["Coincidență temporală a unor activități fără legătură; verificați fiecare pas."],
-                    RecommendedNextSteps = ["Reconstituiți fiecare pas din probele indicate.", "Stabiliți ce date au părăsit stația în intervalul acestor evenimente."],
-                });
-            cluster.Clear();
-        }
-        foreach (var x in timed)
-        {
-            if (cluster.Count > 0 && T(x) - T(cluster[^1]) > TimeSpan.FromHours(3)) Flush();
-            cluster.Add(x);
-        }
-        Flush();
+        // 9. Incident chain: serious findings close in time are presented as one ordered story (built again by the pipeline once the media rules have spoken, see Relink).
+        f.AddRange(Chains(f.Where(x => x.Severity >= Severity.High), [], Id));
 
         return f.OrderByDescending(x => x.Severity).ThenBy(x => x.FirstSeenUtc ?? x.LastSeenUtc).ToList();
+    }
+
+    /// <summary>
+    /// The incident chains: serious findings of at least three rules, each at most three hours after the one before. A <paramref name="media"/> finding (a program started from a stick,
+    /// a command that copies onto one) of a lower severity takes its place in a chain that exists without it, and never makes one by itself.
+    /// </summary>
+    private static List<Finding> Chains(IEnumerable<Finding> serious, IReadOnlyList<Finding> media, Func<string> id)
+    {
+        static DateTimeOffset? At(Finding x) => x.FirstSeenUtc ?? x.LastSeenUtc;
+        var gap = TimeSpan.FromHours(3);
+        var chains = new List<List<Finding>>();
+        foreach (var x in serious.Where(x => At(x) is not null && x.RuleId != "DEF-TAMPER").OrderBy(At))
+        {
+            if (chains.Count == 0 || At(x) - At(chains[^1][^1]) > gap) chains.Add([]);
+            chains[^1].Add(x);
+        }
+        var o = new List<Finding>();
+        foreach (var steps in chains.Where(k => k.Select(c => c.RuleId).Distinct().Count() >= 3))
+        {
+            var cluster = steps.Concat(media.Where(m => At(m) is { } t && !steps.Contains(m) && t >= At(steps[0]) - gap && t <= At(steps[^1]) + gap)).OrderBy(At).ToList();
+            o.Add(new Finding
+            {
+                FindingId = id(), RuleId = "INCIDENT-CHAIN",
+                Title = $"Lanț de incident {LogAnalyzer.Dfir.Language.CaseClock.Span(At(cluster[0]), At(cluster[^1]))} ({LogAnalyzer.Dfir.Language.RoText.Count(cluster.Count, "constatare", "constatări")} legate)",
+                Severity = cluster.Any(c => c.RuleId == "DEF-DETECTION") && cluster.Any(c => c.RuleId is "EXEC-SCRIPT-VIA-LOLBIN" or "NET-LOLBIN-TRAFFIC" or "PERSIST-TASK" or "LOG-TAMPER")
+                    ? Severity.Critical : Severity.High,
+                Category = "Incident", Classification = Classification.Correlated, Confidence = Confidence.Medium,
+                FirstSeenUtc = At(cluster[0]), LastSeenUtc = At(cluster[^1]),
+                PlainWhat = ChainStory(cluster),
+                Description = ChainSteps(cluster),
+                ClassificationReason = "Constatări din surse diferite (Prefetch, SRUM, Defender, jurnale) concentrate în aceeași fereastră de timp.",
+                SupportingEvidence = cluster.SelectMany(c => c.SupportingEvidence.Take(3)).ToList(),
+                RelatedFindingIds = cluster.Select(c => c.FindingId).ToList(),
+                AlternativeExplanations = ["Coincidență temporală a unor activități fără legătură; verificați fiecare pas."],
+                RecommendedNextSteps = ["Reconstituiți fiecare pas din probele indicate.", "Stabiliți ce date au părăsit stația în intervalul acestor evenimente."],
+            });
+        }
+        return o;
+    }
+
+    /// <summary>The rules outside this class whose findings are steps of an incident: what was started from a stick and what was sent to one.</summary>
+    private static bool IsMediaStep(Finding f) => f.RuleId == Wp14Rules.CopyOutRule && f.Severity >= Severity.Low || f.RuleId == "EXEC-FROM-REMOVABLE" && f.SemanticType == SemanticType.Execution;
+
+    /// <summary>
+    /// The chains told again over the final list of findings (after the media rules and the merges): the chain of <see cref="Run"/> is built before the rules for removable media have run,
+    /// so it began with the child of the program that was started from the stick. The identifiers of the old chains are used again; every other finding stays as it is.
+    /// </summary>
+    public static List<Finding> Relink(IReadOnlyList<Finding> found, Func<string> nextId)
+    {
+        var old = found.Where(x => x.RuleId == "INCIDENT-CHAIN").ToList();
+        var oldSteps = old.SelectMany(x => x.RelatedFindingIds).ToHashSet(StringComparer.Ordinal);
+        bool Own(Finding x) => oldSteps.Contains(x.FindingId) || RuleContracts.For(x.RuleId)?.Producer is { } p && (p.EndsWith(".Correlation", StringComparison.Ordinal) || p.EndsWith(".Wp11Rules", StringComparison.Ordinal));
+        var ids = new Queue<string>(old.Select(x => x.FindingId));
+        var rest = found.Where(x => x.RuleId != "INCIDENT-CHAIN").ToList();
+        var media = rest.Where(IsMediaStep).ToList();
+        var chains = Chains(rest.Where(x => x.Severity >= Severity.High && (Own(x) || IsMediaStep(x))), media, () => ids.Count > 0 ? ids.Dequeue() : nextId());
+        int at = old.Count > 0 ? found.TakeWhile(x => x.RuleId != "INCIDENT-CHAIN").Count() : 0;
+        rest.InsertRange(at, chains);
+        return rest;
     }
 
     /// <summary>

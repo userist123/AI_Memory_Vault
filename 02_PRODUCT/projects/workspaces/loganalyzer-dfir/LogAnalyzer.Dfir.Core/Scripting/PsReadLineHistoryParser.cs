@@ -47,7 +47,8 @@ public sealed class PsReadLineHistoryParser : EvidenceParserBase
     protected override void ParseCore(EvidenceItem item, string fullPath, IEventSink sink, ParseResult result, CancellationToken ct)
     {
         var file = Path.GetFileName(fullPath);
-        var profile = item.Source.Contains(':') ? item.Source[(item.Source.IndexOf(':') + 1)..] : "";
+        // „PSReadLine:<profile>” when collected on a station; an imported file has its kind there („Import:ps_readline_history”), which is nobody's profile
+        var profile = item.Source.Contains(':') && !item.Source.StartsWith("Import:", StringComparison.OrdinalIgnoreCase) ? item.Source[(item.Source.IndexOf(':') + 1)..] : "";
         int lineNo = 0, longLines = 0;
         using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var sr = RemoteToolLogText.OpenReader(fs);
