@@ -30,7 +30,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The rows as they are in <see cref="RegisterPath"/> (or nothing, when there is no file).</summary>
         private string _savedRows = "";
         private bool _filling, _dirty;
-        private string _marking = LogAnalyzer.UI.Services.ReportMarking.Proposed;
+        private string? _marking;   // null = the person has not touched the field
 
         /// <summary>The question before something typed is thrown away or a row is deleted; tests answer it themselves.</summary>
         internal Func<string, bool> Confirm { get; set; } = UnsavedEdits.Ask;
@@ -68,7 +68,9 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>The marking printed on the PDF: a proposal the person can change or empty.</summary>
-        public string Marking { get => _marking; set => SetProperty(ref _marking, value ?? ""); }
+        public string Marking { get => _marking ?? LogAnalyzer.UI.Services.ReportMarking.Proposed; set => SetProperty(ref _marking, value ?? ""); }
+        /// <summary>The page came on screen: the proposed marking may have changed since the last time.</summary>
+        public void PageShown() => OnPropertyChanged(nameof(Marking));
 
         /// <summary>The first line under the title in Simplu, and the empty-page panel: each register speaks about itself.</summary>
         public abstract string SimpleLead { get; }
