@@ -1249,6 +1249,39 @@ def test_a_helper_that_judges_security_is_not_put_on_the_lightest_model(prompt, 
         assert out["overwrite"]["Model"] == model, out
 
 
+LOOK_UP = "Find which files import the parser and answer with their paths."
+
+
+def _helper_model(role, prompt, hook=HOOK_PATH):
+    out = _run_hook("PreToolUse", {"toolCall": {"name": "invoke_subagent", "args": {"Role": role, "Prompt": prompt}}}, hook)
+    return out["overwrite"]["Model"]
+
+
+@pytest.mark.parametrize("role, prompt, model", [
+    # neither the title nor the clause about the helper's own files makes a look-up dearer
+    ("Plan the clean-up", LOOK_UP, "flash_lite"),
+    ("Fix the import", LOOK_UP, "flash_lite"),
+    ("Researcher", f"{LOOK_UP} Clean up after yourself: delete your temporary files and stop every process you started.", "flash_lite"),
+    ("Cercetător", "Găsește fișierele care importă parserul. La final șterge fișierele temporare create și oprește procesele pornite.",
+     "flash_lite"),
+    # work, an opinion and a helper that is told it judges keep the stronger one
+    ("Finder", f"{LOOK_UP} Then rename the module in each of them.", "flash"),
+    ("Finder", "List the callers of the parser and tell me whether it is safe to drop it.", "flash"),
+    ("Security reviewer", LOOK_UP, "flash"),
+    ("Finder", f"{LOOK_UP} Then delete the old users table.", "flash"),
+])
+def test_what_a_brief_asks_for_decides_the_model_of_a_helper(role, prompt, model):
+    assert _helper_model(role, prompt) == model
+
+
+def test_a_copy_outside_the_vault_goes_by_the_words_of_title_and_prompt(tmp_path):
+    installed = tmp_path / "skills" / "cost-router"
+    shutil.copytree(CR_DIR, installed, ignore=shutil.ignore_patterns("__pycache__"))
+    hook = installed / "hook_antigravity.py"
+    assert _helper_model("Finder", LOOK_UP, hook) == "flash_lite"
+    assert _helper_model("Fix the import", "The parser, in src.", hook) == "flash"
+
+
 def test_a_copy_outside_the_vault_names_no_claude_model_either(tmp_path):
     installed = tmp_path / "home" / "tools" / "skills" / "cost-router"
     shutil.copytree(CR_DIR, installed, ignore=shutil.ignore_patterns("__pycache__"))

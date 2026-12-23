@@ -292,11 +292,31 @@ def _shared_line(text: str, d, cloud_ok: bool) -> tuple[str, str]:
     return f"class={d.task_class} ({d.confidence})", ""
 
 
+# A helper that is told it reviews, verifies or secures something judges, whatever its prompt says.
+JUDGES = re.compile(r"review|verif|audit|secur|architect|recenz", re.IGNORECASE)
+
+
+def _what_is_asked(role: str, prompt: str) -> tuple[str, str]:
+    """(the text a helper is judged by, what it asks for: "look-up", "judgement", "change" or ""). In the vault's own
+    checkout the reader of the Claude Code hook leaves out the title and what a brief says about the helper's own
+    temporary files. A copy installed elsewhere goes by the words of both."""
+    if _in_vault_checkout():
+        try:
+            folder = str(REPO / ".claude" / "skills" / "cost-router" / "lib")
+            if folder not in sys.path:
+                sys.path.append(folder)  # last: modules of the same name are taken from beside this hook
+            from brief_kind import read_brief
+            reading = read_brief(route.routing()[0], {"description": role, "prompt": prompt})
+            return reading.text.strip(), reading.kind
+        except Exception:  # noqa: BLE001 - the words still say what the work is
+            pass
+    return f"{role}\n{prompt}".strip(), ""
+
+
 def _classify_subagent_entry(entry: dict, parent_state: dict | None) -> tuple[str, str]:
     """Return (task_class, agy_subagent_model). Never returns 'inherit' or the main chat 'pro' model."""
     role = str(entry.get("Role") or "").strip()
-    prompt = str(entry.get("Prompt") or "").strip()
-    text = f"{role}\n{prompt}".strip()
+    text, kind = _what_is_asked(role, str(entry.get("Prompt") or "").strip())
     d = None
     if text:
         try:
@@ -307,7 +327,8 @@ def _classify_subagent_entry(entry: dict, parent_state: dict | None) -> tuple[st
         model = SUBAGENT_MODEL_BY_CLASS.get(d.task_class, "flash")
         if model == "flash_lite":  # a look-up by its words; risky ones and those a reviewer is due for are more than that
             risky = any(re.match(r"risk_(?:detected|floor\w*):(?:high|critical)\b", str(rule)) for rule in d.applied_rules)
-            if risky or _shared_line(text, d, True)[1] == "reviewer":
+            if (risky or kind in ("change", "judgement") or JUDGES.search(role)
+                    or _shared_line(text, d, True)[1] == "reviewer"):
                 model = SUBAGENT_MODEL_BY_CLASS["review"]
         return d.task_class, model
     if parent_state:
