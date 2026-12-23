@@ -286,7 +286,7 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
             }
         }
 
-        if (applied > 0 && record.Status == PolicyStatus.Approved) store.MarkDeployed(policy, operatorName, execId);
+        if (applied > 0 && record.Status is PolicyStatus.Approved or PolicyStatus.RolledBack or PolicyStatus.PartlyRolledBack) store.MarkDeployed(policy, operatorName, execId);
         if (compliantAfter && (status is ExecutionStatus.Verified or ExecutionStatus.NothingApplied) && store.Get(policy)!.Status == PolicyStatus.Deployed)
             store.MarkVerified(policy, operatorName, execId);
         return exec;
@@ -328,7 +328,8 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
         var started = DateTimeOffset.UtcNow;
         var results = new List<ControlResult>();
         var audit = Audit;
-        foreach (var w in source.Results.Where(r => r.Before is not null && (r.Outcome is ControlOutcome.Verified or ControlOutcome.NotVerified || (r.Outcome == ControlOutcome.Failed && r.After is not null))))
+        var wrote = source.Results.Where(r => r.Before is not null && (r.Outcome is ControlOutcome.Verified or ControlOutcome.NotVerified || (r.Outcome == ControlOutcome.Failed && r.After is not null))).ToList();
+        foreach (var w in wrote)
         {
             var c = byId[w.ControlId];
             var provider = For(c.Setting)!;
@@ -367,6 +368,17 @@ public sealed class PolicyExecutor(IEnumerable<ISettingProvider> providers, stri
             source.ApprovedUtc, started, DateTimeOffset.UtcNow, status, false, results, executionId);
         var rbSha = Save(exec);
         ledger?.RecordRolledBack(policy.Id, policy.Version, policy.Sha256, rbId, executionId, rbSha, operatorName);
+        if (store?.Get(policy) is not null)
+        {
+            // Back = restored now, or already as before the application (an earlier cancellation).
+            var isBack = results.Select((r, i) => r.Outcome == ControlOutcome.RolledBack || (r.Outcome == ControlOutcome.Stale && r.Before == wrote[i].Before)).ToList();
+            string Names(bool back) => string.Join(", ", results.Where((_, i) => isBack[i] == back)
+                .Select(r => byId[r.ControlId].Title + (back ? "" : $" ({PolicyWords.Outcome(r.Outcome).ToLowerInvariant()})")));
+            var came = Names(true);
+            var stayed = Names(false);
+            store.MarkRolledBack(policy, operatorName, isBack.Count(b => b), results.Count, results.Where((r, i) => !isBack[i]).Any(r => r.Outcome == ControlOutcome.Stale),
+                $"anulare (execuția {rbId}); readuse: {(came.Length > 0 ? came : "niciuna")}; neaduse înapoi: {(stayed.Length > 0 ? stayed : "niciuna")}");
+        }
         return exec;
     }
 

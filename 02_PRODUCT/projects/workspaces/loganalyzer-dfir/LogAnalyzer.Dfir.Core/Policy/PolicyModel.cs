@@ -6,7 +6,7 @@ using YamlDotNet.RepresentationModel;
 
 namespace LogAnalyzer.Dfir.Policy;
 
-public enum PolicyStatus { Draft, Validated, Tested, Approved, Deployed, Verified, Retired }
+public enum PolicyStatus { Draft, Validated, Tested, Approved, Deployed, Verified, Retired, RolledBack, PartlyRolledBack }
 
 /// <summary>What a control reads (and, if remediable, writes): a registry value, an audit subcategory or a service start mode.</summary>
 public sealed record SettingRef(string Type, string Hive, string Key, string Name, string ValueType)

@@ -125,7 +125,26 @@ public sealed class PolicyStore
     }
 
     public PolicyRecord MarkDeployed(PolicyDocument p, string op, string executionId) =>
-        Move(Require(p, PolicyStatus.Approved), p, PolicyStatus.Deployed, op, $"aplicată (execuția {executionId})");
+        Move(RequireUndoneOrApproved(p), p, PolicyStatus.Deployed, op, $"aplicată (execuția {executionId})");
+
+    /// <summary>
+    /// The history row of a cancellation, and the state it leaves: <paramref name="back"/> of <paramref name="written"/> written settings are as
+    /// before. When none came back the state stays, except „Verificată” with a value changed since (<paramref name="changedSince"/>).
+    /// </summary>
+    public PolicyRecord MarkRolledBack(PolicyDocument p, string op, int back, int written, bool changedSince, string reason)
+    {
+        var r = Get(p) ?? throw new PolicyLifecycleException($"Politica {p.Id} {p.Version} nu este înregistrată.");
+        CheckHash(r, p);
+        var to = r.Status == PolicyStatus.Retired ? r.Status
+            : written > 0 && back == written ? PolicyStatus.RolledBack
+            : back > 0 ? PolicyStatus.PartlyRolledBack
+            : changedSince && r.Status == PolicyStatus.Verified ? PolicyStatus.Deployed
+            : r.Status;
+        return Move(r, p, to, op, reason);
+    }
+
+    private PolicyRecord RequireUndoneOrApproved(PolicyDocument p) =>
+        Get(p) is { Status: PolicyStatus.RolledBack or PolicyStatus.PartlyRolledBack } undone ? Require(p, undone.Status) : Require(p, PolicyStatus.Approved);
 
     public PolicyRecord MarkVerified(PolicyDocument p, string op, string executionId) =>
         Move(Require(p, PolicyStatus.Deployed), p, PolicyStatus.Verified, op, $"toate controalele verificate (execuția {executionId})");
@@ -150,7 +169,7 @@ public sealed class PolicyStore
     {
         var r = Get(p) ?? throw new PolicyLifecycleException($"Politica {p.Id} {p.Version} nu este înregistrată: nu se aplică.");
         CheckHash(r, p);
-        if (r.Status is not (PolicyStatus.Approved or PolicyStatus.Deployed or PolicyStatus.Verified))
+        if (r.Status is not (PolicyStatus.Approved or PolicyStatus.Deployed or PolicyStatus.Verified or PolicyStatus.RolledBack or PolicyStatus.PartlyRolledBack))
             throw new PolicyLifecycleException($"Politica este în starea „{PolicyWords.State(r.Status)}”: se poate aplica numai o politică aprobată.");
         return r;
     }
