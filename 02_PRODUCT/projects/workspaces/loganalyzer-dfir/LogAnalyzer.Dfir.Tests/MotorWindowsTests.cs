@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using LogAnalyzer.Dfir.Model;
@@ -25,7 +28,7 @@ public sealed class MotorTheoryAttribute : TheoryAttribute
     public MotorTheoryAttribute() => Skip = MotorWindowsTests.WhyNot;
 }
 
-/// <summary>What can be proven only on Windows, with the engine that is shipped: that it runs without rights, that it ends when it must, and that it reads the logs of this Windows as Windows does.</summary>
+/// <summary>What can be proven only on Windows, with the engine that is shipped: that it runs isolated or with reduced rights, that it ends when it must, and that it reads the logs of this Windows as Windows does.</summary>
 public sealed class MotorWindowsTests : IDisposable
 {
     private static readonly string? Exe = Environment.GetEnvironmentVariable("LA_MOTOR_EXE") is { Length: > 0 } path ? path : null;
@@ -89,6 +92,97 @@ public sealed class MotorWindowsTests : IDisposable
             Assert.True(GetProcessMitigationPolicy(motor.Process, policy, out uint set, sizeof(uint)), $"policy {policy}: Windows error {Marshal.GetLastPInvokeError()}");
             Assert.True((set & flags) == flags, $"policy {policy}: 0x{set:X}");
         }
+    }
+
+    /// <summary>The engine in a file that an AppContainer may read, as every file under Program Files is; the folder of a build is not.</summary>
+    private string Installed()
+    {
+        var file = new FileInfo(Path.Combine(_dir, "instalat.exe"));
+        File.Copy(Exe!, file.FullName);
+        var access = file.GetAccessControl();
+        access.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier("S-1-15-2-1"), FileSystemRights.ReadAndExecute, AccessControlType.Allow));      // ALL APPLICATION PACKAGES
+        file.SetAccessControl(access);
+        return file.FullName;
+    }
+
+    private static MotorProcess StartIsolated(string installed, string log)
+    {
+        var motor = MotorProcess.Start(installed, Sha.Value, log, MotorProcess.Silence, default);
+        if (motor.WhyNotIsolated is not { } why) return motor;
+        motor.Dispose();
+        throw new Xunit.Sdk.XunitException("the engine was not isolated: " + why);
+    }
+
+    /// <summary>An AppContainer without any capability; and what the application says about the engine is what its token says, also where Windows refuses the isolation.</summary>
+    [MotorFact]
+    public void An_installed_engine_runs_in_an_app_container_without_capabilities()
+    {
+        var log = LongLog();
+        (bool Isolated, int Capabilities) Token(MotorProcess motor)
+        {
+            Assert.True(MotorNative.OpenProcessToken(motor.Process.DangerousGetHandle(), MotorNative.TokenQuery, out var token));
+            using (token) return (BitConverter.ToInt32(Information(token, MotorNative.TokenIsAppContainer)) != 0, BitConverter.ToInt32(Information(token, MotorNative.TokenCapabilities)));
+        }
+        using (var motor = StartIsolated(Installed(), log))
+        {
+            Assert.Equal((true, 0), Token(motor));
+            Assert.Equal("izolat, fără rețea și fără fișierele utilizatorului", motor.Protection);
+            // the identity is only computed: no profile, so no folder that stays on the station
+            Assert.False(Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", "LogAnalyzer.Motor")));
+        }
+        using (var motor = Start(log))
+        {
+            Assert.Equal((motor.WhyNotIsolated is null, 0), Token(motor));
+            Assert.StartsWith(motor.WhyNotIsolated is null ? "izolat, " : "cu drepturi reduse; izolarea nu este posibilă aici: ", motor.Protection);
+        }
+    }
+
+    [MotorFact]
+    public void An_isolated_engine_still_reads_a_log()
+    {
+        var path = Path.Combine(_dir, "selftest.evtx");
+        File.WriteAllBytes(path, MotorSelfTest.LogBytes());
+        using var motor = StartIsolated(Installed(), path);
+        Assert.StartsWith("3 ", MotorSelfTest.Check(motor));
+    }
+
+    // The engine opens no file and no connection, so what Windows would refuse to an engine that was taken over is shown with the curl.exe of Windows, started
+    // exactly like the engine. Each test first shows that it reaches the thing with reduced rights only: without that, a refusal would prove nothing.
+
+    private static readonly string Curl = Path.Combine(Environment.SystemDirectory, "curl.exe");
+
+    private static (uint Exit, string Output) AskCurl(string url, bool isolated) =>
+        MotorProcess.Ask(Curl, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Curl))), $"-q -s --max-time 5 \"{url}\"", isolated);
+
+    [MotorFact]
+    public void An_isolated_program_cannot_open_a_file_of_the_user()
+    {
+        var file = Path.Combine(_dir, "fisier.txt");
+        File.WriteAllText(file, "al utilizatorului");
+        var url = new Uri(file).AbsoluteUri;
+        Assert.Equal((0u, "al utilizatorului"), AskCurl(url, isolated: false));
+        Assert.Equal((37u, ""), AskCurl(url, isolated: true));                                   // 37 = the file could not be read
+    }
+
+    [MotorFact]
+    public void An_isolated_program_cannot_connect_even_to_this_computer()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
+        var answer = Task.Run(() =>
+        {
+            using var client = listener.AcceptTcpClient();
+            using var stream = client.GetStream();
+            _ = stream.Read(new byte[4096]);
+            stream.Write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"u8);
+        });
+        Assert.Equal((0u, "ok"), AskCurl(url, isolated: false));
+        Assert.True(answer.Wait(10_000));
+
+        var (exit, output) = AskCurl(url, isolated: true);
+        Assert.True(exit is 7 or 28 && output.Length == 0, $"curl {exit}: {output}");            // 7 = no connection, 28 = no answer in time
+        Assert.False(listener.Pending());
     }
 
     [MotorFact]

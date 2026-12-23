@@ -15,7 +15,10 @@ namespace LogAnalyzer.Infrastructure
         /// <summary>Records that could not be read in the last parsed file.</summary>
         public int LastMalformedRecords { get; private set; }
 
-        /// <summary>Set when the last file had corrupt chunks and a repaired copy was parsed.</summary>
+        /// <summary>
+        /// What the chunks of the last file show: corrupt ones (a repaired copy was parsed), headers that count other records than the chunk has, records in a chunk that calls itself
+        /// empty, no checksums. Empty = nothing of these.
+        /// </summary>
         public string LastRepairNote { get; private set; } = "";
 
         /// <summary>The records the valid chunks of the last parsed file announce: what the reading is measured against. 0 = the file does not say.</summary>
@@ -34,7 +37,8 @@ namespace LogAnalyzer.Infrastructure
             try
             {
             var chunks = EvtxRepair.Inspect(filePath);
-            var damaged = chunks.Where(c => !c.Valid && !c.Problem.StartsWith("chunk gol", StringComparison.Ordinal)).ToList();
+            var damaged = chunks.Where(c => c.Damaged).ToList();
+            var notes = new List<string>();
             var name = Path.GetFileName(filePath);
             if (damaged.Count > 0)
             {
@@ -42,10 +46,14 @@ namespace LogAnalyzer.Infrastructure
                 work = WorkFolders.NewWorkDirectory(filePath, "evtx_repair");
                 var repaired = Path.Combine(work, name);
                 var r = EvtxRepair.Repair(filePath, repaired);
-                LastRepairNote = $"{damaged.Count} chunk-uri corupte eliminate ({r.KeptChunks}/{r.TotalChunks} păstrate); lipsesc RecordID " +
-                                 string.Join(", ", damaged.Take(10).Select(c => $"{c.FirstRecordId}–{c.LastRecordId}"));
+                var numbered = damaged.Where(c => c.FirstRecordId >= 0 && c.LastRecordId >= c.FirstRecordId && c.LastRecordId > 0).ToList();
+                notes.Add($"{damaged.Count} chunk-uri corupte eliminate ({r.KeptChunks}/{r.TotalChunks} păstrate); " + (numbered.Count == 0
+                    ? "ce înregistrări lipsesc nu se știe"
+                    : "lipsesc RecordID " + string.Join(", ", numbered.Take(10).Select(c => $"{c.FirstRecordId}–{c.LastRecordId}")) + (numbered.Count > 10 ? $" și încă {numbered.Count - 10} intervale" : "")));
                 filePath = repaired;
             }
+            notes.AddRange(new[] { EvtxRepair.Miscounted(chunks), EvtxRepair.Hidden(chunks), EvtxRepair.Unchecked(chunks) }.OfType<string>());
+            LastRepairNote = string.Join("; ", notes);
             LastAnnouncedRecords = Announced(chunks);
             var descriptions = new EventDescriptions();
             var log = new PartedLog<ParsedEvent>(() => new WindowsLogReader(filePath, descriptions), ev => ev.XmlData ?? "", name,

@@ -67,6 +67,9 @@ public sealed class MotorHostTests : IDisposable
         Assert.Equal(40, (int)Marshal.OffsetOf<MotorNative.ExtendedLimits>(nameof(MotorNative.ExtendedLimits.ActiveProcessLimit)));
         Assert.Equal(112, (int)Marshal.OffsetOf<MotorNative.ExtendedLimits>(nameof(MotorNative.ExtendedLimits.ProcessMemoryLimit)));
         Assert.Equal(16, Marshal.SizeOf<MotorNative.SidAndAttributes>());               // SID_AND_ATTRIBUTES
+        Assert.Equal(24, Marshal.SizeOf<MotorNative.SecurityCapabilities>());           // SECURITY_CAPABILITIES
+        Assert.Equal(8, (int)Marshal.OffsetOf<MotorNative.SecurityCapabilities>(nameof(MotorNative.SecurityCapabilities.Capabilities)));
+        Assert.Equal(16, (int)Marshal.OffsetOf<MotorNative.SecurityCapabilities>(nameof(MotorNative.SecurityCapabilities.CapabilityCount)));
     }
 
     [Theory]

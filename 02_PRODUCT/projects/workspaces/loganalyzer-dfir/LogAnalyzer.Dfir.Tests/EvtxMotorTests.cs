@@ -1,4 +1,5 @@
 using System.Diagnostics.Eventing.Reader;
+using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Motor;
 using LogAnalyzer.Dfir.Windows.Parsers;
@@ -88,13 +89,18 @@ public sealed class EvtxMotorTests : IDisposable
         public void Dispose() => Closed = true;
     }
 
-    private static MotorRecord Frame(Values v, uint offset = 512) => new((ulong)(v.RecordId ?? 0), (ulong)(v.FileTime ?? 0), 0, offset, v.Xml);
+    /// <summary>The place of a record in <see cref="Log"/>.</summary>
+    private static uint At(int index) => 512 + (uint)index * EvtxTestLog.RecordBytes;
 
-    /// <summary>A log that passes the checks before the reading: a header and one empty chunk (optionally cut).</summary>
-    private string Log(int bytes = 4096 + 65536)
+    private static MotorRecord Frame(Values v, int index = 0) => new((ulong)(v.RecordId ?? 0), (ulong)(v.FileTime ?? 0), 0, At(index), v.Xml);
+
+    /// <summary>A log with one chunk that has so many records (the application counts them; what they say comes from the readers here), and after it a chunk that is cut.</summary>
+    private string Log(int records = 0, int cut = 0) => File(EvtxTestLog.Of(records == 0 ? new byte[65536] : EvtxTestLog.Records(records)), cut);
+
+    private string File(byte[] log, int cut = 0)
     {
         var path = Path.Combine(_dir, "Security.evtx");
-        File.WriteAllBytes(path, new byte[bytes]);
+        System.IO.File.WriteAllBytes(path, [.. log, .. new byte[cut]]);
         return path;
     }
 
@@ -109,7 +115,7 @@ public sealed class EvtxMotorTests : IDisposable
 
     /// <summary>The engine gives <paramref name="frames"/> and ends as told; Windows has <paramref name="windows"/>.</summary>
     private (ParseResult Result, List<TimelineEvent> Events) WithMotor(IEnumerable<MotorFrame> frames, Exception? end, params object[] windows) =>
-        Parse(new EvtxParser((_, _) => new FakeMotor(frames, end), _ => new FakeWindows(windows), _ => new FakeWindows(windows)), Log());
+        Parse(new EvtxParser((_, _) => new FakeMotor(frames, end), _ => new FakeWindows(windows), _ => new FakeWindows(windows)), Log(Math.Max(frames.Count(f => f is MotorRecord), windows.Length)));
 
     /// <summary>Every field of every event.</summary>
     private static void Same(IReadOnlyList<TimelineEvent> expected, IReadOnlyList<TimelineEvent> actual)
@@ -153,7 +159,7 @@ public sealed class EvtxMotorTests : IDisposable
     [Fact]
     public void Each_value_of_the_event_is_the_one_in_the_xml()
     {
-        var (_, events) = WithMotor([Frame(OfLogon), Frame(OfClassic, 600), Frame(OfCleared, 700), Frame(OfBare, 800)], null, OfClassic, OfCleared);
+        var (_, events) = WithMotor([Frame(OfLogon), Frame(OfClassic, 1), Frame(OfCleared, 2), Frame(OfBare, 3)], null, OfClassic, OfCleared);
         var e = events[0];
         Assert.Equal(new DateTimeOffset(2023, 1, 1, 10, 0, 0, TimeSpan.Zero).AddTicks(1234567), e.Time.Utc);
         Assert.Equal(DateTime.FromFileTime(Time("2023-01-01T10:00:00.1234567Z")).ToString("o"), e.Time.Raw);
@@ -201,7 +207,7 @@ public sealed class EvtxMotorTests : IDisposable
         var xml = Logon.Replace(good, bad);
         if (bad == "<Sistem>") xml = xml.Replace("</System>", "</Sistem>");
         if (bad == "<Alt ") xml = xml.Replace("</Event>", "</Alt>");
-        var (result, events) = WithMotor([Frame(OfClassic), Frame(OfLogon with { Xml = xml }, 600), Frame(OfCleared, 700)], null, OfClassic, OfLogon, OfCleared);
+        var (result, events) = WithMotor([Frame(OfClassic), Frame(OfLogon with { Xml = xml }, 1), Frame(OfCleared, 2)], null, OfClassic, OfLogon, OfCleared);
         var (byWindows, windows) = WithWindowsOnly(OfClassic, OfLogon, OfCleared);
         Same(windows, events);
         Assert.Contains("nu a putut fi folosită", Assert.Single(result.Gaps.Except(byWindows.Gaps)).Reason);
@@ -239,7 +245,7 @@ public sealed class EvtxMotorTests : IDisposable
         // records of the same second, and numbers that start again in the middle: only a number together with its time names one record
         object[] log = [Numbered(1), Numbered(2), Numbered(3), Numbered(1, "2023-01-02T10:00:00Z"), Numbered(2, "2023-01-02T10:00:00Z"), Numbered(4)];
         var (byWindows, windows) = WithWindowsOnly(log);
-        var (result, events) = WithMotor(log.Take(given).Select((r, i) => Frame((Values)r, 512 + (uint)i)), new MotorException("nu a mai trimis nimic timp de 60 de secunde"), log);
+        var (result, events) = WithMotor(log.Take(given).Select((r, i) => Frame((Values)r, i)), new MotorException("nu a mai trimis nimic timp de 60 de secunde"), log);
         Same(windows, events);
         Assert.Equal(["1", "2", "3", "1;occurrence=2", "2;occurrence=2", "4"], Locators(events));
 
@@ -255,7 +261,7 @@ public sealed class EvtxMotorTests : IDisposable
     public void What_the_engine_cannot_read_is_read_by_windows_in_its_place()
     {
         object[] log = [Numbered(1), Numbered(2), Numbered(3)];
-        var frames = new MotorFrame[] { Frame((Values)log[0]), new MotorProblem(0, 600, 2, 2, MotorProblemCode.BinaryXml, "value type 0x33"), Frame((Values)log[2], 700) };
+        var frames = new MotorFrame[] { Frame((Values)log[0]), new MotorProblem(0, At(1), 2, 2, MotorProblemCode.BinaryXml, "value type 0x33"), Frame((Values)log[2], 2) };
         var (result, events) = WithMotor(frames, null, log);
         Assert.Equal(["1", "2", "3"], Locators(events));
         Assert.Contains("nu a putut citi înregistrarea 2 (conținut pe care nu îl înțelege)", Assert.Single(result.Gaps).Reason);
@@ -267,10 +273,180 @@ public sealed class EvtxMotorTests : IDisposable
     {
         object[] log = [Numbered(1), WindowsError.New(), Numbered(3) with { Unreadable = WindowsError.New() }, Numbered(4)];
         var (byWindows, windows) = WithWindowsOnly(log);
-        var (result, events) = WithMotor([Frame(Numbered(1)), new MotorProblem(0, 600, 2, 2, MotorProblemCode.RecordHeader, "size")], null, log);
+        var (result, events) = WithMotor([Frame(Numbered(1)), new MotorProblem(0, At(1), 2, 2, MotorProblemCode.RecordHeader, "size")], null, log);
         Same(windows, events);
         Assert.Equal((EvidenceStatus.Partial, 1), (result.Status, result.MalformedRecords));
         Assert.Equal(byWindows.Gaps, result.Gaps.Where(g => !g.Artifact.StartsWith("Citirea", StringComparison.Ordinal)));
+        Assert.Contains("înregistrări care nu au putut fi citite: 1 (una după record 1)", Assert.Single(byWindows.Gaps).Reason);
+
+        // the note about the two readers does not say that nothing is missing
+        var note = Assert.Single(result.Gaps, g => g.Artifact == "Citirea jurnalului Security");
+        Assert.Equal(EvidenceStatus.Partial, note.Status);
+        Assert.Contains("restul jurnalului a fost citit cu cititorul Windows, dar 1 înregistrare nu a putut fi citită nici de el", note.Reason);
+        Assert.DoesNotContain("Nicio înregistrare nu lipsește", note.Impact);
+    }
+
+    // ---- a record that disappears ----
+
+    [Fact]
+    public void An_engine_that_leaves_out_a_record_is_not_believed()
+    {
+        object[] log = [Numbered(1), Numbered(2), Numbered(3)];
+        var (_, windows) = WithWindowsOnly(log);
+        void Whole((ParseResult Result, List<TimelineEvent> Events) read, string reason)
+        {
+            Same(windows, read.Events);
+            var note = Assert.Single(read.Result.Gaps);
+            Assert.Equal(EvidenceStatus.Success, note.Status);                                   // Windows had all of them
+            Assert.Contains(reason, note.Reason);
+            Assert.Equal((EvidenceStatus.Success, 3), (read.Result.Status, read.Result.Records));
+        }
+        Whole(WithMotor([Frame(Numbered(1)), Frame(Numbered(3), 2)], null, log), $"a sărit înregistrarea de la poziția {At(1)} din chunk-ul 0");
+        Whole(WithMotor([Frame(Numbered(1)), Frame(Numbered(2), 1)], null, log), $"a sărit înregistrarea de la poziția {At(2)} din chunk-ul 0");
+        Whole(WithMotor([], null, log), $"a sărit înregistrarea de la poziția {At(0)} din chunk-ul 0");                                              // „the log is empty”
+    }
+
+    [Fact]
+    public void A_record_that_only_the_engine_gave_and_one_that_windows_passes_over_are_said_with_their_numbers()
+    {
+        // the engine gave 1 and 2 and stopped, Windows has 1 and 3
+        var (result, events) = WithMotor([Frame(Numbered(1)), Frame(Numbered(2), 1)], new MotorException("s-a oprit"), Numbered(1), Numbered(3));
+        Assert.Equal(["1", "2", "3"], Locators(events));
+        var note = Assert.Single(result.Gaps);
+        Assert.Equal(EvidenceStatus.Partial, note.Status);
+        Assert.Contains("1 înregistrare dată de motorul rapid nu există pentru el (păstrate în cronologie, neconfirmate)", note.Reason);
+
+        // the file has three records, Windows gives two and says nothing: with the engine and without it
+        var windows = new object[] { Numbered(1), Numbered(3) };
+        var parser = new EvtxParser((_, _) => new FakeMotor([Frame(Numbered(1))], new MotorException("s-a oprit")), _ => new FakeWindows(windows), _ => new FakeWindows(windows));
+        var (passed, _) = Parse(parser, Log(3));
+        Assert.Contains("dar 1 înregistrare a fost sărită de el fără explicație", Assert.Single(passed.Gaps).Reason);
+        Assert.Equal((EvidenceStatus.Partial, 2, 1), (passed.Status, passed.Records, passed.MalformedRecords));
+        var (alone, _) = Parse(new EvtxParser(null, _ => new FakeWindows(windows), _ => throw new InvalidOperationException()), Log(3));
+        Assert.Equal((EvidenceStatus.Partial, "cititorul Windows a sărit fără explicație 1 înregistrare din cele 3 ale fișierului"), (alone.Status, Assert.Single(alone.Gaps).Reason));
+    }
+
+    [Fact]
+    public void The_records_that_windows_cannot_read_have_names_also_when_the_reading_ends_with_an_error()
+    {
+        IEnumerable<object> Endless() { yield return Numbered(7); while (true) yield return WindowsError.New(); }
+        var (result, events) = Parse(new EvtxParser(null, _ => new FakeWindows(Endless().Take(5000)), _ => throw new InvalidOperationException()), Log(2));
+        Assert.Single(events);
+        Assert.Contains("prea multe înregistrări la rând nu pot fi citite", result.Error);
+        Assert.Contains("înregistrări care nu au putut fi citite: 1001 (una după record 7)", Assert.Single(result.Gaps).Reason);
+        var (first, _) = WithWindowsOnly(WindowsError.New(), Numbered(2));
+        Assert.Contains("1 (una înainte de prima înregistrare citită)", Assert.Single(first.Gaps).Reason);
+    }
+
+    [Fact]
+    public void A_date_past_the_year_9999_is_asked_from_windows_and_never_shown_as_another_year()
+    {
+        // year 12023: the text of the engine, like the one of Windows, has only its last four digits
+        long far = Time("2023-01-01T00:00:00Z") + 3652425L * TimeSpan.TicksPerDay;
+        var record = Numbered(2) with { FileTime = far };
+        Assert.Throws<ArgumentOutOfRangeException>(() => record.TimeCreated);                     // what the Windows reader does with it
+        var (result, events) = WithMotor([Frame(Numbered(1)), Frame(record, 1), Frame(Numbered(3), 2)], null, Numbered(1), record, Numbered(3));
+        Assert.Equal(["1", "3"], Locators(events));
+        Assert.Contains(result.Gaps, g => g.Reason.Contains("înregistrări care nu au putut fi citite: 1 (record 2)", StringComparison.Ordinal));
+        Assert.Contains(result.Gaps, g => g.Status == EvidenceStatus.Partial && g.Reason.Contains("a dat pentru înregistrarea 2 o dată de după anul 9999", StringComparison.Ordinal));
+        Assert.Equal((EvidenceStatus.Partial, 1), (result.Status, result.MalformedRecords));
+    }
+
+    // ---- what the chunks show ----
+
+    private static AntiForensicCheck Af02(ParseResult result, List<TimelineEvent> events) => AntiForensics.Evaluate(events, result.Gaps, evtxFiles: 1).Single(c => c.Id == "AF02");
+
+    /// <summary>The engine and Windows both give the records 1..n.</summary>
+    private (ParseResult Result, List<TimelineEvent> Events) ParseLog(byte[] log, int records)
+    {
+        var values = Enumerable.Range(1, records).Select(i => Numbered(i)).ToArray();
+        return Parse(new EvtxParser((_, _) => new FakeMotor(values.Select((v, i) => Frame(v, i))), _ => new FakeWindows(values), _ => new FakeWindows(values)), File(log));
+    }
+
+    [Theory]
+    [InlineData(0xFFFFFFFFu)]                       // as in the published Security log
+    [InlineData(0u)]                                // as in other logs
+    public void A_chunk_prepared_to_be_used_next_is_no_damage(uint checksum)
+    {
+        // the bytes are those of chunk 480 of the published log: the checksum that Windows wrote in its header
+        var published = EvtxTestLog.Prepared(62032);
+        Assert.Equal(0x0FA8CD97u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(published.AsSpan(124)));
+        var chunk = LogAnalyzer.Dfir.IO.EvtxRepair.Inspect(File(EvtxTestLog.Of(EvtxTestLog.Records(3), published)))[1];
+        Assert.Equal((false, false, "chunk gol (pregătit pentru scriere)"), (chunk.Valid, chunk.Damaged, chunk.Problem));
+
+        var (result, events) = ParseLog(EvtxTestLog.Of(EvtxTestLog.Records(3), EvtxTestLog.Prepared(4, checksum)), 3);
+        Assert.Empty(result.Gaps);
+        Assert.Equal((EvidenceStatus.Success, 3, 0), (result.Status, result.Records, result.MalformedRecords));
+        Assert.Equal((AntiForensicResult.NotDetected, "Toate fișierele EVTX parsate au trecut verificarea structurii (antet, chunk-uri, CRC)."), (Af02(result, events).Result, Af02(result, events).Reason));
+    }
+
+    [Fact]
+    public void Bytes_behind_a_chunk_that_calls_itself_empty_are_said()
+    {
+        var used = EvtxTestLog.Prepared(4);
+        used[60_000] = 1;
+        var (result, events) = ParseLog(EvtxTestLog.Of(EvtxTestLog.Records(3), used), 3);
+        Assert.Contains("1 chunk-uri corupte eliminate: #1 (marcat gol, dar cu date după antet)", Assert.Single(result.Gaps).Reason);
+        Assert.Equal((EvidenceStatus.Partial, AntiForensicResult.Detected), (result.Status, Af02(result, events).Result));
+
+        // its checksums are good and a whole record stands behind the header, as in a published copy of a log that was open: not damage, but not „empty” either
+        var hidden = EvtxTestLog.Prepared(4, 0);
+        EvtxTestLog.Records(1, first: 4).AsSpan(512, 64).CopyTo(hidden.AsSpan(512));
+        var (open, _) = ParseLog(EvtxTestLog.Of(EvtxTestLog.Records(3), hidden), 3);
+        Assert.Equal("chunk marcat gol, cu înregistrări după antet: 1 (#1); înregistrările acelea nu au fost citite", Assert.Single(open.Gaps).Reason);
+        Assert.Equal((EvidenceStatus.Partial, 3, 1), (open.Status, open.Records, open.MalformedRecords));
+        Assert.Equal(AntiForensicResult.Undetermined, Af02(open, events).Result);
+        Assert.StartsWith("Nedeterminat: Security.evtx: chunk marcat gol", Af02(open, events).Reason);
+    }
+
+    [Fact]
+    public void A_header_that_counts_more_records_than_its_chunk_has_is_said_although_the_checksums_are_good()
+    {
+        var c = EvtxTestLog.Records(3);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(48), 512 + EvtxTestLog.RecordBytes);      // the free space now begins after the first record
+        EvtxTestLog.Seal(c);
+        var (result, events) = ParseLog(EvtxTestLog.Of(c), 1);
+        var gap = Assert.Single(result.Gaps);
+        Assert.Equal("antet de chunk care numără alte înregistrări decât are chunk-ul: 1 (#0: antetul numără 3, chunk-ul are 1 înregistrare)", gap.Reason);
+        Assert.Equal((EvidenceStatus.Partial, 1, 2), (result.Status, result.Records, result.MalformedRecords));
+        Assert.Equal(AntiForensicResult.Detected, Af02(result, events).Result);
+
+        // numbers that no chunk can have
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(c.AsSpan(16), long.MaxValue);
+        EvtxTestLog.Seal(c);
+        var (impossible, _) = ParseLog(EvtxTestLog.Of(c), 1);
+        Assert.Contains("#0: numerele din antet sunt imposibile, chunk-ul are 1 înregistrare", Assert.Single(impossible.Gaps).Reason);
+        Assert.Equal(1, impossible.MalformedRecords);
+    }
+
+    [Fact]
+    public void A_log_without_checksums_is_read_and_the_reader_is_told_that_a_change_would_not_be_seen()
+    {
+        // flag 4 („no checksums”) in the chunk, as in a published Application log that Windows reads
+        var c = EvtxTestLog.Records(2);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(120), 5);
+        c.AsSpan(52, 4).Clear();
+        c.AsSpan(124, 4).Clear();
+        var (result, events) = ParseLog(EvtxTestLog.Of(c), 2);
+        var gap = Assert.Single(result.Gaps);
+        Assert.StartsWith("jurnal fără sume de control (CRC) în 1 din 1 chunk-uri", gap.Reason);
+        Assert.Equal((EvidenceStatus.Partial, EvidenceStatus.Success, 2), (gap.Status, result.Status, result.Records));
+        Assert.Equal(AntiForensicResult.Undetermined, Af02(result, events).Result);
+        // the check for a shortened log looked at something else, and says what
+        Assert.Equal("Niciun fișier EVTX parsat nu este mai scurt decât spune antetul lui.", AntiForensics.Evaluate(events, result.Gaps, evtxFiles: 1).Single(x => x.Id == "AF03").Reason);
+    }
+
+    [Fact]
+    public void A_log_in_which_every_chunk_is_damaged_is_corrupt_and_not_only_refused()
+    {
+        var c = EvtxTestLog.Records(2);
+        c[600] ^= 1;
+        var (result, events) = ParseLog(EvtxTestLog.Of(c), 0);
+        Assert.Equal(EvidenceStatus.Failed, result.Status);
+        var gap = Assert.Single(result.Gaps);
+        Assert.Equal((EvidenceStatus.Failed, AntiForensicResult.Detected), (gap.Status, Af02(result, events).Result));
+        Assert.Contains("RecordID 1–2", gap.Reason);
+        Assert.Empty(result.DerivedOutputs);
     }
 
     [Fact]
@@ -280,7 +456,7 @@ public sealed class EvtxMotorTests : IDisposable
         var broken = Numbered(2) with { Xml = Numbered(2).Xml.Replace("</Event>", "") };
         object[] log = [Numbered(1), broken, Numbered(3), Numbered(4)];
         var (byWindows, windows) = WithWindowsOnly(log);
-        var (result, events) = WithMotor(log.Select((r, i) => Frame((Values)r, 512 + (uint)i)), null, log);
+        var (result, events) = WithMotor(log.Select((r, i) => Frame((Values)r, i)), null, log);
         Same(windows, events);
         Assert.Equal(["1", "2", "3", "4"], Locators(events));
         Assert.Equal((4, "unavailable", "4 2023-01-01T10:00:00Z"), (result.Records, events[1].Fields["_xml"], events[3].Fields["N"]));
@@ -290,7 +466,7 @@ public sealed class EvtxMotorTests : IDisposable
         Assert.Equal(lost, Assert.Single(byWindows.Gaps));
 
         // a record that Windows does not even give: counted, and the ones after it are read
-        var (refused, after) = WithMotor([Frame(Numbered(1)), Frame(broken, 600), Frame(Numbered(3), 700)], null, Numbered(1), WindowsError.New(), Numbered(3));
+        var (refused, after) = WithMotor([Frame(Numbered(1)), Frame(broken, 1), Frame(Numbered(3), 2)], null, Numbered(1), WindowsError.New(), Numbered(3));
         Assert.Equal(["1", "3"], Locators(after));
         Assert.Equal((EvidenceStatus.Partial, 1), (refused.Status, refused.MalformedRecords));
     }
@@ -300,7 +476,7 @@ public sealed class EvtxMotorTests : IDisposable
     {
         object[] log = [Numbered(1), Numbered(2)];
         Assert.Equal("cititorul Windows", WithWindowsOnly(log).Result.Reader);
-        Assert.Equal("motorul rapid LogAnalyzer.Motor", WithMotor(log.Select((r, i) => Frame((Values)r, 512 + (uint)i)), null, log).Result.Reader);
+        Assert.Equal("motorul rapid LogAnalyzer.Motor", WithMotor(log.Select((r, i) => Frame((Values)r, i)), null, log).Result.Reader);
         Assert.Equal("motorul rapid LogAnalyzer.Motor, apoi cititorul Windows", WithMotor([Frame((Values)log[0])], new MotorException("s-a oprit"), log).Result.Reader);
         Assert.Equal("cititorul Windows", WithMotor([], new MotorException("s-a oprit"), log).Result.Reader);   // stopped before the first record
         var refused = new EvtxParser((_, _) => throw new MotorException("o politică a stației nu permite pornirea lui"), _ => new FakeWindows(log), _ => throw new InvalidOperationException());
@@ -311,8 +487,8 @@ public sealed class EvtxMotorTests : IDisposable
     public void The_cut_end_of_a_file_is_said_once_and_does_not_stop_the_engine()
     {
         var problem = new MotorProblem(1, 0, 0, 0, MotorProblemCode.FileEndsEarly, "the file ends inside the chunk");
-        var parser = new EvtxParser((_, _) => new FakeMotor([Frame(Numbered(1)), problem, Frame(Numbered(2), 700)]), _ => throw WindowsError.New(), _ => throw new InvalidOperationException());
-        var (result, events) = Parse(parser, Log(4096 + 65536 + 1000));
+        var parser = new EvtxParser((_, _) => new FakeMotor([Frame(Numbered(1)), problem, Frame(Numbered(2), 1)]), _ => throw WindowsError.New(), _ => throw new InvalidOperationException());
+        var (result, events) = Parse(parser, Log(2, cut: 1000));
         Assert.Equal(["1", "2"], Locators(events));
         Assert.StartsWith(LogAnalyzer.Dfir.Analysis.AntiForensics.TruncatedMarker, Assert.Single(result.Gaps).Reason);
         Assert.Equal(EvidenceStatus.Partial, result.Status);
@@ -327,7 +503,7 @@ public sealed class EvtxMotorTests : IDisposable
     public void When_windows_cannot_finish_the_log_the_note_does_not_say_that_it_did()
     {
         var parser = new EvtxParser((_, _) => new FakeMotor([Frame(Numbered(1))], new MotorException("s-a oprit")), _ => throw WindowsError.New(), _ => throw new InvalidOperationException());
-        var (result, events) = Parse(parser, Log());
+        var (result, events) = Parse(parser, Log(2));
         Assert.Single(events);
         Assert.Contains("Windows refuză fișierul", result.Error);
         var note = Assert.Single(result.Gaps);
@@ -361,10 +537,10 @@ public sealed class EvtxMotorTests : IDisposable
         {
             yield return Frame(Numbered(1));
             stop.Cancel();
-            yield return Frame(Numbered(2), 600);
+            yield return Frame(Numbered(2), 1);
         }
         var parser = new EvtxParser((_, _) => motor = new FakeMotor(Frames()), _ => throw new InvalidOperationException("Windows nu trebuia pornit"), _ => throw new InvalidOperationException());
-        var (result, _) = Parse(parser, Log(), ct: stop.Token);
+        var (result, _) = Parse(parser, Log(2), ct: stop.Token);
         Assert.Contains("Oprit de utilizator", result.Error);
         Assert.Empty(result.Gaps);
         Assert.True(motor!.Closed);
@@ -378,9 +554,9 @@ public sealed class EvtxMotorTests : IDisposable
         object[] log = [Numbered(1), Numbered(2, provider: "msiinstaller"), Numbered(3), Numbered(4, provider: "User32"), Numbered(5)];
         int opened = 0;
         FakeWindows? texts = null;
-        EvtxParser With(object[] records) => new((_, _) => new FakeMotor(records.Select((r, i) => Frame((Values)r, 512 + (uint)i))), _ => throw new InvalidOperationException("nu era nevoie"),
+        EvtxParser With(object[] records) => new((_, _) => new FakeMotor(records.Select((r, i) => Frame((Values)r, i))), _ => throw new InvalidOperationException("nu era nevoie"),
             _ => { opened++; return texts = new FakeWindows(records); });
-        var (result, events) = Parse(With(log), Log());
+        var (result, events) = Parse(With(log), Log(log.Length));
         Same(WithWindowsOnly(log).Events, events);
         Assert.Equal([false, true, false, true, false], events.Select(e => e.Fields.ContainsKey("_message")));
         Assert.Equal(("textul 2", "textul 4"), (events[1].Fields["_message"], events[3].Fields["_message"]));
@@ -388,7 +564,7 @@ public sealed class EvtxMotorTests : IDisposable
         Assert.Equal((1, 4), (opened, texts!.Taken));                                             // the last record was not needed
         Assert.True(texts.Closed);
 
-        Parse(With([Numbered(1), Numbered(3)]), Log());
+        Parse(With([Numbered(1), Numbered(3)]), Log(2));
         Assert.Equal(1, opened);                                                                 // no such provider, no second reading
     }
 
@@ -396,7 +572,7 @@ public sealed class EvtxMotorTests : IDisposable
     public void A_text_that_windows_does_not_have_leaves_the_fields_as_before()
     {
         object[] log = [Numbered(1, provider: "User32") with { Text = () => throw WindowsError.New() }, Numbered(2, provider: "User32") with { Text = () => null }];
-        var (result, events) = WithMotor(log.Select((r, i) => Frame((Values)r, 512 + (uint)i)), null, log);
+        var (result, events) = WithMotor(log.Select((r, i) => Frame((Values)r, i)), null, log);
         Same(WithWindowsOnly(log).Events, events);
         Assert.All(events, e => Assert.DoesNotContain("_message", e.Fields.Keys));
         Assert.Empty(result.Gaps);
@@ -407,14 +583,14 @@ public sealed class EvtxMotorTests : IDisposable
     {
         // the engine gives a record that Windows does not have: from there Windows alone is believed
         object[] windows = [Numbered(1, provider: "User32"), Numbered(3, provider: "User32"), Numbered(4)];
-        var frames = new[] { Numbered(1, provider: "User32"), Numbered(2, provider: "User32"), Numbered(3, provider: "User32") }.Select((v, i) => Frame(v, 512 + (uint)i));
+        var frames = new[] { Numbered(1, provider: "User32"), Numbered(2, provider: "User32"), Numbered(3, provider: "User32") }.Select((v, i) => Frame(v, i));
         var (result, events) = WithMotor(frames, null, windows);
         Same(WithWindowsOnly(windows).Events, events);
         Assert.Contains("cititorul Windows a dat o altă înregistrare (3)", Assert.Single(result.Gaps).Reason);
 
         // and a second reading that fails has the same end
         var parser = new EvtxParser((_, _) => new FakeMotor(frames), _ => new FakeWindows(windows), _ => throw new UnauthorizedAccessException());
-        Same(WithWindowsOnly(windows).Events, Parse(parser, Log()).Events);
+        Same(WithWindowsOnly(windows).Events, Parse(parser, Log(3)).Events);
     }
 
     // ---- which reader ----

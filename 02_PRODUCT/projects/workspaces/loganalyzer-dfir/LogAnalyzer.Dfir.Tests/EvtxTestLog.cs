@@ -42,6 +42,62 @@ internal static class EvtxTestLog
         return log;
     }
 
+    /// <summary>Makes the checksums of a chunk again after a change, as someone who hides a change would.</summary>
+    public static void Seal(Span<byte> c)
+    {
+        int free = BinaryPrimitives.ReadInt32LittleEndian(c[48..]);
+        BinaryPrimitives.WriteUInt32LittleEndian(c[52..], Crc32.HashToUInt32(c[ChunkHeader..free]));
+        SealHeader(c);
+    }
+
+    public static void SealHeader(Span<byte> c) => BinaryPrimitives.WriteUInt32LittleEndian(c[124..], Crc32.HashToUInt32([.. c[..120], .. c[128..ChunkHeader]]));
+
+    /// <summary>The chunk that Windows prepares to use next, byte for byte as the last one of a published Security log (security_big_sample.evtx, chunk 480); newer logs have 0 for the records checksum.</summary>
+    public static byte[] Prepared(long next, uint recordsChecksum = 0xFFFFFFFF)
+    {
+        var c = new byte[ChunkBytes];
+        "ElfChnk\0"u8.CopyTo(c);
+        BinaryPrimitives.WriteInt64LittleEndian(c.AsSpan(8), next);
+        foreach (int at in new[] { 16, 24, 32 }) BinaryPrimitives.WriteInt64LittleEndian(c.AsSpan(at), -1);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(40), 128);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(48), ChunkHeader);
+        BinaryPrimitives.WriteUInt32LittleEndian(c.AsSpan(52), recordsChecksum);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(120), 1);
+        SealHeader(c);
+        return c;
+    }
+
+    /// <summary>A chunk with whole records of 64 bytes, from place 512 on; only their headers have a meaning.</summary>
+    public static byte[] Records(int count, long first = 1)
+    {
+        var c = new byte[ChunkBytes];
+        "ElfChnk\0"u8.CopyTo(c);
+        foreach (int at in new[] { 8, 24 }) BinaryPrimitives.WriteInt64LittleEndian(c.AsSpan(at), first);
+        foreach (int at in new[] { 16, 32 }) BinaryPrimitives.WriteInt64LittleEndian(c.AsSpan(at), first + count - 1);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(40), 128);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(48), ChunkHeader + count * RecordBytes);
+        for (int i = 0; i < count; i++)
+        {
+            var r = c.AsSpan(ChunkHeader + i * RecordBytes, RecordBytes);
+            BinaryPrimitives.WriteInt32LittleEndian(r, 0x2A2A);
+            BinaryPrimitives.WriteInt32LittleEndian(r[4..], RecordBytes);
+            BinaryPrimitives.WriteInt64LittleEndian(r[8..], first + i);
+            BinaryPrimitives.WriteInt32LittleEndian(r[(RecordBytes - 4)..], RecordBytes);
+        }
+        Seal(c);
+        return c;
+    }
+
+    public const int RecordBytes = 64;
+
+    /// <summary>A log made of these chunks.</summary>
+    public static byte[] Of(params byte[][] chunks)
+    {
+        var log = Write([.. chunks.Select(_ => (IReadOnlyList<Entry>)[])]);
+        for (int i = 0; i < chunks.Length; i++) chunks[i].CopyTo(log, FileHeader + i * ChunkBytes);
+        return log;
+    }
+
     private static void Chunk(IReadOnlyList<Entry> entries, long first, Span<byte> c)
     {
         var chunk = new Bytes();
@@ -89,10 +145,9 @@ internal static class EvtxTestLog
         BinaryPrimitives.WriteInt32LittleEndian(c[40..], 128);
         BinaryPrimitives.WriteInt32LittleEndian(c[44..], last);
         BinaryPrimitives.WriteInt32LittleEndian(c[48..], free);
-        BinaryPrimitives.WriteUInt32LittleEndian(c[52..], Crc32.HashToUInt32(c[ChunkHeader..free]));
         for (int i = 0; i < strings.Length; i++) BinaryPrimitives.WriteInt32LittleEndian(c[(128 + i * 4)..], strings[i]);
         for (int i = 0; i < templates.Length; i++) BinaryPrimitives.WriteInt32LittleEndian(c[(384 + i * 4)..], templates[i]);
-        BinaryPrimitives.WriteUInt32LittleEndian(c[124..], Crc32.HashToUInt32([.. c[..120], .. c[128..ChunkHeader]]));
+        Seal(c);
     }
 
     private static void Event(Markup m) => m.Element("Event", [("xmlns", m.Text("http://schemas.microsoft.com/win/2004/08/events/event"))],

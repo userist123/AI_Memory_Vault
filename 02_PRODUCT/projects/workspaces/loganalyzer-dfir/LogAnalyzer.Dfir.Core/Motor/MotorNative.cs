@@ -5,8 +5,8 @@ using Microsoft.Win32.SafeHandles;
 namespace LogAnalyzer.Dfir.Motor;
 
 /// <summary>
-/// The Windows functions with which the engine is started without rights: names, values and layouts as documented for x64 (the sizes are checked by
-/// MotorHostTests). Nothing is decided here; <see cref="MotorProcess"/> does.
+/// The Windows functions with which the engine is started isolated, with reduced rights: names, values and layouts as documented for x64 (the sizes are
+/// checked by MotorHostTests). Nothing is decided here; <see cref="MotorProcess"/> does.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class MotorNative
@@ -17,7 +17,8 @@ internal static class MotorNative
     public const int StartfUseStdHandles = 0x100;
 
     // PROC_THREAD_ATTRIBUTE_*: ProcThreadAttributeValue(number, thread: no, input: yes, additive: no)
-    public const int AttributeHandleList = 0x0002_0002, AttributeMitigationPolicy = 0x0002_0007, AttributeJobList = 0x0002_000D, AttributeChildProcessPolicy = 0x0002_000E;
+    public const int AttributeHandleList = 0x0002_0002, AttributeMitigationPolicy = 0x0002_0007, AttributeSecurityCapabilities = 0x0002_0009, AttributeJobList = 0x0002_000D,
+                     AttributeChildProcessPolicy = 0x0002_000E;
     public const uint ChildProcessRestricted = 0x1;
 
     // PROCESS_CREATION_MITIGATION_POLICY_*_ALWAYS_ON: 1 << 4n
@@ -32,7 +33,7 @@ internal static class MotorNative
     // token
     public const uint TokenAssignPrimary = 0x1, TokenDuplicate = 0x2, TokenQuery = 0x8, TokenAdjustDefault = 0x80;
     public const uint DisableMaxPrivilege = 0x1;
-    public const int TokenGroups = 2, TokenDefaultDacl = 6, TokenIntegrityLevel = 25;
+    public const int TokenGroups = 2, TokenDefaultDacl = 6, TokenIntegrityLevel = 25, TokenIsAppContainer = 29, TokenCapabilities = 30;
     public const uint GroupIntegrity = 0x20, GenericAll = 0x1000_0000;
 
     public const uint HandleFlagInherit = 0x1;
@@ -78,6 +79,23 @@ internal static class MotorNative
         public IntPtr Sid;
         public uint Attributes;
     }
+
+    /// <summary>SECURITY_CAPABILITIES: the AppContainer of a new process and what it is allowed beyond nothing.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SecurityCapabilities
+    {
+        public IntPtr AppContainerSid, Capabilities;
+        public uint CapabilityCount, Reserved;
+    }
+
+    /// <summary>The identity that belongs to a name; nothing is registered and nothing is written. The answer is an HRESULT, the identity is freed with FreeSid.</summary>
+    [DllImport("userenv.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern int DeriveAppContainerSidFromAppContainerName(string name, out IntPtr sid);
+
+    [DllImport("advapi32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static extern IntPtr FreeSid(IntPtr sid);
 
     [DllImport("kernel32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

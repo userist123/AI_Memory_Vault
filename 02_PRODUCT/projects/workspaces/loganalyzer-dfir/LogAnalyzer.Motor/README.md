@@ -1,8 +1,9 @@
 # Motorul de citire a jurnalelor (LogAnalyzer.Motor)
 
 Citește un jurnal de evenimente Windows (`.evtx`) și scrie, pentru fiecare înregistrare, exact XML-ul pe care îl dă Windows (`EvtRender`,
-`EventRecord.ToXml()`). Lucrează pe toate nucleele, într-un proces separat, pe care aplicația îl pornește fără drepturi. Un jurnal vine de pe o
-stație posibil compromisă: fiecare octet al lui este tratat ca ostil. Scris în Rust, fără cod `unsafe` și fără nicio dependență.
+`EventRecord.ToXml()`). Lucrează pe toate nucleele, într-un proces separat, pe care aplicația îl pornește cu drepturi reduse și, unde Windows
+permite, izolat (AppContainer fără capabilități): fără rețea și fără fișierele utilizatorului. Autotestul aplicației spune care dintre ele este pe stația aceea.
+Un jurnal vine de pe o stație posibil compromisă: fiecare octet al lui este tratat ca ostil. Scris în Rust, fără cod `unsafe` și fără nicio dependență.
 
 ## Contract (fluxul 1)
 
@@ -23,7 +24,8 @@ stație posibil compromisă: fiecare octet al lui este tratat ca ostil. Scris î
 - Ordinea este cea a jurnalului: un jurnal plin continuă peste bucata lui cea mai veche, iar motorul începe cu aceea.
 - **EventRecordID este numărul din XML**, cel pe care îl dă și `EventRecord.RecordId`. Un jurnal exportat sau unul de evenimente redirecționate are în antetele
   înregistrărilor altă numerotare, proprie fișierului; numai cadrele de problemă o folosesc pe aceea, pentru că XML-ul lor nu există.
-- O bucată este citită numai dacă sumele ei de control sunt bune (aceleași reguli ca în `EvtxRepair.cs`). O bucată goală nu este o greșeală.
+- O bucată este citită numai dacă sumele ei de control sunt bune (aceleași reguli ca în `EvtxRepair.cs`). Una care spune că nu are sume de control (indicatorul 4) este
+  citită fără ele, cum face și Windows. O bucată goală nu este o greșeală. Aplicația numără singură înregistrările fiecărei bucăți: una sărită de motor oprește citirea cu el.
 
 ## Limite
 

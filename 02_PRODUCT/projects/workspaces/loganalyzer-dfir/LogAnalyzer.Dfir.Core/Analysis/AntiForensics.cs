@@ -33,6 +33,12 @@ public static class AntiForensics
 {
     /// <summary>Text the EVTX parser puts in the gap of a file whose chunks failed their checksums.</summary>
     public const string CorruptChunksMarker = "chunk-uri corupte eliminate";
+    /// <summary>Text the EVTX parser puts in the gap of a file with a chunk whose header counts other records than the chunk has, although its checksums are good.</summary>
+    public const string MiscountedChunksMarker = "antet de chunk care numără alte înregistrări decât are chunk-ul";
+    /// <summary>Text the EVTX parser puts in the gap of a file whose chunks say that they keep no checksums: it was read, not verified.</summary>
+    public const string NoChecksumsMarker = "jurnal fără sume de control (CRC)";
+    /// <summary>Text the EVTX parser puts in the gap of a file with a chunk that calls itself empty and has records behind its header.</summary>
+    public const string HiddenRecordsMarker = "chunk marcat gol, cu înregistrări după antet";
     /// <summary>Text the EVTX parser puts in the gap of a file shorter than its header says.</summary>
     public const string TruncatedMarker = "EVTX trunchiat";
     /// <summary>Text the EVTX parser puts in the gap of a file whose RecordID sequence goes back (IDs used twice).</summary>
@@ -138,11 +144,18 @@ public static class AntiForensics
         }
 
         // AF02 / AF03 — EVTX corrupted / truncated, as found by the EVTX parser's checks.
-        foreach (var (id, technique, marker) in new[] { ("AF02", "Jurnal EVTX corupt", CorruptChunksMarker), ("AF03", "Jurnal EVTX trunchiat", TruncatedMarker) })
+        // A log that could not be verified (no checksums, records its chunk does not count) is neither whole nor corrupted. Each check says only what it looked at.
+        foreach (var (id, technique, markers, undecided, whole) in new (string, string, string[], string[], string)[]
         {
-            var hits = gaps.Where(g => g.Reason.Contains(marker, StringComparison.Ordinal) || g.Artifact.Contains(marker, StringComparison.Ordinal)).ToList();
-            if (hits.Count > 0) Add(id, technique, "T1070.001", AntiForensicResult.Detected, string.Join("; ", hits.Select(g => $"{g.Artifact}: {g.Reason}")));
-            else if (anyEvtx) Add(id, technique, "T1070.001", AntiForensicResult.NotDetected, "Toate fișierele EVTX parsate au trecut verificarea structurii (antet, chunk-uri, CRC).");
+            ("AF02", "Jurnal EVTX corupt", [CorruptChunksMarker, MiscountedChunksMarker], [NoChecksumsMarker, HiddenRecordsMarker], "Toate fișierele EVTX parsate au trecut verificarea structurii (antet, chunk-uri, CRC)."),
+            ("AF03", "Jurnal EVTX trunchiat", [TruncatedMarker], [], "Niciun fișier EVTX parsat nu este mai scurt decât spune antetul lui."),
+        })
+        {
+            List<EvidenceGap> With(string[] any) => gaps.Where(g => any.Any(m => g.Reason.Contains(m, StringComparison.Ordinal) || g.Artifact.Contains(m, StringComparison.Ordinal))).ToList();
+            string Said(List<EvidenceGap> of) => string.Join("; ", of.Select(g => $"{g.Artifact}: {g.Reason}"));
+            if (With(markers) is { Count: > 0 } hits) Add(id, technique, "T1070.001", AntiForensicResult.Detected, Said(hits));
+            else if (With(undecided) is { Count: > 0 } unverified) Add(id, technique, "T1070.001", AntiForensicResult.Undetermined, "Nedeterminat: " + Said(unverified));
+            else if (anyEvtx) Add(id, technique, "T1070.001", AntiForensicResult.NotDetected, whole);
             else Add(id, technique, "T1070.001", AntiForensicResult.Undetermined, NoEvtx);
         }
 
