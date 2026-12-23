@@ -170,6 +170,37 @@ public sealed class DeviceMonitorUnreadControlTests
         var (d, _) = Report(File_(b), Audit([b], [UnreadSince(T0, id)], stick: T0.AddHours(1), gone: T0.AddHours(2)), from, to);
         Assert.Equal(ControlStatus.Neconform, d.Status);
         Assert.Contains(d.Evidence, e => e.StartsWith("NECONFORM:") && e.Contains(StickName) && e.Contains("rând șters"));
+        // the same with nothing left in the file: no sentence says that nothing was seen or that there was no alert
+        var alone = Audit([b], [UnreadSince(T0, id)], stick: T0.AddHours(1), gone: T0.AddHours(2));
+        var (bare, _) = Report(new DeviceJournal { Runs = [b.Copy()] }, alone with { Devices = [.. alone.Devices.Where(x => x.Identity == Stick)] }, from, to);
+        Assert.Equal(ControlStatus.Neconform, bare.Status);
+        Assert.DoesNotContain("nu a văzut niciun", bare.Detail);
+        Assert.Contains("o alertă în perioadă (1 critică)", bare.Detail);
+    }
+
+    /// <summary>The same through a real sealed audit: the records as the running monitor writes them, read back by the reader the control uses.</summary>
+    [Fact]
+    public void The_records_of_a_real_sealed_audit_name_the_stick_its_user_and_the_violation()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "p3-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var svc = new AuthService(dir);
+            var at = DateTimeOffset.UtcNow;
+            const string user = @"LAB-PC\user";
+            svc.AuditOperation(null, OperationAudit.DeviceMonitorStarted, OperationAudit.DeviceMonitorRunDetail("A", "pornit"));
+            svc.AuditOperation(null, OperationAudit.DeviceMonitorGap, OperationAudit.DeviceMonitorGapDetail("A", at, at, DeviceJournalStore.UnreadSince));
+            svc.AuditOperation(null, OperationAudit.DeviceFirstSeen, OperationAudit.DeviceFirstSeenDetail(Stick, "UsbStorage", StickName, "FAKESN0009", at, user: user, classifier: DeviceScope.ClassifierVersion));
+            svc.AuditOperation(null, OperationAudit.DeviceStateChanged, OperationAudit.DeviceStateChangedDetail(Stick, "UsbStorage", 0, true));
+            svc.AuditOperation(null, OperationAudit.DeviceAlertCritical, OperationAudit.DeviceAlertCriticalDetail(Stick, "UsbStorage", StickName, NoNumber) + "; user=" + user + "; popup=da");
+            var audit = OperationAudit.ReadDeviceMonitor(svc.AuditPath, svc.VerifyAudit().Status == LogAnalyzer.Dfir.Case.ChainStatus.Valid);
+            Assert.True(audit.ChainValid);
+            var (d, section) = Report(new DeviceJournal(), audit, at.AddHours(-1), at.AddHours(1));
+            AssertJudged(d, section);
+            AssertNoTamperingWord(d);
+            Assert.Contains(d.Evidence, e => e.StartsWith("ÎNCALCĂ REGULA") && e.Contains("utilizator la conectare: " + user) && e.Contains("FAKESN0009") && e.Contains("conectat"));
+        }
+        finally { try { Directory.Delete(dir, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
     }
 
     // ---- the journal held at the time of the control (the older one) ---------------------------------------------------------------------------
@@ -188,6 +219,13 @@ public sealed class DeviceMonitorUnreadControlTests
         Assert.Equal((ControlStatus.Nedeterminat, UndeterminedCause.SursaNecitita), (ok.Status, ok.Cause));
         Assert.Contains(ok.Evidence, e => e.Contains(StickName) && e.Contains("RN-7"));
         Assert.Contains(okSection, l => l.Contains(StickName) && l.Contains("RN-7"));
+        // the file was read but the waiting records were not: nothing compares it with the audit, so the kind and the number written in it do not count
+        var forged = new DeviceJournal();
+        forged.Devices.Add(StickRow(T0.AddHours(1), null, "RN-FALS"));
+        forged.Devices[0].Class = DeviceClass.Mouse;
+        var (unsure, unsureSection) = Report(forged, Audit([a], [], stick: T0.AddHours(1)), T0.AddMinutes(-30), T0.AddHours(6), problem: "Înregistrările în așteptare ale monitorului de dispozitive nu au fost citite: disc plin.");
+        AssertJudged(unsure, unsureSection);
+        Assert.DoesNotContain(unsure.Evidence, e => e.Contains("RN-FALS"));
         // an audit that does not verify proves nothing
         var (broken, _) = Report(new DeviceJournal { UnreadReason = Held }, Audit([a], [], stick: T0.AddHours(1)) with { ChainValid = false }, T0.AddMinutes(-30), T0.AddHours(6), problem: Held);
         Assert.Equal(ControlStatus.Nedeterminat, broken.Status);

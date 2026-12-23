@@ -152,12 +152,16 @@ public static partial class ControlEvaluator
         int forbidden = devices.Count(d => DeviceMonitorReport.ForbiddenSeen(d, isolated, from));
         int duplicate = devices.Count(d => d.DuplicateSerial);
         var parts = new List<string>();
+        var alertsText = $"{Ro.CountFem(s.Alerts.Count, "alertă", "alerte")} în perioadă ({(s.Critical == 1 ? "1 critică" : $"{s.Critical} critice")}){alerts.CountNote}";
         parts.Add(devices.Count == 0
-            ? "Monitorul nu a văzut niciun mediu de stocare sau dispozitiv conectat extern în perioada controlată; absența observațiilor nu dovedește că nu s-a conectat nimic"
+            // „saw nothing” only when the sealed audit does not say otherwise
+            ? sealedAlerts.Count + deviceFindings.Count > 0
+                ? $"Jurnalul monitorului nu are niciun dispozitiv pentru perioada controlată, dar jurnalul sigilat arată că au fost (listate în dovezi); {alertsText}"
+                : "Monitorul nu a văzut niciun mediu de stocare sau dispozitiv conectat extern în perioada controlată; absența observațiilor nu dovedește că nu s-a conectat nimic"
             : $"{Ro.Capitalize(Ro.CountMasc(devices.Count, "dispozitiv văzut", "dispozitive văzute"))} în perioadă ({(connected == 1 ? "1 conectat acum" : $"{connected} conectate acum")}), dintre care {Ro.CountMasc(storage, "mediu de stocare", "medii de stocare")}" +
               (noNumber > 0 ? $", {noNumber} {DeviceMonitorReport.NoRegistration}" : "") + (forbidden > 0 ? $"; {forbidden} dintr-o clasă interzisă pe o stație izolată" : "") +
               (duplicate > 0 ? $"; {duplicate} cu serie duplicată (posibilă clonă)" : "") +
-              $"; {Ro.CountFem(s.Alerts.Count, "alertă", "alerte")} în perioadă ({(s.Critical == 1 ? "1 critică" : $"{s.Critical} critice")}){alerts.CountNote}");
+              $"; {alertsText}");
         var detail = parts[0] + ".";
         if (blind.Count > 0) detail += " " + string.Join(". ", blind.Select(x => x.Text)) + " (absența dispozitivelor de acest fel nu înseamnă că nu s-au conectat).";
         if (deviceFindings.Count > 0)
