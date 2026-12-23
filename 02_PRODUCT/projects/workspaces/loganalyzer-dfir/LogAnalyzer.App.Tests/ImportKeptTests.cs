@@ -27,7 +27,7 @@ public sealed class ImportKeptTests : IDisposable
         _db = new DatabaseService(_dir, [.. Enumerable.Range(1, 32).Select(i => (byte)i)]);
         _db.InitializeDatabase();
         Set("_databaseService", _db);
-        Set("_auditService", new AuditLogService());
+        Set("_auditService", new AuditLogService(Path.Combine(_dir, "jurnal")));
         Set("_triageCsvParser", new LogAnalyzer.Infrastructure.Parsers.TriageCsvParser());
         Set("_evidenceIntake", new LogAnalyzer.UI.Services.EvidenceIntakeService(new LogAnalyzer.UI.Services.SecurePathService(),
             new LogAnalyzer.UI.Services.ChainOfCustodyService(Path.Combine(_dir, "custodie.ndjson"))));
