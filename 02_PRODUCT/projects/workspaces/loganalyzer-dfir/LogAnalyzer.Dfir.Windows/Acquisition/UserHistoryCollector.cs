@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Network;
 using LogAnalyzer.Dfir.Scripting;
@@ -88,7 +89,7 @@ public sealed class UserHistoryCollector : ICollector
             IReadOnlyList<UserProfileEntry> profiles = [];
             try { profiles = _profiles().OrderBy(p => p.KeyName, StringComparer.OrdinalIgnoreCase).ToList(); }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
-            { o.Errors.Add("Istoricul browserelor și PSReadLine: lista profilurilor (ProfileList) nu a putut fi citită (" + ex.Message + "); profilurile nu au fost cercetate."); }
+            { o.Errors.Add("Istoricul browserelor și PSReadLine: lista profilurilor (ProfileList) nu a putut fi citită (" + ErrorText.Of(ex).TrimEnd('.') + "); profilurile nu au fost cercetate."); }
             int taken = 0;
             foreach (var p in profiles)
             {
@@ -134,7 +135,7 @@ public sealed class UserHistoryCollector : ICollector
             names = [.. Directory.EnumerateFiles(folder).Select(Path.GetFileName).OfType<string>().Where(PsReadLineHistoryParser.IsHistoryFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase)];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { o.Errors.Add($"PSReadLine ({p.KeyName}): folderul nu poate fi citit ({ex.Message})."); return; }
+        { o.Errors.Add($"PSReadLine ({p.KeyName}): folderul nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')})."); return; }
         if (names.Count > MaxPsReadLineFilesPerProfile) { o.Errors.Add($"PSReadLine ({p.KeyName}): {names.Count} fișiere *_history.txt; se iau primele {MaxPsReadLineFilesPerProfile}."); names = names[..MaxPsReadLineFilesPerProfile]; }
         int n = 0;
         foreach (var name in names)
@@ -167,7 +168,7 @@ public sealed class UserHistoryCollector : ICollector
                     .Select(d => d.Name).Where(n => n == "Default" || n.StartsWith("Profile ", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal).ToList();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            { o.Errors.Add($"{label}: folderul de profiluri nu poate fi citit ({ex.Message})."); continue; }
+            { o.Errors.Add($"{label}: folderul de profiluri nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')})."); continue; }
             if (profileDirs.Count > MaxBrowserProfilesPerBrowser)
             {
                 o.Errors.Add($"{label}: {profileDirs.Count} profiluri de browser; s-au luat primele {MaxBrowserProfilesPerBrowser}.");
@@ -195,7 +196,7 @@ public sealed class UserHistoryCollector : ICollector
                 .Select(d => d.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        { o.Errors.Add($"{label}: folderul de profiluri nu poate fi citit ({ex.Message})."); return; }
+        { o.Errors.Add($"{label}: folderul de profiluri nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')})."); return; }
         if (profileDirs.Count > MaxBrowserProfilesPerBrowser)
         {
             o.Errors.Add($"{label}: {profileDirs.Count} profiluri de browser; s-au luat primele {MaxBrowserProfilesPerBrowser}.");
@@ -239,7 +240,7 @@ public sealed class UserHistoryCollector : ICollector
         var sideNote = sides.Count > 0 ? $" Copiat împreună cu {string.Join(", ", sides.Select(s => s.Name))} (fișiere copiate pe rând, pot fi din momente diferite)." : " Fără fișier -wal / -journal: ultimele tranzacții pot lipsi.";
         foreach (var s in sides)
             o.Evidence.Add(ctx.Case.RegisterStored(s.Dest, s.Src, source, s.Type, TemporalType.Historical, Name, Version,
-                notes: $"Profil {p.KeyName} ({p.ProfilePath}). Fișier însoțitor {s.Name} al {dbName} ({s.How}); parserul îl pune lângă copia de lucru a bazei."));
+                notes: $"Profil {p.KeyName} ({p.ProfilePath}). Fișier însoțitor {s.Name} al {dbName} ({s.How}); parserul îl pune lângă copia de lucru a bazei sau, dacă nu îl poate folosi, o spune ca gol."));
         o.Evidence.Add(ctx.Case.RegisterStored(dbDest, dbSrc, source, dbType, TemporalType.Historical, Name, Version,
             notes: $"Profil {p.KeyName} ({p.ProfilePath}). Istoric browser {place} ({how}); SHA-256 calculat la colectare. Parserul lucrează pe o copie de lucru." + sideNote));
     }
@@ -274,7 +275,7 @@ public sealed class UserHistoryCollector : ICollector
         detail = "";
         try { File.GetAttributes(path); return Probe.Exists; }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return Probe.Missing; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { detail = ex.Message; return Probe.Unreadable; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { detail = ErrorText.Of(ex).TrimEnd('.'); return Probe.Unreadable; }
     }
 
     /// <summary>
@@ -286,7 +287,7 @@ public sealed class UserHistoryCollector : ICollector
         how = "copiat direct";
         long len;
         try { len = new FileInfo(src).Length; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{label}: nu poate fi citit ({ex.Message})."); return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{label}: nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')})."); return false; }
         if (len == 0) { o.Commands.Add($"{label}: este gol, omis"); return false; }
         if (len > cap) { o.Errors.Add($"{label}: are {len} octeți, peste limita de {cap}; necopiat (lacună: conținutul lui nu este în caz)."); return false; }
         Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
@@ -305,7 +306,7 @@ public sealed class UserHistoryCollector : ICollector
         catch (UnauthorizedAccessException ex)
         {
             TryDelete(dest);
-            o.Errors.Add($"{label}: nu poate fi citit ({ex.Message}); accesul refuzat nu este ocolit prin copia de umbră.");
+            o.Errors.Add($"{label}: nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')}); accesul refuzat nu este ocolit prin copia de umbră.");
             return false;
         }
         catch (IOException ex) when (ex is not FileNotFoundException and not DirectoryNotFoundException && (ex.HResult & 0xFFFF) is 32 or 33)
@@ -317,7 +318,7 @@ public sealed class UserHistoryCollector : ICollector
             if (run.ExitCode != 0 || !File.Exists(dest))
             {
                 TryDelete(dest);
-                o.Errors.Add($"{label}: nu a putut fi citit direct ({ex.Message}) și copierea din copia de umbră a eșuat (cod {run.ExitCode}); fișierul este deschis de un program (închide browserul sau rulează cu drepturi de administrator).");
+                o.Errors.Add($"{label}: nu a putut fi citit direct ({ErrorText.Of(ex).TrimEnd('.')}) și copierea din copia de umbră a eșuat (cod {run.ExitCode}); fișierul este deschis de un program (închide browserul sau rulează cu drepturi de administrator).");
                 return false;
             }
             if (new FileInfo(dest).Length > cap) { TryDelete(dest); o.Errors.Add($"{label}: din copia de umbră depășește limita de {cap} octeți; necopiat."); return false; }
@@ -326,7 +327,7 @@ public sealed class UserHistoryCollector : ICollector
         catch (IOException ex)
         {
             TryDelete(dest);
-            o.Errors.Add($"{label}: nu a putut fi copiat ({ex.Message}).");
+            o.Errors.Add($"{label}: nu a putut fi copiat ({ErrorText.Of(ex).TrimEnd('.')}).");
             return false;
         }
         if (UserArtifactsCollector.ReparseOnPath(src).Length > 0)

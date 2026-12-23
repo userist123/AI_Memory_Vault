@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
 using Microsoft.Data.Sqlite;
@@ -21,7 +22,7 @@ internal static class SearchSqliteCopy
     /// Copies the database into <paramref name="work"/> (and its -wal when it may be applied) and writes the gaps about the journal and the integrity check.
     /// Returns the path of the working copy.
     /// </summary>
-    public static string Prepare(SearchSqliteSpec spec, EvidenceItem item, string fullPath, string work, ParseResult result)
+    public static string Prepare(SearchSqliteSpec spec, EvidenceItem item, string fullPath, string work, ParseResult result, CancellationToken ct)
     {
         var name = spec.DatabaseName;
         var copy = Path.Combine(work, name);
@@ -33,7 +34,8 @@ internal static class SearchSqliteCopy
         // (that one can rebuild a state that never existed and pass every check): the gap below says so whenever a journal is applied.
         SQLitePCL.Batteries_V2.Init();
         // The database alone only has to be sound: its tables may still live in the journal (a database never checkpointed).
-        bool baseOk = QuickCheckOk(spec, copy, requireTables: false);
+        var unsound = QuickCheck(spec, copy, ct, requireTables: false);
+        bool baseOk = unsound is null;
         bool samePair = VouchedPair(spec, item);
         var walPath = fullPath + "-wal";
         bool walThere = File.Exists(walPath);
@@ -49,8 +51,10 @@ internal static class SearchSqliteCopy
         bool applied = false;
         if (tryWal)
         {
-            File.Copy(walPath, copy + "-wal"); File.SetAttributes(copy + "-wal", FileAttributes.Normal);
-            if (QuickCheckOk(spec, copy))
+            string? misfit;
+            try { File.Copy(walPath, copy + "-wal"); File.SetAttributes(copy + "-wal", FileAttributes.Normal); misfit = QuickCheck(spec, copy, ct); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { misfit = "nu a putut fi citit: " + ErrorText.Of(ex).TrimEnd('.'); }
+            if (misfit is null)
             {
                 applied = true;
                 if (!samePair)
@@ -63,7 +67,7 @@ internal static class SearchSqliteCopy
                 foreach (var f in new[] { copy, copy + "-wal", copy + "-shm" }) if (File.Exists(f)) File.Delete(f);
                 File.Copy(fullPath, copy);
                 File.SetAttributes(copy, FileAttributes.Normal);
-                result.Gaps.Add(new EvidenceGap(name + "-wal", EvidenceStatus.Partial, "jurnalul WAL al indexului nu se potrivește cu baza și nu a fost aplicat",
+                result.Gaps.Add(new EvidenceGap(name + "-wal", EvidenceStatus.Partial, misfit == NotSound ? "jurnalul WAL al indexului nu se potrivește cu baza și nu a fost aplicat" : $"jurnalul WAL al indexului nu a fost aplicat: {misfit}",
                     "Ultimele modificări ale indexului, aflate doar în jurnal, pot lipsi", $"{name} și {name}-wal copiate din același instantaneu", "Posibil"));
             }
         }
@@ -72,7 +76,7 @@ internal static class SearchSqliteCopy
                 "Ultimele modificări ale indexului, aflate doar în jurnal, pot lipsi", $"Importați {name} împreună cu {name}-wal din același folder", "Posibil"));
         // the read may still succeed on an unsound database (the damaged page off the query path): say so instead of staying silent
         if (!baseOk && !applied)
-            result.Gaps.Add(new EvidenceGap(name, EvidenceStatus.Partial, "baza nu trece verificarea de integritate SQLite (quick_check)",
+            result.Gaps.Add(new EvidenceGap(name, EvidenceStatus.Partial, unsound!,
                 "Unele intrări pot lipsi sau pot fi citite greșit", "O copie a indexului făcută din aceeași copie de umbră cu jurnalul", "Posibil"));
         return copy;
     }
@@ -133,29 +137,46 @@ internal static class SearchSqliteCopy
     }
 
     /// <summary>Connection string of a working copy (SQLite may write the copy when it replays the journal; the stored evidence is never opened).</summary>
-    public static string ConnectionString(string copy) => $"Data Source={copy};Mode=ReadWrite;Pooling=False";
+    public static string ConnectionString(string copy) => new SqliteConnectionStringBuilder { DataSource = copy, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString();
+
+    private const string NotSound = "baza nu trece verificarea de integritate SQLite (quick_check)";
 
     /// <summary>
-    /// True when the working copy with its -wal opens, passes PRAGMA quick_check and still has the required tables. A journal of another database
-    /// can be internally valid and pass quick_check while replacing the schema, so the tables are checked too. Any SQLite error counts as "does not fit".
+    /// Longest value SQLite may work on during the check. quick_check looks only at the kind of a value, never at a long text itself (tested with 5 MB), so a real database
+    /// passes; it is a second limit behind the refusal of calculated columns below.
     /// </summary>
-    private static bool QuickCheckOk(SearchSqliteSpec spec, string copy, bool requireTables = true)
+    private const int CheckValueBytes = 64 * 1024;
+
+    /// <summary>
+    /// Null when the working copy with its -wal opens, passes PRAGMA quick_check and still has the required tables, otherwise why not. A journal of another database
+    /// can be internally valid and pass quick_check while replacing the schema, so the tables are checked too. Any SQLite error counts as "does not fit".
+    /// The check calculates nothing the file wrote: its CHECK constraints are ignored (<see cref="EvidenceSqlite.Open"/>), and with calculated columns there is no check at all,
+    /// because quick_check would calculate them for every row and the time limit cannot interrupt one SQL function over long values.
+    /// </summary>
+    private static string? QuickCheck(SearchSqliteSpec spec, string copy, CancellationToken ct, bool requireTables = true)
     {
         try
         {
-            using var c = EvidenceSqlite.Open(copy);
+            using var c = EvidenceSqlite.Open(copy, ct: ct);
             RegisterSchemaCollations(c);
             using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT count(*) FROM sqlite_master m, pragma_table_xinfo(m.name) x WHERE m.type = 'table' AND m.rootpage > 0 AND x.hidden = 2";
+            if (cmd.ExecuteScalar() is not 0L) return "integritatea bazei nu a fost verificată: are coloane calculate, iar verificarea SQLite (quick_check) le-ar fi calculat pentru fiecare rând";
+            SQLitePCL.raw.sqlite3_limit(c.Handle, SQLitePCL.raw.SQLITE_LIMIT_LENGTH, CheckValueBytes);
             cmd.CommandText = "PRAGMA quick_check(1)";
-            if (cmd.ExecuteScalar() is not string s || !s.Equals("ok", StringComparison.OrdinalIgnoreCase)) return false;
-            if (!requireTables) return true;
+            if (cmd.ExecuteScalar() is not string s || !s.Equals("ok", StringComparison.OrdinalIgnoreCase)) return NotSound;
+            if (!requireTables) return null;
             // the table names are constants of the parser, passed as parameters
             var marks = string.Join(", ", spec.RequiredTables.Select((_, i) => "$t" + i));
             cmd.CommandText = $"SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ({marks})";
             for (int i = 0; i < spec.RequiredTables.Length; i++) cmd.Parameters.AddWithValue("$t" + i, spec.RequiredTables[i]);
-            return cmd.ExecuteScalar() is long n && n == spec.RequiredTables.Length;
+            return cmd.ExecuteScalar() is long n && n == spec.RequiredTables.Length ? null : NotSound;
         }
-        catch (SqliteException) { return false; }
+        catch (SqliteException ex)
+        {
+            ct.ThrowIfCancellationRequested();
+            return ex.SqliteErrorCode is SQLitePCL.raw.SQLITE_INTERRUPT or SQLitePCL.raw.SQLITE_NOMEM ? $"verificarea de integritate SQLite (quick_check) nu s-a terminat: {EvidenceSqlite.LimitReached(ex)}" : NotSound;
+        }
         finally { SqliteConnection.ClearAllPools(); }
     }
 

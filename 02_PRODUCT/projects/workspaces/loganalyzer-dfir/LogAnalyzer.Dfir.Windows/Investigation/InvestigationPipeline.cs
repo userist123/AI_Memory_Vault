@@ -33,7 +33,7 @@ public static class InvestigationResultAcquisitionExtensions
         r.AcquisitionRuns.Clear();
         r.AcquisitionRunsError = "";
         try { r.AcquisitionRuns.AddRange(AcquisitionRunOverview.Load(ws, ct, knownActualHashes, registeredOutputs)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { r.AcquisitionRunsError = ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { r.AcquisitionRunsError = ErrorText.Of(ex); }
     }
 
     /// <summary>Fills <see cref="InvestigationResult.Custody"/> (tab 9) from the case custody chain. Cancellation propagates; an IO error is kept in <see cref="InvestigationResult.CustodyError"/>.</summary>
@@ -42,7 +42,7 @@ public static class InvestigationResultAcquisitionExtensions
         r.Custody = null;
         r.CustodyError = "";
         try { r.Custody = CustodyOverview.Load(ws, ct); }
-        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException) { r.CustodyError = ex.Message; }   // review: never stop the case from opening
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException) { r.CustodyError = ErrorText.Of(ex); }   // review: never stop the case from opening
     }
 }
 
@@ -358,16 +358,42 @@ public sealed class InvestigationPipeline
         var times = progress is null ? null : new PhaseTimes(progress);
         try { var done = RunCore(r, ws, profile, collect, times, ct, procedureProfile, mediaRegister, usersRegister, systemZone, hashSets); times?.Finish(); return done; }
         catch (OperationCanceledException) { MarkEnded(r, ws, OperationState.Cancelled, "Oprit de operator; rezultatele parțiale nu sunt complete."); throw; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { MarkEnded(r, ws, OperationState.Failed, ex.Message); throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { MarkEnded(r, ws, OperationState.Failed, ErrorText.Of(ex)); throw; }
+        // memory that ran out outside the reading of a file (there it is a gap of that file): the run is recorded as failed too, once the timeline is let go
+        catch (OutOfMemoryException ex) { r.Timeline.Clear(); MarkEnded(r, ws, OperationState.Failed, ErrorText.Of(ex)); throw; }
         // evaluation 2026-11-05: a defect (ArgumentException in the evidence graph) left the case without run_state.json, read later as
         // "starea analizei este necunoscută"; the run is recorded as failed with what happened, then the exception goes on to the caller
-        catch (Exception ex) when (ex is not OutOfMemoryException) { MarkEnded(r, ws, OperationState.Failed, $"Eroare internă în analiză ({ex.GetType().Name}): {ex.Message}"); throw; }
+        catch (Exception ex) { MarkEnded(r, ws, OperationState.Failed, $"Eroare internă în analiză ({ex.GetType().Name}): {ErrorText.Of(ex)}"); throw; }
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     /// <summary>Whether a rules folder still holds at least one rule file (ioc, yara or sigma).</summary>
     internal static bool HasRuleFiles(string root) =>
         new[] { "ioc", "yara", "sigma" }.Select(d => Path.Combine(root, d)).Any(d => Directory.Exists(d) && Directory.EnumerateFiles(d).Any());
+
+    /// <summary>
+    /// One parser over one file. Memory that runs out ends the reading of that file only: what was read of it is let go (it is what fills the memory) and the file is
+    /// Failed, with the gap of <see cref="UnsaidGap"/>; the analysis goes on with the next file. The common base of the parsers turns every exception into a text,
+    /// so the lack of memory is known by the name of the exception or by its Romanian sentence.
+    /// </summary>
+    internal static ParseResult RunParser(IEvidenceParser parser, EvidenceItem ev, string full, ListSink sink, CancellationToken ct)
+    {
+        int mark = sink.Events.Count;
+        var noMemory = ErrorText.Of(new OutOfMemoryException()).TrimEnd('.');
+        ParseResult? read = null;
+        try { read = parser.Parse(ev, full, sink, ct); }
+        catch (OutOfMemoryException) { }
+        if (read is not null && !read.Error.StartsWith(nameof(OutOfMemoryException), StringComparison.Ordinal) && !read.Error.Contains(noMemory, StringComparison.Ordinal)) return read;
+        sink.Events.RemoveRange(mark, sink.Events.Count - mark);
+        GC.Collect();
+        var failed = new ParseResult
+        {
+            EvidenceId = ev.EvidenceId, Parser = parser.Descriptor.ParserId, ParserVersion = parser.Descriptor.Version, ParserStatus = parser.Descriptor.StatusName, Status = EvidenceStatus.Failed,
+            Error = $"citirea fișierului a fost oprită și nimic din el nu a fost păstrat: {noMemory}",
+        };
+        failed.DerivedOutputs.AddRange(read?.DerivedOutputs ?? []);   // already in the case: they still get their line in the custody
+        return failed;
+    }
 
     /// <summary>The general gap of a file that was read in part or not at all; null when nothing is missing, or when the parser already said what is (a gap of its own and no error).</summary>
     internal static EvidenceGap? UnsaidGap(ParseResult pr, string file) =>
@@ -461,7 +487,7 @@ public sealed class InvestigationPipeline
         }
         catch (JsonException ex)
         {
-            r.Gaps.Add(new EvidenceGap(Path.GetFileName(item.StoredPath), EvidenceStatus.Failed, ex.Message, "Faptele stației nu au putut fi citite", "O nouă colectare", "Doar prin reachiziție"));
+            r.Gaps.Add(new EvidenceGap(Path.GetFileName(item.StoredPath), EvidenceStatus.Failed, ErrorText.Of(ex), "Faptele stației nu au putut fi citite", "O nouă colectare", "Doar prin reachiziție"));
             return null;
         }
     }
@@ -477,7 +503,7 @@ public sealed class InvestigationPipeline
             "însoțitor (-wal / -shm) al bazei gather Windows Search: nu se citește separat; parserul îl pune lângă copia de lucru a bazei",
         LogAnalyzer.Dfir.Windows.Acquisition.UserHistoryCollector.ChromiumWalSourceType or LogAnalyzer.Dfir.Windows.Acquisition.UserHistoryCollector.ChromiumJournalSourceType
             or LogAnalyzer.Dfir.Windows.Acquisition.UserHistoryCollector.FirefoxWalSourceType =>
-            "însoțitor (-wal / -journal) al istoricului unui browser: nu se citește separat; parserul îl pune lângă copia de lucru a bazei",
+            "însoțitor (-wal / -journal) al istoricului unui browser: nu se citește separat; parserul îl pune lângă copia de lucru a bazei sau, dacă nu îl poate folosi, o spune ca gol",
         LogAnalyzer.Dfir.Windows.Acquisition.WindowsSearchIndexCollector.EdbSourceType =>
             "Windows.edb (ESE): păstrat doar ca probă; nu există parser pentru el",
         LogAnalyzer.Dfir.Windows.Acquisition.NtfsMetadataCollector.BootSourceType =>
@@ -516,7 +542,7 @@ public sealed class InvestigationPipeline
         {
             try { ws.Audit("acquisition.run_record_failed", $"run={recorder.RunId} {ex.GetType().Name}: {ex.Message}"); }
             catch (Exception ex2) when (ex2 is not OutOfMemoryException) { /* audit unavailable: the gap below still tells the operator; nothing may escape the finally */ }
-            r.Gaps.Add(new EvidenceGap("Fișa colectării", EvidenceStatus.Failed, ex.Message, "Fișa colectării nu a putut fi scrisă; colectarea nu are înregistrare per rulare",
+            r.Gaps.Add(new EvidenceGap("Fișa colectării", EvidenceStatus.Failed, ErrorText.Of(ex), "Fișa colectării nu a putut fi scrisă; colectarea nu are înregistrare per rulare",
                 "Repetarea colectării sau a scrierii fișei", "Posibil"));
         }
     }
@@ -555,13 +581,13 @@ public sealed class InvestigationPipeline
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                     {
-                        o = new CollectorOutcome { Status = EvidenceStatus.Failed, Errors = { ex.Message } };
+                        o = new CollectorOutcome { Status = EvidenceStatus.Failed, Errors = { ErrorText.Of(ex) } };
                         o.Evidence.AddRange(AcquisitionRunRecorder.EvidenceSince(ws, c.Name, start, mark));
                     }
-                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    catch (Exception ex)
                     {
-                        // Review round 2: an unexpected failure still ends the run, but the evidence already stored is not left out of the record.
-                        recorder.AddInterrupted(c.Name, c.Version, EvidenceStatus.Failed, $"{ex.GetType().Name}: {ex.Message}", start, DateTimeOffset.UtcNow, mark);
+                        // Review round 2: an unexpected failure (or the lack of memory) still ends the run, but the evidence already stored is not left out of the record.
+                        recorder.AddInterrupted(c.Name, c.Version, EvidenceStatus.Failed, ErrorText.Of(ex), start, DateTimeOffset.UtcNow, mark);
                         throw;
                     }
                     var end = DateTimeOffset.UtcNow;
@@ -574,7 +600,7 @@ public sealed class InvestigationPipeline
                 }
             }
             catch (OperationCanceledException) { runState = OperationState.Cancelled; runReason = "colectare anulată de operator"; throw; }
-            catch (Exception ex) { runState = OperationState.Failed; runReason = ex.GetType().Name + ": " + ex.Message; throw; }
+            catch (Exception ex) { runState = OperationState.Failed; runReason = ErrorText.Of(ex); throw; }
             finally { CompleteRunRecord(recorder, ws, r, runState, runReason); }
             r.LoadAcquisitionRuns(ws, ct);   // after the finally: a cancelled or failed run keeps its own exception
         }
@@ -654,13 +680,13 @@ public sealed class InvestigationPipeline
             {
                 progress?.Report($"Citire: {Path.GetFileName(ev.StoredPath)} · {LogAnalyzer.Dfir.Language.SourceNames.Of(parser.Descriptor.ParserId)}");
                 var mark = sink.Events.Count;
-                var pr = parser.Parse(ev, full, sink, ct);
+                var pr = RunParser(parser, ev, full, sink, ct);
                 // Derived files a parser kept in the case (e.g. a repaired EVTX, security audit #14) are hashed into custody, linked to their evidence.
                 foreach (var derived in pr.DerivedOutputs)
                 {
                     try { ws.RecordOutput(derived, parser.Descriptor.ParserId, parser.Descriptor.Version, [ev.EvidenceId]); }
                     catch (Exception dex) when (dex is ArgumentException or IOException or UnauthorizedAccessException)
-                    { r.Gaps.Add(new EvidenceGap(derived, EvidenceStatus.Partial, $"proba derivată nu a putut fi înregistrată în custodie: {dex.Message}", "Copia derivată nu are SHA-256 în lanțul de custodie", "Rularea din nou a analizei", "Posibil")); }
+                    { r.Gaps.Add(new EvidenceGap(derived, EvidenceStatus.Partial, $"proba derivată nu a putut fi înregistrată în custodie: {ErrorText.Of(dex)}", "Copia derivată nu are SHA-256 în lanțul de custodie", "Rularea din nou a analizei", "Posibil")); }
                 }
                 pr.ExpectedSha256 = ev.Sha256;
                 pr.SourceSha256Before = pre.Sha256;
@@ -950,7 +976,7 @@ public sealed class InvestigationPipeline
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                r.Gaps.Add(new EvidenceGap(e.OriginalName, EvidenceStatus.Failed, ex.Message, "Executabilul nu a putut fi citit pentru triaj", "Reachiziție", "Posibil"));
+                r.Gaps.Add(new EvidenceGap(e.OriginalName, EvidenceStatus.Failed, ErrorText.Of(ex), "Executabilul nu a putut fi citit pentru triaj", "Reachiziție", "Posibil"));
             }
         }
         // written also when empty, so a run with no executables never leaves an earlier run's list behind
@@ -1027,7 +1053,7 @@ public sealed class InvestigationPipeline
         {
             try { ws.Audit("analysis.run_record_failed", $"{ex.GetType().Name}: {ex.Message}"); }
             catch (Exception ex2) when (ex2 is not OutOfMemoryException) { /* the gap below still tells the operator */ }
-            r.Gaps.Add(new EvidenceGap("Fișa rulării analizei", EvidenceStatus.Failed, ex.Message, "Rularea nu are manifest imuabil; nu poate fi comparată cu altele",
+            r.Gaps.Add(new EvidenceGap("Fișa rulării analizei", EvidenceStatus.Failed, ErrorText.Of(ex), "Rularea nu are manifest imuabil; nu poate fi comparată cu altele",
                 "Reluarea analizei", "Da"));
         }
         var schemaManifest = SchemaManifest.ForRun();

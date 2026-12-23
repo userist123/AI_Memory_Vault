@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
 using Microsoft.Data.Sqlite;
@@ -88,22 +89,24 @@ public sealed class WindowsSearchGatherParser : EvidenceParserBase
         var work = LogAnalyzer.Dfir.IO.WorkFolders.NewWorkDirectory(fullPath, "sqlite");
         try
         {
-            var copy = SearchSqliteCopy.Prepare(Spec, item, fullPath, work, result);
+            var copy = SearchSqliteCopy.Prepare(Spec, item, fullPath, work, result, ct);
             // the moment key is stamped on the events only for a pair the application itself vouches for
             var tap = new SearchSqliteCopy.MomentSink(sink, SearchSqliteCopy.SnapshotKey(Spec, item, fullPath));
             sink = tap;
             try
             {
-                using var c = EvidenceSqlite.Open(copy);
+                using var c = EvidenceSqlite.Open(copy, ct: ct);
                 SearchSqliteCopy.RegisterSchemaCollations(c);
                 Read(c, item, sink, result, ct);
             }
             catch (SqliteException ex)
             {
+                ct.ThrowIfCancellationRequested();
+                var why = EvidenceSqlite.LimitReached(ex) ?? Clip(ErrorText.Of(ex).TrimEnd('.'));
                 // corrupt or incomplete database, another schema: a written gap, never an unchecked exception
-                if (result.Records == 0) { result.Status = EvidenceStatus.Failed; result.Error = $"SQLite: {Clip(ex.Message)}"; }
+                if (result.Records == 0) { result.Status = EvidenceStatus.Failed; result.Error = $"Baza nu a fost citită: {why}."; }
                 else result.MalformedRecords++;
-                result.Gaps.Add(new EvidenceGap(DatabaseFileName, result.Records == 0 ? EvidenceStatus.Failed : EvidenceStatus.Partial, $"baza SQLite nu a putut fi citită până la capăt: {EvidenceSqlite.LimitReached(ex) ?? Clip(ex.Message)}",
+                result.Gaps.Add(new EvidenceGap(DatabaseFileName, result.Records == 0 ? EvidenceStatus.Failed : EvidenceStatus.Partial, $"baza SQLite nu a putut fi citită până la capăt: {why}",
                     "Rândurile rămase din gatherer nu au fost citite", "Windows-gather.db recolectat din nou (cu -wal)", "Posibil"));
             }
         }
