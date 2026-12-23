@@ -37,6 +37,7 @@ public sealed class SystemHiveExecutionParser : EvidenceParserBase
         var reg = new RawRegistry(fs);
         int current = reg.ReadValue("Select", "Current") is { Length: >= 4 } c ? BinaryPrimitives.ReadInt32LittleEndian(c) : 1;
         var cs = $"ControlSet{current:D3}";
+        UserActivity.Guarded(LogAnalyzer.Dfir.Analysis.WindowsHistoryReader.EventSource, result, () => LogAnalyzer.Dfir.Analysis.WindowsHistoryReader.ReadEarlier(reg, item, sink, result, ct));
 
         // BAM: ControlSet\Services\bam\State\UserSettings\<SID> (older builds: bam\UserSettings).
         var bamPath = reg.OpenKey($@"{cs}\Services\bam\State\UserSettings") is not null ? $@"{cs}\Services\bam\State\UserSettings" : $@"{cs}\Services\bam\UserSettings";

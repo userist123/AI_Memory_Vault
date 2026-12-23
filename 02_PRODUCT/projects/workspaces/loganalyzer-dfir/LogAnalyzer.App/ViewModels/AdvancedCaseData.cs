@@ -123,6 +123,7 @@ namespace LogAnalyzer.UI.ViewModels
             "Winlogon" => "Persistență · valoare Winlogon",
             "IFEO" => "Persistență · depanator atașat unui program (IFEO)",
             "SystemConfig" => "Configurație · setare de sistem",
+            "Instalare Windows" => "Configurație · instalarea Windows",
             "USB" => "Dispozitiv USB",
             "MountedVolume" => "Volum montat",
             "MountPoints2" => "Volum folosit de un cont",

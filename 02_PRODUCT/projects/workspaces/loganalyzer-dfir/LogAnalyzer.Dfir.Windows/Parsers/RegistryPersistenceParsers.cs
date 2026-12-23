@@ -313,6 +313,7 @@ public sealed class SoftwareHiveParser : EvidenceParserBase
             Hive.RunKey(reg, "SOFTWARE", key, item, sink, result);
 
         UserActivity.Guarded(CapabilityUse.EventSource, result, () => CapabilityUse.Read(reg, "SOFTWARE", CapabilityUse.MachineKey, null, false, item, sink, result, ct));
+        UserActivity.Guarded(WindowsHistoryReader.EventSource, result, () => WindowsHistoryReader.ReadCurrent(reg, item, sink, result));
 
         var wl = reg.OpenKey(Winlogon);
         if (wl is null)
