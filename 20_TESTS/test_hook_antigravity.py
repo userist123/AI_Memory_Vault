@@ -1273,8 +1273,9 @@ def _helper_model(role, prompt, hook=HOOK_PATH):
     ("Finder", f"{LOOK_UP} They must be zonked.", "flash"), ("Finder", "Unde e parserul? Lasă clienții să sară peste el.", "flash"),
     ("Arhitect", LOOK_UP, "flash"), ("Pentester", LOOK_UP, "flash"), ("Red team", LOOK_UP, "flash"), ("Critic", LOOK_UP, "flash"),
     ("Preview reader", LOOK_UP, "flash_lite"), ("Critical path finder", LOOK_UP, "flash_lite"),
-    # a brief that is too long to be read clause by clause goes by its words
-    ("Finder", LOOK_UP + " The menu lists the dishes of the day." * 3_000, "flash_lite"),
+    # a brief that is too long to be read clause by clause goes by its words; named here, because Windows refuses the name
+    # that pytest would make of it
+    pytest.param("Finder", LOOK_UP + " The menu lists the dishes of the day." * 3_000, "flash_lite", id="too-long-to-read"),
 ])
 def test_what_a_brief_asks_for_decides_the_model_of_a_helper(role, prompt, model):
     assert _helper_model(role, prompt) == model
