@@ -19,6 +19,10 @@ namespace LogAnalyzer.Core.Services
 
     public class AdAuditPdfReportService
     {
+        /// <summary>A station without a network that holds classified information (Insula) is not shown card-payment rules, nor GDPR and NIS2 as obligations.</summary>
+        public static bool Concerns(string framework, bool insula) =>
+            !insula || !(framework.StartsWith("PCI", StringComparison.Ordinal) || framework.StartsWith("GDPR", StringComparison.Ordinal) || framework.Contains("NIS2", StringComparison.Ordinal));
+
         public void GeneratePdfReport(
             string exportPath,
             AdAuditSummary adSummary,
@@ -34,10 +38,14 @@ namespace LogAnalyzer.Core.Services
         {
             QuestPDF.Settings.License = LicenseType.Community;
 
+            // the edition, not the absence of internet, says what the station is: an isolated network (Arhipelag) is not an isolated station
+            bool insula = Edition.StationPostureContext.Current == Edition.StationPosture.Standalone;
+            bool networkStation = header?.NetworkStation == true || !insula;
+
             var kList = kerbFindings?.ToList() ?? new List<KerberosAdFinding>();
             var sList = samFindings?.ToList() ?? new List<StandaloneSamFinding>();
             var uList = ubaAnomalies?.ToList() ?? new List<UbaAnomalyItem>();
-            var compList = complianceResults?.ToList() ?? new List<ComplianceCheckResult>();
+            var compList = complianceResults?.Where(c => Concerns(c.Framework, insula)).ToList() ?? new List<ComplianceCheckResult>();
             var fsList = fileFindings?.ToList() ?? new List<FileServerAuditFinding>();
             var read = scope ?? AdReportScope.CountOnly(adSummary?.TotalAdEventsAnalyzed ?? 0);
             int? Card(int n, AdReportScope.Source from = AdReportScope.Source.Security) => read.Evaluated(n, from) ? n : null;
@@ -62,7 +70,7 @@ namespace LogAnalyzer.Core.Services
                         {
                             row.RelativeItem().Column(c =>
                             {
-                                c.Item().Text(isAirGapped ? (header?.NetworkStation == true ? "CONTURI LOCALE ȘI USB" : "AUDITUL STAȚIEI IZOLATE: CONTURI LOCALE ȘI USB") : "AUDIT ACTIVE DIRECTORY")
+                                c.Item().Text(isAirGapped ? (networkStation ? "CONTURI LOCALE ȘI USB" : "AUDITUL STAȚIEI IZOLATE: CONTURI LOCALE ȘI USB") : "AUDIT ACTIVE DIRECTORY")
                                     .Bold().FontSize(15).FontColor("#0f172a");
                                 c.Item().Text("LogAnalyzer | Raport din evenimentele analizate")
                                     .FontSize(8.5f).FontColor("#64748b");
@@ -71,7 +79,7 @@ namespace LogAnalyzer.Core.Services
                             row.ConstantItem(150).AlignRight().Container()
                                 .Background(isAirGapped ? "#0284c7" : "#0d9488")
                                 .PaddingVertical(4).PaddingHorizontal(8).CornerRadius(4)
-                                .Text(isAirGapped && header?.NetworkStation != true ? "STAȚIE IZOLATĂ" : "EDIȚIE DE REȚEA")
+                                .Text(isAirGapped && !networkStation ? "STAȚIE IZOLATĂ" : "EDIȚIE DE REȚEA")
                                 .Bold().FontSize(8.5f).FontColor(Colors.White);
                         });
 
