@@ -85,10 +85,15 @@ namespace LogAnalyzer.UI.Tests
         }
 
         [Fact]
-        public void The_owner_who_remembers_the_password_at_the_keyboard_is_not_alarmed()
+        public void The_owner_who_remembers_the_password_at_the_keyboard_is_named_first_among_the_causes()
         {
-            var findings = Correlate([.. Failures("ana", "127.0.0.1", 6, logonType: 2), LoggedOn("ana", 2, "127.0.0.1", 7)]);
-            Assert.DoesNotContain(findings, Serious);
+            // one severity for every logon after a series (decision T11-8): the log does not show who sat at the keyboard, the text says that it can be the owner
+            var finding = Assert.Single(Correlate([.. Failures("ana", "127.0.0.1", 6, logonType: 2), LoggedOn("ana", 2, "127.0.0.1", 7)]));
+            Assert.Equal("High", finding.Severity);
+            Assert.Contains("chiar pe această stație", finding.Description);
+            Assert.Contains("la tastatură", finding.Description);
+            Assert.Contains("Poate fi titularul, care și-a amintit parola", finding.Description);
+            Assert.Contains("întrebați titularul contului", finding.ContainmentActionRo);
         }
 
         [Fact]

@@ -89,14 +89,37 @@ namespace LogAnalyzer.Core.Services
         private static string Minutes => RoText.Minutes(Window.TotalMinutes);
 
         /// <param name="when">„în ultimele 10 minute”, or the ten minutes with their hours.</param>
-        internal static EventJudgement OnManyAccounts(string machine, string source, int accounts, string when) => new(
+        /// <param name="gotIn">Which of the accounts got in from the same source; "" where nobody looked for one (the live alerts).</param>
+        internal static EventJudgement OnManyAccounts(string machine, string source, int accounts, string when, string gotIn = "") => new(
             "Autentificări eșuate pe multe conturi, din aceeași sursă", "High", "T1110.003",
-            $"{RoText.Capitalize(From(source))}, {On(machine)}, s-au încercat fără succes {RoText.Count(accounts, "cont diferit", "conturi diferite")} {when} (Security 4625).",
+            $"{RoText.Capitalize(From(source))}, {On(machine)}, s-au încercat fără succes {RoText.Count(accounts, "cont diferit", "conturi diferite")} {when} (Security 4625).{gotIn}",
             "Așa arată încercarea acelorași parole pe multe conturi; la fel arată însă și un server prin care se conectează mulți utilizatori. " +
             "Verificați ce calculator este sursa și dacă vreunul din conturi a reușit apoi să intre (eveniment 4624).", "") { Item = From(source) };
 
+        /// <summary>Who can stand behind a logon that succeeds after wrong passwords, and what the reader does about it.</summary>
+        internal const string WhoEntered = "Poate fi titularul, care și-a amintit parola, un program care o folosea pe cea veche și a primit-o pe cea nouă sau cineva care a ghicit-o.",
+            AskTheOwner = "Întrebați titularul contului dacă el a intrat atunci. Dacă nu a fost el, schimbați parola contului, închideți sesiunile lui și verificați calculatorul de unde au venit încercările.";
+
+        /// <summary>
+        /// Somebody got in after a series of wrong passwords. The alerts, the scenarios and the logons to check all say it with these words and this severity, whoever it was: the log does not show it.
+        /// </summary>
+        internal static EventJudgement ThenEntered(SigmaCorrelationEngine.Entry entry)
+        {
+            var (success, logon, failures, earlier) = entry;
+            var account = EventFacts.Shown(EventFacts.Account(logon.User, logon.Domain), 120);
+            var sources = failures.Append(success).Select(Source).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var from = sources.Count > 1 ? $"din {RoText.Count(sources.Count, "sursă", "surse")}, printre care {sources[0]}" : sources is ["127.0.0.1" or "::1"] ? "chiar pe această stație" : From(sources.FirstOrDefault() ?? "");
+            return new("Parole greșite urmate de o autentificare reușită a aceluiași cont", "High", "T1110.001",
+                $"Cineva a intrat cu contul „{account}”, {On(OneLogon.Station(success.MachineName))}, după {RoText.Count(failures.Count, "parolă greșită încercată", "parole greșite încercate")} {from}. " +
+                $"Au fost {RoText.Count(failures.Count, "autentificare eșuată", "autentificări eșuate")} (Security 4625), {EventSeries.Period(failures.Select(e => e.TimeCreated))}, " +
+                $"apoi o autentificare reușită la {EventTimeText.Utc(EventTimeText.ToUtc(success.TimeCreated))}, {logon.How} (Security 4624)." +
+                (earlier.Count == 0 ? "" : $" Înainte de acestea, contul mai avea {RoText.Count(earlier.Count, "autentificare eșuată", "autentificări eșuate")} din aceeași sursă, {EventSeries.Period(earlier.Select(e => e.TimeCreated))}."),
+                $"{WhoEntered} {AskTheOwner}", "") { Item = $"contul {account}, {from}" };
+        }
+
         /// <param name="onLocked">How many of the failures came when the account was already locked.</param>
-        internal static EventJudgement OnOneAccount(string machine, string user, string source, int failures, string when, int onLocked = 0)
+        /// <param name="afterwards">What the events say about a logon of the account after the series; "" where nobody looked for one (the live alerts).</param>
+        internal static EventJudgement OnOneAccount(string machine, string user, string source, int failures, string when, int onLocked = 0, string afterwards = "")
         {
             var count = RoText.Count(failures, "autentificare eșuată", "autentificări eșuate");
             var name = EventFacts.Shown(user, 120);   // whoever knocks chooses the name: it is shown, never obeyed
@@ -106,18 +129,31 @@ namespace LogAnalyzer.Core.Services
                 ? new("Conexiuni PowerShell Direct de pe gazda Hyper-V", "Low", "T1110.001", $"Contul tehnic {name} a primit {count} {On(machine)} {when}.",
                       "Nu este un cont real și nu este o parolă ghicită: fiecare conexiune PowerShell Direct făcută de pe gazda Hyper-V lasă o astfel de urmă în mașina virtuală. " +
                       "Verificați cine administrează gazda și dacă aceste conexiuni erau așteptate.", "") { Item = name }
-                : new("Autentificări eșuate repetate pentru același cont", "Medium", "T1110.001", $"Contul {name} a primit {count} {From(source)} {On(machine)} {when} (Security 4625)." + (onLocked == 0 ? "" : $" Dintre acestea, {RoText.Number(onLocked)} au sosit când contul era deja blocat."),
+                : new("Autentificări eșuate repetate pentru același cont", "Medium", "T1110.001", $"Contul {name} a primit {count} {From(source)} {On(machine)} {when} (Security 4625)." + (onLocked == 0 ? "" : $" Dintre acestea, {RoText.Number(onLocked)} au sosit când contul era deja blocat.") + afterwards,
                       "Poate fi un utilizator care și-a uitat parola, un program care o mai folosește pe cea veche sau cineva care o ghicește. Întrebați titularul contului; dacă nu a fost el, tratați ca incident.",
                       "") { Item = $"contul {name}, {From(source)}" };
         }
 
-        /// <summary>The failed logons of a whole session: the series, and what is left as one information per station.</summary>
+        /// <summary>
+        /// The failed logons of a whole session: the series that ended with a logon of the same account, the series without one, and what is left as one information per station.
+        /// </summary>
+        /// <param name="events">The successful logons (4624) are read too: without them nobody can say how a series ended.</param>
         public static IEnumerable<(EventJudgement Judgement, IReadOnlyList<ParsedEvent> Events)> Judge(IEnumerable<ParsedEvent> events)
         {
-            foreach (var station in events.Where(Is).GroupBy(e => e.MachineName ?? "", StringComparer.OrdinalIgnoreCase))
+            foreach (var station in events.Where(e => e.EventId == 4624 || Is(e)).GroupBy(e => OneLogon.Station(e.MachineName), StringComparer.OrdinalIgnoreCase))
             {
+                var failed = station.Where(Is).ToList();
+                if (failed.Count == 0) continue;
+                var ended = new HashSet<ParsedEvent>(ReferenceEqualityComparer.Instance);
+                foreach (var entry in SigmaCorrelationEngine.Entries([.. station.OrderBy(e => EventTimeText.ToUtc(e.TimeCreated))]))
+                {
+                    List<ParsedEvent> series = [.. entry.Earlier, .. entry.Failures];
+                    ended.UnionWith(series);
+                    yield return (ThenEntered(entry), [.. series, entry.Success]);
+                }
+                var entered = station.Where(e => e.EventId == 4624 && EventFacts.Logon(e) is not null).ToLookup(e => EventFacts.Logon(e)!.User, StringComparer.OrdinalIgnoreCase);
                 var alone = new List<ParsedEvent>();
-                foreach (var source in station.GroupBy(Source, StringComparer.OrdinalIgnoreCase))
+                foreach (var source in failed.GroupBy(Source, StringComparer.OrdinalIgnoreCase))
                 {
                     var wrong = source.Where(e => !HadRightPassword(e)).ToList();
                     var (continuing, apart) = Locked(source.ToList(), wrong);
@@ -129,18 +165,39 @@ namespace LogAnalyzer.Core.Services
                     var (accounts, from, to) = EventSeries.Busiest(wrong.Where(e => User(e) is not null).Select(e => (e.TimeCreated, User(e)!)), Window);
                     if (accounts >= ManyAccounts)
                     {
-                        yield return (OnManyAccounts(station.Key, source.Key, accounts, During(from, to)), wrong);
+                        yield return (OnManyAccounts(station.Key, source.Key, accounts, During(from, to), GotIn(source.Key, wrong, from, to, entered)), wrong);
                         continue;
                     }
-                    foreach (var account in wrong.GroupBy(e => User(e) ?? "", StringComparer.OrdinalIgnoreCase))
+                    foreach (var account in wrong.Where(e => !ended.Contains(e)).GroupBy(e => User(e) ?? "", StringComparer.OrdinalIgnoreCase))
                     {
                         var (failures, start, end) = EventSeries.Busiest(account.Select((e, i) => (e.TimeCreated, i.ToString())), Window);
-                        if (account.Key.Length > 0 && failures >= SameAccount) yield return (OnOneAccount(station.Key, account.Key, source.Key, failures, During(start, end), account.Count(e => IsLocked(e) && e.TimeCreated != default && EventTimeText.ToUtc(e.TimeCreated) is var at && at >= start && at <= end)), account.ToList());
+                        if (account.Key.Length > 0 && failures >= SameAccount) yield return (OnOneAccount(station.Key, account.Key, source.Key, failures, During(start, end), account.Count(e => IsLocked(e) && e.TimeCreated != default && EventTimeText.ToUtc(e.TimeCreated) is var at && at >= start && at <= end), Afterwards(end, entered.Count, entered[account.Key])), account.ToList());
                         else alone.AddRange(account);
                     }
                 }
                 if (alone.Count > 0) yield return (Alone(station.Key, alone), alone);
             }
+        }
+
+        /// <summary>Which of the many tried accounts got in from the same source, after its own failure and at most <see cref="Window"/> after the series; "" when none did or the source is not known.</summary>
+        private static string GotIn(string source, IEnumerable<ParsedEvent> tried, DateTime from, DateTime to, ILookup<string, ParsedEvent> logons)
+        {
+            if (source.Length == 0) return "";
+            bool Entered(string user, DateTime failed) => logons[user].Any(e => e.TimeCreated != default && EventTimeText.ToUtc(e.TimeCreated) is var at && at >= failed && at >= from && at <= to + Window && Source(e).Equals(source, StringComparison.OrdinalIgnoreCase));
+            var names = tried.Where(e => e.TimeCreated != default && User(e) is not null).GroupBy(e => User(e)!, StringComparer.OrdinalIgnoreCase)
+                .Where(g => Entered(g.Key, g.Min(e => EventTimeText.ToUtc(e.TimeCreated)))).Select(g => $"„{EventFacts.Shown(g.Key, 60)}”").ToList();
+            return names.Count == 0 ? "" : $" Din aceeași sursă {(names.Count == 1 ? "a intrat apoi unul dintre ele" : $"au intrat apoi {RoText.Number(names.Count)} dintre ele")} (Security 4624): {string.Join(", ", names.Take(5))}{(names.Count > 5 ? " și altele" : "")}. " +
+                "Întrebați titularii dacă ei au intrat atunci; dacă nu, schimbați parolele acestor conturi.";
+        }
+
+        /// <summary>The mild words are for a series nobody got in after, so the alert says what the events show about it: no logon of the account later, or the first one, which is not joined to the series.</summary>
+        private static string Afterwards(DateTime end, int accountsEntered, IEnumerable<ParsedEvent> logons)
+        {
+            var known = logons.ToList();
+            if (accountsEntered == 0 || known.Exists(e => e.TimeCreated == default)) return " Din evenimentele citite nu se poate spune dacă cineva a intrat după ele.";
+            var next = known.Where(e => EventTimeText.ToUtc(e.TimeCreated) > end).MinBy(e => EventTimeText.ToUtc(e.TimeCreated));
+            return next is null ? " După ele, contul nu mai are nicio autentificare reușită în evenimentele citite."
+                : $" După ele, contul a intrat la {EventTimeText.Utc(EventTimeText.ToUtc(next.TimeCreated))}, {EventFacts.Logon(next)!.How}{(Source(next) is { Length: > 0 } source ? $", {From(source)}" : "")}.";
         }
 
         private static string During(DateTime from, DateTime to) => $"în cel mult {Minutes}, {EventSeries.Period([from, to])}";

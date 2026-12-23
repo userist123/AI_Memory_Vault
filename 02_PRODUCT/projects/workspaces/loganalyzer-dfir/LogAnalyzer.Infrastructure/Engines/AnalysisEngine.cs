@@ -5,6 +5,7 @@ using System.Linq;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
+using LogAnalyzer.Core.Services.Details;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Infrastructure.Engines;
@@ -48,7 +49,7 @@ namespace LogAnalyzer.Infrastructure
         public IEnumerable<DetectedIssue> AnalyzeEvents(IEnumerable<ParsedEvent> events)
         {
             var read = EventIds.ToHashSet();
-            var list = events.Where(e => e is not null && read.Contains(e.EventId)).ToList();
+            var list = OneLogon.Once(events.Where(e => e is not null && read.Contains(e.EventId)));
             var alerts = new AlertGroups();
             var issues = new List<DetectedIssue>();
 
@@ -67,9 +68,13 @@ namespace LogAnalyzer.Infrastructure
 
             issues.InsertRange(0, alerts.Issues());   // after the rules above were named on them
             foreach (var issue in issues.Where(i => i.ComplianceTag.Length == 0)) issue.ComplianceTag = Requirement(issue.MitreTechniqueId);
+            // the rule of the cleared logs says why it asks for a check, not what to check
+            foreach (var issue in issues.Where(i => i.MitreTechniqueId == "T1070.001" && i.SeverityRank >= 2 && AlertSteps.Of(i.Explanation).Length == 0)) issue.Explanation += " " + AfterLogClear;
             issues.AddRange(_anomalyEngine.DetectAnomalies(list));
             return issues;
         }
+
+        private const string AfterLogClear = "Întrebați cine administrează stația dacă golirea era planificată. Dacă nu era, păstrați copii ale jurnalelor rămase și căutați ce s-a făcut pe stație înainte de ea.";
 
         private static string ServiceKey(ParsedEvent e) => $"{e.MachineName}|{EventFacts.Service(e)?.Name}";
 
@@ -169,16 +174,16 @@ namespace LogAnalyzer.Infrastructure
                 }
                 else if (Under(@"\Control\SecurityProviders\WDigest") && Is("UseLogonCredential", 1))
                     Setting("High", "", "NIST SP 800-53 - IA-5", "WDigest este setat să păstreze parolele în clar în memorie: UseLogonCredential = 1",
-                        "Windows păstrează parola utilizatorilor conectați, în clar, în memoria procesului LSASS; un program cu drepturi de administrator o poate citi. Setarea o cer uneori aplicații vechi de autentificare, dar o pun și atacatorii.");
+                        "Windows păstrează parola utilizatorilor conectați, în clar, în memoria procesului LSASS; un program cu drepturi de administrator o poate citi. Setarea o cer uneori aplicații vechi de autentificare, dar o pun și atacatorii. Întrebați administratorul stației dacă o aplicație are nevoie de această setare; dacă nu, valoarea trebuie să fie 0.");
                 else if (Under(@"\Microsoft\Windows Defender") && Is("DisableAntiSpyware", 1))
                     // outside the policies the value can be the state Windows keeps by itself while another antivirus is installed
                     Setting(Under(@"\Policies\Microsoft\Windows Defender") ? "High" : "Medium", "T1562.001", "NIST SP 800-53 - SI-3", "Windows Defender este oprit în registru: DisableAntiSpyware = 1",
                         "Registrul cere oprirea antivirusului Defender. Motivul poate fi alt antivirus sau politica organizației, dar așa procedează și programele rele. Versiunile noi de Windows pot ignora valoarea: verificați pe stație starea reală a protecției.");
                 else if (Under(@"\CurrentVersion\Policies\System") && Is("EnableLUA", 0))
                     Setting("High", "", "NIST SP 800-53 - AC-6", "UAC este dezactivat: EnableLUA = 0",
-                        "Controlul contului de utilizator (UAC) este oprit: programele pornite de un administrator au drepturi depline, fără nicio întrebare. Poate fi o alegere a administratorului, pentru programe vechi.");
+                        "Controlul contului de utilizator (UAC) este oprit: programele pornite de un administrator au drepturi depline, fără nicio întrebare. Poate fi o alegere a administratorului, pentru programe vechi. Întrebați administratorul stației dacă el a oprit controlul contului și de ce; dacă nu, valoarea trebuie să fie 1.");
                 else if (Under(@"\Control\Terminal Server\WinStations\RDP-Tcp") && Is("UserAuthentication", 0))
-                    Setting("Medium", "", "ISO/IEC 27001:2013 - A.13.1.1", "Autentificarea la nivel de rețea (NLA) nu este cerută pentru RDP: UserAuthentication = 0",
+                    Setting("Medium", "", "ISO/IEC 27001:2022 - A.8.20", "Autentificarea la nivel de rețea (NLA) nu este cerută pentru RDP: UserAuthentication = 0",
                         "Ecranul de autentificare de la distanță se deschide înainte ca utilizatorul să fie verificat, ceea ce ușurează încercarea parolelor. Contează numai dacă Desktop la distanță este pornit; o politică de grup poate cere altceva.");
             }
             return issues;
@@ -210,16 +215,16 @@ namespace LogAnalyzer.Infrastructure
         private static string Requirement(string technique) => technique switch
         {
             "" => "",
-            _ when technique.StartsWith("T1110", StringComparison.Ordinal) => "ISO/IEC 27001:2013 - A.12.4.1",
+            _ when technique.StartsWith("T1110", StringComparison.Ordinal) => "ISO/IEC 27001:2022 - A.8.15",
             "T1070.001" => "HG 585/2002 - Audit Securitate",
-            "T1136" or "T1136.001" => "ISO/IEC 27001:2013 - A.9.2.1",
+            "T1136" or "T1136.001" => "ISO/IEC 27001:2022 - A.5.16",
             "T1098" => "NIST SP 800-53 - AC-2",
             "T1543.003" or "T1569.002" => "NIST SP 800-53 - SI-4",
             "T1059" or "T1059.001" or "T1204.002" or "T1218.005" or "T1218.010" or "T1105" => "NIST SP 800-53 - CM-7",
-            "T1490" => "ISO/IEC 27001:2013 - A.12.3.1",
+            "T1490" => "ISO/IEC 27001:2022 - A.8.13",
             "T1068" => "NIST SP 800-53 - SI-7",
             "T1562.001" => "NIST SP 800-53 - SI-3",
-            "T1053.005" or "T1547.001" => "ISO/IEC 27001:2013 - A.12.5.1",
+            "T1053.005" or "T1547.001" => "ISO/IEC 27001:2022 - A.8.19",
             "T1003.001" or "T1555.003" => "NIST SP 800-53 - IA-5",
             _ => "",
         };

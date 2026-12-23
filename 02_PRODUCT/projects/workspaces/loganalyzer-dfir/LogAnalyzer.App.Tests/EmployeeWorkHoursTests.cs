@@ -23,12 +23,12 @@ public sealed class EmployeeWorkHoursTests
     private static EmployeeSessionActivity[] Run(params ParsedEvent[] e) => new EmployeeActivityAuditEngine().AnalyzeWorkHours(e).ToArray();
 
     [Fact]
-    public void A_logon_without_a_logoff_is_open_with_unknown_hours()
+    public void A_logon_without_a_logoff_in_the_log_is_not_called_open_and_has_unknown_hours()
     {
         var r = Assert.Single(Run(E(4624, 0), E(4800, 3)));
         Assert.Null(r.ActiveHours);
         Assert.Null(r.LogoffTime);
-        Assert.Equal("Deschisă", r.SessionStatus);
+        Assert.Equal(("Fără delogare", "fără delogare în jurnal"), (r.SessionStatus, r.LogoffText));   // a log of last month does not show what is open now
         Assert.Equal("necunoscut", r.HoursText);
         Assert.Contains("4634/4647", r.SourceNote);
     }

@@ -47,10 +47,10 @@ namespace LogAnalyzer.Core.Services
                 rawScore += points;
                 factorList.Add(new ExplainableRiskFactor
                 {
-                    Category = "Execuție Obfuscată (Entropie Shannon)",
+                    Category = "Text încâlcit în comenzi sau scripturi",
                     Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(highEntropyCount, "comandă sau script", "comenzi sau scripturi")} cu entropie H > 4,8 (poate fi conținut codificat sau comprimat).",
                     WeightPoints = points,
-                    EvidenceSource = "Jurnale EVTX (EID 4688 / EID 4104)",
+                    EvidenceSource = "comenzi și scripturi din evenimente",
                     MitreTechniqueId = "T1027",
                     LegalJustification = "Indiciu de verificat: și scripturile legitime pot avea entropie mare."
                 });
@@ -63,10 +63,10 @@ namespace LogAnalyzer.Core.Services
                 rawScore += points;
                 factorList.Add(new ExplainableRiskFactor
                 {
-                    Category = "Camuflare Procese (Process Masquerading)",
+                    Category = "Program cu nume de proces Windows",
                     Description = $"{masqueradingCount} alerte de proces cu nume de binar de sistem într-un loc neobișnuit.",
                     WeightPoints = points,
-                    EvidenceSource = "Process Tree & EVTX",
+                    EvidenceSource = "evenimentele 4688 și Sysmon 1, lista programelor pornite",
                     MitreTechniqueId = "T1036.003",
                     LegalJustification = "Indiciu de verificat: calea și semnătura fișierului spun dacă programul este cel legitim."
                 });
@@ -83,7 +83,7 @@ namespace LogAnalyzer.Core.Services
                         ? $"{offHoursCount} autentificări interactive/RDP în intervalul nocturn 01:00 - 05:00; neevaluat: programul de lucru nu este definit."
                         : $"{offHoursCount} autentificări interactive/RDP în afara programului de lucru al profilului ({workingHours.Describe()}); comparație cu profilul, nu adaugă puncte.",
                     WeightPoints = 0,
-                    EvidenceSource = "EVTX Security (EID 4624 / EID 4625)",
+                    EvidenceSource = "evenimentul 4624",
                     MitreTechniqueId = "T1078",
                     LegalJustification = "Ora unei autentificări nu dovedește o abatere (ture, gardă, mentenanță); se interpretează doar față de profilul de procedură al organizației."
                 });
@@ -99,7 +99,7 @@ namespace LogAnalyzer.Core.Services
                     Category = "Potriviri de reguli YARA",
                     Description = $"{yaraMatchesCount} potriviri cu reguli de tip YARA; numele regulii este în alertă.",
                     WeightPoints = points,
-                    EvidenceSource = "Memorie / Scripturi / Evenimente",
+                    EvidenceSource = "comenzi și scripturi din evenimente",
                     MitreTechniqueId = "T1003 / T1505.003",
                     LegalJustification = "O regulă s-a potrivit; aceasta nu dovedește că instrumentul a rulat."
                 });
@@ -118,7 +118,7 @@ namespace LogAnalyzer.Core.Services
                         Category = "Alertă",
                         Description = issue.Title,
                         WeightPoints = p,
-                        EvidenceSource = !string.IsNullOrWhiteSpace(issue.MitreTacticName) ? issue.MitreTacticName : "alertă a aplicației",
+                        EvidenceSource = SourceOf(issue),
                         MitreTechniqueId = issue.MitreTechniqueId ?? "",
                         LegalJustification = issue.Explanation
                     });
@@ -127,7 +127,7 @@ namespace LogAnalyzer.Core.Services
                     factorList.Add(new ExplainableRiskFactor
                     {
                         Category = "Alerte neincluse",
-                        Description = $"Încă {real.Count - 5} alerte nu intră în scor: se numără cele mai grave 5.",
+                        Description = $"Încă {LogAnalyzer.Dfir.Language.RoText.Count(real.Count - 5, "alertă nu intră", "alerte nu intră")} în scor: se numără cele mai grave 5.",
                         WeightPoints = 0,
                         EvidenceSource = "lista alertelor",
                     });
@@ -145,7 +145,7 @@ namespace LogAnalyzer.Core.Services
             }
             else if (assessment.TotalScore >= 40)
             {
-                assessment.Level = "MODERAT / RIDICAT";
+                assessment.Level = "RIDICAT (scor euristic)";
                 assessment.LevelColor = "#A84B0C" /* Registru theme token High */;
                 assessment.ExecutiveSummaryRo = $"Scor euristic {assessment.TotalScore}/100: există indicii de verificat. Nu este o probabilitate.";
             }
@@ -157,6 +157,15 @@ namespace LogAnalyzer.Core.Services
             }
 
             return assessment;
+        }
+
+        /// <summary>The events an alert was made from, by their ids; a tactic of MITRE is no source. The rows of the collected tables have ids of this program (20101 to 20109), which say nothing to the reader.</summary>
+        private static string SourceOf(DetectedIssue issue)
+        {
+            var ids = issue.RelatedEvents.Select(e => e.EventId).Distinct().Order().ToList();
+            var windows = ids.Where(id => id is < 20101 or > 20109).ToList();
+            return ids.Count == 0 ? "alertă fără evenimente atașate" : windows.Count == 0 ? "tabelele aduse de colectare"
+                : windows.Count == 1 ? $"evenimentul {windows[0]}" : $"evenimentele {string.Join(", ", windows.Take(4))}{(windows.Count > 4 ? " și altele" : "")}";
         }
     }
 }

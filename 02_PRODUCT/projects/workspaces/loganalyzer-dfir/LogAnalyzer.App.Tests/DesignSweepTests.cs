@@ -559,7 +559,13 @@ public sealed class DesignSweepTests
         var risk = StripXmlComments(Read(Path.Combine(AppDir(), "Views/RiskAnalysisView.xaml")));
         Assert.DoesNotContain("TextTrimming", risk);
         Assert.Contains("{Binding AiRiskVerdictNote}", risk);   // the explanation after NEDETERMINAT is its own TextBlock
-        Assert.Contains("{Binding AiHasEvidence}", risk);       // no analysis, no figures: the cards show a dash
+        Assert.Contains("{Binding AiHasEvidence}", risk);       // no analysis, no figures: the cards say „fără date”, in grey (T11-24)
+        Assert.Equal(4, Regex.Matches(risk, @"<DataTrigger Binding=""\{Binding AiHasEvidence\}"" Value=""False""><Setter Property=""Text"" Value=""fără date""/>").Count);
+        foreach (var figure in new[] { "AiHighEntropyCount", "AiMasqueradingCount", "AiYaraMatchesCount" })   // a zero is no warning; a colour written on the TextBlock itself would win over the style
+            Assert.Contains($"<DataTrigger Binding=\"{{Binding {figure}}}\" Value=\"0\"><Setter Property=\"Foreground\" Value=\"{{StaticResource TextMutedBrush}}\"/></DataTrigger>", risk);
+        Assert.DoesNotMatch(@"<TextBlock Foreground=""\{StaticResource (High|Critical|PrimaryAccent)Brush\}"" FontSize=""26""", risk);
+        Assert.Contains("Header=\"Ce s-a găsit\" Binding=\"{Binding Description}\"", risk);   // „+0 pts · Alerte neincluse · lista alertelor” told nothing: the sentence was on no column
+        Assert.DoesNotContain("pts", risk);
     }
 
     [Fact]

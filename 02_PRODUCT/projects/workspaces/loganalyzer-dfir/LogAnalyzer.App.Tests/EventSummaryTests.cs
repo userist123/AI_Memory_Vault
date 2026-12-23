@@ -68,6 +68,26 @@ public sealed class EventSummaryTests
             EventSummary.Of(E(4732, Security, [.. ByAna, ("TargetUserName", "Administrators"), ("MemberName", "CN=nou,CN=Users,DC=lab")])));
     }
 
+    /// <summary>1102 is written by „Microsoft-Windows-Eventlog”, not by the provider of the other Security events: it fell to its English text.</summary>
+    [Fact]
+    public void A_cleared_log_is_named_in_Romanian_whoever_wrote_the_event()
+    {
+        ParsedEvent Cleared(int id, string provider, string channel = "") => new()
+        {
+            EventId = id, ProviderName = provider, Message = id == 1102 ? "The audit log was cleared." : "The System log file was cleared.",
+            XmlData = "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Channel>System</Channel></System><UserData><LogFileCleared xmlns='http://manifests.microsoft.com/win/2004/08/windows/eventlog'>" +
+                      $"<SubjectUserName>ana</SubjectUserName><SubjectDomainName>LAB</SubjectDomainName>{(channel.Length > 0 ? $"<Channel>{channel}</Channel>" : "")}</LogFileCleared></UserData></Event>",
+        };
+        Assert.Equal(@"Jurnalul „Security” a fost golit, de contul LAB\ana", EventSummary.Of(Cleared(1102, "Microsoft-Windows-Eventlog")));
+        Assert.Equal(@"Jurnalul „Security” a fost golit, de contul LAB\ana", EventSummary.Of(Cleared(1102, Security)));
+        Assert.Equal(@"Jurnalul „Application” a fost golit, de contul LAB\ana", EventSummary.Of(Cleared(104, "Microsoft-Windows-Eventlog", "Application")));
+        // an exported list keeps only the text
+        Assert.Equal("Jurnalul „System” a fost golit", EventSummary.Of(new ParsedEvent { EventId = 104, ProviderName = "Microsoft-Windows-Eventlog", Message = "The System log file was cleared." }));
+        Assert.Equal("Jurnalul „Security” a fost golit", EventSummary.Of(new ParsedEvent { EventId = 1102, ProviderName = "Eventlog", Message = "The audit log was cleared." }));
+        // 104 of another provider is another event
+        Assert.Equal("Task started", EventSummary.Of(new ParsedEvent { EventId = 104, ProviderName = "Microsoft-Windows-TaskScheduler", Message = "Task started" }));
+    }
+
     private static ParsedEvent OfCase(int id, string text) => new() { EventId = id, ProviderName = Security, Message = text, XmlData = AdvancedCaseData.CaseTimelineMarker };
 
     [Fact]

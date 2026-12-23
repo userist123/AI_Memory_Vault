@@ -32,12 +32,18 @@ namespace LogAnalyzer.Core.Models
         public double? LockedHours { get; set; }
         public int LockCount { get; set; }
         public int UnlockCount { get; set; }
-        public string SessionStatus { get; set; } = "Necunoscută";
+        /// <summary>
+        /// The state of the session after the log. A logon without a logoff in it is „Fără delogare”, never an open session: the log ends somewhere, and only the station read live can say what is
+        /// open now.
+        /// </summary>
+        public string SessionStatus { get => _status; set => _status = value == "Deschisă" ? NoLogoff : value; }
+        private const string NoLogoff = "Fără delogare";
+        private string _status = "Necunoscută";
         /// <summary>Which events the row comes from, or which are missing.</summary>
         public string SourceNote { get; set; } = string.Empty;
 
         public string LogonText => Local(LogonTime) ?? "necunoscut";
-        public string LogoffText => Local(LogoffTime) ?? (SessionStatus == "Deschisă" ? "sesiune deschisă" : "necunoscut");
+        public string LogoffText => Local(LogoffTime) ?? (SessionStatus == NoLogoff ? "fără delogare în jurnal" : "necunoscut");
         public string HoursText => ActiveHours?.ToString("0.00") ?? "necunoscut";
         public string LockedText => LockedHours?.ToString("0.00") ?? "necunoscut";
 

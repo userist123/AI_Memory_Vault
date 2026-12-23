@@ -25,9 +25,9 @@ namespace LogAnalyzer.Core.Services
         private sealed record Use(ParsedEvent Event, EventFacts.LogonFact Logon, DateTime At)
         {
             public bool Succeeded => Event.EventId == 4624;
-            public string Machine => EventFacts.Shown(string.IsNullOrWhiteSpace(Event.MachineName) ? "stație nenumită în eveniment" : Event.MachineName, 80);
+            public string Machine => EventFacts.Shown(OneLogon.Station(Event.MachineName) is { Length: > 0 } name ? name : "stație nenumită în eveniment", 80);
             /// <summary>„LAB-PC” and „LAB-PC.lab.local” are the same computer, before and after it joined the domain.</summary>
-            public string Station => (Event.MachineName ?? "").Split('.')[0].ToUpperInvariant();
+            public string Station => OneLogon.Station(Event.MachineName).Split('.')[0].ToUpperInvariant();
             /// <summary>An account of the computer itself: Windows writes the computer's NetBIOS name (at most 15 characters) as its domain.</summary>
             public bool IsLocal => Logon.Domain is { Length: > 0 } domain && Station.Length > 0 && domain.Equals(Station.Length > 15 ? Station[..15] : Station, StringComparison.OrdinalIgnoreCase);
             /// <summary>The name without the domain: a failed logon carries the domain as it was typed.</summary>
@@ -41,23 +41,33 @@ namespace LogAnalyzer.Core.Services
         /// <param name="workingHours">Working hours from the procedure profile; <c>null</c> = not defined yet. Off-hours logons are context either way, never a High finding.</param>
         public List<UbaAnomalyItem> Evaluate(IEnumerable<ParsedEvent> events, WorkingHours? workingHours = null)
         {
-            var uses = (events ?? []).Where(e => e is not null && e.TimeCreated != default)
+            var logons = OneLogon.Once((events ?? []).Where(e => e is { EventId: 4624 or 4625 } && e.TimeCreated != default));
+            var uses = logons
                 .Select(e => (Event: e, Logon: EventFacts.Logon(e))).Where(x => x.Logon is { IsPerson: true })
                 .Select(x => new Use(x.Event, x.Logon!, EventTimeText.ToUtc(x.Event.TimeCreated)))
                 .OrderBy(u => u.At).ThenBy(u => u.Succeeded).ToList();
             var entered = uses.Where(u => u.Succeeded).ToList();
-            return [.. AfterFailures(uses).Concat(OnManyStations(entered)).Concat(AtTwoStations(entered)).Concat(OutsideHours(entered, workingHours))
+            var ended = logons.OrderBy(e => EventTimeText.ToUtc(e.TimeCreated)).GroupBy(e => OneLogon.Station(e.MachineName), StringComparer.OrdinalIgnoreCase).SelectMany(s => SigmaCorrelationEngine.Entries([.. s]))
+                .ToDictionary(e => e.Success, e => e, ReferenceEqualityComparer.Instance);
+            return [.. AfterFailures(uses, ended).Concat(OnManyStations(entered)).Concat(AtTwoStations(entered)).Concat(OutsideHours(entered, workingHours))
                 .OrderBy(r => Array.IndexOf(BySeverity, r.Severity))];
         }
 
         /// <summary>
         /// Failures in a row for one account, on one station, from one source, and then a logon that succeeds within ten minutes of the last of them. A success in between starts the count again:
-        /// whoever knows the password mistypes it once or twice, whoever guesses it fails until the end. Slow guessing is seen as well, because the row has no time limit.
+        /// whoever knows the password mistypes it once or twice, whoever guesses it fails until the end. Slow guessing is seen as well, because the row has no time limit; a series the alerts
+        /// tell too (<paramref name="ended"/>, by its successful logon) has their words and their severity.
         /// </summary>
-        private static IEnumerable<UbaAnomalyItem> AfterFailures(List<Use> uses)
+        private static IEnumerable<UbaAnomalyItem> AfterFailures(List<Use> uses, Dictionary<object, SigmaCorrelationEngine.Entry> ended)
         {
             foreach (var account in uses.GroupBy(u => (u.Station, u.Name, Source: u.Source.ToUpperInvariant())))
             {
+                var entry = account.Where(u => ended.ContainsKey(u.Event)).MaxBy(u => ended[u.Event].Failures.Count);
+                if (entry is not null)
+                {
+                    var told = FailedLogons.ThenEntered(ended[entry.Event]);
+                    yield return Row(entry, told.Title, told.Severity, told.Explanation);
+                }
                 var failed = new List<Use>();
                 (List<Use> Failed, Use Success, bool First)? most = null;
                 bool entered = false;
@@ -68,11 +78,12 @@ namespace LogAnalyzer.Core.Services
                         if (!FailedLogons.HadRightPassword(use.Event)) failed.Add(use);
                         continue;
                     }
-                    if (failed.Count > (most?.Failed.Count ?? 0) && use.At - failed[^1].At <= FailedLogons.Window) most = ([.. failed], use, !entered);
+                    if (failed.Count > (most?.Failed.Count ?? 0) && !ended.ContainsKey(use.Event) && use.At - failed[^1].At <= FailedLogons.Window) most = ([.. failed], use, !entered);
                     entered = true;
                     failed.Clear();
                 }
-                if (most is not { } row || row.Failed.Count < Few) continue;
+                // next to a serious row, another series is told only when it is as long as one
+                if (most is not { } row || row.Failed.Count < (entry is null ? Few : FailedLogons.SameAccount)) continue;
 
                 var source = row.Success.Source;
                 bool guessed = row.Failed.Count >= Many && source.Length > 0 && row.First;

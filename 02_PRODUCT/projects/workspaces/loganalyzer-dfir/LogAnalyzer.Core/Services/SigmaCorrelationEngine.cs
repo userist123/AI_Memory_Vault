@@ -33,7 +33,7 @@ namespace LogAnalyzer.Core.Services
             var findings = new List<MultiEventCorrelationFinding>();
             if (events == null) return findings;
 
-            foreach (var station in events.Where(e => e is not null).OrderBy(At).GroupBy(e => e.MachineName ?? "", StringComparer.OrdinalIgnoreCase))
+            foreach (var station in OneLogon.Once(events.Where(e => e is not null)).OrderBy(At).GroupBy(e => OneLogon.Station(e.MachineName), StringComparer.OrdinalIgnoreCase))
             {
                 PasswordsThenLogon(station.ToList(), findings);
                 BackupsRemoved(station, findings);
@@ -49,37 +49,35 @@ namespace LogAnalyzer.Core.Services
 
         private static bool IsSuccess(ParsedEvent e) => e.EventId == 4624 && EventFacts.Logon(e) is { Type: 2 or 3 or 7 or 10 or 11 } logon && !logon.User.EndsWith('$');
 
-        /// <summary>Failures of one account that share what the source test reads, in time order, so that a window is counted by two binary searches.</summary>
+        /// <summary>Failures of one account that share what the source test reads, in time order, so that a window is found by two binary searches.</summary>
         private sealed class Series
         {
-            private readonly List<DateTime> _times = new();
-            private readonly List<int> _elsewhere = new() { 0 };
+            private readonly List<(DateTime Time, ParsedEvent Event)> _failures = new();
 
-            public void Add(DateTime time, bool elsewhere)
-            {
-                _times.Add(time);
-                _elsewhere.Add(_elsewhere[^1] + (elsewhere ? 1 : 0));
-            }
+            public void Add(DateTime time, ParsedEvent e) => _failures.Add((time, e));
 
             /// <summary>How many times are before <paramref name="time"/>; with <paramref name="including"/>, also those equal to it.</summary>
             private int Below(DateTime time, bool including)
             {
-                int low = 0, high = _times.Count;
+                int low = 0, high = _failures.Count;
                 while (low < high)
                 {
                     int middle = (low + high) / 2;
-                    if (_times[middle] < time || including && _times[middle] == time) low = middle + 1; else high = middle;
+                    if (_failures[middle].Time < time || including && _failures[middle].Time == time) low = middle + 1; else high = middle;
                 }
                 return low;
             }
 
-            public DateTime? Last(DateTime after, DateTime until) => Below(until, true) is > 0 and var n && _times[n - 1] > after ? _times[n - 1] : null;
+            public DateTime? Last(DateTime after, DateTime until) => Below(until, true) is > 0 and var n && _failures[n - 1].Time > after ? _failures[n - 1].Time : null;
 
-            public (int Count, DateTime? First, bool Elsewhere) Between(DateTime after, DateTime from, DateTime until)
+            /// <summary>Where the failures later than <paramref name="after"/> start in the list, where those of the window start and where they end.</summary>
+            public (int Start, int From, int End) Between(DateTime after, DateTime from, DateTime until)
             {
-                int low = Math.Max(Below(from, false), Below(after, true)), high = Below(until, true);
-                return high <= low ? (0, null, false) : (high - low, _times[low], _elsewhere[high] > _elsewhere[low]);
+                int start = Below(after, true), low = Math.Max(start, Below(from, false));
+                return (start, low, Math.Max(low, Below(until, true)));
             }
+
+            public IEnumerable<ParsedEvent> Events(int from, int end) => _failures.GetRange(from, end - from).Select(f => f.Event);
         }
 
         private sealed class Failures
@@ -88,10 +86,10 @@ namespace LogAnalyzer.Core.Services
             private readonly Series _all = new(), _noAddress = new();
             private readonly Dictionary<string, Series> _byAddress = new(StringComparer.OrdinalIgnoreCase), _byName = new(StringComparer.OrdinalIgnoreCase), _noAddressByName = new(StringComparer.OrdinalIgnoreCase);
 
-            private static void Into(Dictionary<string, Series> map, string key, DateTime time, bool elsewhere)
+            private static void Into(Dictionary<string, Series> map, string key, DateTime time, ParsedEvent e)
             {
                 if (!map.TryGetValue(key, out var series)) map[key] = series = new Series();
-                series.Add(time, elsewhere);
+                series.Add(time, e);
             }
 
             private static Series Of(Dictionary<string, Series> map, string key) => map.GetValueOrDefault(key) ?? None;
@@ -99,15 +97,14 @@ namespace LogAnalyzer.Core.Services
             public void Add(ParsedEvent e)
             {
                 var time = At(e);
-                bool elsewhere = FromElsewhere(e);
                 var name = Workstation(e) ?? "";
-                _all.Add(time, elsewhere);
-                Into(_byName, name, time, elsewhere);
-                if (Address(e) is { } address) Into(_byAddress, address, time, elsewhere);
+                _all.Add(time, e);
+                Into(_byName, name, time, e);
+                if (Address(e) is { } address) Into(_byAddress, address, time, e);
                 else
                 {
-                    _noAddress.Add(time, elsewhere);
-                    Into(_noAddressByName, name, time, elsewhere);
+                    _noAddress.Add(time, e);
+                    Into(_noAddressByName, name, time, e);
                 }
             }
 
@@ -121,9 +118,47 @@ namespace LogAnalyzer.Core.Services
             }
         }
 
-        private static void PasswordsThenLogon(List<ParsedEvent> station, List<MultiEventCorrelationFinding> findings)
+        /// <summary>
+        /// A series of wrong passwords for one account and the logon of the same account that ended it. <paramref name="Earlier"/>: the wrong passwords before that series, from the same source,
+        /// which no other entry holds.
+        /// </summary>
+        internal sealed record Entry(ParsedEvent Success, EventFacts.LogonFact Logon, List<ParsedEvent> Failures, List<ParsedEvent> Earlier);
+
+        /// <summary>Who got in after wrong passwords, on one station whose events are in time order. The alerts, the scenarios and the logons to check all take it from here.</summary>
+        internal static List<Entry> Entries(IReadOnlyList<ParsedEvent> station)
         {
             var failures = new Dictionary<string, Failures>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in station)
+                if (!Untimed(e) && FailedLogons.Is(e) && !FailedLogons.HadRightPassword(e) && FailedLogons.User(e) is { } user)
+                {
+                    if (!failures.TryGetValue(user, out var list)) failures[user] = list = new Failures();
+                    list.Add(e);
+                }
+
+            var entries = new List<Entry>();
+            var used = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            foreach (var success in failures.Count == 0 ? [] : station)
+            {
+                if (Untimed(success) || !IsSuccess(success)) continue;
+                var logon = EventFacts.Logon(success)!;
+                var after = used.GetValueOrDefault(logon.User);
+                if (!failures.TryGetValue(logon.User, out var all)) continue;
+                var groups = all.SameSource(success);
+                var at = At(success);
+                // the series ends at most one window before the logon and is at most one window long
+                var last = groups.Max(g => g.Last(after, at));
+                if (last is not { } end || at - end > FailedLogons.Window) continue;
+                var from = end - DateTime.MinValue > FailedLogons.Window ? end - FailedLogons.Window : DateTime.MinValue;
+                var parts = groups.Select(g => (Group: g, Place: g.Between(after, from, end))).ToList();
+                if (parts.Sum(p => p.Place.End - p.Place.From) < FailedLogons.SameAccount) continue;
+                used[logon.User] = at;
+                entries.Add(new(success, logon, [.. parts.SelectMany(p => p.Group.Events(p.Place.From, p.Place.End)).OrderBy(At)], [.. parts.SelectMany(p => p.Group.Events(p.Place.Start, p.Place.From)).OrderBy(At)]));
+            }
+            return entries;
+        }
+
+        private static void PasswordsThenLogon(List<ParsedEvent> station, List<MultiEventCorrelationFinding> findings)
+        {
             var timed = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var untimed = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var untimedFailures = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -136,11 +171,8 @@ namespace LogAnalyzer.Core.Services
                     {
                         untimed[user] = untimed.GetValueOrDefault(user) + 1;
                         untimedFailures[user] = untimedFailures.GetValueOrDefault(user) + 1;
-                        continue;
                     }
-                    if (!failures.TryGetValue(user, out var list)) failures[user] = list = new Failures();
-                    list.Add(e);
-                    timed[user] = timed.GetValueOrDefault(user) + 1;
+                    else timed[user] = timed.GetValueOrDefault(user) + 1;
                 }
                 else if (IsSuccess(e))
                 {
@@ -150,52 +182,25 @@ namespace LogAnalyzer.Core.Services
                 }
             }
 
-            var used = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
             var told = new Dictionary<string, MultiEventCorrelationFinding>(StringComparer.OrdinalIgnoreCase);
-            foreach (var success in station)
+            foreach (var entry in Entries(station))
             {
-                if (Untimed(success) || !IsSuccess(success)) continue;
-                var logon = EventFacts.Logon(success)!;
-                var after = used.GetValueOrDefault(logon.User);
-                if (!failures.TryGetValue(logon.User, out var all)) continue;
-                var groups = all.SameSource(success);
-                var at = At(success);
-                // the series ends at most one window before the logon and is at most one window long
-                var last = groups.Max(g => g.Last(after, at));
-                if (last is not { } end || at - end > FailedLogons.Window) continue;
-                var from = end - DateTime.MinValue > FailedLogons.Window ? end - FailedLogons.Window : DateTime.MinValue;
-                int count = 0;
-                DateTime first = end;
-                bool elsewhere = false;
-                foreach (var group in groups)
-                {
-                    var part = group.Between(after, from, end);
-                    count += part.Count;
-                    elsewhere |= part.Elsewhere;
-                    if (part.First is { } time && time < first) first = time;
-                }
-                if (count < FailedLogons.SameAccount) continue;
-                used[logon.User] = at;
-
-                // from another computer or through the network it is worth an alarm; typed at this computer it is most often its owner
-                bool remote = logon.Type is 3 or 10 || elsewhere;
-                var account = EventFacts.Shown(logon.User, 120);
+                var judged = FailedLogons.ThenEntered(entry);
+                DateTime first = At(entry.Failures[0]), at = At(entry.Success);
                 var finding = new MultiEventCorrelationFinding
                 {
-                    AttackScenario = "Parole greșite urmate de o autentificare reușită a aceluiași cont",
-                    Severity = remote ? "High" : "Medium",
-                    Description = $"{EventRules.On(success)}, contul „{account}” a avut {RoText.Count(count, "autentificare eșuată", "autentificări eșuate")} (Security 4625), " +
-                                  $"urmate de o autentificare reușită a aceluiași cont, {logon.How} (Security 4624). Cauza poate fi simplă: utilizatorul și-a amintit parola sau un program a primit parola nouă. " +
-                                  "Poate fi și cineva care a ghicit-o. Întrebați titularul contului dacă el a intrat atunci.",
+                    AttackScenario = judged.Title,
+                    Severity = judged.Severity,
+                    Description = $"{judged.Seen} {FailedLogons.WhoEntered}",
                     MitreTechniqueId = "T1110.001 / T1078",
                     TimeWindow = at - first,
-                    InvolvedEventsCount = count + 1,
+                    InvolvedEventsCount = entry.Failures.Count + 1,
                     FirstEventUtc = first,
                     LastEventUtc = at,
-                    ContainmentActionRo = "Propunere: întrebați titularul contului. Dacă nu a fost el, schimbați parola contului, închideți sesiunile lui și verificați calculatorul de unde au venit încercările."
+                    ContainmentActionRo = "Propunere: " + char.ToLowerInvariant(FailedLogons.AskTheOwner[0]) + FailedLogons.AskTheOwner[1..]
                 };
                 findings.Add(finding);
-                told[logon.User] = finding;
+                told[entry.Logon.User] = finding;
             }
 
             // what could not be put in order is said, never silently left out
@@ -229,17 +234,14 @@ namespace LogAnalyzer.Core.Services
             return low;
         }
 
-        private static string? Address(ParsedEvent e)
+        internal static string? Address(ParsedEvent e)
         {
             var a = EventFacts.Field(e, "IpAddress", "Source Network Address");
             if (a?.StartsWith("::ffff:", StringComparison.OrdinalIgnoreCase) is true) a = a[7..];
             return a == "::1" ? "127.0.0.1" : a;
         }
 
-        private static string? Workstation(ParsedEvent e) => EventFacts.Field(e, "WorkstationName", "Workstation Name");
-
-        private static bool FromElsewhere(ParsedEvent e) =>
-            Address(e) is { } a && a != "127.0.0.1" || Workstation(e) is { } name && !EventRules.IsThisComputer(name, e.MachineName);
+        internal static string? Workstation(ParsedEvent e) => EventFacts.Field(e, "WorkstationName", "Workstation Name");
 
         private static void BackupsRemoved(IEnumerable<ParsedEvent> station, List<MultiEventCorrelationFinding> findings)
         {
