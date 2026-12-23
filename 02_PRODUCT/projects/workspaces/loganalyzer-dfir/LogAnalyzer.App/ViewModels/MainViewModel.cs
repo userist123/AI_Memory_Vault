@@ -277,8 +277,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The name and stage of the open case, or that no case is open.</summary>
         public string AnalystCaseStatus => AnalystNoteStore.Describe(Investigation.CurrentResult?.Case);
 
-        [ObservableProperty] private string _searchText = string.Empty;
-        partial void OnSearchTextChanged(string value) => SearchEventsText = value;
+        [ObservableProperty] private string _searchText = string.Empty;   // the search itself: MainViewModel.Search
 
         [RelayCommand] private void ToggleAnalystDrawer() => IsAnalystDrawerOpen = !IsAnalystDrawerOpen;
         [RelayCommand] private void CloseAnalystDrawer() => IsAnalystDrawerOpen = false;

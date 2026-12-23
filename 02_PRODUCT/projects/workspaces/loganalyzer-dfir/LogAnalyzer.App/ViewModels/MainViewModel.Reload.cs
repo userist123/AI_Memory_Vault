@@ -52,12 +52,14 @@ namespace LogAnalyzer.UI.ViewModels
             DropWhenReplaced(Events, EventsPage);
             DropWhenReplaced(RegistryArtifacts, RegistryPage, Statistics);
             DropWhenReplaced(TimelineItems, TimelinePage);
-            RegistryArtifacts.CollectionChanged += (_, _) => { if (!_showingRead) _dataSet++; };   // only an import and a case empty this list
+            Events.CollectionChanged += (_, _) => { if (!(_eventsWereRead = _showingRead)) EvtxOrder = null; };   // a list somebody else puts there comes in the order of time
+            RegistryArtifacts.CollectionChanged += (_, _) => { if (!_showingRead) { _dataSet++; ForgetSearch(); } };   // only an import and a case empty this list
             return new PageReader(ToWindow, Urgency, SlowRead);
         }
 
         private int Urgency(string page) => page switch
         {
+            SearchPage => 4,   // somebody waits for the answer
             EventsPage => SelectedTabIndex == 1 ? 3 : 1,
             RegistryPage => SelectedTabIndex == 2 ? 3 : 1,
             TimelinePage => SelectedTabIndex == 4 ? 3 : 1,
@@ -80,11 +82,14 @@ namespace LogAnalyzer.UI.ViewModels
             var search = GetFilteredSearchText(SearchEventsText);
             var targetIds = SelectedProfile?.TargetEventIds ?? new List<int>();
             var page = EvtxCurrentPage;
+            var order = EvtxOrder ?? EventOrder.NewestFirst;
             Pages.Read(EventsPage, stop =>
             {
                 int count = _databaseService.GetEventsCount(search, null!, targetIds, stop);
                 int pages = GridPaging.TotalPages(count, PageSize), shown = GridPaging.Clamp(page, pages);
-                return (Count: count, Pages: pages, Page: shown, Rows: _databaseService.GetEvents(PageSize, (shown - 1) * PageSize, search, null!, targetIds, stop).ToList());
+                return (Count: count, Pages: pages, Page: shown, Rows: order != EventOrder.NewestFirst && _databaseService is ISortedEvents sorted
+                    ? sorted.GetEvents(order, PageSize, (shown - 1) * PageSize, search, targetIds, stop).ToList()
+                    : _databaseService.GetEvents(PageSize, (shown - 1) * PageSize, search, null!, targetIds, stop).ToList());
             },
             read => Show(() =>
             {
@@ -93,6 +98,7 @@ namespace LogAnalyzer.UI.ViewModels
                 EvtxRowsText = GridPaging.RowsText(read.Page, PageSize, read.Count);
                 Events.Clear();
                 Events.AddRange(read.Rows);
+                SelectSearchedEvent();
             }),
             ex => Show(() =>
             {
@@ -125,6 +131,7 @@ namespace LogAnalyzer.UI.ViewModels
                 RegistrySourceLine = _workspaceCaseId.Length > 0 && read.Count > 0 ? $"Rândurile vin din fișierele de registru ale cazului {_workspaceCaseId}, așa cum le-au citit parserele lui." : "";
                 RegistryArtifacts.Clear();
                 RegistryArtifacts.AddRange(read.Rows);
+                SelectSearchedArtifact();
             }),
             ex => Show(() =>
             {
