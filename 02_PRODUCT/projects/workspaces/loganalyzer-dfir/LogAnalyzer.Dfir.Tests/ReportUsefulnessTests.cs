@@ -305,8 +305,10 @@ public sealed class ReportUsefulnessTests : IDisposable
         var (text, _) = Render(r, ReportAudience.Everything);
         // general limitations once, in their own section; not repeated per finding
         var exec = FindingContract.SemanticLimitation(SemanticType.Configuration);
-        Assert.Contains("Limitări generale", text);
-        Assert.Equal(1, Regex.Count(text, Regex.Escape("• " + exec)));
+        Assert.Contains(InvestigationReportText.GenericLimitationsHeading, text);
+        // and said of all the findings, because each of the three has it (P3-13)
+        Assert.Equal(1, Regex.Count(text, "(?m)^• Toate constatările: " + Regex.Escape(char.ToLowerInvariant(exec[0]) + exec[1..]) + "$"));
+        Assert.Equal(1, Regex.Count(text, Regex.Escape(exec[1..])));
         Assert.DoesNotContain("Limită: " + exec, text);
         Assert.DoesNotContain("Limită: Verificare independentă", text);
         // identical collector errors: one line with the channels
@@ -433,7 +435,7 @@ public sealed class ReportUsefulnessTests : IDisposable
         var body = text[..text.IndexOf("Legendă coduri", StringComparison.Ordinal)];
         Assert.DoesNotMatch(@"(?i)\btask(ul|uri|urile|ului)?\b", body);
         Assert.DoesNotContain("Dovezi contradictorii", text);
-        Assert.Contains("Probe contradictorii", body);
+        Assert.Contains("probe contradictorii", body, StringComparison.OrdinalIgnoreCase);   // after the numbers of the findings (P3-13)
         Assert.Contains("orele sunt în ", text);
         Assert.Matches("orele sunt în (UTC|fusul cazului, .+, cu ora UTC între paranteze)", text);   // a UTC case does not say the time twice
         Assert.Contains("stație neprecizată (probele nu îi spun numele; analiza a rulat pe", text.Replace("\n", " "));   // brought evidence that names no station (tester T7-1)
@@ -444,7 +446,7 @@ public sealed class ReportUsefulnessTests : IDisposable
         Assert.DoesNotContain("(cod 87 (", text);
         Assert.Contains("importat la", text);   // the acquisition is in the annex, once
         Assert.DoesNotContain("imported ", body);
-        Assert.Contains("Verificare independentă: neefectuată.", body);
+        Assert.Contains("Toate constatările — verificare independentă: neefectuată.", body);
         Assert.DoesNotContain("NOT_ASSESSED", body);
         Assert.DoesNotContain("și alte ", body);
     }
@@ -514,7 +516,7 @@ public sealed class ReportUsefulnessTests : IDisposable
         string page1 = all[..all.IndexOf("Integritatea elementelor de probă verificată", StringComparison.Ordinal)];
         Assert.Equal(1, Regex.Count(page1, "a fost creată o activitate programată care rulează", RegexOptions.IgnoreCase));
         Assert.Equal(1, Regex.Count(all, Regex.Escape(InvestigationReportText.CannotProveText)));
-        Assert.Contains("vezi caseta „Concluzie pe scurt” de pe prima pagină", all);
+        Assert.Contains("vezi caseta „Concluzie pe scurt” de la începutul raportului", all);
         var (legal, _) = Render(Fixture("p1l"), ReportAudience.Legal);
         Assert.Equal(2, Regex.Count(legal, Regex.Escape(InvestigationReportText.CannotProveText)));
     }

@@ -198,8 +198,11 @@ public sealed class InvestigationReportDemoFactsTests(DemoFixture demo) : IClass
             foreach (var l in InvestigationReportText.SpecificLimitations(f).Specific) Assert.Contains(AsPrinted(l), text);
             foreach (var e in f.SupportingEvidence.Take(InvestigationReportText.MaxEvidencePerFinding)) Assert.Contains(e.EvidenceId, text);
         }
-        foreach (var l in InvestigationReportText.GenericLimitations(demo.Result.Findings))
-            Assert.Single(Regex.Matches(text, "(?m)^• " + Regex.Escape(l) + "$"));
+        // each general limit once, with the numbers of the findings it holds for
+        var general = InvestigationReportText.GenericLimitationLines(demo.Result.Findings);
+        Assert.Equal(InvestigationReportText.GenericLimitations(demo.Result.Findings).Count, general.Count);
+        foreach (var l in general) Assert.Single(Regex.Matches(text, "(?m)^• " + Regex.Escape(l) + "$"));
+        Assert.Contains("F-0001: este o deducție, nu o observație directă.", general);
         foreach (var e in demo.Result.Case.LoadEvidence())
         {
             Assert.Contains(e.EvidenceId + " disponibil", text);

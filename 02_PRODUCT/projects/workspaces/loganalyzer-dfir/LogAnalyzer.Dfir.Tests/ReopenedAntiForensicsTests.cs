@@ -42,7 +42,7 @@ public sealed class ReopenedAntiForensicsTests : IDisposable
         Assert.Equal("", r.AntiForensicsNotKept);
         Assert.Equal(JsonSerializer.Serialize(made), JsonSerializer.Serialize(r.AntiForensics));
         var page = Page1(r);
-        Assert.Contains(page.Serious, s => s.Contains("ascundere sau ștergere a urmelor", StringComparison.Ordinal));
+        Assert.Contains("O urmă poate arăta ascundere sau ștergere: Ștergerea jurnalelor. Nu dovedește singură intenția.", page.Serious);   // it names the trace (P3-18)
         Assert.Contains(page.NotChecked, s => s.Contains("ascundere a urmelor", StringComparison.Ordinal));
     }
 

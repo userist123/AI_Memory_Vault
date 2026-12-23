@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Detection;
@@ -102,6 +103,34 @@ public static class InvestigationReportText
     /// <summary>The general limitations present in these findings, each once.</summary>
     public static IReadOnlyList<string> GenericLimitations(IEnumerable<Finding> findings) =>
         findings.SelectMany(f => f.Limitations).Where(IsGenericLimitation).Distinct(StringComparer.Ordinal).ToList();
+
+    public const string GenericLimitationsHeading = "Limitări după felul constatării (fiecare rând este valabil numai pentru constatările numite)";
+
+    /// <summary>
+    /// The general limitations, each once, with the numbers of the findings it holds for: „este o deducție, nu o observație directă”, true for one finding, was printed as „valabil pentru toate” and
+    /// took away from the ones that were seen directly (P3-13).
+    /// </summary>
+    public static IReadOnlyList<string> GenericLimitationLines(IReadOnlyCollection<Finding> findings) =>
+        GenericLimitations(findings).Select(l => (Limit: l, Of: findings.Where(f => f.Limitations.Contains(l)).Select(f => f.FindingId).Distinct(StringComparer.Ordinal).ToList()))
+            .Select(x => (x.Of.Count == findings.Count ? "Toate constatările" : Numbers(x.Of)) + (x.Limit.Contains(": ", StringComparison.Ordinal) ? " — " : ": ") + LowerFirst(x.Limit)).ToList();
+
+    private static readonly Regex NumberedId = new(@"^(?<p>.*?)(?<n>\d{1,9})$", RegexOptions.Compiled);
+
+    /// <summary>Every number, none left out: „F-0002, F-0005 și F-0009”; three or more in a row are „F-0011–F-0017”.</summary>
+    internal static string Numbers(IEnumerable<string> ids)
+    {
+        var all = ids.Select(id => (Id: id, Match: NumberedId.Match(id))).Select(x => (x.Id, Prefix: x.Match.Success ? x.Match.Groups["p"].Value : x.Id, N: x.Match.Success ? int.Parse(x.Match.Groups["n"].Value, System.Globalization.CultureInfo.InvariantCulture) : -1))
+            .OrderBy(x => x.Prefix, StringComparer.Ordinal).ThenBy(x => x.N).ToList();
+        var parts = new List<string>();
+        for (int i = 0; i < all.Count;)
+        {
+            int j = i;
+            while (j + 1 < all.Count && all[j + 1].Prefix == all[i].Prefix && all[j + 1].N == all[j].N + 1) j++;
+            if (j - i >= 2) { parts.Add($"{all[i].Id}–{all[j].Id}"); i = j + 1; }
+            else parts.Add(all[i++].Id);
+        }
+        return parts.Count < 2 ? string.Concat(parts) : string.Join(", ", parts.Take(parts.Count - 1)) + " și " + parts[^1];
+    }
 
     /// <summary>
     /// The limitations that belong to this finding: the rule's own and, among parser limits, only those of parsers that supplied this
@@ -300,7 +329,7 @@ public static class InvestigationReportText
         var where = new List<string>();
         if (row is { Host.Length: > 0 }) where.Add("stația " + row.Host);
         if (item is { OriginalName.Length: > 0 }) where.Add("fișierul " + item.OriginalName);
-        where.Add($"locul în probă {d.EvidenceId} · {d.Locator}");
+        where.Add(LineLocator.IsMatch(d.Locator) ? Place(d.EvidenceId, d.Locator) : $"locul în probă {d.EvidenceId} · {d.Locator}");
         lines.Add("Unde: " + string.Join(" · ", where));
         lines.Add("Dovada:");
         string quote = row is null ? "" : LogAnalyzer.Dfir.Integrity.EvidenceQuote.From(row).Quote;
@@ -337,8 +366,9 @@ public static class InvestigationReportText
     /// Everything the report says about one finding, printed once: the story, where, the evidence, how to check it by hand, what it does not prove, what to do.
     /// <paramref name="steps"/> gives the manual steps of one evidence reference; the caller keeps a command from being printed twice.
     /// </summary>
+    /// <param name="fileOf">The name of the file behind an evidence number, for the place that is a line of a text file.</param>
     public static MistakeBlock MistakeBlockOf(Finding f, TimeZoneInfo zone, Func<EvidenceRef, IReadOnlyList<string>> steps,
-                                              IReadOnlyList<EvidenceRef>? evidence = null, int sameKind = 0, string? plain = null)
+                                              IReadOnlyList<EvidenceRef>? evidence = null, int sameKind = 0, string? plain = null, Func<string, string?>? fileOf = null)
     {
         f = SecretMask.Of(f);
         var refs = evidence?.Select(SecretMask.Of).ToList() ?? f.SupportingEvidence;
@@ -356,7 +386,7 @@ public static class InvestigationReportText
         if (f.File.Length > 0) where.Add("fișierul " + f.File);
         if (f.Process.Length > 0) where.Add("procesul " + f.Process);
         if (f.Ip.Length > 0) where.Add("adresa " + f.Ip);
-        if (first is not null) where.Add($"locul în probă {ShownLocator(first.Locator)}" + (ChannelText(first.Channel) is { Length: > 0 } channel ? $" (canal: {channel})" : ""));
+        if (first is not null) where.Add(Place(first.EvidenceId, first.Locator, fileOf?.Invoke(first.EvidenceId)) + (ChannelText(first.Channel) is { Length: > 0 } channel ? $" (canal: {channel})" : ""));
         lines.Add("Unde: " + (where.Count > 0 ? string.Join(" · ", where) : "nespecificat în date"));
         if (f.Description.Length > 0) lines.Add("Detalii: " + RoText.StripVolumes(f.Description));
         if (f.ClassificationReason.Length > 0) lines.Add("De ce: " + RoText.StripVolumes(f.ClassificationReason));
@@ -439,6 +469,16 @@ public static class InvestigationReportText
             lines.Add($"  {(how.Count > 0 ? "Ceilalți pași" : "Pașii")} pentru {string.Join(", ", elsewhere.Select(x => x[0]).Distinct())}: la {(elsewhere.Select(x => x[1]).Distinct().Count() == 1 ? "constatarea" : "constatările")} {string.Join(", ", elsewhere.Select(x => x[1]).Distinct())}.");
     }
 
+    private static readonly Regex LineLocator = new(@"^(?:(?<file>.+):)?line=(?<n>\d+)$", RegexOptions.Compiled);
+
+    /// <summary>„rândul 5 din ConsoleHost_history.txt (EV-000005)” for a line of a text file, never „line=5” (P3-21); any other place as <see cref="ShownLocator"/> prints it.</summary>
+    internal static string Place(string evidenceId, string locator, string? file = null)
+    {
+        if (LineLocator.Match(locator) is not { Success: true } m) return $"locul în probă {ShownLocator(locator)}";
+        var name = RoText.CleanPathsInText(m.Groups["file"].Success ? m.Groups["file"].Value : file ?? "");
+        return $"rândul {m.Groups["n"].Value} din " + (name.Length > 0 ? $"{name} ({evidenceId})" : $"proba {evidenceId}");
+    }
+
     /// <summary>
     /// A registry locator is the key and the value as they are written; only a file path is shortened for reading. UserAssist keeps the names of the programs coded by Windows (ROT13): the readable
     /// name stands beside the code, else the reader takes it for a damaged one.
@@ -513,12 +553,21 @@ public static class InvestigationReportText
         public string HeadingWithCount => $"{Heading} ({Total})";
     }
 
-    /// <summary>The owner's summary split in two (G5): "Setări de corectat" (configuration findings, <see cref="SemanticType.Configuration"/>) and "Urme de investigat"
+    /// <summary>
+    /// A configuration finding that belongs to what happened: a step of a chain or told together with a grave finding, or about the program of one. „Setări de corectat” would ask the reader to erase
+    /// it before anybody looked at it (T10-25).
+    /// </summary>
+    private static bool TiedToGrave(Finding f, IReadOnlyCollection<Finding> all) => all.Any(g => g.FindingId != f.FindingId && g.Severity >= Severity.High
+        && (g.RelatedFindingIds.Contains(f.FindingId) || f.RelatedFindingIds.Contains(g.FindingId)
+            || f.Process.Length > 0 && g.SemanticType != SemanticType.Configuration && WinPath.GetFileName(g.Process).Equals(WinPath.GetFileName(f.Process), StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>The owner's summary split in two (G5): "Setări de corectat" (configuration findings, <see cref="SemanticType.Configuration"/>, that no grave finding is tied to) and "Urme de investigat"
     /// (everything else), each in the order of <see cref="GroupFindings"/> (severity, then first time seen). The first <see cref="OwnerSummaryCap"/> groups overall are
     /// shown; <c>More</c> is the "… și încă N" line when there are more. An empty block is left out.</summary>
-    public static (List<OwnerSummaryBlock> Blocks, string? More) OwnerSummary(IReadOnlyList<FindingGroup> groups, IReadOnlySet<string>? namedAbove = null)
+    public static (List<OwnerSummaryBlock> Blocks, string? More) OwnerSummary(IReadOnlyList<FindingGroup> groups, IReadOnlySet<string>? namedAbove = null, IReadOnlyCollection<Finding>? findings = null)
     {
-        static bool IsSetting(FindingGroup g) => g.Lead.SemanticType == SemanticType.Configuration;
+        var all = findings ?? [.. groups.SelectMany(g => g.Members)];
+        bool IsSetting(FindingGroup g) => g.Lead.SemanticType == SemanticType.Configuration && !g.Members.Any(m => TiedToGrave(m, all));
         var shown = groups.Take(OwnerSummaryCap).ToList();
         var blocks = new List<OwnerSummaryBlock>();
         foreach (var (heading, setting) in new[] { (SettingsBlockHeading, true), (TracesBlockHeading, false) })
@@ -545,6 +594,13 @@ public static class InvestigationReportText
         return l;
     }
 
+    /// <summary>The grave findings that the list leaves out, and why: a chain has no steps of its own (P3-20). Empty when there is no chain.</summary>
+    public static string ChecklistWithout(IReadOnlyList<Finding> chains) => chains.Count == 0 ? ""
+        : $"{Numbers(chains.Select(c => c.FindingId))} ({(chains.Count == 1 ? "lanțul" : "lanțurile")}) nu {(chains.Count == 1 ? "are" : "au")} pași proprii: se verifică prin constatările pe care le leagă.";
+
+    /// <summary>The line filled in by hand by whoever registers the report.</summary>
+    public const string RegisterLine = "Nr. de înregistrare ________________ · Exemplarul ______ · Întocmit de ______________________________ (semnătura)";
+
     /// <summary>One row of the printed checklist per group: what to tick and where its steps are (the steps are printed once, at the finding).</summary>
     public sealed record ChecklistRow(string Title, string FindingId);
 
@@ -562,21 +618,74 @@ public static class InvestigationReportText
 
     public const string SupportedWords = "susținută de probele verificate";
     public const string MatchIsAClue = "o potrivire este un indiciu de verificat, nu o constatare";
-    private const int MaxGrave = 5, MaxGapsNamed = 5, MaxGapReason = 110;
+    private const int MaxGrave = 5, MaxGapsNamed = 5, MaxGapReason = 130, MaxNotBrought = 6;
 
     /// <summary>The high-level rules that matched (see <see cref="RuleMistakes"/>), said as what they are.</summary>
     private static string RuleSentence(int rules) =>
         $"{RoText.CountFem(rules, "regulă de detecție cu nivel ridicat sau critic s-a potrivit", "reguli de detecție cu nivel ridicat sau critic s-au potrivit")}; {MatchIsAClue}";
 
+    /// <summary>A missing source on page 1: its name and what is not known without it. The state of a registry key says nothing to the reader; it stays in the section of the missing sources.</summary>
     private static string GapShort(EvidenceGap g)
     {
         var reason = RoText.CleanPathsInText(g.Reason).Trim();
+        // what was not brought is told by name: the list is the news
+        if (g.Artifact == IncomingEvidence.NotBroughtArtifact && reason.IndexOf(": ", StringComparison.Ordinal) is > 0 and var list)
+        {
+            var sources = reason[(list + 2)..].TrimEnd('.').Split("; ").Select(LowerFirst).ToList();
+            return "nu au fost aduse: " + string.Join(", ", sources.Take(MaxNotBrought)) + (sources.Count > MaxNotBrought ? $" și încă {sources.Count - MaxNotBrought}" : "");
+        }
         int dot = reason.IndexOf(". ", StringComparison.Ordinal);
         if (dot > 0) reason = reason[..dot];
-        reason = LogAnalyzer.Dfir.Integrity.EvidenceQuote.Truncate(reason.TrimEnd('.'), MaxGapReason);
+        var words = g.Artifact switch
+        {
+            "BAM" => "nu se știe din ea ce programe a pornit fiecare cont",
+            "ShimCache" => "nu se știe din ea ce programe au fost pe stație",
+            _ => RegistryState.IsMatch(reason) ? InvestigationReportPdfShort.PlainOrEmpty(RoText.CleanPathsInText(g.Impact)) : "",
+        };
+        var said = AtWord((words.Length > 0 ? LowerFirst(words) : reason).TrimEnd('.'), MaxGapReason);
         var name = LogAnalyzer.Dfir.Language.SourceNames.Of(RoText.CleanPathsInText(g.Artifact));
-        return reason.Length > 0 ? $"{name} — {reason}" : name;
+        return said.Length > 0 ? $"{name} — {said}" : name;
     }
+
+    private static readonly Regex RegistryState = new(@"\b(?:hive|cheia|valoarea)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>At most <paramref name="max"/> characters, cut between two words.</summary>
+    private static string AtWord(string s, int max)
+    {
+        if (s.Length <= max) return s;
+        int cut = s.LastIndexOf(' ', max - 1);
+        return cut < max / 2 ? LogAnalyzer.Dfir.Integrity.EvidenceQuote.Truncate(s, max) : s[..cut].TrimEnd(',', ';', ':', '(', ' ') + "…";
+    }
+
+    /// <summary>
+    /// How the analysis behind these results ended, when it did not come to its end (stopped, failed, refused, never made, not known): the first words of page 1. Empty after an analysis that
+    /// ended, also in part, and for a result that says nothing about itself.
+    /// </summary>
+    public static string NotFinished(InvestigationResult r)
+    {
+        var reason = RoText.CleanPathsInText(r.StateReason).Replace(OlderFindings, "", StringComparison.Ordinal).Trim().TrimEnd('.', ' ');
+        return r.State switch
+        {
+            OperationState.Completed or OperationState.Partial => "",
+            OperationState.NotStarted when reason.Length == 0 => "",
+            OperationState.NotStarted when reason.Contains("necunoscută", StringComparison.Ordinal) => "Nu se știe dacă analiza s-a încheiat: "
+                + (reason.Contains("lipsește", StringComparison.Ordinal) ? "din caz lipsește fișierul run_state.json." : "fișierul run_state.json nu este cel scris de analiza acestui caz."),
+            OperationState.NotStarted => "Analiza nu a fost făcută pentru acest caz.",
+            // the reason of a run cut short says it whole, with the hour; an analysis whose findings are gone from the case did end
+            _ when reason.Contains("nu s-a încheiat", StringComparison.Ordinal) || reason.StartsWith("Constatările ultimei analize", StringComparison.Ordinal) => reason + ".",
+            OperationState.Cancelled => "Analiza nu s-a încheiat: a fost oprită de operator.",
+            OperationState.Blocked => $"Analiza nu s-a putut face: {LowerFirst(reason)}.",
+            _ => reason.Length == 0 ? "Analiza nu s-a încheiat." : $"Analiza nu s-a încheiat: {LowerFirst(reason)}.",
+        };
+    }
+
+    /// <summary>The words with which the loader of the case says that the run cut short left the findings of the one before it.</summary>
+    private const string OlderFindings = "Constatările arătate sunt ale analizei dinainte";
+
+    /// <summary>Said in the place of „nicio sursă lipsă” when the analysis did not end: what it had not read yet is in no list.</summary>
+    public const string GapsNotWhole = "Lista surselor lipsă poate să nu fie completă: ce nu a apucat analiza să citească nu apare nicăieri în raport.";
+
+    private static string LowerFirst(string s) => s.Length < 2 || char.IsUpper(s[1]) ? s : char.ToLowerInvariant(s[0]) + s[1..];
 
     public static ReportSummary Summarize(InvestigationResult r, ReportIntegrity.Result integrity, TimeZoneInfo? zone = null, Func<string, string?>? accountOfSid = null)
     {
@@ -590,16 +699,22 @@ public static class InvestigationReportText
         // a case whose only result is a rule match is not "nothing found" (the rule's level decides, never the engine's confidence in the match)
         int rules = RuleMistakes(r.Detections, r.RulesUsed).Select(m => m.Hit.RuleId).Distinct(StringComparer.Ordinal).Count();
 
+        var unfinished = NotFinished(r);
         string verdict;
         if (!integrity.AllIntact) verdict = "Rezultatele nu pot fi folosite ca probă: " + integrity.Banner;
-        else if (all.Count == 0 && rules == 0) verdict = UnreadEvidence.Verdict(r.Gaps) ?? "Nu s-a constatat nimic în sursele analizate. Aceasta nu dovedește că sistemul este curat: vezi ce nu s-a putut verifica.";
-        else if (h == 0) verdict = $"Nu s-a stabilit o compromitere: {RoText.Count(all.Count, "constatare", "constatări")}, niciuna de severitate ridicată sau critică.";
+        else if (all.Count == 0 && rules == 0) verdict = unfinished.Length > 0 ? "Că nu există constatări nu spune nimic despre stație: nu se poate trage nicio concluzie."
+            : UnreadEvidence.Verdict(r.Gaps) ?? "Nu s-a constatat nimic în sursele analizate. Aceasta nu dovedește că sistemul este curat: vezi ce nu s-a putut verifica.";
+        else if (h == 0) verdict = unfinished.Length > 0 ? $"{RoText.Capitalize(RoText.CountFem(all.Count, "constatare", "constatări"))}, niciuna de severitate ridicată sau critică, dar până nu se încheie o analiză nu se poate trage o concluzie."
+            : $"Nu s-a stabilit o compromitere: {RoText.Count(all.Count, "constatare", "constatări")}, niciuna de severitate ridicată sau critică.";
         else
         {
             int conf = all.Count(f => f.Severity >= Severity.High && Solid(f)), ind = h - conf;
             verdict = $"Există {RoText.CountFem(h, "constatare", "constatări")} de severitate ridicată sau critică: {RoText.Pronoun(conf, SupportedWords, "susținute de probele verificate")} și {RoText.Pronoun(ind, "doar indicativă", "doar indicative")} (de confirmat). " +
                       "Un indiciu nu stabilește singur o compromitere.";
         }
+        // the results of a run cut short, or the ones of the run before it, are never told as the conclusion of a whole analysis
+        if (unfinished.Length > 0) verdict = unfinished + (all.Count == 0 && rules == 0 ? " " : r.StateReason.Contains(OlderFindings, StringComparison.Ordinal) ? $" {OlderFindings}. "
+            : " Ce urmează este ce s-a găsit până atunci sau la analiza dinainte. ") + verdict;
         if (rules > 0) verdict += $" {RoText.Capitalize(RuleSentence(rules))}.";
         if (contradicted > 0) verdict += $" {RoText.Capitalize(RoText.CountFem(contradicted, "constatare", "constatări"))} {(contradicted == 1 ? "este contrazisă" : "sunt contrazise")} de alte probe.";
 
@@ -613,8 +728,9 @@ public static class InvestigationReportText
         var named = told.Select(f => f.FindingId).ToList();
         var more = GraveLeftOut(all.Where(f => f.Severity >= Severity.High).ToList(), told);
         if (rules > 0) serious.Add(RoText.Capitalize(RuleSentence(rules)) + ".");
-        int detected = r.AntiForensics.Count(a => a.Result == AntiForensicResult.Detected);
-        if (detected > 0) serious.Add($"{RoText.Capitalize(RoText.CountFem(detected, "verificare", "verificări"))} de ascundere sau ștergere a urmelor {(detected == 1 ? "a găsit" : "au găsit")} o urmă observată (nu dovada intenției).");
+        // which traces, not only how many checks found one (P3-18)
+        var traces = r.AntiForensics.Where(a => a.Result == AntiForensicResult.Detected).OrderBy(a => a.Id, StringComparer.Ordinal).Select(InvestigationReportPdfShort.CheckName).ToList();
+        if (traces.Count > 0) serious.Add($"{RoText.Capitalize(RoText.CountFem(traces.Count, "urmă poate", "urme pot"))} arăta ascundere sau ștergere: {string.Join("; ", traces)}. {(traces.Count == 1 ? "Nu dovedește" : "Niciuna nu dovedește")} singură intenția.");
 
         var notChecked = new List<string>();
         var gaps = r.Gaps.Where(g => g.Status != EvidenceStatus.Success).GroupBy(g => g.Artifact, StringComparer.Ordinal).Select(g => g.First())
@@ -628,6 +744,7 @@ public static class InvestigationReportText
         if (r.AntiForensicsNotKept.Length > 0) notChecked.Add(r.AntiForensicsNotKept);
         if (DeclaredIsolation.NotKnown(r.Case.Info, r.Timeline) is { Length: > 0 } notKnown) notChecked.Add(notKnown);
         if (integrity.HasNotices) notChecked.Add("Unele elemente de probă sunt goale sau de format neașteptat și nu au fost interpretate.");
+        if (unfinished.Length > 0) notChecked.Insert(0, GapsNotWhole);
         if (notChecked.Count == 0) notChecked.Add("Nicio sursă lipsă raportată pentru această analiză.");
 
         string meaning = !integrity.AllIntact
@@ -636,10 +753,12 @@ public static class InvestigationReportText
                 ? "Constatările grave trebuie verificate de personalul de IT sau de securitate înainte de orice concluzie sau măsură. Până atunci nu reporniți, nu curățați și nu reinstalați stația, ca să nu se piardă urme."
                 : rules > 0
                     ? "Potrivirile de reguli trebuie verificate de personalul de IT sau de securitate înainte de orice concluzie sau măsură. Până atunci nu curățați și nu reinstalați stația, ca să nu se piardă urme."
+                    : unfinished.Length > 0 ? "Nu trageți încă nicio concluzie despre stație: analiza trebuie dusă până la capăt. Până atunci nu curățați și nu reinstalați stația, ca să nu se piardă urme."
                     : UnreadEvidence.Meaning(r.Gaps) ?? "Pe baza surselor analizate nu este nevoie de o acțiune urgentă. Lipsa constatărilor nu dovedește lipsa activității, iar sursele lipsă limitează concluzia.";
 
         var steps = new List<string>();
         if (!integrity.AllIntact) steps.Add("Reachiziționați din sursa originală elementele de probă modificate sau lipsă și reluați analiza.");
+        if (unfinished.Length > 0) steps.Add("Porniți din nou analiza, lăsați-o să se încheie, apoi faceți raportul din nou.");
         // each step says which findings it is about
         foreach (var s in all.Where(f => f.Severity >= Severity.High).OrderByDescending(f => f.Severity).ThenByDescending(Solid)
                      .SelectMany(f => f.RecommendedNextSteps.Select(step => (Step: step, f.FindingId))).GroupBy(x => x.Step, x => x.FindingId, StringComparer.Ordinal).Take(5))
@@ -651,7 +770,7 @@ public static class InvestigationReportText
 
         var deleted = r.DeletedFiles ?? Deletions.Of(r.Timeline);
         return new ReportSummary(RoText.FixSentences(verdict), serious, notChecked, meaning, steps, CanProveText, CannotProveText,
-            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more, DataLeft = DataLeft(all, zone, r.Timeline),
+            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more, DataLeft = DataLeft(all, zone, r.Timeline, accountOfSid),
             Deleted = DeletionsText.Lines(deleted, all, zone, accountOfSid, r.Identity?.Sessions), DeletedShort = DeletionsText.Lines(deleted, all, zone, accountOfSid, r.Identity?.Sessions, brief: true) };
     }
 
@@ -685,12 +804,12 @@ public static class InvestigationReportText
     /// The answer to „au plecat date?” that the case gives: the commands that copy or pack onto a medium (when, onto what, and that the command does not show its result; findings about a drive
     /// the case does not know are not told here) and the allowed connections to addresses outside the station's networks. Empty when the case has neither.
     /// </summary>
-    public static IReadOnlyList<string> DataLeft(IEnumerable<Finding> findings, TimeZoneInfo zone, IReadOnlyList<TimelineEvent>? timeline = null)
+    public static IReadOnlyList<string> DataLeft(IEnumerable<Finding> findings, TimeZoneInfo zone, IReadOnlyList<TimelineEvent>? timeline = null, Func<string, string?>? accountOfSid = null)
     {
         var all = findings.ToList();
         var copies = Copies(all);
-        static string Lower(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];
-        var lines = copies.Take(3).Select(f => $"{(f.Confidence == Confidence.High ? "Posibil" : "Posibil, dar nesigur")}: {Lower(SecretMask.Apply(f.Title))}, {(f.FirstSeenUtc is { } t ? "la " + At(t, zone) : "la o oră care nu este înregistrată")} ({f.FindingId}).").ToList();
+        // the sentence of the finding, not its title: „comandă de arhivare pe un suport amovibil: E:\x.zip” says nothing to a reader who is not a specialist (P3-11)
+        var lines = copies.Take(3).Select(f => $"{(f.Confidence == Confidence.High ? "Posibil" : "Posibil, dar nesigur")}: {LowerFirst(Plain(f, zone, accountOfSid).TrimEnd('.'))}{(f.FirstSeenUtc is null ? ", la o oră care nu este înregistrată" : "")} ({f.FindingId}).").ToList();
         if (copies.Count > 3) lines.Add($"Încă {RoText.CountFem(copies.Count - 3, "constatare de acest fel", "constatări de acest fel")}, în secțiunile de mai jos.");
         if (copies.Count > 0) lines.Add("Probele arată comanda, nu rezultatul ei: ce a ajuns pe suport se vede doar pe suport.");
         if (timeline is not null) lines.AddRange(OutsideLines(timeline, all, zone));
@@ -868,7 +987,8 @@ public static class InvestigationReportText
         if (rep.Identities.Count == 0) { l.Add(new("Nicio identitate: cazul nu are evenimente de securitate Windows despre conturi.")); }
         else
             l.Add(new($"{RoText.Count(rep.Identities.Count, "identitate", "identități")}, "
-                + (rep.Identities.Count(i => i.Privileged) is var p && p == 0 ? "niciuna privilegiată; " : $"dintre care {RoText.CountFem(p, "privilegiată", "privilegiate")}; ")
+                // the list of the administrators is not among what this section reads: „niciuna privilegiată” denied what nobody looked at (P3-6)
+                + (rep.Identities.Count(i => i.Privileged) is var p && p == 0 ? $"nu se știe dacă {(rep.Identities.Count == 1 ? "" : "vreuna ")}are drepturi de administrator (evenimentele citite nu o spun, iar lista administratorilor nu este printre ele); " : $"dintre care {RoText.CountFem(p, "privilegiată", "privilegiate")}; ")
                 + $"{Some(rep.Sessions.Count, "nicio sesiune", "sesiune", "sesiuni")}; {Some(rep.DirectoryChanges.Count, "nicio modificare de director", "modificare de director", "modificări de director")}"
                 + (rep.DomainControllers.Count > 0 ? $"; controlere de domeniu: {string.Join(", ", rep.DomainControllers)}." : "; fără jurnale de controler de domeniu.")));
         foreach (var g in rep.Gaps) l.Add(new($"Lacună: {g.What} {g.Why}", Warn: true));

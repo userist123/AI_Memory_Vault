@@ -251,7 +251,7 @@ public static class InvestigationReportPdfShort
         ["AF15"] = "un program de sistem redenumit", ["AF16"] = "setările firewall-ului, schimbate",
     };
 
-    private static string CheckName(AntiForensicCheck a) => CheckNames.TryGetValue(a.Id, out var n) ? n : PlainOrEmpty(a.Technique) is { Length: > 0 } t ? t.TrimEnd('.') : "o verificare pentru specialiști";
+    internal static string CheckName(AntiForensicCheck a) => CheckNames.TryGetValue(a.Id, out var n) ? n : PlainOrEmpty(a.Technique) is { Length: > 0 } t ? t.TrimEnd('.') : "o verificare pentru specialiști";
 
     /// <summary>The checks for hidden or deleted traces: what was seen is told, what was not seen and what could not be checked are named. None of them says „curat”.</summary>
     public static IReadOnlyList<string> HiddenTraceLines(IReadOnlyList<AntiForensicCheck> checks)

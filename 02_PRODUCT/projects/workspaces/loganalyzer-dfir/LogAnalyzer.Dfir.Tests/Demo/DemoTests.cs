@@ -178,7 +178,9 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         Assert.Contains(copy.SupportingEvidence, e => demo.Result.Timeline.Any(t => t.Source == "PsReadLineHistory" && t.EvidenceId == e.EvidenceId && t.Locator == e.Locator));
         Assert.Equal((StandardState.Supported, Confidence.High), (copy.Verification.State, copy.Confidence));
         Assert.Equal(StandardState.Supported, Assert.Single(demo.Result.Findings, f => f.RuleId == "INCIDENT-CHAIN").Verification.State);
-        Assert.Contains("Posibil: comandă de arhivare", demo.PdfText);
+        // the sentence of the finding, not its title (P3-11)
+        Assert.Matches(@"(?m)^• Posibil: pe 11 noiembrie 2026, la ora 11:20, [^\n]+Proiect-Demo[^\n]+copie-demo\.zip”[^\n]* \(F-0020\)\.$", demo.PdfText);
+        Assert.DoesNotContain("Posibil: comandă de arhivare", demo.PdfText);
         Assert.DoesNotContain("Posibil, dar nesigur", demo.PdfText);
     }
 
