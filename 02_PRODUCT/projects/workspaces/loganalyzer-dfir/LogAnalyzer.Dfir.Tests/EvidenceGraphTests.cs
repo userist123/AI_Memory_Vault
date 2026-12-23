@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.Graph;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
@@ -189,7 +190,7 @@ public sealed class EvidenceGraphTests
             Row("UserAssist", "u3", @"C:\a\niciodata.exe", "last run from Explorer / Start menu (GUI, UserAssist)", null, f: [("RunCount", "0"), ("FocusCount", "0")]),
             Row("BrowserDownload", "d1", @"C:\d\fara_domeniu.zip", "download started (downloads.start_time)", at),
             Row("BrowserDownload", "d2", @"C:\d\anulat.zip", "download started (downloads.start_time)", at, dns: "server.example", f: [("State", "cancelled"), ("TabUrl", "https://pagina.example/")]),
-            Row("USB", "0064", "", "USB device first install (DEVPKEY 0064)", at, f: [("Serial", "AA01")]), Row("USB", "0066", "", "USB device last arrival (DEVPKEY 0066)", at, f: [("Serial", "AA01")]),
+            Row("USB", "0065", "", UsbDeviceTimes.FirstInstall, at, f: [("Serial", "AA01")]), Row("USB", "0066", "", "USB device last arrival (DEVPKEY 0066)", at, f: [("Serial", "AA01")]),
             Row("PCAP:DNS", "frame=1", "", "packet captured", at, dns: "server.example", f: [("Kind", "response"), ("Answers", "192.0.2.10")]),
             Row("PCAP:flow", "frame=2", "", "flow first seen", at, f: [("Protocol", "TCP"), ("ClientIP", "10.0.0.5"), ("ServerIP", "192.0.2.10"), ("ServerPort", "443"), ("SYN", "3"), ("SYNACK", "0")]),
             E("EventLog:Microsoft-Windows-Windows Defender/Operational", "EV-DEF", "r", 0, eventId: "1116", f: [("Threat Name", "Trojan:Win32/X"), ("Path", @"file:_C:\a\virus.exe")]),

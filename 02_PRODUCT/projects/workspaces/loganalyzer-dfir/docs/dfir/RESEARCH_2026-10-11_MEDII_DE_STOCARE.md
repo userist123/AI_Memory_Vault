@@ -201,7 +201,7 @@ Nevalidat încă pe stația de test: un stick fără serie, un telefon MTP, un C
 ## 5. Necunoscute deschise (de închis în laborator)
 - Semnificația exactă a `Ntfs/Operational` 142/145 și `Kernel-PnP` 420.
 - Dacă `Partition/Diagnostic` și `VHDMP/Operational` sunt active implicit pe Windows 11 24H2/25H2 și ce drepturi cere citirea lor.
-- Numerotarea 0x64 vs 0x65 (InstallDate vs FirstInstallDate) – sursele se contrazic.
+- ~~Numerotarea 0x64 vs 0x65 (InstallDate vs FirstInstallDate) – sursele se contrazic.~~ Închis la 24 decembrie 2026: `devpkey.h` dă 100 (`0x64`) = `DEVPKEY_Device_InstallDate` și 101 (`0x65`) = `DEVPKEY_Device_FirstInstallDate`; Microsoft precizează că a doua [nu se schimbă la actualizarea driverului](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-device-firstinstalldate), spre deosebire de prima. Până atunci investigația citea `0064` drept „prima instalare”.
 - Structura valorilor din `BTHPORT\Parameters\Devices` (timpi „last connected”).
 - Dacă proprietatea Shell BitLocker merge fără admin.
 - Calea corectă a `RDVDenyWriteAccess` (SYSTEM vs SOFTWARE).

@@ -117,7 +117,7 @@ public static class DeviceInventory
                     VidPid = DeviceRules.VidPid(parent + " " + id + " " + hw),
                     Bus = id.Split('\\')[0],
                     ConnectedNow = Bool(set, ref data, BusGuid, 5),
-                    FirstConnectedUtc = Time(set, ref data, TimeGuid, 101) ?? Time(set, ref data, TimeGuid, 100),
+                    FirstConnectedUtc = Time(set, ref data, TimeGuid, 101),   // DEVPKEY_Device_FirstInstallDate; 100 is the last installation
                     LastConnectedUtc = Time(set, ref data, TimeGuid, 102),
                     LastRemovedUtc = Time(set, ref data, TimeGuid, 103),
                     Sources = "Windows SetupAPI",

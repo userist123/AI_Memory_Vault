@@ -234,7 +234,8 @@ public sealed class EvidenceGraph
                 case "USB":
                 {
                     var dev = g.Add("Device", F(e, "Serial"), $"{F(e, "Vendor")} {F(e, "Product")} {F(e, "Serial")}".Trim());
-                    if (e.TimeSemantics.Contains("first install")) g.Link(dev, RelationType.Installed, host, e, reason: "prima instalare a dispozitivului");
+                    if (LogAnalyzer.Dfir.Devices.UsbDeviceTimes.IsLastInstall(e.TimeSemantics)) g.Link(dev, RelationType.Installed, host, e, reason: "ultima instalare a dispozitivului (se schimbă la actualizarea driverului)");
+                    else if (e.TimeSemantics.Contains("first install")) g.Link(dev, RelationType.Installed, host, e, reason: "prima instalare a dispozitivului");
                     else if (e.TimeSemantics.Contains("arrival")) g.Link(dev, RelationType.ConnectedTo, host, e, reason: "ultima conectare");
                     Note(e, dev);
                     break;

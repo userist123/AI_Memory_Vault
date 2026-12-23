@@ -104,6 +104,7 @@ Pe domenii, după ce se vede în program.
 - Formularul de jos investighează folderul ales la pasul 1, nu calculatorul pe care lucrați.
 - Raportul mascat al unui caz redeschis ascunde tot ce ascundea primul.
 - Un caz închis arată din nou codurile închiderii, fără să scrie nimic în caz.
+- „Prima instalare” a unui stick este data care nu se mai schimbă. Înainte, investigația dădea sub acest nume data ultimei instalări, pe care o schimbă orice actualizare a driverului; acum ultima instalare este spusă separat și nu mai trece drept conectare.
 
 #### Controlul stației
 - Răspunsul „NU” al controlorului intră în concluzie și cere o măsură, care nu se mai pierde când răspunsul este schimbat și pus la loc.

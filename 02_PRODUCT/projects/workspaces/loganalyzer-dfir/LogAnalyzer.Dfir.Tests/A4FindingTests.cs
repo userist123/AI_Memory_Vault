@@ -1,4 +1,5 @@
 ﻿using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Testing;
 using Xunit;
@@ -47,7 +48,7 @@ public class A4FindingTests
 
     [Fact]
     public void A_stick_removed_and_connected_again_gets_the_files_of_both_stays_and_none_between() =>
-        Assert.Equal(["a.txt", "c.txt"], FilesOf(A, Usb(A, At(10, 8), semantics: "USB device first install (DEVPKEY 0064)"), Removed(A, At(10, 10)), Usb(A, At(12, 8)),
+        Assert.Equal(["a.txt", "c.txt"], FilesOf(A, Usb(A, At(10, 8), semantics: UsbDeviceTimes.FirstInstall), Removed(A, At(10, 10)), Usb(A, At(12, 8)),
             Lnk("a.txt", At(10, 9)), Lnk("b.txt", At(11, 9)), Lnk("c.txt", At(12, 9))));
 
     [Fact]

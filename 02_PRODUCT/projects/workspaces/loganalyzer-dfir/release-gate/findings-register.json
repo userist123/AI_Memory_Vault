@@ -6469,6 +6469,21 @@
         "note": "Reparată și unită; citită în cod. Testele numite au trecut pe Linux.",
         "tests": "CollectedFilesTests"
       }
+    },
+    {
+      "id": "V11-1",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The investigation told the last installation of a USB device (DEVPKEY 0064, changed by every driver update) as „prima instalare”; the live device page already read the first one (0065).",
+      "source": "writing of version 1.1 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "29f0ef77c"
+        ],
+        "note": "Reparată și unită; verificată în devpkey.h și în documentația Microsoft. Testele numite au trecut pe Linux.",
+        "tests": "UsbDevicesParserTests, MediaAttributionTests, TimeSourcesTests, DemoTests"
+      }
     }
   ]
 }

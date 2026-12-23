@@ -1,5 +1,5 @@
 # todo-claude-loganalyzer-mvp
-STATUS: IN_PROGRESS        UPDATED: 2026-12-23T20:50:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-23T22:35:00Z
 TASK: owner order 2026-12-21: bring LogAnalyzer to a sellable MVP (protected, working, installable, documented); on 2026-12-22 he asked for heavy commands in Rust,
 a research of what each component lacks, a check of menu and options, and many parallel agents, with a pause whenever the 5-hour usage limit is hit.
 BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open) into `main`; it contains all of PR #370 (head e0f756996)    BASE: main f117fc1f5
@@ -21,11 +21,12 @@ BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open) into `main`; it conta
   a decision follows its finding when the numbers move (R22B-1); first customer runs on a real Windows 11 desktop (GitHub `windows-11-arm`, the x64 package
   translated), whose findings W11-1 to W11-5 are repaired; R25 read those repairs, its eleven findings are repaired in bce49a83d;
   R26 (the last review) and D31 (the last reading of the documents) are repaired in 0b2e61719.
-- Register: 423 rows, 8 open, none critical or high, all for the owner. The 19 checks and the verdict: `SECURITY_AUDIT.md`.
+- Night of 2026-12-23: „prima instalare” of a stick is read from DEVPKEY 0065 (29f0ef77c); 0064 is the last installation. Found while writing 1.1.
+- Register: 424 rows, 8 open, none critical or high, all for the owner. The 19 checks and the verdict: `SECURITY_AUDIT.md`.
 
 ## Verification
-- Windows CI on 02f710fa0: 12,351 tests passed, none failed; `enforce`, `boundaries` and `zero-regression-gate` green for the first time. CodeQL raised one false alert
-  there (names, not data); the next commit puts the masking of an exported line in one function. The run on the last commit of the branch decides for the packages.
+- Windows CI on bb37367cc: 12,351 tests passed, none failed; `enforce`, `boundaries`, `zero-regression-gate` and CodeQL green; three packages; customer runs without
+  a problem on Windows Server and Windows 11. The run on the last commit of the branch decides for the packages.
 - Measured on Windows Server 2025, 4 processors, 150,000 events (64 MB): import 49 s to 5.5-10.1 s (seven runs); the window frozen at a search 3.8 s to 0.0 s; engine against the
   Windows reader: 128 logs, 74,250 of 74,250 records identical; Security log of 15,579 records 0.04 s against 0.79 s.
 - Two speed tests failed once on Windows (811b158d3): the build machine was thirty times slower for a moment and the tests counted the waiting too. The tests that limit
@@ -43,8 +44,11 @@ licence; jurist review of the EULA; trademark check; acceptance of the known lim
 ## Next
 1. Read the Windows CI and the customer run of the last commit; packages for the owner come from that build run (artifacts `LogAnalyzer-<edition>-1.0.0-win-x64`).
 2. The owner's answers (list above). Nothing else blocks 1.0.0.
-3. For 1.1 (kept out on purpose): stopping an import while the rules run, PDF/A, a qualified time
-   stamp, the SRUM table of applications, MPLog, LOLDrivers prints, STIG V2R9, a high-contrast theme, sorting of 200,000 rows off the window thread.
+3. Version 1.1 is written apart, locally (branch `team/v11-main`, not pushed: the owner was asked on a card where it should go). Its nine additions are joined and
+   compile: computers reached from the station, the volume log of NTFS disks, driver prints of LOLDrivers, names of LOLRMM, two tables of counts, SRUM per program and
+   day, Recall and accreditation date, deletion counts, traces remade by a Windows update, screens and camera history. Still to do: independent review, documents.
+4. Kept out of both: stopping an import while the rules run, PDF/A, a qualified time stamp, MPLog, STIG V2R9, a high-contrast theme, sorting of 200,000 rows off the
+   window thread.
 
 ## Key files
 `W/SECURITY_AUDIT.md`, `W/release-gate/findings-register.json`, `W/CHANGELOG.md`, `W/docs/dfir/RELEASE_GATE.md`, `W/eng/e2e/Invoke-CustomerRun.ps1`,

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.Integrity;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
@@ -46,7 +47,10 @@ public sealed class TimeSourcesTests
     [Fact]
     public void The_quote_says_the_time_in_Romanian_and_an_exported_log_is_not_called_EVTX()
     {
-        Assert.Equal("Din sursă: prima instalare a dispozitivului USB", EvidenceQuote.From(Row("USB", "USB device first install (DEVPKEY 0064)")).TimeSource);
+        Assert.Equal("Din sursă: prima instalare a dispozitivului USB", EvidenceQuote.From(Row("USB", UsbDeviceTimes.FirstInstall)).TimeSource);
+        // 0064 changes with the driver; an older build read it as the first installation, and its cases keep those words
+        foreach (var last in new[] { UsbDeviceTimes.LastInstall, "USB device first install (DEVPKEY 0064)" })
+            Assert.Equal("Din sursă: ultima instalare a dispozitivului USB (se schimbă la actualizarea driverului)", EvidenceQuote.From(Row("USB", last)).TimeSource);
         Assert.Equal(EvidenceQuote.EvtxTime, EvidenceQuote.From(Row("EventLog:Security", "event recorded", "EvtxParser")).TimeSource);
         Assert.Equal("Din sursă: ora la care a fost înregistrat evenimentul", EvidenceQuote.From(Row("EventLog:Security", "event recorded", "DemoSyntheticEventParser")).TimeSource);
         Assert.Equal(EvidenceQuote.PrefetchEarlierTime, EvidenceQuote.From(Row("Prefetch", "previous run (prefetch)")).TimeSource);

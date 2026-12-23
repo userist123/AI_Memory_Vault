@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.Devices;
 
 namespace LogAnalyzer.Dfir.Language;
 
@@ -45,7 +46,9 @@ public static class TimeSources
         ["TaskCache key last written (no Tasks key for this entry)"] = "ultima scriere a cheii TaskCache (intrarea nu are cheie în Tasks)",
         ["Tasks subkey last written (DynamicInfo registration time unavailable)"] = "ultima scriere a subcheii Tasks (ora înregistrării nu este disponibilă)",
         ["no time recorded (MountedDevices keeps the identity, not when)"] = "fără oră (MountedDevices păstrează identitatea, nu momentul)",
-        ["USB device first install (DEVPKEY 0064)"] = "prima instalare a dispozitivului USB",
+        [UsbDeviceTimes.FirstInstall] = "prima instalare a dispozitivului USB",
+        [UsbDeviceTimes.LastInstall] = "ultima instalare a dispozitivului USB (se schimbă la actualizarea driverului)",
+        [UsbDeviceTimes.LastInstallBefore] = "ultima instalare a dispozitivului USB (se schimbă la actualizarea driverului)",
         ["USB device last arrival (DEVPKEY 0066)"] = "ultima conectare a dispozitivului USB",
         ["USB device last removal (DEVPKEY 0067)"] = "ultima scoatere a dispozitivului USB",
         [LogAnalyzer.Dfir.Devices.DeviceMigration.Meaning] = "ultima prezență a dispozitivului USB dinaintea actualizării Windows",

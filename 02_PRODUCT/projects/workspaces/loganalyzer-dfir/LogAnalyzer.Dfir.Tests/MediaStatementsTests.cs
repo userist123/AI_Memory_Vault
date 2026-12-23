@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.Flow;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
@@ -28,7 +29,7 @@ public class MediaStatementsTests
 
     private static List<TimelineEvent> InstallThenConnectThenRemoval() =>
     [
-        Trace(0, "USB device first install (DEVPKEY 0064)"),
+        Trace(0, UsbDeviceTimes.FirstInstall),
         Trace(10_000, "USB device last arrival (DEVPKEY 0066)"),
         Trace(10_040, "USB device last removal (DEVPKEY 0067)"),
         Sec(4624, 9_990, ("TargetUserName", "ana"), ("TargetLogonId", "0x1"), ("LogonType", "2")),
@@ -72,7 +73,7 @@ public class MediaStatementsTests
     [Fact]
     public void Overlapping_windows_count_an_event_once()
     {
-        var found = Go([Trace(0, "USB device first install (DEVPKEY 0064)"), Trace(30, "USB device last arrival (DEVPKEY 0066)"),
+        var found = Go([Trace(0, UsbDeviceTimes.FirstInstall), Trace(30, "USB device last arrival (DEVPKEY 0066)"),
             Sec(4688, 40, ("SubjectUserName", "ana"), ("NewProcessName", @"E:\tool.exe"))]);
         Assert.Contains("1 fapt asociat în timp", One(found, "MEDIA-AFTER-CONNECT").Title);
     }

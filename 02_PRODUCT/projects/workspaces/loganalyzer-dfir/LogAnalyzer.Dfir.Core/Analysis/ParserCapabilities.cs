@@ -372,7 +372,7 @@ public sealed record ParserCapabilities(
             ["Că Windows a instalat prima dată un dispozitiv (stick, telefon, alt dispozitiv USB) la o anumită oră, cu identificatorul și, dacă îl are, seria lui."],
             ["Conectările ulterioare ale aceluiași dispozitiv.", "Cine l-a conectat.", "Ce fișiere s-au copiat."],
             ["Ora este ora locală a stației, convertită cu fusul cazului.", "O reinstalare a dispozitivului apare ca o nouă primă instalare.", "Fișierele rotite și șterse nu mai există."],
-            ["USBSTOR (0064), Partition/Diagnostic 1006, Kernel-PnP 400, MountPoints2."]),
+            ["USBSTOR (0065), Partition/Diagnostic 1006, Kernel-PnP 400, MountPoints2."]),
         C("VolatilityJsonParser",
             ["Ce procese, conexiuni, linii de comandă și regiuni de memorie a găsit Volatility 3 în imaginea de memorie, cu orele scrise de unealtă."],
             ["Că imaginea de memorie este a stației și din momentul declarat (aplicația nu o citește).", "Că un proces găsit doar de psscan era ascuns (poate fi o structură rămasă).", "Că o regiune executabilă și inscriptibilă este cod injectat."],
