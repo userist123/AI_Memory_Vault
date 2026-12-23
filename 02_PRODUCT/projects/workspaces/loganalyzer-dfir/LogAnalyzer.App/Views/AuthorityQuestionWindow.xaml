@@ -1,0 +1,22 @@
+<Window x:Class="LogAnalyzer.UI.Views.AuthorityQuestionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:fit="clr-namespace:LogAnalyzer.UI.Views.Controls"
+        Title="LogAnalyzer – hotărârea administratorului principal" fit:WindowFit.ToWorkArea="True" Width="640" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False"
+        Background="{StaticResource Surface1Brush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <StackPanel Margin="20">
+        <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+        <TextBlock x:Name="Facts" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{StaticResource TextPrimaryBrush}"/>
+        <TextBlock x:Name="Responsibility" TextWrapping="Wrap" Margin="0,12,0,12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+        <TextBlock Text="Parola administratorului principal" Margin="0,0,0,2" Foreground="{StaticResource TextPrimaryBrush}"/>
+        <PasswordBox x:Name="PasswordInput" AutomationProperties.Name="Parola administratorului principal"/>
+        <TextBlock x:Name="Answer" TextWrapping="Wrap" Margin="0,8,0,0" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" AutomationProperties.LiveSetting="Assertive"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button x:Name="ConfirmButton" Content="Accept pe răspunderea mea" Click="Confirm_Click" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,0"/>
+            <Button Content="Renunț" Click="Refuse_Click" IsCancel="True" Style="{StaticResource AccentButtonStyle}"/>
+        </StackPanel>
+    </StackPanel>
+    </ScrollViewer>
+</Window>

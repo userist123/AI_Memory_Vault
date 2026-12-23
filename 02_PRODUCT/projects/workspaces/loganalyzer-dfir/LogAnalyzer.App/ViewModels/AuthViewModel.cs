@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.UI.Services;
 using Microsoft.Win32;
 
@@ -56,8 +57,13 @@ namespace LogAnalyzer.UI.ViewModels
             DataPackStatus = r.Message;
             if (r.Ok && Services.AuthApp.Session is { } session) Services.AuthApp.Service.AuditSessionContext(session, $"datapack.import {r.Manifest!.PackId} v{r.Manifest.Version}");
         }
-        [ObservableProperty] private AccountRow? _selectedAccount;
-        [ObservableProperty] private CardRow? _selectedCard;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasSelectedAccount))]
+        [NotifyPropertyChangedFor(nameof(SelectedAccountLine))]
+        private AccountRow? _selectedAccount;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasSelectedCard))]
+        private CardRow? _selectedCard;
         [ObservableProperty] private DetectedCardRow? _selectedDetected;
         [ObservableProperty] private string _newAccount = "";
         [ObservableProperty] private string _newPerson = "";
@@ -69,11 +75,27 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The answer of „Salvează parametrii”.</summary>
         [ObservableProperty] private string _policyStatus = "";
         [ObservableProperty] private string _auditSummary = "";
-        [ObservableProperty] private string _integrity = "";
-        [ObservableProperty] private bool _integrityBroken;
         [ObservableProperty] private string _registerGap = "";
+        /// <summary>Accounts made before the name of the person was asked for.</summary>
+        [ObservableProperty] private string _personGap = "";
 
         public string AuthDirectory => AuthApp.Service.Dir;
+
+        /// <summary>The buttons under the table work on the chosen row; without one they are off.</summary>
+        public bool HasSelectedAccount => SelectedAccount is not null;
+        public bool HasSelectedCard => SelectedCard is not null;
+        /// <summary>The account the buttons work on, by its name: the colour of a row is not enough to know whose access is taken away.</summary>
+        public string SelectedAccountLine => SelectedAccount is { } a ? $"Contul ales: {Named(a)}, {a.Role}, {a.State}." : "Niciun cont ales: alegeți întâi un rând din tabel.";
+
+        private static string Named(AccountRow a) => string.IsNullOrWhiteSpace(a.Person) ? a.Account : $"{a.Account} ({a.Person})";
+
+        /// <summary>A question with „Da” and „Nu”, where Enter means „Nu”. A message box in the application, an answer in a test.</summary>
+        internal Func<string, string, bool> Ask { get; set; } = (question, title) =>
+            System.Windows.MessageBox.Show(question, title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question, System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes;
+
+        /// <summary>Asks about a change of the chosen account. What the service refuses anyway is not asked about: its answer comes at once.</summary>
+        private bool Agreed(AccountRow a, string question) =>
+            AuthApp.Service.Find(a.Account) is not { IsPrimaryAdmin: false } || !AuthApp.Service.CheckAccounts().MayAdminister || Ask(question, "Conturi");
 
         partial void OnSelectedAccountChanged(AccountRow? value) => LoadCards();
 
@@ -83,43 +105,49 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var s = Session;
             CurrentUser = s is null ? "(nicio sesiune)" : $"{s.Account} - {(s.Role == AuthRole.Administrator ? "administrator global" : "operator")}{(s.IsPrimaryAdmin ? " (principal)" : "")} - " +
-                          (s.Mode == SignInMode.Card ? $"card {s.CardThumbprint?[..Math.Min(12, s.CardThumbprint.Length)]} în {s.CardReader}" : "cont + parolă") + $" - din {s.SignedInUtc.ToLocalTime():HH:mm:ss}";
+                          (s.Mode == SignInMode.Card ? $"card {s.CardThumbprint?[..Math.Min(12, s.CardThumbprint.Length)]} în {s.CardReader}" : "cont + parolă") + $" - de la ora {TableClock.Instance.Format(s.SignedInUtc, "HH:mm:ss")} ({TableClock.Instance.Name})";
             IsAdministrator = s?.IsAdministrator == true;
             IsPrimaryAdmin = s?.IsPrimaryAdmin == true;
             var svc = AuthApp.Service;
+            var chosen = SelectedAccount?.Account;                  // the table forgets its row when it is filled again
+            var accounts = svc.Accounts();
             Accounts.Clear();
-            foreach (var a in svc.Accounts())
+            foreach (var a in accounts)
                 Accounts.Add(new AccountRow(a.Account, a.Person, a.Role == AuthRole.Administrator ? "administrator" : "operator", a.Disabled ? "dezactivat" : "activ", a.Cards.Count,
                     a.IsPrimaryAdmin ? "card sau cont + parolă (principal)" : "numai card + PIN"));
+            SelectedAccount = Accounts.FirstOrDefault(r => r.Account == chosen);
             LoadCards();
+            var unnamed = accounts.Where(a => string.IsNullOrWhiteSpace(a.Person)).Select(a => a.Account).ToList();
+            PersonGap = unnamed.Count == 0 ? "" : "Conturi fără numele persoanei: " + string.Join(", ", unnamed) + ". Alegeți contul din tabel și scrieți numele în „Numele corect al persoanei din contul ales”.";
             TrustAnchors.Clear();
             foreach (var c in svc.Trust.LoadAnchors()) TrustAnchors.Add($"{c.Subject}  (valabil până la {c.NotAfter:yyyy-MM-dd}, SHA-256 {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(c.RawData))[..16]})");
             Crls.Clear();
-            foreach (var c in svc.Trust.LoadCrls()) Crls.Add($"thisUpdate {c.ThisUpdate:yyyy-MM-dd HH:mm}Z, nextUpdate {(c.NextUpdate is { } n ? n.ToString("yyyy-MM-dd HH:mm") + "Z" : "-")}, {c.RevokedSerials.Count} certificate revocate");
+            foreach (var c in svc.Trust.LoadCrls()) Crls.Add($"thisUpdate {c.ThisUpdate:yyyy-MM-dd HH:mm}Z, nextUpdate {(c.NextUpdate is { } n ? n.ToString("yyyy-MM-dd HH:mm") + "Z" : "-")}, {RoText.Count(c.RevokedSerials.Count, "certificat revocat", "certificate revocate")}");
             ReadPolicy();
-            var v = svc.VerifyAudit();
-            AuditSummary = $"Audit autentificare: {v.Message}";
-            IntegrityBroken = !svc.AccountsIntegrityOk;
-            Integrity = IntegrityBroken ? "accounts.json a fost modificat în afara aplicației: autentificarea cu card este refuzată până când administratorul principal acceptă starea curentă." : "accounts.json corespunde ultimei modificări auditate.";
+            ShowIntegrity(svc.CheckAccounts());
             var users = Dfir.Registers.RegisterStore.Load<Dfir.Registers.UsersRegister>().Register;
-            var missing = users is null ? svc.Accounts().Select(a => a.Account).ToList() : svc.AccountsMissingFromRegister(users).ToList();
+            var missing = users is null ? accounts.Select(a => a.Account).ToList() : svc.AccountsMissingFromRegister(users).ToList();
             RegisterGap = missing.Count == 0 ? "" : "Conturi fără rând în Registrul utilizatori (abilitările se introduc acolo): " + string.Join(", ", missing);
         }
 
         private void LoadCards()
         {
+            var chosen = SelectedCard?.Thumbprint;
             Cards.Clear();
+            SelectedCard = null;
             if (SelectedAccount is null) return;
             var acc = AuthApp.Service.Find(SelectedAccount.Account);
             if (acc is null) return;
             foreach (var c in acc.Cards)
                 Cards.Add(new CardRow(c.Sha256Thumbprint, c.Sha256Thumbprint[..Math.Min(16, c.Sha256Thumbprint.Length)], c.Subject, c.Serial, c.Issuer, c.Disabled ? "dezactivat" : "activ", c.EnrolledBy));
+            SelectedCard = Cards.FirstOrDefault(c => c.Thumbprint == chosen);
         }
 
         private bool Report(AuthResult r, string ok)
         {
             Status = r.Ok ? ok + (string.IsNullOrEmpty(r.Message) ? "" : " " + r.Message) : "Refuzat: " + r.Message;
             Refresh();
+            AuthApp.NotifyIfChanged();                              // an administrator can change his own role: the other open pages follow
             return r.Ok;
         }
 
@@ -131,9 +159,9 @@ namespace LogAnalyzer.UI.ViewModels
                 var found = await Task.Run(() => AuthApp.Cards.Enumerate());
                 Detected.Clear();
                 foreach (var c in found) Detected.Add(new DetectedCardRow(c, c.Certificate.Subject, c.Reader, c.SerialHex));
-                Status = found.Count == 0 ? "Niciun card cu certificat și cheie privată în cititor (un badge RFID doar cu UID nu este acceptat)." : $"{found.Count} certificate pe card.";
+                Status = found.Count == 0 ? "Niciun card cu certificat și cheie privată în cititor (un badge RFID doar cu UID nu este acceptat)." : $"Pe card: {RoText.Count(found.Count, "certificat", "certificate")}.";
             }
-            catch (CardException ex) { Status = LogAnalyzer.UI.Views.UiSentence.Start(ex.Message); }
+            catch (CardException ex) { Status = LogAnalyzer.UI.Views.UiSentence.Start(ErrorText.Of(ex)); }
         }
 
         /// <summary>Enrols the selected detected card for the signed-in user (a replacement or an additional card). The card signs a challenge (PIN prompt).</summary>
@@ -168,8 +196,11 @@ namespace LogAnalyzer.UI.ViewModels
         private void ToggleRole()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
-            if (Session is not { } s || SelectedAccount is not { } a) return;
-            Report(AuthApp.Service.SetRole(s, a.Account, a.Role == "administrator" ? AuthRole.Operator : AuthRole.Administrator), "Rol schimbat.");
+            if (Session is not { } s || SelectedAccount is not { } a) { Status = "Alegeți întâi contul din tabel."; return; }
+            bool lower = a.Role == "administrator";
+            if (!Agreed(a, lower ? $"Schimbați rolul contului {Named(a)} din administrator global în operator?\n\nNu va mai putea schimba conturile, registrele și setările."
+                    : $"Schimbați rolul contului {Named(a)} din operator în administrator global?\n\nVa putea schimba conturile, registrele și setările.")) return;
+            Report(AuthApp.Service.SetRole(s, a.Account, lower ? AuthRole.Operator : AuthRole.Administrator), $"Contul {a.Account} are acum rolul de {(lower ? "operator" : "administrator global")}.");
         }
 
         [ObservableProperty] private string _correctedPerson = "";
@@ -187,20 +218,22 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ToggleAccountDisabled()
         {
-            if (Session is not { } s || SelectedAccount is not { } a) return;
+            if (Session is not { } s || SelectedAccount is not { } a) { Status = "Alegeți întâi contul din tabel."; return; }
             bool disable = a.State == "activ";
             if (!disable && !LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
-            Report(AuthApp.Service.SetAccountDisabled(s, a.Account, disable), disable ? "Cont dezactivat (imediat)." : "Cont reactivat.");
+            if (!Agreed(a, disable ? $"Dezactivați contul {Named(a)}?\n\nPersoana nu se mai poate autentifica, iar dacă lucrează acum în aplicație, sesiunea i se încheie."
+                    : $"Reactivați contul {Named(a)}?\n\nPersoana se va putea autentifica din nou, cu rolul de {a.Role}.")) return;
+            Report(AuthApp.Service.SetAccountDisabled(s, a.Account, disable), $"Contul {a.Account} a fost {(disable ? "dezactivat" : "reactivat")}.");
         }
 
         /// <summary>As <see cref="ToggleAccountDisabled"/>: a lost card is disabled whatever the state of the licence.</summary>
         [RelayCommand]
         private void ToggleCardDisabled()
         {
-            if (Session is not { } s || SelectedAccount is not { } a || SelectedCard is not { } c) return;
+            if (Session is not { } s || SelectedAccount is not { } a || SelectedCard is not { } c) { Status = "Alegeți întâi contul și cardul din tabele."; return; }
             bool disable = c.State == "activ";
             if (!disable && !LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
-            Report(AuthApp.Service.SetCardDisabled(s, a.Account, c.Thumbprint, disable), disable ? "Card dezactivat (imediat)." : "Card reactivat.");
+            Report(AuthApp.Service.SetCardDisabled(s, a.Account, c.Thumbprint, disable), $"Cardul {c.ShortThumbprint} al contului {a.Account} a fost {(disable ? "dezactivat" : "reactivat")}.");
         }
 
         [RelayCommand]
@@ -260,20 +293,12 @@ namespace LogAnalyzer.UI.ViewModels
                 });
                 PolicyStatus = r.Ok ? "Parametrii au fost salvați; schimbarea este în jurnalul de audit." : "Refuzat: " + r.Message;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { PolicyStatus = "Salvarea nu s-a încheiat: " + ex.Message + " Pe pagină sunt valorile care se aplică acum."; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { PolicyStatus = "Salvarea nu s-a încheiat: " + ErrorText.Of(ex) + " Pe pagină sunt valorile care se aplică acum."; }
             ReadPolicy();
         }
 
         private static bool Whole(string text, int least, int most, out int value) =>
             int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value) && value >= least && value <= most;
-
-        [RelayCommand]
-        private void AcceptIntegrity()
-        {
-            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
-            if (Session is not { } s) return;
-            Report(AuthApp.Service.AcceptCurrentAccountsState(s), "Starea curentă a conturilor a fost acceptată și auditată.");
-        }
 
         /// <summary>Called by the view with the three password boxes (primary administrator only).</summary>
         public void ChangePassword(string current, string next, string confirm)
@@ -284,8 +309,23 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         [RelayCommand]
+        private void AcceptIntegrity()
+        {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            AcceptAccounts();
+        }
+
+        /// <summary>
+        /// The question of the closing of the main window, while something runs whose result would be lost. True = nothing would be, or the person agreed. When the application itself ends, the
+        /// window closes without its own question, so it is asked here, before the session is over.
+        /// </summary>
+        internal Func<bool> AgreesToLoseWork { get; set; } = () =>
+            System.Windows.Application.Current?.MainWindow is not { DataContext: MainViewModel main } window || main.LostByClosing() is not { } lost || Views.CloseQuestionWindow.Ask(window, lost);
+
+        [RelayCommand]
         private void SignOut()
         {
+            if (!AgreesToLoseWork()) return;
             if (Session is { } s) AuthApp.Service.SignOut(s);
             AuthApp.SetSession(null);
             System.Windows.Application.Current.Shutdown();

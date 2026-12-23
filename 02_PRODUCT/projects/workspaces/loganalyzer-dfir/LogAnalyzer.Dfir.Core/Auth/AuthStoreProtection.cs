@@ -125,7 +125,7 @@ public static class AuthStoreProtection
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PrivilegeNotHeldException or SystemException)
         {
-            problems.Add("drepturile folderului nu pot fi citite: " + ex.Message);
+            problems.Add("drepturile folderului nu pot fi citite: " + Language.ErrorText.Of(ex).TrimEnd('.'));
         }
         return new StoreAclResult(problems.Count == 0, problems);
     }

@@ -275,37 +275,51 @@ public sealed partial class AuthService
 
     /// <summary>
     /// False when accounts.json is not what the last audited change left (edited outside the application). Card sign-in is then refused; the primary
-    /// administrator can still sign in with the password and accept the current state (audited).
+    /// administrator can still sign in with the password and accept the current state (audited). A file that cannot be read now is an error, not an edit.
     /// </summary>
-    public bool AccountsIntegrityOk
-    {
-        get
-        {
-            if (!File.Exists(AccountsPath)) return true;
-            if (VerifyAudit().Status == ChainStatus.Broken) return false;   // a forged or broken audit cannot vouch for accounts.json
-            var last = Json.ReadLines<AuthAuditEntry>(AuditPath).Select(e => e.AccountsSha256).LastOrDefault(s => s.Length > 0);
-            return last is not null && string.Equals(last, AccountsSha256, StringComparison.Ordinal);
-        }
-    }
+    public bool AccountsIntegrityOk => CheckReadableAccounts().Ok;
+
+    private AccountsCheck CheckReadableAccounts() => CheckReadableAccounts(out _);
+
+    private AccountsCheck CheckReadableAccounts(out AccountsRead list) =>
+        Compare(out list) is { State: not AccountsState.Unreadable } check ? check : throw new IOException("lista conturilor nu poate fi citită acum");
 
     public static bool SameName(string a, string b) => a.Trim().Equals(b.Trim(), StringComparison.OrdinalIgnoreCase) && a.Trim().Length > 0;
 
-    private AccountsFile? ReadAccounts() => ReadAccounts(out _);
+    private AccountsFile? ReadAccounts() => ReadList().File;
 
     /// <summary>Reads the accounts file once. Null without a <paramref name="problem"/> means that there is none; null with one, that it exists and cannot be used.</summary>
     private AccountsFile? ReadAccounts(out string? problem)
     {
-        problem = null;
+        var list = ReadList();
+        problem = list.Problem;
+        return list.File;
+    }
+
+    private AccountsRead ReadList()
+    {
+        byte[]? bytes = null;
+        string? problem = null;
+        AccountsFile? file = null;
         try
         {
-            if (!File.Exists(AccountsPath)) return null;
-            var file = Json.Read<AccountsFile>(AccountsPath);
-            if (file.Accounts?.Any(a => a is { IsPrimaryAdmin: true }) == true) return file;
-            problem = "administratorul principal lipsește din listă";
+            if (!File.Exists(AccountsPath)) return new(null, "", null, null);
+            bytes = File.ReadAllBytes(AccountsPath);
+            file = ParseAccounts(bytes);
+            if (!file.Accounts.Any(a => a.IsPrimaryAdmin)) { file = null; problem = "administratorul principal lipsește din listă"; }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problem = ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problem = Language.ErrorText.Of(ex).TrimEnd('.'); }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException) { problem = "conținutul este deteriorat"; }
-        return null;
+        return new(bytes, bytes is null ? "" : Hashing.Sha256(bytes), file, problem);
+    }
+
+    private static AccountsFile ParseAccounts(byte[] bytes)
+    {
+        using var text = new StreamReader(new MemoryStream(bytes));
+        var file = System.Text.Json.JsonSerializer.Deserialize<AccountsFile>(text.ReadToEnd(), Json.Options);
+        // a list written by hand can hold null where an account or a card stands: damaged, not a crash of whoever reads it
+        if (file?.Accounts is null || file.Accounts.Any(a => a?.Account is null || a.Cards is null || a.Cards.Any(c => c is null))) throw new InvalidDataException("accounts.json");
+        return file;
     }
 
     private PasswordRecord? ReadPassword()
@@ -314,12 +328,33 @@ public sealed partial class AuthService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) { return null; }
     }
 
-    private void WriteAccounts(AccountsFile f) => Json.Write(AccountsPath, f, durable: true);
-
-    private void Audit(string ev, string who, string account, string result, string reason, string detail = "", string card = "", string reader = "", bool accountsChanged = false)
+    /// <summary>Writes the list (as <see cref="Json.Write"/>, durable) and returns the bytes written: the audit vouches for exactly these, not for what the file holds a moment later.</summary>
+    private byte[] WriteAccounts(AccountsFile f)
     {
         Directory.CreateDirectory(Dir);
-        new HashChain(AuditPath).Append(new AuthAuditEntry(ev, who, account, card, reader, result, reason, _clock(), detail, accountsChanged ? AccountsSha256 : ""));
+        var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(f, Json.Options);
+        var tmp = AccountsPath + ".tmp";
+        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.Read))
+        {
+            fs.Write(bytes);
+            fs.Flush(flushToDisk: true);
+        }
+        File.Move(tmp, AccountsPath, overwrite: true);
+        return bytes;
+    }
+
+    /// <param name="accounts">The list this entry vouches for, when it is about a change or an acceptance of the list.</param>
+    /// <param name="noList">Written in place of a fingerprint: from this entry on no list is vouched for.</param>
+    private void Audit(string ev, string who, string account, string result, string reason, string detail = "", string card = "", string reader = "", byte[]? accounts = null, string noList = "")
+    {
+        Directory.CreateDirectory(Dir);
+        var sha = accounts is null ? noList : Hashing.Sha256(accounts);
+        new HashChain(AuditPath).Append(new AuthAuditEntry(ev, who, account, card, reader, result, reason, _clock(), detail, sha));
+        if (accounts is not null)
+        {
+            if (_acceptedSha.Length > 0) _acceptedSha = sha;
+            Sealed(accounts, sha);
+        }
         if (_witness?.MovedAside is { } moved && !_reportedMoves.Contains(moved)) ReportWitnessMove();   // the append itself may have moved the folder aside
     }
 
@@ -355,6 +390,7 @@ public sealed partial class AuthService
             if (SetupState != AuthSetupState.FirstRun) return AuthResult.Fail("already_initialised", "administratorul principal există deja");
             account = account.Trim();
             if (account.Length == 0 || account.Count(c => c == '\\') > 1) return AuthResult.Fail("bad_account", "numele contului este invalid (DOMENIU\\utilizator sau utilizator)");
+            if (string.IsNullOrWhiteSpace(person)) return AuthResult.Fail("bad_person", PersonMissing);
             var weak = PasswordRules.Check(password, account);
             if (weak is not null) return AuthResult.Fail("weak_password", weak);
             bool reinit = File.Exists(AuditPath) && new FileInfo(AuditPath).Length > 0;
@@ -362,10 +398,10 @@ public sealed partial class AuthService
             Directory.CreateDirectory(Dir);
             // The password first: a first start interrupted between the two files is a first start again, never an account without a password („recuperare parolă”).
             Json.Write(PasswordPath, PasswordRules.Create(account, password, now), durable: true);
-            WriteAccounts(new AccountsFile { Accounts = [new AuthAccount { Account = account, Person = person.Trim(), Role = AuthRole.Administrator, IsPrimaryAdmin = true, CreatedUtc = now }] });
+            var written = WriteAccounts(new AccountsFile { Accounts = [new AuthAccount { Account = account, Person = person.Trim(), Role = AuthRole.Administrator, IsPrimaryAdmin = true, CreatedUtc = now }] });
             if (!File.Exists(PolicyPath)) Json.Write(PolicyPath, AuthPolicy.DefaultFor(_classified));
-            if (reinit) Audit("auth.store_reinitialised", "(neautentificat)", account, "ok", "accounts.json absent; magazinul de autentificare a fost reinițializat offline", accountsChanged: true);
-            Audit("auth.primary_admin_created", "(neautentificat)", account, "ok", "creat cu cont + parolă la prima rulare", accountsChanged: true);
+            if (reinit) Audit("auth.store_reinitialised", "(neautentificat)", account, "ok", "accounts.json absent; magazinul de autentificare a fost reinițializat offline", accounts: written);
+            Audit("auth.primary_admin_created", "(neautentificat)", account, "ok", "creat cu cont + parolă la prima rulare", accounts: written);
             Audit("auth.password_set", "(neautentificat)", account, "ok", "parola administratorului principal setată (rămâne valabilă și după înrolarea unui card)");
             return AuthResult.Success();
         }
@@ -441,7 +477,8 @@ public sealed partial class AuthService
             rec.FailedAttempts = 0; rec.Lockouts = 0; rec.LockedUntilUtc = null;
             Json.Write(PasswordPath, rec, durable: true);
             var warnings = new List<string>();
-            if (!AccountsIntegrityOk) warnings.Add("accounts.json a fost modificat în afara aplicației; autentificarea cu card este refuzată până când administratorul principal acceptă starea curentă (Administrare)");
+            var accounts = CheckReadableAccounts();
+            if (!accounts.Ok) warnings.Add(accounts.Problem + " Autentificarea cu card este refuzată până când administratorul principal acceptă starea curentă (pagina „Autentificare și conturi”).");
             if (!store.Protected)
             {
                 Audit("auth.store_unprotected_ack", acc.Account, acc.Account, "ok", "acknowledged", string.Join("; ", store.Problems.Take(10)));
@@ -451,6 +488,7 @@ public sealed partial class AuthService
             s.StoreAcknowledged = !store.Protected;
             Audit("auth.signin", acc.Account, acc.Account, "ok", "password", WithNotice("mod=parolă", notice));
             AuditNoticeAccepted(acc, notice);
+            if (!accounts.Ok && !ReferenceEquals(notice, UnlockReauth)) RecordMismatch(s, accounts);   // an unlock is the same session: it has its record
             return new SignInResult(true, "ok", "autentificat cu parolă", s, warnings);
         }
     }
@@ -522,8 +560,8 @@ public sealed partial class AuthService
         if (cards.Count == 0) { early = Refuse("no_card", "nu s-a găsit niciun card cu certificat în cititor. Un badge RFID doar cu UID (fără cheie privată) nu este acceptat.", ""); return null; }
         var withKey = cards.Where(c => c.HasPrivateKey).ToList();
         if (withKey.Count == 0) { early = Refuse("no_private_key", "certificatul găsit nu are cheie privată pe card: un badge doar cu UID sau un certificat fără cheie nu este acceptat", ""); return null; }
-        if (!AccountsIntegrityOk) { early = Refuse("integrity", "accounts.json a fost modificat în afara aplicației; autentificarea cu card este refuzată. Administratorul principal se poate autentifica cu parola și poate accepta starea curentă.", ""); return null; }
-        var accounts = ReadAccounts()?.Accounts ?? [];
+        if (CheckReadableAccounts(out var list) is { Ok: false } check) { early = Refuse("integrity", check.Problem + " Autentificarea cu card este refuzată. Administratorul principal se poate autentifica cu parola și poate accepta starea curentă.", ""); return null; }
+        var accounts = list.File?.Accounts ?? [];              // the list that was compared with the audit, not one read again after it
         var mapped = withKey.Select(c => (Card: c, Acc: accounts.FirstOrDefault(a => a.Cards.Any(b => b.Sha256Thumbprint == c.Sha256Thumbprint)))).Where(x => x.Acc is not null).ToList();
         if (thumb is not null) mapped = mapped.Where(x => x.Card.Sha256Thumbprint == thumb).ToList();
         if (mapped.Count == 0)

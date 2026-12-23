@@ -41,9 +41,16 @@ namespace LogAnalyzer.UI.Services
             await Guarded(async () =>
             {
                 var status = await Task.Run(() => Check(s));
-                if (status == SessionStatus.Active) _timer.Start();
+                if (status == SessionStatus.Active) { TellPages(); _timer.Start(); }
                 else Lock(s, status);
             }, ex => EndOnFailure(s, ex));
+        }
+
+        /// <summary>A role taken away, or a list of accounts edited outside, is seen on the open pages at once. A page that cannot be drawn again is not a reason to end the session.</summary>
+        private static void TellPages()
+        {
+            try { AuthApp.NotifyIfChanged(); }
+            catch (Exception ex) { StartupLog.Append(StartupLog.PathIn(StartupLog.DefaultDirectory, "startup_crash.log"), $"Session guard failed: telling the pages: {ex}\n"); }
         }
 
         /// <summary>The guard fails closed: whatever goes wrong in a step of it goes to <paramref name="failed"/>, which ends the application.</summary>

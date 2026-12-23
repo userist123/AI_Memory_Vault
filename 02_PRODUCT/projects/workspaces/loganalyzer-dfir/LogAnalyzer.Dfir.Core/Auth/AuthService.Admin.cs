@@ -29,7 +29,8 @@ public sealed partial class AuthService
             if (!Valid(s)) return AuthResult.Fail("not_signed_in", "nu există o sesiune autentificată activă");
             var acc = Find(s!.Account);
             if (acc is null || acc.Disabled) return AuthResult.Fail("not_signed_in", "contul nu mai este activ");
-            return acc.Role == AuthRole.Administrator ? AuthResult.Success() : AuthResult.Fail("not_authorized", OperatorIdentity.AdministratorOnlyMessage);
+            // both: the file alone gives nothing, because it can be an edited one
+            return s.Role == AuthRole.Administrator && acc.Role == AuthRole.Administrator ? AuthResult.Success() : AuthResult.Fail("not_authorized", OperatorIdentity.AdministratorOnlyMessage);
         }
     }
 
@@ -48,20 +49,22 @@ public sealed partial class AuthService
     /// Called periodically by the UI. Ends the session if the account or the card was disabled (immediate), applies role changes, locks on inactivity
     /// (all sessions) and, for a card session only, when the card is no longer in the reader. A password session never locks on card removal.
     /// A list of accounts that cannot be read is not a disabled account: the session goes on for a few checks and is then locked, not ended.
+    /// A list that the audit does not vouch for (edited outside the application) can only take a right away, never give one.
     /// </summary>
     public SessionStatus CheckSession(AuthSession session, ICardProvider? provider = null)
     {
         lock (_gate)
         {
             if (session.Ended) return SessionStatus.Ended;
-            var accounts = ReadAccounts(out var problem);
-            session.UnreadableChecks = problem is null ? 0 : session.UnreadableChecks + 1;
-            if (problem is null)
+            var list = ReadList();
+            bool vouchedFor = list.File is not null && IsVouchedFor(session, ref list);
+            session.UnreadableChecks = list.Problem is null ? 0 : session.UnreadableChecks + 1;
+            if (list.Problem is null)
             {
-                var acc = accounts?.Accounts.FirstOrDefault(a => SameName(a.Account, session.Account));
+                var acc = list.File?.Accounts.FirstOrDefault(a => SameName(a.Account, session.Account));
                 if (acc is null || acc.Disabled) return EndSession(session, "account_disabled");
                 if (session.Mode == SignInMode.Card && acc.Cards.FirstOrDefault(c => c.Sha256Thumbprint == session.CardThumbprint) is not { Disabled: false }) return EndSession(session, "card_disabled");
-                session.Role = acc.Role;
+                if (vouchedFor || acc.Role < session.Role) session.Role = acc.Role;
             }
             if (session.Locked) return SessionStatus.Locked;
             session.IdleLimitMs = IdleLimitMs();
@@ -120,13 +123,27 @@ public sealed partial class AuthService
 
     // ───────────────────────── accounts, cards, roles ─────────────────────────
 
-    private AuthResult Admin(AuthSession? actor, out AuthSession? s)
+    /// <summary>
+    /// The gate of every administration action. The right is the one of the session AND of the list the audit vouches for; the action works on exactly that list
+    /// (<paramref name="file"/>), so an edit made meanwhile is neither used nor sealed.
+    /// </summary>
+    private AuthResult Admin(AuthSession? actor, out AccountsFile? file)
     {
-        s = actor;
+        file = null;
         if (!Valid(actor)) return AuthResult.Fail("not_signed_in", "nu există o sesiune autentificată activă");
-        var acc = Find(actor!.Account);
-        if (acc is null || acc.Disabled) return AuthResult.Fail("not_signed_in", "contul nu mai este activ");
-        if (acc.Role != AuthRole.Administrator)
+        var role = AuthRole.Operator;
+        if (actor!.Role == AuthRole.Administrator)
+        {
+            if (RefuseUnlessVouchedFor(actor, out file) is { } refused)
+            {
+                Audit("auth.denied", actor.Account, actor.Account, "refused", refused.Reason, "acțiune de administrare refuzată");
+                return refused;
+            }
+            var acc = file?.Accounts.FirstOrDefault(a => SameName(a.Account, actor.Account));
+            if (acc is null || acc.Disabled) return AuthResult.Fail("not_signed_in", "contul nu mai este activ");
+            role = acc.Role;
+        }
+        if (role != AuthRole.Administrator)
         {
             Audit("auth.denied", actor.Account, actor.Account, "refused", "not_authorized", "acțiune rezervată administratorului");
             return AuthResult.Fail("not_authorized", OperatorIdentity.AdministratorOnlyMessage);
@@ -134,18 +151,21 @@ public sealed partial class AuthService
         return AuthResult.Success();
     }
 
+    /// <summary>An account without a person behind it says nothing in a register or in the audit, where the officer reads names.</summary>
+    private const string PersonMissing = "scrieți numele și prenumele persoanei; contul nu a fost creat";
+
     public AuthResult CreateAccount(AuthSession actor, string account, string person, AuthRole role)
     {
         lock (_gate)
         {
-            var a = Admin(actor, out _); if (!a.Ok) return a;
+            var a = Admin(actor, out var file); if (!a.Ok) return a;
             account = account.Trim();
             if (account.Length == 0 || account.Count(c => c == '\\') > 1 || account.StartsWith('\\') || account.EndsWith('\\')) return AuthResult.Fail("bad_account", "numele contului este invalid (DOMENIU\\utilizator sau utilizator)");
-            if (ReadAccounts(out var problem) is not { } file) return AuthResult.Fail(AccountsUnreadableReason, $"lista conturilor nu poate fi citită acum ({problem ?? "fișierul lipsește"}); contul nu a fost creat");
-            if (file.Accounts.Any(x => SameName(x.Account, account))) return AuthResult.Fail("exists", "contul există deja");
+            if (string.IsNullOrWhiteSpace(person)) return AuthResult.Fail("bad_person", PersonMissing);
+            if (file!.Accounts.Any(x => SameName(x.Account, account))) return AuthResult.Fail("exists", "contul există deja");
             file.Accounts.Add(new AuthAccount { Account = account, Person = person.Trim(), Role = role, CreatedUtc = _clock() });
-            WriteAccounts(file);
-            Audit("auth.account_created", actor.Account, account, "ok", "created", $"rol={role}; autentificare numai cu card", accountsChanged: true);
+            var written = WriteAccounts(file);
+            Audit("auth.account_created", actor.Account, account, "ok", "created", $"rol={role}; autentificare numai cu card", accounts: written);
             return AuthResult.Success();
         }
     }
@@ -154,14 +174,14 @@ public sealed partial class AuthService
     {
         lock (_gate)
         {
-            var a = Admin(actor, out _); if (!a.Ok) return a;
-            var file = ReadAccounts(); var t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
+            var a = Admin(actor, out var file); if (!a.Ok) return a;
+            var t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
             if (t is null) return AuthResult.Fail("not_found", "contul nu există");
             if (t.IsPrimaryAdmin) return AuthResult.Fail("primary_protected", "rolul administratorului principal nu se schimbă din aplicație");
             var old = t.Role; t.Role = role;
-            WriteAccounts(file!);
+            var written = WriteAccounts(file!);
             foreach (var s in _sessions.Values.Where(x => SameName(x.Account, t.Account))) s.Role = role;
-            Audit("auth.role_changed", actor.Account, t.Account, "ok", "role_change", $"{old} -> {role}", accountsChanged: true);
+            Audit("auth.role_changed", actor.Account, t.Account, "ok", "role_change", $"{old} -> {role}", accounts: written);
             return AuthResult.Success();
         }
     }
@@ -171,15 +191,15 @@ public sealed partial class AuthService
     {
         lock (_gate)
         {
-            var a = Admin(actor, out _); if (!a.Ok) return a;
+            var a = Admin(actor, out var file); if (!a.Ok) return a;
             person = (person ?? "").Trim();
             if (person.Length == 0) return AuthResult.Fail("bad_person", "scrieți numele și prenumele corect");
-            var file = ReadAccounts(); var t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
+            var t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
             if (t is null) return AuthResult.Fail("not_found", "contul nu există");
             if (t.Person == person) return AuthResult.Fail("unchanged", "numele este deja acesta");
             var old = t.Person; t.Person = person;
-            WriteAccounts(file!);
-            Audit("auth.person_renamed", actor.Account, t.Account, "ok", "person_rename", $"{old} -> {person}", accountsChanged: true);
+            var written = WriteAccounts(file!);
+            Audit("auth.person_renamed", actor.Account, t.Account, "ok", "person_rename", $"{old} -> {person}", accounts: written);
             return AuthResult.Success();
         }
     }
@@ -188,14 +208,14 @@ public sealed partial class AuthService
     {
         lock (_gate)
         {
-            var a = Admin(actor, out _); if (!a.Ok) return a;
-            var file = ReadAccounts(); var t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
+            var a = Admin(actor, out var file); if (!a.Ok) return a;
+            var t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
             if (t is null) return AuthResult.Fail("not_found", "contul nu există");
             if (t.IsPrimaryAdmin) return AuthResult.Fail("primary_protected", "administratorul principal nu poate fi dezactivat din aplicație (accesul cu parolă trebuie să rămână disponibil)");
             t.Disabled = disabled;
-            WriteAccounts(file!);
+            var written = WriteAccounts(file!);
             foreach (var s in _sessions.Values.Where(x => SameName(x.Account, t.Account)).ToList()) if (disabled) EndSession(s, "account_disabled");
-            Audit(disabled ? "auth.account_disabled" : "auth.account_enabled", actor.Account, t.Account, "ok", disabled ? "disabled" : "enabled", accountsChanged: true);
+            Audit(disabled ? "auth.account_disabled" : "auth.account_enabled", actor.Account, t.Account, "ok", disabled ? "disabled" : "enabled", accounts: written);
             return AuthResult.Success();
         }
     }
@@ -204,14 +224,14 @@ public sealed partial class AuthService
     {
         lock (_gate)
         {
-            var a = Admin(actor, out _); if (!a.Ok) return a;
-            var file = ReadAccounts(); var t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
+            var a = Admin(actor, out var file); if (!a.Ok) return a;
+            var t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
             var b = t?.Cards.FirstOrDefault(c => c.Sha256Thumbprint == sha256Thumbprint);
             if (t is null || b is null) return AuthResult.Fail("not_found", "contul sau cardul nu există");
             b.Disabled = disabled;
-            WriteAccounts(file!);
+            var written = WriteAccounts(file!);
             foreach (var s in _sessions.Values.Where(x => x.CardThumbprint == sha256Thumbprint).ToList()) if (disabled) EndSession(s, "card_disabled");
-            Audit(disabled ? "auth.card_disabled" : "auth.card_enabled", actor.Account, t.Account, "ok", disabled ? "disabled" : "enabled", card: Short(sha256Thumbprint), accountsChanged: true);
+            Audit(disabled ? "auth.card_disabled" : "auth.card_enabled", actor.Account, t.Account, "ok", disabled ? "disabled" : "enabled", card: Short(sha256Thumbprint), accounts: written);
             return AuthResult.Success();
         }
     }
@@ -244,8 +264,8 @@ public sealed partial class AuthService
                 Sha256Thumbprint = card.Sha256Thumbprint, Issuer = card.Certificate.Issuer, Serial = card.SerialHex, Subject = card.Certificate.Subject,
                 EnrolledUtc = _clock(), EnrolledBy = actor.Account,
             });
-            WriteAccounts(file!);
-            Audit("auth.card_enrolled", actor.Account, t.Account, "ok", "enrolled", $"subiect={card.Certificate.Subject}; serie={card.SerialHex}", Short(card.Sha256Thumbprint), card.Reader, accountsChanged: true);
+            var written = WriteAccounts(file!);
+            Audit("auth.card_enrolled", actor.Account, t.Account, "ok", "enrolled", $"subiect={card.Certificate.Subject}; serie={card.SerialHex}", Short(card.Sha256Thumbprint), card.Reader, accounts: written);
             return AuthResult.Success(string.Join(" | ", warnings));
         }
     }
@@ -257,9 +277,10 @@ public sealed partial class AuthService
         if (!Valid(actor)) return AuthResult.Fail("not_signed_in", "nu există o sesiune autentificată activă");
         if (!SameName(actor.Account, account))
         {
-            var a = Admin(actor, out _); if (!a.Ok) return a;
+            var a = Admin(actor, out file); if (!a.Ok) return a;
         }
-        file = ReadAccounts(); t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
+        else if (RefuseUnlessVouchedFor(actor, out file) is { } changed) return changed;     // his own card also writes the list and seals it
+        t = file?.Accounts.FirstOrDefault(x => SameName(x.Account, account));
         if (t is null) return AuthResult.Fail("not_found", "contul nu există");
         if (t.Disabled) return AuthResult.Fail("account_disabled", "contul este dezactivat");
         if (!card.HasPrivateKey) return AuthResult.Fail("no_private_key", "certificatul nu are cheie privată pe card: un badge doar cu UID nu poate fi înrolat");
@@ -298,7 +319,7 @@ public sealed partial class AuthService
         {
             var a = Admin(actor, out _); if (!a.Ok) return a;
             ParsedCrl crl;
-            try { crl = ParsedCrl.Parse(data); } catch (FormatException ex) { return AuthResult.Fail("bad_file", ex.Message); }
+            try { crl = ParsedCrl.Parse(data); } catch (FormatException ex) { return AuthResult.Fail("bad_file", Language.ErrorText.Of(ex)); }
             if (crl.IsDelta) return AuthResult.Fail("delta", "CRL-urile delta nu sunt acceptate; importați CRL-ul complet");
             var issuer = Trust.LoadAnchors().FirstOrDefault(c => c.SubjectName.RawData.AsSpan().SequenceEqual(crl.IssuerRaw) && crl.VerifySignature(c));
             if (issuer is null) return AuthResult.Fail("untrusted_crl", "CRL-ul nu este semnat de niciun CA importat (importați mai întâi CA-ul emitent)");
@@ -342,45 +363,12 @@ public sealed partial class AuthService
         {
             if (!Valid(session)) return AuthResult.Fail("not_signed_in", "nu există o sesiune autentificată activă");
             if (!session.IsPrimaryAdmin) return AuthResult.Fail("password_mode_not_allowed", "numai administratorul principal are parolă");
-            var rec = ReadPassword();
-            var now = _clock();
-            if (rec?.LockedUntilUtc is { } until && now < until)
-            {
-                Audit("auth.password_changed", session.Account, session.Account, "refused", "locked_out", $"blocat încă {Math.Ceiling((until - now).TotalSeconds)} s");
-                return AuthResult.Fail("locked_out", $"schimbarea parolei este blocată temporar încă {FormatWait(until - now)} după prea multe încercări greșite. Blocarea expiră singură.");
-            }
-            if (rec is null || !PasswordRules.Verify(rec, current ?? ""))
-            {
-                if (rec is not null && CountWrongPassword(rec, session.Account, session.Account, now) is { } delay)
-                    return AuthResult.Fail("locked_out", $"prea multe încercări greșite: parola nu poate fi folosită {FormatWait(delay)}. Blocarea expiră singură.");
-                Audit("auth.password_changed", session.Account, session.Account, "refused", "wrong_current_password");
-                return AuthResult.Fail("wrong_current_password", "parola curentă este incorectă");
-            }
+            if (RefuseWrongPassword(session, current, "auth.password_changed") is { } refused) return refused;
             var weak = PasswordRules.Check(next, session.Account);
             if (weak is not null) return AuthResult.Fail("weak_password", weak);
             var neu = PasswordRules.Create(session.Account, next, _clock());
             Json.Write(PasswordPath, neu);
             Audit("auth.password_changed", session.Account, session.Account, "ok", "changed");
-            return AuthResult.Success();
-        }
-    }
-
-    /// <summary>The primary administrator accepts accounts.json as it is after an outside edit (recorded with the old and new hash).</summary>
-    public AuthResult AcceptCurrentAccountsState(AuthSession session)
-    {
-        lock (_gate)
-        {
-            if (!Valid(session)) return AuthResult.Fail("not_signed_in", "nu există o sesiune autentificată activă");
-            if (!session.IsPrimaryAdmin) return AuthResult.Fail("not_authorized", "numai administratorul principal poate accepta starea curentă");
-            if (AccountsIntegrityOk) return AuthResult.Success("nu era nimic de acceptat");
-            var last = Json.ReadLines<AuthAuditEntry>(AuditPath).Select(e => e.AccountsSha256).LastOrDefault(s => s.Length > 0) ?? "(niciunul)";
-            var chain = VerifyAudit();
-            Audit("auth.integrity_accepted", session.Account, session.Account, "ok", "accepted",
-                $"hash auditat {last}; hash curent {AccountsSha256}; audit: {chain.Message}", accountsChanged: true);
-            // A sealed audit broken by writes without the key is resealed only by this explicit, audited decision of the primary administrator.
-            if (chain.Status == ChainStatus.Broken)
-                try { new HashChain(AuditPath).Reseal(); }
-                catch (InvalidOperationException ex) { return AuthResult.Fail("chain_broken", "starea conturilor a fost acceptată, dar auditul nu poate fi resigilat: " + ex.Message); }
             return AuthResult.Success();
         }
     }
