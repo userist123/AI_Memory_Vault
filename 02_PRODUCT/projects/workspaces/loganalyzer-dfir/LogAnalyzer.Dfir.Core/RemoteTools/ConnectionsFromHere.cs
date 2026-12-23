@@ -98,7 +98,7 @@ public static class ConnectionsFromHere
     {
         var (host, port) = HostOf(address);
         return new(RemoteDesktop, true, address, host, port, valueName == "UsernameHint" ? TextOf(key.Value(valueName), MaxName) : "", key, valueName, written, time,
-            "Conexiune pornită de la această stație prin Remote Desktop spre ", "Nu arată dacă a reușit") { Place = place };
+            "Conexiune pornită din acest profil prin Remote Desktop spre ", "Nu arată dacă a reușit") { Place = place };
     }
 
     /// <summary>„MRU3” → 3; any other name → -1.</summary>
@@ -118,7 +118,7 @@ public static class ConnectionsFromHere
             var letter = name.Length == 1 && char.IsAsciiLetter(name[0]) ? char.ToUpperInvariant(name[0]) + ":" : "„" + Shown(name, 16) + "”";
             // UserName is the number 0 when the drive uses the account that is signed in: only a text is a name
             yield return new(NetworkDrive, true, share, ServerOf(share), 0, TextOf(key.Value("UserName"), MaxName), key, "RemotePath", key.LastWriteUtc, KeyTime,
-                $"Conexiune pornită de la această stație: unitatea de rețea {letter} spre ", "Nu arată ce fișiere au fost deschise");
+                $"Conexiune pornită din acest profil: unitatea de rețea {letter} spre ", "Nu arată ce fișiere au fost deschise");
         }
         if (Open(reg, MapListKey, unread) is not { } list) yield break;
         var values = new Dictionary<char, RawValue>();
@@ -151,7 +151,7 @@ public static class ConnectionsFromHere
                 var address = Unescaped(v.Name[(colon + 1)..]);
                 if (!said.Add(port + ":" + address)) continue;   // one server has a key of each type
                 yield return new(Putty, true, address, NameOf(address), port, "", keys, v.Name, null, NoTime,
-                    "Conexiune pornită de la această stație prin PuTTY spre ", "Cheia unui server se păstrează după ce el a răspuns și cheia a fost acceptată; nu arată cu ce cont s-a intrat");
+                    "Conexiune pornită din acest profil prin PuTTY spre ", "Cheia unui server se păstrează după ce el a răspuns și cheia a fost acceptată; nu arată cu ce cont s-a intrat");
             }
         }
         foreach (var r in Sessions(reg, Putty, PuttyKey, unread)) yield return r;
