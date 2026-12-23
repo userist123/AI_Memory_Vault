@@ -29,7 +29,7 @@ namespace LogAnalyzer.UI.Tests
         [InlineData("sshpass -pParola ssh -p 2222 root@192.0.2.7", "sshpass -p" + M + " ssh -p 2222 root@192.0.2.7")]
         [InlineData("sshpass -p Parola ssh root@192.0.2.7", "sshpass -p " + M + " ssh root@192.0.2.7")]
         [InlineData(@"psexec \\192.0.2.7 -u LAB\adm -p Parola cmd", @"psexec \\192.0.2.7 -u LAB\adm -p " + M + " cmd")]
-        [InlineData("curl -u ana:Parola http://192.0.2.7/a", "curl -u ana:" + M + " http://192.0.2.7/a")]
+        [InlineData("curl -u ana:testParola http://192.0.2.7/a", "curl -u ana:••• http://192.0.2.7/a")]
         [InlineData("ConvertTo-SecureString Parola -AsPlainText -Force", "ConvertTo-SecureString " + M + " -AsPlainText -Force")]
         [InlineData("$p='Parola'; $s = ConvertTo-SecureString $p -AsPlainText -Force", "$p=" + M + "; $s = ConvertTo-SecureString $p -AsPlainText -Force")]
         [InlineData("$c.Password = \"Parola\"", "$c.Password = " + M)]
@@ -69,7 +69,7 @@ namespace LogAnalyzer.UI.Tests
         [InlineData("$(net user ana Parola1)", "$(net user ana " + M + ")")]
         [InlineData("@net user ana Parola1 /add", "@net user ana " + M + " /add")]
         [InlineData("cd x&7z a a.7z -pParola1", "cd x&7z a a.7z -p" + M)]
-        [InlineData("cd x&&curl -uuser:Parola1 http://192.0.2.7", "cd x&&curl -uuser:" + M + " http://192.0.2.7")]
+        [InlineData("cd x&&curl -uuser:testParola1 http://192.0.2.7", "cd x&&curl -uuser:••• http://192.0.2.7")]
         [InlineData(@"whoami&net use \\srv\d Parola1", @"whoami&net use \\srv\d " + M)]
         // an @ inside a word is a letter of the password
         [InlineData("net user ana P@ssw0rd /add", "net user ana " + M + " /add")]

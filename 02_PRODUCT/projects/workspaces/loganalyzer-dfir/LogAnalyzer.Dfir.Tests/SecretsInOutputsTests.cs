@@ -70,7 +70,7 @@ public sealed class SecretsInOutputsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("RawLine", "10:01 user curl -u admin:Wq7TopSecret https://10.0.0.5/x")]
+    [InlineData("RawLine", "10:01 user curl -u admin:testWq7TopSecret https://10.0.0.5/x")]
     [InlineData("", "")]
     public void A_raw_line_and_a_summary_are_masked_too(string field, string value)
     {

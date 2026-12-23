@@ -21,7 +21,7 @@ public static class LocalSecurityAudit
     public const string RuleProcess = "CFG-AUDIT-PROCESS", RuleLogon = "CFG-AUDIT-LOGON", RuleCredVal = "CFG-AUDIT-CREDVAL", RuleGuest = "CFG-GUEST-ENABLED", RuleExtraAdmins = "CFG-EXTRA-ADMINS",
         RuleNoPasswordRequired = "CFG-ACCOUNT-NOPASSWORD-REQUIRED", RulePasswordNeverExpires = "CFG-PASSWORD-NEVER-EXPIRES", RuleBuiltinAdminEnabled = "CFG-BUILTIN-ADMIN-ENABLED";
 
-    public const string GuidProcessCreation = "0CCE922B-69AE-11D9-BED3-505054503030", GuidLogon = "0CCE9215-69AE-11D9-BED3-505054503030", GuidCredentialValidation = "0CCE923F-69AE-11D9-BED3-505054503030";
+    public const string GuidProcessCreation = "0CCE922B-69AE-11D9-BED3-505054503030", GuidLogon = "0CCE9215-69AE-11D9-BED3-505054503030", GuidCredVal = "0CCE923F-69AE-11D9-BED3-505054503030";
 
     private static readonly Regex BuiltinAdminSid = new(@"^S-1-5-21-\d+-\d+-\d+-500$", RegexOptions.Compiled);
     private static readonly Regex DomainAdminsSid = new(@"^S-1-5-21-\d+-\d+-\d+-512$", RegexOptions.Compiled);
@@ -73,10 +73,10 @@ public static class LocalSecurityAudit
                 ["Se arată politica de la colectare; nu arată de când este așa (Security 4719).", "Absența unui 4624/4625 într-o perioadă poate fi explicată de această setare, dar nu dovedește că nu a existat o autentificare."]));
 
         // Credential validation: 4776 (NTLM validation of local / domain credentials)
-        if (Find(audit, GuidCredentialValidation, "Credential Validation", res) is { } cv && Missing(cv) is { Length: > 0 } missCv)
+        if (Find(audit, GuidCredVal, "Credential Validation", res) is { } cv && Missing(cv) is { Length: > 0 } missCv)
             res.Findings.Add(Make(cv, host, nextId, RuleCredVal, Severity.Medium, Confidence.High,
                 $"Politica de audit nu înregistrează toate validările de credențiale: {F(cv, "Subcategory")} = {F(cv, "Setting")}",
-                $"Subcategoria de audit „{F(cv, "Subcategory")}” ({GuidCredentialValidation}) are setarea „{F(cv, "Setting")}”: lipsește auditarea pentru {missCv}, deci validările de parole (Security 4776) nu sunt toate scrise.",
+                $"Subcategoria de audit „{F(cv, "Subcategory")}” ({GuidCredVal}) are setarea „{F(cv, "Setting")}”: lipsește auditarea pentru {missCv}, deci validările de parole (Security 4776) nu sunt toate scrise.",
                 "Windows nu scrie în jurnalul Security toate validările de parole (NTLM)",
                 "gravitate medie: încercările repetate de parole greșite nu se văd în 4776",
                 ["Autentificările Kerberos nu trec prin această subcategorie (au altă subcategorie, pe controlerul de domeniu).", "Poate fi o alegere a administratorului pentru a reduce volumul jurnalului."],

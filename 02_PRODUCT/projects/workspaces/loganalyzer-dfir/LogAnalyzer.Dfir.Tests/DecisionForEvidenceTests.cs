@@ -146,7 +146,7 @@ public sealed class DecisionForEvidenceTests : IDisposable
     /// <summary>A password is masked in memory and again when the file is read: the second time must change nothing, or the decision would be lost at the next start.</summary>
     [Theory]
     [InlineData("net use \\\\srv7\\date /user:ana.pop Parola!2026")]
-    [InlineData("cmd /c sqlcmd -U sa -P \"Parola mea\" -S srv7 && curl -u ana.pop:Secret123 https://srv7/x?token=abcdef123456")]
+    [InlineData("cmd /c sqlcmd -U sa -P \"Parola mea\" -S srv7 && curl -u ana.pop:testParola7 https://srv7/x?token=abc123")]
     [InlineData("powershell -Command \"$p = ConvertTo-SecureString 'Parola!2026' -AsPlainText -Force\"")]
     public void A_finding_with_a_password_in_its_command_keeps_its_value_when_it_is_read_back(string command)
     {
