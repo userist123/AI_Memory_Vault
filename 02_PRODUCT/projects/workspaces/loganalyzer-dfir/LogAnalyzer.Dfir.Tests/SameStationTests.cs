@@ -83,6 +83,32 @@ public sealed class SameStationTests : IDisposable
         Is(StandardState.Verified, Judge([Row("sec", Security, "PC01"), Row("bam", "BAM", "")]), "2 surse independente");
     }
 
+    private void Scope(params string[] systems)
+    {
+        var s = TestScopes.Valid();
+        _lab.Ws.ConfirmScope(new CaseScope
+        {
+            Purpose = s.Purpose, PeriodFromUtc = s.PeriodFromUtc, PeriodToUtc = s.PeriodToUtc, SystemsInScope = [.. systems], Approver = s.Approver, LegalBasis = s.LegalBasis,
+            Network = s.Network, Classification = s.Classification,
+        }, "test");
+    }
+
+    [Fact]
+    public void In_a_case_opened_for_two_stations_two_files_that_name_none_may_be_of_two()
+    {
+        Scope("PC01", "PC02");
+        Import("pf", "prefetch"); Import("bam", "system_hive");   // no log in the case: only its scope says that there are two
+        Is(StandardState.Supported, Judge([Row("pf", "Prefetch", ""), Row("bam", "BAM", "")]), "cazul a fost deschis pentru 2 stații");
+    }
+
+    [Fact]
+    public void One_station_written_in_two_ways_in_the_scope_is_one()
+    {
+        Scope("PC01", "pc01.lab.local");
+        Import("sec", "evtx"); Import("bam", "system_hive");
+        Is(StandardState.Verified, Judge([Row("sec", Security, "PC01.lab.local"), Row("bam", "BAM", "")]), "2 surse independente");
+    }
+
     [Fact]
     public void What_was_collected_on_the_station_is_of_that_station_whatever_else_was_imported()
     {

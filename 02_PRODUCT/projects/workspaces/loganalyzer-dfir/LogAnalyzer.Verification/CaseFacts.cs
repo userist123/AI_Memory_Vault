@@ -40,7 +40,7 @@ public sealed class CaseFacts
     public ILookup<string, TimelineRow> RowsByEvidence { get; set; } = Array.Empty<TimelineRow>().ToLookup(r => r.EvidenceId);
     private CaseStations? _stations;
     /// <summary>The computer each cited record is from (<see cref="CaseStations"/>); read when a finding with two sources asks for it.</summary>
-    public CaseStations Stations => _stations ??= new CaseStations(Case.Info.Host, Evidence, Timeline ?? []);
+    public CaseStations Stations => _stations ??= new CaseStations(Case.Info, Evidence, Timeline ?? []);
     public GraphFacts? Graph { get; set; }
     public DependencyIndex? Dependencies { get; set; }
     /// <summary>Evidence id → parser ids that produced rows (from Analysis/parsing.json); null when the file is absent.</summary>

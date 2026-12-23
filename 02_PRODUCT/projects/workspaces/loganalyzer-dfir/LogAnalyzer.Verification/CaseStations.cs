@@ -7,7 +7,7 @@ namespace LogAnalyzer.Verification;
 /// <summary>
 /// The computer each record of the case is about (review 2026-12-23, H2): two sources confirm each other only when they are from the same one. A record says it itself (an event, a
 /// transcript), or its file was collected on the station of the case. A file brought from elsewhere that names no computer is of the only station of the case, and of an unknown one
-/// as soon as the case holds several: then it proves nothing together with another source.
+/// as soon as the case holds several or was opened for several: then it proves nothing together with another source.
 /// </summary>
 public sealed class CaseStations
 {
@@ -19,7 +19,7 @@ public sealed class CaseStations
     private readonly IReadOnlyDictionary<string, EvidenceItem> _evidence;
     /// <summary>Every computer name written in the case, as first written.</summary>
     private readonly Dictionary<string, string> _written = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>The names with a domain by their first part, and those longer than 15 characters by their first 15.</summary>
+    /// <summary>The names with a domain by their first part, and those longer than 15 characters by their first 15; the scope of the case is read too.</summary>
     private readonly ILookup<string, string> _withDomain, _uncut;
     /// <summary>A name → the last names the same computer had, by the order of the records of its logs.</summary>
     private readonly Dictionary<string, HashSet<string>> _later = new(StringComparer.OrdinalIgnoreCase);
@@ -31,9 +31,13 @@ public sealed class CaseStations
     /// <summary>The stations the case holds records of, one name each.</summary>
     public IReadOnlyList<string> Names { get; }
 
-    public CaseStations(string caseHost, IReadOnlyDictionary<string, EvidenceItem> evidence, IEnumerable<TimelineRow> rows)
+    /// <summary>The systems the case was opened for (its scope). With several, a brought file that names no computer may be of any of them, also when the records name only one.</summary>
+    public IReadOnlyList<string> InScope { get; }
+
+    public CaseStations(CaseInfo info, IReadOnlyDictionary<string, EvidenceItem> evidence, IEnumerable<TimelineRow> rows)
     {
-        _caseHost = Clean(caseHost); _evidence = evidence;
+        _caseHost = Clean(info.Host); _evidence = evidence;
+        var scope = info.Scope.SystemsInScope.Select(Clean).Where(s => s.Length > 0).ToList();
         // a snapshot of the station has no rows of its own
         bool collectedHere = evidence.Values.Any(e => e.SourceType is "live_snapshot" or "airgap_facts" && CollectedHere(e)), broughtNamed = false;
         var logs = new List<(string EvidenceId, List<(string Name, TimelineRow Row)> Named)>();
@@ -49,10 +53,12 @@ public sealed class CaseStations
         }
         if (collectedHere && _caseHost.Length > 0) _written.TryAdd(_caseHost, _caseHost);
         _broughtFilesNameNone = collectedHere && !broughtNamed;
-        _withDomain = _written.Values.Where(w => w.Contains('.')).ToLookup(Label, StringComparer.OrdinalIgnoreCase);
-        _uncut = _written.Values.Where(w => Label(w).Length > ShortNameLength).ToLookup(w => w[..ShortNameLength], StringComparer.OrdinalIgnoreCase);
+        var forms = _written.Values.Concat(scope).ToList();
+        _withDomain = forms.Where(w => w.Contains('.')).ToLookup(Label, StringComparer.OrdinalIgnoreCase);
+        _uncut = forms.Where(w => Label(w).Length > ShortNameLength).ToLookup(w => w[..ShortNameLength], StringComparer.OrdinalIgnoreCase);
         foreach (var (evidenceId, named) in logs) Renamed(evidenceId, named);
         Names = _written.Values.Select(Station).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        InScope = scope.Select(s => Station(s) ?? s).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>The station a cited record is from: "" = the only station of the case, which nothing names; null = not known.</summary>
@@ -62,6 +68,7 @@ public sealed class CaseStations
             .Select(x => Station(_lastInLog.GetValueOrDefault((x.EvidenceId, WholeName(x.Name).ToUpperInvariant()), x.Name))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (named.Count > 0) return named.Count == 1 ? named[0] : null;
         if (CollectedHere(r.Item) && _caseHost.Length > 0) return Station(_caseHost);
+        if (InScope.Count > 1) return null;
         return Names.Count == 0 ? "" : Names.Count == 1 && !_broughtFilesNameNone ? Names[0] : null;
     }
 
