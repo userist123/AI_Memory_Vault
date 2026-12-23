@@ -295,7 +295,9 @@ public sealed partial class PiiMasker
                 if ((afterNumber || beforeNumber) && !(n.User && n.Joined && !(beforeNumber && char.IsLetter(f[stop])) && WordEnd(f, stop) - start <= LongestJoined)) continue;
                 var said = before ??= InList(start) ? (listed, true, columned) : SaidBefore(f, start);
                 bool announced = said.What == Said.Account && n.User || said.What == Said.Station && (n.Station || n.Domain);
-                if (n.OnlyAnnounced || n.Folded.Length <= 2 && !n.Station ? !(announced && (said.Marked || !n.OnlyMarked)) && !IsWrittenAsName(n, start, stop)
+                bool atServer = n.User && stop < f.Length && f[stop] == '@';                    // „arhiva@srv01” is an account whatever stands before it
+                if (atServer) announced = true;
+                if (n.OnlyAnnounced || n.Folded.Length <= 2 && !n.Station ? !(announced && (atServer || said.Marked || !n.OnlyMarked)) && !IsWrittenAsName(n, start, stop)
                     : n.IsWord && !announced && !IsAloneAsSpelled(n, start, stop)) continue;
                 // what the policy leaves readable is not looked for: the text keeps its own spelling
                 bool user = n.User && !Keep.Contains(PiiCategory.Users), station = (n.Station || n.Domain) && !Keep.Contains(PiiCategory.Hosts);
@@ -303,7 +305,7 @@ public sealed partial class PiiMasker
                 end = stop;
                 (listed, columned) = (said.Several ? said.What : Said.Nothing, said.Marked);
                 // one name for an account and a station: the text says which, by its word or by its spelling
-                if (user && station) user = said.What switch { Said.Station => false, Said.Account => true, _ => !n.IsOnlyStation(s[Original(start)..Original(stop)]) };
+                if (user && station) user = atServer || said.What switch { Said.Station => false, Said.Account => true, _ => !n.IsOnlyStation(s[Original(start)..Original(stop)]) };
                 return user ? _users[n.Folded] : _hosts.TryGetValue(n.Folded, out var h) ? h : _domains[n.Folded];
             }
             return null;

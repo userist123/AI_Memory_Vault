@@ -92,6 +92,16 @@ public sealed class ShownPasswordsTests
     }
 
     [Fact]
+    public void The_password_of_a_damaged_event_is_hidden_too()
+    {
+        var whole = Xml("4688", "<Data Name=\"CommandLine\">net use Z: \\\\10.0.0.5\\c$ &quot;Wq7 TopSecret&quot; /user:LAB\\user</Data><Data Name=\"ProcessId\">0x1f4</Data>");
+        var sheet = Shown(new ParsedEvent { EventId = 4688, ProviderName = "x", TimeCreated = T0, XmlData = whole[..whole.IndexOf("0x1f4", StringComparison.Ordinal)] });   // the end is missing
+        Assert.DoesNotContain("TopSecret", sheet.ToPlainText());
+        Assert.Contains(SecretMask.Hidden, sheet.Raw);
+        Assert.Contains("<Data Name=\"CommandLine\">net use Z: \\\\10.0.0.5\\c$", sheet.Raw);
+    }
+
+    [Fact]
     public void The_event_that_writes_a_password_in_the_registry_does_not_show_it()
     {
         var sheet = Shown(new ParsedEvent

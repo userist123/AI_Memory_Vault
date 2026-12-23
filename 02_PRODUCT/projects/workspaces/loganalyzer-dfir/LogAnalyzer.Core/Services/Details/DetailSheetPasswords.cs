@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace LogAnalyzer.Core.Services.Details
@@ -38,7 +39,7 @@ namespace LogAnalyzer.Core.Services.Details
 
             string Shown(string text)
             {
-                text = SecretMask.Apply(text);
+                text = text.TrimStart().StartsWith('<') ? BetweenTags(text) : SecretMask.Apply(text);
                 foreach (var x in searched) text = text.Replace(x, SecretMask.Hidden, StringComparison.Ordinal);
                 return text;
             }
@@ -54,6 +55,16 @@ namespace LogAnalyzer.Core.Services.Details
             if (SecretMask.AnyHidden(shown.Fields.Select(f => f.Value).Concat(shown.Meaning).Concat(shown.Related.Select(r => r.Summary)).Append(shown.Title).Append(shown.Raw))) shown.Meaning.Add(SecretMask.Notice);
             return shown;
         }
+
+        private static readonly Regex Tag = new("(<[^<>]*>)", RegexOptions.CultureInvariant);
+
+        /// <summary>XML that cannot be read (cut, damaged) is a text: a command in it begins right after a sign of the markup, where none is looked for.</summary>
+        private static string BetweenTags(string xml) => string.Concat(Tag.Split(xml).Select(piece =>
+        {
+            if (piece.StartsWith('<') && piece.EndsWith('>')) return piece;
+            var text = System.Net.WebUtility.HtmlDecode(piece);
+            return SecretMask.Apply(text) is var shown && shown != text ? System.Security.SecurityElement.Escape(shown) : piece;
+        }));
 
         /// <summary>The raw form is read again, so a password is found also where XML or JSON writes its quotation marks otherwise. The same text when nothing in it is hidden.</summary>
         private static string Raw(string raw, Func<string, string, string> value)

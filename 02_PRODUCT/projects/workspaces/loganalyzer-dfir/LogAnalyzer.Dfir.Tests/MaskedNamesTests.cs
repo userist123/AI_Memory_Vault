@@ -211,6 +211,7 @@ public class MaskedNamesTests
         Assert.Equal($"contul {arhiva}, Contul „{raport}” și utilizatorul {arhiva}.", m.Mask("contul arhiva, Contul „raport” și utilizatorul Arhiva."));
         Assert.Equal($"Conturile {arhiva}, {raport} și {arhiva}; arhiva s-a închis.", m.Mask("Conturile arhiva, raport și arhiva; arhiva s-a închis."));
         Assert.Equal($"TargetUserName={arhiva}; net user {raport} /add; contul „{local}”", m.Mask("TargetUserName=arhiva; net user raport /add; contul „local”"));
+        Assert.Equal($"ssh {arhiva}@srv01, {local}@srv01", m.Mask("ssh arhiva@srv01, local@srv01"));
         Assert.Equal(arhiva, m.Mask("arhiva"));                                                  // a column of accounts
         Assert.Equal($@"C:\Users\{raport}\x", m.Mask(@"C:\Users\raport\x"));
         var masked = m.Mask(row);
