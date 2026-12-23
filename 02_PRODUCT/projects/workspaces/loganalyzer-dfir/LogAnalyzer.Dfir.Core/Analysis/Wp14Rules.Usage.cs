@@ -18,7 +18,7 @@ public static partial class Wp14Rules
         IReadOnlyList<(DateTimeOffset At, IReadOnlyList<string> Accounts, bool Install)>? perConnection = null)
     {
         var real = accounts.Where(a => !PlainPhrases.IsStationAccount(a, host)).Select(PlainPhrases.ShortAccount).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var files = openedFromStick > 0 ? $"; de pe el {(openedFromStick == 1 ? "s-a deschis" : "s-au deschis")} {LogAnalyzer.Dfir.Language.RoText.Count(openedFromStick, "fișier", "fișiere")}" : "";
+        var files = openedFromStick > 0 ? $"; pe calculator {(openedFromStick == 1 ? "a rămas o urmă despre un fișier" : $"au rămas {LogAnalyzer.Dfir.Language.RoText.Count(openedFromStick, "urmă", "urme")} despre fișiere")} de pe el" : "";
         // only a profile that mounted it (MountPoints2) makes the account the subject: a session merely open at the connection falls to the clause below
         // the sentence says when the stick was connected itself: the finding's first and last time span every trace it cites, never a time of use
         var per = (perConnection ?? []).Select(c => (c.At, Accounts: c.Accounts.Where(a => !PlainPhrases.IsStationAccount(a, host)).Select(PlainPhrases.ShortAccount)
@@ -137,7 +137,7 @@ public static partial class Wp14Rules
             var apart = InstallsApart(m);
             var lines = verdicts.Take(6).Select(v => $"{(noArrival ? "Ora conectării nu este cunoscută" : Time(v.Connection.ConnectUtc) + (apart.Contains(v.Connection.ConnectUtc) ? " (instalarea driverului)" : ""))} — {StatusWord(v.Status)}: {v.Reason}");
             var provenCount = verdicts.Count(v => !apart.Contains(v.Connection.ConnectUtc));
-            var linkLines = links.Take(8).Select(l => $"{Time(l.WhenUtc)} {l.Path} — {(l.Kind == FileLinkKind.OpenedFromMedium ? "deschis de pe acest suport" : OtherVolume(l) ? "aceeași literă, dar altă serie de volum: nu este de pe volumul citit al acestui suport" : "doar aceeași literă (indiciu)")}");
+            var linkLines = links.Take(8).Select(l => $"{Time(l.WhenUtc)} {l.Path} — {(l.Kind == FileLinkKind.OpenedFromMedium ? "de pe acest suport, după seria volumului" : OtherVolume(l) ? "aceeași literă, dar altă serie de volum: nu este de pe volumul citit al acestui suport" : "doar aceeași literă (indiciu)")}");
             var serialText = string.Join(", ", m.VolumeSerials.OrderBy(v => v, StringComparer.OrdinalIgnoreCase));
             var noSerial = m.VolumeSerials.Count == 0
                 ? "Seria volumului suportului (cea din scurtăturile LNK) nu este citită din sursele analizate (sectorul de boot logat în Partition/Diagnostic 1006 lipsește sau nu este recunoscut): " +
@@ -150,7 +150,7 @@ public static partial class Wp14Rules
                        $"Cine a folosit: {summary}" + (accounts.Count > 0 ? $" ({string.Join(", ", accounts)})" : "") + ". " +
                        string.Join(" ", lines) + (verdicts.Count > 6 ? $" (și încă {LogAnalyzer.Dfir.Language.RoText.Count(verdicts.Count - 6, "conectare", "conectări")}, vezi evidența)." : "") + " " +
                        (links.Count == 0 ? "Fișiere legate de acest suport: niciunul găsit în scurtăturile LNK sau în Jump Lists."
-                                         : $"Fișiere legate de acest suport: {strong} deschise de pe acest suport (serie de volum), {hints} doar aceeași literă (indiciu, nu dovadă). " +
+                                         : $"Fișiere legate de acest suport: {strong} de pe acest suport, după seria volumului, {hints} doar aceeași literă (indiciu, nu dovadă). " +
                                            string.Join("; ", linkLines) + (links.Count > 8 ? $"; și încă {links.Count - 8}." : ".")) + " " +
                        (strong == 0 && links.Count > 0 ? noSerial : "");
             // only the logons of the time the medium was in use: a logon of another day says nothing about it (and would contradict the finding's own interval)

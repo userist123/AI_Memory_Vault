@@ -35,6 +35,8 @@ public class MediaStatementsTests
         Sec(4688, 10_010, ("SubjectUserName", "ana"), ("NewProcessName", @"E:\tool.exe")),
     ];
 
+    private static string Moment(double minute) => Wp14Rules.PlainMoment(new DateTimeOffset(T0.AddMinutes(minute), TimeSpan.Zero));
+
     private static Finding One(List<Finding> f, string rule) => Assert.Single(f, x => x.RuleId == rule);
 
     [Fact]
@@ -43,10 +45,11 @@ public class MediaStatementsTests
         var found = Go(InstallThenConnectThenRemoval());
         var history = One(found, "MEDIA-HISTORY").PlainWhat;
         Assert.DoesNotContain("prima dată la începutul acestui interval", history);
-        // wave 10: the driver installation is told apart and no longer counted as a proven connection
-        Assert.Contains("o conectare dovedită: instalarea driverului, pe ", history);
-        Assert.Contains("o conectare consemnată, pe ", history);
-        Assert.Contains("ultima scoatere pe ", history);
+        // wave 10: the driver installation is told apart and no longer counted as a proven connection; wave 19 (P3-19): the one connection is told with its beginning and its end
+        Assert.Contains($"a fost văzut prima dată {Moment(0)} (instalarea driverului) și are o conectare dovedită, de 40 de minute, ", history);
+        var from = LogAnalyzer.Dfir.Language.CaseClock.Local(new DateTimeOffset(T0.AddMinutes(10_000), TimeSpan.Zero));
+        Assert.Contains($", între orele {from:HH:mm} și {from.AddMinutes(40):HH:mm} (este posibil", history);
+        Assert.DoesNotContain("între orele", PlainStory.Tell(One(found, "MEDIA-HISTORY"), null, Bucharest).Split("o conectare dovedită")[0]);
         Assert.DoesNotContain("de 2 ori", PlainStory.Tell(One(found, "MEDIA-UNKNOWN"), null, Bucharest));
     }
 
@@ -61,7 +64,7 @@ public class MediaStatementsTests
         Assert.Contains("; la cea de ", usage.PlainWhat);
         Assert.Contains("pentru celelalte momente probele nu arată", usage.PlainWhat);
         var after = One(found, "MEDIA-AFTER-CONNECT");
-        Assert.Contains("1 eveniment asociat în timp", after.Title);
+        Assert.Contains("1 fapt asociat în timp", after.Title);
         Assert.DoesNotContain("F-0", string.Join(" ", found.SelectMany(f => f.RecommendedNextSteps)));
         Assert.Contains(found.SelectMany(f => f.RecommendedNextSteps), step => step.StartsWith("Verificați și constatarea „Ce a urmat după conectarea", StringComparison.Ordinal));
     }
@@ -71,7 +74,7 @@ public class MediaStatementsTests
     {
         var found = Go([Trace(0, "USB device first install (DEVPKEY 0064)"), Trace(30, "USB device last arrival (DEVPKEY 0066)"),
             Sec(4688, 40, ("SubjectUserName", "ana"), ("NewProcessName", @"E:\tool.exe"))]);
-        Assert.Contains("1 eveniment asociat în timp", One(found, "MEDIA-AFTER-CONNECT").Title);
+        Assert.Contains("1 fapt asociat în timp", One(found, "MEDIA-AFTER-CONNECT").Title);
     }
 
     private static string AllText(IEnumerable<Finding> found) => string.Join("\n", found.SelectMany(f =>

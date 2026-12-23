@@ -295,10 +295,13 @@ public static partial class Wp14Rules
             if (sem == SemanticType.Execution && OnRemovable(e.Path)) hits.Add((e, e.Path, true, e.User));
             else if (e.Source is "Amcache" or "ShimCache" && OnRemovable(e.Path)) hits.Add((e, e.Path, false, e.User));
         }
+        var media = hits.Count == 0 ? [] : ObservedUsb(c.Events).Where(m => m.Letter.Length > 0 && m.Serial.Length > 0).ToList();
         foreach (var g in hits.GroupBy(h => h.Path, StringComparer.OrdinalIgnoreCase))
         {
             var list = g.OrderBy(h => T(h.E)).ToList();
             bool exec = list.Any(h => h.Exec);
+            // the stick that had the letter then, when the case shows its serial: the step asks for it, not for „suportul (seria)” (tester P3-12)
+            var stick = list.Select(h => T(h.E) is { } at && PathLetter(h.Path) is { Length: > 0 } l ? ConnectedAt(media, l, at)?.Medium : null).FirstOrDefault(m => m is not null);
             var path = g.Key;
             var sources = list.Select(h => h.E.EventId.Length > 0 && h.E.Source.StartsWith("EventLog:", StringComparison.Ordinal) ? $"{h.E.Source[9..]} {h.E.EventId}" : h.E.Source).Distinct().ToList();
             var users = list.Select(h => h.User).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -314,6 +317,9 @@ public static partial class Wp14Rules
                 ["Programul poate fi un utilitar portabil aprobat prin procedură (de exemplu un instrument de diagnostic).", "Litera poate fi reatribuită între timp unui alt volum; volumul din Prefetch identifică volumul, nu dispozitivul.", "Un instalator lansat de pe stick de un administrator produce aceleași urme."],
                 [.. list.Take(10).Select(h => Ref(h.E, $"{h.E.Source} {path}"))], list.Take(5).Select(h => $"{h.E.Source} {h.E.EventId} {h.E.Locator}".Trim()).ToList(), "T1091",
                 exec ? SemanticType.Execution : SemanticType.Presence, exec ? Confidence.High : Confidence.Medium));
+            if (stick is not null)
+                o[^1].RecommendedNextSteps.AddRange([$"Căutați în {MediaWording.Pick("registrul de medii", "evidența unității", c.Input.Media)} stick-ul cu seria {stick.Serial}, {(exec ? "de pe care a rulat programul" : "pe care era programul")}.",
+                    "Verificați dacă programul este aprobat prin procedură.", "Căutați ce a urmat pornirii (procese copil, fișiere create, conexiuni)."]);
         }
     }
 

@@ -53,10 +53,10 @@ public static partial class Wp14Rules
             if (at is not { } t)
                 return (LetterKnown.OtherTime, $"litera {letter}: a fost a unui suport amovibil pe această stație{(mine.Count > 0 ? $" ({string.Join(", ", mine.Take(3).Select(MediumText))})" : "")}, dar ora comenzii nu este înregistrată, deci nu se poate spune dacă suportul era conectat atunci");
             if (MediumAt(mine, letter, t) is var (medium, k))
-                return (LetterKnown.Connected, $"litera {letter}: era atunci a suportului amovibil {medium}, conectat " + (k.DisconnectUtc is { } r ? CaseClock.Between(k.ConnectUtc, r) : $"la {Time(k.ConnectUtc)} (scoaterea lui nu este înregistrată)"));
+                return (LetterKnown.Connected, $"după legătura dintre literă și suport păstrată de Windows, litera {letter}: era a suportului amovibil {medium}, conectat " + (k.DisconnectUtc is { } r ? CaseClock.Between(k.ConnectUtc, r) : $"la {Time(k.ConnectUtc)} (scoaterea lui nu este înregistrată)"));
             var near = shortcuts.Where(e => T(e) is { } x && (x - t).Duration() <= NearShortcut && PathLetter(e.Path).Equals(letter, StringComparison.OrdinalIgnoreCase)
                                             && F(e, "DriveType").Equals("REMOVABLE", StringComparison.OrdinalIgnoreCase)).OrderBy(e => (T(e)!.Value - t).Duration()).FirstOrDefault();
-            if (near is not null) return (LetterKnown.Connected, $"litera {letter}: era a unui suport amovibil: la {Time(T(near))} a fost deschis de pe ea „{WinPath.GetFileName(near.Path)}” (scurtătură Windows)");
+            if (near is not null) return (LetterKnown.Connected, $"litera {letter}: era a unui suport amovibil: {(near.Source == "LNK" ? "o scurtătură Windows" : "lista de fișiere recente")} din {Time(T(near))} trimite la „{WinPath.GetFileName(near.Path)}” de pe ea");
             var gone = mine.SelectMany(m => Connections(m).Select(k => (M: m, K: k))).Where(x => x.K.DisconnectUtc is { } r && r < t).OrderByDescending(x => x.K.DisconnectUtc).FirstOrDefault();
             return (LetterKnown.OtherTime, $"litera {letter}: a fost a unui suport amovibil pe această stație, dar probele nu arată că era și la ora comenzii" + (gone.M is not null ? $" (suportul {MediumText(gone.M)} fusese scos la {Time(gone.K.DisconnectUtc)})" : ""));
         }
@@ -89,17 +89,21 @@ public static partial class Wp14Rules
             }
             o.Add(CopyFinding(c, session));
         }
+        var remote = RemoteSessionLimit.Of(events);
+        foreach (var f in o) RemoteSessionLimit.Say(f, remote);
         return o;
     }
 
     /// <summary>The removable medium that had this letter and was connected at this time, with its connection; null when the case does not show one.</summary>
     internal static (string Medium, MediumConnection Connection)? MediumAt(IReadOnlyList<TimelineEvent> events, string letter, DateTimeOffset at) => MediumAt(ObservedUsb(events), letter, at);
 
-    private static (string Medium, MediumConnection Connection)? MediumAt(IEnumerable<Observed> media, string letter, DateTimeOffset at)
+    private static (string Medium, MediumConnection Connection)? MediumAt(IEnumerable<Observed> media, string letter, DateTimeOffset at) => ConnectedAt(media, letter, at) is var (m, k) ? (MediumText(m), k) : null;
+
+    private static (Observed Medium, MediumConnection Connection)? ConnectedAt(IEnumerable<Observed> media, string letter, DateTimeOffset at)
     {
         foreach (var m in media.Where(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase)))
             foreach (var k in Connections(m))
-                if (k.ConnectUtc <= at && (k.DisconnectUtc is { } end ? at <= end : at - k.ConnectUtc <= OpenConnection)) return (MediumText(m), k);
+                if (k.ConnectUtc <= at && (k.DisconnectUtc is { } end ? at <= end : at - k.ConnectUtc <= OpenConnection)) return (m, k);
         return null;
     }
 

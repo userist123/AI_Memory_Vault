@@ -108,7 +108,7 @@ public sealed class PlainStoryTests
             Ev("USN", path: @"C:\Users\ion\Desktop\Oferta.pdf", fields: new() { ["Reason"] = "FILE_CREATE" }),
         };
         var activity = Wp14Rules.ActivityOn(events, "E");
-        Assert.Equal(@"a scris pe stick fișierul „Plan.docx” (un fișier cu același nume se află și în C:\Users\ion\Documents) și a deschis de pe stick fișierul „Oferta.pdf” (un fișier cu același nume se află și în C:\Users\ion\Desktop)",
+        Assert.Equal(@"a scris pe stick fișierul „Plan.docx” (un fișier cu același nume se află și în C:\Users\ion\Documents); o urmă din Windows (o scurtătură) trimite la fișierul „Oferta.pdf” (un fișier cu același nume se află și în C:\Users\ion\Desktop) de pe stick; ea nu dovedește singură că a fost deschis",
             Wp14Rules.FilesStory("SanDisk", "E", activity, events));
         Assert.Equal("SanDisk Cruzer Blade", Wp14Rules.PlainName("SanDisk Cruzer Blade USB Device"));
     }
@@ -154,7 +154,7 @@ public sealed class PlainStoryTests
             Task = @"\OneDrive Standalone Update Task-S-1-5-21-2015769729-1107540261-47266587-1000", Path = @"C:\Users\labadmin\AppData\Local\Microsoft\OneDrive\OneDriveStandaloneUpdater.exe",
         };
         var f = Assert.Single(Correlation.Run([task]), x => x.RuleId == "PERSIST-TASK-CONFIG");
-        Assert.StartsWith("Există pe calculator activitatea programată „OneDrive Standalone Update Task”, care rulează sub contul „labadmin”, care pornește singură programul „OneDriveStandaloneUpdater.exe”", f.PlainWhat);
+        Assert.StartsWith("Există pe calculator activitatea planificată „OneDrive Standalone Update Task”, care rulează sub contul „labadmin”, care pornește singură programul „OneDriveStandaloneUpdater.exe”", f.PlainWhat);
         Assert.DoesNotContain("S-1-5", f.PlainWhat);
         Assert.Contains("există pe calculator", PlainStory.Tell(f, null, Bucharest));
     }

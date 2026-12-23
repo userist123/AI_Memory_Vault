@@ -53,7 +53,7 @@ public sealed class Wp14DisguisedNameTests
     {
         var f = Assert.Single(Run(Row("BAM", @"E:\Situatie_lunara.pdf.exe"), Row("Amcache", @"E:\Situatie_lunara.pdf.exe")));
         Assert.Equal((Severity.High, SemanticType.Execution), (f.Severity, f.SemanticType));
-        Assert.Equal("Fișierul „Situatie_lunara.pdf.exe” a rulat. Numele se termină în „.pdf.exe”: este un program, nu un document. Windows ascunde de obicei ultima parte a numelui.", f.PlainWhat);
+        Assert.Equal("Fișierul „Situatie_lunara.pdf.exe” a rulat de pe unitatea E:. Numele se termină în „.pdf.exe”: este un program, nu un document. Windows ascunde de obicei ultima parte a numelui.", f.PlainWhat);
     }
 
     [Theory]

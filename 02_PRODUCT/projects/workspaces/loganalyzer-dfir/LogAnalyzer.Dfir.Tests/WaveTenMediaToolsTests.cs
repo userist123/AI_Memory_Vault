@@ -64,7 +64,8 @@ public class WaveTenMediaToolsTests
     public void A_driver_installation_is_told_apart_from_the_proven_connections()
     {
         var history = One(Go([Install(0), Arrival(10_000), Removal(10_040)]), "MEDIA-HISTORY").PlainWhat;
-        Assert.Contains("o conectare dovedită: instalarea driverului, pe ", history);
+        Assert.Contains("” a fost văzut prima dată pe ", history);
+        Assert.Contains(" (instalarea driverului) și are o conectare dovedită, de 40 de minute, pe ", history);
         Assert.DoesNotContain("2 conectări", history);
         // installed at its first connection: one moment, told as before
         Assert.Contains("o conectare dovedită: prima urmă, instalarea driverului", One(Go([Install(0), Arrival(0.2), Removal(40)]), "MEDIA-HISTORY").PlainWhat);

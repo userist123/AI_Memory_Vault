@@ -264,7 +264,7 @@ public sealed record ParserCapabilities(
             ["JumpList, Prefetch, Amcache."]),
         C("JumpListParser",
             ["Că o aplicație a înregistrat un element în lista sa recentă (cu ultima utilizare)."],
-            ["Că documentul a fost deschis în mod demonstrat de utilizator.", "Conținutul elementului."],
+            ["Că utilizatorul a deschis documentul.", "Conținutul elementului."],
             ["Înregistrările pot fi șterse de utilizator sau de curățare."],
             ["LNK, Prefetch."]),
         C("UsnJournalParser",

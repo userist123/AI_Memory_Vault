@@ -66,7 +66,7 @@ public sealed class PlainStoryReviewTests
             Trace("LNK", 0, @"E:\Oferta.pdf", "", ("DriveType", "REMOVABLE")),
             Trace("USN", 5, @"C:\Users\ion\Desktop\Oferta.pdf", "", ("Reason", "FILE_CREATE")),
         ];
-        Assert.Equal(@"a deschis de pe stick fișierul „Oferta.pdf”, probabil copiat în C:\Users\ion\Desktop (același nume, scris după)",
+        Assert.Equal(@"o urmă din Windows (o scurtătură) trimite la fișierul „Oferta.pdf”, probabil copiat în C:\Users\ion\Desktop (același nume, scris după) de pe stick; ea nu dovedește singură că a fost deschis",
             Wp14Rules.FilesStory("SanDisk", "E", Wp14Rules.ActivityOn(events, "E"), events));
 
         // the computer's write came BEFORE the open on the stick: not a copy from the stick
@@ -200,9 +200,9 @@ public sealed class PlainStoryReviewTests
     [Fact]
     public void Finding13_counts_agree_with_their_nouns()
     {
-        Assert.Contains("s-a deschis 1 fișier", Wp14Rules.UsageStory("X", ["ion"], false, true, 1));
-        Assert.Contains("s-au deschis 3 fișiere", Wp14Rules.UsageStory("X", ["ion"], false, true, 3));
-        Assert.Contains("s-au deschis 25 de fișiere", Wp14Rules.UsageStory("X", ["ion"], false, true, 25));
+        Assert.Contains("a rămas o urmă despre un fișier de pe el", Wp14Rules.UsageStory("X", ["ion"], false, true, 1));
+        Assert.Contains("au rămas 3 urme despre fișiere de pe el", Wp14Rules.UsageStory("X", ["ion"], false, true, 3));
+        Assert.Contains("au rămas 25 de urme despre fișiere de pe el", Wp14Rules.UsageStory("X", ["ion"], false, true, 25));
         var items = Enumerable.Range(1, 8).Select(i => "a" + i).ToList();
         Assert.Equal("a1, a2, a3 și a4 și încă 4 elemente", PlainPhrases.List(items, 4));
         Assert.Equal("a1, a2, a3 și a4 și încă 1 element", PlainPhrases.List(items.Take(5).ToList(), 4));

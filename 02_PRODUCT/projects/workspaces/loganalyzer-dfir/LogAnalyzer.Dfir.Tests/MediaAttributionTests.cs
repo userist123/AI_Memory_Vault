@@ -79,11 +79,24 @@ public sealed class MediaAttributionTests
         var findings = Wp14Rules.Run(events, () => $"F-{++n:D4}", new Wp14Input());
         var media = findings.Single(f => f.RuleId.StartsWith("MEDIA-UN", StringComparison.Ordinal));
         Assert.Contains("„Situatie.pdf”", media.PlainWhat);
-        Assert.DoesNotContain("Raport-activitate", media.PlainWhat);
-        Assert.Contains(Neutral, media.PlainWhat);
+        // the file of the day before is told with its own time and apart from this stick, never among the files linked to it (tester P3-14)
+        var elsewhere = $"; pe unitatea E: a mai fost folosit „Raport-activitate.docx”, {Wp14Rules.PlainMoment(At(10, 9))}, înainte de prima urmă a acestui stick";
+        Assert.EndsWith(elsewhere, media.PlainWhat);
+        Assert.DoesNotContain("Raport-activitate", media.PlainWhat[..^elsewhere.Length]);
+        Assert.DoesNotContain(Neutral, media.PlainWhat);
         var activity = findings.Single(f => f.RuleId == "MEDIA-FILE-ACTIVITY");
         Assert.DoesNotContain("Raport-activitate", activity.PlainWhat + activity.Description + string.Join(" ", activity.SupportingEvidence.Select(r => r.Description)));
-        Assert.Single(findings, f => (f.PlainWhat ?? "").Contains(Neutral));
+        Assert.Single(findings, f => (f.PlainWhat ?? "").Contains("a mai fost folosit"));
+    }
+
+    /// <summary>A file used after the first trace of the stick, on a volume of another serial, cannot be told apart by time: only that no stick can be named for it.</summary>
+    [Fact]
+    public void A_file_that_time_does_not_tell_apart_is_said_to_belong_to_no_known_stick()
+    {
+        List<TimelineEvent> events = [Usb(A, At(11, 10)), Usb(B, At(11, 10)), Lnk("Alt.docx", At(11, 12), "DE400001")];
+        var n = 0;
+        var media = Wp14Rules.Run(events, () => $"F-{++n:D4}", new Wp14Input()).Where(f => f.RuleId.StartsWith("MEDIA-UN", StringComparison.Ordinal)).ToList();
+        Assert.Contains(Neutral, Assert.Single(media, f => f.PlainWhat.Contains("pe unitatea E: ", StringComparison.Ordinal) && f.PlainWhat.Contains("stick", StringComparison.Ordinal) && f.PlainWhat.Contains("nu pot fi legate", StringComparison.Ordinal)).PlainWhat);
     }
 }
 

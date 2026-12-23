@@ -97,6 +97,7 @@ public sealed class MissingEvidenceTextsTests
         Evenimentele de instalare și pornire, semnătura binarului.
         Evenimentul 1116-1119 cu același Detection ID, dovada golirii jurnalului (Security 1102, System 104), starea fișierului detectat.
         Evidența suporturilor ținută de unitate și seria suportului (din Partition/Diagnostic sau Security 6416).
+        Evidența suporturilor ținută de unitate, în care să căutați seria {m.Serial}.
         Existența copiilor înainte și după (vssadmin list shadows, copii în VSS), activitatea de modificare în masă a fișierelor (USN).
         Fișierele copiate pe dispozitiv, conținutul dispozitivului, persoana care l-a conectat.
         Fișierele jurnalului de tranzacții ale hive-ului (.LOG1/.LOG2) și copii de siguranță ale hive-ului, care pot păstra versiuni mai vechi.
@@ -151,6 +152,7 @@ public sealed class MissingEvidenceTextsTests
         Procesul și sesiunea care au făcut schimbarea, motivul operațional.
         Procesul-verbal de distrugere, conținutul Coșului de reciclare, copiile de umbră.
         Procesul-verbal de distrugere, conținutul din copii de umbră, auditul ștergerii (4660).
+        Registrul de medii definit, în care să căutați seria {m.Serial}.
         Registrul foilor tipărite, contorul imprimantei, jurnalul serverului de tipărire.
         Registrul transferurilor completat pentru această ieșire
         Regulile de audit ale folderului la data accesului, jurnalul Security complet al perioadei.
