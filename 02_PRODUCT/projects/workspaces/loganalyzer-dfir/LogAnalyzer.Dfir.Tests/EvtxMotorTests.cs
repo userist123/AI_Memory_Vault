@@ -369,7 +369,11 @@ public sealed class EvtxMotorTests : IDisposable
     public void A_chunk_prepared_to_be_used_next_is_no_damage(uint checksum)
     {
         // the bytes are those of chunk 480 of the published log: the checksum that Windows wrote in its header
-        Assert.Equal(0x0FA8CD97u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(EvtxTestLog.Prepared(62032).AsSpan(124)));
+        var published = EvtxTestLog.Prepared(62032);
+        Assert.Equal(0x0FA8CD97u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(published.AsSpan(124)));
+        var chunk = LogAnalyzer.Dfir.IO.EvtxRepair.Inspect(File(EvtxTestLog.Of(EvtxTestLog.Records(3), published)))[1];
+        Assert.Equal((false, false, "chunk gol (pregătit pentru scriere)"), (chunk.Valid, chunk.Damaged, chunk.Problem));
+
         var (result, events) = ParseLog(EvtxTestLog.Of(EvtxTestLog.Records(3), EvtxTestLog.Prepared(4, checksum)), 3);
         Assert.Empty(result.Gaps);
         Assert.Equal((EvidenceStatus.Success, 3, 0), (result.Status, result.Records, result.MalformedRecords));
