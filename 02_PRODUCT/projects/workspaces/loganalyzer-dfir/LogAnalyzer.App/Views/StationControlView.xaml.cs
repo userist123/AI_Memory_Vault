@@ -54,6 +54,12 @@ namespace LogAnalyzer.UI.Views
                 _shown = _model.MeasuresFocusRequest;
                 MeasuresSection.BringIntoView(new System.Windows.Rect(0, 0, MeasuresSection.ActualWidth, MeasuresSection.ActualHeight));
                 CorrectiveActionsGrid.Focus();
+                // the first row that still misses something is the one to fill in
+                if (System.Linq.Enumerable.FirstOrDefault(_model.CorrectiveActionItems, a => a.IsIncomplete) is { } first)
+                {
+                    CorrectiveActionsGrid.SelectedItem = first;
+                    CorrectiveActionsGrid.ScrollIntoView(first);
+                }
             }), DispatcherPriority.ContextIdle);
         }
     }
