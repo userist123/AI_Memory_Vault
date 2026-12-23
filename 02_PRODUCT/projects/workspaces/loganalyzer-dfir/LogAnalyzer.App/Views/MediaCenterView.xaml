@@ -220,7 +220,7 @@
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <TextBlock Text="Conectate acum" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                     <StackPanel Grid.Row="1" Margin="0,4,0,12">
-                    <ItemsControl ItemsSource="{Binding MediumChecks}" AutomationProperties.Name="Verificarea suportului introdus">
+                    <ItemsControl Focusable="False" ItemsSource="{Binding MediumChecks}" AutomationProperties.Name="Verificarea suportului introdus">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock TextWrapping="Wrap" Margin="0,0,0,2">
@@ -236,7 +236,8 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <Button Content="Verifică suportul introdus" Command="{Binding InspectMediaCommand}" HorizontalAlignment="Left" Margin="0,2,0,6" AutomationProperties.Name="Verifică stick-urile conectate (autorun, foldere ascunse, scurtături)"/>
-                    <DataGrid AutomationProperties.Name="Dispozitive conectate acum" ItemsSource="{Binding ConnectedNow}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="220" Margin="0,4,0,0">
+                    <Grid>
+                        <DataGrid AutomationProperties.Name="Dispozitive conectate acum" ItemsSource="{Binding ConnectedNow}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="220" Margin="0,4,0,0">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Nume" Binding="{Binding Device.DisplayName}" Width="1.6*" MinWidth="60"/>
                             <DataGridTextColumn Header="Față de registru" Binding="{Binding MatchText}" Width="170" MinWidth="170" Visibility="{x:Static views:MediaRegisterUi.Visibility}"/>
@@ -247,9 +248,12 @@
                             <DataGridTextColumn Header="Capacitate" Binding="{Binding Device.CapacityText}" Width="100" MinWidth="100"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                        <TextBlock Tag="{Binding ConnectedNow.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun dispozitiv conectat în lista citită. Dacă ați conectat unul, apăsați „Reîmprospătează”; dacă citirea a eșuat, motivul este scris deasupra filelor."/>
+                    </Grid>
                     </StackPanel>
                     <TextBlock Grid.Row="2" Text="Ce s-a întâmplat (în timp real, de la deschiderea aplicației)" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                    <DataGrid Grid.Row="3" AutomationProperties.Name="Conectări și deconectări în timp real" ItemsSource="{Binding LiveFeed}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="0,4,0,0">
+                    <Grid Grid.Row="3">
+                        <DataGrid AutomationProperties.Name="Conectări și deconectări în timp real" ItemsSource="{Binding LiveFeed}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Margin="0,4,0,0">
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                 <Style.Triggers><DataTrigger Binding="{Binding NeedsAttention}" Value="True"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger></Style.Triggers>
@@ -265,6 +269,8 @@
                             </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
+                        <TextBlock Tag="{Binding LiveFeed.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Nicio conectare sau scoatere de la deschiderea aplicației. Apare aici când conectați sau scoateți un dispozitiv cu supravegherea pornită."/>
+                    </Grid>
                 </Grid>
             </TabItem>
 
@@ -279,7 +285,8 @@
                             <ComboBox DockPanel.Dock="Right" AutomationProperties.Name="Ce dispozitive arată lista" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" Width="200" Margin="8,0,0,0"/>
                             <TextBlock Text="Dați clic pe un dispozitiv: în dreapta apar toate datele lui." Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </DockPanel>
-                        <DataGrid AutomationProperties.Name="Toate dispozitivele cunoscute de stație" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" SelectionMode="Single"
+                        <Grid>
+                            <DataGrid AutomationProperties.Name="Toate dispozitivele cunoscute de stație" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" SelectionMode="Single"
                                   AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" HorizontalScrollBarVisibility="Auto">
                             <DataGrid.RowStyle>
                                 <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
@@ -295,6 +302,8 @@
                                 <DataGridTextColumn Header="{views:ClockHeader 'Ultima conectare'}" Binding="{views:TableTime Device.LastConnectedUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="Device.LastConnectedUtc" Width="150" MinWidth="150"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                            <TextBlock Tag="{Binding Devices.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Niciun dispozitiv pentru filtrul ales. Apăsați „Reîmprospătează” sau alegeți „Toate”; dacă citirea a eșuat, motivul este scris deasupra filelor."/>
+                        </Grid>
                     </DockPanel>
                     <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent"/>
                     <DockPanel Grid.Column="2" Margin="8,0,0,0">
@@ -303,7 +312,7 @@
                             <Button Content="Adaugă în registru ce lipsește" Command="{Binding AddToRegisterCommand}" Visibility="{x:Static views:MediaRegisterUi.Visibility}"/>
                         </StackPanel>
                         <ctrl:NoDataPanel DockPanel.Dock="Bottom"/>
-                        <ItemsControl ItemsSource="{Binding SelectedDetails}" AutomationProperties.Name="Datele dispozitivului ales">
+                        <ItemsControl Focusable="False" ItemsSource="{Binding SelectedDetails}" AutomationProperties.Name="Datele dispozitivului ales">
                             <ItemsControl.Template><ControlTemplate><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></ControlTemplate></ItemsControl.Template>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -327,7 +336,8 @@
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"
                                Text="Ce blochează sau înregistrează Windows însuși pe această stație. Aplicația nu schimbă aceste setări; ele se aplică prin politica de grup (GPO) de către administrator."/>
-                    <DataGrid AutomationProperties.Name="Protecțiile Windows pentru dispozitive" ItemsSource="{Binding Protections}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                    <Grid>
+                        <DataGrid AutomationProperties.Name="Protecțiile Windows pentru dispozitive" ItemsSource="{Binding Protections}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Protecție" Binding="{Binding Title}" Width="1.6*" MinWidth="100"/>
                             <DataGridTextColumn Header="Protejat?" Binding="{Binding ProtectedText}" Width="100" MinWidth="100"/>
@@ -340,6 +350,8 @@
                             </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
+                        <TextBlock Tag="{Binding Protections.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Protecțiile nu au fost citite. Apăsați „Reîmprospătează”; dacă rămâne gol, porniți aplicația ca administrator."/>
+                    </Grid>
                 </DockPanel>
             </TabItem>
 
@@ -466,7 +478,7 @@
                         <TextBlock Text="Limitări (ce confruntarea nu poate arăta)" FontSize="14" FontWeight="SemiBold" Margin="0,12,0,4" Foreground="{StaticResource TextPrimaryBrush}">
                             <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Limits.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                         </TextBlock>
-                        <ItemsControl ItemsSource="{Binding Limits}">
+                        <ItemsControl Focusable="False" ItemsSource="{Binding Limits}">
                             <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat=• {0}}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>

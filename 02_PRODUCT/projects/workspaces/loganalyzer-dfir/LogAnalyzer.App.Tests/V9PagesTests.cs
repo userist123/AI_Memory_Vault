@@ -55,4 +55,72 @@ public class V9PagesTests
         Assert.Equal(["Stare", "Nume", "Nr. de înregistrare", "Alertă"], headers.Take(4));
         Assert.Equal(["Model", "VID", "PID", ""], headers.TakeLast(4));
     }
+
+    private static string Transfer => Source("LogAnalyzer.App/Views/TransferRegisterView.xaml");
+
+    [Fact]
+    public void The_register_button_is_outside_the_part_of_the_form_that_scrolls()
+    {
+        var button = Transfer.IndexOf("Content=\"Înregistrează transferul\" Command=\"{Binding RegisterCommand}\"", System.StringComparison.Ordinal);
+        Assert.InRange(button, 0, Transfer.IndexOf("<ScrollViewer VerticalScrollBarVisibility=\"Auto\">", System.StringComparison.Ordinal));
+        Assert.Contains("Binding SelectedTransfer}\" Value=\"{x:Null}\"><Setter Property=\"IsEnabled\" Value=\"False\"/>", Transfer);
+    }
+
+    [Fact]
+    public void A_list_that_only_shows_is_not_a_tab_stop()
+    {
+        foreach (var page in new[] { Media, Transfer })
+            foreach (Match list in Regex.Matches(page, "<ItemsControl [^.>][^>]*>"))
+                Assert.Contains("Focusable=\"False\"", list.Value);
+    }
+
+    [Theory]
+    [InlineData("HG 585/2002 (România)", true)]
+    [InlineData("ISO/IEC 27042", true)]
+    [InlineData("Directiva NIS2 (UE 2022/2555)", false)]
+    [InlineData("GDPR (UE 2016/679)", false)]
+    [InlineData("PCI-DSS v4.0", false)]
+    public void Insula_shows_only_the_frameworks_of_a_classified_station(string framework, bool shown)
+    {
+        Assert.Equal(shown, LogAnalyzer.Core.Services.AdAuditPdfReportService.Concerns(framework, insula: true));
+        Assert.True(LogAnalyzer.Core.Services.AdAuditPdfReportService.Concerns(framework, insula: false));
+    }
+
+    [Fact]
+    public void The_accounts_page_speaks_of_an_isolated_station_only_in_Insula()
+    {
+        Assert.Contains("<Grid Visibility=\"{x:Static conv:LocalAccountsScope.InsulaOnly}\">", Accounts);
+        Assert.DoesNotContain("Header=\"Conformitate stație izolată\"", Accounts);
+        foreach (Match m in Regex.Matches(Accounts, "<TextBlock [^>]*(calculator izolat|HG 585)[^>]*>")) Assert.Contains("LocalAccountsScope.InsulaOnly", m.Value);
+    }
+
+    [Theory]
+    [InlineData("KerberosAndLateralMovementView")]
+    [InlineData("MediaCenterView")]
+    [InlineData("TransferRegisterView")]
+    [InlineData("ChainOfCustodyView")]
+    public void Nothing_is_written_under_12_px(string view)
+    {
+        foreach (Match m in Regex.Matches(Source("LogAnalyzer.App/Views/" + view + ".xaml"), "(FontSize=\"|Property=\"FontSize\" Value=\")([0-9.]+)\""))
+            Assert.True(double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) >= 12, view + ": " + m.Value);
+    }
+
+    [Theory]
+    [InlineData("CASE", "tot cazul")]
+    [InlineData("Exports/vault_proposals.jsonl", "propunerile pentru memorie")]
+    [InlineData("InvestigationPipeline 1.0.0", "analiza cazului 1.0.0")]
+    [InlineData("VaultExport 1.0", "exportul pentru memorie 1.0")]
+    [InlineData("DependencyIndex 1.0.0", "indexul dependențelor 1.0.0")]
+    [InlineData("schema_manifest.json", "lista versiunilor de format")]
+    [InlineData("E001", "E001")]
+    public void The_custody_page_says_the_programs_own_names_in_words(string written, string said) =>
+        Assert.Equal(said, LogAnalyzer.UI.Views.CustodyWords.Of(written));
+
+    [Fact]
+    public void Every_table_of_the_device_and_custody_pages_has_a_sentence_for_when_it_is_empty()
+    {
+        foreach (var count in new[] { "Rows.Count", "ConnectedNow.Count", "LiveFeed.Count", "Devices.Count", "Protections.Count" })
+            Assert.Contains("Tag=\"{Binding " + count + "}\" Style=\"{StaticResource EmptyTableHintStyle}\"", Media);
+        Assert.Contains("Tag=\"{Binding Investigation.CustodyRows.Count}\"", Source("LogAnalyzer.App/Views/ChainOfCustodyView.xaml"));
+    }
 }
