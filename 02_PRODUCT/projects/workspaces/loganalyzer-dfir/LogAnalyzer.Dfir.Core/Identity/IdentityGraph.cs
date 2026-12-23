@@ -242,7 +242,7 @@ public static class IdentityGraph
             }
             var image = sys1 ? F(e, "Image") : F(e, "NewProcessName");
             var pid = NormPid(sys1 ? F(e, "ProcessId") : F(e, "NewProcessId"));
-            var cmd = F(e, "CommandLine");
+            var cmd = LogAnalyzer.Dfir.Privacy.SecretMask.Apply(F(e, "CommandLine"));   // before the cut below: half a password is one too
             var node = new IdentityPathNode
             {
                 Kind = "process", Utc = e.Time.UtcIso, EvidenceId = e.EvidenceId, Locator = e.Locator,

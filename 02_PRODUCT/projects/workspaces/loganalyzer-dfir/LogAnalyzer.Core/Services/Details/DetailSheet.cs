@@ -65,7 +65,9 @@ namespace LogAnalyzer.Core.Services.Details
         /// <summary>Events loaded in the session, used to find related events. Set by the main view model.</summary>
         public static Func<IEnumerable<ParsedEvent>>? EventCorpus { get; set; }
 
-        public static DetailSheet Build(object item) => item switch
+        public static DetailSheet Build(object item) => DetailSheetPasswords.Hide(WithEverything(item));
+
+        private static DetailSheet WithEverything(object item) => item switch
         {
             ParsedEvent ev => ForEvent(ev),
             RegistryArtifact ra => ForRegistry(ra),
@@ -409,7 +411,7 @@ namespace LogAnalyzer.Core.Services.Details
 
         private static string Shorten(string s, int n)
         {
-            s = s.ReplaceLineEndings(" ");
+            s = LogAnalyzer.Dfir.Privacy.SecretMask.Apply(s).ReplaceLineEndings(" ");   // before the cut: half a password is not recognised
             return s.Length <= n ? s : s[..n] + "…";
         }
     }
