@@ -36,7 +36,8 @@ public sealed class UserActivityContext
     /// the four original sources were; its rows are matched against those sources only, so a case written by an older build still reopens evaluable.</summary>
     public const string CurrentSchemaVersion = "1.1";
 
-    private static bool IsUserActivity(TimelineEvent e) => UserActivityAnalysis.IsSource(e.Source);
+    // all that the view says of an Office message is in timeline.csv
+    private static bool IsUserActivity(TimelineEvent e) => UserActivityAnalysis.IsSource(e.Source) && e.Source != UserActivityAnalysis.OfficeMessages;
     private static bool IsLegacyUserActivity(TimelineEvent e) => e.Source is UserActivityAnalysis.ShellBags or UserActivityAnalysis.RecentDocs or UserActivityAnalysis.OfficeMru or UserActivityAnalysis.RecycleBin;
     private static string KeyOf(TimelineEvent e) => $"{e.Source}|{e.EvidenceId}|{e.Locator}|{e.Path}";
 

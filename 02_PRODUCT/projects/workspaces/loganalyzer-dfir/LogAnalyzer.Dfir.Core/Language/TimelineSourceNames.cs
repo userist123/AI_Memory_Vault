@@ -33,6 +33,7 @@ public static class TimelineSourceNames
         ["PCAP:flow"] = "conexiunile din captura de rețea", ["Cameră și microfon"] = "folosirea camerei și a microfonului",
         ["Sysinternals"] = "uneltele Sysinternals ale unui cont",
         [Log + "Security"] = "jurnalul Securitate", [Log + "System"] = "jurnalul Sistem", [Log + "Application"] = "jurnalul Aplicație", [Log + "Microsoft-Windows-Sysmon/Operational"] = "jurnalul Sysmon",
+        [Log + "OAlerts"] = "jurnalul mesajelor Office",
         [Log + "Microsoft-Windows-Windows Defender/Operational"] = "jurnalul Microsoft Defender", [Log + "Microsoft-Windows-PowerShell/Operational"] = "jurnalul PowerShell",
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 

@@ -30,6 +30,8 @@ public sealed class EventLogCollector : ICollector
         // WP14a: removable media, CD/DVD and network adapters on air-gapped systems. A channel that does not exist on this system is "indisponibil", not a failure.
         "Microsoft-Windows-Kernel-PnP/Configuration", "Microsoft-Windows-DriverFrameworks-UserMode/Operational", "Microsoft-Windows-WPD-MTPClassDriver/Operational", "Microsoft-Windows-WPD-ClassInstaller/Operational", "Microsoft-Windows-Dhcp-Client/Operational",
         "Microsoft-Windows-VHDMP-Operational", "Microsoft-Windows-PrintService/Operational",
+        // the questions and warnings of Office, which name documents that may no longer exist (event 300)
+        "OAlerts",
         // Owner directive 2026-10-16: the adapter, the lease and the internet capability of a network connection (DHCP-Client/Admin, NCSI 4042, NlaSvc).
         "Microsoft-Windows-Dhcp-Client/Admin", "Microsoft-Windows-NCSI/Operational", "Microsoft-Windows-NlaSvc/Operational",
         // SMB: the server refuses a session setup (SMBServer/Security 551) and the client is refused at a share (SmbClient/Security 31010). Channel names are case-insensitive.

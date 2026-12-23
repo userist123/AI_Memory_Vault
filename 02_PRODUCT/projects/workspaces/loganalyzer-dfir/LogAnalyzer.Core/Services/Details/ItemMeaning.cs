@@ -138,6 +138,7 @@ namespace LogAnalyzer.Core.Services.Details
         {
             if (IsUsnDeletion(row)) into.Add("Fișierul a fost șters: jurnalul de modificări al discului (USN) a înregistrat ștergerea lui.");
             if (row is { Source: "EventLog:" + LogAnalyzer.Dfir.Analysis.WindowsDeletionCounts.Channel, EventId: "151" }) into.Add("Windows a numărat singur fișierele șterse într-un interval, pe programe. Rândul nu spune ce fișiere și nici ce cont.");
+            if (row is { Source: LogAnalyzer.Dfir.Analysis.OfficeAlerts.EventSource, EventId: "300" }) into.Add("Un mesaj scris de Office în jurnalul lui. Documentul numit în mesaj poate să nu mai existe; mesajul nu arată ce s-a răspuns și nici sub ce cont.");
             into.Add($"Ce este: un rând din cronologia cazului: {TimelineSource(row.Source)}.");
             if (row.TimeSemantics is { Length: > 0 } time && time != "recorded") into.Add($"Ce înseamnă ora: {LogAnalyzer.Dfir.Language.TimeSources.Ro(time)}.");
         }
