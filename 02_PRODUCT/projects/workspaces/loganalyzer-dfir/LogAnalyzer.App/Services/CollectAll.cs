@@ -20,7 +20,7 @@ namespace LogAnalyzer.UI.Services
             try { await CollectAllState.RunAsync(); }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                CollectAllState.Instance.Status = "Colectarea completă s-a oprit: " + ex.Message;
+                CollectAllState.Instance.Say("Colectarea completă s-a oprit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex));
             }
         }
     }
@@ -54,9 +54,9 @@ namespace LogAnalyzer.UI.Services
         /// <summary>Runs the handler once at a time; a second press while it runs only says so.</summary>
         public static async Task RunAsync()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { Instance.Status = licenseRefusal; return; }   // collection writes a case: case.local (catalogue: pages 12 and 16)
-            if (Handler is null) { Instance.Status = "Colectarea nu este disponibilă în această fereastră."; return; }
-            if (Instance.IsRunning) { Instance.Status = "Colectarea completă rulează deja; rezultatul apare pe toate paginile când se termină."; return; }
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { Instance.Say(licenseRefusal); return; }   // collection writes a case: case.local (catalogue: pages 12 and 16)
+            if (Handler is null) { Instance.Say("Colectarea nu este disponibilă în această fereastră."); return; }
+            if (Instance.IsRunning) { Instance.Say("Colectarea completă rulează deja; rezultatul apare pe toate paginile când se termină."); return; }
             await Handler();
         }
 
@@ -85,6 +85,9 @@ namespace LogAnalyzer.UI.Services
         /// <summary>One line about the last result of this session (control or analysis), for the status bar; empty before any.</summary>
         [ObservableProperty] private string _lastActivity = "";
 
+        /// <summary>Why a press did not collect: on the banner of an empty page and on the status bar, which is in view on every page.</summary>
+        public void Say(string why) { Status = why; ActivityRecorded?.Invoke(why); }
+
         /// <summary>Raised when a control or an analysis result is recorded, with the line for the status bar.</summary>
         public event Action<string>? ActivityRecorded;
 
@@ -110,10 +113,10 @@ namespace LogAnalyzer.UI.Services
         public void Publish(InvestigationResult r, bool opened = false)
         {
             Current = r;
-            Status = $"Date colectate și analizate: {r.Timeline.Count.ToString("N0", RoRo)} evenimente, {r.Findings.Count} constatări (caz {r.Case.Info.CaseId}). Toate paginile folosesc acest rezultat.";
+            Status = $"Date colectate și analizate: {Counts(r)} (caz {r.Case.Info.CaseId}). Toate paginile folosesc acest rezultat.";
             LastActivity = opened
-                ? $"Caz deschis: {(string.IsNullOrWhiteSpace(r.Case.Info.Name) ? r.Case.Info.CaseId : r.Case.Info.Name)} ({r.Timeline.Count.ToString("N0", RoRo)} evenimente, {r.Findings.Count} constatări)."
-                : $"Investigație finalizată: {r.Timeline.Count.ToString("N0", RoRo)} evenimente, {r.Findings.Count} constatări (caz {r.Case.Info.CaseId}).";
+                ? $"Caz deschis: {(string.IsNullOrWhiteSpace(r.Case.Info.Name) ? r.Case.Info.CaseId : r.Case.Info.Name)} ({Counts(r)})."
+                : $"Investigație finalizată: {Counts(r)} (caz {r.Case.Info.CaseId}).";
             if (_inCollectAll && !opened) _runInvestigationLine = LastActivity;
             ActivityRecorded?.Invoke(LastActivity);
             Published?.Invoke(r);
@@ -128,7 +131,8 @@ namespace LogAnalyzer.UI.Services
         /// <summary>„Colectează tot” ended (also on failure): a later control alone shows only its own line.</summary>
         public void EndCollectAll() { _inCollectAll = false; _runInvestigationLine = null; }
 
-        private static readonly System.Globalization.CultureInfo RoRo = System.Globalization.CultureInfo.GetCultureInfo("ro-RO");
+        private static string Counts(InvestigationResult r) =>
+            LogAnalyzer.Dfir.Language.RoText.Count(r.Timeline.Count, "eveniment", "evenimente") + ", " + LogAnalyzer.Dfir.Language.RoText.Count(r.Findings.Count, "constatare", "constatări");
 
         public void Clear() { Current = null; ControlDone = false; LastActivity = ""; Status = EmptySubtitle; _inCollectAll = false; _runInvestigationLine = null; }
 
