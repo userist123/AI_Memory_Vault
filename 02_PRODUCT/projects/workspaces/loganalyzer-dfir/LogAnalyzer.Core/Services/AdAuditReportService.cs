@@ -44,7 +44,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine();
 
             sb.AppendLine("=== INDICII ACTIVE DIRECTORY ȘI KERBEROS ===");
-            if (read is { SecurityLoaded: true, KerberosEvents: 0 }) sb.AppendLine($"\"{Escape(AdReportScope.NoKerberos)}\"");
+            if (read is { SecurityLoaded: true, KerberosLoaded: false }) sb.AppendLine($"\"{Escape(AdReportScope.NoKerberos)}\"");
             sb.AppendLine("Categorie,Tip Atac,Severitate,Cont țintă,MITRE ID,Sursă IP,Sumar Analiza,Recomandare Containment,Data evenimentului (UTC)");
             foreach (var f in kerberos)
                 sb.AppendLine($"\"{Escape(f.Category)}\",\"{Escape(f.AttackType)}\",\"{ExportText.Severity(f.Severity)}\",\"{Escape(f.TargetAccount)}\",\"{f.MitreTechniqueId}\",\"{Escape(f.ClientIp)}\",\"{Escape(f.Description)}\",\"{Escape(f.ContainmentActionRo)}\",\"{EventTimeText.Utc(f.DetectedAt)}\"");
@@ -55,7 +55,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine("Utilizator,Tip,Severitate,Stație,Descriere,Data evenimentului (UTC)");
             foreach (var u in logons)
                 sb.AppendLine($"\"{Escape(u.Username)}\",\"{Escape(u.AnomalyType)}\",\"{ExportText.Severity(u.Severity)}\",\"{Escape(u.Workstation)}\",\"{Escape(u.Description)}\",\"{EventTimeText.Utc(u.Timestamp)}\"");
-            if (logons.Count == 0) sb.AppendLine($"\"{Escape(Nothing("conectări de semnalat"))}\"");
+            if (logons.Count == 0) sb.AppendLine($"\"{Escape(read.LogonsNotEvaluated is { Length: > 0 } notRead ? notRead : Nothing("conectări de semnalat"))}\"");
 
             if (samFindings is not null)
             {

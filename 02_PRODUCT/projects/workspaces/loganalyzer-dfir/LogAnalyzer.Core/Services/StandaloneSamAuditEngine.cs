@@ -25,6 +25,39 @@ namespace LogAnalyzer.Core.Services
         /// <summary>Approved accounts and maintenance windows from the procedure profile; null = none defined. Planned work is information and is not counted.</summary>
         public LogMaintenancePolicy? MaintenancePolicy { get; set; }
 
+        /// <summary>The kinds of events the rules and the counters below read.</summary>
+        public static readonly int[] EventIds = [400, 410, 1102, 2003, 2100, 2102, 4672, 4719, 4720, 4726, 4732, 4733, 6416, 20001, 20003, 20110];
+
+        /// <summary>The kinds that hold both the name and the SID of an account (<see cref="EventFacts.NamesOfAccounts"/>).</summary>
+        public static readonly int[] NamingEventIds = [4624, 4672, 4688, 4720, 4722, 4738];
+
+        /// <summary>
+        /// Of a log of any length, oldest first, the events that change something in <see cref="Analyze"/> or <see cref="GetSummary"/>: both give from them what they give from the whole log.
+        /// </summary>
+        /// <param name="naming">The events of the same log that name accounts (<see cref="NamingEventIds"/>), read only when a change of the group of administrators gives a SID without a name; null = <paramref name="events"/>.</param>
+        public static RelevantEvents Relevant(IEnumerable<ParsedEvent> events, IEnumerable<ParsedEvent>? naming = null, int limit = RelevantEvents.Limit)
+        {
+            var kept = RelevantEvents.Of(Chosen(events), limit);
+            var unnamed = AdministratorChanges(kept).Where(x => x.Change.Member is null && x.Change.MemberSid.Length > 0).Select(x => x.Change.MemberSid).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return unnamed.Count == 0 ? kept : kept.WithNames(EventFacts.NamesOfAccounts((naming ?? events).Where(e => EventFields.Xml(e.XmlData, SidField(e)) is { } sid && unnamed.Contains(sid))));
+        }
+
+        /// <summary>The field in which an event of <see cref="NamingEventIds"/> holds the SID.</summary>
+        private static string SidField(ParsedEvent e) => e.EventId switch { 4720 or 4722 or 4738 => "TargetSid", 4624 => "TargetUserSid", _ => "SubjectUserSid" };
+
+        private static IEnumerable<(ParsedEvent Event, int Kind)> Chosen(IEnumerable<ParsedEvent> events)
+        {
+            bool device = false;
+            foreach (var e in events)
+            {
+                var node = EventFacts.Device(e);
+                // the first device of any kind says that the log has a source of them: only then „no USB stick” was looked for
+                if (e.EventId is 1102 || e.EventId == 4719 && EventFacts.From(e, "Security") || e.EventId is 4720 or 4726 && IsLocalAccount(e) || node is not null && (!device || node.IsUsbStorage || node.IsOtherStorage)
+                    || e.EventId is 4732 or 4733 && AdministratorChanges([e]).Any() || e.EventId == 4672 && SpecialRights([e]).Any()) yield return (e, e.EventId);
+                device |= node is not null;
+            }
+        }
+
         public StandaloneSamSummary GetSummary(IEnumerable<ParsedEvent> events)
         {
             var list = events?.ToList() ?? [];
@@ -43,7 +76,7 @@ namespace LogAnalyzer.Core.Services
         {
             var list = events?.ToList() ?? [];
             var findings = new List<StandaloneSamFinding>();
-            findings.AddRange(OfAdministrators(list));
+            findings.AddRange(OfAdministrators(list, (events as RelevantEvents)?.NameOf));
             findings.AddRange(OfAccounts(list));
             findings.AddRange(OfAuditPolicy(list));
             findings.AddRange(OfClearedLog(list));
@@ -58,9 +91,8 @@ namespace LogAnalyzer.Core.Services
         private static IEnumerable<(ParsedEvent Event, EventFacts.GroupChange Change)> AdministratorChanges(IEnumerable<ParsedEvent> events) =>
             events.Where(e => e.EventId is 4732 or 4733).Select(e => (Event: e, Change: EventFacts.Membership(e))).Where(x => x.Change is { IsAdministrators: true }).Select(x => (x.Event, x.Change!));
 
-        private static IEnumerable<StandaloneSamFinding> OfAdministrators(List<ParsedEvent> events)
+        private static IEnumerable<StandaloneSamFinding> OfAdministrators(List<ParsedEvent> events, Func<string, string?>? names)
         {
-            Func<string, string?>? names = null;
             foreach (var g in AdministratorChanges(events).GroupBy(x => (x.Event.MachineName, x.Change.Added, Member: x.Change.MemberSid.Length > 0 ? x.Change.MemberSid : x.Change.Member, x.Change.By)))
             {
                 var (first, change) = g.First();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using LogAnalyzer.Core.Models;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services
 {
@@ -14,7 +15,18 @@ namespace LogAnalyzer.Core.Services
 
         public const string NoDeviceSource = "Dispozitive de stocare USB: neevaluate, în evenimentele citite nu există nicio sursă de evenimente despre dispozitive (de exemplu Security 6416, UserPnp, Kernel-PnP sau DriverFrameworks).";
 
-        public bool SecurityLoaded => SecurityEvents > 0;
+        public bool SecurityLoaded => Signs?.Security ?? SecurityEvents > 0;
+        public bool KerberosLoaded => Signs?.Kerberos ?? KerberosEvents != 0;
+        public bool DevicesLoaded => Signs?.Devices ?? DeviceEvents > 0;
+
+        /// <summary>
+        /// More events are in the store than were read, and the two engines that look for rare events (accounts, groups, policies, Kerberos, storage media) looked in all of them:
+        /// which logs they found there. Null = they had only the events read.
+        /// </summary>
+        public WholeStore? Signs { get; init; }
+
+        /// <param name="Cut">Which events were left out for the limit of the memory (<see cref="RelevantEvents.Cut"/>); "" = none.</param>
+        public sealed record WholeStore(bool Security, bool Kerberos, bool Devices, string Cut);
 
         /// <summary>Events that show a device (any kind): without one, „no USB stick” was never looked at.</summary>
         public int DeviceEvents { get; init; }
@@ -30,13 +42,15 @@ namespace LogAnalyzer.Core.Services
         /// <summary>Whether a figure may be printed: something was counted, or the log that could show it was read.</summary>
         public bool Evaluated(int count, Source source) => count > 0 || source switch
         {
-            Source.Devices => DeviceEvents > 0,
+            Source.Devices => DevicesLoaded,
             Source.Files => FileEvents > 0,
-            Source.Kerberos => SecurityLoaded && KerberosEvents != 0,
+            Source.Kerberos => SecurityLoaded && KerberosLoaded,
+            Source.Logons => SecurityEvents > 0,
             _ => SecurityLoaded,
         };
 
-        public enum Source { Security, Kerberos, Devices, Files }
+        /// <summary>Files and logons are looked for only in the events read, the others also in the rest of the store (<see cref="Signs"/>).</summary>
+        public enum Source { Security, Kerberos, Devices, Files, Logons }
 
         public static AdReportScope From(IReadOnlyCollection<ParsedEvent> read, int eventsInStore)
         {
@@ -52,18 +66,24 @@ namespace LogAnalyzer.Core.Services
             };
         }
 
+        /// <summary>Why nothing is said of the logons, which are looked for only in the events read; "" = they were.</summary>
+        public string LogonsNotEvaluated => SecurityEvents > 0 ? "" : SecurityLoaded ? $"Neevaluat: conectările se caută numai în cele mai noi {RoText.Count(EventsRead, "eveniment", "evenimente")}, iar acestea nu sunt din jurnalul de securitate." : NotLoaded;
+
         /// <summary>For a caller that has only the number of events: nothing else is stated about them.</summary>
         public static AdReportScope CountOnly(int events) => new(events, events, events, null, default, default);
 
         public IReadOnlyList<string> Lines() =>
         [
-            $"Evenimente citite pentru acest raport: {EventsRead} din {EventsInStore} din baza de lucru"
-                + (EventsInStore > EventsRead ? $". A fost atinsă limita de {ReadLimit} (cele mai noi); restul evenimentelor nu intră în raport." : $" (limita: {ReadLimit})."),
+            $"Evenimente citite pentru acest raport: {RoText.Number(EventsRead)} din {RoText.Number(EventsInStore)} din baza de lucru"
+                + (EventsInStore <= EventsRead ? $" (limita: {RoText.Number(ReadLimit)})."
+                    : $". A fost atinsă limita de {RoText.Number(ReadLimit)} (cele mai noi); " + (Signs is null ? "restul evenimentelor nu intră în raport."
+                        : $"conturile, grupurile, politicile, drepturile, indiciile Kerberos/AD și mediile de stocare au fost căutate în toate cele {RoText.Number(EventsInStore)}.")),
+            .. Signs is { Cut.Length: > 0 } ? [Signs.Cut] : Array.Empty<string>(),
             .. Missing.Length > 0 ? [Missing] : Array.Empty<string>(),
             FirstUtc == default ? "Perioada evenimentelor citite: necunoscută."
                 : $"Perioada evenimentelor citite: {EventTimeText.Utc(FirstUtc)} – {EventTimeText.Utc(LastUtc)}.",
             SecurityLoaded ? "Toate orele sunt în UTC." : NotLoaded + " Toate orele sunt în UTC.",
-            .. DeviceEvents > 0 || KerberosEvents is null ? Array.Empty<string>() : [NoDeviceSource],
+            .. DevicesLoaded || KerberosEvents is null ? Array.Empty<string>() : [NoDeviceSource],
         ];
     }
 }

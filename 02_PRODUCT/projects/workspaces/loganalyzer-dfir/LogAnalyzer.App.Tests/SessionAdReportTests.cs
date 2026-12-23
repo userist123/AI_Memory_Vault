@@ -34,8 +34,8 @@ public sealed class SessionAdReportTests
         var scope = AdReportScope.From([new ParsedEvent { EventId = 4624, ProviderName = "Microsoft-Windows-Security-Auditing", TimeCreated = At.ToLocalTime() }], 60000);
         foreach (var text in new[] { Html(scope, false), Csv(scope, []) })
         {
-            Assert.Contains("1 din 60000", text);
-            Assert.Contains("limita de 50000", text);
+            Assert.Contains("1 din 60.000", text);
+            Assert.Contains("limita de 50.000", text);
             Assert.Contains("2026-03-01 10:00:00 UTC", text);
             Assert.Contains(AdReportScope.NoKerberos, text);
         }

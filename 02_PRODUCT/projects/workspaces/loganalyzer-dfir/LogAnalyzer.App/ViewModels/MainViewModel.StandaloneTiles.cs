@@ -19,6 +19,7 @@ namespace LogAnalyzer.UI.ViewModels
         private bool _standaloneDataRead;
         private bool _securityLogRead;
         private bool _deviceSourceRead;
+        private bool _newestWithoutSecurity;   // the logons are looked for only in the newest events, and the security log is among the older ones
         public bool StandaloneDataRead => _standaloneDataRead;
         public bool SecurityLogRead => _securityLogRead;
         public string SamEventsTile => TileText.Count(AdEventsAnalyzedCount, StandaloneDataRead);
@@ -30,7 +31,7 @@ namespace LogAnalyzer.UI.ViewModels
         public string AdGroupTile => TileText.Count(AdPrivilegedGroupChangesCount, SecurityLogRead);
         public string AdKerberosTile => TileText.Count(AdKerberosAttacksCount, SecurityLogRead);
         public string AdPolicyTile => TileText.Count(AdGpoPolicyChangesCount, SecurityLogRead);
-        public string AdLogonsTile => TileText.Count(UbaAnomalies.Count, SecurityLogRead);
+        public string AdLogonsTile => TileText.Count(UbaAnomalies.Count, !_newestWithoutSecurity && SecurityLogRead);
 
         /// <summary>The totals of the start page: null until the first ones were read (the tiles say „…”), false when they could not be read („—”). 0 is shown only when it was counted.</summary>
         private bool? _totalsRead;

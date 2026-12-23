@@ -40,7 +40,7 @@
                 </StackPanel>
                 <TextBlock Style="{StaticResource PageLeadStyle}" Visibility="{x:Static conv:LocalAccountsScope.InsulaOnly}" Text="Pentru un calculator izolat sau fără domeniu: Bază SAM, Medii USB, Politici de Audit, Sesiuni Locale &amp; matrice orientativă (neatestată, referință HG 585/2002)"/>
                 <TextBlock Style="{StaticResource PageLeadStyle}" Visibility="{x:Static conv:LocalAccountsScope.NetworkOnly}" Text="Conturile acestui calculator: baza de conturi (SAM), medii USB, politica de audit, sesiuni locale și o matrice orientativă, neatestată."/>
-                <TextBlock Style="{StaticResource PageLeadStyle}" Text="{Binding AdAnalysisScopeText}"/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="{Binding StationAnalysisScopeText}"/>
             </StackPanel>
 
             <!-- lab 2026-11-07: under the title and wrapping, so at 1024 px no button is cut off -->
@@ -63,7 +63,7 @@
                     <TextBlock Text="Evenimente citite" FontSize="12" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}"/>
                     <TextBlock Text="{Binding SamEventsTile}" FontSize="18" FontWeight="Black" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,1"/>
                     <TextBlock Text="necitit" Style="{StaticResource NotReadStyle}"/>
-                    <TextBlock Text="din toate jurnalele încărcate" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock Text="{Binding AnalysedEventsNote}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </StackPanel>
             </Border>
 
@@ -198,7 +198,7 @@
                             </Border>
                         </DockPanel>
                         <StackPanel Grid.Row="1" Margin="0,0,0,8">
-                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Text="Sursa: numai evenimentele din jurnalul Security importat. Durata se calculează doar între autentificare (4624) și deconectare (4634/4647) sau între deblocare (4801) și blocare (4800); altfel apare „necunoscut”. Durata sesiunii nu este timp de lucru efectiv. Ore locale ale acestui calculator, cu diferența față de UTC. Se analizează cel mult cele mai recente 50 000 de evenimente."/>
+                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Text="Sursa: numai evenimentele din jurnalul Security importat. Durata se calculează doar între autentificare (4624) și deconectare (4634/4647) sau între deblocare (4801) și blocare (4800); altfel apare „necunoscut”. Durata sesiunii nu este timp de lucru efectiv. Ore locale ale acestui calculator, cu diferența față de UTC. Se analizează cel mult cele mai recente 50.000 de evenimente."/>
                             <TextBlock TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold" Margin="0,6,0,0" Foreground="{StaticResource TextPrimaryBrush}" Text="{Binding StandaloneSessionsHint}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">

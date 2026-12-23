@@ -222,7 +222,7 @@ namespace LogAnalyzer.Core.Services
                 .Column(c =>
                 {
                     c.Item().Text(title).Bold().FontSize(7f).FontColor("#64748b");
-                    c.Item().Text(value.ToString("N0")).Bold().FontSize(13f).FontColor(colorHex);
+                    c.Item().Text(LogAnalyzer.Dfir.Language.RoText.Number(value)).Bold().FontSize(13f).FontColor(colorHex);
                     c.Item().Text(subtitle).FontSize(6.5f).FontColor("#94a3b8");
                 });
         }

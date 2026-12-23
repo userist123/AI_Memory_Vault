@@ -191,8 +191,14 @@ public sealed class SessionExportTableTests : IDisposable
         Assert.Equal("2 semne de atac asupra parolelor de domeniu (Kerberos), cu severitate medie. Nu sunt în lista alertelor, iar această ediție a aplicației nu are o pagină care să le arate.", Line("Medium,Medium", page: ""));
         Assert.StartsWith("1 semn", Line("High", securityLog: false));      // found, whatever else was loaded
         foreach (var none in new[] { "", "Info" }) Assert.Equal("", Line(none));
-        foreach (var notLookedFor in new[] { Line(null), Line("", securityLog: false), Line("Info", securityLog: false) })
+        foreach (var notLookedFor in new[] { Line("", securityLog: false), Line("Info", securityLog: false) })
             Assert.Equal("Semnele de atac asupra parolelor de domeniu (Kerberos) nu au fost căutate: nu s-a analizat niciun jurnal de securitate.", notLookedFor);
+        // no analysis of these rows: whether they are of a security log is not the reason
+        foreach (var securityLog in new[] { true, false })
+            Assert.Equal("Semnele de atac asupra parolelor de domeniu (Kerberos) nu au fost căutate: analiza evenimentelor nu s-a făcut pe datele de acum.", Line(null, securityLog));
+        // over the limit of the memory the line says what was left out, also when nothing was found
+        Assert.Equal("Nu s-au găsit semne de atac asupra parolelor de domeniu (Kerberos). Atât s-a citit.", MainViewModel.KerberosLine([], true, "Active Directory", "Atât s-a citit."));
+        Assert.EndsWith("pe pagina „Active Directory”. Atât s-a citit.", MainViewModel.KerberosLine(["High"], true, "Active Directory", "Atât s-a citit."));
     }
 
     [Fact]

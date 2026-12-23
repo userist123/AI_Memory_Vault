@@ -74,7 +74,7 @@ namespace LogAnalyzer.Core.Services
             foreach (var line in read.Lines()) sb.AppendLine($"<p class=\"subtitle\">{HtmlText.Encode(line)}</p>");
             string Left(int n, AdReportScope.Source from = AdReportScope.Source.Security) => read.Evaluated(n, from) ? n.ToString() : "neevaluate";
             sb.AppendLine("<p class=\"subtitle\">" + HtmlText.Encode(isAirGapped
-                ? $"Nu sunt incluse în acest raport: indiciile Kerberos/AD ({Left(kerberos.Count, AdReportScope.Source.Kerberos)}) și conectările de verificat ({Left(logons.Count)}); ele apar în exportul CSV."
+                ? $"Nu sunt incluse în acest raport: indiciile Kerberos/AD ({Left(kerberos.Count, AdReportScope.Source.Kerberos)}) și conectările de verificat ({Left(logons.Count, AdReportScope.Source.Logons)}); ele apar în exportul CSV."
                 : $"Nu sunt incluse în acest raport: constatările despre conturile locale și USB ({Left(local.Count)}); ele apar în exportul CSV.") + "</p>");
 
             if (isAirGapped)
@@ -115,7 +115,7 @@ namespace LogAnalyzer.Core.Services
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Adăugări în grupurile de administratori ai domeniului</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(Card(adSummary.PrivilegedGroupChanges))}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Indicii Kerberos / AD</div><div class=\"card-val\" style=\"color:#EF4444;\">{HtmlText.Encode(Card(adSummary.KerberosAttacksDetected, AdReportScope.Source.Kerberos))}</div></div>");
                 sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Modificări Politici GPO</div><div class=\"card-val\" style=\"color:#F59E0B;\">{HtmlText.Encode(Card(adSummary.GpoPolicyChanges))}</div></div>");
-                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Conectări de verificat</div><div class=\"card-val\" style=\"color:#38BDF8;\">{HtmlText.Encode(Card(logons.Count))}</div></div>");
+                sb.AppendLine($"<div class=\"card\"><div class=\"card-lbl\">Conectări de verificat</div><div class=\"card-val\" style=\"color:#38BDF8;\">{HtmlText.Encode(Card(logons.Count, AdReportScope.Source.Logons))}</div></div>");
                 sb.AppendLine("</div>");
 
                 // 1. AD Attack Findings
@@ -136,7 +136,7 @@ namespace LogAnalyzer.Core.Services
                     sb.AppendLine($"<tr><td colspan=\"6\" class=\"empty-row\">{HtmlText.Encode(Nothing("Regulile aplicației nu au găsit indicii în evenimentele analizate."))}</td></tr>");
                 }
                 sb.AppendLine("</table>");
-                if (read is { SecurityLoaded: true, KerberosEvents: 0 }) sb.AppendLine($"<p class=\"subtitle\">{HtmlText.Encode(AdReportScope.NoKerberos)}</p>");
+                if (read is { SecurityLoaded: true, KerberosLoaded: false }) sb.AppendLine($"<p class=\"subtitle\">{HtmlText.Encode(AdReportScope.NoKerberos)}</p>");
 
                 // 2. UBA Anomalies
                 sb.AppendLine("<h2>2. Conectări de verificat</h2>");
@@ -153,7 +153,7 @@ namespace LogAnalyzer.Core.Services
                 }
                 else
                 {
-                    sb.AppendLine($"<tr><td colspan=\"4\" class=\"empty-row\">{HtmlText.Encode(Nothing("Nicio conectare de semnalat în evenimentele analizate."))}</td></tr>");
+                    sb.AppendLine($"<tr><td colspan=\"4\" class=\"empty-row\">{HtmlText.Encode(read.LogonsNotEvaluated is { Length: > 0 } notRead ? notRead : Nothing("Nicio conectare de semnalat în evenimentele analizate."))}</td></tr>");
                 }
                 sb.AppendLine("</table>");
             }

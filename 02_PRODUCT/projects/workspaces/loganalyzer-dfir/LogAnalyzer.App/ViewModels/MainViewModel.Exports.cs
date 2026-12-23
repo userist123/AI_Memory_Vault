@@ -84,7 +84,7 @@ namespace LogAnalyzer.UI.ViewModels
             _exporting = true;
             _exportOf = _replacementsSaid;
             _kerberosSaid = KerberosLine(_aiRunning || _analysisOf != _replacementsSaid ? null : KerberosFindings?.Select(f => f.Severity).ToList(), SecurityLogRead,
-                LogAnalyzer.UI.Views.LocalAccountsScope.IsInsula ? "" : LogAnalyzer.Core.Services.Edition.ModuleCatalog.Pages.Single(p => p.Key == "8.ad").Title);
+                LogAnalyzer.UI.Views.LocalAccountsScope.IsInsula ? "" : LogAnalyzer.Core.Services.Edition.ModuleCatalog.Pages.Single(p => p.Key == "8.ad").Title, _wholeSession?.AdCut ?? "");
             var held = new HeldData(this);
             _ = SayWhatTheExportWaitsFor(held);
             return held;
@@ -262,6 +262,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>What the files of the session say of the signs of attack on the domain, as the pages showed them when the export began (<see cref="HoldDataForExport"/>).</summary>
         private string? _kerberosSaid;
 
+        internal const string NoKerberosAnalysis = "Semnele de atac asupra parolelor de domeniu (Kerberos) nu au fost căutate: analiza evenimentelor nu s-a făcut pe datele de acum.";
         internal const string NoKerberosEvents = "Semnele de atac asupra parolelor de domeniu (Kerberos) nu au putut fi căutate: datele încărcate nu au evenimente Kerberos (4768, 4769, 4771); le scrie numai un controler de domeniu.";
 
         /// <summary>
@@ -270,16 +271,18 @@ namespace LogAnalyzer.UI.ViewModels
         /// </summary>
         /// <param name="severities">Of every row of that page; an informative one is an observation and is not counted there either. Null = the analysis of the data on the pages is not over.</param>
         /// <param name="page">The page that lists them; "" = this edition has none.</param>
-        internal static string KerberosLine(IReadOnlyList<string>? severities, bool securityLog, string page)
+        /// <param name="cut">Which events were not looked at, in a sentence (<see cref="WholeSession.AdCut"/>); "" = all were.</param>
+        internal static string KerberosLine(IReadOnlyList<string>? severities, bool securityLog, string page, string cut = "")
         {
             const string one = "semn de atac asupra parolelor de domeniu (Kerberos)", many = "semne de atac asupra parolelor de domeniu (Kerberos)";
             var signs = (severities ?? []).Where(s => s != "Info").GroupBy(s => s).OrderByDescending(g => Enum.TryParse<LogAnalyzer.Dfir.Model.Severity>(g.Key, true, out var rank) ? rank : 0).ToList();
-            if (signs.Count == 0) return severities is not null && securityLog ? "" : "Semnele de atac asupra parolelor de domeniu (Kerberos) nu au fost căutate: nu s-a analizat niciun jurnal de securitate.";
+            if (signs.Count == 0) return severities is null ? NoKerberosAnalysis : !securityLog ? "Semnele de atac asupra parolelor de domeniu (Kerberos) nu au fost căutate: nu s-a analizat niciun jurnal de securitate."
+                : cut.Length > 0 ? $"Nu s-au găsit semne de atac asupra parolelor de domeniu (Kerberos). {cut}" : "";
             static string Of(string severity) => "cu severitate " + ExportText.Severity(severity).ToLower(System.Globalization.CultureInfo.GetCultureInfo("ro-RO"));
             int all = signs.Sum(g => g.Count());
             return RoText.Count(all, one, many) + (signs.Count == 1 ? ", " + Of(signs[0].Key) : ": " + string.Join(", ", signs.Select(g => $"{RoText.Number(g.Count())} {Of(g.Key)}")))
                 + (all == 1 ? ". Nu este în lista alertelor" : ". Nu sunt în lista alertelor")
-                + (page.Length > 0 ? $"; {(all == 1 ? "se vede" : "se văd")} în aplicație pe pagina „{page}”." : $", iar această ediție a aplicației nu are o pagină care să {(all == 1 ? "îl" : "le")} arate.");
+                + (page.Length > 0 ? $"; {(all == 1 ? "se vede" : "se văd")} în aplicație pe pagina „{page}”." : $", iar această ediție a aplicației nu are o pagină care să {(all == 1 ? "îl" : "le")} arate.") + (cut.Length > 0 ? " " + cut : "");
         }
 
         /// <param name="rulesOverStoredRows">The rules were run in this session over rows that no import of this session brought.</param>
@@ -321,13 +324,15 @@ namespace LogAnalyzer.UI.ViewModels
             if (_aiRunning) { StatusMessage = "Analiza evenimentelor este în curs. Exportați după terminarea ei; nu s-a creat niciun fișier."; return null; }
             try
             {
-                int analysed = AdEventsAnalyzedCount;
+                var (analysed, whole) = (AdEventsAnalyzedCount, _wholeSession);
                 var missing = MissingRows();
                 var (scope, refusal) = await Task.Run(() =>
                 {
                     var stored = _databaseService.GetEvents(AdReportScope.ReadLimit, 0, null!, null!, null!).ToList();
                     var (read, why) = AdEvents(stored, analysed);
-                    return why is null ? (AdReportScope.From(read, _databaseService.GetEventsCount(null!, null!, null!) - (stored.Count - read.Count)) with { Missing = missing }, null) : ((AdReportScope?)null, why);
+                    int loaded = _databaseService.GetEventsCount(null!, null!, null!);
+                    if (why is null && read.Count > 0 && loaded != (whole?.Total ?? stored.Count)) why = NotTheAnalysedData;   // the findings are of all the events that were loaded then
+                    return why is null ? (AdReportScope.From(read, loaded - (stored.Count - read.Count)) with { Missing = missing, Signs = whole?.Store }, null) : ((AdReportScope?)null, why);
                 });
                 if (ReplacedMeanwhile()) return null;
                 if (refusal is null && _analysisOf == _replacementsSaid) return scope;
@@ -339,6 +344,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>Which data the numbers and findings of the last analysis were counted in (<see cref="Replacements"/>).</summary>
         private int _analysisOf;
+        private const int NoAnalysis = -1;
 
         private const string NotTheAnalysedData = "Datele din baza de lucru nu mai sunt cele analizate. Rulați din nou analiza, apoi exportați; nu s-a creat niciun fișier.";
 

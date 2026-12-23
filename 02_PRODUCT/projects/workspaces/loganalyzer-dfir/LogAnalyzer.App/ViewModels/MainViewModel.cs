@@ -2119,13 +2119,14 @@ namespace LogAnalyzer.UI.ViewModels
             // review 2026-11-05: a call while one runs is not dropped (the panels would keep the previous data set): it runs right after
             if (_aiRunning) { _analysisRerun = true; _analysisRerunAnnounce |= announce; return; }
             _aiRunning = true;
+            var dataSet = _dataSet;
+            AdAnalysisScopeText = StationAnalysisScopeText = NotYetAnalysed;
             try
             {
                 var wh = LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.WorkingHours;
                 // with a case on the pages the alerts are its findings: what the score adds from the session must not count their events again. A case that is open only on its own page
                 // has nothing to do with the loaded files
                 var caseFindings = _workspaceCaseId.Length == 0 ? null : DetectedIssues.ToList();
-                var dataSet = _dataSet;
                 var analysisOf = Replacements();
                 var bg = await Task.Run(() =>
                 {
@@ -2137,18 +2138,21 @@ namespace LogAnalyzer.UI.ViewModels
                     var fresh = caseFindings is null ? ev : CaseOverlap.NotInAFinding(ev, caseFindings);
                     var freshAnomalies = caseFindings is null ? anomalies : ae.AnomalyEngine.DetectAnomalies(fresh);
                     var freshYara = caseFindings is null ? yara.Events : ae.CountTextRuleMatches(fresh).Events;
-                    var ad = _kerberosEngine.GetAuditSummary(ev);
-                    _samAuditEngine.MaintenancePolicy = StationMaintenancePolicy(ev);
-                    var samSummary = _samAuditEngine.GetSummary(ev);
+                    int loaded = _databaseService.GetEventsCount(null, null, null);
+                    var whole = loaded > stored.Count && ev.Count > 0 ? SearchWholeSession(loaded) : null;   // a case shown by its timeline has no event to look at
+                    if (whole is null) _samAuditEngine.MaintenancePolicy = StationMaintenancePolicy(ev);
+                    var ad = whole?.Ad ?? _kerberosEngine.GetAuditSummary(ev);
+                    ad.TotalAdEventsAnalyzed = ev.Count;
+                    var samSummary = whole?.Station ?? _samAuditEngine.GetSummary(ev);
                     return new
                     {
-                        Total = ev.Count == 0 && stored.Count > 0 ? 0 : _databaseService.GetEventsCount(null, null, null), Read = stored.Count, Events = ev, Anomalies = anomalies, Yara = yara, FreshAnomalies = freshAnomalies, FreshYara = freshYara, InFindings = ev.Count - fresh.Count, Ad = ad, Kerb = _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
-                        SamSummary = samSummary, Sam = _samAuditEngine.Analyze(ev), Dns = _dnsAuditEngine.Analyze(ev),
-                        Compliance = _complianceAuditEngine.Evaluate(ev, ad, samSummary, yara.Events, anomalies.Count),
+                        Total = ev.Count == 0 && stored.Count > 0 ? 0 : loaded, Whole = whole, SecurityAmongNewest = whole is not null && AdReportScope.From(ev, 0).SecurityEvents > 0, Read = stored.Count, Events = ev, Anomalies = anomalies, Yara = yara, FreshAnomalies = freshAnomalies, FreshYara = freshYara, InFindings = ev.Count - fresh.Count, Ad = ad, Kerb = whole?.Kerberos ?? _kerberosEngine.AnalyzeEvents(ev), Uba = _ubaEngine.Evaluate(ev, wh),
+                        SamSummary = samSummary, Sam = whole?.StationRows ?? _samAuditEngine.Analyze(ev), Dns = _dnsAuditEngine.Analyze(ev),
+                        Compliance = _complianceAuditEngine.Evaluate(whole is null ? ev : [.. ev, .. whole.Sources], ad, samSummary, yara.Events, anomalies.Count),
                         Deltas = _adDeltaEngine.ExtractDeltas(ev), Files = _fileServerEngine.Analyze(ev),
                         Employees = _employeeActivityEngine.AnalyzeWorkHours(ev),
                         Lolbas = _lolbasEngine.Analyze(ev), Multi = _correlationEngine.CorrelateEvents(ev),
-                        SecurityRead = ev.Count > 0 && SecurityLogLoaded(), DeviceRead = ev.Count > 0 && DeviceSourceLoaded(),
+                        SecurityRead = whole?.Store.Security ?? (ev.Count > 0 && SecurityLogLoaded()), DeviceRead = whole?.Store.Devices ?? (ev.Count > 0 && DeviceSourceLoaded()),
                     };
                 });
                 SayWhatAnOlderVersionDid();   // when it was found by this read
@@ -2185,7 +2189,7 @@ namespace LogAnalyzer.UI.ViewModels
                 AiExecutiveSummary = evidence ? explainableRisk.ExecutiveSummaryRo + (caseFindings is not null ? CaseOverlap.Sources(caseFindings.Count, bg.InFindings) : OpenCaseId.Length > 0 ? CaseOverlap.LoadedFiles : "")
                         + (yaraMatches.NotEvaluated.Count > 0 ? $" Reguli YARA neevaluate: {yaraMatches.NotEvaluated.Count}; lipsa unei potriviri pentru ele nu înseamnă că evenimentele sunt curate." : "")
                     : eventsForAnalysis.Count > 0 ? "Nicio analiză în această sesiune: importați sau colectați jurnale ori apăsați butonul de analiză." : NoDataSummary;
-                if (partly.Length > 0) AiExecutiveSummary += $" Citire parțială: {partly}, ca și tabelele.";
+                if (partly.Length > 0) AiExecutiveSummary += $" Citire parțială: {partly}. Din ce evenimente sunt tabelele scrie pe pagina fiecăruia.";
                 if (noScore.Summary is not null) AiExecutiveSummary = noScore.Summary;   // an open case without a score says why, not „importați jurnale”
                 if (!AlertsLoaded) (AiRiskLevel, AiExecutiveSummary) = (NoScoreWithoutAlerts, AlertsNotLoaded);
 
@@ -2197,10 +2201,7 @@ namespace LogAnalyzer.UI.ViewModels
 
                 // Analiză: Plus & Kerberos Active Directory
                 var adSummary = bg.Ad;
-                AdAnalysisScopeText = bg.Total > eventsForAnalysis.Count
-                    ? $"Analizate cele mai noi {eventsForAnalysis.Count:N0} din {bg.Total:N0} evenimente; restul nu intră în tabelele și cifrele de mai jos."
-                    : eventsForAnalysis.Count == 0 && _workspaceCaseId.Length > 0 ? "Cazul deschis nu are evenimente citite din fișiere de jurnal Windows (.evtx): cifrele de aici se numără din jurnale și nu s-a numărat nimic."
-                    : $"Analizate {eventsForAnalysis.Count:N0} evenimente.";
+                ShowWhatWasAnalysed(eventsForAnalysis.Count, bg.SecurityAmongNewest, bg.Whole);
                 AdEventsAnalyzedCount = adSummary.TotalAdEventsAnalyzed;
                 AdAccountsCreatedCount = adSummary.UserAccountsCreated;
                 AdAccountsModifiedCount = adSummary.UserAccountsModified;
@@ -2312,14 +2313,18 @@ namespace LogAnalyzer.UI.ViewModels
                 StatusMessage = eventsForAnalysis.Count == 0 || !announce
                     ? NoAnalysisLine(LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity, LogAnalyzer.UI.Services.CollectAllState.Instance.HasEarlierControls, Home?.RecentList.Count ?? 0, SelectedTabIndex == HomeViewModel.HomeTabIndex)
                     : ofStoredRows ? (LogAnalyzer.UI.Services.CollectAllState.Instance.LastActivity is { Length: > 0 } activity ? activity : StoredRowsJudged)
-                    : AnalysisLine(AiRiskScore, ReportableIssues().Count, AdKerberosAttacksCount, lolbas.Count, multiCorrelations.Count, MissingRows().Length > 0, _rulesOverStoredRows, partly) + (_rulesOverStoredRows ? _sessionAnalysisScope : "");
+                    : AnalysisLine(AiRiskScore, ReportableIssues().Count, AdKerberosAttacksCount, lolbas.Count, multiCorrelations.Count, MissingRows().Length > 0, _rulesOverStoredRows, partly, signsInAll: bg.Whole is { AdCut: "" }) + (_rulesOverStoredRows ? _sessionAnalysisScope : "");
                 if (!AlertsLoaded && (asked || _rulesOwed)) StatusMessage = AlertsNotLoaded;
                 if (evidence) _lastAnalysisLine = StatusMessage;
                 UpdateStorylineAndAptAttribution();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
+                SayWhatAnOlderVersionDid();
+                if (_analysisRerun || dataSet != _dataSet) return;   // the rows were replaced while they were read: the analysis of the new ones follows
                 StatusMessage = "Analiza nu a putut fi făcută: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
+                _analysisOf = NoAnalysis;   // no file is made of the numbers of before
+                AdAnalysisScopeText = StationAnalysisScopeText = $"{StatusMessage.TrimEnd('.')}. Cifrele și tabelele de mai jos sunt cele de dinainte.";
                 if (AlertsLoaded)   // „Se verifică regulile…” is over, and no score or storyline of before stays as that of this data
                 {
                     (AiHasEvidence, AiRiskScore, AiRiskLevel, AiRiskColor, AiExecutiveSummary) = (false, 0, "NEDETERMINAT (analiza nu a putut fi făcută)", NeutralRiskColor, StatusMessage);

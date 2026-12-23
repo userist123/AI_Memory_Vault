@@ -409,12 +409,12 @@ public sealed class AlertsAfterRestartTests : IDisposable
         Until(() => vm.AiHasEvidence, "the score of a part");
         const string read = "alertele sunt din toate evenimentele încărcate, celelalte semne numai din cele mai noi 50.000 din 50.020 de evenimente";
         Assert.Equal((5, "SCĂZUT, din citire parțială", "scor euristic; " + read, MainViewModel.NeutralRiskColor), (vm.AiRiskScore, vm.AiRiskVerdict, vm.AiRiskVerdictNote, vm.AiRiskColor));
-        Assert.EndsWith($" Citire parțială: {read}, ca și tabelele.", vm.AiExecutiveSummary);
+        Assert.EndsWith($" Citire parțială: {read}. Din ce evenimente sunt tabelele scrie pe pagina fiecăruia.", vm.AiExecutiveSummary);
         Assert.Contains(vm.ProvenanceEntries, e => e.Details.Contains($"Scor 5/100 (citire parțială: {read})"));
         var pressed = vm.RunAiAnalysis();
         Until(() => pressed.IsCompleted, "the button");
-        Assert.Equal($"Regulile au fost verificate asupra datelor rămase în baza de lucru: scorul lor de risc este 5 din 100, din citire parțială: {read}. În datele încărcate nu s-au găsit alerte, iar în cele mai noi evenimente nu s-au găsit " +
-                     "atacuri asupra parolelor de domeniu, folosiri suspecte ale programelor din Windows sau scenarii posibile de atac.", vm.StatusMessage);
+        Assert.Equal($"Regulile au fost verificate asupra datelor rămase în baza de lucru: scorul lor de risc este 5 din 100, din citire parțială: {read}. În datele încărcate nu s-au găsit alerte sau atacuri asupra parolelor de domeniu, iar în cele mai noi evenimente nu s-au găsit " +
+                     "folosiri suspecte ale programelor din Windows sau scenarii posibile de atac.", vm.StatusMessage);
     }
 
     [Fact]

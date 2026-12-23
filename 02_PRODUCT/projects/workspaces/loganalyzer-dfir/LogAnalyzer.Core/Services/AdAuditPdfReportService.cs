@@ -93,7 +93,7 @@ namespace LogAnalyzer.Core.Services
                         col.Spacing(12);
                         foreach (var line in read.Lines()) col.Item().Text(line);
                         col.Item().Text(isAirGapped
-                            ? $"Nu sunt incluse în acest raport: indiciile Kerberos/AD ({Left(kList.Count, AdReportScope.Source.Kerberos)}), conectările de verificat ({Left(uList.Count)}) și constatările de server de fișiere ({Left(fsList.Count, AdReportScope.Source.Files)}); primele două apar în exportul CSV."
+                            ? $"Nu sunt incluse în acest raport: indiciile Kerberos/AD ({Left(kList.Count, AdReportScope.Source.Kerberos)}), conectările de verificat ({Left(uList.Count, AdReportScope.Source.Logons)}) și constatările de server de fișiere ({Left(fsList.Count, AdReportScope.Source.Files)}); primele două apar în exportul CSV."
                             : $"Nu sunt incluse în acest raport: constatările despre conturile locale și USB ({Left(sList.Count)}), care apar în exportul CSV, și constatările de server de fișiere ({Left(fsList.Count, AdReportScope.Source.Files)}).");
 
                         // 1. KPI Cards Ribbon
@@ -105,7 +105,7 @@ namespace LogAnalyzer.Core.Services
                             {
                                 AddKpiCard(row, "EVENIMENTE", adSummary?.TotalAdEventsAnalyzed ?? 0, "#0284c7", "Jurnale analizate");
                                 AddKpiCard(row, "ADMINI SAM", Card(samSummary?.LocalAdminGroupModifications ?? 0), (samSummary?.LocalAdminGroupModifications ?? 0) > 0 ? "#ef4444" : "#10b981", "Modificări Membri");
-                                AddKpiCard(row, "MEDII USB", Card(samSummary?.UsbStorageEventsCount ?? 0, AdReportScope.Source.Devices), (samSummary?.UsbStorageEventsCount ?? 0) > 0 ? "#f59e0b" : read.DeviceEvents > 0 ? "#10b981" : "#64748b", "Medii USB în evenimente");
+                                AddKpiCard(row, "MEDII USB", Card(samSummary?.UsbStorageEventsCount ?? 0, AdReportScope.Source.Devices), (samSummary?.UsbStorageEventsCount ?? 0) > 0 ? "#f59e0b" : read.DevicesLoaded ? "#10b981" : "#64748b", "Medii USB în evenimente");
                                 AddKpiCard(row, "ALTERĂRI POLITICI", Card(samSummary?.AuditPolicyTamperingCount ?? 0), (samSummary?.AuditPolicyTamperingCount ?? 0) > 0 ? "#ef4444" : "#10b981", "auditpol / EID 4719");
                                 AddKpiCard(row, "DREPTURI SPECIALE", Card(samSummary?.HighPrivilegeAssignmentsCount ?? 0), (samSummary?.HighPrivilegeAssignmentsCount ?? 0) > 0 ? "#8b5cf6" : "#10b981", "Privilegii sensibile");
                             }
@@ -115,7 +115,7 @@ namespace LogAnalyzer.Core.Services
                                 AddKpiCard(row, "INDICII KERBEROS", Card(adSummary?.KerberosAttacksDetected ?? 0, AdReportScope.Source.Kerberos), (adSummary?.KerberosAttacksDetected ?? 0) > 0 ? "#ef4444" : "#10b981", "Kerberoast / AS-REP");
                                 AddKpiCard(row, "ADMINISTRATORI DE DOMENIU", Card(adSummary?.PrivilegedGroupChanges ?? 0), (adSummary?.PrivilegedGroupChanges ?? 0) > 0 ? "#ef4444" : "#10b981", "Adăugări în grupuri");
                                 AddKpiCard(row, "ALTERĂRI GPO", Card(adSummary?.GpoPolicyChanges ?? 0), (adSummary?.GpoPolicyChanges ?? 0) > 0 ? "#f59e0b" : "#10b981", "Politici Modificate");
-                                AddKpiCard(row, "CONECTĂRI DE VERIFICAT", Card(uList.Count), uList.Count > 0 ? "#f97316" : "#10b981", "EID 4624 / 4625");
+                                AddKpiCard(row, "CONECTĂRI DE VERIFICAT", Card(uList.Count, AdReportScope.Source.Logons), uList.Count > 0 ? "#f97316" : "#10b981", "EID 4624 / 4625");
                             }
                         });
 
@@ -216,7 +216,7 @@ namespace LogAnalyzer.Core.Services
                             }
                         }
 
-                        if (!isAirGapped && read is { SecurityLoaded: true, KerberosEvents: 0 }) col.Item().Text(AdReportScope.NoKerberos);
+                        if (!isAirGapped && read is { SecurityLoaded: true, KerberosLoaded: false }) col.Item().Text(AdReportScope.NoKerberos);
                         if (!read.SecurityLoaded) col.Item().Text(AdReportScope.NotLoaded + " Rândurile matricei de mai jos nu se sprijină pe evenimente de securitate.").Bold();
 
                         // 3. Compliance Matrix
@@ -307,7 +307,7 @@ namespace LogAnalyzer.Core.Services
                 .Column(c =>
                 {
                     c.Item().Text(title).Bold().FontSize(7f).FontColor("#64748b");
-                    c.Item().Text(value?.ToString("N0") ?? "—").Bold().FontSize(13f).FontColor(colorHex);
+                    c.Item().Text(value is { } n ? LogAnalyzer.Dfir.Language.RoText.Number(n) : "—").Bold().FontSize(13f).FontColor(colorHex);
                     c.Item().Text(subtitle).FontSize(6.5f).FontColor("#94a3b8");
                 });
         }

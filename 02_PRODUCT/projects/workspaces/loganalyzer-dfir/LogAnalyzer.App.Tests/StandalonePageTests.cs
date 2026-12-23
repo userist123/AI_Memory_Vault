@@ -96,7 +96,7 @@ public sealed class StandalonePageTests
 
         foreach (var accusation in new[] { "Abuz", "abuziv", "Detecții", "Alterare", "auditpol", "SeDebugPrivilege", "BUILTIN", "Ora conectării" })
             Assert.DoesNotContain(texts, t => t.Contains(accusation, StringComparison.Ordinal));
-        Assert.Contains("{Binding AdAnalysisScopeText}", texts);   // how many events the numbers cover
-        Assert.NotNull(typeof(MainViewModel).GetProperty("AdAnalysisScopeText"));
+        Assert.Contains("{Binding StationAnalysisScopeText}", texts);   // how many events the numbers cover
+        Assert.NotNull(typeof(MainViewModel).GetProperty("StationAnalysisScopeText"));
     }
 }

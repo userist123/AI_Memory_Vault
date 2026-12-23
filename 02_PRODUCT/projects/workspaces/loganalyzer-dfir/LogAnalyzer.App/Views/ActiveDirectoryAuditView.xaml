@@ -45,7 +45,7 @@
                     <TextBlock Text="nu s-a citit încă" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap">
                         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding StandaloneDataRead}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="Toate jurnalele încărcate" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding AnalysedEventsNote}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 
@@ -128,7 +128,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Grid.Row="1" Tag="{Binding KerberosFindings.Count}" Style="{StaticResource EmptyTableHintStyle}"
-                                   Text="Niciun indiciu în jurnalele încărcate. Tabelul se completează din jurnalul Security al controlerului de domeniu, încărcat cu „Încarcă jurnale Windows”, de pe „Panou general”."/>
+                                   Text="{Binding AdSignsPlace, StringFormat='Niciun indiciu în {0}. Tabelul se completează din jurnalul Security al controlerului de domeniu, încărcat cu „Încarcă jurnale Windows”, de pe „Panou general”.'}"/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -161,7 +161,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Grid.Row="1" Tag="{Binding AdAttributeDeltas.Count}" Style="{StaticResource EmptyTableHintStyle}"
-                                   Text="Nicio modificare de atribut în jurnalele încărcate. Tabelul se completează din evenimentele 5136 și 4738 ale controlerului de domeniu; Windows le scrie numai cu auditarea numită mai sus."/>
+                                   Text="{Binding NewestEventsPlace, StringFormat='Nicio modificare de atribut în {0}. Tabelul se completează din evenimentele 5136 și 4738 ale controlerului de domeniu; Windows le scrie numai cu auditarea numită mai sus.'}"/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -194,7 +194,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Grid.Row="1" Tag="{Binding FileServerFindings.Count}" Style="{StaticResource EmptyTableHintStyle}"
-                                   Text="Niciun acces semnalat în jurnalele încărcate. Tabelul se completează din evenimentele 4656, 4663 și 5145 ale serverului de fișiere, numai pentru căile numite mai sus."/>
+                                   Text="{Binding NewestEventsPlace, StringFormat='Niciun acces semnalat în {0}. Tabelul se completează din evenimentele 4656, 4663 și 5145 ale serverului de fișiere, numai pentru căile numite mai sus.'}"/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -226,7 +226,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Grid.Row="1" Tag="{Binding DnsFindings.Count}" Style="{StaticResource EmptyTableHintStyle}"
-                                   Text="Nicio modificare DNS în jurnalele încărcate. Tabelul se completează din jurnalul Microsoft-Windows-DNSServer/Audit al serverului DNS, încărcat cu „Încarcă jurnale Windows”, de pe „Panou general”."/>
+                                   Text="{Binding NewestEventsPlace, StringFormat='Nicio modificare DNS în {0}. Tabelul se completează din jurnalul Microsoft-Windows-DNSServer/Audit al serverului DNS, încărcat cu „Încarcă jurnale Windows”, de pe „Panou general”.'}"/>
                     </Grid>
                 </Border>
             </TabItem>
@@ -254,7 +254,7 @@
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Grid.Row="1" Tag="{Binding UbaAnomalies.Count}" Style="{StaticResource EmptyTableHintStyle}"
-                                   Text="Nicio conectare de verificat în jurnalele încărcate. Tabelul se completează din evenimentele 4624 și 4625 ale jurnalului Security."/>
+                                   Text="{Binding NewestEventsPlace, StringFormat='Nicio conectare de verificat în {0}. Tabelul se completează din evenimentele 4624 și 4625 ale jurnalului Security.'}"/>
                     </Grid>
                 </Border>
             </TabItem>

@@ -32,6 +32,40 @@ namespace LogAnalyzer.Core.Services
         // what the CSV reader writes when the table does not name the station (TriageCsvParser.UnknownStation): two events of an unnamed station need not be of the same one
         private const string UnnamedStation = "necunoscută";
 
+        /// <summary>The kinds of events the rules and the counters below read.</summary>
+        public static readonly int[] EventIds = [4662, 4720, 4724, 4726, 4728, 4732, 4738, 4739, 4740, 4742, 4756, 4768, 4769, 5136, 5137, 5141];
+
+        /// <summary>
+        /// Of a log of any length, oldest first, the events that change something in <see cref="Analyze"/> or <see cref="GetSummary"/>: both give from them what they give from the whole log, except the
+        /// number of events read. An ordinary ticket or a change of the directory only says that the computer that wrote it is a controller: one for each computer is enough.
+        /// </summary>
+        public static RelevantEvents Relevant(IEnumerable<ParsedEvent> events, int limit = RelevantEvents.Limit) => RelevantEvents.Of(Chosen(events), limit);
+
+        private static IEnumerable<(ParsedEvent Event, int Kind)> Chosen(IEnumerable<ParsedEvent> events)
+        {
+            var controllers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in events)
+            {
+                if (!EventFacts.From(e, "Security")) continue;
+                bool matters = Matters(e, controllers);
+                if (IsOfController(e) && controllers.Add(ShortName(e.MachineName))) yield return (e, RelevantEvents.NamesTheComputer);
+                else if (matters) yield return (e, e.EventId == 4662 && EventFacts.Actor(e)!.EndsWith('$') ? -4662 : e.EventId);
+            }
+        }
+
+        private static bool Matters(ParsedEvent e, HashSet<string> controllers) => e.EventId switch
+        {
+            4769 => IsRc4ForAService(EventFacts.Ticket(e)),
+            4768 => IsWithoutPreAuthentication(EventFacts.Ticket(e)),
+            4662 => ReplicationRights(e).Count > 0 && EventFacts.Actor(e) is { } by && !IsController(by, controllers),
+            4728 or 4732 or 4756 => EventFacts.Membership(e) is { } change && (RulesTheDomain(change) || change.IsAdministrators),
+            4742 => HasNamesOfController(e),
+            5136 => IsGroupPolicy(e),
+            5137 or 5141 => IsGroupPolicy(e) || ComputerOfSettings(e) is not null,
+            4720 or 4724 or 4726 or 4738 or 4739 or 4740 => true,
+            _ => false,
+        };
+
         public AdAuditSummary GetSummary(IEnumerable<ParsedEvent> events)
         {
             var summary = new AdAuditSummary();
@@ -44,7 +78,7 @@ namespace LogAnalyzer.Core.Services
             // „Administrators” of a domain controller rules the domain; the group with the same SID on a station rules only that station (page „Conturi locale și USB”)
             bool OnController(ParsedEvent e) => ShortName(e.MachineName) is { Length: > 0 } name && name != UnnamedStation && controllers.Contains(name);
             summary.PrivilegedGroupChanges = list.Count(e => e.EventId is 4728 or 4732 or 4756 && EventFacts.Membership(e) is { } change && (RulesTheDomain(change) || change.IsAdministrators && OnController(e)));
-            summary.GpoPolicyChanges = Count(4739) + list.Count(e => e.EventId is 5136 or 5137 or 5141 && "groupPolicyContainer".Equals(EventFacts.ObjectClass(e), StringComparison.OrdinalIgnoreCase));
+            summary.GpoPolicyChanges = Count(4739) + list.Count(IsGroupPolicy);
             summary.UserAccountsCreated = Count(4720);
             summary.UserAccountsModified = Count(4738);
             summary.UserAccountsDeleted = Count(4726);
@@ -79,7 +113,7 @@ namespace LogAnalyzer.Core.Services
         private static void ServiceTickets(List<ParsedEvent> list, List<KerberosAdFinding> findings)
         {
             var hits = list.Where(e => e.EventId == 4769).Select(e => (e.TimeCreated, Ticket: EventFacts.Ticket(e)!))
-                .Where(x => x.Ticket is { Issued: true, IsRc4: true } t && !t.Service.EndsWith('$') && !t.Service.Equals("krbtgt", StringComparison.OrdinalIgnoreCase) && !t.Service.StartsWith("krbtgt/", StringComparison.OrdinalIgnoreCase))
+                .Where(x => IsRc4ForAService(x.Ticket))
                 .ToList();
             var single = new List<(DateTime TimeCreated, EventFacts.TicketRequest Ticket)>();
             foreach (var g in hits.GroupBy(x => x.Ticket.Account, StringComparer.OrdinalIgnoreCase))
@@ -119,11 +153,16 @@ namespace LogAnalyzer.Core.Services
                 });
         }
 
+        private static bool IsRc4ForAService(EventFacts.TicketRequest? ticket) => ticket is { Issued: true, IsRc4: true } t && !t.Service.EndsWith('$')
+            && !t.Service.Equals("krbtgt", StringComparison.OrdinalIgnoreCase) && !t.Service.StartsWith("krbtgt/", StringComparison.OrdinalIgnoreCase);
+
         // ---- 2. a ticket given without a proof of the password (T1558.004)
+
+        private static bool IsWithoutPreAuthentication(EventFacts.TicketRequest? ticket) => ticket is { Issued: true, PreAuthentication: "0" } t && !t.AccountName.EndsWith('$');
 
         private static void TicketsWithoutPreAuthentication(List<ParsedEvent> list, List<KerberosAdFinding> findings)
         {
-            var hits = list.Where(e => e.EventId == 4768).Select(e => (e.TimeCreated, Ticket: EventFacts.Ticket(e)!)).Where(x => x.Ticket is { Issued: true, PreAuthentication: "0" } t && !t.AccountName.EndsWith('$'));
+            var hits = list.Where(e => e.EventId == 4768).Select(e => (e.TimeCreated, Ticket: EventFacts.Ticket(e)!)).Where(x => IsWithoutPreAuthentication(x.Ticket));
             foreach (var g in hits.GroupBy(x => x.Ticket.Account, StringComparer.OrdinalIgnoreCase))
             {
                 bool rc4 = g.Any(x => x.Ticket.IsRc4);
@@ -151,7 +190,7 @@ namespace LogAnalyzer.Core.Services
             foreach (var g in hits.GroupBy(x => x.By!, StringComparer.OrdinalIgnoreCase))
             {
                 bool computer = g.Key.EndsWith('$'), passwords = g.Any(x => x.Rights.Contains(GetChangesAll)), synchronisation = SynchronisationAccount.IsMatch(g.Key);
-                if (computer && controllers.Contains(g.Key.Split('\\')[^1].TrimEnd('$'))) continue;
+                if (IsController(g.Key, controllers)) continue;
                 var seen = $"{RoText.CountMasc(g.Count(), "eveniment", "evenimente")} (EID 4662), {EventSeries.Period(g.Select(x => x.TimeCreated))}";
                 findings.Add(computer
                     ? new KerberosAdFinding
@@ -181,6 +220,9 @@ namespace LogAnalyzer.Core.Services
             }
         }
 
+        /// <summary>The account of a computer known as a controller („LAB\DC1$”).</summary>
+        private static bool IsController(string account, HashSet<string> controllers) => account.EndsWith('$') && controllers.Contains(account.Split('\\')[^1].TrimEnd('$'));
+
         private static List<string> ReplicationRights(ParsedEvent e)
         {
             var asked = EventFacts.Words(e, "Properties", "Properties").Select(w => w.Trim('{', '}')).ToList();
@@ -195,7 +237,7 @@ namespace LogAnalyzer.Core.Services
             foreach (var e in list)
             {
                 string? computer = null;
-                if (e.EventId == 4742 && EventFacts.From(e, "Security") && EventFacts.Words(e, "ServicePrincipalNames", "Service Principal Names").Any(n => ControllerServices.Any(s => n.StartsWith(s, StringComparison.OrdinalIgnoreCase))))
+                if (HasNamesOfController(e))
                     computer = EventFacts.Field(e, "TargetUserName", "Account Name", "Computer Account That Was Changed");
                 else if (e.EventId == 5137) computer = ComputerOfSettings(e);
                 // a controller writes its own names again and again
@@ -226,6 +268,10 @@ namespace LogAnalyzer.Core.Services
             }
         }
 
+        /// <summary>A 4742 that gives a computer the service names only a controller has.</summary>
+        private static bool HasNamesOfController(ParsedEvent e) => e.EventId == 4742 && EventFacts.From(e, "Security")
+            && EventFacts.Words(e, "ServicePrincipalNames", "Service Principal Names").Any(n => ControllerServices.Any(s => n.StartsWith(s, StringComparison.OrdinalIgnoreCase)));
+
         /// <summary>The computer whose controller settings a 5137 or 5141 is about („WS07$”), null for any other object.</summary>
         private static string? ComputerOfSettings(ParsedEvent e) =>
             "nTDSDSA".Equals(EventFacts.ObjectClass(e), StringComparison.OrdinalIgnoreCase) && ControllerSettings.Match(EventFacts.Field(e, "ObjectDN", "DN", "Object") ?? "") is { Success: true } m ? m.Groups[1].Value + "$" : null;
@@ -236,10 +282,13 @@ namespace LogAnalyzer.Core.Services
         private static bool RulesTheDomain(EventFacts.GroupChange change) =>
             change.IsDomainAdministrators || change.GroupSid.Length == 0 && change.Group is { } name && new[] { "Domain Admins", "Enterprise Admins", "Schema Admins" }.Contains(name, StringComparer.OrdinalIgnoreCase);
 
+        private static bool IsGroupPolicy(ParsedEvent e) => e.EventId is 5136 or 5137 or 5141 && "groupPolicyContainer".Equals(EventFacts.ObjectClass(e), StringComparison.OrdinalIgnoreCase);
+
         /// <summary>These events are written only by domain controllers: whoever wrote one is a controller (4662 also exists for objects that are not in the directory).</summary>
-        private static HashSet<string> Controllers(List<ParsedEvent> list) =>
-            list.Where(e => EventFacts.From(e, "Security") && (e.EventId is 4768 or 4769 or 5136 or 5137 or 5141 || e.EventId == 4662 && EventFacts.Field(e, "ObjectServer", "Object Server") == "DS"))
-                .Select(e => ShortName(e.MachineName)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        private static bool IsOfController(ParsedEvent e) =>
+            EventFacts.From(e, "Security") && (e.EventId is 4768 or 4769 or 5136 or 5137 or 5141 || e.EventId == 4662 && EventFacts.Field(e, "ObjectServer", "Object Server") == "DS");
+
+        private static HashSet<string> Controllers(List<ParsedEvent> list) => list.Where(IsOfController).Select(e => ShortName(e.MachineName)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         private static string ShortName(string? machine) => (machine ?? "").Trim().Split('.')[0];
 
