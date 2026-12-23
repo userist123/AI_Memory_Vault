@@ -22,6 +22,12 @@ internal static class EvidenceSqlite
     internal static readonly TimeSpan MaxTime = TimeSpan.FromMinutes(10);
 
     /// <summary>
+    /// Memory SQLite may take while one database is read, before its statements are interrupted. A real one takes a few MB; the file decides about the rest: a cache as large as
+    /// the file (a field of its header), thousands of tables with thousands of columns, a table without the key by which it is read in order, which is then sorted in memory.
+    /// </summary>
+    internal const long MaxMemoryBytes = 512L * 1024 * 1024;
+
+    /// <summary>
     /// The working copy of a database together with the -journal and the -wal beside it, which SQLite applies when it opens the copy. A side file that cannot be read,
     /// or that would do more than give the database its own pages back, is left out: it stays in the case as evidence, and a gap says so.
     /// </summary>
@@ -80,7 +86,7 @@ internal static class EvidenceSqlite
             : null;
     }
 
-    public static SqliteConnection Open(string copy, TimeSpan? maxTime = null, CancellationToken ct = default)
+    public static SqliteConnection Open(string copy, TimeSpan? maxTime = null, long maxMemory = MaxMemoryBytes, CancellationToken ct = default)
     {
         Batteries_V2.Init();
         // every database of a station passes here: whoever made the copy, a journal that reaches for another file is never opened
@@ -94,7 +100,8 @@ internal static class EvidenceSqlite
             raw.sqlite3_limit(c.Handle, raw.SQLITE_LIMIT_ATTACHED, 0);
             var watch = Stopwatch.StartNew();
             var limit = maxTime ?? MaxTime;
-            raw.sqlite3_progress_handler(c.Handle, 1000, _ => ct.IsCancellationRequested || watch.Elapsed > limit ? 1 : 0, null);
+            long before = raw.sqlite3_memory_used();
+            raw.sqlite3_progress_handler(c.Handle, 1000, _ => ct.IsCancellationRequested || watch.Elapsed > limit || raw.sqlite3_memory_used() - before > maxMemory ? 1 : 0, null);
             using var cmd = c.CreateCommand();
             // the CHECK constraints are expressions written in the file, which quick_check would calculate; an automatic index holds whole columns in memory
             cmd.CommandText = "PRAGMA trusted_schema=OFF; PRAGMA cell_size_check=ON; PRAGMA mmap_size=0; PRAGMA ignore_check_constraints=ON; PRAGMA automatic_index=OFF; PRAGMA query_only=ON;";
@@ -197,7 +204,7 @@ internal static class EvidenceSqlite
     /// <summary>The Romanian sentence for a read stopped by one of the limits set here, or by the memory; null for any other SQLite error.</summary>
     public static string? LimitReached(SqliteException ex) => ex.SqliteErrorCode switch
     {
-        raw.SQLITE_INTERRUPT => $"citirea a depășit limita de {MaxTime.TotalMinutes:0} minute și a fost oprită",
+        raw.SQLITE_INTERRUPT => $"citirea a depășit limita de {MaxTime.TotalMinutes:0} minute sau de {MaxMemoryBytes / (1024 * 1024)} MB de memorie și a fost oprită",
         raw.SQLITE_TOOBIG => $"baza conține o valoare mai mare de {MaxValueBytes / (1024 * 1024)} MB, care nu se citește",
         raw.SQLITE_NOMEM => ErrorText.Of(new OutOfMemoryException()).TrimEnd('.'),
         _ => null,

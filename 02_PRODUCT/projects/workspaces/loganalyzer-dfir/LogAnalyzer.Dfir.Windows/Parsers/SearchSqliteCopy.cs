@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
 using Microsoft.Data.Sqlite;
@@ -50,8 +51,9 @@ internal static class SearchSqliteCopy
         bool applied = false;
         if (tryWal)
         {
-            File.Copy(walPath, copy + "-wal"); File.SetAttributes(copy + "-wal", FileAttributes.Normal);
-            var misfit = QuickCheck(spec, copy, ct);
+            string? misfit;
+            try { File.Copy(walPath, copy + "-wal"); File.SetAttributes(copy + "-wal", FileAttributes.Normal); misfit = QuickCheck(spec, copy, ct); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { misfit = "nu a putut fi citit: " + ErrorText.Of(ex).TrimEnd('.'); }
             if (misfit is null)
             {
                 applied = true;

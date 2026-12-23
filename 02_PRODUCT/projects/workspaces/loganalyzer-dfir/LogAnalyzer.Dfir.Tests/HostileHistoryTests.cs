@@ -200,7 +200,33 @@ public sealed class HostileHistoryTests : IDisposable
         Assert.Contains("nu a putut fi citit", gap.Reason);
     }
 
+    [Fact]
+    public void The_wal_of_a_search_index_that_cannot_be_read_is_left_out_with_a_gap()
+    {
+        var path = SearchIndex("");
+        File.WriteAllBytes(path + "-wal", new byte[600]);
+        using var busy = new FileStream(path + "-wal", FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var (r, events) = Parse(new WindowsSearchIndexParser(), path);
+        Assert.Single(events);
+        Assert.Contains("nu a putut fi citit", Assert.Single(r.Gaps, g => g.Artifact == "Windows.db-wal").Reason);
+    }
+
     // ---- H3: the memory ----
+
+    /// <summary>40 MB read with a limit of 10 MB: every page stays in memory when the header asks for a large cache, and a sort is made in memory.</summary>
+    [Theory]
+    [InlineData("PRAGMA default_cache_size=100000000;", "SELECT count(substr(x, 1, 1)) FROM t", true)]
+    [InlineData("", "SELECT x FROM t ORDER BY x", true)]
+    [InlineData("", "SELECT count(substr(x, 1, 1)) FROM t", false)]
+    public void The_memory_SQLite_takes_for_one_file_has_a_limit(string header, string read, bool stopped)
+    {
+        var path = Make("h", header + "CREATE TABLE t(x BLOB); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) INSERT INTO t SELECT randomblob(8000) FROM n;");
+        using var c = EvidenceSqlite.Open(path, maxMemory: 10_000_000);
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = read;
+        if (stopped) Assert.Contains("MB de memorie", EvidenceSqlite.LimitReached(Assert.Throws<SqliteException>(() => cmd.ExecuteScalar())));
+        else Assert.Equal(5000L, cmd.ExecuteScalar());
+    }
 
     [Theory]
     [InlineData(Chromium)]
