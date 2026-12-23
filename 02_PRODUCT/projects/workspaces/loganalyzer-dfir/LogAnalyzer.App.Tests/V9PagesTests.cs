@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -34,4 +35,24 @@ public class V9PagesTests
     public void A_box_without_data_is_grey(string tile) =>
         // the title and the value both turn grey when the value is „—”
         Assert.Equal(2, Regex.Matches(Accounts, "DataTrigger Binding=\"\\{Binding " + tile + "\\}\" Value=\"—\"><Setter Property=\"Foreground\" Value=\"\\{StaticResource TextSecondaryBrush").Count);
+
+    [Fact]
+    public void Any_error_ends_the_reading_with_a_sentence_and_the_line_keeps_its_place()
+    {
+        var model = Source("LogAnalyzer.App/ViewModels/MediaCenterViewModel.cs");
+        var read = model[model.IndexOf("async Task RefreshCoreAsync", System.StringComparison.Ordinal)..model.IndexOf("void ApplyFilter()", System.StringComparison.Ordinal)];
+        Assert.Contains("catch (Exception ex) when (ex is not OutOfMemoryException)", read);
+        Assert.Contains("\"Dispozitivele nu au putut fi citite: \" + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)", read);
+        Assert.Contains("Binding SelectedTab}\" Value=\"0\"><Setter Property=\"Visibility\" Value=\"Hidden\"/>", Media);
+    }
+
+    [Fact]
+    public void The_registration_number_and_the_alert_come_right_after_the_name()
+    {
+        var grid = Media[Media.IndexOf("x:Name=\"DevicesGrid\"", System.StringComparison.Ordinal)..];
+        grid = grid[..grid.IndexOf("</DataGrid.Columns>", System.StringComparison.Ordinal)];
+        var headers = Regex.Matches(grid, "<DataGrid(?:Text|Template)Column Header=\"([^\"]*)\"").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(["Stare", "Nume", "Nr. de înregistrare", "Alertă"], headers.Take(4));
+        Assert.Equal(["Model", "VID", "PID", ""], headers.TakeLast(4));
+    }
 }

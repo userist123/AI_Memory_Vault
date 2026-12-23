@@ -100,7 +100,7 @@
                     <TextBlock Text="{Binding Summary}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
-                                <Style.Triggers><DataTrigger Binding="{Binding SelectedTab}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                <Style.Triggers><DataTrigger Binding="{Binding SelectedTab}" Value="0"><Setter Property="Visibility" Value="Hidden"/></DataTrigger></Style.Triggers>
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
@@ -166,25 +166,6 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Nume" Binding="{Binding Name, Mode=OneWay}" IsReadOnly="True" Width="1.5*" MinWidth="170" ElementStyle="{StaticResource MonitorCellWrap}"/>
-                            <DataGridTextColumn Header="Tip" Binding="{Binding ClassText, Mode=OneWay}" IsReadOnly="True" Width="1.1*" MinWidth="120" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Producător" views:SimpleLevel.HideInSimple="True" Binding="{Binding ManufacturerText, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="140">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MonitorCellTrim}">
-                                        <Setter Property="ToolTip" Value="{Binding ManufacturerCellTip}"/>
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTextColumn Header="Model" views:SimpleLevel.HideInSimple="True" Binding="{Binding Model, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="160" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="VID" views:SimpleLevel.HideInSimple="True" Binding="{Binding Vid, Mode=OneWay}" IsReadOnly="True" Width="64" MinWidth="64" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="PID" views:SimpleLevel.HideInSimple="True" Binding="{Binding Pid, Mode=OneWay}" IsReadOnly="True" Width="64" MinWidth="64" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Serie" Binding="{Binding Serial, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="170" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Capacitate" Binding="{Binding CapacityText, Mode=OneWay}" SortMemberPath="CapacityBytes" IsReadOnly="True" Width="130" MinWidth="130" ElementStyle="{StaticResource MonitorCellWrap}"/>
-                            <DataGridTextColumn Header="Literă" views:SimpleLevel.HideInSimple="True" Binding="{Binding Letter, Mode=OneWay}" IsReadOnly="True" Width="70" MinWidth="70" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Etichetă" views:SimpleLevel.HideInSimple="True" Binding="{Binding Label, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="110" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="Utilizator" views:SimpleLevel.HideInSimple="True" Binding="{Binding ConnectedUser, Mode=OneWay}" IsReadOnly="True" Width="1.2*" MinWidth="150" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="{views:ClockHeader 'Prima apariție'}" views:SimpleLevel.HideInSimple="True" Binding="{views:TableTime FirstSeenUtc}" SortMemberPath="FirstSeenUtc" IsReadOnly="True" Width="190" MinWidth="190" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="{views:ClockHeader 'Ultima conectare'}" Binding="{views:TableTime LastConnectedUtc}" SortMemberPath="LastConnectedUtc" IsReadOnly="True" Width="205" MinWidth="205" ElementStyle="{StaticResource MonitorCellTrim}"/>
-                            <DataGridTextColumn Header="{views:ClockHeader 'Ultima deconectare'}" views:SimpleLevel.HideInSimple="True" Binding="{views:TableTime LastDisconnectedUtc}" SortMemberPath="LastDisconnectedUtc" IsReadOnly="True" Width="220" MinWidth="220" ElementStyle="{StaticResource MonitorCellTrim}"/>
                             <DataGridTextColumn Header="Nr. de înregistrare" Binding="{Binding RegistrationNumber, UpdateSourceTrigger=LostFocus}" Width="170" MinWidth="170">
                                 <!-- row 12: only storage media have a registration number; for a mouse, keyboard or Bluetooth device the cell is read-only with a tooltip -->
                                 <DataGridTextColumn.CellStyle>
@@ -194,10 +175,29 @@
                                     </Style>
                                 </DataGridTextColumn.CellStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Registru" views:SimpleLevel.HideInSimple="True" Binding="{Binding RegistryCellText, Mode=OneWay}" IsReadOnly="True" Width="110" MinWidth="110" ElementStyle="{StaticResource MonitorCellTrim}"/>
                             <DataGridTextColumn Header="Alertă" Binding="{Binding AlertText, Mode=OneWay}" IsReadOnly="True" Width="1.3*" MinWidth="260">
                                 <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
+                            <DataGridTextColumn Header="Tip" Binding="{Binding ClassText, Mode=OneWay}" IsReadOnly="True" Width="1.1*" MinWidth="120" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Producător" views:SimpleLevel.HideInSimple="True" Binding="{Binding ManufacturerText, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="140">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MonitorCellTrim}">
+                                        <Setter Property="ToolTip" Value="{Binding ManufacturerCellTip}"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Serie" Binding="{Binding Serial, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="170" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Capacitate" Binding="{Binding CapacityText, Mode=OneWay}" SortMemberPath="CapacityBytes" IsReadOnly="True" Width="130" MinWidth="130" ElementStyle="{StaticResource MonitorCellWrap}"/>
+                            <DataGridTextColumn Header="Literă" views:SimpleLevel.HideInSimple="True" Binding="{Binding Letter, Mode=OneWay}" IsReadOnly="True" Width="70" MinWidth="70" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Etichetă" views:SimpleLevel.HideInSimple="True" Binding="{Binding Label, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="110" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Utilizator" views:SimpleLevel.HideInSimple="True" Binding="{Binding ConnectedUser, Mode=OneWay}" IsReadOnly="True" Width="1.2*" MinWidth="150" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="{views:ClockHeader 'Prima apariție'}" views:SimpleLevel.HideInSimple="True" Binding="{views:TableTime FirstSeenUtc}" SortMemberPath="FirstSeenUtc" IsReadOnly="True" Width="190" MinWidth="190" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="{views:ClockHeader 'Ultima conectare'}" Binding="{views:TableTime LastConnectedUtc}" SortMemberPath="LastConnectedUtc" IsReadOnly="True" Width="205" MinWidth="205" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="{views:ClockHeader 'Ultima deconectare'}" views:SimpleLevel.HideInSimple="True" Binding="{views:TableTime LastDisconnectedUtc}" SortMemberPath="LastDisconnectedUtc" IsReadOnly="True" Width="220" MinWidth="220" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Registru" views:SimpleLevel.HideInSimple="True" Binding="{Binding RegistryCellText, Mode=OneWay}" IsReadOnly="True" Width="110" MinWidth="110" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="Model" views:SimpleLevel.HideInSimple="True" Binding="{Binding Model, Mode=OneWay}" IsReadOnly="True" Width="*" MinWidth="160" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="VID" views:SimpleLevel.HideInSimple="True" Binding="{Binding Vid, Mode=OneWay}" IsReadOnly="True" Width="64" MinWidth="64" ElementStyle="{StaticResource MonitorCellTrim}"/>
+                            <DataGridTextColumn Header="PID" views:SimpleLevel.HideInSimple="True" Binding="{Binding Pid, Mode=OneWay}" IsReadOnly="True" Width="64" MinWidth="64" ElementStyle="{StaticResource MonitorCellTrim}"/>
                             <!-- row action, not a data column -->
                             <DataGridTemplateColumn Header="" Width="80" MinWidth="80" CanUserSort="False">
                                 <DataGridTemplateColumn.CellTemplate>

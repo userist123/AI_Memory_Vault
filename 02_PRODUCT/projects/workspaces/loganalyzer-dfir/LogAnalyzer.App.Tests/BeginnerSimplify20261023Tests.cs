@@ -81,7 +81,7 @@ public sealed class BeginnerSimplify20261023Tests : IDisposable
 
     // ───────── 1. Monitor dispozitive ─────────
 
-    private static readonly string[] SimpleColumns = ["Stare", "Nume", "Tip", "Serie", "Capacitate", "Ultima conectare (România)", "Nr. de înregistrare", "Alertă", ""];
+    private static readonly string[] SimpleColumns = ["Stare", "Nume", "Nr. de înregistrare", "Alertă", "Tip", "Serie", "Capacitate", "Ultima conectare (România)", ""];
 
     [Fact]
     public void Device_monitor_in_Simplu_has_one_sentence_nine_columns_and_only_the_main_list()

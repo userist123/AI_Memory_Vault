@@ -277,7 +277,8 @@ namespace LogAnalyzer.UI.ViewModels
                 Summary = $"Inventarul Windows (fila „Toate dispozitivele”): conectate acum {_all.Count(a => a.Device.ConnectedNow && a.Device.Kind != DeviceKind.Bluetooth)} · cunoscute de stație: {_all.Count}" +
                           (!MediaRegisterFeature.Enabled ? "." : attention == 0 ? " · toate mediile urmărite sunt în registru." : $" · {attention} cer atenție (nu sunt în registru, sunt retrase sau au expirat).");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            // every error ends the reading with a sentence: a missing WMI (COMException, ManagementException…) must not leave „Se citesc…” for good
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 Summary = "Dispozitivele nu au putut fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex) + " Încercați să porniți aplicația ca administrator.";
             }
