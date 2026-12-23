@@ -108,7 +108,7 @@ public sealed partial class CaseWorkspace
         {
             Audit("case.scope_confirmed", $"by={confirmedBy}; {ScopeChangeText(Info.Scope, scope)}; before: {Describe(Info.Scope)}; after: {Describe(scope)}");
             var next = Info.WithScope(scope);
-            try { Json.Write(Path.Combine(Root, "case.json"), next); }
+            try { Json.Write(Own(Path.Combine(Root, "case.json")), next); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Audit("case.scope_not_saved", $"by={confirmedBy}; the case keeps the scope it had: {Describe(Info.Scope)}");
@@ -138,6 +138,8 @@ public sealed partial class CaseWorkspace
     {
         var missing = info.Scope.MissingFields();
         if (missing.Count > 0) throw new CaseScopeIncompleteException(missing);
+        // a case made in a linked folder could not be opened again (RefuseLinks)
+        if (Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) is var folder && IsLink(folder)) throw LinkRefused(folder);
         if (Directory.Exists(root) && Directory.EnumerateFileSystemEntries(root).Any())
             throw new IOException($"Case folder is not empty: {root}");
         foreach (var f in Folders) Directory.CreateDirectory(Path.Combine(root, f));
@@ -187,9 +189,11 @@ public sealed partial class CaseWorkspace
     /// Opens a case. Unless <paramref name="recheck"/> is false, it then runs <see cref="Recheck"/> (WP3b): evidence and registered outputs are
     /// re-hashed and both chains verified; the verdict is in <see cref="LastRecheck"/>. Nothing is ever repaired. Hashing is streamed and
     /// <paramref name="ct"/> cancels it (the exception propagates; the case folder is left as it was apart from the audit entries already written).
+    /// A case folder with a link in it is refused before the first write (<see cref="RefuseLinks"/>).
     /// </summary>
     public static CaseWorkspace Open(string root, bool recheck = true, CancellationToken ct = default)
     {
+        RefuseLinks(root, ct);
         var info = Json.Read<CaseInfo>(Path.Combine(root, "case.json"));
         var ws = new CaseWorkspace(root, info);
         ws.Audit("case.opened", "");
@@ -204,13 +208,21 @@ public sealed partial class CaseWorkspace
     /// <summary>
     /// Resolves a path stored in the case metadata (evidence index, outputs) against <see cref="Root"/>. Stored paths come from files that can be
     /// imported or tampered with, so an absolute path, a UNC path or a <c>..\</c> path that resolves outside the case folder is refused
-    /// with <see cref="ArgumentException"/> (security audit #17): nothing outside the case is ever analysed or hashed as evidence.
+    /// with <see cref="ArgumentException"/> (security audit #17): nothing outside the case is ever analysed or hashed as evidence. A path that a link made
+    /// after the opening takes elsewhere is refused with an <see cref="IOException"/> that names the link.
     /// </summary>
     public string FullPath(string storedPath) =>
-        TryFullPath(storedPath, out var full) ? full : throw new ArgumentException($"Calea probei iese din folderul cazului: {storedPath}", nameof(storedPath));
+        Inside(storedPath, out var full) ? Own(full) : throw new ArgumentException($"Calea probei iese din folderul cazului: {storedPath}", nameof(storedPath));
 
-    /// <summary>As <see cref="FullPath"/>, but returns false instead of throwing when the path is invalid or resolves outside the case folder.</summary>
+    /// <summary>As <see cref="FullPath"/>, but returns false instead of throwing when the path is invalid, resolves outside the case folder or goes through a link.</summary>
     public bool TryFullPath(string storedPath, out string full)
+    {
+        if (Inside(storedPath, out full) && LinkOnTheWay(full) is null) return true;
+        full = "";
+        return false;
+    }
+
+    private bool Inside(string storedPath, out string full)
     {
         full = "";
         if (string.IsNullOrEmpty(storedPath)) return false;
@@ -228,7 +240,7 @@ public sealed partial class CaseWorkspace
     /// <summary>Folder for raw evidence of one logical source; collectors write here, then call <see cref="RegisterStored"/>.</summary>
     public string RawDir(string source)
     {
-        var d = Path.Combine(Root, "Raw", SafeName(source));
+        var d = Own(Path.Combine(Root, "Raw", SafeName(source)));
         Directory.CreateDirectory(d);
         return d;
     }
@@ -240,7 +252,7 @@ public sealed partial class CaseWorkspace
     {
         ThrowIfReadOnly();
         var dir = RawDir(source);
-        var dest = UniquePath(Path.Combine(dir, SafeName(Path.GetFileName(originalPath))));
+        var dest = Own(UniquePath(Path.Combine(dir, SafeName(Path.GetFileName(originalPath)))));
         using (var src = new FileStream(originalPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         using (var dst = new FileStream(dest, FileMode.CreateNew, FileAccess.Write))
             src.CopyTo(dst);
@@ -258,7 +270,7 @@ public sealed partial class CaseWorkspace
         var full = Path.GetFullPath(storedFullPath);
         if (!full.StartsWith(Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException($"Stored evidence must live inside the case: {full}");
-        var fi = new FileInfo(full);
+        var fi = new FileInfo(Own(full));
         var sha = Hashing.Sha256File(full);
         fi.Attributes |= FileAttributes.ReadOnly;
 
@@ -267,7 +279,7 @@ public sealed partial class CaseWorkspace
         {
             // the id is allocated under the index file's write handle, so two processes (or two workspace objects) on one case never issue the same id
             EvidenceItem? built = null;
-            SharedAppend.WriteAfterLastLine(EvidenceIndexPath, lastLine =>
+            SharedAppend.WriteAfterLastLine(Own(EvidenceIndexPath), lastLine =>
             {
                 _evidenceCounter = Math.Max(_evidenceCounter, LastEvidenceNumber(lastLine)) + 1;
                 built = new EvidenceItem
@@ -342,7 +354,8 @@ public sealed partial class CaseWorkspace
                 CollectorAccount = Unknown(e.CollectorAccount), CollectorMachine = Unknown(e.CollectorMachine),
                 SourceSystem = Unknown(e.SourceSystem), MediaId = Unknown(e.MediaId),
             };
-            CsvWriter.AppendShared(CustodyCsvPath, CustodyEntry.Header, e.Row());
+            Own(CustodyJsonlPath);
+            CsvWriter.AppendShared(Own(CustodyCsvPath), CustodyEntry.Header, e.Row());
             _custodyChain.Append(e);
         }
     }
@@ -447,7 +460,7 @@ public sealed partial class CaseWorkspace
         string? refusal = $"evidență necunoscută: {evidenceId}";
         EvidenceItem? found = null;
         if (File.Exists(EvidenceIndexPath))
-            SharedAppend.RewriteUnderHandle(EvidenceIndexPath, text =>
+            SharedAppend.RewriteUnderHandle(Own(EvidenceIndexPath), text =>
             {
                 var all = text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => !string.IsNullOrWhiteSpace(l))
                     .Select(l => System.Text.Json.JsonSerializer.Deserialize<EvidenceItem>(l, Json.Line) ?? throw new InvalidDataException($"Bad JSONL line in {EvidenceIndexPath}"))
@@ -468,7 +481,7 @@ public sealed partial class CaseWorkspace
         lock (_gate)
         {
             Info.LegalHold = on;
-            Json.Write(Path.Combine(Root, "case.json"), Info);
+            Json.Write(Own(Path.Combine(Root, "case.json")), Info);
         }
         Audit(on ? "case.legal_hold_set" : "case.legal_hold_released", reason);
     }
@@ -479,7 +492,7 @@ public sealed partial class CaseWorkspace
         lock (_gate)
         {
             Info.RetentionUntilUtc = until;
-            Json.Write(Path.Combine(Root, "case.json"), Info);
+            Json.Write(Own(Path.Combine(Root, "case.json")), Info);
         }
         Audit("case.retention_set", until?.ToString("O") ?? "(none)");
     }
@@ -495,7 +508,7 @@ public sealed partial class CaseWorkspace
 
     public void RecordCollection(CollectionAuditRecord r)
     {
-        lock (_gate) CsvWriter.AppendShared(CollectionAuditPath, CollectionAuditRecord.Header, r.Row());
+        lock (_gate) CsvWriter.AppendShared(Own(CollectionAuditPath), CollectionAuditRecord.Header, r.Row());
         Audit("collector.finished", $"{r.Collector} status={r.Status.ToSpec()} exit={r.ExitCode} {r.Error}");
     }
 
@@ -506,7 +519,8 @@ public sealed partial class CaseWorkspace
         var d = detail.ReplaceLineEndings(" ");
         lock (_gate)
         {
-            SharedAppend.WriteText(AppAuditLogPath, $"{now:yyyy-MM-ddTHH:mm:ss.fffZ}\t{OperatorIdentity.Who}\t{action}\t{d}\n");
+            Own(AuditChainPath);
+            SharedAppend.WriteText(Own(AppAuditLogPath), $"{now:yyyy-MM-ddTHH:mm:ss.fffZ}\t{OperatorIdentity.Who}\t{action}\t{d}\n");
             _auditChain.Append(new AuditEntry(now, OperatorIdentity.Who, action, d));
         }
     }
