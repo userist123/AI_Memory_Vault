@@ -50,6 +50,7 @@ namespace LogAnalyzer.UI.Views
         public SignInWindow(SignInWindowMode mode, AuthSession? lockedSession = null)
         {
             InitializeComponent();
+            Controls.TableWheel.Register();   // this window comes before the first table
             LeftColumn.SizeChanged += (_, e) => IdentityScroll.MaxHeight = IdentityHeight(e.NewSize.Height);
             _mode = mode; _locked = lockedSession;
             Closed += (_, _) => _answered = true;
