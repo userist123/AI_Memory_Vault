@@ -395,7 +395,7 @@ namespace LogAnalyzer.UI.ViewModels
             var issues = ProfileOps.Validate(_profile);
             ShowIssues(issues);
             Refresh();
-            Status = issues.Any(i => i.IsError) ? $"{issues.Count(i => i.IsError)} erori; corectați rândurile indicate înainte de salvare." : "Profilul este valid.";
+            Status = issues.Any(i => i.IsError) ? $"{LogAnalyzer.Dfir.Language.RoText.Count(issues.Count(i => i.IsError), "eroare", "erori")}; corectați rândurile indicate înainte de salvare." : "Profilul este valid.";
         }
 
         [RelayCommand]
@@ -427,7 +427,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var issues = ProfileStore.Save(_profile, path, out var sha);
                 ShowIssues(issues);
                 Refresh();
-                if (issues.Any(i => i.IsError)) { Status = $"Nu s-a salvat nimic: {issues.Count(i => i.IsError)} erori (vezi lista, pe linii)."; return; }
+                if (issues.Any(i => i.IsError)) { Status = $"Nu s-a salvat nimic: {LogAnalyzer.Dfir.Language.RoText.Count(issues.Count(i => i.IsError), "eroare", "erori")} (vezi lista, pe linii)."; return; }
                 Sha256 = sha;
                 Push();   // the stored form of what was typed (dates, spaces)
                 if (path == ProfilePath) ProfileStored();
@@ -446,7 +446,7 @@ namespace LogAnalyzer.UI.ViewModels
                     }
                 }
                 if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(_provider.Path), StringComparison.OrdinalIgnoreCase)) _provider.Replace(_profile);
-                Status = $"Profil salvat în {path} (SHA-256 {sha}). Se folosește la următoarea analiză; fiecare caz își păstrează o copie și hash-ul în custodie." +
+                Status = $"Profil salvat în {path} (SHA-256 {sha}). Se folosește la următoarea analiză; fiecare caz își păstrează o copie și amprenta ei în custodie." +
                          (auditError is null ? "" : $" ATENȚIE: modificarea nu a putut fi trecută în jurnalul de audit: {auditError}") + kept;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

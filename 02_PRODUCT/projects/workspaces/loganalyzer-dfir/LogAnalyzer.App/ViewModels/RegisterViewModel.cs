@@ -326,7 +326,7 @@ namespace LogAnalyzer.UI.ViewModels
                 _contentUnknown = false;
                 Definition = DefinitionText();
                 OnPropertyChanged(nameof(IsEmpty));
-                Status = $"Registru salvat în {RegisterPath} (SHA-256 {sha}). Se folosește la următoarea analiză; fiecare caz își păstrează o copie și hash-ul în custodie. Modificarea este în jurnalul de audit al registrelor." + kept + RemindersNote(reminders.Count);
+                Status = $"Registru salvat în {RegisterPath} (SHA-256 {sha}). Se folosește la următoarea analiză; fiecare caz își păstrează o copie și amprenta ei în custodie. Modificarea este în jurnalul de audit al registrelor." + kept + RemindersNote(reminders.Count);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
