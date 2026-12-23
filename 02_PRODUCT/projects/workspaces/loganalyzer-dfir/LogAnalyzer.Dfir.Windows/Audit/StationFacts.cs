@@ -175,6 +175,8 @@ public sealed class StationFacts
     public List<string> AppInstallViolations { get; set; } = [];
     /// <summary>DE VERIFICAT notes about the installation date (see <see cref="LogAnalyzer.Dfir.Case.AppInstall.ToVerify"/>).</summary>
     public List<string> AppInstallToVerify { get; set; } = [];
+    /// <summary>What the application's audit says about earlier audits of this station that are gone (<see cref="LogAnalyzer.Dfir.Auth.EarlierAudit.WrittenIn"/>); check A16.</summary>
+    public List<string> EarlierAudits { get; } = [];
     /// <summary>Time of the first chained record of the application's audit chain; printed in the report next to the computed date.</summary>
     public DateTimeOffset? AppInstallChainFirstUtc { get; set; }
     /// <summary>Check A11: the previous anchor code checked against the application's audit log; null = not checked (the check is NEDETERMINAT).</summary>
@@ -277,6 +279,8 @@ public static class StationFactCollector
             facts.AppInstalledUtc = install.Utc; facts.AppInstallBasis = install.Basis; facts.AppInstallViolations.AddRange(install.Violations);
             facts.AppInstallToVerify.AddRange(install.ToVerify); facts.AppInstallChainFirstUtc = install.ChainFirstUtc;
         });
+        Try(facts, "Jurnalele de audit anterioare", () =>
+            facts.EarlierAudits.AddRange(LogAnalyzer.Dfir.Auth.EarlierAudit.WrittenIn(LogAnalyzer.Dfir.Case.AppInstallDate.DefaultAuditPath)));
         if (approvedSoftware is not null)
             Try(facts, "Programe aprobate (amprente SHA-256)", () => facts.SoftwareIntegrity = ApprovedSoftwareHasher.Collect(approvedSoftware, ct));
         Try(facts, "Conturi locale", () => facts.Accounts.AddRange(ReadAccounts()));

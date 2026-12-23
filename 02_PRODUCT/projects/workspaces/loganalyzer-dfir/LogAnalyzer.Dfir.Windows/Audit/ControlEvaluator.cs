@@ -667,7 +667,16 @@ public static partial class ControlEvaluator
     {
         const string title = "Data instalării aplicației față de controlul anterior";
         string Fmt(DateTimeOffset? t) => ReportClock.Stamp(t, "necunoscută");
-        string Id(LogAnalyzer.Dfir.Case.ChainIdentity? c) => c is null ? "necunoscută" : $"prima înregistrare {c.FirstKind} la {c.FirstWhenUtc}, amprenta {(c.FirstHash.Length > 16 ? c.FirstHash[..16] : c.FirstHash)}";
+        string Id(LogAnalyzer.Dfir.Case.ChainIdentity? c) => c is null ? "necunoscută" : $"prima înregistrare {c.FirstKind} la {When(c.FirstWhenUtc)}, amprenta {(c.FirstHash.Length > 16 ? c.FirstHash[..16] : c.FirstHash)}";
+        static string When(string utc) => DateTimeOffset.TryParse(utc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var t) ? ReportClock.Seconds(t) : utc;
+        bool Earlier()
+        {
+            if (f.EarlierAudits.Count == 0) return false;
+            Add(r, "A16", "Audit", title, ControlStatus.DeVerificat, "Un jurnal de audit anterior lipsește, cel puțin în parte.", f.EarlierAudits.Select(ReportClock.Localize),
+                "Întrebați administratorii stației când și de ce a fost șters, mutat sau înlocuit jurnalul (reinstalare, restaurare), cereți documentul care arată acest lucru și consemnați răspunsul în procesul-verbal. Fără o explicație dovedită, tratați stația ca incident de securitate.");
+            return true;
+        }
+        if (f.InstallAtPaperAnchor is not { Determinable: true, Recorded: true } && Earlier()) return;
         if (f.InstallAtPaperAnchor is not { } a) { Add(r, "A16", "Audit", title, ControlStatus.Nedeterminat, "Jurnalul aplicației nu a fost disponibil, deci starea de la controlul anterior nu s-a putut citi."); return; }
         if (!a.Determinable || !a.Recorded)
         {
@@ -690,6 +699,7 @@ public static partial class ControlEvaluator
                 "Tratați stația ca incident de securitate: un jurnal reinițializat poate muta data instalării și ascunde conectări și operații dinaintea lui.");
             return;
         }
+        if (Earlier()) return;                       // after the reinitialised chain: that NECONFORM is never hidden
         string chainNote = a.Chain is null ? " Identitatea jurnalului nu a fost înregistrată la controlul anterior, deci reinițializarea nu s-a putut verifica." : " Jurnalul aplicației este același ca la controlul anterior.";
         var tolerance = TimeSpan.FromDays(1);
         if (a.Utc is { } t0 && f.AppInstalledUtc is { } t1)
@@ -1872,8 +1882,8 @@ public static partial class ControlEvaluator
         var unprot = removable?.Where(v => v.ProtectionStatus == 0).ToList() ?? [];
         var unknownRem = removable?.Where(v => v.ProtectionStatus is null or 2).ToList() ?? [];
         var rdvText = deny ? "scrierea pe suporturi necriptate este blocată prin politică" : rdv == "" ? "politica de scriere nu a putut fi citită" : "politica nu blochează scrierea pe suporturi necriptate";
-        ControlStatus d02 = letters.Count == 0 ? (deny ? ControlStatus.Conform : rdv == "" ? ControlStatus.Nedeterminat : ControlStatus.DeVerificat)
-            : removable is null ? (deny ? ControlStatus.Conform : ControlStatus.Nedeterminat)
+        ControlStatus d02 = letters.Count == 0 ? (deny && removable is null && Failure(f, "Volume și BitLocker") is not null ? ControlStatus.DeVerificat : deny ? ControlStatus.Conform : rdv == "" ? ControlStatus.Nedeterminat : ControlStatus.DeVerificat)
+            : removable is null ? (deny ? ControlStatus.DeVerificat : ControlStatus.Nedeterminat)
             : unprot.Count > 0 ? (deny ? ControlStatus.Conform : ControlStatus.Neconform)
             : unknownRem.Count > 0 ? (deny ? ControlStatus.Conform : ControlStatus.DeVerificat) : ControlStatus.Conform;
         Add(r, "D02", "Dispozitive", "Suporturile amovibile conectate sunt criptate (BitLocker To Go)", d02,

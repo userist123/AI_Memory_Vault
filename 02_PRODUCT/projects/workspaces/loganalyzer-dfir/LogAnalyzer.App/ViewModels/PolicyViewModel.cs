@@ -78,7 +78,9 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _approvalReason = "";
         [ObservableProperty] private string _planSummary = "";
         [ObservableProperty] private bool _isBusy;
-        [ObservableProperty] private string _status = "Deschideți o politică (.lapolicy/.yaml/.json, Registry.pol, .inf, audit.csv, text LGPO sau backup GPO). Nimic nu se aplică fără aprobare și confirmarea planului.";
+        [ObservableProperty] private string _status = LogAnalyzer.UI.Services.LanguageLevelState.Instance.IsExpert
+            ? "Deschideți o politică (.lapolicy/.yaml/.json, Registry.pol, .inf, audit.csv, text LGPO sau backup GPO). Nimic nu se aplică fără aprobare și confirmarea planului."
+            : "Deschideți politica primită. Nimic nu se aplică fără aprobare și confirmarea planului.";
 
         /// <summary>No policy is open: the page then shows the "Ce este / de ce contează / primul pas" panel (row 17).</summary>
         public bool NothingOpen => _policy is null;

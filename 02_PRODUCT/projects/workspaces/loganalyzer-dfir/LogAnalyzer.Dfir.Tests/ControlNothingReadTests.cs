@@ -61,6 +61,37 @@ public class ControlNothingReadTests
     private static ControlCheck Check(StationFacts f, string id) => Assert.Single(ControlEvaluator.Evaluate(f).Checks, c => c.Id == id);
 
     [Fact]
+    public void Unread_volumes_are_not_conform_even_when_the_policy_blocks_writing()
+    {
+        var f = With(("BitLocker.RDVDenyWriteAccess", "1"));
+        Assert.Equal(ControlStatus.Conform, Check(f, "D02").Status);
+        f.Gaps.Add(new EvidenceGap("Volume și BitLocker", EvidenceStatus.Failed, "sursa nu răspunde", "", "", ""));
+        Assert.Equal(ControlStatus.DeVerificat, Check(f, "D02").Status);
+        f.RemovableDrivesNow.Add("E:");
+        Assert.Equal(ControlStatus.DeVerificat, Check(f, "D02").Status);
+    }
+
+    [Fact]
+    public void Unread_adapters_or_remembered_networks_alone_are_not_conform()
+    {
+        Assert.Equal(ControlStatus.Nedeterminat, Check(With(("Wlan.ProfileCount", "0")), "N03").Status);
+        var f = With(("Wifi.AdapterCount", "0"), ("Wlan.ProfileCount", "0"));
+        Assert.Equal(ControlStatus.Conform, Check(f, "N03").Status);
+        f.Gaps.Add(new EvidenceGap("Profiluri de rețea", EvidenceStatus.Failed, "sursa nu răspunde", "", "", ""));
+        Assert.Equal(ControlStatus.Nedeterminat, Check(f, "N03").Status);
+    }
+
+    [Fact]
+    public void An_unread_Application_log_alone_does_not_make_the_interventions_conform()
+    {
+        var f = Empty(StationPosture.Standalone, false);
+        f.InterventionRegister = [new() { Date = "2020-01-01" }];   // a register in use, nothing in the period
+        Assert.Equal(ControlStatus.DeVerificat, Check(f, "S08").Status);
+        f.Coverage.Add(new ChannelCoverage("Application", Now.AddDays(-90), 100, true, ""));
+        Assert.Equal(ControlStatus.Conform, Check(f, "S08").Status);
+    }
+
+    [Fact]
     public void No_adapter_beside_an_unread_adapter_list_is_not_conform()
     {
         Assert.Equal(ControlStatus.Nedeterminat, Check(With(("Net.AdapterCount", "0")), "N05").Status);

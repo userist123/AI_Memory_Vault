@@ -26,7 +26,7 @@
             </TextBlock>
             <TextBlock Text="{Binding AccessNotice}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
             <Border Style="{StaticResource PageRuleStyle}"/>
-            <StackPanel Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <StackPanel Visibility="{Binding IsEmptyAtLoad, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <ctrl:EmptyStateCard What="{x:Static vmx:EmptyStates.ProfileWhat}" Why="{x:Static vmx:EmptyStates.ProfileWhy}" Step="{x:Static vmx:EmptyStates.ProfileStep}"/>
             </StackPanel>
         </StackPanel>
@@ -45,12 +45,24 @@
                     <Button Content="Lipește în tabel" views:SimpleLevel.HideInSimple="True" Command="{Binding PasteCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,0"/>
                     <CheckBox Content="înlocuiește conținutul tabelului la import/lipire" views:SimpleLevel.HideInSimple="True" IsChecked="{Binding ReplaceOnImport}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                 </WrapPanel>
+                <!-- the errors stand beside „Salvează” -->
+                <StackPanel Margin="0,8,0,0">
+                    <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding Issues.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                    <TextBlock Text="Erori și avertismente (pe linii)" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}"/>
+                    <ListBox AutomationProperties.Name="Probleme ale profilului" ItemsSource="{Binding Issues}" MaxHeight="110" Background="Transparent" BorderThickness="0"/>
+                </StackPanel>
                 <WrapPanel Margin="0,8,0,0">
                     <TextBlock Text="Nivelul stației:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <ComboBox AutomationProperties.Name="Nivelul stației" ItemsSource="{x:Static vmx:ProcedureProfileViewModel.StationLevelChoices}" DisplayMemberPath="Display" SelectedValuePath="Name"
                               SelectedValue="{Binding StationLevel, Mode=TwoWay}" IsEnabled="{Binding CanEdit}" MinWidth="320"/>
                 </WrapPanel>
-                <TextBlock Text="{x:Static vmx:ProcedureProfileViewModel.StationLevelHelp}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock TextWrapping="Wrap" Margin="0,4,0,0">
+                    <TextBlock.Style><Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                        <Setter Property="Text" Value="{x:Static vmx:ProcedureProfileViewModel.StationLevelHelpSimple}"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Text" Value="{x:Static vmx:ProcedureProfileViewModel.StationLevelHelp}"/></DataTrigger></Style.Triggers>
+                    </Style></TextBlock.Style>
+                </TextBlock>
                 <TextBlock Text="Notificarea de utilizare (la autentificare):" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0"/>
                 <TextBox AutomationProperties.Name="Notificarea de utilizare afișată la autentificare" Text="{Binding SignInNotice, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                          MaxLength="{x:Static vmx:ProcedureProfileViewModel.SignInNoticeMaxLength}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="140"
@@ -64,13 +76,25 @@
                     <TextBox AutomationProperties.Name="Vechimea maximă a testului de restaurare, în zile" Text="{Binding BackupRestoreTestMaxAgeDaysText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              MaxLength="4" Width="70" IsEnabled="{Binding CanEdit}"/>
                 </WrapPanel>
-                <TextBlock Text="{x:Static vmx:ProcedureProfileViewModel.BackupLimitsHelp}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock TextWrapping="Wrap" Margin="0,4,0,0">
+                    <TextBlock.Style><Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                        <Setter Property="Text" Value="{x:Static vmx:ProcedureProfileViewModel.BackupLimitsHelpSimple}"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Text" Value="{x:Static vmx:ProcedureProfileViewModel.BackupLimitsHelp}"/></DataTrigger></Style.Triggers>
+                    </Style></TextBlock.Style>
+                </TextBlock>
                 <WrapPanel Margin="0,8,0,0">
                     <TextBlock Text="Vechimea maximă a instruirii (zile):" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBox AutomationProperties.Name="Vechimea maximă a instruirii utilizatorilor, în zile" Text="{Binding TrainingMaxAgeDaysText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              MaxLength="4" Width="70" IsEnabled="{Binding CanEdit}"/>
                 </WrapPanel>
-                <TextBlock Text="{x:Static vmx:ProcedureProfileViewModel.TrainingLimitHelp}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock TextWrapping="Wrap" Margin="0,4,0,0">
+                    <TextBlock.Style><Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                        <Setter Property="Text" Value="{x:Static vmx:ProcedureProfileViewModel.TrainingLimitHelpSimple}"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Text" Value="{x:Static vmx:ProcedureProfileViewModel.TrainingLimitHelp}"/></DataTrigger></Style.Triggers>
+                    </Style></TextBlock.Style>
+                </TextBlock>
                 <CheckBox Margin="0,8,0,0" Content="Mai multe secțiuni (sărbători legale, schimburi, rotirea jurnalelor, canale și destinații de transfer)" IsChecked="{Binding ShowMoreSections}"
                           Foreground="{StaticResource TextPrimaryBrush}" views:SimpleLevel.OnlyInSimple="True" AutomationProperties.Name="Mai multe secțiuni: arată și tabelele rar folosite"/>
                 <TextBlock Text="{Binding UnsavedNotice}" Foreground="{StaticResource CriticalBrush}" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
@@ -119,7 +143,7 @@
             </StackPanel>
         </Border>
 
-        <TabControl x:Name="ProfileTabs" AutomationProperties.Name="Tabelele profilului de proceduri" Grid.Row="2" ctrl:PageFill.MinHeight="360" ItemsSource="{Binding Tables}" SelectedItem="{Binding SelectedTable, Mode=TwoWay}" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
+        <TabControl x:Name="ProfileTabs" AutomationProperties.Name="Tabelele profilului de proceduri" Grid.Row="2" ctrl:PageFill.MinHeight="360" ItemsSource="{Binding Tables}" TabStripPlacement="Left" SelectedItem="{Binding SelectedTable, Mode=TwoWay}" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
             <TabControl.ItemContainerStyle>
                 <Style TargetType="TabItem" BasedOn="{StaticResource InspectorTabItemStyle}">
                     <Style.Triggers>
@@ -137,7 +161,10 @@
             </TabControl.ItemContainerStyle>
             <TabControl.ItemTemplate>
                 <DataTemplate>
-                    <TextBlock Text="{Binding Title}"/>
+                    <StackPanel MaxWidth="200" HorizontalAlignment="Left">
+                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding State}" FontSize="12" FontWeight="Normal" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    </StackPanel>
                 </DataTemplate>
             </TabControl.ItemTemplate>
             <TabControl.ContentTemplate>
@@ -155,32 +182,37 @@
         </TabControl>
 
         <Grid Grid.Row="3" Margin="0,8,0,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
-            <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,8,0">
+            <Border Style="{StaticResource ObsidianCardStyle}">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="Secțiuni" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4"/>
-                    <ItemsControl ItemsSource="{Binding SectionLines}">
+                    <ItemsControl ItemsSource="{Binding SectionLines}" Focusable="False">
                         <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="{StaticResource TextSecondaryBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </DockPanel>
-            </Border>
-            <Border Grid.Column="1" Style="{StaticResource ObsidianCardStyle}" MaxHeight="150">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="Erori și avertismente (pe linii)" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4"/>
-                    <ListBox AutomationProperties.Name="Probleme ale profilului" ItemsSource="{Binding Issues}" Background="Transparent" BorderThickness="0"/>
                 </DockPanel>
             </Border>
         </Grid>
         <Border Grid.Row="4" Style="{StaticResource ObsidianCardStyle}" Margin="0,8,0,0" DataContext="{Binding HashSets}">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="Seturi de amprente cunoscute" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                <TextBlock DockPanel.Dock="Top" Text="„Cunoscut-rău” produce o constatare gravă la investigație; „cunoscut-bun” doar etichetează proba (nu o declară curată). Importul se face din fișiere, fără rețea." TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,6"/>
+                <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,2,0,6">
+                    <TextBlock.Style><Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                        <Setter Property="Text" Value="Un fișier care apare într-o listă de fișiere periculoase este semnalat grav la investigație; unul dintr-o listă de fișiere cunoscute ca bune este doar etichetat (asta nu îl declară curat). Listele se aduc din fișiere, fără rețea."/>
+                        <Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Text" Value="„Cunoscut-rău” produce o constatare gravă la investigație; „cunoscut-bun” doar etichetează proba (nu o declară curată). Importul se face din fișiere, fără rețea."/></DataTrigger></Style.Triggers>
+                    </Style></TextBlock.Style>
+                </TextBlock>
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
                     <ComboBox AutomationProperties.Name="Categoria setului de importat" ItemsSource="{x:Static vmx:HashSetsViewModel.Categories}" SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" MinWidth="140" Margin="0,0,8,0"/>
                     <Button Content="Importă set…" Command="{Binding ImportCommand}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Importă set de amprente" Margin="0,0,8,0"/>
                     <Button Content="Elimină setul" Command="{Binding RemoveCommand}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Elimină setul de amprente ales"/>
                 </StackPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{x:Static vmx:HashSetsViewModel.CoverageNote}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" AutomationProperties.HelpText="Acoperirea seturilor de amprente"/>
+                <TextBlock TextWrapping="Wrap" Margin="0,0,0,6" DockPanel.Dock="Top" AutomationProperties.HelpText="Acoperirea seturilor de amprente">
+                    <TextBlock.Style><Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                        <Setter Property="Text" Value="Probele din caz se compară cu listele după amprenta lor. O listă fără amprente SHA-256 găsește mai puține potriviri."/>
+                        <Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Text" Value="{x:Static vmx:HashSetsViewModel.CoverageNote}"/></DataTrigger></Style.Triggers>
+                    </Style></TextBlock.Style>
+                </TextBlock>
                 <ListBox DockPanel.Dock="Bottom" AutomationProperties.Name="Seturi de amprente nefolosite și probleme" ItemsSource="{Binding Problems}" MaxHeight="90" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextPrimaryBrush}">
                     <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></ListBox.ItemTemplate>
                 </ListBox>

@@ -63,3 +63,24 @@ public sealed class WindowsAdminAccountTests
         }
     }
 }
+
+/// <summary>V12 (U5): an account that the register gives to several people is to be verified, also with valid clearances.</summary>
+public sealed class SharedRegisterAccountTests
+{
+    [Fact]
+    public void An_account_given_to_two_people_is_to_verify()
+    {
+        static UserRow Row(string person) => new() { Person = person, Accounts = "ana", Clearance = "SECRET", ClearanceValidTo = "2099-01-01", LastTraining = "2026-09-01", PledgeSigned = "2026-09-01" };
+        ControlCheck U07(params UserRow[] rows)
+        {
+            var f = new StationFacts { Host = "LAB-PC", PeriodStartUtc = new(2026, 9, 1, 0, 0, 0, TimeSpan.Zero), PeriodEndUtc = new(2026, 9, 30, 0, 0, 0, TimeSpan.Zero),
+                                       CollectedUtc = new(2026, 9, 30, 0, 0, 0, TimeSpan.Zero), UsersRegister = new UsersRegister { Rows = [.. rows] } };
+            f.Accounts.Add(new LocalAccount("ana", "S-1-5-21-1-2-3-1001", false, true, true, false, null, true, false, ""));
+            return ControlEvaluator.Evaluate(f).Checks.Single(c => c.Id == "U07");
+        }
+        Assert.Equal(ControlStatus.Conform, U07(Row("Ana Pop")).Status);
+        var two = U07(Row("Ana Pop"), Row("Ion Popescu"));
+        Assert.Equal(ControlStatus.DeVerificat, two.Status);
+        Assert.Contains(two.Evidence, e => e.Contains("la mai multe persoane: Ana Pop, Ion Popescu", StringComparison.Ordinal));
+    }
+}
