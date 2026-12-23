@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace LogAnalyzer.Dfir.Devices;
 
 /// <summary>
@@ -7,7 +5,8 @@ namespace LogAnalyzer.Dfir.Devices;
 /// </summary>
 public enum UsageStatus
 {
-    /// <summary>Exactly one user profile mounted this medium's volume (NTUSER MountPoints2). Says who mounted it, not the exact minute of this connection.</summary>
+    /// <summary>Exactly one user profile with a known owner mounted this medium's volume (NTUSER MountPoints2). Says who mounted it, not the exact minute of this connection.
+    /// A mount by a profile whose owner is not known is said in the reason.</summary>
     Direct,
     /// <summary>No profile mounted the volume, but exactly one interactive logon session was open when the medium arrived. An inference, not a proof.</summary>
     Inferred,
@@ -15,10 +14,13 @@ public enum UsageStatus
     Ambiguous,
     /// <summary>No data links any account to this connection.</summary>
     NotAttributable,
+    /// <summary>A profile mounted the volume, but the case does not say whose profile it is, and no session was open. A direct trace of use; the person stays unknown.</summary>
+    UnknownOwner,
 }
 
-/// <summary>MountPoints2 of one user profile: the profile mounted this volume GUID; <paramref name="LastWriteUtc"/> is the key's last write (its last use).</summary>
-public sealed record VolumeMount(string Account, string VolumeGuid, DateTimeOffset? LastWriteUtc);
+/// <summary>MountPoints2 of one user profile: the profile mounted this volume GUID; <paramref name="LastWriteUtc"/> is the key's last write (its last use).
+/// <paramref name="Account"/> is empty or <see cref="MediaUsageRules.UnknownProfile"/> when it is not known whose profile it is; <paramref name="EvidenceId"/> is the evidence that holds the profile's registry.</summary>
+public sealed record VolumeMount(string Account, string VolumeGuid, DateTimeOffset? LastWriteUtc, string EvidenceId = "");
 
 /// <summary>An interactive logon session (Security 4624 until 4634/4647). <paramref name="LogoffUtc"/> is null when no end was seen.</summary>
 public sealed record LogonSession(string Account, string LogonType, DateTimeOffset LogonUtc, DateTimeOffset? LogoffUtc);
@@ -54,6 +56,14 @@ public static class MediaUsageRules
     /// <summary>Interactive logon types: 2 = console, 10 = remote interactive (RDP), 11 = cached interactive. Service, batch and network logons are not people at the keyboard.</summary>
     public static readonly string[] InteractiveLogonTypes = ["2", "10", "11"];
 
+    /// <summary>What the registry parser writes as the account of a hive that did not come from a folder „Users\name”: not a name of a person.</summary>
+    public const string UnknownProfile = "profil necunoscut";
+
+    private static bool OwnerKnown(VolumeMount m) => m.Account.Trim() is { Length: > 0 } a && !a.Equals(UnknownProfile, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The volume GUID from its brace on: MountedDevices writes „\??\Volume{…}”, the profiles write „{…}”; it is one volume.</summary>
+    private static string Braced(string volume) => volume.IndexOf('{') is var at and > 0 ? volume[at..] : volume;
+
     /// <summary>
     /// Pairs logon and logoff records by logon id. A logoff pairs with the latest logon of the same id that precedes it.
     /// </summary>
@@ -83,10 +93,16 @@ public static class MediaUsageRules
     public static IReadOnlyList<ConnectionUsage> Attribute(string serial, IReadOnlyList<MediumConnection> connections,
         IReadOnlyDictionary<string, string> volumeToSerial, IReadOnlyList<VolumeMount> mounts, IReadOnlyList<LogonSession> sessions)
     {
-        var volumes = volumeToSerial.Where(kv => kv.Value.Equals(serial, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var mountedBy = mounts.Where(m => volumes.Contains(m.VolumeGuid)).ToList();
-        var mountUsers = mountedBy.Select(m => m.Account).Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList();
-        var lastUse = mountedBy.Where(m => m.LastWriteUtc is not null).OrderByDescending(m => m.LastWriteUtc).FirstOrDefault();
+        var volumes = volumeToSerial.Where(kv => kv.Value.Equals(serial, StringComparison.OrdinalIgnoreCase)).Select(kv => Braced(kv.Key)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var mountedBy = mounts.Where(m => volumes.Contains(Braced(m.VolumeGuid))).ToList();
+        var owned = mountedBy.Where(OwnerKnown).ToList();
+        var mountUsers = owned.Select(m => m.Account).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList();
+        var lastUse = owned.Where(m => m.LastWriteUtc is not null).OrderByDescending(m => m.LastWriteUtc).FirstOrDefault();
+        var strangers = mountedBy.Where(m => !OwnerKnown(m)).ToList();
+        // never „no profile mounted it” when the case only cannot tell: the link between the volume and the stick is missing, or no profile with mounted volumes was read
+        var noMount = volumes.Count == 0 ? "Windows nu a păstrat legătura dintre volumul stick-ului și seria lui (MountedDevices), deci nu se poate spune ce profil l-a montat."
+            : mounts.Count == 0 ? "Nu s-a citit nicio urmă despre volumele montate de profiluri (MountPoints2), deci nu se știe ce profil a montat volumul."
+            : "Niciunul dintre profilurile citite nu a montat volumul.";
 
         var result = new List<ConnectionUsage>();
         foreach (var c in connections.OrderBy(c => c.ConnectUtc))
@@ -96,38 +112,37 @@ public static class MediaUsageRules
                 var who = mountUsers[0];
                 var when = lastUse?.LastWriteUtc is { } w ? $" Ultima folosire a volumului în acest profil: {Fmt(w)}." : "";
                 result.Add(new(c, UsageStatus.Direct, mountUsers,
-                    $"Singurul profil de utilizator care a montat acest volum este „{who}” (registrul profilului, MountPoints2).{when} " +
-                    "Registrul nu arată ora conectării, deci nu dovedește că persoana era la stație în acel moment."));
+                    (strangers.Count == 0 ? $"Dintre profilurile citite, numai „{who}” a montat acest volum (registrul profilului, MountPoints2)." : $"Profilul „{who}” a montat acest volum (registrul profilului, MountPoints2).") +
+                    when + Also(strangers) + " Registrul nu arată ora conectării, deci nu dovedește că persoana era la stație în acel moment."));
                 continue;
             }
             if (mountUsers.Count > 1)
             {
                 result.Add(new(c, UsageStatus.Ambiguous, mountUsers,
-                    $"Mai multe profile de utilizator au montat acest volum: {string.Join(", ", mountUsers.Select(u => $"„{u}”"))}. " +
+                    $"Mai multe profile de utilizator au montat acest volum: {string.Join(", ", mountUsers.Select(u => $"„{u}”"))}.{Also(strangers)} " +
                     "Nu se poate stabili care a conectat stick-ul; toate conturile sunt trecute mai jos."));
                 continue;
             }
 
+            var mounted = strangers.Count > 0 ? Stranger(strangers) : noMount;
             var open = sessions.Where(s => InteractiveLogonTypes.Contains(s.LogonType) && s.LogonUtc <= c.ConnectUtc && (s.LogoffUtc is null || s.LogoffUtc >= c.ConnectUtc))
                                .Select(s => s.Account).Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList();
             if (open.Count == 1)
             {
                 result.Add(new(c, UsageStatus.Inferred, open,
-                    $"Nu există niciun profil care să fi montat volumul, dar doar contul „{open[0]}” avea o sesiune interactivă deschisă la conectare. " +
-                    "Este o presupunere probabilă, nu o dovadă."));
+                    $"{mounted} Doar contul „{open[0]}” avea o sesiune interactivă deschisă la conectare: că el a folosit stick-ul este o presupunere probabilă, nu o dovadă."));
             }
             else if (open.Count > 1)
             {
                 result.Add(new(c, UsageStatus.Ambiguous, open,
-                    $"Nu există profil care să fi montat volumul și mai multe conturi aveau sesiune interactivă deschisă la conectare: {string.Join(", ", open.Select(u => $"„{u}”"))}. " +
+                    $"{mounted} Mai multe conturi aveau sesiune interactivă deschisă la conectare: {string.Join(", ", open.Select(u => $"„{u}”"))}. " +
                     "Nu se poate stabili cine a conectat stick-ul."));
             }
             else
             {
-                result.Add(new(c, UsageStatus.NotAttributable, [],
-                    volumes.Count == 0
-                        ? "Windows nu a păstrat legătura dintre volumul stick-ului și seria lui (MountedDevices) și nu există sesiune interactivă deschisă la conectare. Nu există date pentru atribuire."
-                        : "Nu există profil care să fi montat volumul și nicio sesiune interactivă deschisă la conectare. Nu există date pentru atribuire."));
+                result.Add(strangers.Count > 0
+                    ? new(c, UsageStatus.UnknownOwner, [], $"{mounted} Nu s-a găsit nicio sesiune interactivă deschisă la conectare.")
+                    : new(c, UsageStatus.NotAttributable, [], $"{mounted} Nu s-a găsit nicio sesiune interactivă deschisă la conectare. Nu există date pentru atribuire."));
             }
         }
         return result;
@@ -192,11 +207,30 @@ public static class MediaUsageRules
         return -1;
     }
 
+    /// <summary>„Un profil al cărui titular nu este cunoscut (EV-000018) a montat volumul la …; stabiliți al cui este.”: a direct trace of use, the person stays unknown.</summary>
+    private static string Stranger(IReadOnlyList<VolumeMount> mounts) =>
+        Several(mounts) ? $"Mai multe profiluri ale căror titulari nu sunt cunoscuți{Evidence(mounts)} au montat volumul{LastMount(mounts)}; stabiliți ale cui sunt."
+            : $"Un profil al cărui titular nu este cunoscut{Evidence(mounts)} a montat volumul{LastMount(mounts)}; stabiliți al cui este.";
+
+    /// <summary>The same beside a profile whose owner is known: it may be a second copy of that profile, or another person's. "" without such a mount.</summary>
+    private static string Also(IReadOnlyList<VolumeMount> mounts) =>
+        mounts.Count == 0 ? ""
+            : Several(mounts) ? $" Volumul a fost montat și de mai multe profiluri ale căror titulari nu sunt cunoscuți{Evidence(mounts)}{LastMount(mounts)}; stabiliți ale cui sunt."
+            : $" Volumul a fost montat și de un profil al cărui titular nu este cunoscut{Evidence(mounts)}{LastMount(mounts)} (poate fi o altă copie a aceluiași profil sau profilul altei persoane); stabiliți al cui este.";
+
+    /// <summary>A profile names a volume once: the same volume twice is two profiles.</summary>
+    private static bool Several(IReadOnlyList<VolumeMount> mounts) => mounts.GroupBy(m => Braced(m.VolumeGuid), StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1);
+
+    private static string LastMount(IReadOnlyList<VolumeMount> mounts) => mounts.Max(m => m.LastWriteUtc) is { } t ? $"{(mounts.Count > 1 ? ", ultima dată" : "")} la {Fmt(t)}" : "";
+
+    private static string Evidence(IReadOnlyList<VolumeMount> mounts) =>
+        mounts.Select(m => m.EvidenceId).Where(e => e.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } ids ? $" ({string.Join(", ", ids)})" : "";
+
     private static string NormalizeLetter(string s)
     {
         s = s.Trim().TrimEnd(':');
         return s.Length == 1 && char.IsAsciiLetter(s[0]) ? char.ToUpperInvariant(s[0]).ToString() : "";
     }
 
-    private static string Fmt(DateTimeOffset t) => t.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+    private static string Fmt(DateTimeOffset t) => LogAnalyzer.Dfir.Language.CaseClock.At(t);
 }

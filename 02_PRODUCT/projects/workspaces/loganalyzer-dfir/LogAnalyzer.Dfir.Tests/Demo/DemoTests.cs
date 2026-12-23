@@ -1,5 +1,6 @@
 using System.Text;
 using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Registers;
 using LogAnalyzer.Dfir.Tests.Synthetic;
@@ -41,6 +42,7 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
 {
     private static readonly IReadOnlyDictionary<string, string> Manifest = new Dictionary<string, string>
     {
+         ["Users/operator.demo/NTUSER.DAT"] = "01157177899E19843CE0CB9B3ED9E0F63BF9508AECB2BCDEF5E07B5D1D34CBA8",
          ["documente-recente/5f7b5f1e01b83767.automaticDestinations-ms"] = "72C93F7770ED48BA9E8FB9FE5D0653459DC6F6DE089E25F5778B92654AB4D0AA",
          ["documente-recente/Raport-activitate.lnk"] = "FFF3690184BC6741F8DBBC7A9E103B3EDDC2C1A853E35683C7A54256D71A90CD",
          ["documente-recente/Situatie_lunara.pdf.lnk"] = "CAD2FC78D3CF1B6C4877031BAE386B1472E9330721613622EF89874E06C5DFB8",
@@ -60,7 +62,6 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
          ["prefetch/SPLWOW64.EXE-1A2B0002.pf"] = "AB36F135F5D3BE36F866BA111F59C10CD4EF71E29422506E01735579F39F0C53",
          ["prefetch/TIWORKER.EXE-1A2B0003.pf"] = "0F4E870D754A97DEFB3418FD377E960D6FC45C920BE165AB89AB162C727338C7",
          ["prefetch/WINWORD.EXE-1A2B0001.pf"] = "71A6CEAA993C3BDEE673446ABD5C34B4CAFD018C003AF9F8AA7609504580B5BC",
-         ["registru-windows/NTUSER.DAT"] = "01157177899E19843CE0CB9B3ED9E0F63BF9508AECB2BCDEF5E07B5D1D34CBA8",
          ["registru-windows/SOFTWARE"] = "E19D1A6ACFE6358B310A54C1EAFBF3DE94791B5335B508C47C27806EF7CA98AB",
          ["registru-windows/SYSTEM"] = "2EBF14B1A1FF8FED8764FCE54A7FB68306D38E35A9BDB99E4B2940A5D18BD4D4",
          ["sarcini-programate/SincronizareDemo"] = "38315114DA0807C3D35F9464EF9DDA90A44CD3297D59AC15773CF6D0C34263A5",
@@ -164,6 +165,18 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         Assert.DoesNotContain("Posibil, dar nesigur", demo.PdfText);
     }
 
+    /// <summary>The user's registry holds the mount of both sticks: the report names the profile and never says that no profile mounted them (tester T5, point 3).</summary>
+    [Fact]
+    public void The_profile_that_mounted_the_sticks_is_named_from_the_registry()
+    {
+        Assert.Contains(demo.Result.Timeline, e => e.Source == "MountPoints2" && e.Fields.GetValueOrDefault("Account") == S.User);
+        var usage = demo.Result.Findings.Where(f => f.RuleId == "MEDIA-USAGE").ToList();
+        Assert.Equal(2, usage.Count);
+        Assert.All(usage, f => Assert.Contains($"numai „{S.User}” a montat acest volum", f.Description));
+        Assert.DoesNotContain("Nu există niciun profil", demo.PdfText);
+        Assert.DoesNotContain("profil necunoscut", demo.PdfText);
+    }
+
     /// <summary>What the seller reads out must be what the buyer sees.</summary>
     [Fact]
     public void The_numbers_in_the_sellers_guide_are_those_of_the_package()
@@ -174,7 +187,8 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         var guide = File.ReadAllText(Path.Combine(dir.FullName, "docs", "vanzare", "GHID_DEMONSTRATIE.md"));
         var found = demo.Result.Findings;
         int In(StandardState s) => found.Count(f => f.Verification.State == s);
-        var verdict = $"{In(StandardState.Verified)} coroborate, {In(StandardState.Supported)} susținute, {In(StandardState.Unproven)} nedemonstrate";
+        var verdict = string.Join(", ", RoText.Count(In(StandardState.Verified), "coroborată", "coroborate"), RoText.Count(In(StandardState.Supported), "susținută", "susținute"),
+            RoText.Count(In(StandardState.Unproven), "nedemonstrată", "nedemonstrate"));
         Assert.Equal(0, In(StandardState.Unknown));   // the report leaves out a state that no finding has, and the guide says that there is none
         Assert.Contains(verdict, demo.PdfText);
         Assert.Contains(verdict, guide);
