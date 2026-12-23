@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.IO;
+using System.Text;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Infrastructure.Services;
 using Microsoft.Data.Sqlite;
@@ -7,8 +9,10 @@ using Xunit;
 namespace LogAnalyzer.App.Tests;
 
 /// <summary>
-/// The events and the timeline are searched outside SQL. Every answer has to be the one version 1.0.0 gave: the same rows go into a database of each version and both are asked the
-/// same questions (letters in both cases, Romanian letters, the wildcards and quotes of SQL, characters SQLite reads in its own way, all filters of the page).
+/// The events and the timeline are searched outside SQL. The same rows go into a database of version 1.0.0 and into one of today and both are asked the same questions (letters in both
+/// cases, Romanian letters, the wildcards and quotes of SQL, all filters of the page): the filters, the order and the pages have to be those of version 1.0.0. What "holds the text" means
+/// changed since: capitals and diacritics do not matter, % and _ are characters, the fields of an event are searched too. The old database gets that meaning as its LIKE, written here a
+/// second time in the plainest way (<see cref="Holds"/>).
 /// </summary>
 public sealed class DatabaseSearchResultsTests : IDisposable
 {
@@ -19,7 +23,43 @@ public sealed class DatabaseSearchResultsTests : IDisposable
 
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
 
-    // İ and the Kelvin sign are i and k in a comparison that knows Unicode; U+FFFE, U+FFFF and half a surrogate pair are U+FFFD for SQLite; it stops at a NUL
+    // ---- today's meaning, for the old database. It ends a text at its first NUL, so there a NUL is another character; and it has no fields, so they stand after the text of the event.
+
+    private const char Nul = '\uE000', Fields = '\uE002', NoText = '\uE003';
+
+    private static string Plain(string text) => string.Concat(text.EnumerateRunes()
+        .SelectMany(r => (r.Value is 0xFFFE or 0xFFFF ? r.ToString() : r.ToString().Normalize(NormalizationForm.FormD)).EnumerateRunes().Where(p => Rune.GetUnicodeCategory(p) != UnicodeCategory.NonSpacingMark))
+        .Select(r => Rune.ToLowerInvariant(r).ToString()));
+
+    private static bool Holds(string pattern, string? value)
+    {
+        var typed = Plain(pattern[1..^1].Split(Nul)[0]);
+        return value is not null && typed.Length > 0 && Plain(value).Contains(typed, StringComparison.Ordinal);
+    }
+
+    private static DatabaseOfVersion100 Old(string dir) => new(dir, Key, connection => connection.CreateFunction("like", (string pattern, string? value) => Holds(pattern, value)));
+
+    private static string? In(string? text) => text?.Replace('\0', Nul);
+    private static string? Out(string? text) => text?.Replace(Nul, '\0');
+
+    private static ParsedEvent In(ParsedEvent e) => new()
+    {
+        EventId = e.EventId, TimeCreated = e.TimeCreated, ProviderName = In(e.ProviderName), Level = e.Level, MachineName = e.MachineName, XmlData = In(e.XmlData), OfficialDescription = In(e.OfficialDescription),
+        TacticalExample = e.TacticalExample, ReferenceUrl = e.ReferenceUrl, PotentialCriticality = e.PotentialCriticality,
+        Message = (In(e.Message) ?? NoText.ToString()) + (string.IsNullOrEmpty(e.XmlData) ? "" : Fields + In(e.XmlData)!["<Event>".Length..^"</Event>".Length]),
+    };
+
+    private static ParsedEvent Out(ParsedEvent e)
+    {
+        var text = e.Message!.Split(Fields)[0];
+        (e.ProviderName, e.XmlData, e.OfficialDescription, e.Message) = (Out(e.ProviderName), Out(e.XmlData), Out(e.OfficialDescription), text.Length == 1 && text[0] == NoText ? null : Out(text));
+        return e;
+    }
+
+    private static TimelineItem In(TimelineItem t) => new() { Timestamp = t.Timestamp, Source = t.Source, Category = In(t.Category)!, Severity = t.Severity, MitreTags = t.MitreTags, UserOrHost = t.UserOrHost, Description = In(t.Description)! };
+    private static TimelineItem Out(TimelineItem t) { (t.Category, t.Description) = (Out(t.Category)!, Out(t.Description)!); return t; }
+
+    // İ and the Kelvin sign are i and k in a comparison that knows Unicode; U+FFFE, U+FFFF and half a surrogate pair are no characters
     private static readonly string[] Words =
     [
         "logon", "Logon", "LOGON", "winword.exe", "raport_42", "raport 42", "raportX42", "100%", "100 %", "Ștefan", "ștefan", "Ştefan", "ȚURCANU", "Țurcanu", "Ţurcanu", "ăâîșț", "ĂÂÎȘȚ",
@@ -89,18 +129,18 @@ public sealed class DatabaseSearchResultsTests : IDisposable
 
     [Theory]
     [InlineData(1)]      // more seeds when this code changes: 14 were run for each when it was written
-    public void Every_search_filter_and_page_of_the_events_gives_the_rows_of_version_1_0_0(int seed)
+    public void Every_search_filter_and_page_of_the_events_gives_the_rows_that_hold_the_text(int seed)
     {
         var r = new Random(seed);
         var now = DateTime.UtcNow;
-        DatabaseOfVersion100 old = new(OldDir, Key); old.InitializeDatabase();
+        var old = Old(OldDir); old.InitializeDatabase();
         DatabaseService db = new(NewDir, Key); db.InitializeDatabase();
         var texts = new List<string>();
         foreach (var count in new[] { 1, 254, 255, 256, 3, 531 })                // blocks hold 255 rows
         {
             var rows = Events(r, count, now);
             texts.AddRange(rows.Select(e => e.Message).Concat(rows.Select(e => e.ProviderName)).OfType<string>().Where(t => t.Length > 0));
-            old.SaveEvents(rows); db.SaveEvents(rows);
+            old.SaveEvents(rows.Select(In)); db.SaveEvents(rows);
         }
         Assert.Equal(old.GetUniqueHostsCount(), db.GetUniqueHostsCount());
         var hits = 0;
@@ -108,11 +148,11 @@ public sealed class DatabaseSearchResultsTests : IDisposable
         {
             var ids = Pick(r, null, null, null, [], [4624, 1], new List<int> { 7045, 99999 });
             var asked = $"\"{search?.Replace("\0", "<NUL>")}\" ({string.Join(",", search?.Select(c => ((int)c).ToString("X4")) ?? [])}), ids {(ids is null ? "-" : string.Join(",", ids))}";
-            var expected = old.GetEventsCount(search!, null!, ids!);
-            Assert.True(expected == db.GetEventsCount(search!, null!, ids!), $"{asked}: {expected} rows in version 1.0.0, now {db.GetEventsCount(search!, null!, ids!)}");
+            var expected = old.GetEventsCount(In(search)!, null!, ids!);
+            Assert.True(expected == db.GetEventsCount(search!, null!, ids!), $"{asked}: {expected} rows expected, now {db.GetEventsCount(search!, null!, ids!)}");
             foreach (var (limit, offset) in PagesOf(r, expected))
             {
-                List<string> before = [.. old.GetEvents(limit, offset, search!, null!, ids!).Select(Row)], after = [.. db.GetEvents(limit, offset, search!, null!, ids!).Select(Row)];
+                List<string> before = [.. old.GetEvents(limit, offset, In(search)!, null!, ids!).Select(e => Row(Out(e)))], after = [.. db.GetEvents(limit, offset, search!, null!, ids!).Select(Row)];
                 Assert.True(before.SequenceEqual(after), $"{asked}, {limit} rows from {offset}:\n{string.Join("\n", before)}\n--- now\n{string.Join("\n", after)}");
             }
             if (expected > 0 && expected < 1300 && !string.IsNullOrWhiteSpace(search)) hits++;
@@ -122,28 +162,28 @@ public sealed class DatabaseSearchResultsTests : IDisposable
 
     [Theory]
     [InlineData(1)]      // more seeds when this code changes: 14 were run for each when it was written
-    public void Every_search_filter_and_page_of_the_timeline_gives_the_rows_of_version_1_0_0(int seed)
+    public void Every_search_filter_and_page_of_the_timeline_gives_the_rows_that_hold_the_text(int seed)
     {
         var r = new Random(seed);
         var now = DateTime.UtcNow;
-        DatabaseOfVersion100 old = new(OldDir, Key); old.InitializeDatabase();
+        var old = Old(OldDir); old.InitializeDatabase();
         DatabaseService db = new(NewDir, Key); db.InitializeDatabase();
         var texts = new List<string>();
         foreach (var count in new[] { 255, 2, 511, 254, 278 })
         {
             var rows = Items(r, count, now);
             texts.AddRange(rows.Select(t => t.Description).Concat(rows.Select(t => t.Category)).Where(t => t.Length > 0));
-            old.SaveTimeline(rows); db.SaveTimeline(rows);
+            old.SaveTimeline(rows.Select(In)); db.SaveTimeline(rows);
         }
         var hits = 0;
         foreach (var search in Asked(r, texts))
         {
             var asked = $"\"{search?.Replace("\0", "<NUL>")}\" ({string.Join(",", search?.Select(c => ((int)c).ToString("X4")) ?? [])})";
-            var expected = old.GetTimelineCount(search!);
-            Assert.True(expected == db.GetTimelineCount(search!), $"{asked}: {expected} rows in version 1.0.0, now {db.GetTimelineCount(search!)}");
+            var expected = old.GetTimelineCount(In(search)!);
+            Assert.True(expected == db.GetTimelineCount(search!), $"{asked}: {expected} rows expected, now {db.GetTimelineCount(search!)}");
             foreach (var (limit, offset) in PagesOf(r, expected))
             {
-                List<string> before = [.. old.GetTimeline(limit, offset, search!).Select(Row)], after = [.. db.GetTimeline(limit, offset, search!).Select(Row)];
+                List<string> before = [.. old.GetTimeline(limit, offset, In(search)!).Select(t => Row(Out(t)))], after = [.. db.GetTimeline(limit, offset, search!).Select(Row)];
                 Assert.True(before.SequenceEqual(after), $"{asked}, {limit} rows from {offset}:\n{string.Join("\n", before)}\n--- now\n{string.Join("\n", after)}");
             }
             if (expected > 0 && expected < 1300 && !string.IsNullOrWhiteSpace(search)) hits++;
@@ -154,26 +194,27 @@ public sealed class DatabaseSearchResultsTests : IDisposable
     [Fact]
     public void A_text_matches_exactly_when_sqlite_says_that_it_is_like_it()
     {
-        // short texts over few characters, so that wildcards, ends, repeated letters and characters of several bytes meet in every way
-        string[] characters = ["a", "A", "b", "ș", "Ș", "😀", "\uFFFD", "\uFFFE", "\uFFFF", "\uD83D", "\0"], wild = ["%", "_", .. characters, "a", "b", "%", "_"];
+        // short texts over few characters, so that signs, ends, repeated letters and characters of several bytes meet in every way; what a person types is escaped for LIKE. SQLite knows only
+        // the capitals of A-Z and ends a text at a NUL: the letters where it differs are in SearchMeaningTests
+        string[] characters = ["a", "A", "b", "ș", "😀", "\uFFFD", "\uD83D", "%", "_", "\\", "[", "]"];
         var r = new Random(5);
         SQLitePCL.Batteries_V2.Init();
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT $value LIKE $pattern";
+        command.CommandText = "SELECT $value LIKE $pattern ESCAPE '\\'";
         var value = command.Parameters.Add("$value", SqliteType.Text);
         var pattern = command.Parameters.Add("$pattern", SqliteType.Text);
         int matched = 0;
         for (var i = 0; i < 60_000; i++)
         {
-            string text = string.Concat(Enumerable.Range(0, r.Next(9)).Select(_ => Pick(r, characters))), typed = string.Concat(Enumerable.Range(0, r.Next(7)).Select(_ => Pick(r, wild)));
-            (value.Value, pattern.Value) = (text, $"%{typed}%");
+            string text = string.Concat(Enumerable.Range(0, r.Next(12)).Select(_ => Pick(r, characters))), typed = string.Concat(Enumerable.Range(0, 1 + r.Next(3)).Select(_ => Pick(r, characters)));
+            (value.Value, pattern.Value) = (text, $"%{typed.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%");
             var expected = Convert.ToInt64(command.ExecuteScalar()) == 1;
             Assert.True(expected == new LikePattern(typed).Matches(text), $"text {Codes(text)}, typed {Codes(typed)}: SQLite says {expected}");
             if (expected) matched++;
         }
-        Assert.InRange(matched, 10_000, 50_000);
+        Assert.InRange(matched, 5_000, 50_000);
         static string Codes(string text) => string.Join(' ', text.Select(c => ((int)c).ToString("X4")));
     }
 }

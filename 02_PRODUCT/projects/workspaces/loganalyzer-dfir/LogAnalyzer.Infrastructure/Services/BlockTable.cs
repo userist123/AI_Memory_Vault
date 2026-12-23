@@ -16,7 +16,8 @@ namespace LogAnalyzer.Infrastructure.Services
     /// <param name="Shown">The texts that are only shown.</param>
     /// <param name="Severity">The column of <paramref name="Few"/> the severity filter compares.</param>
     /// <param name="Searched">The columns of <paramref name="Few"/> a search looks in besides the text and the number.</param>
-    internal sealed record BlockColumns(string Table, string Time, string? Number, string[] Few, string Text, string[] Shown, string Severity, string[] Searched);
+    /// <param name="Xml">The place in <paramref name="Shown"/> of the XML whose fields a search looks in too; -1 = there is none.</param>
+    internal sealed record BlockColumns(string Table, string Time, string? Number, string[] Few, string Text, string[] Shown, string Severity, string[] Searched, int Xml = -1);
 
     /// <summary>What a page asks for. Null, or no number, = no such filter; <paramref name="Since"/> is the oldest instant (UTC ticks).</summary>
     internal sealed record BlockFilter(string? Text, IReadOnlyList<string>? Severities, IReadOnlyCollection<int> Numbers, long Since)
@@ -209,8 +210,18 @@ namespace LogAnalyzer.Infrastructure.Services
                 {
                     using var part = new RowBlocks.Unpacked(parts.Read(_texts, head.No));
                     var texts = new RowBlocks.TextColumns(part.Content, head.Ticks.Length, 1);
-                    LikePattern.Fold(part.Content[texts.Starts(0)[0]..]);
-                    text!.Mark(part.Content, texts.Starts(0), texts.Lengths(0), hit);
+                    using var folded = new FoldedTexts(part.Content, texts.Starts(0), texts.Lengths(0));
+                    text!.Mark(folded, hit);
+                    open = false;
+                    for (var r = 0; r < head.Ticks.Length && !open; r++) open = pass[r] && !hit[r];
+                }
+                if (open && columns.Xml >= 0)
+                {
+                    stop.ThrowIfCancellationRequested();
+                    using var part = new RowBlocks.Unpacked(parts.Read(_shown, head.No));
+                    var texts = new RowBlocks.TextColumns(part.Content, head.Ticks.Length, columns.Shown.Length);
+                    using var folded = new FoldedTexts(part.Content, texts.Starts(columns.Xml), texts.Lengths(columns.Xml));
+                    text!.MarkFields(folded, pass, hit);
                 }
                 for (var r = 0; r < head.Ticks.Length; r++)
                     if (pass[r] && hit[r]) bits[b * 4 + (r >> 6)] |= 1UL << (r & 63);
