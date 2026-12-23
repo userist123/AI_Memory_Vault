@@ -1,5 +1,5 @@
 # todo-claude-loganalyzer-mvp
-STATUS: IN_PROGRESS        UPDATED: 2026-12-23T22:35:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-23T23:25:00Z
 TASK: owner order 2026-12-21: bring LogAnalyzer to a sellable MVP (protected, working, installable, documented); on 2026-12-22 he asked for heavy commands in Rust,
 a research of what each component lacks, a check of menu and options, and many parallel agents, with a pause whenever the 5-hour usage limit is hit.
 BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open) into `main`; it contains all of PR #370 (head e0f756996)    BASE: main f117fc1f5
@@ -22,6 +22,7 @@ BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open) into `main`; it conta
   translated), whose findings W11-1 to W11-5 are repaired; R25 read those repairs, its eleven findings are repaired in bce49a83d;
   R26 (the last review) and D31 (the last reading of the documents) are repaired in 0b2e61719.
 - Night of 2026-12-23: „prima instalare” of a stick is read from DEVPKEY 0065 (29f0ef77c); 0064 is the last installation. Found while writing 1.1.
+- Version 1.1 (new sources of evidence) is written on a branch of its own with its own pull request (owner's yes on the card, 2026-12-23 22:35Z); 1.0.0 stays as it is.
 - Register: 424 rows, 8 open, none critical or high, all for the owner. The 19 checks and the verdict: `SECURITY_AUDIT.md`.
 
 ## Verification
@@ -31,6 +32,9 @@ BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open) into `main`; it conta
   Windows reader: 128 logs, 74,250 of 74,250 records identical; Security log of 15,579 records 0.04 s against 0.79 s.
 - Two speed tests failed once on Windows (811b158d3): the build machine was thirty times slower for a moment and the tests counted the waiting too. The tests that limit
   pure computation now use `LogAnalyzer.Dfir.Tests/WorkClock.cs` (processor time of the thread); under 40 busy loops the old clock failed 9 of 44, the new one none.
+- The Windows run of 9f6e57763 had four red tests of 12,358, repaired in 1dc138a2c: a wrong default in the new test of the USB dates; page 1 of the short report pushed over
+  by one line when the report is made between midnight and two (both dates are written then); a speed test on the wall clock; a reader tested with a quarter of the
+  patience of the product. The customer run on Windows 11 took a firewall text of the station for one of the application.
 - Linux: the touched classes run at every merge; no failure outside the lists that need Windows. The truth is the Windows CI.
 - `main` accepts a pull request only with the checks `boundaries` and `enforce` green. `enforce` runs the whole Python suite and two secret scans, and only on pull
   requests into `main`: it was red on #370 since November (rule catalog test) and had never run on this branch. Repaired here: catalog test follows constants (139 rules,
