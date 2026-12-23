@@ -39,6 +39,30 @@
         <Style x:Key="TwoLineTextStyle" TargetType="TextBlock" BasedOn="{StaticResource ThreeLineTextStyle}">
             <Setter Property="MaxHeight" Value="36"/>
         </Style>
+        <!-- one day of a source on the map of „Acoperire în timp” (T10-17): white and outlined without records; with records at least 3:1 darker than white, and a sign that needs no colours -->
+        <Style x:Key="CoverageDayStyle" TargetType="Border">
+            <Setter Property="Width" Value="11"/>
+            <Setter Property="Height" Value="18"/>
+            <Setter Property="Margin" Value="0,0,1,0"/>
+            <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Level}" Value="1"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background"><Setter.Value><SolidColorBrush Color="{StaticResource EvidenceAccentColor}" Opacity="0.75"/></Setter.Value></Setter></DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="2"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background"><Setter.Value><SolidColorBrush Color="{StaticResource EvidenceAccentColor}" Opacity="0.83"/></Setter.Value></Setter></DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="3"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background"><Setter.Value><SolidColorBrush Color="{StaticResource EvidenceAccentColor}" Opacity="0.91"/></Setter.Value></Setter></DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="4"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="{StaticResource EvidenceAccentBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsGap}" Value="True"><Setter Property="BorderBrush" Value="{StaticResource WarningBrush}"/><Setter Property="BorderThickness" Value="1.5"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="CoverageMarkStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
+            <Style.Triggers><DataTrigger Binding="{Binding IsGap}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/></DataTrigger></Style.Triggers>
+        </Style>
         <!-- what a table hides on a narrow window (CaseTableLayout) -->
         <Style x:Key="HiddenColumnsStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{StaticResource FontSizeMetadata}"/>
@@ -664,7 +688,8 @@
                     <TextBlock DockPanel.Dock="Top" Text="{Binding CoverageLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding CoverageAxis}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6"/>
                     <TextBlock DockPanel.Dock="Top" Text="{x:Static cov:CoverageTimeline.Legend}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <DockPanel DockPanel.Dock="Bottom"><TextBlock DockPanel.Dock="Top" Text="Lacune posibile:" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,2"/><ListBox ItemsSource="{Binding CoverageGapLines}" MaxHeight="120" Margin="0,6,0,0" AutomationProperties.Name="Lacune posibile în acoperire">
+                    <DockPanel DockPanel.Dock="Bottom"><TextBlock DockPanel.Dock="Top" Text="{Binding CoverageGapTitle}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,2"/><ListBox ItemsSource="{Binding CoverageGapLines}" MaxHeight="120" Margin="0,6,0,0" AutomationProperties.Name="Lacune posibile în acoperire">
+                        <ListBox.Style><Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}"><Style.Triggers><DataTrigger Binding="{Binding CoverageGapLines.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ListBox.Style>
                         <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate></ListBox.ItemTemplate>
                     </ListBox></DockPanel>
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
@@ -672,25 +697,13 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,1" AutomationProperties.Name="{Binding Source}">
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Source}" Width="190" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" ToolTip="{Binding Source}"/>
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Totals}" Width="70" TextAlignment="Right" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"/>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Source}" Width="270" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" ToolTip="{Binding SourceTip}"/>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Totals}" Width="70" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"/>
                                         <ItemsControl ItemsSource="{Binding Cells}">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Border Width="9" Height="16" Margin="0,0,1,0" ToolTip="{Binding Tooltip}"
-                                                            Background="{Binding Level, Converter={x:Static local:CoverageLevelBrushConverter.Instance}}">
-                                                        <Border.Style>
-                                                            <Style TargetType="Border">
-                                                                <Setter Property="BorderThickness" Value="0"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsGap}" Value="True">
-                                                                        <Setter Property="BorderBrush" Value="{StaticResource WarningBrush}"/><Setter Property="BorderThickness" Value="1.5"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                    </Border>
+                                                    <Border Style="{StaticResource CoverageDayStyle}" ToolTip="{Binding Tooltip}"><TextBlock Text="{Binding Mark}" Style="{StaticResource CoverageMarkStyle}"/></Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>

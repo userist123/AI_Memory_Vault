@@ -1,8 +1,11 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.UI.ViewModels;
 using Xunit;
 
 namespace LogAnalyzer.App.Tests;
@@ -36,5 +39,52 @@ public sealed class CasePageWave19Tests
         Assert.Contains("cell.Focus();", focus);
         Assert.True(focus.IndexOf("UpdateLayout", StringComparison.Ordinal) < focus.IndexOf("GetCellContent", StringComparison.Ordinal), "the row has no cell before it is drawn");
         Assert.Equal("Findings_KeyDown", Of(CaseTableLayoutTests.Named(Page, "FindingsGrid"), "PreviewKeyDown"));
+    }
+
+    // ---- T10-17
+
+    private static double Luminance((double R, double G, double B) c)
+    {
+        static double Linear(double v) => v / 255 is var x && x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4);
+        return 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
+    }
+
+    /// <summary>The contrast of a colour of the theme, laid with this opacity over the white of the page, against that white.</summary>
+    private static double OnWhite(string colorKey, double opacity)
+    {
+        var hex = Regex.Match(Source("Themes", "Tokens", "ColorTokens.xaml"), $"<Color x:Key=\"{colorKey}\">#([0-9A-Fa-f]{{6}})</Color>").Groups[1].Value;
+        double Part(int at) => 255 * (1 - opacity) + opacity * int.Parse(hex.AsSpan(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return 1.05 / (Luminance((Part(0), Part(2), Part(4))) + 0.05);
+    }
+
+    /// <summary>A day with records and an empty one were 1.12 to 1 apart (measured on the picture): the map could not be read.</summary>
+    [Fact]
+    public void A_day_with_records_is_clearly_darker_than_an_empty_one_and_has_a_sign()
+    {
+        var day = Page.Descendants().Single(e => e.Name.LocalName == "Style" && e.Attributes().Any(a => a.Value == "CoverageDayStyle"));
+        Assert.Equal("{StaticResource Surface2Brush}", Of(day.Elements().Single(e => Of(e, "Property") == "Background"), "Value"));   // white, outlined by the border
+        var levels = day.Descendants().Where(e => e.Name.LocalName == "DataTrigger" && Of(e, "Binding") == "{Binding Level}").ToDictionary(e => Of(e, "Value")!,
+            e => e.Descendants().SingleOrDefault(b => b.Name.LocalName == "SolidColorBrush") is { } brush ? double.Parse(Of(brush, "Opacity")!, CultureInfo.InvariantCulture) : 1);
+        Assert.Equal(["1", "2", "3", "4"], levels.Keys.Order());
+        Assert.All(levels, l => Assert.True(OnWhite("EvidenceAccentColor", l.Value) >= 3, $"level {l.Key}: {OnWhite("EvidenceAccentColor", l.Value):0.00}:1"));
+        Assert.Equal(levels.Values.Order(), levels.OrderBy(l => l.Key).Select(l => l.Value));      // more records, darker
+
+        Assert.Equal(["", "•", "•", "?"], new[] { new CoverageCell("", 0, false), new CoverageCell("", 1, false), new CoverageCell("", 4, false), new CoverageCell("", 0, true) }.Select(c => c.Mark));
+        var map = Section("Acoperire în timp");
+        Assert.Contains(map.Descendants(), e => Of(e, "Text") == "{Binding Mark}");
+        Assert.Contains(map.Descendants(), e => Of(e, "Text") == "{Binding CoverageGapTitle}");
+    }
+
+    /// <summary>„USN”, „MountPoints2”, „RunKey”: every source a parser writes has a name, so a new one cannot reach the page as an id.</summary>
+    [Fact]
+    public void Every_source_a_parser_writes_into_the_timeline_has_a_name()
+    {
+        var root = Path.GetDirectoryName(AppSource.Dir().TrimEnd(Path.DirectorySeparatorChar))!;
+        var ids = new[] { "LogAnalyzer.Dfir.Core", "LogAnalyzer.Dfir.Windows" }.SelectMany(p => Directory.EnumerateFiles(Path.Combine(root, p), "*.cs", SearchOption.AllDirectories))
+            .Where(f => !Regex.IsMatch(f, @"[\\/](obj|bin)[\\/]")).Select(File.ReadAllText).Where(t => t.Contains("TimelineEvent", StringComparison.Ordinal))
+            .SelectMany(t => Regex.Matches(t, "\\bSource = \"([^\"\n]+)\"|const string EventSource = \"([^\"\n]+)\"").Select(m => m.Groups[1].Value + m.Groups[2].Value))
+            .Where(id => !id.EndsWith(':')).Distinct().ToList();
+        Assert.True(ids.Count > 30, "the scan found only " + ids.Count);
+        Assert.Empty(ids.Where(id => TimelineSourceNames.Of(id) == id));
     }
 }
