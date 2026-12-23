@@ -297,6 +297,17 @@ public static class ControlTrust
         return "Probe parțiale: " + string.Join("; ", reasons.Take(MaxReasons))
                + (more > 0 ? $"; și {(more == 1 ? "încă un motiv" : $"încă {LogAnalyzer.Dfir.Language.RoText.Count(more, "motiv", "motive")}")} (vezi raportul)" : "") + ".";
     }
+
+    /// <summary>The same sentence in the printed report: every reason (there is no other report to look into), and where on the paper several unread sources are named.</summary>
+    public static string OnPaper(ControlReport r)
+    {
+        var reasons = Reasons(r);
+        if (reasons.Count == 0) return Covered(r.Facts);
+        var unread = r.Facts.Coverage.Where(c => !c.Readable).Select(c => c.Channel).ToList();
+        var names = "surse necitite: " + string.Join(", ", unread);   // only when the list before the checks names all of them
+        return "Probe parțiale: " + string.Join("; ", reasons.Select(x => unread.Count > 1 && x == names
+            ? $"{LogAnalyzer.Dfir.Language.RoText.Count(unread.Count, "sursă necitită", "surse necitite")} (numite mai jos, înaintea verificărilor)" : x)) + ".";
+    }
 }
 
 /// <summary>Why the NEDETERMINAT checks are undetermined, from the cause each check carries (never read back from its text).</summary>
@@ -336,6 +347,28 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
 
     /// <summary>How serious the headline is, for its colour: "Critical" (something is not in order), "High" (something is to be cleared up), "" (nothing found).</summary>
     public string Level { get; init; } = "";
+
+    /// <summary>Every step, before the limit, and the questions whose „NU” asks for a measure: what <see cref="WithMeasures"/> counts again from.</summary>
+    internal IReadOnlyList<string> AllSteps { get; init; } = [];
+    internal IReadOnlyList<string> AskedMeasures { get; init; } = [];
+
+    private const string MeasureStepStart = "Scrieți măsura, responsabilul și termenul pentru ";
+    private static string MeasureStep(IEnumerable<string> ids) => MeasureStepStart + $"fiecare răspuns NU al controlorului ({string.Join(", ", ids)}).";
+
+    /// <summary>
+    /// The steps as they stand now: a measure that has everything, or was closed, is not asked for again; one emptied later is. Counted at every change on the
+    /// screen and again when the report is printed. The same object when nothing changes.
+    /// </summary>
+    public ControlResultScreen WithMeasures(IReadOnlyCollection<CorrectiveAction>? actions)
+    {
+        if (actions is null || AskedMeasures.Count == 0) return this;
+        var due = AskedMeasures.Where(id => actions.FirstOrDefault(a => a.CheckId == id) is not { IsIncomplete: false }).ToList();
+        var steps = AllSteps.Where(s => due.Count > 0 || !s.StartsWith(MeasureStepStart, StringComparison.Ordinal))
+            .Select(s => s.StartsWith(MeasureStepStart, StringComparison.Ordinal) ? MeasureStep(due) : s).Take(MaxNextSteps);
+        // what the page put before the steps (a register that could not be read) stays before them
+        var now = NextSteps.Where(s => !AllSteps.Contains(s) && !s.StartsWith(MeasureStepStart, StringComparison.Ordinal)).Concat(steps).ToList();
+        return now.SequenceEqual(NextSteps) ? this : this with { NextSteps = now };
+    }
 
     /// <param name="manual">The controller's answers: a „NU” is a deviation like a NECONFORM check, so the headline cannot say that nothing was found.</param>
     public static ControlResultScreen Build(ControlReport r, IReadOnlyList<SectionStatus> profile, ControlComparison? comparison = null,
@@ -386,13 +419,14 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
         var steps = new List<string>();
         if (!f.IsAdministrator) steps.Add("Reporniți aplicația ca administrator și rulați controlul din nou, ca jurnalul de securitate să poată fi citit.");
         if (nc > 0) steps.Add("Deschideți fiecare verificare NECONFORMĂ și citiți dovezile ei înainte de a o trece în procesul-verbal.");
-        if (no > 0) steps.Add($"Scrieți măsura, responsabilul și termenul pentru fiecare răspuns NU al controlorului ({which}).");
+        if (no > 0) steps.Add(MeasureStep(said.Select(d => d.Check.Id)));
         if (dv > 0) steps.Add("Confirmați cu organizația faptele DE VERIFICAT (cine a autorizat, pe ce bază).");
         var undefined = profile.Where(s => !s.Defined).Select(s => s.Section).ToList();
         if (undefined.Count > 0) steps.Add($"Completați profilul de proceduri ({string.Join(", ", undefined.Take(3))}{(undefined.Count > 3 ? "…" : "")}): fără el, verificările respective nu pot da CONFORM.");
         if (comparison is { Worse.Count: > 0 }) steps.Add((comparison.Worse.Count == 1 ? "Priviți întâi verificarea înrăutățită față de controlul anterior: " : $"Priviți întâi cele {LogAnalyzer.Dfir.Language.RoText.Count(comparison.Worse.Count, "verificare înrăutățită", "verificări înrăutățite")} față de controlul anterior: ")
             + string.Join("; ", comparison.Worse.Select(x => $"{x.Id} {x.Title}")) + ".");
         steps.Add(SaveStep);
-        return new ControlResultScreen(headline, problem, seriousness, trust, found, steps.Take(MaxNextSteps).ToList(), coverage, nothing) { Level = nc + no > 0 ? "Critical" : dv + nd > 0 ? "High" : "" };
+        return new ControlResultScreen(headline, problem, seriousness, trust, found, steps.Take(MaxNextSteps).ToList(), coverage, nothing)
+            { Level = nc + no > 0 ? "Critical" : dv + nd > 0 ? "High" : "", AllSteps = steps, AskedMeasures = said.Select(d => d.Check.Id).ToList() };
     }
 }

@@ -1092,6 +1092,7 @@
 - NECONFORM: ce s-a găsit încalcă regula. Se trece în procesul-verbal și se cere remedierea.
 - DE VERIFICAT: aplicația arată faptele, dar doar organizația poate spune dacă erau aprobate. Comparați cu documentele (registre, aprobări).
 - NEDETERMINAT: verificarea nu s-a putut face; motivul este scris în dreptul ei. Nu înseamnă nici bine, nici rău.
+- NU SE APLICĂ: regula nu privește postura acestei ediții. Nu este nici conform, nici neconform și nu se numără ca abatere.
 
 ## Codurile care apar în probe
 

@@ -127,10 +127,11 @@ public static class ControlReportPdf
                         rc.Item().Text(W(result.Headline)).Bold().FontSize(11).FontColor(Ink);
                         rc.Item().Text(W("Există o problemă? " + result.Problem)).FontSize(8.5f);
                         rc.Item().Text(W("Cât de grav? " + result.Seriousness)).FontSize(8.5f);
-                        rc.Item().Text(W("Sunt probele de încredere? " + (pre.BlocksConfirmed ? "NU — " + preLine + " " : "") + result.Trust)).FontSize(8.5f);
+                        P(rc, W("Sunt probele de încredere? " + (pre.BlocksConfirmed ? "NU — " + preLine + " " : "") + ControlTrust.OnPaper(r))).FontSize(8.5f);
                         rc.Item().Text(W("Ce s-a găsit? " + result.Found)).FontSize(8.5f);
-                        rc.Item().Text("Ce urmează?").Bold().FontSize(8.5f);
-                        foreach (var st in result.NextSteps.Where(s => s != ControlResultScreen.SaveStep)) rc.Item().Text(W("• " + st)).FontSize(8);
+                        var left = result.WithMeasures(actions).NextSteps.Where(s => s != ControlResultScreen.SaveStep).ToList();
+                        if (left.Count > 0) P(rc, "Ce urmează?").Bold().FontSize(8.5f);
+                        foreach (var st in left) P(rc, W("• " + st)).FontSize(8);
                     });
                 if (header is not null || result is not null)
                 {
@@ -187,13 +188,12 @@ public static class ControlReportPdf
                     mc.Spacing(8);
                     mc.Item().Text("1b. Verificări făcute de controlor (fizic și pe documente)").Bold().FontSize(11).FontColor(Ink);
                     mc.Item().Text(LogAnalyzer.Dfir.Flow.ManualChecks.Summary(answers.Values)).FontSize(8.5f);
+                    if (LogAnalyzer.Dfir.Flow.ManualChecks.NotApplicable(answers.Values).Count > 0) P(mc, NotApplicableNote).FontSize(7.5f).FontColor(Muted);
                 });
                 foreach (var q in LogAnalyzer.Dfir.Flow.ManualChecks.All)
                 {
                     var a = answers.GetValueOrDefault(q.Id);
-                    var text = $"{q.Id} · {q.Question} — {LogAnalyzer.Dfir.Flow.ManualChecks.AnswerText(a?.Answer ?? LogAnalyzer.Dfir.Flow.ManualAnswer.NotAnswered)}";
-                    col.Item().Text(text + (a?.Note is { Length: > 0 } n ? $". Observație: {n}" : "")).FontSize(8)
-                        .FontColor(a?.Answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No ? "#b91c1c" : Ink);
+                    P(col, AnswerLine(q, a)).FontSize(8).FontColor(a?.Answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No ? "#b91c1c" : Ink);
                     var before = comparison is null ? "" : LogAnalyzer.Dfir.Flow.ManualChecks.Recall(ReportClock.Day(comparison.PreviousUtc), comparison.PreviousManual.FirstOrDefault(m => m.Id == q.Id));
                     if (before.Length > 0) P(col, before).FontSize(7.5f).FontColor("#b45309");
                 }
@@ -338,7 +338,7 @@ public static class ControlReportPdf
         var box = ControlConclusion.Build(r, manual ?? []);
         foreach (var s in box.Controller) A(s);
         A(box.Verdict); A(box.Meaning); foreach (var s in box.Serious.Concat(box.NextSteps).Concat(box.NotChecked)) A(s);
-        if (result is not null) { A(result.Headline); A(result.Problem); A(result.Seriousness); A(result.Trust); A(result.Found); foreach (var s in result.NextSteps.Where(s => s != ControlResultScreen.SaveStep)) A(s); }
+        if (result is not null) { A(result.Headline); A(result.Problem); A(result.Seriousness); A(ControlTrust.OnPaper(r)); A(result.Found); foreach (var s in result.WithMeasures(actions).NextSteps.Where(s => s != ControlResultScreen.SaveStep)) A(s); }
         foreach (var c in f.Coverage) { A(c.Channel); A(c.Note); }
         foreach (var g in f.Gaps) { A(g.Artifact); A(g.Reason); A(g.Impact); }
         foreach (var c in r.Checks)
@@ -359,6 +359,20 @@ public static class ControlReportPdf
         return sb.ToString();
     }
 
+    /// <summary>Under the heading of section 1b, when the controller answered „Nu se aplică” anywhere: whose reason it is and how it is counted.</summary>
+    public const string NotApplicableNote = "„NU SE APLICĂ”, la aceste întrebări, este răspunsul controlorului: întrebarea nu are obiect în această unitate, din motivul scris în dreptul ei. " +
+        "Nu este o neconformitate și nu cere măsură, dar nici nu se numără la „în regulă”.";
+
+    /// <summary>One question of section 1b with its answer and what the controller wrote; „Nu se aplică” with its reason and the person who said it.</summary>
+    public static string AnswerLine(LogAnalyzer.Dfir.Flow.ManualCheck q, LogAnalyzer.Dfir.Flow.ManualCheckResult? a)
+    {
+        var answer = LogAnalyzer.Dfir.Flow.ManualChecks.Counted(a);
+        var line = $"{q.Id} · {q.Question} — {LogAnalyzer.Dfir.Flow.ManualChecks.AnswerText(answer)}";
+        if (answer == LogAnalyzer.Dfir.Flow.ManualAnswer.NotApplicable)
+            return line + $". Motivul: {a!.Note.Trim().TrimEnd('.')}. " + (string.IsNullOrWhiteSpace(a.By) ? "Nu este notat cine a răspuns." : $"A răspuns: {a.By.Trim()}.");
+        return line + (a?.Note is { Length: > 0 } n ? $". Observație: {n}" : "");
+    }
+
     /// <summary>Printed on every page: the report is official only with the security officer's qualified electronic signature (owner decision 2026-10-16).</summary>
     /// <summary>Page 1: what has to be done, by whom and by when, counted from the recorded measures; nothing is assumed for what is missing.</summary>
     public static IReadOnlyList<string> MeasuresSummary(IReadOnlyList<CorrectiveAction>? actions, DateOnly today,
@@ -369,7 +383,13 @@ public static class ControlReportPdf
         // a „NU” of the controller without a measure is said, never covered by „toate cu măsură”
         var unmeasured = LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual ?? []).Select(d => d.Check.Id).Where(id => !actions.Any(a => a.CheckId == id)).ToList();
         var missing = unmeasured.Count == 0 ? null : $"Pentru {(unmeasured.Count == 1 ? "abaterea constatată" : "abaterile constatate")} de controlor ({string.Join(", ", unmeasured)}) nu este stabilită nicio măsură în acest raport.";
-        if (open.Count == 0) return missing is null ? ["Nicio neconformitate deschisă."] : [missing];
+        // closed by a person, not found remedied by the program: said on page 1, not only in section 3d
+        var byOfficer = actions.Where(a => a.State == CorrectiveState.Inchisa && a.ClosedBy.Length > 0).ToList();
+        var closed = byOfficer.Count == 0 ? null : (byOfficer.Count == 1 ? "Închisă de ofițer, nu de program: " : "Închise de ofițer, nu de program: ")
+            + string.Join("; ", byOfficer.GroupBy(a => a.ClosedBy).Select(g => $"{string.Join(", ", g.Select(a => a.CheckId))}, de {g.Key}"))
+            + $". {(byOfficer.Count == 1 ? "Motivul este" : "Motivele sunt")} în secțiunea „{CorrectiveActions.SectionTitle}”.";
+        var none = missing ?? "Nicio neconformitate deschisă.";
+        if (open.Count == 0) return closed is null ? [none] : [none, closed];
         int incomplete = CorrectiveActions.Missing(open).Count;
         var l = new List<string>
         {
@@ -401,6 +421,7 @@ public static class ControlReportPdf
             int late = open.Count(a => CorrectiveActions.IsOverdue(a, today));
             l.Add($"Cel mai apropiat termen: {dates[0]:dd.MM.yyyy}; cel mai îndepărtat: {dates[^1]:dd.MM.yyyy}" + (late > 0 ? $"; cu termen depășit: {late}" : "") + ".");
         }
+        if (closed is not null) l.Add(closed);
         l.Add($"Lista completă: secțiunea „{CorrectiveActions.SectionTitle}”.");
         return l;
     }

@@ -288,8 +288,16 @@
                                                 <RadioButton Content="Da" GroupName="{Binding GroupName}" IsChecked="{Binding IsYes}" Margin="0,0,16,0"/>
                                                 <RadioButton Content="NU" GroupName="{Binding GroupName}" IsChecked="{Binding IsNo}" Margin="0,0,16,0"/>
                                                 <RadioButton Content="Nu am putut verifica" GroupName="{Binding GroupName}" IsChecked="{Binding IsCannot}" Margin="0,0,16,0"/>
-                                                <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Width="360" AutomationProperties.Name="Observație la această verificare"/>
+                                                <RadioButton Content="Nu se aplică" GroupName="{Binding GroupName}" IsChecked="{Binding IsNotApplicable}" Margin="0,0,16,0"
+                                                             ToolTip="Pentru o întrebare fără obiect în această unitate. Cere motivul, care se tipărește în raport împreună cu numele dumneavoastră. Nu este „NU”: nu cere măsură."/>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding NoteLabel}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                    <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Width="360" AutomationProperties.Name="{Binding NoteName}"/>
+                                                </StackPanel>
                                             </WrapPanel>
+                                            <TextBlock Text="{Binding ReasonMissing}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0">
+                                                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding ReasonMissing}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                            </TextBlock>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

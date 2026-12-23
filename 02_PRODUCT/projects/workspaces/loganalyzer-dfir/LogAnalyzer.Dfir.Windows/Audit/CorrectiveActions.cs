@@ -129,7 +129,7 @@ public static class CorrectiveActions
     {
         foreach (var q in LogAnalyzer.Dfir.Flow.ManualChecks.All)
         {
-            var answer = manual.FirstOrDefault(m => m.Id == q.Id)?.Answer ?? LogAnalyzer.Dfir.Flow.ManualAnswer.NotAnswered;
+            var answer = LogAnalyzer.Dfir.Flow.ManualChecks.Counted(manual.FirstOrDefault(m => m.Id == q.Id));
             var a = items.FirstOrDefault(x => x.CheckId == q.Id);
             if (a is null)
             {
@@ -155,6 +155,8 @@ public static class CorrectiveActions
 
     private static string StillOpen(string id, LogAnalyzer.Dfir.Flow.ManualAnswer answer) => answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No
         ? $"Rămâne deschisă: răspunsul la întrebarea {id} este tot NU."
+        : answer == LogAnalyzer.Dfir.Flow.ManualAnswer.NotApplicable
+        ? $"Rămâne deschisă: la acest control s-a răspuns că întrebarea {id} nu se aplică, nu „Da”. Dacă măsura nu mai are obiect, o poate închide ofițerul, cu motiv."
         : $"Rămâne deschisă: la întrebarea {id} nu s-a răspuns „Da” la acest control.";
 
     /// <summary>

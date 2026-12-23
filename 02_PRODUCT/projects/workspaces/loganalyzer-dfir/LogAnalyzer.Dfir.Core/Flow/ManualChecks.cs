@@ -1,7 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace LogAnalyzer.Dfir.Flow;
 
-/// <summary>The controller's answer to a check the computer cannot do. „Nu pot verifica” is an answer, and it is never counted as „în regulă”.</summary>
-public enum ManualAnswer { NotAnswered, Yes, No, CannotCheck }
+/// <summary>
+/// The controller's answer to a check the computer cannot do. „Nu pot verifica” is an answer, and it is never counted as „în regulă”.
+/// NotApplicable („Nu se aplică”) = the question has no object in this unit: it counts only with its reason (<see cref="ManualChecks.Counted"/>), asks for no measure and is never „în regulă”.
+/// </summary>
+public enum ManualAnswer { NotAnswered, Yes, No, CannotCheck, NotApplicable }
 
 /// <summary>
 /// A check the application can only support: physical seals, BIOS password, documents, registers kept on paper
@@ -10,7 +15,8 @@ public enum ManualAnswer { NotAnswered, Yes, No, CannotCheck }
 /// </summary>
 public sealed record ManualCheck(string Id, string Question, string Why, string How, string ComparedWith);
 
-public sealed record ManualCheckResult(string Id, ManualAnswer Answer, string Note);
+/// <param name="By">Who gave the answer; written only with „Nu se aplică”, where the reason is that person's own.</param>
+public sealed record ManualCheckResult(string Id, ManualAnswer Answer, string Note, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? By = null);
 
 public static class ManualChecks
 {
@@ -105,24 +111,38 @@ public static class ManualChecks
         ManualAnswer.Yes => "Da",
         ManualAnswer.No => "NU",
         ManualAnswer.CannotCheck => "Nu am putut verifica",
+        ManualAnswer.NotApplicable => "NU SE APLICĂ",
         _ => "Neverificat",
     };
+
+    /// <summary>The answer as it counts: „Nu se aplică” without its reason, and an answer this version does not know (from a file), are no answer.</summary>
+    public static ManualAnswer Counted(ManualCheckResult? result) => result switch
+    {
+        null => ManualAnswer.NotAnswered,
+        { Answer: ManualAnswer.NotApplicable } when string.IsNullOrWhiteSpace(result.Note) => ManualAnswer.NotAnswered,
+        _ => Enum.IsDefined(result.Answer) ? result.Answer : ManualAnswer.NotAnswered,
+    };
+
+    /// <summary>The questions answered „Nu se aplică” with a reason, in the order of the list.</summary>
+    public static IReadOnlyList<ManualCheck> NotApplicable(IReadOnlyCollection<ManualCheckResult> results) =>
+        All.Where(q => Counted(results.FirstOrDefault(r => r.Id == q.Id)) == ManualAnswer.NotApplicable).ToList();
 
     /// <summary>The questions answered „NU”, in the order of the list, with the controller's note: deviations a person found, not the program.</summary>
     public static IReadOnlyList<(ManualCheck Check, string Note)> Deviations(IReadOnlyCollection<ManualCheckResult> results) =>
         All.Select(q => (Check: q, Result: results.FirstOrDefault(r => r.Id == q.Id))).Where(x => x.Result?.Answer == ManualAnswer.No)
            .Select(x => (x.Check, x.Result!.Note.Trim())).ToList();
 
-    /// <summary>What is recalled beside a question at the next control; the answer itself is given again. Empty = it was not „NU”.</summary>
+    /// <summary>What is recalled beside a question at the next control; the answer itself is given again. Empty = it was neither „NU” nor „Nu se aplică”.</summary>
     public static string Recall(string previousDay, ManualCheckResult? previous) =>
-        previous is not { Answer: ManualAnswer.No } ? ""
+        Counted(previous) == ManualAnswer.NotApplicable ? $"La controlul din {previousDay} răspunsul a fost „Nu se aplică”: {previous!.Note.Trim()}"
+        : previous is not { Answer: ManualAnswer.No } ? ""
         : $"La controlul din {previousDay} răspunsul a fost NU" + (previous.Note.Trim() is { Length: > 0 } n ? $": {n}" : ".");
 
     /// <summary>One line per question for the report and the result screen; unanswered questions are listed as „Neverificat”, never dropped.</summary>
     public static string Summary(IReadOnlyCollection<ManualCheckResult> results)
     {
         int yes = results.Count(r => r.Answer == ManualAnswer.Yes), no = results.Count(r => r.Answer == ManualAnswer.No),
-            cannot = results.Count(r => r.Answer == ManualAnswer.CannotCheck), open = All.Count - yes - no - cannot;
-        return $"Verificări făcute de controlor: {no} cu răspuns NU · {cannot} nu au putut fi verificate · {open} neverificate · {yes} în regulă";
+            cannot = results.Count(r => r.Answer == ManualAnswer.CannotCheck), apart = results.Count(r => Counted(r) == ManualAnswer.NotApplicable), open = All.Count - yes - no - cannot - apart;
+        return $"Verificări făcute de controlor: {no} cu răspuns NU · {cannot} nu au putut fi verificate · {open} neverificate · {yes} în regulă" + (apart > 0 ? $" · {apart} nu se aplică" : "");
     }
 }
