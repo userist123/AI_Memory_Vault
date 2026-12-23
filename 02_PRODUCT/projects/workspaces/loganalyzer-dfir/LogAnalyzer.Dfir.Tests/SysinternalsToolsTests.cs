@@ -163,6 +163,30 @@ public sealed class SysinternalsToolsTests : IDisposable
         Assert.DoesNotContain(Run(key), f => f.RuleId == "REMOTE-PSEXEC");   // the key alone is not a finding
     }
 
+    /// <summary>The same account name on two computers: the key of one says nothing about a command given on the other.</summary>
+    [Fact]
+    public void A_licence_of_another_computer_is_not_cited_beside_a_command()
+    {
+        static TimelineEvent On(TimelineEvent e, string host) => new()
+        {
+            Time = e.Time, Source = e.Source, EventId = e.EventId, Provider = e.Provider, EvidenceId = e.EvidenceId, Locator = e.Locator, User = e.User, Process = e.Process, Path = e.Path, Host = host, Summary = e.Summary, Fields = e.Fields,
+        };
+        TimelineEvent[] acts =
+        [
+            On(Wipe(30.5), "LAB-PC-01"), On(Sys(7045, 30.5, "Service Control Manager", ("ServiceName", "PSEXESVC"), ("ImagePath", @"%SystemRoot%\PSEXESVC.exe"), ("AccountName", "LocalSystem")), "LAB-PC-01"),
+            On(Sec(4624, 5, ("TargetUserName", "user"), ("LogonType", "2")), "LAB-PC-02"),
+        ];
+        foreach (var (host, cited) in new[] { ("LAB-PC-01", true), ("LAB-PC-02", false) })
+        {
+            var t = acts.Concat(Parse(k => { Tool(k, "SDelete"); Tool(k, "PsExec"); }).Rows.Select(k => On(k, host))).ToList();
+            foreach (var f in new[] { Assert.Single(DeletionFindings.Run(t, () => "F-0001")), One(Run([.. t]), "REMOTE-PSEXEC") })
+            {
+                Assert.Equal(cited, f.Description.Contains("Licența uneltei", StringComparison.Ordinal));
+                Assert.Equal(cited, f.SupportingEvidence.Any(r => r.EvidenceId == "EV-7"));
+            }
+        }
+    }
+
     [Fact]
     public void The_source_has_a_name_and_a_meaning_everywhere()
     {

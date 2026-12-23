@@ -33,6 +33,7 @@ public static class DeletionFindings
             && stations.Same(RecordStations.Of(one.Event), HostOf(act)) ? one : null;
 
         var counted = WindowsDeletionCounts.Beside(events, stations);
+        var licences = SysinternalsTools.Beside(events, "SDelete");
         var acts = new List<Act>();
         // the same words given on two computers are two acts
         foreach (var same in report.Commands.GroupBy(c => (c.Command.Kind, c.Command.Source.ToLowerInvariant())).SelectMany(g => stations.Split(g, c => c.Event)))
@@ -44,7 +45,7 @@ public static class DeletionFindings
                 if (clusters.FirstOrDefault(x => !Other(c, x[0])) is { } act) act.Add(c); else clusters.Add([c]);
             acts.AddRange(clusters.Select(x => new Act(x, x.FirstOrDefault(c => c.At is not null)?.At, Gone(x))));
         }
-        return stations.Place([.. acts.GroupBy(a => (stations.Key(HostOf(a.Seen)), PlainPhrases.ShortAccount(a.Account).ToLowerInvariant())).OrderBy(g => g.Min(a => a.At ?? DateTimeOffset.MaxValue)).Select(g => Make([.. g.OrderBy(a => a.At ?? DateTimeOffset.MaxValue)], nextId(), counted, events))], events);
+        return stations.Place([.. acts.GroupBy(a => (stations.Key(HostOf(a.Seen)), PlainPhrases.ShortAccount(a.Account).ToLowerInvariant())).OrderBy(g => g.Min(a => a.At ?? DateTimeOffset.MaxValue)).Select(g => Make([.. g.OrderBy(a => a.At ?? DateTimeOffset.MaxValue)], nextId(), counted, licences))], events);
     }
 
     private static StationName HostOf(List<DeletionCommand> act) => act.Select(c => RecordStations.Of(c.Event)).FirstOrDefault(h => h.Length > 0, "");
@@ -76,12 +77,13 @@ public static class DeletionFindings
     /// <summary>The program that Windows counted the deletions of: the one of the record, and for the text of a PowerShell command, PowerShell itself.</summary>
     private static string[] RanBy(DeletionCommand c) => WinPath.GetFileName(c.Event.Process) is { Length: > 0 } program ? [program] : ["powershell.exe", "pwsh.exe"];
 
-    private static Finding Make(IReadOnlyList<Act> acts, string id, Func<DateTimeOffset?, IEnumerable<string>, StationName, string> counted, IReadOnlyList<TimelineEvent> events)
+    private static Finding Make(IReadOnlyList<Act> acts, string id, Func<DateTimeOffset?, IEnumerable<string>, StationName, string> counted,
+        Func<string, StationName, IReadOnlyList<DateTimeOffset>, (string Said, List<TimelineEvent> Evidence)> licences)
     {
         var all = acts.SelectMany(a => a.Seen).ToList();
         var channels = all.Select(c => c.Channel).Distinct().ToList();
         var erased = acts.Where(a => a.Command.Program.StartsWith("sdelete", StringComparison.OrdinalIgnoreCase)).ToList();
-        var licence = erased.Count == 0 ? ("", []) : SysinternalsTools.Beside(events, "SDelete", acts[0].Account, [.. erased.Select(a => a.At).OfType<DateTimeOffset>()]);
+        var licence = erased.Count == 0 ? ("", []) : licences(acts[0].Account, HostOf(erased[0].Seen), [.. erased.Select(a => a.At).OfType<DateTimeOffset>()]);
         bool wipe = acts.Any(a => a.Command.Kind == CopyKind.Wipe), sure = acts.Any(a => a.Seen[0].Sure);
         var account = acts[0].Account;
         // only the hours that the records of the commands have

@@ -111,11 +111,22 @@ public static class SysinternalsTools
             $"{RoText.Capitalize(Profile(t.Account))} {(t.Accepted switch { true => "a fost acceptată licența", false => "a fost afișată, dar nu acceptată, licența", _ => "este o cheie a" })} uneltei {t.Tool}, {What(t.Tool)}; ultima scriere a cheii: {CaseClock.At(t.At, zone)}"
             + $"{(brief || t.Event is not { EvidenceId.Length: > 0 } e ? "" : $" (Sysinternals, {e.EvidenceId})")}. Cheia apare când unealta este pornită prima dată, dar o poate scrie și un script; nu arată ce s-a șters.")];
 
-    /// <summary>The key of the tool in the profile of the account that gave the command: the sentence for the finding, and the key as evidence when it was written together with the command.</summary>
-    internal static (string Said, List<TimelineEvent> Evidence) Beside(IReadOnlyList<TimelineEvent> timeline, string tool, string account, IReadOnlyList<DateTimeOffset> times)
+    /// <summary>
+    /// For each command: the key of the tool in the profile of the account that gave it, on the same computer, in a sentence for the finding, and the key as evidence when it was written together with the
+    /// command. The timeline is read once, however many commands there are.
+    /// </summary>
+    internal static Func<string, StationName, IReadOnlyList<DateTimeOffset>, (string Said, List<TimelineEvent> Evidence)> Beside(IReadOnlyList<TimelineEvent> timeline, string tool)
+    {
+        var accepted = Of(timeline, tool).Where(e => Field(e, AcceptedField) is not ("" or "0" or "alt tip")).ToList();
+        if (accepted.Count == 0) return (_, _, _) => ("", []);
+        var stations = new RecordStations(timeline);
+        return (account, host, times) => Beside(accepted.Where(e => stations.Same(RecordStations.Of(e), host)), tool, account, times);
+    }
+
+    private static (string Said, List<TimelineEvent> Evidence) Beside(IEnumerable<TimelineEvent> accepted, string tool, string account, IReadOnlyList<DateTimeOffset> times)
     {
         var name = PlainPhrases.ShortAccount(account);
-        var keys = Of(timeline, tool).Where(e => Field(e, AcceptedField) is not ("" or "0" or "alt tip") && (name.Length == 0 || Field(e, AccountField).Equals(name, StringComparison.OrdinalIgnoreCase))).Take(3).ToList();
+        var keys = accepted.Where(e => name.Length == 0 || Field(e, AccountField).Equals(name, StringComparison.OrdinalIgnoreCase)).Take(3).ToList();
         if (keys.Count == 0) return ("", []);
         return ($"Licența uneltei {tool} (Sysinternals) este acceptată {string.Join(" și ", keys.Select(k => $"{Profile(Field(k, AccountField))}, ultima scriere a cheii: {CaseClock.At(k.Time.Utc)} ({k.EvidenceId})"))}. Cheia apare când unealta este pornită prima dată din acel cont, dar o poate scrie și un script. ",
             [.. keys.Where(k => k.Time.Utc is { } at && times.Any(t => (t - at).Duration() <= TimeSpan.FromMinutes(2)))]);

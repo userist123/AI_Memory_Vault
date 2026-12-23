@@ -391,7 +391,7 @@ public static class WindowsDeletionCounts
     /// <summary>For each command: the count of the same computer whose interval holds its hour and which names the program that ran it, in a sentence; "" when there is none or the hour is not known.</summary>
     internal static Func<DateTimeOffset?, IEnumerable<string>, StationName, string> Beside(IReadOnlyList<TimelineEvent> timeline, RecordStations stations)
     {
-        var counts = Counts([.. timeline.Where(Is)], stations).Counts.Where(c => c is { At: not null, HasInterval: true }).Take(1_000).ToList();
+        var counts = Counts([.. timeline.Where(Is)], stations).Counts.Where(c => c is { At: not null, HasInterval: true }).ToList();
         return (at, programs, host) =>
         {
             if (at is not { } t) return "";
