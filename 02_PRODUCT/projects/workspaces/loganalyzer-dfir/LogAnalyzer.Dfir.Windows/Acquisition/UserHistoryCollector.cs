@@ -362,7 +362,7 @@ public sealed class UserHistoryCollector : ICollector
         foreach (var id in after.Except(before, StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.Ordinal))
         {
             o.Errors.Add($"După colectare a rămas o copie de umbră nouă ({id}); esentutl /vss trebuia să o elimine. Verificați dacă aparține altui program, altfel ștergeți-o.");
-            try { ctx.Case.Audit("vss.leftover", $"{Name} {id}"); } catch (IOException) { }
+            try { ctx.Case.Audit(LogAnalyzer.Dfir.Case.AnalysisFootprint.ShadowLeft, $"{Name} {id}"); } catch (IOException) { }
         }
     }
 

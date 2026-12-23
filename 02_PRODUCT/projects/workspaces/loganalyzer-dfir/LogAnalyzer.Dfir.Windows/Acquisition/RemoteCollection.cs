@@ -47,7 +47,7 @@ public sealed record RemotePackageCheck(bool Ok, IReadOnlyList<string> Problems,
 public static class RemoteCollection
 {
     public const string Format = "loganalyzer-remote-collection/1";
-    public const string CollectorName = "LogAnalyzer remote package";
+    public const string CollectorName = EvidenceEntry.RemotePackage;
 
     /// <summary>The artifact name of the raw NTFS metadata step ($MFT + $Boot of the system volume) and its package sub-folder (files/NTFS/$MFT, files/NTFS/$Boot).</summary>
     public const string NtfsMetadataArtifact = "ntfs-metadata", NtfsFolder = "NTFS";

@@ -503,7 +503,7 @@ function Step([string] $Name, [scriptblock] $Body) {
     Write-Host "::group::$Name"
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $ok = $false
-    try { Open-IdleLock; & $Body; $ok = $true }
+    try { Open-IdleLock; $script:StepStarted = Get-Date; & $Body; $ok = $true }
     catch {
         Add-Problem "$Name`: $($_.Exception.Message)"
         Write-Host $_.ScriptStackTrace
@@ -540,6 +540,7 @@ function Open-IdleLock {
     $lock = Get-LockWindow
     if (-not $lock) { return }
     Write-Host "  sesiunea era blocată: $(Get-IdText $lock 'IntroText')"
+    if ($script:Mouse -and $script:StepStarted -and ((Get-Date) - $script:StepStarted).TotalMinutes -lt 10) { Add-Problem 'sesiunea s-a blocat, deși mausul a fost folosit în ultimele zece minute' }
     Open-Session $lock
 }
 
@@ -592,10 +593,7 @@ function Read-Page([string] $Name, $Main) {
     $texts = Get-Texts $Main
     Write-Host "  $Name`: $($texts.Count) texte pe ecran"
     $bad = @($texts | ForEach-Object {
-            if ($_ -match $Leak) {
-                $word = $Matches[0]
-                if ($word -eq '{Binding' -or $_ -notmatch $Evidence) { "'$word' în: $($_.Substring(0, [Math]::Min(200, $_.Length)))" }
-            }
+            if ($_ -match '\{Binding' -or ($_ -notmatch $Evidence -and $_ -match $Leak)) { "'$($Matches[0])' în: $($_.Substring(0, [Math]::Min(200, $_.Length)))" }
         } | Select-Object -Unique)
     foreach ($t in $bad | Select-Object -First 5) { Add-Problem "pagina '$Name' arată un text intern: $t" }
     if ($bad.Count -gt 5) { Add-Problem "pagina '$Name': încă $($bad.Count - 5) texte interne" }
@@ -926,7 +924,9 @@ if ($ready) {
         Send-Password $lock 'nu-este-parola-1234!'
         Start-Sleep -Seconds 3
         if (-not (Get-LockWindow)) { throw 'sesiunea s-a deblocat cu o parolă greșită' }
-        Write-Host "  cu altă parolă: $(Get-IdText $lock 'StatusText')"
+        $said = Get-IdText $lock 'StatusText'
+        Write-Host "  cu altă parolă: $said"
+        if ($said -notlike '*parol*') { Add-Problem "refuzul altei parole nu este explicat: '$said'" }
         Save-Picture $lock 'sesiune-blocata-refuz'
         Open-Session $lock
         [void](Wait-Main 15)

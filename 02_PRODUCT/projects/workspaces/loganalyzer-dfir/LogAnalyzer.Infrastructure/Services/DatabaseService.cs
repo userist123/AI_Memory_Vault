@@ -844,7 +844,7 @@ namespace LogAnalyzer.Infrastructure.Services
             catch (Exception ex)
             {
                 if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-                throw new InvalidOperationException($"baza de lucru a versiunii vechi, fără cifrare, nu a putut fi copiată în cea cifrată și a rămas neatinsă („{ex.Message}”)", ex);
+                throw new InvalidOperationException("baza de lucru a versiunii vechi, fără cifrare, nu a putut fi copiată în cea cifrată și a rămas neatinsă: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.'), ex);
             }
         }
 

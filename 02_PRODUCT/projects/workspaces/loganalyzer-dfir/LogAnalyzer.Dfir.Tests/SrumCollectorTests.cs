@@ -162,6 +162,51 @@ public sealed class SrumCollectorTests : IDisposable
         Assert.Equal("Posibil", SrumNetworkParser.RecoveryGap("recuperată", own.Notes).Recoverability);
     }
 
+    /// <summary>
+    /// Whoever may write in the folder can put a link under the name of a log: it leads to the live disk or to another computer, and what it names was told as copied from the shadow copy (review R25).
+    /// </summary>
+    [Fact]
+    public void A_link_under_the_name_of_a_log_is_not_followed_and_the_set_is_not_called_whole()
+    {
+        var other = Path.Combine(_dir, "altceva.txt");
+        File.WriteAllText(other, "alt conținut");
+        var o = Collect(Shadow(copy => File.CreateSymbolicLink(Path.Combine(copy, "SRU00002.log"), other)));
+
+        Assert.Equal("jurnalul SRUM SRU00002.log: este o legătură (reparse point), nu este urmată", Assert.Single(o.Errors));
+        Assert.Equal((EvidenceStatus.Partial, Set.Length), (o.Status, o.Evidence.Count));
+        Assert.DoesNotContain(o.Evidence, e => e.OriginalName == "SRU00002.log" || SrumCollector.FromOneMoment(e));
+    }
+
+    [Theory, InlineData("folder"), InlineData("SRUDB.dat")]
+    public void A_folder_or_a_database_that_is_a_link_is_not_collected(string what)
+    {
+        var real = Path.Combine(_dir, "altul");
+        if (what == "folder") { Directory.Move(_live, real); Directory.CreateSymbolicLink(_live, real); }
+        else { File.Move(Path.Combine(_live, what), real); File.CreateSymbolicLink(Path.Combine(_live, what), real); }
+        var shadow = Shadow();
+        var o = Collect(shadow);
+
+        Assert.Equal((EvidenceStatus.Failed, 0, 0), (o.Status, o.Evidence.Count, shadow.Made));
+        Assert.EndsWith(" este o legătură (reparse point), nu este urmată", Assert.Single(o.Errors));
+    }
+
+    /// <summary>The collection is stopped and Windows refuses to delete the copy: nobody gets the outcome, the log of the case has it (review R25).</summary>
+    [Fact]
+    public void A_shadow_copy_that_stays_after_a_stopped_collection_is_in_the_log_of_the_case()
+    {
+        using var stop = new CancellationTokenSource();
+        var shadow = new Staying(Shadow(_ => stop.Cancel()));
+        Assert.Throws<OperationCanceledException>(() => Collect(shadow, stop.Token));
+        Assert.Contains("vss.leftover\tSrumCollector {SNAP-1}", File.ReadAllText(_ws.AppAuditLogPath));
+        Assert.Equal((1, "{SNAP-1}"), (AnalysisFootprint.ForCase(_ws).ShadowCopies, Assert.Single(AnalysisFootprint.ForCase(_ws).ShadowCopiesLeft)));
+    }
+
+    private sealed class Staying(Frozen inner) : WindowsSearchIndexCollector.ISnapshot
+    {
+        public (string Id, string DeviceObject) Create(string volumeRoot) => inner.Create(volumeRoot);
+        public void Delete(string id) => throw new UnauthorizedAccessException("Acces refuzat");
+    }
+
     /// <summary>The older way needs esentutl: without a shadow copy the database comes from it, the logs that Windows holds are named and nothing is called of one moment.</summary>
     [SkippableWindowsFact]
     public void Without_a_shadow_copy_the_reason_and_the_older_way_are_told()

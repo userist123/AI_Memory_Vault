@@ -184,7 +184,7 @@ public static class AppInstallDate
         var valid = traces.Where(t => t.Utc <= now + FutureTolerance).ToList();
         var toVerify = new List<string>();
         if (!valid.Any(t => t.Kind != AppTraceKind.AppFile))
-            toVerify.Add("urmele Windows ale aplicației lipsesc (nimic în Prefetch, în Amcache și între pornirile din Security 4688): data instalării se sprijină doar pe jurnalul " +
+            toVerify.Add("urmele Windows ale aplicației lipsesc (nicio urmă găsită sau citită în Prefetch, în Amcache și între pornirile din Security 4688): data instalării se sprijină doar pe jurnalul " +
                          "aplicației și pe orele fișierelor ei, pe care un administrator le poate rescrie; verificarea este mai slabă");
         var earliestRun = valid.Where(t => t.Kind == AppTraceKind.WindowsRun).OrderBy(t => t.Utc).FirstOrDefault();
         if (earliestRun is not null && earliestRun.Utc < chainDate - MismatchTolerance)

@@ -52,9 +52,8 @@ public sealed class WindowsSearchIndexCollector : ICollector
         // existed and still passes every SQLite check (review r1, reproduced). One ClientAccessible shadow copy is made, every file is read from it,
         // and it is deleted. Without it, only the database is copied (esentutl /vss) and the -wal / -shm are left out on purpose.
         string? snapId = null, snapDevice = null;
-        try { (snapId, snapDevice) = _snapshot.Create(Path.GetPathRoot(dir)!); }
+        try { (snapId, snapDevice) = ShadowCopyFiles.Create(_snapshot, Path.GetPathRoot(dir)!, Name, ctx.Case, o); }
         catch (Exception ex) when (ex is not OperationCanceledException) { o.Errors.Add($"copia de umbră comună nu a putut fi creată ({LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.')}); se copiază doar baza, fără jurnalul WAL"); }
-        if (snapId is not null) o.Commands.Add($"Win32_ShadowCopy.Create(Volume={Path.GetPathRoot(dir)}, Context=ClientAccessible) -> {snapId} {snapDevice}");
         try
         {
             foreach (var p in plan)
@@ -111,7 +110,7 @@ public sealed class WindowsSearchIndexCollector : ICollector
         }
         finally
         {
-            if (snapId is not null) ShadowCopyFiles.Delete(_snapshot, snapId, o);
+            if (snapId is not null) ShadowCopyFiles.Delete(_snapshot, snapId, Name, ctx.Case, o);
         }
         o.Status = o.Evidence.Count == 0 ? EvidenceStatus.Failed : o.Errors.Count > 0 || !dbCopied && plan.Any(x => x.SourceType == WindowsSearchIndexParser.SourceTypeName) ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;
@@ -168,7 +167,7 @@ public sealed class WindowsSearchIndexCollector : ICollector
         {
             var fi = new FileInfo(path);
             if (!fi.Exists) return false;
-            if (fi.Attributes.HasFlag(FileAttributes.ReparsePoint)) { o.Errors.Add($"{name} este o legătură (reparse point), nu este urmată"); return false; }
+            if (fi.Attributes.HasFlag(FileAttributes.ReparsePoint)) { o.Errors.Add($"{name} {ShadowCopyFiles.LinkRefused}"); return false; }
             if (fi.Length > maxBytes) { o.Errors.Add($"{name}: {RoText.Count(fi.Length, "octet", "octeți")}, peste plafonul de {RoText.Number(maxBytes)}; notat, necopiat"); return false; }
             return true;
         }

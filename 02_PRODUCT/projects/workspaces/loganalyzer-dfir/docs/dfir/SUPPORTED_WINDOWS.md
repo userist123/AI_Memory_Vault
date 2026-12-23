@@ -52,7 +52,7 @@ Restul matricei cere laborator.
 
 | Proces | Pentru ce | Unde |
 |---|---|---|
-| `LogAnalyzer.Motor.exe` | citirea jurnalelor Windows; izolat (AppContainer) sau, unde nu se poate, cu drepturi reduse; nu poate porni alte procese | toate edițiile |
+| `LogAnalyzer.Motor.exe` | citirea jurnalelor Windows; izolat (AppContainer) sau, unde nu se poate, cu drepturi reduse; nu poate porni alte procese; codul creat în timpul rulării este interzis, mai puțin pe procesoare ARM, unde Windows traduce programul | toate edițiile |
 | `esentutl.exe /vss` | copia fișierelor pe care Windows le ține ocupate (de exemplu SRUM, Amcache, registrul utilizatorilor) | toate edițiile |
 | `reg.exe save` | copia unor părți de registru | toate edițiile |
 | `auditpol.exe /get`, `bcdedit.exe /enum` | politica de audit și setările de pornire Windows, la colectarea unei investigații; numai citire | toate edițiile |

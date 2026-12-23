@@ -94,7 +94,7 @@ public sealed class NtfsMetadataCollector : ICollector
         try { before = _count(); } catch (Exception ex) when (ex is not OperationCanceledException) { o.Errors.Add($"numărul copiilor de umbră înainte nu a putut fi aflat ({ErrorText.Of(ex).TrimEnd('.')})"); }
 
         string? snapId = null, device = null;
-        try { (snapId, device) = _snapshot.Create(_volumeRoot); }
+        try { (snapId, device) = ShadowCopyFiles.Create(_snapshot, _volumeRoot, Name, ctx.Case, o); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             o.Errors.Add($"copia de umbră nu a putut fi creată ({ErrorText.Of(ex).TrimEnd('.')}); nimic nu a fost copiat");
@@ -102,7 +102,6 @@ public sealed class NtfsMetadataCollector : ICollector
             TryRemoveEmpty(outDir);
             return o;
         }
-        o.Commands.Add($"Win32_ShadowCopy.Create(Volume={_volumeRoot}, Context=ClientAccessible) -> {snapId} {device}");
         var createdUtc = _clock();
         var dirs = new List<DirRow>();
         var skipped = new List<string>();
@@ -205,8 +204,7 @@ public sealed class NtfsMetadataCollector : ICollector
         {
             // T4: the copy is deleted whatever happened above (an exception in the read, a cancellation)
             if (written.Count == 0) TryRemoveEmpty(outDir);
-            try { _snapshot.Delete(snapId!); deleted = true; o.Commands.Add($"Win32_ShadowCopy {snapId}: șters"); }
-            catch (Exception ex) { o.Errors.Add($"copia de umbră {snapId} nu a putut fi ștearsă ({ErrorText.Of(ex).TrimEnd('.')}); ștergeți-o manual (vssadmin delete shadows /shadow={snapId})"); }
+            deleted = ShadowCopyFiles.Delete(_snapshot, snapId!, Name, ctx.Case, o);
             try { after = _count(); } catch (Exception ex) when (ex is not OperationCanceledException) { o.Errors.Add($"numărul copiilor de umbră după nu a putut fi aflat ({ErrorText.Of(ex).TrimEnd('.')})"); }
         }
         if (before is int b && after is int a && a != b) o.Errors.Add($"numărul copiilor de umbră diferă: {b} înainte, {a} după; verificați cu „vssadmin list shadows”");

@@ -11,8 +11,18 @@ namespace LogAnalyzer.Dfir.Case;
 /// </summary>
 public sealed record AnalysisFootprint(string CaseFolder, bool LiveCollection, int ExportedLogs, int SavedHives, int OtherCopies, int Imported, int ReportsWritten)
 {
-    /// <summary>Shadow copies (VSS) that the application made on this station to copy files that Windows holds open. Each was deleted after that, or the collection says that it stayed.</summary>
+    /// <summary>Files of packages that the application's script collected on other stations.</summary>
+    public int FromPackages { get; init; }
+
+    /// <summary>The shadow copies (VSS) that the application made on this station to copy files that Windows holds open, from the log of the case, where each is written as soon as it is made.</summary>
     public int ShadowCopies { get; init; }
+    /// <summary>Those of which the log does not say that they were deleted.</summary>
+    public IReadOnlyList<string> ShadowCopiesLeft { get; init; } = [];
+    /// <summary>The runs of esentutl with /vss: the tool of Windows makes a shadow copy for one file and deletes it itself.</summary>
+    public int ToolShadowCopies { get; init; }
+
+    /// <summary>What a collector writes in the log of the case about a shadow copy: „vss.created”, then „SrumCollector {3F2A…}”.</summary>
+    public const string ShadowCreated = "vss.created", ShadowDeleted = "vss.deleted", ShadowLeft = "vss.leftover";
 
     /// <summary>Temporary working folders the parsers create (and remove) on the machine that runs the analysis.</summary>
     /// Security audit #14: never %TEMP%; inside the case, or the per-user work folder when a file is read outside a case.
@@ -31,9 +41,9 @@ public sealed record AnalysisFootprint(string CaseFolder, bool LiveCollection, i
     public static AnalysisFootprint ForCase(CaseWorkspace ws)
     {
         var ev = ws.LoadEvidence();
-        var acquired = ev.Where(e => e.AcquisitionMethod == "acquired").ToList();
-        int logs = acquired.Count(e => e.SourceType == "evtx");
-        int hives = acquired.Count(e => e.SourceType.EndsWith("_hive", StringComparison.OrdinalIgnoreCase) || e.Source.StartsWith("Registry:", StringComparison.OrdinalIgnoreCase));
+        var here = ev.Where(e => e.IsCollectedHere()).ToList();
+        int logs = here.Count(e => e.SourceType == "evtx");
+        int hives = here.Count(e => e.SourceType.EndsWith("_hive", StringComparison.OrdinalIgnoreCase) || e.Source.StartsWith("Registry:", StringComparison.OrdinalIgnoreCase));
         int reports = 0;
         try
         {
@@ -42,14 +52,45 @@ public sealed record AnalysisFootprint(string CaseFolder, bool LiveCollection, i
         }
         catch (IOException) { }
         // a copy the application derives itself from another item (a repaired log, a hive with its journal applied) was not brought by anybody
-        return new AnalysisFootprint(Generalize(ws.Root), acquired.Count > 0, logs, hives, acquired.Count - logs - hives, ev.Count(e => e.AcquisitionMethod == "imported"), reports)
+        var (made, left) = OwnShadowCopies(ws);
+        return new AnalysisFootprint(Generalize(ws.Root), here.Count > 0, logs, hives, here.Count - logs - hives, ev.Count(e => e.IsBrought()), reports)
         {
-            ShadowCopies = acquired.SelectMany(e => ShadowRx.Matches(e.Notes ?? "")).Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+            FromPackages = ev.Count(e => e.IsFromPackage()), ShadowCopies = made, ShadowCopiesLeft = left, ToolShadowCopies = EsentutlShadowCopies(ws),
         };
     }
 
-    /// <summary>„… din copia de umbră {3F2A…}”: how the notes of a collected file name the shadow copy it was read from.</summary>
-    private static readonly Regex ShadowRx = new(@"copia de umbră \{[^{}]{1,64}\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+    /// <summary>A shadow copy that was made and is not told as deleted may still be there: Windows refused to delete it, or the application was ended before that.</summary>
+    private static (int Made, IReadOnlyList<string> Left) OwnShadowCopies(CaseWorkspace ws)
+    {
+        if (!File.Exists(ws.AppAuditLogPath)) return (0, []);
+        HashSet<string> made = new(StringComparer.OrdinalIgnoreCase), left = new(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var line in SharedRead.Lines(ws.AppAuditLogPath))
+            {
+                if (line.Split('\t') is not [_, _, var action, var detail, ..]) continue;     // time, who, action, detail
+                var id = detail[(detail.LastIndexOf(' ') + 1)..];
+                if (action == ShadowCreated) { made.Add(id); left.Add(id); }
+                else if (action == ShadowLeft) left.Add(id);
+                else if (action == ShadowDeleted) left.Remove(id);
+            }
+        }
+        catch (IOException) { }
+        return (made.Count, [.. left]);
+    }
+
+    /// <summary>From the command lines of the collection record. „/” is in no name of a Windows file, so a path cannot add one.</summary>
+    private static int EsentutlShadowCopies(CaseWorkspace ws)
+    {
+        if (!File.Exists(ws.CollectionAuditPath)) return 0;
+        try
+        {
+            var rows = CsvReader.ReadRows(new StringReader(SharedRead.AllText(ws.CollectionAuditPath))).ToList();
+            int column = rows.Count == 0 ? -1 : Array.IndexOf(rows[0], "CommandLine");
+            return column < 0 ? 0 : rows.Skip(1).Where(r => r.Length > column).Sum(r => r[column].Split(" /vss").Length - 1);
+        }
+        catch (IOException) { return 0; }
+    }
 
     public IReadOnlyList<string> Lines()
     {
@@ -60,14 +101,21 @@ public sealed record AnalysisFootprint(string CaseFolder, bool LiveCollection, i
             LiveCollection
                 ? $"Colectare de pe stația analizată: {LogAnalyzer.Dfir.Language.RoText.Count(ExportedLogs, "jurnal exportat", "jurnale exportate")} (.evtx, EvtExportLog: copie, canalul nu este golit sau modificat), " +
                   $"{LogAnalyzer.Dfir.Language.RoText.Count(SavedHives, "copie de registru (hive)", "copii de registru (hive)")} (reg save: copie, registrul nu este modificat), {LogAnalyzer.Dfir.Language.RoText.Count(OtherCopies, "altă copie de fișier", "alte copii de fișiere")} — toate în folderul cazului."
+                : FromPackages > 0 ? "Nicio colectare live pe acest calculator."
                 : "Nicio colectare live: probele au fost aduse ca fișiere; pe stația de proveniență aplicația nu a scris nimic.",
             "Foldere de lucru (create la nevoie; niciunul în %TEMP%): " + string.Join("; ", TempFolders) + ".",
-            "Registry: doar citire — " + (LiveCollection ? string.Join("; ", RegistryReads) + ". Aplicația" : "numai din fișierele de registru aduse în caz; registrul stației de proveniență nu a fost deschis. Aplicația") + " nu creează, nu modifică și nu șterge chei sau valori pe țintă.",
+            "Registry: doar citire — " + (LiveCollection ? string.Join("; ", RegistryReads) + ". Aplicația" : FromPackages > 0 ? "numai din fișierele de registru din caz. Aplicația"
+                : "numai din fișierele de registru aduse în caz; registrul stației de proveniență nu a fost deschis. Aplicația") + " nu creează, nu modifică și nu șterge chei sau valori pe țintă.",
             "Efecte secundare inevitabile: sistemul de operare poate înregistra singur pornirea aplicației și a uneltelor ei (de ex. 4688, Prefetch, jurnalul Application); " +
             "acestea aparțin analizei, nu incidentului, și au ora de după începerea cazului.",
         };
-        if (ShadowCopies > 0)
-            l.Add($"Copii de umbră ale discului (VSS), create de aplicație pentru fișierele pe care Windows le ține deschise și șterse după copiere: {ShadowCopies}. Când spațiul rezervat lor este plin, Windows o șterge singur pe cea mai veche.");
+        if (ShadowCopies + ToolShadowCopies + ShadowCopiesLeft.Count > 0)
+            l.Add("Copii de umbră ale discului (VSS), pentru fișierele pe care Windows le ține deschise: " +
+                  string.Join(", ", new[] { ShadowCopies > 0 ? $"făcute de aplicație {ShadowCopies}" : "", ToolShadowCopies > 0 ? $"făcute și șterse de unealta Windows esentutl {ToolShadowCopies}" : "" }.Where(x => x.Length > 0).DefaultIfEmpty("niciuna nouă")) + "." +
+                  (ShadowCopiesLeft.Count > 0 ? $" Ștergerea nu este confirmată pentru {string.Join(", ", ShadowCopiesLeft.Take(5))}{(ShadowCopiesLeft.Count > 5 ? $" și încă {ShadowCopiesLeft.Count - 5}" : "")}: verificați cu „vssadmin list shadows”."
+                   : ShadowCopies > 0 ? " Cele făcute de aplicație au fost șterse după copiere." : "") +
+                  " Când spațiul rezervat lor este plin, Windows le șterge singur pe cele mai vechi.");
+        if (FromPackages > 0) l.Add($"Fișiere din pachete colectate pe alte stații cu scriptul aplicației: {FromPackages}. Ce a făcut scriptul acolo, pas cu pas, este în manifestul pachetului, păstrat în caz.");
         if (Imported > 0) l.Add($"Fișiere aduse de operator și copiate în caz (originalele nu se modifică): {Imported}.");
         if (ReportsWritten > 0) l.Add($"Fișiere scrise în caz de aplicație (analiză și rapoarte, înregistrate în custodie): {ReportsWritten}.");
         return l;

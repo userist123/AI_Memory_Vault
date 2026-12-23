@@ -51,19 +51,13 @@ public static class ReportIntegrity
     }
 
     /// <summary>
-    /// A file that somebody copied into the case. What the application collected, also through the package of another station, has its history in the case (the collection record, the custody log);
-    /// only the import brings files: in a case of an earlier version a collector too wrote „imported” for what it copied itself.
-    /// </summary>
-    private static bool Brought(EvidenceItem e) => e.AcquisitionMethod == "imported" && e.Collector == "Import";
-
-    /// <summary>
     /// What an equal hash proves (P3-8): the file is the one that entered the case. Of a file brought by somebody the case does not know what happened to it before that hour, and the report says so
-    /// instead of „identic cu cel de la achiziție”.
+    /// instead of „identic cu cel de la achiziție”. What the application collected, also through the package of another station, has its history in the case (the collection record, the custody log).
     /// </summary>
     internal static string Unchanged(IReadOnlyList<EvidenceItem> evidence)
     {
         if (evidence.Count == 0) return "niciun element de probă în caz.";
-        var brought = evidence.Where(Brought).ToList();
+        var brought = evidence.Where(e => e.IsBrought()).ToList();
         string all = RoText.Count(evidence.Count, "element de probă", "elemente de probă"), have = evidence.Count == 1 ? "are" : "au";
         if (brought.Count == 0) return $"{all} {have} aceeași amprentă SHA-256 ca la colectare.";
         DateTimeOffset first = brought.Min(e => e.AcquiredAtUtc), last = brought.Max(e => e.AcquiredAtUtc);
@@ -82,7 +76,7 @@ public static class ReportIntegrity
     internal static string DeletedBefore(IReadOnlyList<EvidenceItem> evidence, IReadOnlyList<TimelineEvent> timeline)
     {
         // a file taken from a shadow copy says by its path where it comes from
-        var brought = evidence.Where(e => Brought(e) && e.OriginalName.Length > 0 && !e.OriginalPath.Contains("HarddiskVolumeShadowCopy", StringComparison.OrdinalIgnoreCase)).ToList();
+        var brought = evidence.Where(e => e.IsBrought() && e.OriginalName.Length > 0 && !e.OriginalPath.Contains("HarddiskVolumeShadowCopy", StringComparison.OrdinalIgnoreCase)).ToList();
         var names = brought.Select(e => e.OriginalName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // the text of the row holds the reason of the journal also in a case opened again, whose rows have no fields
         static bool Says(TimelineEvent e, string[] reasons) => (e.Fields.GetValueOrDefault("Reason") is { Length: > 0 } reason ? reason : e.Summary) is var said && reasons.Any(x => said.Contains(x, StringComparison.Ordinal));

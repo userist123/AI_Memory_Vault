@@ -1,15 +1,53 @@
+using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
-/// <summary>What the collectors that read their files from one shadow copy share: the copy of a file with a limit, and a deletion of the shadow copy that is always told.</summary>
+/// <summary>
+/// What the collectors that read their files from one shadow copy share. The copy is written in the log of the case when it is made and when it is deleted: also when the collection is stopped in between,
+/// or Windows refuses the deletion, the case and the footprint of the analysis (<see cref="AnalysisFootprint"/>) say that it was made and whether it may have stayed.
+/// </summary>
 internal static class ShadowCopyFiles
 {
-    /// <summary>Copies at most <paramref name="max"/> bytes; null on success, else why not (the partial copy is removed).</summary>
+    public static (string Id, string Device) Create(WindowsSearchIndexCollector.ISnapshot snapshot, string volume, string collector, CaseWorkspace ws, CollectorOutcome o)
+    {
+        var (id, device) = snapshot.Create(volume);
+        o.Commands.Add($"Win32_ShadowCopy.Create(Volume={volume}, Context=ClientAccessible) -> {id} {device}");
+        Log(ws, AnalysisFootprint.ShadowCreated, collector, id);
+        return (id, device);
+    }
+
+    public static bool Delete(WindowsSearchIndexCollector.ISnapshot snapshot, string id, string collector, CaseWorkspace ws, CollectorOutcome o)
+    {
+        try { snapshot.Delete(id); }
+        catch (Exception ex)
+        {
+            o.Errors.Add($"copia de umbră {id} nu a putut fi ștearsă ({ErrorText.Of(ex).TrimEnd('.')}); ștergeți-o manual (vssadmin delete shadows /shadow={id})");
+            Log(ws, AnalysisFootprint.ShadowLeft, collector, id);
+            return false;
+        }
+        o.Commands.Add($"Win32_ShadowCopy {id}: șters");
+        Log(ws, AnalysisFootprint.ShadowDeleted, collector, id);
+        return true;
+    }
+
+    /// <summary>The shadow copy exists whatever happens to the log: a log that cannot be written must not leave it on the station.</summary>
+    private static void Log(CaseWorkspace ws, string action, string collector, string id)
+    {
+        try { ws.Audit(action, $"{collector} {id}"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>A link leads out of the shadow copy: to the live disk, or to another computer.</summary>
+    public static bool IsLink(string path) => File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+    public const string LinkRefused = "este o legătură (reparse point), nu este urmată";
+
+    /// <summary>Copies at most <paramref name="max"/> bytes; null on success, else why not (the partial copy is removed). A link is not followed.</summary>
     public static string? CopyCapped(string source, string dest, long max, CancellationToken ct)
     {
         try
         {
+            if (IsLink(source)) return LinkRefused;
             bool tooBig;
             using (var src = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var dst = new FileStream(dest, FileMode.CreateNew, FileAccess.Write))
@@ -26,12 +64,6 @@ internal static class ShadowCopyFiles
             try { if (File.Exists(dest)) File.Delete(dest); } catch (IOException) { }
             return $"nu a putut fi copiat din copia de umbră ({ErrorText.Of(ex).TrimEnd('.')})";
         }
-    }
-
-    public static void Delete(WindowsSearchIndexCollector.ISnapshot snapshot, string id, CollectorOutcome o)
-    {
-        try { snapshot.Delete(id); o.Commands.Add($"Win32_ShadowCopy {id}: șters"); }
-        catch (Exception ex) { o.Errors.Add($"copia de umbră {id} nu a putut fi ștearsă ({ErrorText.Of(ex).TrimEnd('.')}); ștergeți-o manual (vssadmin delete shadows /shadow={id})"); }
     }
 }
 

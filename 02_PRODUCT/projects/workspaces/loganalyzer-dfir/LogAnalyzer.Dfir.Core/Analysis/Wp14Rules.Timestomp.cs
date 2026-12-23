@@ -18,7 +18,7 @@ public static partial class Wp14Rules
         var hits = NtfsTimestomp.Detect(c.Events);
         if (hits.Count == 0) return;
         var (bursts, single) = NtfsTimestomp.Bursts(hits);
-        // a file that is not like the rest of its burst is not explained by the burst: it is told on its own, and first, so the cap never drops it
+        // a file that is not like the rest of its burst is not explained by the burst: it is told on its own
         var apart = new List<NtfsTimestomp.Hit>();
         for (int i = bursts.Count - 1; i >= 0; i--)
         {
@@ -29,35 +29,71 @@ public static partial class Wp14Rules
             if (others.Count == 0) bursts.RemoveAt(i);
             else bursts[i] = new NtfsTimestomp.Burst(bursts[i].Folder, others);
         }
-        // what the change journal confirms is told before anything else (first run on a Windows 11 desktop: the only confirmed file of 361 was left out by the cap)
-        single = [.. single.Where(h => h.Level == NtfsTimestomp.Level.High), .. apart.OrderBy(h => h.Path, StringComparer.Ordinal), .. single.Where(h => h.Level != NtfsTimestomp.Level.High)];
-        foreach (var h in single.Take(TimestompFindingCap)) o.Add(TimestompFinding(c, h));
+        // Whoever changes the hours of a file may change those of many others too, to hide it behind them. So each kind has its own places: what the change journal confirms (first run on a Windows 11
+        // desktop: the only confirmed file of 361 was left out by one cap for all), and what a burst does not explain (review R25: 50 confirmed text files pushed out such a program).
+        // The rest gets the places that remain; in each kind the programs come first, and what is left out is named.
+        List<NtfsTimestomp.Hit> confirmed = ProgramsFirst(single.Where(h => h.Level == NtfsTimestomp.Level.High)), unconfirmed = ProgramsFirst(single.Where(h => h.Level != NtfsTimestomp.Level.High));
+        apart = ProgramsFirst(apart.OrderBy(h => h.Path, StringComparer.Ordinal));
+        const int cap = TimestompFindingCap;
+        int room = Math.Max(0, cap - Math.Min(cap, confirmed.Count) - Math.Min(cap, apart.Count));
+        List<NtfsTimestomp.Hit> told = [.. confirmed.Take(cap), .. apart.Take(cap), .. unconfirmed.Take(room)];
+        foreach (var h in told) o.Add(TimestompFinding(c, h));
         foreach (var b in bursts) o.Add(TimestompBurstFinding(c, b));
-        hits = single;
-        if (hits.Count <= TimestompFindingCap) return;
-
-        var rest = hits.Skip(TimestompFindingCap).ToList();
-        int high = rest.Count(h => h.Level == NtfsTimestomp.Level.High), low = rest.Count(h => h.Level == NtfsTimestomp.Level.Low), medium = rest.Count - high - low;
-        o.Add(new Finding
-        {
-            FindingId = c.NextId(), RuleId = TimestompRuleId, Title = "Încă fișiere cu orele de creare care par schimbate",
-            PlainWhat = $"Mai {(rest.Count == 1 ? "este un fișier" : "sunt " + LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "fișier", "fișiere"))} cu orele de creare mai vechi decât momentul în care Windows {(rest.Count == 1 ? "l-a creat; nu este detaliat" : "le-a creat; nu sunt detaliate")} aici",
-            Severity = Severity.Low, Category = "Defense Evasion", Classification = Classification.Candidate, Confidence = Confidence.Low, MitreTechniqueId = "T1070.006",
-            Description = $"Pe lângă cele {LogAnalyzer.Dfir.Language.RoText.Count(TimestompFindingCap, "constatare", "constatări")} de mai sus mai {(rest.Count == 1 ? "este un fișier" : "sunt " + LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "fișier", "fișiere"))} cu același tipar " +
-                          $"(confirmate de jurnalul USN: {high}; doar din $MFT: {medium}; doar din $MFT și cu nume scurt, posibil tunelare: {low}). " +
-                          "Au fost numărate, nu detaliate: plafonul constatărilor este " + TimestompFindingCap + ". Ele sunt în aceleași evenimente $MFT și USN.",
-            SupportingEvidence = rest.Take(20).Select(h => Ref(h.Mft, "înregistrare $MFT cu orele $SI mai vechi decât $FILE_NAME")).ToList(),
-            SemanticType = SemanticType.Observation,
-            Limitations = ["Constatare de sinteză: fiecare dintre aceste fișiere are aceleași limite ca o constatare obișnuită NTFS-TIMESTOMP."],
-        });
+        if (confirmed.Count > cap) o.Add(TimestompRest(c, told.Count, confirmed[cap..], confirmed: true));
+        if (ProgramsFirst([.. apart.Skip(cap), .. unconfirmed.Skip(room)]) is { Count: > 0 } rest) o.Add(TimestompRest(c, told.Count, rest, confirmed: false));
     }
 
-    private static readonly string[] ProgramExtensions = [".exe", ".dll", ".sys", ".scr", ".com", ".cpl", ".ps1", ".bat", ".cmd", ".vbs", ".js", ".hta", ".msi", ".lnk", ".jar"];
+    /// <summary>What the caps leave out: counted, the first of them named; the confirmed ones in a finding as grave as theirs.</summary>
+    private static Finding TimestompRest(Ctx c, int told, List<NtfsTimestomp.Hit> rest, bool confirmed)
+    {
+        bool one = rest.Count == 1;
+        int low = rest.Count(h => h.Level == NtfsTimestomp.Level.Low);
+        string count = one ? "este un fișier" : "sunt " + LogAnalyzer.Dfir.Language.RoText.Count(rest.Count, "fișier", "fișiere"), cap = LogAnalyzer.Dfir.Language.RoText.Count(TimestompFindingCap, "fișier", "fișiere");
+        return new Finding
+        {
+            FindingId = c.NextId(), RuleId = TimestompRuleId,
+            Title = "Încă fișiere cu orele de creare care par schimbate" + (confirmed ? ", confirmate de jurnalul discului" : ""),
+            PlainWhat = $"Mai {count} cu orele de creare mai vechi decât momentul în care Windows {(one ? "l-a creat; nu este detaliat" : "le-a creat; nu sunt detaliate")} aici",
+            Severity = confirmed ? Severity.High : Severity.Low, Category = "Defense Evasion", Classification = Classification.Candidate, Confidence = confirmed ? Confidence.Medium : Confidence.Low,
+            MitreTechniqueId = "T1070.006",
+            Description = $"Pe lângă cele {LogAnalyzer.Dfir.Language.RoText.Count(told, "constatare", "constatări")} de mai sus mai {count} cu același tipar " +
+                          (confirmed ? "(jurnalul USN arată o schimbare separată a orelor). " : $"(doar din $MFT: {rest.Count - low}; doar din $MFT și cu nume scurt, posibil tunelare: {low}). ") +
+                          (one ? $"Numele: {Named(rest.Select(h => h.Path))}. " : $"Numele, întâi programele: {Named(rest.Select(h => h.Path))}. ") +
+                          $"Se detaliază cel mult {cap} confirmate de jurnalul USN și cel mult {cap} dintre celelalte. Toate sunt în cronologia cazului (Analysis/timeline.csv, sursele MFT și USN).",
+            ClassificationReason = confirmed ? "Corelație între $MFT și jurnalul USN, aceeași ca la constatările detaliate." : "Un singur indicator ($MFT); jurnalul USN nu confirmă.",
+            SemanticType = SemanticType.Observation,
+            SupportingEvidence = rest.Take(NamesInText).Select(h => Ref(h.Mft, "înregistrare $MFT cu orele $SI mai vechi decât $FILE_NAME")).ToList(),
+            AlternativeExplanations = ["O unealtă de sincronizare, de restaurare sau de arhivare care setează orele după scriere poate produce același tipar."],
+            RecommendedNextSteps = ["Verificați întâi programele și scripturile dintre ele: de unde au venit și dacă au rulat."],
+            Limitations = ["Constatare de sinteză: fiecare dintre aceste fișiere are aceleași limite ca o constatare obișnuită NTFS-TIMESTOMP."],
+        };
+    }
+
+    // what a person, a task or a service can start by itself, then what another program loads
+    private static readonly string[] StartedExtensions = [".exe", ".scr", ".com", ".ps1", ".bat", ".cmd", ".vbs", ".js", ".hta", ".msi", ".lnk", ".jar"], LoadedExtensions = [".dll", ".sys", ".cpl"];
+    private static readonly string[] ProgramExtensions = [.. StartedExtensions, .. LoadedExtensions];
+
+    /// <summary>What can be started, then what is loaded, then the other files; in each the order stays.</summary>
+    private static List<NtfsTimestomp.Hit> ProgramsFirst(IEnumerable<NtfsTimestomp.Hit> hits)
+    {
+        static bool Ends(string path, string[] extensions) => extensions.Any(x => path.EndsWith(x, StringComparison.OrdinalIgnoreCase));
+        return [.. hits.OrderBy(h => Ends(h.Path, StartedExtensions) ? 0 : Ends(h.Path, LoadedExtensions) ? 1 : 2)];
+    }
+
+    /// <summary>How many files are named in the text of a finding about more of them; the others are counted.</summary>
+    internal const int NamesInText = 20;
+
+    /// <summary>„a.exe; b.exe … și încă 40”.</summary>
+    private static string Named(IEnumerable<string> paths)
+    {
+        var all = paths.ToList();
+        return string.Join("; ", all.Take(NamesInText).Select(MftParser.SafeText)) + (all.Count > NamesInText ? $" și încă {LogAnalyzer.Dfir.Language.RoText.Number(all.Count - NamesInText)}" : "");
+    }
 
     /// <summary>
     /// The members of a burst that the burst does not explain: a program or script among files that are mostly something else; a file with a trace that it
-    /// ran; a file another finding already names. A kit that brought as many programs as make a burst by themselves is explained by it, which tells their number
-    /// (first run on a Windows 11 desktop: 50 findings with the same words about the programs of one installed kit).
+    /// ran; a file another finding already names. A kit that brought as many programs as make a burst by themselves is explained by it, which tells their number and names
+    /// the first of them (first run on a Windows 11 desktop: 50 findings with the same words about the programs of one installed kit).
     /// </summary>
     internal static List<NtfsTimestomp.Hit> BurstOutliers(IReadOnlyList<NtfsTimestomp.Hit> hits, IReadOnlyList<TimelineEvent> events, IReadOnlyList<Finding> found)
     {
@@ -74,10 +110,9 @@ public static partial class Wp14Rules
         return hits.Where(h => IsProgram(h.Path) && (fewPrograms || ran.Contains(Tail(h.Path))) || named.Contains(Tail(h.Path))).ToList();
     }
 
-    /// <summary>"Dintre ele, unul este program sau script." / "Dintre ele, 188 de programe sau scripturi."</summary>
-    internal static string ProgramsAmong(int programs) => programs == 1
-        ? "Dintre ele, unul este program sau script."
-        : $"Dintre ele, {LogAnalyzer.Dfir.Language.RoText.Count(programs, "program sau script", "programe sau scripturi")}.";
+    /// <summary>„Dintre ele, unul este program sau script: a.exe.” / „Dintre ele, 188 de programe sau scripturi: a.exe; b.dll … și încă 168.”</summary>
+    internal static string ProgramsAmong(IReadOnlyList<string> programs) =>
+        $"Dintre ele, {(programs.Count == 1 ? "unul este program sau script" : LogAnalyzer.Dfir.Language.RoText.Count(programs.Count, "program sau script", "programe sau scripturi"))}: {Named(programs)}.";
 
     /// <summary>One Low finding for the files an installer or an archive tool explains together; every one of them stays in the timeline.</summary>
     private static Finding TimestompBurstFinding(Ctx c, NtfsTimestomp.Burst b)
@@ -85,7 +120,8 @@ public static partial class Wp14Rules
         var folder = MftParser.SafeText(b.Folder);
         var byAge = b.Hits.OrderBy(h => h.SiCreated).ThenBy(h => h.Path, StringComparer.Ordinal).ToList();
         DateTime from = b.Hits.Min(h => h.FnCreated), to = b.Hits.Max(h => h.FnCreated);
-        int programs = b.Hits.Count(h => ProgramExtensions.Any(x => h.Path.EndsWith(x, StringComparison.OrdinalIgnoreCase)));
+        var programs = ProgramsFirst(byAge.Where(h => ProgramExtensions.Any(x => h.Path.EndsWith(x, StringComparison.OrdinalIgnoreCase))));
+        string InFolder(string path) => path.Length > b.Folder.Length + 1 && path.StartsWith(b.Folder, StringComparison.OrdinalIgnoreCase) && path[b.Folder.Length] == '\\' ? path[(b.Folder.Length + 1)..] : path;
         var count = LogAnalyzer.Dfir.Language.RoText.Count(b.Hits.Count, "fișier", "fișiere");
         return new Finding
         {
@@ -97,12 +133,12 @@ public static partial class Wp14Rules
             Description = $"Folder: {folder}. {count} cu ora de creare din $STANDARD_INFORMATION cu mult înaintea celei din $FILE_NAME, toate create ($FILE_NAME) între {NtfsTimestomp.Iso(from)} și {NtfsTimestomp.Iso(to)}. " +
                           $"Cea mai veche oră de „creare”: {NtfsTimestomp.Iso(byAge[0].SiCreated)} ({MftParser.SafeText(byAge[0].Path)}); cea mai nouă: {NtfsTimestomp.Iso(byAge[^1].SiCreated)} ({MftParser.SafeText(byAge[^1].Path)}). " +
                           $"Exemple: {string.Join("; ", byAge.Take(5).Select(h => MftParser.SafeText(h.Path)))}. " +
-                          (programs > 0 ? ProgramsAmong(programs) + " " : "") +
+                          (programs.Count > 0 ? ProgramsAmong([.. programs.Select(h => InFolder(h.Path))]) + " " : "") +
                           "Explicația obișnuită: un program de instalare sau o arhivă care scrie fișierele și le păstrează orele proprii. Nu dovedește că sunt legitime: aceeași unealtă poate aduce și fișiere nedorite. " +
                           "Lista completă este în cronologia cazului (Analysis/timeline.csv, sursa MFT).",
             ClassificationReason = $"Un singur indicator ($MFT), comun la cel puțin {LogAnalyzer.Dfir.Language.RoText.Count(NtfsTimestomp.BurstMinFiles, "fișier", "fișiere")} din același arbore de foldere, create fără pauze mai mari de {LogAnalyzer.Dfir.Language.RoText.Count((int)NtfsTimestomp.BurstMaxPause.TotalSeconds, "secundă", "secunde")}; jurnalul USN nu confirmă o schimbare separată a orelor.",
             SemanticType = SemanticType.Observation,
-            SupportingEvidence = GroupKeys.FirstAndLast(byAge).Select(h => Ref(h.Mft, "înregistrare $MFT: orele $STANDARD_INFORMATION și $FILE_NAME")).ToList(),
+            SupportingEvidence = [.. GroupKeys.FirstAndLast(byAge).Concat(programs.Take(NamesInText)).Distinct().Select(h => Ref(h.Mft, "înregistrare $MFT: orele $STANDARD_INFORMATION și $FILE_NAME"))],
             AlternativeExplanations = ["Program de instalare, actualizare sau dezarhivare care păstrează orele fișierelor."],
             MissingEvidence = ["Ce program a scris fișierele (jurnalul USN nu păstrează procesul sau contul)."],
             RecommendedNextSteps = ["Verificați că în acel interval a fost instalat sau dezarhivat un produs cunoscut în acest folder.", "Verificați semnătura programelor din folder."],

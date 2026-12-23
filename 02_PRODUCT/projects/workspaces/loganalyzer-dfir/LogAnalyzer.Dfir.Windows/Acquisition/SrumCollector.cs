@@ -55,6 +55,12 @@ public sealed class SrumCollector : ICollector
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }       // the copy below tells why
 
         var o = new CollectorOutcome { Source = database };
+        if ((Link(_dir) ?? Link(database)) is { } link)
+        {
+            o.Errors.Add($"SRUM: {link} {ShadowCopyFiles.LinkRefused}");
+            o.Status = EvidenceStatus.Failed;
+            return o;
+        }
         var folder = Folder(ctx.Case);
         try
         {
@@ -71,6 +77,13 @@ public sealed class SrumCollector : ICollector
         return o;
     }
 
+    /// <summary>The path when it is a link. What cannot be asked is told by the copy.</summary>
+    private static string? Link(string path)
+    {
+        try { return ShadowCopyFiles.IsLink(path) ? path : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>The logs are looked for beside the database, so a second collection in the same case has a folder of its own.</summary>
     private static string Folder(CaseWorkspace ws)
     {
@@ -83,19 +96,20 @@ public sealed class SrumCollector : ICollector
     {
         var volume = Path.GetPathRoot(_dir)!;
         string id, device;
-        try { (id, device) = _snapshot.Create(volume); }
+        try { (id, device) = ShadowCopyFiles.Create(_snapshot, volume, Name, ws, o); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             o.Errors.Add($"copia de umbră pentru baza SRUM și jurnalele ei nu a putut fi creată ({ErrorText.Of(ex).TrimEnd('.')})");
             return false;
         }
-        o.Commands.Add($"Win32_ShadowCopy.Create(Volume={volume}, Context=ClientAccessible) -> {id} {device}");
         var copied = new List<string>();
         bool whole;
         try
         {
             var there = device.TrimEnd('\\') + _dir[(volume.Length - 1)..];             // "C:\" keeps the separator before the rest
-            if (ShadowCopyFiles.CopyCapped(Path.Combine(there, DatabaseName), Path.Combine(folder, DatabaseName), WindowsSearchIndexCollector.MaxFileBytes, ct) is { } why)
+            var why = Link(there) is null ? ShadowCopyFiles.CopyCapped(Path.Combine(there, DatabaseName), Path.Combine(folder, DatabaseName), WindowsSearchIndexCollector.MaxFileBytes, ct)
+                                          : "folderul ei " + ShadowCopyFiles.LinkRefused;
+            if (why is not null)
             {
                 o.Errors.Add($"{DatabaseName}: {why}");
                 return false;
@@ -111,7 +125,7 @@ public sealed class SrumCollector : ICollector
             }
             whole = o.Errors.Count == before;
         }
-        finally { ShadowCopyFiles.Delete(_snapshot, id, o); }
+        finally { ShadowCopyFiles.Delete(_snapshot, id, Name, ws, o); }
         o.Tool = "Win32_ShadowCopy + copy";
         foreach (var name in copied)
             Register(ws, folder, name, $"Copiat din copia de umbră {id}, făcută pentru această colectare; {(whole ? OneMomentNote : "nu toate jurnalele ESE ale bazei au putut fi copiate din ea")}.", o);
@@ -137,6 +151,7 @@ public sealed class SrumCollector : ICollector
             var name = Path.GetFileName(log);
             try
             {
+                if (ShadowCopyFiles.IsLink(log)) { o.Errors.Add($"jurnalul SRUM {name}: {ShadowCopyFiles.LinkRefused}"); continue; }
                 using (var from = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 using (var to = new FileStream(Path.Combine(folder, name), FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     from.CopyTo(to);

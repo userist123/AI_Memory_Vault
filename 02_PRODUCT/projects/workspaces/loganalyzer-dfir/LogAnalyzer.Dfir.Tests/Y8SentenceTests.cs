@@ -52,12 +52,18 @@ public class Y8SentenceTests
     }
 
     [Theory]
-    [InlineData(1, "Dintre ele, unul este program sau script.")]
-    [InlineData(2, "Dintre ele, 2 programe sau scripturi.")]
-    [InlineData(19, "Dintre ele, 19 programe sau scripturi.")]
-    [InlineData(20, "Dintre ele, 20 de programe sau scripturi.")]
-    [InlineData(101, "Dintre ele, 101 programe sau scripturi.")]
-    public void Programs_among_the_files_are_counted_in_Romanian(int n, string expected) => Assert.Equal(expected, Wp14Rules.ProgramsAmong(n));
+    [InlineData(1, "Dintre ele, unul este program sau script: p1.exe.")]
+    [InlineData(2, "Dintre ele, 2 programe sau scripturi: p1.exe; p2.exe.")]
+    [InlineData(19, "Dintre ele, 19 programe sau scripturi: p1.exe; ")]
+    [InlineData(20, "Dintre ele, 20 de programe sau scripturi: p1.exe; ")]
+    [InlineData(101, "Dintre ele, 101 programe sau scripturi: p1.exe; ")]
+    public void Programs_among_the_files_are_counted_in_Romanian_and_the_first_of_them_named(int n, string expected)
+    {
+        var text = Wp14Rules.ProgramsAmong([.. Enumerable.Range(1, n).Select(i => $"p{i}.exe")]);
+        Assert.StartsWith(expected, text);
+        Assert.Equal(Math.Min(n, 20), text.Split(".exe").Length - 1);
+        Assert.EndsWith(n > 20 ? $"p20.exe și încă {n - 20}." : $"p{n}.exe.", text);
+    }
 
     [Theory]
     [InlineData(1, "Singurul serviciu instalat (7045)")]

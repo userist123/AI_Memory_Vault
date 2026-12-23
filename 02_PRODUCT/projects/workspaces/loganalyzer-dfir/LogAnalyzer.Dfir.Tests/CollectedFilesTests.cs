@@ -92,15 +92,14 @@ public sealed class CollectedFilesTests : IDisposable
     }
 
     [Fact]
-    public void The_footprint_counts_what_was_brought_what_was_collected_and_the_shadow_copies_that_were_made()
+    public void The_footprint_counts_what_was_brought_and_what_was_collected_also_in_a_case_of_an_earlier_build()
     {
         _ws.CollectFile(Live("a.pf"), "Prefetch", "prefetch", TemporalType.Historical, "PrefetchCollector", "1.0");
+        _ws.ImportFile(Live("old.pf"), "Prefetch", "prefetch", TemporalType.Historical, "PrefetchCollector", "1.0");      // what a collector of an earlier build wrote
         var none = AnalysisFootprint.ForCase(_ws);
-        Assert.Equal((true, 1, 0, 0), (none.LiveCollection, none.OtherCopies, none.Imported, none.ShadowCopies));
+        Assert.Equal((true, 2, 0, 0), (none.LiveCollection, none.OtherCopies, none.Imported, none.ShadowCopies));
         Assert.DoesNotContain(none.Lines(), l => l.Contains("umbră") || l.Contains("aduse de operator"));
 
-        foreach (var (name, id) in new[] { ("SRUDB.dat", "{AAAA-1}"), ("SRU.log", "{aaaa-1}"), ("Windows.db", "{BBBB-2}") })
-            _ws.CollectFile(Live(name), "x", "x", TemporalType.Historical, "C", "1.0", notes: $"Copiat din copia de umbră {id}, făcută pentru această colectare.");
         var brought = _ws.ImportFile(Live("b.pf"), "Import:prefetch", "prefetch", TemporalType.Historical, "Import", "1.0", notes: "Copiat din copia de umbră {CCCC-3}, spune cine a adus fișierul.");
         // a copy that the application derives from another item was brought by nobody
         var derived = Path.Combine(_ws.RawDir("Derived"), "c.pf");
@@ -108,7 +107,57 @@ public sealed class CollectedFilesTests : IDisposable
         _ws.RegisterStored(derived, derived, "Derived", "prefetch", TemporalType.Historical, "Repair", "1.0", action: "derived", parentEvidenceId: brought.EvidenceId);
 
         var all = AnalysisFootprint.ForCase(_ws);
-        Assert.Equal((4, 1, 2), (all.OtherCopies, all.Imported, all.ShadowCopies));
-        Assert.Contains(all.Lines(), l => l.StartsWith("Copii de umbră ale discului (VSS), create de aplicație") && l.Contains(": 2."));
+        Assert.Equal((2, 1, 0, 0), (all.OtherCopies, all.Imported, all.FromPackages, all.ShadowCopies));
+        Assert.Contains("Fișiere aduse de operator și copiate în caz (originalele nu se modifică): 1.", all.Lines());
+    }
+
+    /// <summary>The script of a package works on the other station: „aplicația nu a scris nimic” and „registrul … nu a fost deschis” would be untrue there.</summary>
+    [Fact]
+    public void The_files_of_a_package_of_another_station_are_not_told_as_brought_by_the_operator()
+    {
+        _ws.ImportFile(Live("manifest.json"), "remote:LAB-PC", "remote-manifest", TemporalType.CurrentSnapshot, RemoteCollection.CollectorName, "1.0");
+        _ws.ImportFile(Live("SYSTEM.hive"), "remote:LAB-PC", "system_hive", TemporalType.CurrentSnapshot, RemoteCollection.CollectorName, "1.0");
+
+        var footprint = AnalysisFootprint.ForCase(_ws);
+        var text = string.Join("\n", footprint.Lines());
+        Assert.Equal((false, 0, 2), (footprint.LiveCollection, footprint.Imported, footprint.FromPackages));
+        Assert.Contains("Nicio colectare live pe acest calculator.", text);
+        Assert.Contains("Fișiere din pachete colectate pe alte stații cu scriptul aplicației: 2.", text);
+        Assert.DoesNotContain("nu a scris nimic", text);
+        Assert.DoesNotContain("nu a fost deschis", text);
+        Assert.DoesNotContain("aduse de operator", text);
+        Assert.Equal("2 elemente de probă au aceeași amprentă SHA-256 ca la colectare.", ReportIntegrity.Unchanged(_ws.LoadEvidence()));
+    }
+
+    private sealed class Shadows(string id, bool stays = false) : WindowsSearchIndexCollector.ISnapshot
+    {
+        public (string Id, string DeviceObject) Create(string volumeRoot) => (id, @"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1");
+        public void Delete(string id) { if (stays) throw new InvalidOperationException("Acces refuzat"); }
+    }
+
+    private const string ShadowLine = "Copii de umbră ale discului (VSS), pentru fișierele pe care Windows le ține deschise: ", Oldest = " Când spațiul rezervat lor este plin, Windows le șterge singur pe cele mai vechi.";
+    private string Shadow => Assert.Single(AnalysisFootprint.ForCase(_ws).Lines(), l => l.StartsWith("Copii de umbră"));
+
+    [Fact]
+    public void The_footprint_tells_the_shadow_copies_from_the_log_of_the_case_and_those_that_may_have_stayed()
+    {
+        var o = new CollectorOutcome();
+        ShadowCopyFiles.Create(new Shadows("{AAAA-1}"), @"C:\", "SrumCollector", _ws, o);
+        Assert.Equal(ShadowLine + "făcute de aplicație 1. Ștergerea nu este confirmată pentru {AAAA-1}: verificați cu „vssadmin list shadows”." + Oldest, Shadow);      // the application was ended here
+
+        Assert.True(ShadowCopyFiles.Delete(new Shadows("{AAAA-1}"), "{AAAA-1}", "SrumCollector", _ws, o));
+        Assert.Empty(o.Errors);
+        Assert.Equal(ShadowLine + "făcute de aplicație 1. Cele făcute de aplicație au fost șterse după copiere." + Oldest, Shadow);
+
+        // esentutl makes its own; a path cannot add one, and neither can the words of an error
+        _ws.RecordCollection(new CollectionAuditRecord("AmcacheCollector", Now, Now, EvidenceStatus.Partial, 0, "s", "d", 1, "", "esentutl.exe", "10",
+            "esentutl.exe /y C:\\Windows\\A.hve /vss /d D:\\a && esentutl.exe /y \"C:\\Users\\Public\\copia de umbră {X}, vss\\B\" /vss /d D:\\b", "esentutl /vss: cod 1"));
+        Assert.Equal(ShadowLine + "făcute de aplicație 1, făcute și șterse de unealta Windows esentutl 2. Cele făcute de aplicație au fost șterse după copiere." + Oldest, Shadow);
+
+        ShadowCopyFiles.Create(new Shadows("{BBBB-2}"), @"C:\", "NtfsMetadataCollector", _ws, o);
+        Assert.False(ShadowCopyFiles.Delete(new Shadows("{BBBB-2}", stays: true), "{BBBB-2}", "NtfsMetadataCollector", _ws, o));
+        Assert.StartsWith("copia de umbră {BBBB-2} nu a putut fi ștearsă (Acces refuzat); ștergeți-o manual (vssadmin delete shadows /shadow={BBBB-2})", Assert.Single(o.Errors));
+        Assert.Contains("făcute de aplicație 2, ", Shadow);
+        Assert.Contains("Ștergerea nu este confirmată pentru {BBBB-2}: ", Shadow);
     }
 }

@@ -317,21 +317,72 @@ public sealed partial class NtfsTimestompTests
         Assert.Equal(51, findings.Count);
         Assert.Equal(50, findings.Count(f => f.Severity == Severity.Medium));
         var low = Assert.Single(findings, f => f.Severity == Severity.Low);
-        Assert.StartsWith("Pe lângă cele 50 de constatări de mai sus mai sunt 10 fișiere cu același tipar (confirmate de jurnalul USN: 0; doar din $MFT: 10; doar din $MFT și cu nume scurt, posibil tunelare: 0).", low.Description);
+        Assert.StartsWith(@"Pe lângă cele 50 de constatări de mai sus mai sunt 10 fișiere cu același tipar (doar din $MFT: 10; doar din $MFT și cu nume scurt, posibil tunelare: 0). Numele, întâi programele: \x\f54.txt; ", low.Description);
+        Assert.Equal(10, low.SupportingEvidence.Count);
         Assert.Equal(AntiForensicResult.Detected, Af08(events).Result);
     }
 
-    /// <summary>First run on a Windows 11 desktop: the only file that the change journal confirmed was the last of 361 and was counted, not told.</summary>
+    /// <summary>A mismatch that only the $MFT shows, and one that the change journal confirms.</summary>
+    private static IEnumerable<TimelineEvent> Only(int num, string path) => [MftEv(Id(1, num), path, Si2019, Fn2026, Chg2026)];
+    private static IEnumerable<TimelineEvent> Confirmed(int num, string path) => [.. Only(num, path), .. UsnStomp(Id(1, num), path)];
+    private static IEnumerable<TimelineEvent> Many(int first, int count, Func<int, string> path, bool confirmed = false) =>
+        Enumerable.Range(0, count).SelectMany(i => confirmed ? Confirmed(first + i, path(i)) : Only(first + i, path(i)));
+    private static List<Finding> At(List<Finding> findings, Severity severity) => findings.Where(f => f.Severity == severity).ToList();
+
+    /// <summary>First run on a Windows 11 desktop: 361 files, 60 of them the programs of one kit, and the only one that the change journal confirmed was counted, not told.</summary>
     [Fact]
-    public void What_the_change_journal_confirms_is_told_although_the_others_fill_the_cap()
+    public void What_the_change_journal_confirms_is_told_although_a_kit_brought_many_programs()
     {
-        var events = Enumerable.Range(0, 50).Select(i => MftEv(Id(1, 100 + i), $"f{i}.txt", Si2019, Fn2026, Chg2026)).ToList();
-        events.Add(MftEv(Id(1, 500), "zz.txt", Si2019, Fn2026, Chg2026));
-        events.AddRange(UsnStomp(Id(1, 500), "zz.txt"));
+        var findings = Rule([.. Many(1000, 300, i => $@"Kit\c\{i}.h"), .. Many(2000, 60, i => $@"Kit\c\{i}.exe"), .. Confirmed(500, @"Temp\zz.txt")]);
 
-        var findings = Rule(events);
+        Assert.EndsWith("zz.txt", Assert.Single(At(findings, Severity.High)).File);
+        Assert.Empty(At(findings, Severity.Medium));
+        var burst = Assert.Single(At(findings, Severity.Low));
+        Assert.Contains(@"Dintre ele, 60 de programe sau scripturi: c\0.exe; ", burst.Description);
+        Assert.Contains(" și încă 40. ", burst.Description);
+        Assert.Equal(2, findings.Count);
+    }
 
-        Assert.EndsWith("zz.txt", Assert.Single(findings, f => f.Severity == Severity.High).File);
-        Assert.StartsWith("Pe lângă cele 50 de constatări de mai sus mai este un fișier cu același tipar (confirmate de jurnalul USN: 0; doar din $MFT: 1;", Assert.Single(findings, f => f.Severity == Severity.Low).Description);
+    /// <summary>Whoever changes the hours of a file may change those of many others too, to hide it behind them (review R25).</summary>
+    [Fact]
+    public void Many_confirmed_files_do_not_hide_the_program_that_its_burst_does_not_explain()
+    {
+        var findings = Rule([.. Many(1000, 60, i => $@"Temp\{i}.txt", confirmed: true), .. Many(2000, 200, i => $@"Kit\c\{i}.h"), .. Only(500, @"Kit\c\evil.exe")]);
+
+        Assert.EndsWith("evil.exe", Assert.Single(At(findings, Severity.Medium)).File);
+        Assert.Equal(50 + 1, At(findings, Severity.High).Count);
+    }
+
+    [Fact]
+    public void Confirmed_files_over_the_cap_stay_a_grave_finding_and_a_program_is_told_before_them()
+    {
+        var findings = Rule([.. Many(1000, 60, i => $@"Temp\{i}.txt", confirmed: true), .. Confirmed(500, @"Temp\zz-evil.exe")]);
+
+        Assert.All(findings, f => Assert.Equal(Severity.High, f.Severity));
+        Assert.EndsWith("zz-evil.exe", findings[0].File);
+        var rest = findings[^1];
+        Assert.Equal((51, "Încă fișiere cu orele de creare care par schimbate, confirmate de jurnalul discului"), (findings.Count, rest.Title));
+        Assert.StartsWith("Pe lângă cele 50 de constatări de mai sus mai sunt 11 fișiere cu același tipar (jurnalul USN arată o schimbare separată a orelor). Numele, întâi programele: ", rest.Description);
+        Assert.Equal(11, rest.SupportingEvidence.Count);
+    }
+
+    /// <summary>Twenty libraries put beside it make a burst of programs: the program is named by it all the same, before them.</summary>
+    [Fact]
+    public void A_burst_with_many_programs_names_what_can_be_started_before_the_libraries()
+    {
+        var findings = Rule([.. Many(1000, 1000, i => $@"Kit\c\{i}.h"), .. Many(3000, 25, i => $@"Kit\c\a{i}.dll"), .. Only(500, @"Kit\c\zz-evil.exe")]);
+
+        var burst = Assert.Single(findings);
+        Assert.Contains(@"Dintre ele, 26 de programe sau scripturi: c\zz-evil.exe; c\a0.dll; ", burst.Description);
+        Assert.Contains(" și încă 6. ", burst.Description);
+        Assert.Contains(burst.SupportingEvidence, e => e.Locator == MftEv(Id(1, 500), "x", Si2019, Fn2026, Chg2026).Locator);
+    }
+
+    [Fact]
+    public void One_file_over_the_cap_is_told_in_the_singular()
+    {
+        var low = Assert.Single(At(Rule([.. Many(1000, 51, i => $"f{i}.txt")]), Severity.Low));
+        Assert.StartsWith(@"Pe lângă cele 50 de constatări de mai sus mai este un fișier cu același tipar (doar din $MFT: 1; doar din $MFT și cu nume scurt, posibil tunelare: 0). Numele: \x\f9.txt. ", low.Description);
+        Assert.EndsWith("Windows l-a creat; nu este detaliat aici", low.PlainWhat);
     }
 }
