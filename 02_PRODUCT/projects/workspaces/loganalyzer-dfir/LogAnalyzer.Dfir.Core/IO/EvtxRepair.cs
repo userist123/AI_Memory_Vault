@@ -14,8 +14,18 @@ public sealed record EvtxChunkInfo(int Index, bool Valid, string Problem, long F
     /// <summary>The chunk says that it keeps no checksums (flag 4): Windows reads it, but nothing shows whether it was changed after it was written.</summary>
     public bool NoChecksums { get; init; }
 
-    /// <summary>The chunk says that it is empty, but a whole record stands right after its header: a log that was open when it was copied, or a changed one.</summary>
+    /// <summary>Whole records behind the last one that the header counts, each with the number after the one before it: how many, and the number of the first.</summary>
+    public int Uncounted { get; init; }
+    public long UncountedFrom { get; init; }
+
+    /// <summary>
+    /// The <see cref="Uncounted"/> records go on from the last one that is counted: a log that was open when it was copied, or a changed one. Older numbers are what is
+    /// left from the time before, when the log went round and used the chunk again: in every such log, so they are counted and not called hidden.
+    /// </summary>
     public bool Hidden { get; init; }
+
+    /// <summary>The number of the last record found in the chunk, the hidden ones too; null = none was found.</summary>
+    internal long? LastFound { get; init; }
 
     /// <summary>Damaged, so left out of the repaired copy. A chunk that was never used, or that waits to be used next, is empty and not damaged.</summary>
     public bool Damaged => !Valid && !Problem.StartsWith(EvtxRepair.EmptyChunk, StringComparison.Ordinal);
@@ -40,8 +50,10 @@ public static class EvtxRepair
     internal const string EmptyChunk = "chunk gol";
     private const int FileHeaderSize = 4096, ChunkSize = 65536, ChunkHeaderSize = 512, RecordMinSize = 28;
     private const uint RecordMagic = 0x2A2A, NoChecksumsFlag = 4;
+    private const string UncountedRecords = "înregistrări care se află în fișier, dar antetul nu le mai numără";
     private static readonly byte[] FileMagic = "ElfFile\0"u8.ToArray();
     private static readonly byte[] ChunkMagic = "ElfChnk\0"u8.ToArray();
+    private static readonly byte[] RecordStart = [0x2A, 0x2A, 0, 0];
 
     /// <summary>Checks every chunk, reading the log one 64 KiB chunk at a time (never the whole file into memory: research backlog #4).</summary>
     public static IReadOnlyList<EvtxChunkInfo> Inspect(string path)
@@ -51,7 +63,7 @@ public static class EvtxRepair
         if (fs.Length < FileHeaderSize) return list;
         fs.Position = FileHeaderSize;
         var chunk = new byte[ChunkSize];
-        for (int i = 0; ReadFull(fs, chunk); i++) list.Add(CheckChunk(chunk, i));
+        for (int i = 0; ReadFull(fs, chunk); i++) list.Add(CheckChunk(chunk, i, list.LastOrDefault()?.LastFound));
         return list;
     }
 
@@ -76,7 +88,7 @@ public static class EvtxRepair
         var buf = new byte[ChunkSize];
         for (int i = 0; ReadFull(src, buf); i++)
         {
-            var info = CheckChunk(buf, i);
+            var info = CheckChunk(buf, i, chunks.LastOrDefault()?.LastFound);
             chunks.Add(info);
             if (info.Valid) kept.Add(FileHeaderSize + (long)i * ChunkSize);
         }
@@ -123,18 +135,21 @@ public static class EvtxRepair
         return without == 0 ? null : $"{Analysis.AntiForensics.NoChecksumsMarker} în {without} din {chunks.Count(c => c.Valid)} chunk-uri: nu se poate verifica dacă înregistrările au fost schimbate după scriere";
     }
 
-    /// <summary>Null = no chunk that calls itself empty has a record in it.</summary>
+    /// <summary>Null = no chunk has a record that goes on from those its header counts. The marker of the check for a corrupt log stands in the text, so that check does not call the log whole.</summary>
     public static string? Hidden(IReadOnlyList<EvtxChunkInfo> chunks)
     {
         var hidden = chunks.Where(c => c.Hidden).ToList();
-        return hidden.Count == 0 ? null : $"{Analysis.AntiForensics.HiddenRecordsMarker}: {hidden.Count} ({Named(hidden, c => $"#{c.Index}")}); înregistrările acelea nu au fost citite";
+        return hidden.Count == 0 ? null : $"{UncountedRecords}: {hidden.Sum(c => (long)c.Uncounted)} (" + Named(hidden, c =>
+            $"#{c.Index}: RecordID {c.UncountedFrom}" + (c.Uncounted > 1 ? $"–{c.UncountedFrom + c.Uncounted - 1}" : ""))
+            + $"); înregistrările acelea nu au fost citite (antet care se oprește prea devreme sau {Analysis.AntiForensics.HiddenRecordsMarker})";
     }
 
     private static string Named(List<EvtxChunkInfo> chunks, Func<EvtxChunkInfo, string> name) =>
         string.Join("; ", chunks.Take(20).Select(name)) + (chunks.Count > 20 ? $" și încă {chunks.Count - 20}" : "");
 
     /// <summary>The rules of the engine (LogAnalyzer.Motor/src/container.rs): the two must agree about every chunk.</summary>
-    private static EvtxChunkInfo CheckChunk(ReadOnlySpan<byte> c, int index)
+    /// <param name="before">The number of the last record found in the chunk before this one; null = not known.</param>
+    private static EvtxChunkInfo CheckChunk(ReadOnlySpan<byte> c, int index, long? before)
     {
         if (!c[..8].SequenceEqual(ChunkMagic))
             return new EvtxChunkInfo(index, false, c.IndexOfAnyExcept((byte)0) < 0 ? $"{EmptyChunk} (nealocat)" : "semnătură ElfChnk absentă", 0, 0);
@@ -150,16 +165,47 @@ public static class EvtxRepair
         crc.Append(c[128..ChunkHeaderSize]);
         if (!noChecksums && crc.GetCurrentHashAsUInt32() != headerCrc) return new EvtxChunkInfo(index, false, "CRC antet chunk invalid", firstId, lastId);
         if (freeOffset < ChunkHeaderSize || freeOffset > ChunkSize) return new EvtxChunkInfo(index, false, "offset spațiu liber invalid", firstId, lastId);
-        // Windows prepares the chunk it will write next: a good header, no record numbers, nothing behind it. Its records checksum is not one yet (0 or 0xFFFFFFFF).
-        bool prepared = freeOffset == ChunkHeaderSize && firstId == -1 && lastId == -1;
-        if (prepared && c[ChunkHeaderSize..].IndexOfAnyExcept((byte)0) < 0) return new EvtxChunkInfo(index, false, $"{EmptyChunk} (pregătit pentru scriere)", 0, 0);
-        if (!noChecksums && Crc32.HashToUInt32(c[ChunkHeaderSize..(int)freeOffset]) != recordsCrc)
-            return new EvtxChunkInfo(index, false, prepared ? "marcat gol, dar cu date după antet" : "CRC înregistrări invalid (date modificate sau corupte)", firstId, lastId);
+        // Windows prepares the chunk it will write next: a good header, no record numbers, nothing behind it, or in a log that goes round the records of the time before.
+        // Its records checksum is not one yet (0 or 0xFFFFFFFF).
+        bool empty = freeOffset == ChunkHeaderSize, prepared = empty && firstId == -1 && lastId == -1;
+        const string Nothing = $"{EmptyChunk} (pregătit pentru scriere)";
+        if (prepared && c[ChunkHeaderSize..].IndexOfAnyExcept((byte)0) < 0) return new EvtxChunkInfo(index, false, Nothing, 0, 0);
+        long first = BinaryPrimitives.ReadInt64LittleEndian(c[8..]), last = BinaryPrimitives.ReadInt64LittleEndian(c[16..]);
+        var (from, uncounted) = Behind(c, (int)freeOffset);
+        if (prepared && uncounted == 0) return new EvtxChunkInfo(index, false, "marcat gol, dar cu date după antet", firstId, lastId);
+        // older than the number written next, or than the chunk before this one: what the log has already written over in its order. A log cannot go on from before + 1 with old records
+        if (prepared && from != before + 1 && (from < first || from <= before)) return new EvtxChunkInfo(index, false, Nothing, 0, 0) { Uncounted = uncounted, UncountedFrom = from };
+        if (!prepared && !noChecksums && Crc32.HashToUInt32(c[ChunkHeaderSize..(int)freeOffset]) != recordsCrc)
+            return new EvtxChunkInfo(index, false, "CRC înregistrări invalid (date modificate sau corupte)", firstId, lastId);
+        var places = Places(c, (int)freeOffset);
+        long? counted = places.Count == 0 ? null : Number(c, places[^1]);
+        // an empty chunk whose numbers are wiped out counts none; a header that counts more than its chunk has is named for that (Miscounted)
+        long named = empty && uncounted > 0 && first <= 0 && last <= 0 ? 0 : Count(first, last);
+        bool hidden = uncounted > 0 && named == places.Count && (empty || from == counted + 1);
         return new EvtxChunkInfo(index, true, "", firstId, lastId)
         {
-            Named = Count(BinaryPrimitives.ReadInt64LittleEndian(c[8..]), BinaryPrimitives.ReadInt64LittleEndian(c[16..])),
-            Records = Places(c, (int)freeOffset), NoChecksums = noChecksums, Hidden = prepared && Places(c, ChunkSize).Count > 0,
+            Named = named, Records = places, NoChecksums = noChecksums, Uncounted = uncounted, UncountedFrom = from, Hidden = hidden, LastFound = hidden ? from + uncounted - 1 : counted,
         };
+    }
+
+    /// <summary>
+    /// The whole records behind the free offset whose numbers follow one another. Behind a header that counts none they are looked for in the whole chunk, because the first
+    /// can be spoiled; behind counted records only right after them, because the rest of a chunk that was used before is full of old records.
+    /// </summary>
+    private static (long From, int Count) Behind(ReadOnlySpan<byte> c, int free)
+    {
+        int at = free;
+        while (free == ChunkHeaderSize && Whole(c, at, ChunkSize) == 0)
+        {
+            int next = c[(at + 1)..].IndexOf(RecordStart);
+            if (next < 0) return (0, 0);
+            at += 1 + next;
+        }
+        long from = 0;
+        int count = 0;
+        for (int size; (size = Whole(c, at, ChunkSize)) > 0 && (count == 0 || Number(c, at) == from + count); at += size, count++)
+            if (count == 0) from = Number(c, at);
+        return (from, count);
     }
 
     /// <summary>From the first and the last number: a chunk that has no record yet names no last one.</summary>
@@ -169,13 +215,17 @@ public static class EvtxRepair
     private static List<ushort> Places(ReadOnlySpan<byte> c, int end)
     {
         var places = new List<ushort>();
-        for (int at = ChunkHeaderSize; end - at >= RecordMinSize && BinaryPrimitives.ReadUInt32LittleEndian(c[at..]) == RecordMagic;)
-        {
-            uint size = BinaryPrimitives.ReadUInt32LittleEndian(c[(at + 4)..]);
-            if (size < RecordMinSize || size > end - at || BinaryPrimitives.ReadUInt32LittleEndian(c[(at + (int)size - 4)..]) != size) break;
-            places.Add((ushort)at);
-            at += (int)size;
-        }
+        for (int at = ChunkHeaderSize, size; (size = Whole(c, at, end)) > 0; at += size) places.Add((ushort)at);
         return places;
     }
+
+    /// <summary>The size of the whole record at this place: its signature, and the same size at both of its ends. 0 = there is none.</summary>
+    private static int Whole(ReadOnlySpan<byte> c, int at, int end)
+    {
+        if (end - at < RecordMinSize || BinaryPrimitives.ReadUInt32LittleEndian(c[at..]) != RecordMagic) return 0;
+        uint size = BinaryPrimitives.ReadUInt32LittleEndian(c[(at + 4)..]);
+        return size < RecordMinSize || size > end - at || BinaryPrimitives.ReadUInt32LittleEndian(c[(at + (int)size - 4)..]) != size ? 0 : (int)size;
+    }
+
+    private static long Number(ReadOnlySpan<byte> c, int at) => BinaryPrimitives.ReadInt64LittleEndian(c[(at + 8)..]);
 }
