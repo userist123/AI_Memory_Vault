@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Language;
@@ -25,13 +26,28 @@ public enum ChecklistStatus { Pass, Warn, Fail }
 public sealed record WorkflowEvent(DateTimeOffset TimestampUtc, string Actor, string Kind, string Subject, string Value, string Reason)
 {
     public long Seq { get; init; }
+    /// <summary>On a decision: the rule and the title of the finding it was given for. A number is given again by every analysis, so alone it does not say which finding was meant (R18B-5).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Rule { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Title { get; init; }
+    /// <summary>On a participant added or taken out: whether the station had that account then. Null: not checked, or the log of an older version.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? AccountKnown { get; init; }
 }
 
 public sealed record CaseParticipant(string Account, CaseRole Role, string AddedBy, DateTimeOffset AddedUtc);
 
 public sealed record CaseTaskItem(string TaskId, string Title, string Assignee, CaseTaskStatus Status, string CreatedBy, DateTimeOffset CreatedUtc, string? FindingId);
 
-public sealed record FindingReview(string FindingId, FindingDecision Decision, string Reviewer, string Reason, DateTimeOffset AtUtc);
+public sealed record FindingReview(string FindingId, FindingDecision Decision, string Reviewer, string Reason, DateTimeOffset AtUtc)
+{
+    /// <summary>The finding the decision was given for; null in the logs written before 23.12.2026.</summary>
+    public string? RuleId { get; init; }
+    public string? Title { get; init; }
+    /// <summary>The case was analysed again after the decision.</summary>
+    public bool BeforeLastAnalysis { get; init; }
+
+    /// <summary>Whether it was given for this finding. An old decision, which does not name its finding, holds only until the case is analysed again: afterwards its number may be another finding's.</summary>
+    public bool IsFor(Finding f) => FindingId == f.FindingId && (RuleId is null ? !BeforeLastAnalysis : RuleId == f.RuleId && Title == f.Title);
+}
 
 public sealed record CaseNote(string Author, string Text, DateTimeOffset AtUtc);
 
@@ -56,14 +72,25 @@ public sealed class CaseWorkflowState
     public CaseStage Stage { get; internal set; } = CaseStage.New;
     public List<CaseParticipant> Participants { get; } = [];
     public Dictionary<string, CaseTaskItem> Tasks { get; } = new(StringComparer.Ordinal);
-    /// <summary>The latest decision per finding; earlier ones stay in the log.</summary>
+    /// <summary>The latest decision per finding number; earlier ones stay in the log. After a new analysis the number may be another finding's: <see cref="ReviewOf"/> says what counts for a finding.</summary>
     public Dictionary<string, FindingReview> Reviews { get; } = new(StringComparer.Ordinal);
+    /// <summary>The decision given for this finding; null when there is none, or when the one under its number was given for another finding.</summary>
+    public FindingReview? ReviewOf(Finding f) => Reviews.TryGetValue(f.FindingId, out var r) && r.IsFor(f) ? r : null;
+    /// <summary>Why the decision under the number of this finding is not counted for it; null when it is, or when there is none.</summary>
+    public string? OtherDecision(Finding f) => !Reviews.TryGetValue(f.FindingId, out var r) || r.IsFor(f) ? null
+        : r.RuleId is null ? "decizia dată înaintea ultimei analize nu spune pentru care constatare a fost" : $"decizia dată era pentru altă constatare („{r.Title}”)";
     public List<CaseNote> Notes { get; } = [];
     public List<WorkflowEvent> History { get; } = [];
     /// <summary>Who moved the case into Review the last time (the four-eyes rule compares the closer with this person).</summary>
     public string? SubmittedBy { get; internal set; }
     public int Reopened { get; internal set; }
+    /// <summary>Who closed the case and when; null while it is not closed.</summary>
+    public string? ClosedBy { get; internal set; }
+    public DateTimeOffset? ClosedUtc { get; internal set; }
     public ChainVerification? Chain { get; internal set; }
+    /// <summary>The last analysis of the case, from its audit: how many workflow events were recorded before it, and its time.</summary>
+    internal int EventsBeforeAnalysis { get; set; }
+    internal DateTimeOffset? LastAnalysisUtc { get; set; }
 
     public bool Holds(string account, CaseRole role) =>
         Participants.Any(p => p.Role == role && string.Equals(p.Account, account, StringComparison.OrdinalIgnoreCase));
@@ -72,11 +99,26 @@ public sealed class CaseWorkflowState
     public IEnumerable<CaseTaskItem> OpenTasks => Tasks.Values.Where(t => t.Status == CaseTaskStatus.Open);
     /// <summary>
     /// Every person who ever took part, removed ones included (review 2026-11-07: counting only current participants let an investigator remove the
-    /// reviewer and then close "alone").
+    /// reviewer and then close "alone"), except a name nobody could have worked with (<see cref="NeverCouldAct"/>).
     /// </summary>
-    public int People => History.Where(e => e.Kind == "participant.add").Select(e => e.Subject).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-    /// <summary>The first person added to the case; until an approver exists only this person manages participants.</summary>
-    public string? Founder => History.FirstOrDefault(e => e.Kind == "participant.add")?.Subject;
+    public int People => Added.Count(a => !NeverCouldAct(a));
+    /// <summary>The names taken out as accounts that did not exist: the closure checklist, and so the closing itself, says that they were not counted.</summary>
+    public IReadOnlyList<string> TakenOutWithoutAccount => Added.Where(NeverCouldAct).ToList();
+    private IEnumerable<string> Added => History.Where(e => e.Kind == "participant.add").Select(e => e.Subject).Distinct(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The first person added to the case, unless taken out before doing anything; until an approver exists only this person manages participants.</summary>
+    public string? Founder => Added.FirstOrDefault(a => IsIn(a) || Acted(a));
+
+    internal static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    private bool IsIn(string account) => Participants.Any(p => Same(p.Account, account));
+    internal bool Acted(string account) => History.Any(e => Same(e.Actor, account));
+
+    /// <summary>
+    /// Taken out as an account that did not exist, and no station ever said that it did. It is not a second person, because nobody could sign in with it and check anything: were it counted, one
+    /// name written wrongly would leave the only analyst of a station without a way to close the case (tester T10-3). A real account that was taken out still counts.
+    /// </summary>
+    private bool NeverCouldAct(string account) => !IsIn(account) && !Acted(account)
+        && !History.Any(e => e.Kind == "participant.add" && Same(e.Subject, account) && e.AccountKnown == true)
+        && History.LastOrDefault(e => e.Kind == "participant.remove" && Same(e.Subject, account))?.AccountKnown == false;
 }
 
 /// <summary>
@@ -116,7 +158,8 @@ public sealed class CaseWorkflow
         [(CaseStage.Closed, CaseStage.Investigation)] = CaseRole.Approver,     // reopen, reason required
     };
 
-    public static IReadOnlyList<CaseStage> NextStages(CaseStage from) => Moves.Keys.Where(k => k.From == from).Select(k => k.To).ToList();
+    /// <summary>The steps allowed from a stage, the one forward first (T10-29: „Revizuire” proposed the step back).</summary>
+    public static IReadOnlyList<CaseStage> NextStages(CaseStage from) => Moves.Keys.Where(k => k.From == from).Select(k => k.To).OrderByDescending(t => t).ToList();
 
     public static string Label(CaseStage s) => s switch
     {
@@ -144,7 +187,7 @@ public sealed class CaseWorkflow
     public CaseWorkflowState Load()
     {
         var s = new CaseWorkflowState();
-        int audited = AuditedEvents();
+        int audited = AuditedEvents(s);
         if (!File.Exists(LogPath))
         {
             if (audited > 0) s.Chain = new ChainVerification(FileName, ChainStatus.Broken, 0, 0, 1, "jurnal lipsă", $"jurnalul fluxului lipsește, dar auditul cazului are {audited} evenimente de flux");
@@ -167,15 +210,26 @@ public sealed class CaseWorkflow
 
     private static byte[] ReadShared(string path) => HashChain.ReadAllShared(path);
 
-    /// <summary>How many workflow events the case audit chain recorded (refusals excluded).</summary>
-    private int AuditedEvents()
+    /// <summary>How many workflow events the case audit chain recorded (refusals excluded); on the way, where among them the last analysis of the case began.</summary>
+    private int AuditedEvents(CaseWorkflowState s)
     {
-        if (!File.Exists(_ws.AuditChainPath)) return 0;
         int n = 0;
-        foreach (var line in System.Text.Encoding.UTF8.GetString(ReadShared(_ws.AuditChainPath)).Split('\n'))
+        foreach (var line in AuditLines())
             if (line.Contains("\"action\":\"workflow.", StringComparison.Ordinal) && !line.Contains("\"action\":\"workflow.refused\"", StringComparison.Ordinal)) n++;
+            else if (line.Contains("\"action\":\"investigation.start\"", StringComparison.Ordinal)) (s.EventsBeforeAnalysis, s.LastAnalysisUtc) = (n, AuditOf(line)?.TimestampUtc ?? s.LastAnalysisUtc);
         return n;
     }
+
+    private string[] AuditLines() => File.Exists(_ws.AuditChainPath) ? System.Text.Encoding.UTF8.GetString(ReadShared(_ws.AuditChainPath)).Split('\n') : [];
+
+    private static AuditEntry? AuditOf(string line)
+    {
+        try { return string.IsNullOrWhiteSpace(line) ? null : JsonSerializer.Deserialize<AuditEntry>(line, Json.Options); }
+        catch (JsonException) { return null; }   // the verdict of the audit chain reports the broken line
+    }
+
+    /// <summary>Whether the account left any trace in the case: a step of the workflow or any entry of the case audit (opening the case is one).</summary>
+    private bool LeftATrace(CaseWorkflowState s, string account) => s.Acted(account) || AuditLines().Any(l => AuditOf(l) is { Who: { } who } && CaseWorkflowState.Same(who, account));
 
     private static void Apply(CaseWorkflowState s, WorkflowEvent e)
     {
@@ -190,6 +244,8 @@ public sealed class CaseWorkflow
                 break;
             case "stage" when Enum.TryParse<CaseStage>(e.Value, out var st):
                 if (st == CaseStage.Review) s.SubmittedBy = e.Actor;
+                s.ClosedBy = st == CaseStage.Closed ? e.Actor : null;
+                s.ClosedUtc = st == CaseStage.Closed ? e.TimestampUtc : null;
                 if (s.Stage == CaseStage.Closed && st == CaseStage.Investigation) s.Reopened++;
                 s.Stage = st;
                 break;
@@ -204,7 +260,11 @@ public sealed class CaseWorkflow
                 s.Tasks[e.Subject] = t with { Status = ts };
                 break;
             case "finding.review" when Enum.TryParse<FindingDecision>(e.Value, out var d):
-                s.Reviews[e.Subject] = new FindingReview(e.Subject, d, e.Actor, e.Reason, e.TimestampUtc);
+                s.Reviews[e.Subject] = new FindingReview(e.Subject, d, e.Actor, e.Reason, e.TimestampUtc)
+                {
+                    // the order in the audit chain, and the clock too: an event the audit does not hold (a stop between the two writes) is never taken for a later one
+                    RuleId = e.Rule, Title = e.Title, BeforeLastAnalysis = s.History.Count <= s.EventsBeforeAnalysis || e.TimestampUtc < s.LastAnalysisUtc,
+                };
                 break;
             case "note":
                 s.Notes.Add(new CaseNote(e.Actor, e.Reason, e.TimestampUtc));
@@ -217,7 +277,38 @@ public sealed class CaseWorkflow
     private static (string Title, string? FindingId) SplitTask(string reason) =>
         reason.IndexOf('\u001f') is var i and >= 0 ? (reason[(i + 1)..], reason[..i]) : (reason, null);
 
+    /// <summary>
+    /// Whether the approver can reopen this case: exactly when <see cref="Move"/> would accept it from them, that is closed by <see cref="Close"/>, with its log intact and the closing as the only
+    /// reason it is read-only. Otherwise the reason, so that no page promises a step that is refused (R18B-4).
+    /// </summary>
+    public StateResult Reopening
+    {
+        get
+        {
+            var s = Load();
+            return s.Chain is { Status: ChainStatus.Broken } c ? StateResult.Refuse("jurnalul fluxului de lucru este compromis (" + c.Reason + ")")
+                : s.Stage != CaseStage.Closed ? StateResult.Refuse("nu a fost închis din „Flux de lucru”")
+                : _ws.IsReadOnly && !_ws.IsReadOnlyBecauseClosed ? StateResult.Refuse(_ws.ReadOnlyReason ?? "")
+                : StateResult.Success;
+        }
+    }
+
+    /// <summary>
+    /// Whether the workflow log on the disk says now that the case is closed. Only that log is read, so it can stand before every write of evidence or of an output that does not go through this class:
+    /// a second program that had the case open before the closing does not know of it (R18B-6).
+    /// </summary>
+    internal static bool ClosedOnDisk(string caseRoot)
+    {
+        var log = Path.Combine(caseRoot, "Logs", FileName);
+        // a quote inside a text is escaped, so these two are always the fields of the event
+        return File.Exists(log) && System.Text.Encoding.UTF8.GetString(ReadShared(log)).Split('\n').LastOrDefault(l => l.Contains("\"kind\":\"stage\"", StringComparison.Ordinal))
+            ?.Contains($"\"value\":\"{nameof(CaseStage.Closed)}\"", StringComparison.Ordinal) == true;
+    }
+
     // ---- writing: every method validates against the current state, under the log's own lock file ----
+
+    /// <summary>What a case closed by its workflow says about being read-only.</summary>
+    public const string ClosedReason = "cazul a fost închis (sigilat) de un operator";
 
     /// <param name="reopens">The one step allowed on a case that is read-only because it was closed.</param>
     private StateResult Write(string actor, string action, Func<CaseWorkflowState, StateResult> check, Func<CaseWorkflowState, WorkflowEvent> make, bool reopens = false)
@@ -234,14 +325,19 @@ public sealed class CaseWorkflow
                 Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
                 using var lockFile = OpenLock();
                 var s = Load();
-                result = s.Chain is { Status: ChainStatus.Broken } c
-                    ? StateResult.Refuse("jurnalul fluxului de lucru este compromis (" + c.Reason + "); nu se mai scrie nimic în el")
-                    : check(s);
+                if (s.Chain is { Status: ChainStatus.Broken } c) result = StateResult.Refuse("jurnalul fluxului de lucru este compromis (" + c.Reason + "); nu se mai scrie nimic în el");
+                else
+                {
+                    // read from the disk under the lock: another program may have closed the case since it was opened here (R18B-6); from now on this one writes nothing in it either
+                    bool closed = s.Stage == CaseStage.Closed;
+                    if (closed && !_ws.IsReadOnly) _ws.MarkReadOnly(ClosedReason, closedOnly: true);
+                    result = closed && !reopens ? StateResult.Refuse("cazul este închis: în el nu se mai scrie nimic până când aprobatorul lui îl redeschide, cu motiv") : check(s);
+                }
                 if (result.Ok)
                 {
                     var e = make(s) with { Actor = actor };
                     _chain.Append(e);
-                    _ws.Audit("workflow." + e.Kind, $"{e.Subject} {e.Value} {e.Reason}".Trim());
+                    _ws.Audit("workflow." + e.Kind, $"{e.Subject} {e.Value} {e.Reason}".Trim() + (e.AccountKnown == false ? " [contul nu exista pe stația de lucru]" : ""));
                     if (reopens) _ws.MarkReopened();
                     return result;
                 }
@@ -270,23 +366,37 @@ public sealed class CaseWorkflow
     /// approver manages participants, or the founder while the case has no approver. An investigator who is not the founder cannot name himself
     /// approver (review 2026-11-07, probe A).
     /// </summary>
-    public StateResult AddParticipant(string actor, string account, CaseRole role) => Write(actor, $"participant.add {account} {role}", s =>
+    /// <param name="known">Whether this station has the account; null when it could not be checked. Kept in the log.</param>
+    public StateResult AddParticipant(string actor, string account, CaseRole role, bool? known = null) => Write(actor, $"participant.add {account} {role}", s =>
     {
         if (string.IsNullOrWhiteSpace(account)) return StateResult.Refuse("contul participantului lipsește");
         if (s.Holds(account, role)) return StateResult.Refuse($"{account} are deja rolul de {Label(role)}");
         return MayManage(s, actor);
-    }, _ => Ev("participant.add", account.Trim(), role.ToString()));
+    }, _ => Ev("participant.add", account.Trim(), role.ToString()) with { AccountKnown = known });
 
-    public StateResult RemoveParticipant(string actor, string account, CaseRole role, string reason) => Write(actor, $"participant.remove {account} {role}", s =>
+    /// <param name="known">Whether this station has the account; null when it could not be checked, and then it is treated as a real one.</param>
+    public StateResult RemoveParticipant(string actor, string account, CaseRole role, string reason, bool? known = null) => Write(actor, $"participant.remove {account} {role}", s =>
     {
         if (!s.Holds(account, role)) return StateResult.Refuse($"{account} nu are rolul de {Label(role)}");
         if (string.IsNullOrWhiteSpace(reason)) return StateResult.Refuse("motivul retragerii lipsește");
-        if (s.Stage is CaseStage.Review or CaseStage.Closed)
+        return MayRemove(s, actor, account, role, known);
+    }, _ => Ev("participant.remove", account.Trim(), role.ToString(), reason) with { AccountKnown = known });
+
+    /// <summary>
+    /// Whether <see cref="RemoveParticipant"/> would accept this removal, apart from its reason. Whoever added a person who did nothing in the case may take the mistake back, the only approver too: a name
+    /// written instead of an account locked the case for ever (tester T10-3). During the review this holds only for an account that the station does not have: a real reviewer stays (probe B), and a
+    /// real person who was taken out still counts (<see cref="CaseWorkflowState.People"/>), so nobody comes to close alone this way.
+    /// </summary>
+    public StateResult MayRemove(CaseWorkflowState s, string actor, string account, CaseRole role, bool? known = null)
+    {
+        bool ownMistake = s.Participants.Any(p => p.Role == role && CaseWorkflowState.Same(p.Account, account) && CaseWorkflowState.Same(p.AddedBy, actor)) && !LeftATrace(s, account);
+        if (s.Stage is CaseStage.Review or CaseStage.Closed && !(ownMistake && known == false && s.Stage == CaseStage.Review))
             return StateResult.Refuse("participanții nu se retrag cât cazul este în revizuire sau închis");   // probe B: removing the reviewer to close alone
+        if (ownMistake) return StateResult.Success;
         if (role == CaseRole.Approver && s.Holders(CaseRole.Approver).Count() == 1)
             return StateResult.Refuse("ultimul aprobator nu poate fi retras; adăugați întâi alt aprobator");   // probe F: it would reopen the bootstrap
         return MayManage(s, actor);
-    }, _ => Ev("participant.remove", account.Trim(), role.ToString(), reason));
+    }
 
     private static StateResult MayManage(CaseWorkflowState s, string actor)
     {
@@ -300,8 +410,16 @@ public sealed class CaseWorkflow
     /// <summary>Whether this case needs a second person: always with four-eyes on, unless solo cases are allowed and only one person takes part.</summary>
     private bool FourEyes(CaseWorkflowState s) => Policy.FourEyesClosure && !(Policy.SoloCaseAllowed && s.People <= 1);
 
-    private static StateResult Needs(CaseWorkflowState s, string actor, CaseRole role) =>
-        s.Holds(actor, role) ? StateResult.Success : StateResult.Refuse($"{actor} nu are rolul de {Label(role)} în acest caz");
+    /// <summary>The refusal says where the role is given and by whom (T10-9): „nu are rolul de revizor” alone left the person without a next step.</summary>
+    private static StateResult Needs(CaseWorkflowState s, string actor, CaseRole role)
+    {
+        if (s.Holds(actor, role)) return StateResult.Success;
+        var no = $"{actor} nu are rolul de {Label(role)} în acest caz";
+        var approvers = string.Join(", ", s.Holders(CaseRole.Approver));
+        if (s.Stage == CaseStage.Closed) return StateResult.Refuse($"{no}; un caz închis îl redeschide numai aprobatorul lui: {approvers}");
+        return StateResult.Refuse($"{no}. Rolul se dă în „Flux de lucru”, la „Participanți și roluri”; " +
+                                  (MayManage(s, actor).Ok ? "îl puteți da chiar dumneavoastră" : approvers.Length > 0 ? $"îl dă aprobatorul cazului: {approvers}" : $"îl dă {s.Founder}, care a pornit fluxul"));
+    }
 
     /// <summary>Moves the case one step. Closing goes through <see cref="Close"/>, which runs the checklist.</summary>
     public StateResult Move(string actor, CaseStage to, string reason = "") => Write(actor, $"stage -> {to}", s =>
@@ -324,7 +442,6 @@ public sealed class CaseWorkflow
     public StateResult AddTask(string actor, string title, string assignee, string? findingId = null) => Write(actor, "task.create", s =>
     {
         if (string.IsNullOrWhiteSpace(title)) return StateResult.Refuse("titlul sarcinii lipsește");
-        if (s.Stage == CaseStage.Closed) return StateResult.Refuse("cazul este închis; redeschideți-l pentru sarcini noi");
         if (!s.Holds(actor, CaseRole.Investigator) && !s.Holds(actor, CaseRole.Reviewer) && !s.Holds(actor, CaseRole.Approver))
             return StateResult.Refuse($"{actor} nu participă la caz ca investigator, revizor sau aprobator");
         if (!string.IsNullOrWhiteSpace(assignee) && !s.Participants.Any(p => string.Equals(p.Account, assignee, StringComparison.OrdinalIgnoreCase)))
@@ -350,7 +467,7 @@ public sealed class CaseWorkflow
         bool owner = string.Equals(string.IsNullOrEmpty(t.Assignee) ? t.CreatedBy : t.Assignee, actor, StringComparison.OrdinalIgnoreCase);
         if (status == CaseTaskStatus.Done)
             return owner || s.Holds(actor, CaseRole.Approver) ? StateResult.Success : StateResult.Refuse($"sarcina {taskId} este atribuită lui {t.Assignee}");
-        if (string.IsNullOrWhiteSpace(reason)) return StateResult.Refuse("anularea unei sarcini cere un motiv");
+        if (string.IsNullOrWhiteSpace(reason)) return StateResult.Refuse("anularea unei sarcini cere un motiv: scrieți-l în „Motiv, justificare sau notă”, la începutul secțiunii „Flux de lucru”");
         return string.Equals(t.CreatedBy, actor, StringComparison.OrdinalIgnoreCase) || s.Holds(actor, CaseRole.Approver)
             ? StateResult.Success : StateResult.Refuse("doar autorul sarcinii sau aprobatorul o anulează");
     }, _ => Ev("task.status", taskId, status.ToString(), reason));
@@ -359,20 +476,25 @@ public sealed class CaseWorkflow
     /// A decision on one finding. A reviewer decides Confirmed / FalsePositive / NeedsMoreEvidence; only an approver records a waiver, and the
     /// investigator who submitted the case can neither review nor waive its findings under the four-eyes policy. Decisions are taken only in Review,
     /// once the submitter is known (review 2026-11-07, probe C: a decision taken before submitting escaped the check). A later decision replaces the
-    /// earlier one in the state; both stay in the log.
+    /// earlier one in the state; both stay in the log. The rule and the title are kept with the decision, so it is never counted for another finding (R18B-5).
     /// </summary>
-    public StateResult ReviewFinding(string actor, string findingId, FindingDecision decision, string reason) => Write(actor, $"finding.review {findingId} {decision}", s =>
+    public StateResult ReviewFinding(string actor, Finding finding, FindingDecision decision, string reason) => Review(actor, finding.FindingId, decision, reason, finding.RuleId, finding.Title);
+
+    /// <summary>A decision that names its finding by number alone, as older versions wrote it: it counts only until the case is analysed again.</summary>
+    public StateResult ReviewFinding(string actor, string findingId, FindingDecision decision, string reason) => Review(actor, findingId, decision, reason, null, null);
+
+    private StateResult Review(string actor, string findingId, FindingDecision decision, string reason, string? rule, string? title) => Write(actor, $"finding.review {findingId} {decision}", s =>
     {
         if (string.IsNullOrWhiteSpace(findingId)) return StateResult.Refuse("constatarea lipsește");
         if (s.Stage != CaseStage.Review) return StateResult.Refuse($"deciziile asupra constatărilor se iau în etapa Revizuire (acum {Label(s.Stage)})");
-        if (string.IsNullOrWhiteSpace(reason)) return StateResult.Refuse("decizia asupra unei constatări cere o justificare");
+        if (string.IsNullOrWhiteSpace(reason)) return StateResult.Refuse("decizia asupra unei constatări cere o justificare: scrieți-o în „Motiv, justificare sau notă”, la începutul secțiunii „Flux de lucru”");
         var role = decision == FindingDecision.Waived ? CaseRole.Approver : CaseRole.Reviewer;
         var who = Needs(s, actor, role);
         if (!who.Ok) return who;
         if (FourEyes(s) && IsSubmitter(s, actor))
             return StateResult.Refuse("investigatorul care a trimis cazul la revizuire nu decide asupra propriilor constatări");
         return StateResult.Success;
-    }, _ => Ev("finding.review", findingId.Trim(), decision.ToString(), reason));
+    }, _ => Ev("finding.review", findingId.Trim(), decision.ToString(), reason) with { Rule = rule, Title = title });
 
     /// <summary>
     /// The investigation side of the case: whoever submitted it and whoever ever held the investigator role (review round 2, probe K: comparing only
@@ -405,8 +527,11 @@ public sealed class CaseWorkflow
         var items = new List<ChecklistItem>();
         void Add(string id, string title, ChecklistStatus st, string detail) => items.Add(new ChecklistItem(id, title, st, detail));
 
-        Add("stage", "Cazul a trecut prin revizuire", s.Stage == CaseStage.Review ? ChecklistStatus.Pass : ChecklistStatus.Fail,
-            s.Stage == CaseStage.Review ? "în revizuire" : $"etapa curentă: {Label(s.Stage)}");
+        // a closed case passed its review, and the person who closed it is the one in the log, not the one who reads the list now (T10-6)
+        bool isClosed = s.Stage == CaseStage.Closed;
+        if (isClosed) closer = s.ClosedBy;
+        Add("stage", "Cazul a trecut prin revizuire", isClosed || s.Stage == CaseStage.Review ? ChecklistStatus.Pass : ChecklistStatus.Fail,
+            isClosed ? $"închis la {StationClock.Shown(s.ClosedUtc ?? default)} de {s.ClosedBy}" : s.Stage == CaseStage.Review ? "în revizuire" : $"etapa curentă: {Label(s.Stage)}");
 
         Add("scope", "Scopul cazului este confirmat", _ws.ScopeNote is null ? ChecklistStatus.Pass : ChecklistStatus.Fail, _ws.ScopeNote ?? "confirmat");
 
@@ -430,12 +555,16 @@ public sealed class CaseWorkflow
         // master plan 6.11: a finding the verification contradicted or rejected is reviewed whatever its severity (a contradiction is a candidate
         // for review, never an automatic verdict: the reviewer decides, and the original claim stays)
         var mustReview = findings.Where(f => f.Severity >= Policy.ReviewFrom || f.Verification?.State is StandardState.Contradicted or StandardState.Rejected).ToList();
-        var pending = mustReview.Where(f => !s.Reviews.TryGetValue(f.FindingId, out var r) || !Counts(s, r)).ToList();
+        var pending = mustReview.Where(f => s.ReviewOf(f) is not { } r || !Counts(s, r)).ToList();
         Add("findings", $"Constatările de la «{Presentation.SeverityLabels.Romanian(Policy.ReviewFrom)}» în sus și cele contrazise de verificare au o decizie", pending.Count == 0 ? ChecklistStatus.Pass : ChecklistStatus.Fail,
-            pending.Count == 0 ? $"Revizuite: {RoText.CountFem(mustReview.Count, "constatare", "constatări")}" : $"{pending.Count} din {mustReview.Count} fără decizie: " + string.Join(", ", pending.Take(8).Select(f => f.FindingId)) + (pending.Count > 8 ? " …" : ""));
+            pending.Count == 0 ? $"Revizuite: {RoText.CountFem(mustReview.Count, "constatare", "constatări")}" : $"{pending.Count} din {mustReview.Count} fără decizie: " + string.Join(", ", pending.Take(8).Select(f => f.FindingId)) + (pending.Count > 8 ? " …" : "")
+                + string.Concat(pending.Take(8).Where(f => s.OtherDecision(f) is not null).Select(f => $"; {f.FindingId}: {s.OtherDecision(f)}")));
 
-        var waived = s.Reviews.Values.Count(r => r.Decision == FindingDecision.Waived);
-        if (waived > 0) Add("waivers", "Excepții aprobate", ChecklistStatus.Warn, $"{waived} constatări închise prin excepție aprobată; apar ca atare în raport");
+        var waived = findings.Count(f => s.ReviewOf(f)?.Decision == FindingDecision.Waived);
+        if (waived > 0) Add("waivers", "Excepții aprobate", ChecklistStatus.Warn, RoText.CountFem(waived, "constatare închisă prin excepție aprobată; apare ca atare în raport", "constatări închise prin excepție aprobată; apar ca atare în raport"));
+
+        if (s.TakenOutWithoutAccount is { Count: > 0 } gone)
+            Add("taken-out", "Scos din caz, fără cont pe stație: " + string.Join(", ", gone), ChecklistStatus.Warn, "nu se numără ca a doua persoană; motivul este în istoricul fluxului");
 
         if (!s.Holders(CaseRole.Approver).Any()) Add("approver", "Cazul are un aprobator", ChecklistStatus.Fail, "niciun aprobator desemnat");
         if (closer is not null)
@@ -469,7 +598,7 @@ public sealed class CaseWorkflow
         {
             var closure = CaseClosure.Close(_ws, actor);
             var (seq, head) = _chain.Head();   // the workflow head goes to the register too, so a later truncation of this log is detectable on paper
-            return (r, list, closure with { RegisterText = closure.RegisterText.Replace("Se înscriu", $"Flux:     Seq {seq}  {head}{Environment.NewLine}Se înscriu", StringComparison.Ordinal) });
+            return (r, list, closure with { RegisterText = closure.RegisterText.Replace("Se înscriu", $"Flux:     înregistrarea nr. {seq}  {head}{Environment.NewLine}Se înscriu", StringComparison.Ordinal) });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

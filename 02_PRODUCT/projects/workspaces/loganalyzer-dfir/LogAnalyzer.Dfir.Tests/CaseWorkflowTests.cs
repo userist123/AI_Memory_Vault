@@ -307,7 +307,7 @@ public sealed class CaseWorkflowTests : IDisposable
 
         var (r, _, closure) = wf.Close("ioana", []);
         Assert.True(r.Ok, r.Reason);
-        Assert.Contains($"Flux:     Seq {lines.Length + 1}", closure!.RegisterText);
+        Assert.Contains($"Flux:     înregistrarea nr. {lines.Length + 1}", closure!.RegisterText);   // T10-14: „Seq” says nothing to whoever writes in the register
     }
 
     [Fact]
