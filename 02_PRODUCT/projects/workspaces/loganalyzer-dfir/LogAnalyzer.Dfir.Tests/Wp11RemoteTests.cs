@@ -165,7 +165,7 @@ public class Wp11RemoteTests
         Assert.Contains("alice", f.Description);
         Assert.Contains("10.0.0.5", f.Description);
         var pub = One(Run([Ssh(0, "Accepted password for root from 203.0.113.50 port 4000 ssh2")]), "REMOTE-SSH");
-        Assert.Equal(Severity.Low, pub.Severity);   // 203.0.113.0/24 is documentation space, not routable
+        Assert.Equal(Severity.Medium, pub.Severity);   // 203.0.113.0/24 is kept for documentation: no network uses it inside, so it is told like any outside address
         var ext = One(Run([Ssh(0, "Accepted password for root from 8.8.8.8 port 4000 ssh2")]), "REMOTE-SSH");
         Assert.Equal(Severity.Medium, ext.Severity);
     }

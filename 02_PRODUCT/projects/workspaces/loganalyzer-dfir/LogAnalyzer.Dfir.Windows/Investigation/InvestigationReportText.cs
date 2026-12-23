@@ -20,7 +20,7 @@ public sealed record ReportSummary(
     public IReadOnlyList<string> NamedFindings { get; init; } = [];
     /// <summary>"And N more grave findings" when the list is capped; empty otherwise.</summary>
     public string SeriousMore { get; init; } = "";
-    /// <summary>„Au plecat date?”: the commands that copy or pack files onto a removable medium, and what they do not prove; empty when the case has none.</summary>
+    /// <summary>„Au plecat date?”: the commands that copy or pack files onto a removable medium, the allowed connections to outside addresses, and what they do not prove; empty when the case has neither.</summary>
     public IReadOnlyList<string> DataLeft { get; init; } = [];
 }
 
@@ -627,22 +627,107 @@ public static class InvestigationReportText
         if (steps.Count == 0) steps.Add("Nicio acțiune urgentă; păstrați cazul și lanțul de custodie.");
 
         return new ReportSummary(RoText.FixSentences(verdict), serious, notChecked, meaning, steps, CanProveText, CannotProveText,
-            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more, DataLeft = DataLeft(all, zone) };
+            Conf(Severity.Critical), Ind(Severity.Critical), Conf(Severity.High), Ind(Severity.High)) { NamedFindings = named, SeriousMore = more, DataLeft = DataLeft(all, zone, r.Timeline) };
     }
 
     public const string DataLeftHeading = "Au plecat date?";
+    private const int MaxOutside = 3;
 
-    /// <summary>The answer to „au plecat date?” that the commands of the case give: when, onto what, and that the command does not show its result. Findings about a drive the case does not know are not told here.</summary>
-    public static IReadOnlyList<string> DataLeft(IEnumerable<Finding> findings, TimeZoneInfo zone)
-    {
-        var copies = findings.Where(f => f.RuleId == Wp14Rules.CopyOutRule && f.Severity > Severity.Info && f.Verification.State is not (StandardState.Contradicted or StandardState.Rejected))
+    private static List<Finding> Copies(IEnumerable<Finding> findings) =>
+        findings.Where(f => f.RuleId == Wp14Rules.CopyOutRule && f.Severity > Severity.Info && f.Verification.State is not (StandardState.Contradicted or StandardState.Rejected))
             .OrderByDescending(f => f.Confidence).ThenBy(f => f.FirstSeenUtc ?? DateTimeOffset.MaxValue).ToList();
-        if (copies.Count == 0) return [];
+
+    /// <summary>
+    /// The answer to „au plecat date?” that the case gives: the commands that copy or pack onto a medium (when, onto what, and that the command does not show its result; findings about a drive
+    /// the case does not know are not told here) and the allowed connections to addresses outside the station's networks. Empty when the case has neither.
+    /// </summary>
+    public static IReadOnlyList<string> DataLeft(IEnumerable<Finding> findings, TimeZoneInfo zone, IReadOnlyList<TimelineEvent>? timeline = null)
+    {
+        var all = findings.ToList();
+        var copies = Copies(all);
         static string Lower(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];
         var lines = copies.Take(3).Select(f => $"{(f.Confidence == Confidence.High ? "Posibil" : "Posibil, dar nesigur")}: {Lower(SecretMask.Apply(f.Title))}, {(f.FirstSeenUtc is { } t ? "la " + At(t, zone) : "la o oră care nu este înregistrată")} ({f.FindingId}).").ToList();
         if (copies.Count > 3) lines.Add($"Încă {RoText.CountFem(copies.Count - 3, "constatare de acest fel", "constatări de acest fel")}, în secțiunile de mai jos.");
-        lines.Add("Probele arată comanda, nu rezultatul ei: ce a ajuns pe suport se vede doar pe suport.");
+        if (copies.Count > 0) lines.Add("Probele arată comanda, nu rezultatul ei: ce a ajuns pe suport se vede doar pe suport.");
+        if (timeline is not null) lines.AddRange(OutsideLines(timeline, all, zone));
         return lines;
+    }
+
+    /// <summary>The allowed connections to addresses outside the station's networks: how many, where, when, the program when a log names it, and what else in the case has the address.</summary>
+    private static List<string> OutsideLines(IReadOnlyList<TimelineEvent> timeline, IReadOnlyList<Finding> findings, TimeZoneInfo zone)
+    {
+        var lines = new List<string>();
+        var all = OutsideConnections.Of(timeline);
+        if (all.Count > 0)
+        {
+            var also = AlsoNamed(timeline, findings);
+            // an address that something else in the case names is told before a busier one
+            var told = all.OrderBy(a => also.ContainsKey(a.Ip) ? 0 : 1).ToList();
+            foreach (var a in told.Take(MaxOutside))
+            {
+                var ports = a.Ports.Count == 0 ? "" : a.Ports.Count == 1 ? $", portul {a.Ports[0]}" : a.Ports.Count <= 3 ? $", porturile {string.Join(", ", a.Ports)}" : $", pe {RoText.Count(a.Ports.Count, "port", "porturi")}";
+                var program = a.Programs.Count switch
+                {
+                    0 => a.Count == 1 ? "programul care a deschis-o nu este cunoscut" : "programul care le-a deschis nu este cunoscut",
+                    1 => $"programul: {a.Programs[0]}",
+                    _ => $"programele: {string.Join(", ", a.Programs.Take(3))}{(a.Programs.Count > 3 ? $" și încă {a.Programs.Count - 3}" : "")}",
+                };
+                lines.Add($"{RoText.Capitalize(RoText.CountFem(a.Count, "conexiune permisă", "conexiuni permise"))} din stație către {a.Ip}{ports}, {CaseClock.Between(a.First, a.Last, zone)} "
+                        + $"({string.Join(", ", a.Logs)}, {string.Join(", ", a.Evidence.Take(3))}); {program}{(also.TryGetValue(a.Ip, out var where) ? "; " + where : "")}.");
+            }
+            if (told.Count > MaxOutside)
+                lines.Add($"Încă {RoText.CountFem(told.Count - MaxOutside, "adresă din afara rețelei stației", "adrese din afara rețelei stației")}, cu {RoText.CountFem(told.Skip(MaxOutside).Sum(a => a.Count), "conexiune permisă", "conexiuni permise")}, în cronologia cazului.");
+            lines.Add($"Nu se știe ce s-a trimis prin {(all.Sum(a => a.Count) == 1 ? "ea" : "ele")}: jurnalele păstrează adresa și ora conexiunii, nu conținutul.");
+        }
+        if (Srum(timeline, zone) is { Length: > 0 } srum) lines.Add(srum);
+        // timeline.csv keeps no fields: a case that is only reopened would tell less than on the day of the analysis, and say nothing about it
+        if (OutsideConnections.WithoutAddress(timeline) is > 0 and var lost)
+            lines.Add($"Cronologia salvată are și {RoText.CountFem(lost, "înregistrare de conexiune", "înregistrări de conexiuni")} fără adresă (Sysmon 3, Security 5156): pentru ele analizați din nou cazul.");
+        return lines;
+    }
+
+    /// <summary>What Windows measured per program (SRUM): how much was sent, never where.</summary>
+    private static string Srum(IReadOnlyList<TimelineEvent> timeline, TimeZoneInfo zone)
+    {
+        var rows = timeline.Where(e => e.Source == "SRUM" && e.Fields.ContainsKey("BytesSent"))
+            .Select(e => (Event: e, Sent: long.TryParse(e.Fields["BytesSent"], out var n) ? n : 0)).Where(x => x.Sent > 0).ToList();
+        if (rows.Count == 0) return "";
+        static string Size(long b) => LogAnalyzer.Dfir.Devices.DeviceText.BinaryBytes(b).Replace('.', ',');
+        var most = rows.GroupBy(x => x.Event.Process, StringComparer.OrdinalIgnoreCase).Select(g => (Program: g.Key, Sent: g.Sum(x => x.Sent))).OrderByDescending(g => g.Sent).First();
+        return $"Windows a măsurat cât au trimis programele prin rețea (SRUM, {rows[0].Event.EvidenceId}): {Size(rows.Sum(x => x.Sent))}, {CaseClock.Between(rows.Min(x => x.Event.Time.Utc), rows.Max(x => x.Event.Time.Utc), zone)}, "
+             + $"cel mai mult „{most.Program}” ({Size(most.Sent)}). Măsurătoarea nu spune către ce adresă: poate fi și trafic în rețeaua internă.";
+    }
+
+    private static readonly Regex AddressRx = new(@"(?<![0-9A-Fa-f.:])(?:\d{1,3}(?:\.\d{1,3}){3}(?!\.?\d)|[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7})", RegexOptions.CultureInvariant, LogAnalyzer.Dfir.RegexDefaults.RuleMatchTimeout);
+
+    /// <summary>The addresses named by the hosts file or by a finding, with where: „adresa este scrisă și în fișierul hosts, la numele „x” (F-0005)”.</summary>
+    private static Dictionary<string, string> AlsoNamed(IReadOnlyList<TimelineEvent> timeline, IReadOnlyList<Finding> findings)
+    {
+        static IEnumerable<string> In(string text) => AddressRx.Matches(text).Select(m => System.Net.IPAddress.TryParse(m.Value, out var a) ? (a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a).ToString() : "").Where(a => a.Length > 0);
+        var byFinding = findings.SelectMany(f => In($"{f.Ip} {f.Title} {f.Description}").Distinct().Select(ip => (Ip: ip, f.FindingId))).ToLookup(x => x.Ip, x => x.FindingId);
+        var hosts = timeline.Where(e => e.Source == LogAnalyzer.Dfir.Network.HostsFileParser.EventSource).SelectMany(e => In(e.Summary).Take(1).Select(ip => (Ip: ip, Name: e.Dns))).ToLookup(x => x.Ip, x => x.Name);
+        var o = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var ip in byFinding.Select(g => g.Key).Concat(hosts.Select(g => g.Key)).Distinct())
+        {
+            var ids = byFinding[ip].Distinct().ToList();
+            var at = ids.Count == 0 ? "" : string.Join(", ", ids.Take(4)) + (ids.Count > 4 ? $" și încă {ids.Count - 4}" : "");
+            o[ip] = hosts[ip].FirstOrDefault(n => n.Length > 0) is { } name ? $"adresa este scrisă și în fișierul hosts, la numele „{name}”{(at.Length > 0 ? $" ({at})" : "")}" : $"adresa apare și la {at}";
+        }
+        return o;
+    }
+
+    /// <summary>The same answer in one line, for the page of the case.</summary>
+    public static string DataLeftLine(IReadOnlyList<Finding> findings, IReadOnlyList<TimelineEvent> timeline)
+    {
+        var copies = Copies(findings);
+        var outside = OutsideConnections.Of(timeline);
+        int connections = outside.Sum(a => a.Count);
+        var found = new List<string>();
+        if (copies.Count > 0) found.Add($"{RoText.CountFem(copies.Count, "comandă de copiere sau de arhivare", "comenzi de copiere sau de arhivare")} pe un suport amovibil ({string.Join(", ", copies.Take(3).Select(f => f.FindingId))}{(copies.Count > 3 ? $" și încă {copies.Count - 3}" : "")})");
+        if (outside.Count > 0) found.Add($"{RoText.CountFem(connections, "conexiune permisă", "conexiuni permise")} către {(outside.Count == 1 ? $"o adresă din afara rețelei, {outside[0].Ip}" : RoText.Count(outside.Count, "adresă din afara rețelei", "adrese din afara rețelei"))}");
+        if (found.Count == 0)
+            return $"{DataLeftHeading} Probele citite nu răspund: nu s-a găsit nicio comandă de copiere pe un suport și nicio conexiune permisă cu o adresă din afara rețelei. Aceasta nu dovedește că nu au plecat date.";
+        return $"{DataLeftHeading} Posibil: {string.Join(" și ", found)}. Nu se știe ce {(copies.Count > 0 ? outside.Count > 0 ? "a ajuns pe suport și nici ce s-a trimis" : "a ajuns pe suport" : "s-a trimis")}.";
     }
 
     /// <summary>The line under the title of the report: the investigator named in the case and, apart from him, the account that made this document.</summary>
