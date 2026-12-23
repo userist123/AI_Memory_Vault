@@ -32,8 +32,9 @@ Unele pagini cer un drept în licență; drepturile licenței dumneavoastră apa
 - Reparații: „coroborată” cere același fapt despre același obiect; parolele din comenzi nu se arată; exportul mascat ascunde mai mulți identificatori; textele tastate la controlul stației nu se mai pierd fără întrebare.
 
 ### Ce s-a măsurat
-Pe Windows Server 2025 cu 4 procesoare (mașină virtuală); pe alt calculator timpii pot fi alții.
-- Importul a 150.000 de evenimente: de la 49 de secunde la sub 15.
+Am măsurat noi (furnizorul), pe un Windows Server 2025 cu 4 procesoare (mașină virtuală). Pe alt calculator timpii pot fi alții.
+- Importul unui jurnal de 150.000 de evenimente (64 MB): 7,5 secunde (înainte: 49).
+- Motorul de citire, scris în Rust: pe 128 de jurnale, aceleași 74.250 de înregistrări ca Windows, caracter cu caracter.
 - Căutare: fereastra nu mai îngheață (înainte: 3,8 secunde).
 - Un jurnal Security cu 15.579 de înregistrări: 0,04 secunde cu motorul, față de 0,79 cu cititorul Windows.
 
@@ -47,6 +48,19 @@ Pe Windows Server 2025 cu 4 procesoare (mașină virtuală); pe alt calculator t
 - **Verificare de securitate internă.** Nu este un audit al unui organism extern.
 
 ## 3. Limite cunoscute
+
+### Defecte cunoscute, în reparare
+Sunt defecte, nu limite alese. Lipsesc din listă numai cele mici.
+- **Critic:** un istoric de navigare pregătit anume, luat de pe o stație, poate șterge la analiză un fișier de pe calculatorul analistului. Până la reparare nu analizați istorice de navigare din surse în care nu aveți încredere.
+- După ce o versiune mai veche a fost pornită pe același cont, rândurile a două cazuri pot rămâne amestecate, iar un PDF de sesiune, STIX sau MISP poate numi cazul vechi.
+- Un istoric de navigare cu o adresă foarte lungă, vizitată des, poate opri analiza din lipsă de memorie.
+- Unele parole din comenzi rămân lizibile în citate, descrieri și ecrane; uneori masca ascunde o a doua comandă din același rând.
+- Evenimente de pe două calculatoare diferite pot fi numărate ca două surse independente. Verificați stația fiecărei probe înainte de a scrie „coroborat”.
+- Cine poate scrie în folderul de date poate modifica fișierul de conturi (și își poate da rol de administrator) sau registrul de transferuri, iar aplicația nu o arată cum trebuie. Comparați registrul tipărit cu evidența proprie.
+- „Acceptă starea curentă a conturilor” resigilează și un jurnal de audit rupt, fără să o spună.
+- Monitorul de dispozitive poate arăta că este pornit când nu mai citește lista.
+- Listele de programe din Windows 11 (PCA) apar în cronologie, dar regulile de corelare nu le folosesc; o listă ștearsă este explicată greșit ca inexistentă.
+- O bază de date ostilă din probe sau un rând de comandă pregătit anume poate bloca analiza mult timp.
 
 ### Certificare și validare
 - LogAnalyzer **nu este certificat și nu este acreditat** de ORNISS sau de altcineva. Sprijină controale cerute de HG 585/2002, dar nu este el însuși acreditat. Acreditarea unui sistem o decide autoritatea competentă.
@@ -93,12 +107,9 @@ Fără ele, aplicația nu poate arăta faptele și raportează NEDETERMINAT sau 
 - La mascare, un câmp și rezumatul aceluiași rând pot ajunge mascate diferit. Verificați exportul mascat înainte de predare.
 
 ### De știut înainte de a preda un document
-- La mascare, un nume real scris ca un pseudonim (de exemplu o stație `STATIE-01` sau un cont `utilizator-5`) rămâne la vedere.
+- Mascarea nu recunoaște orice nume scris într-un text liber.
 - Parolele din comenzi sunt recunoscute în formele obișnuite, nu în orice formă.
-- Un jurnal copiat de pe un sistem pornit poate fi semnalat ca având un bloc corupt, deși este întreg. Verificați înainte de a scrie că jurnalul a fost alterat.
-- Un text de comandă foarte lung (zeci de mii de caractere) poate încetini mult sau opri analiza unui caz.
-- Dacă o politică de stocare optică nu a putut fi citită, titlul constatării spune totuși „fără blocare”; citiți descrierea.
-- Motorul de citire rulează cu drepturi reduse, dar poate citi fișierele pe care le poate citi contul. O parte din înregistrări sunt citite de componenta Windows, în aplicație.
+- Motorul de citire pornește izolat (AppContainer) unde stația permite; altfel cu drepturi reduse, și poate citi fișierele pe care le poate citi contul. O parte din înregistrări sunt citite de componenta Windows, în aplicație.
 
 ### Componentă terță cu condiție de licență
 Rapoartele PDF folosesc QuestPDF. Licența gratuită „Community” nu este permisă entităților publice și nici organizațiilor peste pragul de venit din termenii ei. Licența potrivită o obține furnizorul (contract, 5.2). Vedeți fișierul `THIRD_PARTY_NOTICES.md` din pachet.

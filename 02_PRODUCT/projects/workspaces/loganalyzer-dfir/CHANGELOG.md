@@ -18,7 +18,7 @@ Prima versiune destinată vânzării.
 - Listele PCA din Windows 11 (programe pornite din interfață) și ultima folosire a camerei și a microfonului.
 - Meniu pe clic dreapta în tabele, „Oprește importul”, pagina „Setări” cu pachetul pentru asistență și scurtăturile de la tastatură.
 - Nivelurile „Simplu” și „Expert”.
-- Măsurat pe Windows Server 2025 cu 4 procesoare: importul a 150.000 de evenimente a scăzut de la 49 de secunde la sub 15; fereastra nu mai îngheață la căutare (înainte: 3,8 secunde); un jurnal Security cu 15.579 de înregistrări este citit de motor în 0,04 secunde, față de 0,79 cu cititorul Windows.
+- Măsurat de furnizor pe un Windows Server 2025 cu 4 procesoare: importul unui jurnal de 150.000 de evenimente (64 MB) a scăzut de la 49 de secunde la 7,5; motorul de citire a dat pe 128 de jurnale aceleași 74.250 de înregistrări ca Windows, caracter cu caracter; fereastra nu mai îngheață la căutare (înainte: 3,8 secunde); un jurnal Security cu 15.579 de înregistrări este citit de motor în 0,04 secunde, față de 0,79 cu cititorul Windows.
 
 ### Reparat
 - Rapoartele sesiunii nu mai afirmă integritate, caracter oficial sau liste complete când nu le au.
@@ -43,6 +43,12 @@ Prima versiune destinată vânzării.
 - O versiune mai veche pornită pe același cont nu mai pierde rândurile din baza de lucru.
 - La „Control nou”, ce ați scris și nu este într-un raport salvat nu se mai pierde fără întrebare.
 - Au fost eliminate parsere și servicii pe care nu le apela nimic, inclusiv trimiterea către SIEM.
+- Un jurnal Windows curat nu mai este spus corupt, unul fără sume de control este citit, iar o înregistrare pierdută este spusă.
+- Un nume real scris ca un pseudonim nu mai rămâne la vedere în ieșirile mascate.
+- Un jurnal de monitor necitit nu mai ascunde dispozitive sau abateri dovedite în jurnalul de audit.
+- Un raport de control salvat dar neînregistrat în caz nu mai este spus nesalvat.
+- Un text de comandă ostil nu mai oprește analiza unui caz la citirea comenzilor.
+- O politică de stocare optică necitită nu mai este prezentată ca „fără blocare”.
 
 ### Securitate
 - `LA1` (fără modul) este acceptată numai de Insula; instrumentele emit numai `LA2`.
@@ -51,6 +57,7 @@ Prima versiune destinată vânzării.
 - Fișierele YAML neîncrezute sunt citite cu plafoane; regulile refuzate rămân listate.
 - `--self-test-out` nu mai suprascrie alt fișier decât un raport self-test.
 - Cheia pachetelor de date se scrie criptată.
+- Motorul de citire a jurnalelor pornește într-un AppContainer fără drepturi, unde stația permite; altfel cu drepturi reduse.
 - Fișierele și folderele se deschid numai prin `explorer.exe` din folderul Windows.
 - Sesiunea blocată ascunde toate ferestrele aplicației, nu numai fereastra principală.
 - Inactivitatea se măsoară după tastatură și mouse; o pagină care se reîmprospătează singură nu mai ține sesiunea deschisă.
@@ -61,6 +68,12 @@ Prima versiune destinată vânzării.
 - Licențele `LA1` de pe Arhipelag și Continent trebuie înlocuite cu `LA2`.
 - Cheile din schema veche nu sunt acceptate.
 
+### Constatări deschise, în reparare (valul 14)
+Lista completă, cu severități: `SECURITY_AUDIT.md`.
+- Critică: un istoric de navigare pregătit anume poate șterge la analiză un fișier de pe calculatorul analistului.
+- Mari: rânduri a două cazuri amestecate sau numite greșit în exporturile sesiunii; analiză oprită de un istoric de navigare mic; parolă lizibilă într-un citat de probă; două calculatoare numărate ca două surse independente; rol de administrator obținut prin modificarea fișierului de conturi; registru de transferuri scris din afară fără semn; monitor care spune că citește când nu citește.
+- Medii și mici: vedeți documentul de securitate.
+
 ### Limite cunoscute
 - Produsul nu este certificat și nu este acreditat.
 - Matricea de versiuni Windows nu este testată integral; validarea pe corpus real nu este făcută de CI.
@@ -68,5 +81,5 @@ Prima versiune destinată vânzării.
 - Nu există SIEM, recepție syslog în interfață, actualizare automată, retragere de la distanță a licenței, notificări NIS2, CASE/UCO, Plaso sau conversie KQL/SPL.
 - `intel.online` și `update.online` sunt rezervate, fără funcție.
 - Semnătura Authenticode există numai dacă furnizorul a configurat-o.
-- La mascare, un nume real scris ca un pseudonim (de exemplu o stație `STATIE-01`) rămâne la vedere. Citiți fișierul mascat înainte de predare.
+- Mascarea nu recunoaște orice nume scris într-un text liber. Citiți fișierul mascat înainte de predare.
 - Lista completă: `docs/utilizare/NOTE_DE_LANSARE.md`.
