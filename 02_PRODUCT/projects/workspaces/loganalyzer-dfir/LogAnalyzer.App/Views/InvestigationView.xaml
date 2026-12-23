@@ -776,7 +776,7 @@
                         </DataGrid.ContextMenu>
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-                                <Setter Property="AutomationProperties.Name" Value="{Binding Summary}"/>
+                                <Setter Property="AutomationProperties.Name" Value="{Binding Summary, Converter={x:Static local:SecretFreeConverter.Instance}}"/>
                             </Style>
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
@@ -786,7 +786,7 @@
                             <DataGridTextColumn Header="ID" Binding="{Binding EventId}" Width="55" MinWidth="55"/>
                             <DataGridTextColumn Header="Proces" Binding="{Binding Process}" Width="*" MinWidth="70"/>
                             <DataGridTextColumn Header="Utilizator" Binding="{Binding User}" Width="*" MinWidth="160"/>
-                            <DataGridTextColumn Header="Rezumat" Binding="{Binding Summary}" Width="4*" MinWidth="80"/>
+                            <DataGridTextColumn Header="Rezumat" Binding="{Binding Summary, Converter={x:Static local:SecretFreeConverter.Instance}}" Width="4*" MinWidth="80"/>
                             <DataGridTextColumn Header="Probă" Binding="{Binding EvidenceId}" Width="85" MinWidth="85"/>
                         </DataGrid.Columns>
                     </DataGrid>

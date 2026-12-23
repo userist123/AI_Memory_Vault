@@ -54,7 +54,7 @@ namespace LogAnalyzer.UI.ViewModels
                 {
                     var level = levels.GetValueOrDefault((g.Key.RuleId, g.Key.RuleSha256), "");
                     var places = string.Join(Environment.NewLine, g.Take(InvestigationReportText.MaxReportedHits)
-                        .Select(d => $"Proba {d.EvidenceId} · {RoText.CleanPathsInText(d.Locator)} · {d.Match}"));
+                        .Select(d => $"Proba {d.EvidenceId} · {RoText.CleanPathsInText(d.Locator)} · {LogAnalyzer.Dfir.Privacy.SecretMask.Apply(d.Match)}"));
                     if (g.Count() > InvestigationReportText.MaxReportedHits)
                         places += $"{Environment.NewLine}… încă {RoText.Count(g.Count() - InvestigationReportText.MaxReportedHits, "potrivire", "potriviri")}, în Analysis/detections.json.";
                     return (Count: g.Count(), Rule: new MatchedRule(g.Key.Title, "nivel: " + LevelText(level), IsHigh(level), RoText.Count(g.Count(), "potrivire", "potriviri"), places));

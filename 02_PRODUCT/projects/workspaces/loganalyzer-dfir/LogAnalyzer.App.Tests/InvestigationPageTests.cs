@@ -113,6 +113,14 @@ public sealed class InvestigationPageTests : IDisposable
         new() { Case = null! };   // the rule texts do not read the case
 
     [Fact]
+    public void The_text_that_matched_a_rule_is_listed_without_a_password()
+    {
+        var r = Result();
+        r.Detections.Add(new DetectionResult("S1", "1", "aa", DetectionKind.Sigma, "Cont nou", "E1", "rec 1", "h", "CommandLine=net user ana Wq7TopSecret /add", Classification.Direct, Confidence.High, "x"));
+        Assert.EndsWith("CommandLine=net user ana ••• /add", Assert.Single(InvestigationCasePage.MatchedRules(r)).Places);
+    }
+
+    [Fact]
     public void Rule_matches_are_listed_with_level_count_and_places_and_said_apart_from_findings()
     {
         var r = Result();

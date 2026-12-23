@@ -7,6 +7,7 @@ using LogAnalyzer.Core.Services;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Infrastructure.Services;
+using SecretMask = LogAnalyzer.Dfir.Privacy.SecretMask;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -22,12 +23,12 @@ namespace LogAnalyzer.UI.ViewModels
             if (EventFacts.Process(e) is { } p)
             {
                 var program = p.Image.Length > 0 ? p.Image : p.Command.Program;
-                var line = p.Command.Text.Length > 0 ? $"linia de comandă: {Short(p.Command.Text)}" : "linia de comandă nu este în eveniment";
+                var line = p.Command.Text.Length > 0 ? $"linia de comandă: {EventFacts.Shown(p.Command.Text)}" : "linia de comandă nu este în eveniment";
                 var parent = p.ParentImage.Length > 0 ? $", pornit de {p.ParentImage}" : "";
                 return $"{Who()} a pornit programul {program}{parent} ({line}).";
             }
             if (EventFacts.Service(e) is { } s)
-                return $"S-a instalat {(s.IsDriver ? "driverul" : "serviciul")} „{s.Name}” (fișier: {(s.File.Length > 0 ? Short(s.File) : "nespecificat")}).";
+                return $"S-a instalat {(s.IsDriver ? "driverul" : "serviciul")} „{s.Name}” (fișier: {(s.File.Length > 0 ? EventFacts.Shown(s.File) : "nespecificat")}).";
             if (EventFacts.Script(e) is not null)
                 return "S-a executat un script PowerShell; textul lui este mai jos.";
             if (!EventFacts.From(e, "Security")) return null;
@@ -47,10 +48,14 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>The text of a timeline card: the plain line first, the event's own text under it; an unknown event keeps only its own text.</summary>
-        public static string TimelineText(ParsedEvent e) =>
-            PlainLine(e) is { } plain ? plain + Environment.NewLine + (e.Message ?? "-") : e.Message ?? "-";
+        public static string TimelineText(ParsedEvent e)
+        {
+            var own = CommandEvents.Contains(e.EventId) ? SecretMask.Apply(e.Message ?? "-") : e.Message ?? "-";
+            return PlainLine(e) is { } plain ? plain + Environment.NewLine + own : own;
+        }
 
-        private static string Short(string text) => text.Length <= 300 ? text : text[..300] + "…";
+        /// <summary>The events whose own text holds a command or a script, so it can hold a password: process start, service, scheduled task, PowerShell.</summary>
+        private static readonly HashSet<int> CommandEvents = [1, 400, 403, 600, 800, 4103, 4104, 4688, 4697, 4698, 4702, 7045];
 
         // ---------------------------------------------------------------- the case timeline, when no log file gave events
 
@@ -82,7 +87,7 @@ namespace LogAnalyzer.UI.ViewModels
             Title = e.Source.StartsWith("EventLog:", StringComparison.Ordinal) ? "Jurnal Windows: " + e.Source["EventLog:".Length..] : Meaning(e.Source),
             Category = int.TryParse(e.EventId, out var id) ? $"EID {id}" : Meaning(e.Source),
             Severity = SeverityNotSet,
-            Description = e.Summary + (TimeMeaning(e.TimeSemantics) is { Length: > 0 } m ? $" (ora este {m})" : ""),
+            Description = SecretMask.Apply(e.Summary) + (TimeMeaning(e.TimeSemantics) is { Length: > 0 } m ? $" (ora este {m})" : ""),
             UserOrHost = e.User.Length > 0 ? e.User : e.Host.Length > 0 ? e.Host : "-",
         };
 
@@ -92,7 +97,7 @@ namespace LogAnalyzer.UI.ViewModels
                 ? new ParsedEvent
                 {
                     EventId = id, TimeCreated = e.Time.Utc?.UtcDateTime ?? default, ProviderName = e.Provider.Length > 0 ? e.Provider : e.Source["EventLog:".Length..],
-                    MachineName = e.Host.Length > 0 ? e.Host : null, Message = e.Summary, XmlData = CaseTimelineMarker,
+                    MachineName = e.Host.Length > 0 ? e.Host : null, Message = SecretMask.Apply(e.Summary), XmlData = CaseTimelineMarker,
                 }
                 : null;
 
@@ -155,7 +160,7 @@ namespace LogAnalyzer.UI.ViewModels
                     : "oră necunoscută";
                 return new RegistryArtifact
                 {
-                    Category = Meaning(e.Source), HiveType = key.Split('\\')[0], KeyPath = key, ValueName = value, ValueData = time + TimeMark + e.Summary,
+                    Category = Meaning(e.Source), HiveType = key.Split('\\')[0], KeyPath = key, ValueName = value, ValueData = time + TimeMark + SecretMask.Apply(e.Summary),
                 };
             });
 

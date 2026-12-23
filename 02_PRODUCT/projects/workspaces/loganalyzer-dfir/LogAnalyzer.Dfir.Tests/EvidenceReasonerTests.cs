@@ -107,6 +107,17 @@ public sealed class EvidenceReasonerTests
         Assert.Equal((2, 3), (few.Count, left));
     }
 
+    [Fact]
+    public void A_note_about_the_reading_is_not_given_to_the_model_as_a_missing_source()
+    {
+        var r = new LogAnalyzer.Dfir.Windows.Investigation.InvestigationResult { Case = null! };   // the catalog does not read the case
+        r.Gaps.Add(new EvidenceGap("Prefetch", EvidenceStatus.NotAvailable, "lipsește", "fără rulări", "SRUM", "x"));
+        r.Gaps.Add(new EvidenceGap("EvtxParser", EvidenceStatus.Success, "motorul rapid s-a oprit; Windows a citit restul jurnalului", "niciunul", "", ""));
+        var (items, omitted) = LogAnalyzer.Dfir.Windows.Investigation.AiCaseAnalysis.Catalog(r);
+        Assert.Contains("lipsește", Assert.Single(items).Text);
+        Assert.Equal(0, omitted);
+    }
+
     [Theory]
     [InlineData("http://10.0.0.5:11434")]
     [InlineData("http://localhost:11434")]
