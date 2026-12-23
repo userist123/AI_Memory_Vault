@@ -529,7 +529,7 @@
             </TabControl.Style>
             <TabItem Header="Lanțul incidentului" Style="{StaticResource NavItemStyle}" Tag="Rezultatul">
                 <DockPanel Margin="8">
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding IntegrityLine}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding VerificationLine}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8"/>
                     <TextBox AutomationProperties.Name="Lanțurile incidentului" Text="{Binding Chains, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
@@ -542,7 +542,7 @@
                         <!-- T1-11, T5-6: the list keeps room for whole rows (CaseTableLayout.WholeRows) -->
                         <RowDefinition Height="5*" MinHeight="330"/>
                         <RowDefinition Height="8"/>
-                        <RowDefinition Height="3*" MinHeight="120"/>
+                        <RowDefinition x:Name="SheetRow" Height="3*" MinHeight="120"/>
                     </Grid.RowDefinitions>
                     <!-- The grid stays; the card below is the panel of the selected finding (WP6a, U4). -->
                     <DockPanel Grid.Row="0">

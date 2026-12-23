@@ -16,6 +16,8 @@ namespace LogAnalyzer.UI.Views
     public partial class InvestigationView
     {
         private ScrollViewer? _page;      // scrolls the whole view when the window is too low for it
+        // how much of the sections a low window misses, the sheet it gets, and what stands around the table and the sheet (border, margin, splitter)
+        private const double LowWindow = 60, LowWindowSheet = 340, SectionsEdge = 26;
 
         private void Sections_Loaded(object sender, RoutedEventArgs e)
         {
@@ -27,6 +29,10 @@ namespace LogAnalyzer.UI.Views
         {
             if (_page is not { ActualHeight: > 0 } page) return;
             var height = CaseTableLayout.SectionsHeight(page.ActualHeight);
+            // tester T12-15: a window this low (1366x768 at 125 %) never shows the table and the sheet together, so the sheet need not be squeezed under the table: it gets room for its text
+            var low = height - page.ActualHeight > LowWindow;
+            if (low) height = Math.Max(height, CaseTableLayout.MinFindings + LowWindowSheet + SectionsEdge);
+            SheetRow.MinHeight = low ? LowWindowSheet : 120;
             if (Math.Abs(PageFill.GetMinHeight(ResultSections) - height) > 0.5) PageFill.SetMinHeight(ResultSections, height);
         }
 

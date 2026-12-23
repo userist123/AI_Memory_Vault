@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.UI.ViewModels;
+using LogAnalyzer.UI.Views;
 using Xunit;
 
 namespace LogAnalyzer.App.Tests;
@@ -145,5 +146,26 @@ public sealed class CasePageWave19Tests
             Assert.Equal("{StaticResource TwoLineCellTextStyle}", Of(column, "ElementStyle"));
             Assert.True(double.Parse(Of(column, "MinWidth")!, CultureInfo.InvariantCulture) >= 110, header);
         }
+    }
+
+    // ---- T12-15
+
+    /// <summary>At 1366x768 and 125 % the line of the result lost its end (the state of the case) and the sheet of a finding had 200 units of the page: its title and one row.</summary>
+    [Fact]
+    public void On_a_low_window_the_result_line_wraps_and_the_sheet_of_a_finding_has_room()
+    {
+        Assert.Equal("Wrap", Of(Section("Lanțul incidentului").Descendants().Single(e => Of(e, "Text") == "{Binding Summary}"), "TextWrapping"));
+
+        var code = Source("Views", "InvestigationView.Tables.cs");
+        double Number(string name) => double.Parse(Regex.Match(code, $@"\b{name} = (\d+)[,;]").Groups[1].Value, CultureInfo.InvariantCulture);
+        bool Low(double visible) => CaseTableLayout.SectionsHeight(visible) - visible > Number("LowWindow");
+        Assert.True(Low(436), "1366x768 at 125 %");
+        Assert.All(new double[] { 770, 672, 538 }, visible => Assert.False(Low(visible), $"{visible}: the table and the sheet are seen together there"));
+        Assert.InRange(Number("LowWindowSheet"), 300, 436 - 28);      // more of the sheet than before, and all of it on the screen at once
+        Assert.Contains("SheetRow.MinHeight = low ? LowWindowSheet : 120;", code);
+        Assert.Contains("CaseTableLayout.MinFindings + LowWindowSheet + SectionsEdge", code);      // the table keeps its rows
+        var rows = CaseTableLayoutTests.Named(Page, "FindingsGrid").Ancestors().First(e => e.Name.LocalName == "Grid").Descendants().Where(e => e.Name.LocalName == "RowDefinition").Take(3).ToList();
+        Assert.Equal("SheetRow", Of(rows[2], "Name"));
+        Assert.Equal(CaseTableLayout.MinFindings, double.Parse(Of(rows[0], "MinHeight")!, CultureInfo.InvariantCulture));
     }
 }
