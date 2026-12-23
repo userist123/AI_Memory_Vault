@@ -153,7 +153,9 @@ public static partial class ControlEvaluator
                 : "Toate sursele necesare sunt pornite: copierea pe suporturi, deschiderea și închiderea fișierelor, programele pornite cu linia lor de comandă și tipărirea se înregistrează"
                   + (f.Posture != StationPosture.Standalone ? ", la fel și citirea prin partajări de rețea." : "."),
             items.Select(x => $"{x.Name}: {(x.On is null ? "necitit" : x.On.Value ? "pornit" : "oprit")}"),
-            "Cereți administratorului să pornească sursele lipsă prin politica de grup; aplicația doar citește setările, nu le schimbă. Windows înregistrează doar de la pornire înainte, nu retroactiv.");
+            (off.Count > 0 ? "Cereți administratorului să pornească, ca ieșirea documentelor clasificate să lase urme: " + string.Join("; ", off.Select(x => $"{x.Name} [{x.How}]")) + ". "
+                : unknown.Count > 0 ? "Cereți administratorului să verifice dacă sunt pornite: " + string.Join("; ", unknown.Select(x => $"{x.Name} [{x.How}]")) + ". " : "")
+            + "Aplicația doar citește setările, nu le schimbă. Windows înregistrează doar de la pornire înainte, nu retroactiv.");
     }
 
     /// <summary>The analysis input built from the station facts (pure; public for the tests and the UI).</summary>
@@ -179,8 +181,8 @@ public static partial class ControlEvaluator
             // a transfer row approves an exit on a medium only when that medium is in the signed register in force (none in force = nothing approves)
             SignedMedia = f.SignedMedia is { } sm ? LogAnalyzer.Dfir.Registers.SignedMediaMatcher.ActiveSet(sm.Usable ? sm.Doc : null, f.ObservedMedia) : null,
             KnownFiles = f.ClassifiedFiles ?? [], FileHashes = f.ClassifiedHashes, NetworkApplies = f.Posture != StationPosture.Standalone,
-            // the control runs on the station itself: its zone is the station's zone, in which the register times are typed
-            RegisterZone = TimeZoneInfo.Local,
+            // the register times are typed in Romania's time, as in the transfers (T7)
+            RegisterZone = LogAnalyzer.Dfir.Language.StationClock.Romania,
             SelfWindows = [.. f.SelfWindows, .. f.SelfWindow is { } own ? new[] { own } : []],
             AppImagePath = f.AppImagePath, AppImageSha256 = f.AppImageSha256, ImageSha256 = f.ImageSha256,
             SidNames = f.Accounts.Where(a => a.Sid.Length > 0).GroupBy(a => a.Sid).ToDictionary(g => g.Key, g => g.First().Name, StringComparer.OrdinalIgnoreCase),

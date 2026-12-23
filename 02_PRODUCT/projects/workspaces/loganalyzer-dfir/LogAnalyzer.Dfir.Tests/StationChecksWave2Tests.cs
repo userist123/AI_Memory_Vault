@@ -187,7 +187,7 @@ public class StationChecksWave2Tests
     public void Logon_banner_shows_the_caption_and_missing_banner_is_Neconform()
     {
         var shown = Check(Station(true, ("LegalNotice.Caption", "ATENȚIE: SECRET DE SERVICIU"), ("LegalNotice.Text", "Acces permis doar personalului autorizat.")), "P26");
-        Assert.Equal(ControlStatus.DeVerificat, shown.Status);
+        Assert.Equal(ControlStatus.Conform, shown.Status);   // the station has what the measure asks; a person judges the text (T7-3)
         Assert.Contains("ATENȚIE: SECRET DE SERVICIU", shown.Detail);
         Assert.Equal(ControlStatus.Neconform, Check(Station(true, ("LegalNotice.Caption", Absent), ("LegalNotice.Text", StationFactCollector.EmptyValue)), "P26").Status);
     }

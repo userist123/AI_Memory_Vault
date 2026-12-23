@@ -263,6 +263,16 @@ public sealed class CollectorExecTests : IDisposable
         Assert.DoesNotContain("Wq7T", shown + a17.Detail);
     }
 
+    [Theory]
+    [InlineData(true, ControlStatus.Conform)]
+    [InlineData(false, ControlStatus.Nedeterminat)]   // T7-5: „no command in the logs read” with 0 logs read is not CONFORM
+    public void A17_is_conform_only_when_the_logs_were_read(bool read, ControlStatus expected)
+    {
+        var f = Station(OperationAudit.ReadCollectorExecs(Audit(Control("run-A", T0, T0.AddMinutes(20))), chainValid: true));
+        if (!read) f.Coverage.Clear();
+        Assert.Equal(expected, Assert.Single(ControlEvaluator.Evaluate(f).Checks, c => c.Id == "A17").Status);
+    }
+
     [Fact]
     public void An_inventory_program_is_accepted_only_while_its_file_has_the_recorded_hash()
     {

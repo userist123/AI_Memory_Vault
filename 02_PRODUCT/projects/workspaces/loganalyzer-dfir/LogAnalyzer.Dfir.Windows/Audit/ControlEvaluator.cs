@@ -329,9 +329,9 @@ public static partial class ControlEvaluator
 
         bool autologon = S("Winlogon.AutoAdminLogon") == "1";
         Add(r, "P05", "Politici", "Autentificare automată fără parolă", autologon || S("Winlogon.DefaultPasswordPresent") == "da" ? ControlStatus.Neconform : f.Settings.ContainsKey("Winlogon.AutoAdminLogon") ? ControlStatus.Conform : ControlStatus.Nedeterminat,
-            autologon ? $"Stația pornește automat în contul {S("Winlogon.DefaultUserName")}" + (S("Winlogon.DefaultPasswordPresent") == "da" ? ", cu parola stocată în registry." : ".")
+            autologon ? (S("Winlogon.DefaultUserName") is "" or Absent or StationFactCollector.EmptyValue ? "Autentificarea automată este pornită (AutoAdminLogon = 1), dar în registru nu este scris niciun cont" : $"Stația pornește automat în contul {S("Winlogon.DefaultUserName")}") + (S("Winlogon.DefaultPasswordPresent") == "da" ? ", cu parola stocată în registry." : ".")
                       : S("Winlogon.DefaultPasswordPresent") == "da" ? "Există o parolă de autologon stocată în registry (valoarea nu a fost citită)." : f.Settings.ContainsKey("Winlogon.AutoAdminLogon") ? "Dezactivată." : NotRead,
-            rec: "Aflați întâi parola contului (altfel nu mai puteți intra); apoi opriți autentificarea automată: netplwiz → bifați „Users must enter a user name and password to use this computer”, sau în regedit puneți AutoAdminLogon = 0 și ștergeți DefaultPassword din cheia Winlogon.");
+            rec: "Cereți ca stația să nu mai pornească singură într-un cont: la pornire să se ceară numele și parola, ca oricine deschide calculatorul să nu intre în el. Pentru administrator: Aflați întâi parola contului (altfel nu mai puteți intra); apoi opriți autentificarea automată: netplwiz → bifați „Users must enter a user name and password to use this computer”, sau în regedit puneți AutoAdminLogon = 0 și ștergeți DefaultPassword din cheia Winlogon.");
 
         var (rdp, rdpPolicy) = Effective(f, "RDP.PolicyDenyTSConnections", "RDP.fDenyTSConnections");
         const string rdpPolicyKey = @"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services → fDenyTSConnections";
@@ -340,7 +340,7 @@ public static partial class ControlEvaluator
             rdp == "" ? NotRead + (rdpPolicy ? " Valoarea din politică, care are prioritate, nu a putut fi citită." : "")
                 : (rdp == "1" ? "Dezactivate" : "Remote Desktop este ACTIVAT") + (rdpPolicy ? " prin politică." : "."),
             [rdpPolicy ? $"{rdpPolicyKey} = {(rdp == "" ? "necitit" : rdp)} (politică; are prioritate)" : $"{rdpLocalKey} = {(rdp == "" ? "necitit" : rdp)} (setarea locală; nu există politică)"],
-            rdpPolicy ? "Remote Desktop este stabilit prin politică: schimbați „Allow users to connect remotely by using Remote Desktop Services” (gpedit.msc sau politica de domeniu) la Disabled; din Setări nu se poate schimba."
+            rdpPolicy ? "Cereți să fie oprită conectarea de la distanță (Remote Desktop), ca nimeni să nu poată lucra pe stație de pe alt calculator. Se oprește din politică, nu din Setări. Pentru administrator: Remote Desktop este stabilit prin politică: schimbați „Allow users to connect remotely by using Remote Desktop Services” (gpedit.msc sau politica de domeniu) la Disabled; din Setări nu se poate schimba."
                 : (f.Posture == StationPosture.Standalone ? "Pe o stație izolată, Remote Desktop trebuie dezactivat" : "Dacă Remote Desktop nu este aprobat în scris, dezactivați-l") + ": Setări → Sistem → Desktop la distanță → Dezactivat (sau sysdm.cpl → fila „Remote”).");
 
         var fw = new[] { "Domain", "Private", "Public" }.Select(p => (p, FirewallProfile(f, p))).ToList();
@@ -407,7 +407,7 @@ public static partial class ControlEvaluator
                 : unknownChannel is not null ? $"Stocarea USB este permisă. Profilul de proceduri aprobă canalul „{unknownChannel}”, al cărui mediu aplicația nu îl poate încadra: verificați dacă este un suport de stocare și, dacă da, că se folosesc doar suporturile din registrul mediilor (D01–D04)."
                 : $"Stocarea USB este permisă, dar toate canalele de transfer aprobate în profilul de proceduri sunt de alt tip decât un suport de stocare (canale aprobate: {string.Join("; ", f.ApprovedTransferMedia)}). Orice stick poate fi folosit fără să existe o procedură pentru el.",
             f.ApprovedTransferMedia is null ? [] : f.ApprovedTransferMedia.Select(m => "Profil, canal aprobat: " + m),
-            rec: "Pe stațiile izolate, permiteți doar suporturi aprobate și înregistrate; dacă procedura nu prevede transfer pe USB, blocați stocarea USB: gpedit.msc → Computer Configuration → Administrative Templates → System → Removable Storage Access → „All Removable Storage classes: Deny all access” = Enabled (sau valoarea Start = 4 la serviciul USBSTOR).");
+            rec: "Cereți ca pe stație să meargă numai stick-urile și discurile aprobate, ori niciunul, ca documentele să nu poată fi scoase pe orice stick. Pentru administrator: Pe stațiile izolate, permiteți doar suporturi aprobate și înregistrate; dacă procedura nu prevede transfer pe USB, blocați stocarea USB: gpedit.msc → Computer Configuration → Administrative Templates → System → Removable Storage Access → „All Removable Storage classes: Deny all access” = Enabled (sau valoarea Start = 4 la serviciul USBSTOR).");
     }
 
     /// <summary>Words of a transfer channel's medium that mean USB / removable media (check P14).</summary>
@@ -572,7 +572,8 @@ public static partial class ControlEvaluator
             clears.Count > 0 ? ControlStatus.Neconform : unreadLogs.Count > 0 ? ControlStatus.Nedeterminat : ControlStatus.Conform,
             clears.Count > 0 ? $"{Ro.Capitalize(Ro.CountFem(clears.Count, "ștergere de jurnal", "ștergeri de jurnal"))} în perioada controlată." + (unreadLogs.Count > 0 ? $" Atenție: {unreadText}, deci pot exista și alte ștergeri." : "")
                 : unreadLogs.Count > 0 ? $"Nu se poate spune dacă s-au șters jurnale: {unreadText}." + NoRead : "Nicio ștergere de jurnal înregistrată.", clears.Select(l => $"{Ev(l)} de {Who(l)} {V(l, "Channel")}"),
-            "Aflați de la persoana din contul arătat de ce a șters jurnalul și treceți explicația și aprobarea în procesul-verbal. Dacă nu există o explicație aprobată, tratați ștergerea ca incident de securitate și anunțați responsabilul de securitate.");
+            clears.Count > 0 ? "Aflați de la persoana din contul arătat de ce a șters jurnalul și treceți explicația și aprobarea în procesul-verbal. Dacă nu există o explicație aprobată, tratați ștergerea ca incident de securitate și anunțați responsabilul de securitate."
+                : "Cereți administratorului să verifice de ce jurnalul nu poate fi citit, apoi repetați controlul.");
         foreach (var l in clears) r.Actions.Add(new ActionEntry(l.TimeUtc, Who(l), "a șters un jurnal", l.Id == 1102 ? "Security" : V(l, "Channel"), Ev(l)));
 
         var auditChanges = Logs(f, "Security", 4719).ToList();
@@ -640,7 +641,7 @@ public static partial class ControlEvaluator
         if (!a.Determinable)
         {
             Add(r, "A13", "Audit", title, ControlStatus.Nedeterminat, "Lista ofițerilor de securitate: " + ReportClock.Localize(a.Since) + ".",
-                rec: "Introduceți la începutul controlului codul de ancorare de pe procesul-verbal semnat al controlului anterior.", cause: PreviousCodeCause(f));
+                rec: PreviousCodeAdvice, cause: PreviousCodeCause(f));
             return;
         }
         if (a.Outside.Count > 0)
@@ -671,7 +672,7 @@ public static partial class ControlEvaluator
         if (!a.Determinable || !a.Recorded)
         {
             Add(r, "A16", "Audit", title, ControlStatus.Nedeterminat, ReportClock.Localize(Ro.Capitalize(a.Why)) + ".",
-                rec: a.Why.StartsWith("nu s-a introdus", StringComparison.Ordinal) ? "Introduceți la începutul controlului codul de ancorare de pe procesul-verbal semnat al controlului anterior."
+                rec: a.Why.StartsWith("nu s-a introdus", StringComparison.Ordinal) ? PreviousCodeAdvice
                    : a.Why.Contains("vezi A11", StringComparison.Ordinal) ? "Urmați recomandarea verificării A11." : "",
                 cause: PreviousCodeCause(f));
             return;
@@ -714,6 +715,9 @@ public static partial class ControlEvaluator
             Add(r, "A16", "Audit", title, a.Chain is null ? ControlStatus.Nedeterminat : ControlStatus.Conform, "Data instalării nu se poate stabili, nici acum, nici la controlul anterior." + chainNote, ev, cause: UndeterminedCause.Necunoscuta);
     }
 
+    /// <summary>At the first control of a station there is no earlier code to type: the advice says so instead of asking for it (T7-16).</summary>
+    private const string PreviousCodeAdvice = "Dacă există un proces-verbal semnat al unui control anterior, introduceți la începutul controlului codul de ancorare de pe el. La primul control al stației acest cod nu există și nu aveți nimic de făcut.";
+
     /// <summary>A comparison with the previous control is undetermined because its code was not typed, or for a reason the check's own detail gives.</summary>
     private static UndeterminedCause PreviousCodeCause(StationFacts f) =>
         string.IsNullOrEmpty(f.PreviousAnchor?.GivenCode) ? UndeterminedCause.CodulAnterior : UndeterminedCause.Necunoscuta;
@@ -737,7 +741,7 @@ public static partial class ControlEvaluator
             (status == ControlStatus.Neconform ? "Jurnalul aplicației a fost rescris după controlul anterior. " + a.Detail : a.Detail) is var said ? ReportClock.Localize(said) + source : source,
             a.GivenCode.Length > 0 ? [$"Cod introdus: {a.GivenCode}" + (a.MatchedSeq is { } s ? $"; găsit la înregistrarea nr. {s}" : "") + (f.PreviousAnchorFromStation ? "; sursa: codul propus de stație (nesigur)" : "; sursa: tastat de pe procesul-verbal")] : null,
             status == ControlStatus.Neconform ? "Comparați jurnalul de pe CD-R-ul de la controlul anterior cu cel actual; tratați stația ca incident de securitate până la lămurire."
-            : status == ControlStatus.Nedeterminat ? "Introduceți la începutul controlului codul de ancorare de pe procesul-verbal semnat al controlului anterior." : "", PreviousCodeCause(f));
+            : status == ControlStatus.Nedeterminat ? PreviousCodeAdvice : "", PreviousCodeCause(f));
     }
 
     // ---- account management -----------------------------------------------------------------------------------
@@ -823,7 +827,8 @@ public static partial class ControlEvaluator
         Add(r, "U03", "Utilizatori", "Autentificări de la distanță (RDP)",
             !ChannelReadable(f, "Security") ? ControlStatus.Nedeterminat : remote.Count == 0 ? ControlStatus.Conform : f.Posture == StationPosture.Standalone ? ControlStatus.Neconform : ControlStatus.DeVerificat,
             remote.Count == 0 ? "Nicio autentificare de la distanță." : string.Join("; ", remote.Select(u => $"{u.User}: {u.RemoteLogons} RDP de la {string.Join(", ", u.RemoteSources)}")),
-            rec: "Aflați cine s-a conectat de la distanță, de unde și cu ce aprobare. Pe o stație izolată, Remote Desktop trebuie dezactivat.");
+            rec: remote.Count > 0 ? "Aflați cine s-a conectat de la distanță, de unde și cu ce aprobare. Pe o stație izolată, Remote Desktop trebuie dezactivat."
+                : "Cereți administratorului să verifice de ce jurnalul Security nu poate fi citit, apoi repetați controlul.");
 
         var bursts = Logs(f, "Security", 4625).GroupBy(l => (Who(l, "TargetUserName", "TargetDomainName"), ReportClock.Stamp(l.TimeUtc)[..13]))
                                               .Where(g => g.Count() >= 5).ToList();
@@ -1469,7 +1474,7 @@ public static partial class ControlEvaluator
                 : "Înregistrarea scripturilor PowerShell nu este pornită prin politică: dacă cineva rulează un script, poate să nu rămână nicio urmă.",
             [@"HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging → EnableScriptBlockLogging = " + Shown(sbl),
              @"HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\Transcription → EnableTranscripting = " + Shown(trn)],
-            "gpedit.msc → Computer Configuration → Administrative Templates → Windows Components → Windows PowerShell → „Turn on PowerShell Script Block Logging” și „Turn on PowerShell Transcription” = Enabled.");
+            "Cereți ca stația să țină minte ce scripturi și comenzi se rulează pe ea, ca la control să se poată vedea cine ce a făcut. Pentru administrator: gpedit.msc → Computer Configuration → Administrative Templates → Windows Components → Windows PowerShell → „Turn on PowerShell Script Block Logging” și „Turn on PowerShell Transcription” = Enabled.");
 
         // P24 PowerShell 2.0
         var ps2 = S("PS.V2Engine");
@@ -1507,13 +1512,14 @@ public static partial class ControlEvaluator
         static bool Blank(string v) => v.Length > 0 && v.All(ch => char.IsWhiteSpace(ch) || char.IsControl(ch));
         bool noCap = cap is Absent or StationFactCollector.EmptyValue || Blank(cap), noTxt = txt is Absent or StationFactCollector.EmptyValue || Blank(txt);
         Add(r, "P26", "Politici", "Mesaj de avertizare la pornire (cu nivelul de clasificare)",
-            cap == "" && txt == "" ? ControlStatus.Nedeterminat : noCap && noTxt ? ControlStatus.Neconform : ControlStatus.DeVerificat,
+            cap == "" && txt == "" ? ControlStatus.Nedeterminat : noCap && noTxt ? ControlStatus.Neconform
+                : cap.Length > 0 && txt.Length > 0 && !noCap && !noTxt ? ControlStatus.Conform : ControlStatus.DeVerificat,
             cap == "" && txt == "" ? "Mesajul de avertizare nu a putut fi citit." + NoRead
                 : noCap && noTxt ? "La pornire nu apare niciun mesaj de avertizare că stația tratează informații clasificate."
-                : $"La pornire apare titlul „{(noCap ? "—" : cap)}” și un text de {Ro.Count(noTxt ? 0 : txt.Length, "caracter", "caractere")}. Comparați-l cu marcajul de clasificare aprobat pentru stație.",
+                : $"La pornire apare titlul „{(noCap ? "—" : cap)}” și un text de {Ro.Count(noTxt ? 0 : txt.Length, "caracter", "caractere")}. Aplicația nu poate judeca dacă textul este cel potrivit: comparați-l cu marcajul de clasificare aprobat pentru stație.",
             [@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System → LegalNoticeCaption = " + (noCap ? "nesetat" : cap),
              @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System → LegalNoticeText = " + (noTxt ? "nesetat" : txt)],
-            "Setați un mesaj care indică nivelul maxim de clasificare al stației: secpol.msc → Local Policies → Security Options → „Interactive logon: Message title for users attempting to log on” și „Interactive logon: Message text for users attempting to log on”.");
+            "Cereți ca la pornire să apară un mesaj care spune ce nivel de clasificare are stația, ca fiecare utilizator să fie avertizat înainte să intre. Pentru administrator: Setați un mesaj care indică nivelul maxim de clasificare al stației: secpol.msc → Local Policies → Security Options → „Interactive logon: Message title for users attempting to log on” și „Interactive logon: Message text for users attempting to log on”.");
 
         // P27 time source
         var (tType, tTypePolicy) = Effective(f, "Time.PolicyType", "Time.Type");
@@ -1842,7 +1848,7 @@ public static partial class ControlEvaluator
                 : pp == Absent ? "Nu există redirecționări de porturi (portproxy)."
                 : $"Stația redirecționează conexiuni de rețea către alte adrese: {pp}. Este o metodă folosită pentru a ocoli separarea rețelelor.",
             [@"HKLM\SYSTEM\CurrentControlSet\Services\PortProxy → " + Shown(pp)],
-            "Aflați cine a creat redirecționările; vedeți-le cu „netsh interface portproxy show all” și ștergeți-le pe cele neaprobate („netsh interface portproxy delete …”, într-o fereastră de comandă pornită ca administrator).");
+            pp == "" ? "Cereți administratorului să verifice redirecționările cu „netsh interface portproxy show all”." : "Aflați cine a creat redirecționările; vedeți-le cu „netsh interface portproxy show all” și ștergeți-le pe cele neaprobate („netsh interface portproxy delete …”, într-o fereastră de comandă pornită ca administrator).");
 
         // N10 (A14) Internet Connection Sharing.
         string ics = S("ICS.Shared"), icsPol = S("ICS.PolicyShowUI"), icsSvc = S("ICS.ServiceStart");

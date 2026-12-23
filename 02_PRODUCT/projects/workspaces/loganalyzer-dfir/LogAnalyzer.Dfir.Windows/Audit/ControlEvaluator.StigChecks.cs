@@ -39,7 +39,7 @@ public static partial class ControlEvaluator
                 : "Accesul anonim la conturi și partajări este interzis (valorile cerute sau implicitele Windows)." + assumedText;
             Add(r, "P40", "Politici", title, status, detail,
                 items.Select(i => $@"{i.Path} → {i.Name} = {Shown(i.Value)}"),
-                "Setați RestrictAnonymousSAM = 1, RestrictAnonymous = 1, EveryoneIncludesAnonymous = 0 și RestrictNullSessAccess = 1: secpol.msc → Local Policies → Security Options → politicile care încep cu „Network access”.");
+                "Cereți ca stația să nu mai spună nimănui din rețea, fără parolă, ce conturi și foldere are, ca un străin să nu afle pe cine să atace. Pentru administrator: Setați RestrictAnonymousSAM = 1, RestrictAnonymous = 1, EveryoneIncludesAnonymous = 0 și RestrictNullSessAccess = 1: secpol.msc → Local Policies → Security Options → politicile care încep cu „Network access”.");
         }
 
         // P41 LM hash and old NTLM authentication
@@ -54,9 +54,10 @@ public static partial class ControlEvaluator
             else if (lmNum && lmLevel is 3 or 4) problems.Add($"LmCompatibilityLevel = {lm}: STIG cere 5 (refuză LM și NTLM).");
             else if (lm != "" && !(lmNum && lmLevel == 5)) problems.Add($"LmCompatibilityLevel = {lm}: valoare neașteptată (STIG cere 5).");
             bool unread = noLm == "" || lm == "";
-            var status = problems.Count > 0 ? ControlStatus.Neconform : unread ? ControlStatus.Nedeterminat : ControlStatus.Conform;
+            // only the American DISA STIG stands behind P41: a recommendation to look at, not a broken rule (T7-15)
+            var status = problems.Count > 0 ? ControlStatus.DeVerificat : unread ? ControlStatus.Nedeterminat : ControlStatus.Conform;
             string detail = noLm == "" && lm == "" ? "Setările LAN Manager și NTLM nu au putut fi citite." + NoRead
-                : problems.Count > 0 ? string.Join(" ", problems) + (unread ? " O setare nu a putut fi citită." : "")
+                : problems.Count > 0 ? string.Join(" ", problems) + (unread ? " O setare nu a putut fi citită." : "") + " Este o recomandare de întărire după standardul american DISA STIG, nu o regulă românească încălcată."
                 : unread ? "Una dintre setările LAN Manager nu a putut fi citită; cealaltă este corectă." + NoRead
                 : "Parola nu se păstrează în formatul vechi LAN Manager" + (noLm == Absent ? " (NoLMHash nesetat; implicitul Windows 10/11 este 1, presupus, nu citit)" : "") + " și stația trimite doar NTLMv2 și refuză LM și NTLM (LmCompatibilityLevel = 5).";
             Add(r, "P41", "Politici", "Hash LM și autentificare NTLM veche", status, detail,
@@ -170,20 +171,20 @@ public static partial class ControlEvaluator
                 : $"Politica nu e setată pentru {string.Join(", ", notSet.Select(i => i.Name))} și serviciul WinRM poate porni (Start = {Shown(start)}); STIG cere valoarea 0 setată explicit.";
             Add(r, "P45", "Politici", "Autentificare Basic și trafic necriptat la WinRM", status, detail,
                 items.Select(i => $"{i.Path} = {Shown(i.Value)}").Append(@"HKLM\SYSTEM\CurrentControlSet\Services\WinRM → Start = " + Shown(start)),
-                "Setați la Disabled politicile „Allow Basic authentication” și „Allow unencrypted traffic”, pentru WinRM Client și WinRM Service (gpedit.msc → Computer Configuration → Administrative Templates → Windows Components → Windows Remote Management (WinRM)).");
+                "Cereți ca administrarea de la distanță să nu trimită parole și comenzi în clar, ca nimeni din rețea să nu le poată citi. Pentru administrator: Setați la Disabled politicile „Allow Basic authentication” și „Allow unencrypted traffic”, pentru WinRM Client și WinRM Service (gpedit.msc → Computer Configuration → Administrative Templates → Windows Components → Windows Remote Management (WinRM)).");
         }
 
         // P46 LLMNR
         {
             var v = S("Stig.LlmnrEnableMulticast");
-            var status = v == "" ? ControlStatus.Nedeterminat : v == "0" ? ControlStatus.Conform : isolated ? ControlStatus.Neconform : ControlStatus.DeVerificat;
+            var status = v == "" ? ControlStatus.Nedeterminat : v == "0" ? ControlStatus.Conform : ControlStatus.DeVerificat;   // a recommendation, no rule behind it (T7-15)
             string detail = v == "" ? "Politica LLMNR nu a putut fi citită." + NoRead
                 : v == "0" ? "Rezolvarea numelor prin difuzare (LLMNR) este oprită prin politică."
                 : (v == Absent ? "Politica LLMNR nu este setată, deci LLMNR rămâne activ (implicit Windows)." : $"LLMNR este permis (EnableMulticast = {v}).")
-                  + " Pe rețeaua locală un atacator poate răspunde la întrebările de nume și poate captura parole. Este o recomandare de întărire, fără regulă STIG." + (isolated ? " Pe o stație izolată trebuie oprit." : " Decideți conform procedurii.");
+                  + " Pe rețeaua locală un atacator poate răspunde la întrebările de nume și poate captura parole. Este o recomandare de întărire, fără regulă STIG: nu este o regulă încălcată." + (isolated ? " Pe o stație izolată se recomandă oprirea." : " Decideți conform procedurii.");
             Add(r, "P46", "Politici", "Rezolvarea numelor prin difuzare (LLMNR)", status, detail,
                 [@"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient → EnableMulticast = " + Shown(v)],
-                "gpedit.msc → Computer Configuration → Administrative Templates → Network → DNS Client → „Turn off multicast name resolution” = Enabled (EnableMulticast = 0).");
+                "Cereți să fie oprită căutarea numelor prin întrebări trimise tuturor calculatoarelor din rețea, ca altcineva să nu poată răspunde în locul serverului și să prindă parole. Pentru administrator: gpedit.msc → Computer Configuration → Administrative Templates → Network → DNS Client → „Turn off multicast name resolution” = Enabled (EnableMulticast = 0).");
         }
 
         // P47 IIS web server installed

@@ -83,4 +83,30 @@ public class ControlNothingReadTests
         var c = Check(With(("UserRights.SeTcbPrivilege", "(niciunul)"), ("UserRights.SeCreateTokenPrivilege", "(niciunul)"), ("UserRights.SeDebugPrivilege", "(niciunul)")), "P42");
         Assert.DoesNotContain("doar grupului Administrators", c.Detail);
     }
+
+    [Fact]
+    public void Start_message_present_is_conform_and_recommendations_are_not_broken_rules()
+    {
+        var f = With(("LegalNotice.Caption", "SECRET"), ("LegalNotice.Text", "Stația tratează informații clasificate."), ("Stig.NoLMHash", "0"), ("Stig.LmCompatibilityLevel", "3"), ("Stig.LlmnrEnableMulticast", "1"));
+        var p26 = Check(f, "P26");
+        Assert.Equal(ControlStatus.Conform, p26.Status);
+        Assert.Contains("nu poate judeca", p26.Detail);
+        Assert.Equal(ControlStatus.DeVerificat, Check(f, "P41").Status);
+        Assert.Equal(ControlStatus.DeVerificat, Check(f, "P46").Status);
+        Assert.Equal(ControlStatus.DeVerificat, Check(With(("LegalNotice.Caption", "SECRET")), "P26").Status);
+        Assert.StartsWith("Cereți ca la pornire", Check(With(("LegalNotice.Caption", StationFactCollector.Absent), ("LegalNotice.Text", StationFactCollector.Absent)), "P26").Recommendation);
+    }
+
+    [Fact]
+    public void Advice_fits_what_was_found()
+    {
+        var f = With(("Winlogon.AutoAdminLogon", "1"), ("Winlogon.DefaultUserName", StationFactCollector.Absent));
+        Assert.DoesNotContain("în contul .", Check(f, "P05").Detail);
+        Assert.DoesNotContain("în contul", Check(f, "P05").Detail);
+        Assert.DoesNotContain("persoana din contul", Check(f, "A05").Recommendation);
+        Assert.DoesNotContain("cine s-a conectat", Check(f, "U03").Recommendation);
+        Assert.Contains("„Registru utilizatori”", Check(f, "U07").Recommendation);
+        f.AuditPolicy = new Dictionary<string, LogAnalyzer.Dfir.Windows.Native.AuditSetting>();
+        Assert.Contains("Removable Storage", Check(f, "A14").Recommendation);
+    }
 }
