@@ -39,7 +39,7 @@ public sealed class PeopleStoryTests
         Assert.Equal("Popescu Ion (conturile ion.popescu, ipopescu): 3 constatări, dintre care una gravă", ion.Title);
         Assert.Equal(["F-1", "F-3", "F-4"], ion.Lines.Select(l => l.FindingId));
         Assert.StartsWith("Pe 6 noiembrie 2026, la ora 15:05", ion.Lines[0].Sentence);
-        Assert.Equal("Utilizatorul cu contul „ana.pop”: 1 constatare", s[1].Title);
+        Assert.Equal("Contul „ana.pop”: 1 constatare", s[1].Title);
     }
 
     [Fact]
@@ -53,6 +53,8 @@ public sealed class PeopleStoryTests
         ]);
         Assert.DoesNotContain(s, x => x.Kind == PersonStoryKind.Person);
         Assert.Equal(["F-1", "F-2"], s.Single(x => x.Kind == PersonStoryKind.NoAuthor).Lines.Select(l => l.FindingId));
+        // tester P3-17: „cine este implicat scrie în fiecare propoziție” was not so; the account stands in the finding, at „Unde”
+        Assert.Equal("Fără un autor anume (contul, când constatarea are unul, este în raport, la „Unde”)", s.Single(x => x.Kind == PersonStoryKind.NoAuthor).Heading);
         Assert.Equal(["F-3"], s.Single(x => x.Kind == PersonStoryKind.Windows).Lines.Select(l => l.FindingId));
         Assert.Contains("nu stabilește vinovăția", PeopleStory.Intro);
     }
@@ -86,9 +88,9 @@ public sealed class PeopleStoryTests
         ]);
         Assert.Equal(5, s.Count);
         Assert.All(s, x => Assert.Single(x.Lines));
-        Assert.Contains(s, x => x.Heading == "Utilizatorul cu contul „Administrator” — cont local pe calculatorul WS01");
-        Assert.Contains(s, x => x.Heading == "Utilizatorul cu contul „Administrator” — cont local pe calculatorul WS03");
-        Assert.Contains(s, x => x.Heading == "Utilizatorul cu contul „ana” — domeniul LAB");
+        Assert.Contains(s, x => x.Heading == "Contul „Administrator” — cont local pe calculatorul WS01");
+        Assert.Contains(s, x => x.Heading == "Contul „Administrator” — cont local pe calculatorul WS03");
+        Assert.Contains(s, x => x.Heading == "Contul „ana” — domeniul LAB");
         Assert.Equal(s.Count, s.Select(x => x.Heading).Distinct().Count());
     }
 
@@ -104,7 +106,7 @@ public sealed class PeopleStoryTests
             F("F-5", "S-1-5-90-0-1", 4),       // DWM session
             F("F-6", "S-1-5-96-0-1", 5),       // font driver session
         ], sids: sids);
-        Assert.Equal(["F-1", "F-2"], s.Single(x => x.Heading == "Utilizatorul cu contul „ana.pop”").Lines.Select(l => l.FindingId));
+        Assert.Equal(["F-1", "F-2"], s.Single(x => x.Heading == "Contul „ana.pop”").Lines.Select(l => l.FindingId));
         Assert.Contains(s, x => x.Heading.EndsWith("identificatorul se termină în 1200") && x.Lines.Single().FindingId == "F-3");
         Assert.Contains(s, x => x.Heading.EndsWith("identificatorul se termină în 1300"));
         Assert.Equal(["F-5", "F-6"], s.Single(x => x.Kind == PersonStoryKind.Windows).Lines.Select(l => l.FindingId));
@@ -139,7 +141,7 @@ public sealed class PeopleStoryTests
         var ana = Assert.Single(Build(fs, max: 12));
         Assert.Equal(12, ana.Lines.Count);
         Assert.Equal(3, ana.Omitted);
-        Assert.Equal("Utilizatorul cu contul „ana.pop”: 15 constatări", ana.Title);
+        Assert.Equal("Contul „ana.pop”: 15 constatări", ana.Title);
         Assert.Equal("… și încă 3 constatări, nelistate aici.", ana.OmittedLine);
         Assert.DoesNotContain(ana.Lines, l => l.FindingId is "C-1" or "B-1" or "I-1");
         Assert.Empty(Build([F("I-1", "ana.pop", 0, Severity.Info)]));
@@ -151,6 +153,6 @@ public sealed class PeopleStoryTests
     {
         var reg = new UsersRegister { Rows = [new UserRow { Person = "ana.pop", Accounts = "ana.pop" }] };
         var only = Assert.Single(Build([F("F-1", "ana.pop", 0)], reg.PersonOf));
-        Assert.Equal("Utilizatorul cu contul „ana.pop”: 1 constatare", only.Title);
+        Assert.Equal("Contul „ana.pop”: 1 constatare", only.Title);
     }
 }

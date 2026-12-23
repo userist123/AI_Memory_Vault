@@ -75,7 +75,7 @@ public class PlainWhatRulesWave2Tests
         var f = One(Classified(CopyToStick(false)), "CLASSIFIED-EXPORT-UNJUSTIFIED");
         var story = Plain(f, "plan.docx", "registrul transferurilor nu are nicio intrare");
         Assert.StartsWith("a ", f.PlainWhat);
-        Assert.Equal("Pe 14 octombrie 2026, la ora 12:01, utilizatorul cu contul „ion.popescu” a scris pe un volum neidentificat (posibil un suport amovibil) un fișier cu același nume ca fișierul clasificat „plan.docx”; registrul transferurilor nu are nicio intrare care să acopere această posibilă ieșire.", story);
+        Assert.Equal("Pe 14 octombrie 2026, la ora 12:01, cineva, folosind contul „ion.popescu”, a scris pe un volum neidentificat (posibil un suport amovibil) un fișier cu același nume ca fișierul clasificat „plan.docx”; registrul transferurilor nu are nicio intrare care să acopere această posibilă ieșire.", story);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public class PlainWhatRulesWave2Tests
         Plain(access, "plan.docx");
         Assert.StartsWith("a avut acces la fișierul clasificat „plan.docx”", access.PlainWhat);
         var del = One(all, "CLASSIFIED-DELETED");
-        Assert.Equal("Pe 14 octombrie 2026, la ora 12:02, utilizatorul cu contul „ion.popescu” a șters fișierul clasificat „vechi.docx”; ștergerea este înregistrată direct de Windows.", Plain(del, "vechi.docx"));
+        Assert.Equal("Pe 14 octombrie 2026, la ora 12:02, cineva, folosind contul „ion.popescu”, a șters fișierul clasificat „vechi.docx”; ștergerea este înregistrată direct de Windows.", Plain(del, "vechi.docx"));
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class PlainWhatRulesWave2Tests
     {
         var f = One(UserActivity(Bag(UaRoot, U0), Bag(UaRoot + @"\Anexe", U0.AddMinutes(5))), "USER-ACTIVITY-CLASSIFIED");
         var story = Plain(f, "2 urme", @"„D:\Clasificat\Proiect”", "nu ce s-a făcut cu conținutul");
-        Assert.Equal("Pe 19 septembrie 2026, între orele 18:00 și 18:05, utilizatorul cu contul „ion.popescu” are în profil 2 urme de navigare sau de deschidere în folderul clasificat „D:\\Clasificat\\Proiect”; ele arată că folderul a fost afișat sau un document deschis, nu ce s-a făcut cu conținutul.", story);
+        Assert.Equal("Pe 19 septembrie 2026, între orele 18:00 și 18:05, contul „ion.popescu” are în profil 2 urme de navigare sau de deschidere în folderul clasificat „D:\\Clasificat\\Proiect”; ele arată că folderul a fost afișat sau un document deschis, nu ce s-a făcut cu conținutul.", story);
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public class PlainWhatRulesWave2Tests
     {
         var f = W11.One(W11.Run([Share5140(0, "C$"), Share5140(1, "C$"), Obj5145(1, "C$", @"Users\bob\notes.txt")]), "SMB-ADMIN-SHARE");
         var story = Plain(f, "„C$”", "10.0.0.5", "de 3 ori");
-        Assert.Equal("Pe 1 octombrie 2026, între orele 13:00 și 13:01, utilizatorul cu contul „ion.popescu” a accesat de 3 ori, de la adresa 10.0.0.5, partajarea administrativă „C$” a acestui calculator.", story);
+        Assert.Equal("Pe 1 octombrie 2026, între orele 13:00 și 13:01, cineva, folosind contul „ion.popescu”, a accesat de 3 ori, de la adresa 10.0.0.5, partajarea administrativă „C$” a acestui calculator.", story);
         var exe = W11.One(W11.Run([Share5140(0, "ADMIN$"), Obj5145(0, "ADMIN$", "abcd1234.exe")]), "SMB-ADMIN-SHARE");
         Plain(exe, "abcd1234.exe", "executabile sau script");
         var reg = W11.One(W11.Run([Share5140(0, "IPC$"), Obj5145(0, "IPC$", "winreg")]), "SMB-ADMIN-SHARE");
@@ -263,7 +263,7 @@ public class PlainWhatRulesWave2Tests
     {
         var f = W11.One(W11.Run([W11.Sec(4688, 0, ("NewProcessName", @"C:\Windows\System32\vssadmin.exe"), ("CommandLine", $"vss{Destructive.Cut}admin.exe delete sha{Destructive.Cut}dows /all /quiet"), ("SubjectUserName", "ion.popescu"), ("SubjectDomainName", "LAB"))]), "VSS-SNAPSHOT-DELETED");
         var story = Plain(f, "copiile de rezervă", "nu că ștergerea a reușit");
-        Assert.Equal("Pe 1 octombrie 2026, la ora 13:00, utilizatorul cu contul „ion.popescu” a lansat o comandă care șterge copiile de rezervă ale discului (copiile de umbră, din care se pot recupera fișierele); jurnalul arată că a fost lansată, nu că ștergerea a reușit.", story);
+        Assert.Equal("Pe 1 octombrie 2026, la ora 13:00, cineva, folosind contul „ion.popescu”, a lansat o comandă care șterge copiile de rezervă ale discului (copiile de umbră, din care se pot recupera fișierele); jurnalul arată că a fost lansată, nu că ștergerea a reușit.", story);
         var resize = W11.One(W11.Run([W11.Sec(4688, 0, ("NewProcessName", @"C:\Windows\System32\vssadmin.exe"), ("CommandLine", $"vssadmin resize shadow{Destructive.Cut}storage /for=C: /on=C: /maxsize=401MB"), ("SubjectUserName", "ion.popescu"))]), "VSS-SNAPSHOT-DELETED");
         Plain(resize, "reduce spațiul");
         var volsnap = W11.One(W11.Run([W11.Sys(33, 0, "volsnap")]), "VSS-SNAPSHOT-DELETED");
@@ -277,7 +277,7 @@ public class PlainWhatRulesWave2Tests
         TimelineEvent Ssh(double m, string payload) => W11.Ev("OpenSSH/Operational", 4, m, "OpenSSH", ("process", "sshd"), ("payload", payload));
         var f = W11.One(W11.Run([Ssh(0, "Failed password for alice from 10.0.0.5 port 1 ssh2"), Ssh(1, "Accepted password for alice from 10.0.0.5 port 3 ssh2"), Ssh(2, "Accepted password for alice from 10.0.0.5 port 4 ssh2")]), "REMOTE-SSH");
         var story = Plain(f, "SSH", "10.0.0.5", "de 2 ori", "o încercare eșuată");
-        Assert.Equal("Pe 1 octombrie 2026, între orele 13:01 și 13:02, utilizatorul cu contul „alice” s-a conectat la calculator de la distanță prin SSH (terminal în mod text, prin rețea), de la adresa 10.0.0.5, de 2 ori; în același jurnal apare și o încercare eșuată.", story);
+        Assert.Equal("Pe 1 octombrie 2026, între orele 13:01 și 13:02, cineva, folosind contul „alice”, s-a conectat la calculator de la distanță prin SSH (terminal în mod text, prin rețea), de la adresa 10.0.0.5, de 2 ori; în același jurnal apare și o încercare eșuată.", story);
         var ext = W11.One(W11.Run([Ssh(0, "Accepted password for root from 8.8.8.8 port 4000 ssh2")]), "REMOTE-SSH");
         Plain(ext, "adresă este publică");
     }

@@ -33,10 +33,10 @@ public sealed record PersonStory(string Heading, PersonStoryKind Kind, IReadOnly
 }
 
 /// <summary>
-/// „Cine ce a făcut” (owner 2026-11-06: „cine se face vinovat”, written for someone who is not a specialist): the findings regrouped by the person the
-/// sentence names as the one who did it, each person's in the order it happened, the persons with serious findings first.
+/// „Cine ce a făcut” (owner 2026-11-06: „cine se face vinovat”, written for someone who is not a specialist): the findings regrouped by the person whose
+/// account the sentence says was used, each person's in the order it happened, the persons with serious findings first.
 /// <list type="bullet">
-/// <item>A finding goes to a person only when its sentence makes that account the subject. A whole clause with its own subject („Contul „ana” a fost creat de
+/// <item>A finding goes to a person only when its sentence says that the act was done with that account. A whole clause with its own subject („Contul „ana” a fost creat de
 /// …”, „Cineva a încercat parole pentru contul „ana””) names the account as the object, often the victim: it goes to the group without an author.</item>
 /// <item>A finding made while several accounts were logged on is put on none of them.</item>
 /// <item>Accounts are told apart as the logs write them: LAB\ana and WS01\ana are two accounts, and a local Administrator is one per computer. Only the users
@@ -49,8 +49,8 @@ public static class PeopleStory
 {
     /// <summary>The sentences printed above the list.</summary>
     public const string Intro =
-        "Pentru fiecare persoană, ce arată jurnalele că a făcut contul ei, în ordinea în care s-a întâmplat. O constatare este trecută la o persoană doar " +
-        "când propoziția o numește pe ea ca autor; când contul doar apare în faptă (contul a fost creat de altcineva, cineva a încercat parole pentru el), " +
+        "Pentru fiecare persoană sau cont, ce arată jurnalele că s-a făcut cu acel cont, în ordinea în care s-a întâmplat. O constatare este trecută aici doar " +
+        "când propoziția spune că fapta s-a făcut folosind contul; când contul doar apare în faptă (contul a fost creat de altcineva, cineva a încercat parole pentru el), " +
         "constatarea stă la „Fără un autor anume”. Ce s-a întâmplat cât erau conectate mai multe conturi nu este pus pe seama niciunuia. Jurnalele arată " +
         "contul folosit, nu omul de la tastatură: lista nu stabilește vinovăția nimănui, aceasta rămâne concluzia investigatorului. Constatările doar " +
         "informative și cele explicate ca activitate obișnuită nu sunt numărate aici.";
@@ -202,10 +202,10 @@ public static class PeopleStory
     private static string Heading(Group g) => g.Kind switch
     {
         PersonStoryKind.SeveralPeople => "Cât erau conectate mai multe conturi (jurnalele nu arată care dintre ele)",
-        PersonStoryKind.NoAuthor => "Fără un autor anume (cine este implicat scrie în fiecare propoziție)",
+        PersonStoryKind.NoAuthor => "Fără un autor anume (contul, când constatarea are unul, este în raport, la „Unde”)",
         PersonStoryKind.Windows => "Windows și serviciile lui (nu o persoană)",
         _ when g.Person is not null => $"{g.Person} ({(g.Accounts.Count == 1 ? "contul " + g.Accounts[0] : "conturile " + string.Join(", ", g.Accounts.Order(StringComparer.OrdinalIgnoreCase)))})",
-        _ => UpperFirst(PlainStory.Who(g.Account, null, g.Host)),
+        _ => UpperFirst(PlainStory.Alone(PlainStory.Who(g.Account, null, g.Host))),
     };
 
     private static string UpperFirst(string s) => s.Length == 0 ? s : char.ToUpper(s[0], System.Globalization.CultureInfo.GetCultureInfo("ro-RO")) + s[1..];

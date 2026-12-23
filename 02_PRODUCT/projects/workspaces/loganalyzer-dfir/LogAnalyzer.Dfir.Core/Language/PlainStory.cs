@@ -8,9 +8,9 @@ namespace LogAnalyzer.Dfir.Language;
 /// <summary>
 /// The finding told for someone who is not a specialist (owner 2026-11-06: „ca la prosti: Popescu X a băgat un stick și a copiat de acolo acolo
 /// documentul cu numele…, fără coduri de eveniment și termeni tehnici”): WHEN, on WHICH computer, WHO (the person from the users register, else the
-/// account), WHAT they did and with WHAT. The logs show the account, not the hand on the keyboard: the sentence names the account's person and never
-/// says who is guilty; that is the investigator's conclusion. Event codes, rule ids, SIDs and technique ids never appear here: they stay in the
-/// technical part of the finding and in the report's annex.
+/// account), WHAT they did and with WHAT. The logs show the account, not the hand on the keyboard: the subject is „cineva, folosind contul …,”, with the
+/// person the register gives as the holder of the account, and never the person as the one who did it (tester P3-3): who was at the keyboard is the
+/// investigator's conclusion. Event codes, rule ids, SIDs and technique ids never appear here: they stay in the technical part of the finding and in the report's annex.
 /// </summary>
 public static class PlainStory
 {
@@ -46,7 +46,7 @@ public static class PlainStory
         return shortName.Equals(h + "$", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The sentence: „Pe 6 noiembrie 2026, la ora 15:15, pe calculatorul LAB-WS02, Popescu Ion (contul ion.popescu) a introdus stick-ul «SanDisk Cruzer Blade».”</summary>
+    /// <summary>The sentence: „Pe 6 noiembrie 2026, la ora 15:15, pe calculatorul LAB-WS02, cineva, folosind contul „ion.popescu” (titular: Popescu Ion), a introdus stick-ul «SanDisk Cruzer Blade».”</summary>
     /// <param name="personOf">The person an account belongs to (users register), or null when the register does not know it.</param>
     /// <param name="zone">The time zone the reader lives in (the station's); times are never shown in UTC here.</param>
     public static string Tell(Finding f, Func<string, string?>? personOf, TimeZoneInfo zone, Func<string, string?>? accountOfSid = null)
@@ -86,11 +86,11 @@ public static class PlainStory
         // a PlainWhat that starts with a capital letter is a whole clause with its own subject („Windows a oprit…”, „Cineva a încercat…”)
         // a PlainWhat that starts with a digit (an address, a count) cannot follow „cineva”: it is read as a whole clause too
         var wholeClause = what.Length > 0 && (char.IsUpper(what[0]) || char.IsDigit(what[0]));
-        var who = wholeClause ? "" : Who(users, personOf, f.Host);
+        var who = wholeClause ? "" : Subject(what, users, personOf, f.Host);
         foreach (var (then, now) in former.Distinct())
-            who = who.Contains($"contul „{now}”", StringComparison.Ordinal) ? who.Replace($"contul „{now}”", $"contul „{now}” (pe atunci „{then}”)")
-                : who.Replace($"(contul {now})", $"(contul {now}, pe atunci {then})");
-        var clause = wholeClause ? (lead.Length > 0 ? LowerFirst(what) : what) : $"{who} {what}";
+            who = who.Replace($"contul „{now}” (", $"contul „{now}” (pe atunci „{then}”; ") is var noted && noted != who ? noted
+                : who.Replace($"contul „{now}”", $"contul „{now}” (pe atunci „{then}”)");
+        var clause = wholeClause ? (lead.Length > 0 ? LowerFirst(what) : what) : who.Length > 0 ? $"{who} {what}" : what;
         var sentence = lead.Length > 0 ? $"{lead}, {clause}" : UpperFirst(clause);
         return UpperFirst(sentence.TrimEnd('.', ' ')) + ".";
     }
@@ -117,33 +117,63 @@ public static class PlainStory
         return Tell(f, CurrentPersonOf, CaseClock.Zone);
     }
 
-    /// <summary>Who did it, in words: the person and the account, the account alone, or that the logs do not say.</summary>
+    private const string Using = "cineva, folosind ";
+
+    /// <summary>
+    /// Who did it, in words, as the subject put in front of a verb: somebody using an account („cineva, folosind contul „ana”,” — the comma closes it), Windows, or that the logs do not say. A log
+    /// shows the account, never the person at the keyboard; the one the users register gives is told as the holder of the account. Where it is not a subject: <see cref="Alone"/>.
+    /// </summary>
     public static string Who(string users, Func<string, string?>? personOf, string host = "")
     {
-        users ??= "";
-        var all = users.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var people = all.Where(u => !IsStationAccount(u) && !IsOwnMachineAccount(u, host)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var (people, any) = People(users, host);
         if (people.Count == 0)
-            return all.Any(u => u != "-")
+            return any
                 ? "Windows (un serviciu al sistemului, nu o persoană)"
                 : "cineva (probele nu arată contul)";
         var named = people.Select(u => Name(u, personOf)).ToList();
-        return named.Count == 1 ? named[0] : $"una dintre persoanele conectate atunci ({string.Join(", ", named.Take(4))}{(named.Count > 4 ? " și alții" : "")})";
+        if (named.Count > 1) return $"{Using}unul dintre conturile conectate atunci ({string.Join(", ", named.Take(4))}{(named.Count > 4 ? " și altele" : "")}),";
+        // a computer's own account is no person's: what it did is told of the account
+        return named[0].EndsWith(ComputerAccount, StringComparison.Ordinal) ? named[0] : $"{Using}{named[0]},";
     }
 
+    /// <summary>The same words where they are not the subject of a sentence (after „sub:”, in a heading): the account alone, without „cineva, folosind” and its commas.</summary>
+    public static string Alone(string who) => who.StartsWith(Using, StringComparison.Ordinal) ? who[Using.Length..].TrimEnd(',') : who;
+
+    /// <summary>
+    /// What stands in front of the words of a rule. An act („a dat o comandă”) has its subject; what an account holds („are în profil 2 urme”) is told of the account itself; a clause
+    /// with its own subject („în transcrierea unei sesiuni PowerShell apare o comandă”) says only under which account it stands, and nothing when no single account is known.
+    /// </summary>
+    public static string Subject(string what, string users, Func<string, string?>? personOf, string host)
+    {
+        bool holds = what.StartsWith("are ", StringComparison.Ordinal), own = what.StartsWith("în ", StringComparison.Ordinal);
+        if (!holds && !own) return Who(users, personOf, host);
+        var one = People(users, host).People is [var account] ? Name(account, personOf) : "";
+        return own ? (one.Length > 0 ? $"sub {one}," : "") : one.Length > 0 ? one : Who(users, personOf, host);
+    }
+
+    /// <summary>The accounts of people among those written, and whether any was written at all.</summary>
+    private static (List<string> People, bool Any) People(string users, string host)
+    {
+        var all = (users ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return (all.Where(u => !IsStationAccount(u) && !IsOwnMachineAccount(u, host)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), all.Any(u => u != "-"));
+    }
+
+    private const string ComputerAccount = " (nume de cont de calculator: verificați că este un calculator real)";
+
+    /// <summary>The account, with the person of the users register as its holder. The person is never the subject: the register says whose the account is, not who used it.</summary>
     private static string Name(string account, Func<string, string?>? personOf)
     {
         // only the SID is known: never printed; the register may still know whose it is
         if (AccountResolver.IsSid(account))
-            return personOf?.Invoke(account) is { Length: > 0 } sidPerson ? sidPerson : "un cont pe care probele îl arată doar prin identificatorul lui";
+            return personOf?.Invoke(account) is { Length: > 0 } sidPerson ? $"un cont al cărui titular este {sidPerson}" : "un cont pe care probele îl arată doar prin identificatorul lui";
         var shortName = account.Contains('\\') ? account[(account.LastIndexOf('\\') + 1)..] : account;
         if (shortName.Contains('@')) shortName = shortName[..shortName.IndexOf('@')];
         var person = personOf?.Invoke(account) ?? personOf?.Invoke(shortName);
         // „Preia de pe stație” fills the person column with the account name until someone writes the person: that is no person yet (lab VM 2026-11-07)
         if (person is { Length: > 0 } p && !p.Trim().Equals(shortName.Trim(), StringComparison.OrdinalIgnoreCase) && !p.Trim().Equals(account.Trim(), StringComparison.OrdinalIgnoreCase))
-            return $"{p} (contul {shortName})";
+            return $"contul „{shortName}” (titular: {p})";
         // a name ending in $ is usually a computer's own account, but an attacker can name an account so (lab S5: „labbackup$”): never hidden as „Windows”
-        return shortName.EndsWith('$') ? $"contul „{shortName}” (nume de cont de calculator: verificați că este un calculator real)" : $"utilizatorul cu contul „{shortName}”";
+        return shortName.EndsWith('$') ? $"contul „{shortName}”{ComputerAccount}" : $"contul „{shortName}”";
     }
 
     /// <summary>„Pe 6 noiembrie 2026, la ora 15:15”, „între 15:10 și 15:20”, or from one day to another; "" when the time is unknown.</summary>

@@ -20,12 +20,12 @@ public sealed class PlainStoryCurrentTests
         var f = new Finding
         {
             FindingId = "F-1", RuleId = "AIRGAP-PRINT-JOB", Title = "t", Description = "d", Severity = Severity.Low, User = "labadmin", FirstSeenUtc = T0,
-            PlainWhat = "a tipărit documentul „Plan.docx”", Plain = "stored: utilizatorul cu contul „labadmin” a tipărit",
+            PlainWhat = "a tipărit documentul „Plan.docx”", Plain = "stored: cineva, folosind contul „labadmin”, a tipărit",
         };
         var bySid = new Finding
         {
             FindingId = "F-2", RuleId = "PS-SUSPICIOUS", Title = "t", Description = "d", Severity = Severity.Low, User = "S-1-5-21-1-2-3-1001", FirstSeenUtc = T0,
-            PlainWhat = "a rulat un script", Plain = "stored: Popescu Ion (contul ion) a rulat un script",
+            PlainWhat = "a rulat un script", Plain = "stored: cineva, folosind contul „ion” (titular: Popescu Ion), a rulat un script",
         };
         var before = PlainStory.CurrentPersonOf;
         try
@@ -33,7 +33,7 @@ public sealed class PlainStoryCurrentTests
             PlainStory.CurrentPersonOf = null;
             Assert.Equal(f.Plain, PlainStory.Current(f));
             PlainStory.CurrentPersonOf = new UsersRegister { Rows = [new UserRow { Person = "Ionescu Maria", Accounts = "labadmin" }] }.PersonOf;
-            Assert.Contains("Ionescu Maria (contul labadmin) a tipărit documentul „Plan.docx”", PlainStory.Current(f));
+            Assert.Contains("cineva, folosind contul „labadmin” (titular: Ionescu Maria), a tipărit documentul „Plan.docx”", PlainStory.Current(f));
             Assert.Equal(bySid.Plain, PlainStory.Current(bySid));   // resolved at analysis from the case's events, kept
         }
         finally { PlainStory.CurrentPersonOf = before; }

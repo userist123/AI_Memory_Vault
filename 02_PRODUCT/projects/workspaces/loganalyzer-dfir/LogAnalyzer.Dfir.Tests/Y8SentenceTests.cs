@@ -36,7 +36,7 @@ public class Y8SentenceTests
     public void A_program_run_from_a_stick_stands_under_the_account_the_evidence_names()
     {
         var run = F("EXEC-FROM-REMOVABLE", "Program rulat de pe un suport amovibil: Situatie_lunara.pdf.exe", user: "operator.demo");
-        Assert.Equal("Pe 11 noiembrie 2026, la ora 10:43, pe calculatorul LAB-PC, utilizatorul cu contul „operator.demo” a rulat de pe un suport amovibil programul „Situatie_lunara.pdf.exe”.",
+        Assert.Equal("Pe 11 noiembrie 2026, la ora 10:43, pe calculatorul LAB-PC, cineva, folosind contul „operator.demo”, a rulat de pe un suport amovibil programul „Situatie_lunara.pdf.exe”.",
             PlainStory.Tell(run, null, Bucharest));
         var story = Assert.Single(PeopleStory.Build([run], null, f => PlainStory.Tell(f, null, Bucharest)));
         Assert.Equal(PersonStoryKind.Person, story.Kind);

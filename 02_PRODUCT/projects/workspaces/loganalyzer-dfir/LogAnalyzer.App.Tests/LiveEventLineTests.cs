@@ -19,7 +19,7 @@ public sealed class LiveEventLineTests
     {
         var line = LiveEventLine.Plain(Event(4688, "Microsoft-Windows-Security-Auditing",
             ("SubjectUserName", "user"), ("NewProcessName", "C:\\Windows\\System32\\cmd.exe"), ("CommandLine", "cmd.exe /c whoami")));
-        Assert.StartsWith("Utilizatorul cu contul „user” a pornit programul „C:\\Windows\\System32\\cmd.exe”.", line);
+        Assert.StartsWith("Cineva, folosind contul „user”, a pornit programul „C:\\Windows\\System32\\cmd.exe”.", line);
         Assert.Contains("Linia de comandă: cmd.exe /c whoami", line);
         Assert.DoesNotContain("new process", line);
     }

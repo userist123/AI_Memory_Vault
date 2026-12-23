@@ -18,11 +18,20 @@ public sealed record DeletedFile(string Path, DateTimeOffset? At, DeletionSource
     /// <summary>True when the change journal shows that the file was sent to the Recycle Bin, not deleted for good.</summary>
     public bool ToBin { get; init; }
     public string Name => WinPath.GetFileName(Path.TrimEnd('\\'));
+
+    /// <summary>
+    /// True for a Prefetch file, by which Windows shows that a program ran. It is no user's file, and Windows deletes such files by itself; but the one of a program that has a finding of its own is
+    /// named, never told among the temporary files (tester P3-5).
+    /// </summary>
+    public bool IsRunTrace => Path.EndsWith(".pf", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The program of a Prefetch file, from its name: „PROGRAM.EXE-1A2B0004.pf”.</summary>
+    public string TracedProgram => IsRunTrace && Name.LastIndexOf('-') is > 0 and var at ? Name[..at] : "";
 }
 
 /// <summary>One command that deletes a user's file; <paramref name="Sure"/> is false when the text does not show that it is one (a folder that the command does not name).</summary>
 public sealed record DeletionCommand(CopyCommand Command, bool Sure, string Account, DateTimeOffset? At, string Channel, TimelineEvent Event);
 
+/// <param name="Files">The files of the users, and beside them the Prefetch files (<see cref="DeletedFile.IsRunTrace"/>), which are told apart.</param>
 /// <param name="Other">Deleted files of Windows and of the programs, and files that a program replaced when it saved them: counted, not listed.</param>
 /// <param name="Unplaced">Deletions of which the change journal keeps only a name that does not show whose the file is.</param>
 /// <param name="FromBin">Files that left the Recycle Bin for good; <see cref="DeletedFile.Path"/> is the name before the deletion, "" when the case does not have it.</param>
@@ -113,6 +122,9 @@ public static class Deletions
     }
 
     public static bool IsUserFile(string path) => Whose(path) == true;
+
+    /// <summary>True for a file that the answer keeps: a user's, one whose owner is not known, a Prefetch file; false for the other files of Windows and of the programs, which are only counted.</summary>
+    private static bool Kept(string path) => Whose(path) != false || path.EndsWith(".pf", StringComparison.OrdinalIgnoreCase);
 
     // ---- the commands ----
 
@@ -227,15 +239,15 @@ public static class Deletions
                 if (binned) { fromBin.Add(new(inBin.TryGetValue(name, out var was) ? was.Path : "", T(e), DeletionSource.Journal, "", "", true, e)); continue; }
                 var path = e.Path.Length > 0 ? e.Path : name;
                 if (Says(reason, "File create", "FILE_CREATE") || name.StartsWith("$I", StringComparison.OrdinalIgnoreCase)) { other++; continue; }
-                if (Whose(path) is not { } mine) unplaced++;
-                else if (!mine) other++;
+                if (Whose(path) is null) unplaced++;
+                else if (!Kept(path)) other++;
                 else journal.Add(new(path, T(e), DeletionSource.Journal, "", "", true, e));
             }
             else if (Ev(e, Sysmon, 23, 26))
             {
                 sysmon = true;
                 if (F(e, "TargetFilename") is not { Length: > 0 } path) { if (LostItsFields(e)) lost++; continue; }
-                if (Whose(path) == false) { other++; continue; }
+                if (!Kept(path)) { other++; continue; }
                 files.Add(new(path, T(e), DeletionSource.Sysmon, F(e, "User"), WinPath.GetFileName(F(e, "Image")), true, e));
             }
             else if (Ev(e, "Security", 4656, 4660, 4663))
@@ -245,10 +257,10 @@ public static class Deletions
                 if (e.EventId == "4660")
                 {
                     audit = true;
-                    // the record of the deletion has no name: the file is the one opened with the same handle
+                    // the record of the deletion has no name: the file is the one opened with the same handle; the hour of the deletion is this record's, not the hour the file was opened at
                     if (!opened.Remove(key, out var was)) other++;
-                    else if (was.At >= 0) files[was.At] = was.File with { Confirmed = true };
-                    else if (Whose(was.File.Path) != false) files.Add(was.File with { Confirmed = true });
+                    else if (was.At >= 0) files[was.At] = was.File with { Confirmed = true, At = T(e) ?? was.File.At };
+                    else if (Kept(was.File.Path)) files.Add(was.File with { Confirmed = true, At = T(e) ?? was.File.At });
                     else if (was.File.Event.EventId == "4656") other++;   // a 4663 was counted when it was read
                     continue;
                 }
@@ -261,7 +273,7 @@ public static class Deletions
                 if (e.EventId == "4656") { opened.TryAdd(key, (row, -1)); continue; }   // the right was only asked for
                 bool again = opened.TryGetValue(key, out var before) && before.At >= 0 && before.File.Path.Equals(path, StringComparison.OrdinalIgnoreCase);   // several rights of one opening are several records
                 if (again) continue;
-                opened[key] = (row, Whose(path) != false ? files.Count : -1);
+                opened[key] = (row, Kept(path) ? files.Count : -1);
                 if (opened[key].At >= 0) files.Add(row); else other++;
             }
             else if (e.Source == LogAnalyzer.Dfir.Scripting.PsReadLineHistoryParser.EventSource) typed = true;
@@ -279,7 +291,7 @@ public static class Deletions
             var names = journal.Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var back = timeline.Where(e => e.Source == "USN" && T(e) is not null && names.Contains(WinPath.GetFileName(e.Path)) && Reason(e) is var r && !Says(r, "File delete", "FILE_DELETE") && (Says(r, "File create", "FILE_CREATE") || Says(r, "Rename: new name", "RENAME_NEW_NAME")))
                 .ToLookup(e => WinPath.GetFileName(e.Path), e => T(e)!.Value, StringComparer.OrdinalIgnoreCase);
-            other += journal.RemoveAll(f => !f.ToBin && f.At is { } at && back[f.Name].Any(t => t >= at.AddSeconds(-2) && t <= at.AddMinutes(1)));
+            other += journal.RemoveAll(f => !f.ToBin && !f.IsRunTrace && f.At is { } at && back[f.Name].Any(t => t >= at.AddSeconds(-2) && t <= at.AddMinutes(1)));
             // told by a record that also names the account: not told a second time without it
             var told = files.Where(f => f.At is not null).ToLookup(f => f.Name, f => f.At!.Value, StringComparer.OrdinalIgnoreCase);
             journal.RemoveAll(f => f.At is { } at && told[f.Name].Any(t => (t - at).Duration() <= TimeSpan.FromSeconds(5)));

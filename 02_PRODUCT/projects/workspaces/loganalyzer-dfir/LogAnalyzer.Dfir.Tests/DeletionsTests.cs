@@ -99,14 +99,42 @@ public sealed class DeletionsTests(DemoFixture demo) : IClassFixture<DemoFixture
         Assert.Contains("Oamenii își șterg des propriile fișiere", string.Join(" ", f.AlternativeExplanations));
     }
 
+    private static string Journaled(double minute)
+    {
+        var when = PlainStory.When(T0.AddMinutes(minute), T0.AddMinutes(minute), CaseClock.Zone);
+        return "a fost șters " + char.ToLowerInvariant(when[0]) + when[1..];
+    }
+
+    /// <summary>Testers P3-1 and T10-1: the hour at which the disk journal shows the file deleted was printed as the hour of the command, in the sentence and in „Când”.</summary>
     [Fact]
-    public void The_disk_journal_gives_the_hour_that_the_typed_history_does_not_write()
+    public void The_hour_of_the_deletion_is_told_apart_and_never_as_the_hour_of_the_command()
     {
         var f = Assert.Single(Found(Typed(@"Remove-Item D:\Contabilitate\facturi.xlsx"), Usn(7, "facturi.xlsx")));
-        Assert.Equal(T0.AddMinutes(7), f.FirstSeenUtc!.Value.UtcDateTime);
+        Assert.Null(f.FirstSeenUtc);
+        Assert.Null(f.LastSeenUtc);
+        Assert.Equal(@"Cineva (probele nu arată contul) a dat, la o oră care nu este înregistrată, o comandă care șterge „D:\Contabilitate\facturi.xlsx”; jurnalul discului arată că un fișier cu acest nume "
+            + Journaled(7) + ".", PlainStory.Tell(f, null, TimeZoneInfo.Utc));
         Assert.Equal(["EV-000020", "EV-000021"], f.SupportingEvidence.Select(e => e.EvidenceId).Order());
-        // two deletions of the same name: which of them was the command's is not known
-        Assert.Null(Assert.Single(Found(Typed(@"Remove-Item D:\Contabilitate\facturi.xlsx"), Usn(7, "facturi.xlsx"), Usn(90, "facturi.xlsx"))).FirstSeenUtc);
+        // two deletions of the same name: which of them was the command's is not known, and none is told
+        var two = Assert.Single(Found(Typed(@"Remove-Item D:\Contabilitate\facturi.xlsx"), Usn(7, "facturi.xlsx"), Usn(90, "facturi.xlsx")));
+        Assert.Null(two.FirstSeenUtc);
+        Assert.EndsWith("„D:\\Contabilitate\\facturi.xlsx”", two.PlainWhat);
+        // a command with its own hour keeps it, and the journal is not told in its sentence
+        var own = Assert.Single(Found(Sec(4688, 5, ("NewProcessName", @"C:\Windows\System32\cmd.exe"), ("CommandLine", @"cmd /c del /q D:\Contabilitate\facturi.xlsx"), ("SubjectUserName", "ion.popescu")), Usn(7, "facturi.xlsx")));
+        Assert.Equal((T0.AddMinutes(5), T0.AddMinutes(5)), (own.FirstSeenUtc!.Value.UtcDateTime, own.LastSeenUtc!.Value.UtcDateTime));
+        Assert.Equal(@"a dat o comandă care șterge „D:\Contabilitate\facturi.xlsx”", own.PlainWhat);
+    }
+
+    [Fact]
+    public void Several_commands_say_for_how_many_the_hour_is_not_known()
+    {
+        var none = Assert.Single(Found(Typed(@"Remove-Item D:\Contabilitate\a.xlsx"), Typed(@"Remove-Item D:\Contabilitate\b.xlsx"), Usn(7, "b.xlsx")));
+        Assert.Null(none.FirstSeenUtc);
+        Assert.Equal(@"a dat, la ore care nu sunt înregistrate, 2 comenzi care șterg „D:\Contabilitate\a.xlsx” și altele; jurnalul discului arată că un fișier cu numele „b.xlsx” " + Journaled(7), none.PlainWhat);
+        TimelineEvent Run(double minute, string file) => Sec(4688, minute, ("NewProcessName", @"C:\Windows\System32\cmd.exe"), ("CommandLine", @"cmd /c del /q D:\Contabilitate\" + file));
+        var mixed = Assert.Single(Found(Run(5, "a.xlsx"), Typed(@"Remove-Item D:\Contabilitate\b.xlsx"), Usn(7, "b.xlsx")));
+        Assert.Equal((T0.AddMinutes(5), T0.AddMinutes(5)), (mixed.FirstSeenUtc!.Value.UtcDateTime, mixed.LastSeenUtc!.Value.UtcDateTime));
+        Assert.Equal(@"a dat 2 comenzi care șterg „D:\Contabilitate\a.xlsx” și altele; pentru una dintre ele ora nu este înregistrată; jurnalul discului arată că un fișier cu numele „b.xlsx” " + Journaled(7), mixed.PlainWhat);
     }
 
     // ---- the section ----
@@ -129,6 +157,53 @@ public sealed class DeletionsTests(DemoFixture demo) : IClassFixture<DemoFixture
         Assert.Contains("Alte 4 ștergeri sunt de fișiere ale Windows", text);
         Assert.DoesNotContain("SETUP.EXE", text);
         Assert.DoesNotContain("~WRD0001", text);
+    }
+
+    private const string RunTrace = "SITUATIE_LUNARA.PDF.EXE-1A2B0004.pf";
+    private static Finding Ran(string process = @"C:\Users\user\Downloads\Situatie_lunara.pdf.exe") => new() { FindingId = "F-0019", RuleId = "TEST", Title = "t", Description = "x", Severity = Severity.High, Process = process };
+    private static string With(Finding f, bool brief, params TimelineEvent[] t) => string.Join("\n", DeletionsText.Lines(Deletions.Of(t), [f], TimeZoneInfo.Utc, brief: brief));
+
+    /// <summary>Tester P3-5: „O altă ștergere este a unui fișier al Windows…” covered the trace that the program of a serious finding had run.</summary>
+    [Fact]
+    public void The_deleted_run_trace_of_a_program_with_its_own_finding_is_named()
+    {
+        var text = With(Ran(), false, Usn(1, "contract.docx"), Usn(2, RunTrace));
+        Assert.Contains("A fost ștearsă și urma de rulare (fișierul Prefetch) a programului „Situatie_lunara.pdf.exe” (F-0019), ", text);
+        Assert.Contains("(jurnalul de modificări al discului, EV-000020). Windows șterge și singur asemenea urme, iar jurnalul discului nu arată cine a șters.", text);
+        Assert.DoesNotContain("O altă ștergere", text);
+        Assert.Contains("A fost șters un fișier: „contract.docx”", text);   // the trace is not counted among the files of the user
+        // the trace of another program stays counted, not named; a finding found false names nothing
+        Assert.Contains("O altă ștergere este a unui fișier al Windows", With(Ran(), false, Usn(2, RunTrace), Usn(3, "NOTEPAD.EXE-11112222.pf")));
+        var no = Ran();
+        no.Verification = new(StandardState.Contradicted, "test");
+        Assert.Contains("O altă ștergere este a unui fișier al Windows", With(no, false, Usn(2, RunTrace)));
+        // nothing of the user was deleted: that is still said, and the trace too
+        var only = With(Ran(), false, Usn(2, RunTrace));
+        Assert.StartsWith("Nu s-au găsit ștergeri de fișiere ale utilizatorilor", only);
+        Assert.Contains("A fost ștearsă și urma de rulare", only);
+        // Windows keeps at most 29 characters of the name
+        Assert.Contains("„Raport_situatie_lunara_contabilitate.exe” (F-0019)", With(Ran(@"E:\Raport_situatie_lunara_contabilitate.exe"), false, Usn(2, "RAPORT_SITUATIE_LUNARA_CONTAB-1A2B0004.pf")));
+    }
+
+    [Fact]
+    public void The_run_trace_is_named_in_the_short_answer_on_the_page_and_in_a_reopened_case()
+    {
+        var brief = With(Ran(), true, Usn(1, "contract.docx"), Usn(2, RunTrace));
+        var line = brief.Split('\n').Single(l => l.Contains("urma de rulare"));
+        Assert.Contains("a programului „Situatie_lunara.pdf.exe” (F-0019)", line);
+        Assert.False(InvestigationReportPdfShort.IsTechnical(line), line);
+        Assert.Contains("urma de rulare a programului „Situatie_lunara.pdf.exe” (F-0019) (Windows șterge și singur asemenea urme)", DeletionsText.Line(Deletions.Of([Usn(1, "contract.docx"), Usn(2, RunTrace)]), [Ran()]));
+        // the record that names the account is told with it
+        var known = With(Ran(), false, Sysmon(23, 1, ("User", @"FIRMA\ion.popescu"), ("Image", @"C:\Windows\System32\cmd.exe"), ("TargetFilename", @"C:\Windows\Prefetch\" + RunTrace)), Usn(1.01, RunTrace, path: @"C:\Windows\Prefetch\" + RunTrace));
+        Assert.Contains(@"Din contul „FIRMA\ion.popescu” a fost ștearsă și urma de rulare", known);
+        Assert.DoesNotContain("O altă ștergere", known);
+        var file = Path.Combine(Path.GetTempPath(), "x4_" + Guid.NewGuid().ToString("N") + ".csv");
+        try
+        {
+            TimelineCsv.Write(file, [Usn(1, "contract.docx"), Usn(2, RunTrace)]);
+            Assert.Contains("A fost ștearsă și urma de rulare (fișierul Prefetch) a programului „Situatie_lunara.pdf.exe” (F-0019)", With(Ran(), false, [.. TimelineCsv.Read(file)]));
+        }
+        finally { File.Delete(file); }
     }
 
     [Fact]
@@ -185,6 +260,19 @@ public sealed class DeletionsTests(DemoFixture demo) : IClassFixture<DemoFixture
         Assert.DoesNotContain("ana.ionescu", one);
         Assert.DoesNotContain("svc.backup", one);
         Assert.DoesNotContain("Din contul", one);
+        // tester P3-9: without a logoff the log shows the last logon before, not that the account was still logged on
+        var open = With(S("ion.popescu", 0, null), S("ana.ionescu", -60, -30));
+        Assert.Contains($"Ultima autentificare dinainte, după jurnalul Security: „ion.popescu”, la {CaseClock.At(T0, TimeZoneInfo.Utc)}; jurnalul nu arată când s-a închis sesiunea și nici cine a șters.", open);
+        Assert.DoesNotContain("Conectat", open);
+        Assert.DoesNotContain("ana.ionescu", open);
+        // somebody else logged on after, and that session is closed: the open one is not „the last”
+        var after = With(S("ion.popescu", 0, null), S("ana.ionescu", 10, 30));
+        Assert.Contains("Autentificat mai devreme, după jurnalul Security: „ion.popescu”, la ", after);
+        Assert.DoesNotContain("Conectat", after);
+        // one session shown by its logoff, another without: each is told as what the log shows
+        var both = With(S("ion.popescu", 0, 120), S("ana.ionescu", 10, null));
+        Assert.Contains("Conectat atunci la stație, după jurnalul Security: „ion.popescu”; aceasta nu arată cine a șters. Ultima autentificare dinainte, după jurnalul Security: „ana.ionescu”, la ", both);
+        Assert.DoesNotContain("Conecta", With(S("ion.popescu", 70, null)));   // after the deletion
         // the logons of two stations: whose they are for this disk is not known
         Assert.DoesNotContain("Conecta", With(S("ion.popescu", 0, 120), S("ana.ionescu", 0, 120, host: "LAB-PC2")));
     }
@@ -345,7 +433,13 @@ public sealed class DeletionsTests(DemoFixture demo) : IClassFixture<DemoFixture
         int n = 0;
         var f = Assert.Single(DeletionFindings.Run(demo.Result.Timeline, () => $"F-{++n:D4}"));
         Assert.Contains("sincronizare-demo.zip", f.Title);
-        Assert.NotNull(f.FirstSeenUtc);   // from the journal of the disk: the history has no hour
+        Assert.Null(f.FirstSeenUtc);   // the history has no hour, and the hour of the disk journal is the deletion's, not the command's
+        Assert.Contains("la o oră care nu este înregistrată", f.PlainWhat);
+        // the trace of the program that posed as a document is named, not counted among the files of Windows; the last logon has no logoff in the log
+        var flat = System.Text.RegularExpressions.Regex.Replace(page, @"\s+", " ");
+        Assert.Contains("urma de rulare", flat);
+        Assert.Contains("Ultima autentificare dinainte", flat);
+        Assert.DoesNotContain("Conectat atunci", flat);
     }
 
     /// <summary>T8-21: the short report told a step as a riddle and spoke to the specialist about himself.</summary>

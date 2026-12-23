@@ -134,7 +134,7 @@ public sealed class TimeManipulationTests
         var kernel = E("EventLog:System", "1", T0, "Microsoft-Windows-Kernel-General",
             new() { ["Reason"] = "1", ["OldTime"] = T0.ToString("o"), ["NewTime"] = T0.AddHours(-3).AddMinutes(-12).ToString("o"), ["ProcessName"] = @"C:\Windows\System32\cmd.exe" });
         var jumps = TimeManipulation.Analyze([security, kernel]).Jumps;
-        Assert.Equal("Pe 19 septembrie 2026, la ora 15:00, utilizatorul cu contul „admin” a mutat ceasul calculatorului înapoi cu 3 ore și 12 minute, cu programul „cmd.exe”. " +
+        Assert.Equal("Pe 19 septembrie 2026, la ora 15:00, cineva, folosind contul „admin”, a mutat ceasul calculatorului înapoi cu 3 ore și 12 minute, cu programul „cmd.exe”. " +
                      "Orele evenimentelor din jurul acestui moment nu sunt sigure.", AntiForensics.ClockPlain(jumps, 0, bucharest));
         Assert.EndsWith("În jurnale, o înregistrare are o oră mai veche decât cele scrise înaintea lor: ceasul a fost dat înapoi. Orele evenimentelor din jurul acestui moment nu sunt sigure.",
             AntiForensics.ClockPlain([], 1, bucharest));
@@ -142,7 +142,7 @@ public sealed class TimeManipulationTests
         var noNewTime = E("EventLog:Security", "4616", T0, "Microsoft-Windows-Security-Auditing", new() { ["ProcessName"] = @"C:\Windows\System32\cmd.exe", ["SubjectUserName"] = "admin" });
         var both = AntiForensics.ClockPlain(TimeManipulation.Analyze([noNewTime, kernel]).Jumps, 0, bucharest);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(both, "ceas|ora calculatorului"));
-        Assert.Contains("contul „admin” a mutat ceasul calculatorului înapoi cu 3 ore și 12 minute", both);   // account from Security, size from Kernel-General
+        Assert.Contains("contul „admin”, a mutat ceasul calculatorului înapoi cu 3 ore și 12 minute", both);   // account from Security, size from Kernel-General
         var tiny = Clock4616(T0, T0, T0.AddMilliseconds(-400));
         Assert.DoesNotContain("0 secunde", AntiForensics.ClockPlain(TimeManipulation.Analyze([tiny]).Jumps, 0, bucharest));
         Assert.EndsWith("acestor momente nu sunt sigure.", AntiForensics.ClockPlain(jumps, 2, bucharest));

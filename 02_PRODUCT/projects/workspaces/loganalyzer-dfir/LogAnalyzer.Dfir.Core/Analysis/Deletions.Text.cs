@@ -57,7 +57,7 @@ public static class DeletionsText
     };
 
     private static List<IGrouping<(DeletionSource Source, bool Confirmed, string Account), DeletedFile>> ByAccount(DeletionReport d) =>
-        [.. d.Files.Where(f => f.Source != DeletionSource.Journal).GroupBy(f => (f.Source, f.Confirmed, Account: f.Account.Trim())).OrderBy(g => g.Key.Account.Length == 0).ThenByDescending(g => g.Key.Confirmed).ThenByDescending(g => g.Count())];
+        [.. d.Files.Where(f => f.Source != DeletionSource.Journal && !f.IsRunTrace).GroupBy(f => (f.Source, f.Confirmed, Account: f.Account.Trim())).OrderBy(g => g.Key.Account.Length == 0).ThenByDescending(g => g.Key.Confirmed).ThenByDescending(g => g.Count())];
 
     private static bool StillInBin(DeletedFile f) =>
         f.Event.Fields.GetValueOrDefault("RContent", "") is { Length: > 0 } r ? r.StartsWith("present", StringComparison.Ordinal) : f.Event.Summary.Contains("($R) exist", StringComparison.Ordinal);
@@ -105,18 +105,61 @@ public static class DeletionsText
         return lines;
     }
 
-    /// <summary>Who had a session open on the station when the files were deleted, when the case has the logons of one station; it does not show who deleted them.</summary>
-    private static string LoggedOn(IReadOnlyList<DeletedFile> files, IReadOnlyList<HostSession>? sessions, bool brief)
+    /// <summary>
+    /// Who was logged on at the station around the deletions, when the case has the logons of one station; it does not show who deleted. An account is told as logged on then only when the log has the
+    /// logoff that came after; without one the log shows only the last logon before, with its hour, and that is what is said (tester P3-9).
+    /// </summary>
+    private static string LoggedOn(IReadOnlyList<DeletedFile> files, IReadOnlyList<HostSession>? sessions, TimeZoneInfo zone, bool brief)
     {
         static DateTimeOffset? At(string s) => DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : null;
         var times = files.Select(f => f.At).OfType<DateTimeOffset>().ToList();
         if (sessions is null || times.Count == 0 || sessions.Select(s => s.Host).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1) return "";
-        // a session without a recorded end counts for the day of its start only
-        var who = sessions.Where(s => s.LogonType is "2" or "7" or "10" or "11" && At(s.StartUtc) is { } from && !PlainPhrases.IsStationAccount(s.Account, s.Host, s.Sid)
-                                      && times.Any(t => from <= t && (At(s.EndUtc) is { } end ? t <= end : t - from <= TimeSpan.FromHours(16))))
-            .Select(s => PlainPhrases.ShortAccount(s.Account)).Where(a => a.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        return who.Count == 0 ? "" : $" {(who.Count == 1 ? "Conectat" : "Conectați")} atunci la stație{(brief ? "" : ", după jurnalul Security")}: {string.Join(", ", who.Take(3).Select(w => $"„{w}”"))}{(who.Count > 3 ? $" și încă {who.Count - 3}" : "")}; aceasta nu arată cine a șters.";
+        var logons = sessions.Where(s => s.LogonType is "2" or "7" or "10" or "11" && !PlainPhrases.IsStationAccount(s.Account, s.Host, s.Sid) && At(s.StartUtc) is not null)
+            .Select(s => (Name: PlainPhrases.ShortAccount(s.Account), From: At(s.StartUtc)!.Value, To: At(s.EndUtc))).Where(s => s.Name.Length > 0).ToList();
+        var source = brief ? "" : ", după jurnalul Security";
+        static string More(int n, int shown) => n > shown ? $" și încă {n - shown}" : "";
+
+        var present = logons.GroupBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Name: g.Key, Times: times.Count(t => g.Any(s => s.To is { } end && s.From <= t && t <= end)))).Where(x => x.Times > 0).OrderByDescending(x => x.Times).ToList();
+        var said = present.Count == 0 ? "" : $" {(present.Count == 1 ? "Conectat" : "Conectați")} {(present.Any(x => x.Times < times.Count) ? "la o parte dintre aceste ștergeri" : "atunci la stație")}{source}: "
+            + $"{string.Join(", ", present.Take(3).Select(x => $"„{x.Name}”"))}{More(present.Count, 3)}; aceasta nu arată cine a șters.";
+
+        // the last logon before, of each account with a session whose end the log does not have
+        var first = times.Min();
+        var before = logons.Where(s => s.From <= first).ToList();
+        var open = before.Where(s => s.To is null && !present.Any(p => p.Name.Equals(s.Name, StringComparison.OrdinalIgnoreCase))).Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(name => (Name: name, Last: before.Where(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Max(s => s.From))).OrderByDescending(x => x.Last).ToList();
+        if (open.FindAll(x => first - x.Last <= TimeSpan.FromHours(16)) is { Count: > 0 } sameDay) open = sameDay; else open = [.. open.Take(1)];
+        if (open.Count == 0) return said;
+        bool one = open.Count == 1, last = one && before.All(s => s.From <= open[0].Last);
+        return said + $" {(last ? "Ultima autentificare dinainte" : one ? "Autentificat mai devreme" : "Autentificați mai devreme")}{source}: {string.Join("; ", open.Take(3).Select(x => $"„{x.Name}”, la {CaseClock.At(x.Last, zone)}"))}{More(open.Count, 3)}; "
+            + $"jurnalul nu arată când s-{(one ? "a închis sesiunea" : "au închis sesiunile")}{(said.Length > 0 ? "" : " și nici cine a șters")}.";
     }
+
+    /// <summary>
+    /// The deleted Prefetch files of the programs that have a finding of their own: the trace that such a program ran is never told as an ordinary file of Windows (tester P3-5). Windows deletes such
+    /// files by itself, and the sentence says so.
+    /// </summary>
+    private static List<(DeletedFile Trace, string Program, Finding Of)> RunTraces(DeletionReport d, IReadOnlyList<Finding> findings)
+    {
+        // Windows writes the name of the program in capitals and keeps at most its first 29 characters
+        static string Short(string program) => program.Length > 29 ? program[..29] : program;
+        var told = findings.Where(f => f.Verification.State is not (StandardState.Contradicted or StandardState.Rejected)).OrderByDescending(f => f.Severity)
+            .SelectMany(f => new[] { f.Process, f.File }.Select(p => (Program: WinPath.GetFileName((p ?? "").Trim('"').TrimEnd('\\')), Of: f))).Where(x => x.Program.Length > 0)
+            .ToLookup(x => Short(x.Program), StringComparer.OrdinalIgnoreCase);
+        return [.. d.Files.Where(f => f.IsRunTrace && told[f.TracedProgram].Any()).Select(f => (f, told[f.TracedProgram].First().Program, told[f.TracedProgram].First().Of))];
+    }
+
+    private static List<string> RunTraceLines(IEnumerable<(DeletedFile Trace, string Program, Finding Of)> traces, TimeZoneInfo zone, Func<string, string?>? accountOfSid, bool brief) =>
+        [.. traces.GroupBy(x => (x.Trace.Source, x.Trace.Confirmed, Account: x.Trace.Account.Trim())).Select(g =>
+        {
+            var programs = g.GroupBy(x => x.Program, StringComparer.OrdinalIgnoreCase).Select(p => $"„{SecretMask.Apply(p.Key)}” ({p.First().Of.FindingId})").ToList();
+            bool one = programs.Count == 1, disk = g.Key.Source == DeletionSource.Journal;
+            var from = g.Key.Account.Length == 0 ? "" : From(Who(g.Key.Account, accountOfSid, brief)) + " ";
+            var what = g.Key.Confirmed ? one ? "a fost ștearsă și urma de rulare" : "au fost șterse și urmele de rulare" : $"s-a folosit dreptul de ștergere și pe {(one ? "urma de rulare" : "urmele de rulare")}";
+            return RoText.Capitalize($"{from}{what}{(brief ? "" : one ? " (fișierul Prefetch)" : " (fișierele Prefetch)")} {(one ? "a programului" : "ale programelor")} {string.Join(", ", programs.Take(3))}{(programs.Count > 3 ? $" și încă {programs.Count - 3}" : "")}, "
+                + $"{When(g.Select(x => x.Trace.At), zone)}{(brief ? "" : $" ({Source(g.Key.Source, g.Key.Confirmed)}{Evidence(g.Select(x => x.Trace.Event))})")}. Windows șterge și singur asemenea urme{(disk ? ", iar jurnalul discului nu arată cine a șters" : "")}.");
+        })];
 
     private static List<string> Journal(DeletionReport d, TimeZoneInfo zone, IReadOnlyList<HostSession>? sessions, bool brief)
     {
@@ -125,12 +168,12 @@ public static class DeletionsText
         foreach (bool bin in new[] { false, true })
         {
             // documents and archives before shortcuts
-            var files = d.Files.Where(f => f.Source == DeletionSource.Journal && f.ToBin == bin).OrderBy(f => f.Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f.At ?? DateTimeOffset.MaxValue).ToList();
+            var files = d.Files.Where(f => f.Source == DeletionSource.Journal && !f.IsRunTrace && f.ToBin == bin).OrderBy(f => f.Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f.At ?? DateTimeOffset.MaxValue).ToList();
             if (files.Count == 0) continue;
             int n = files.Select(f => (f.Path, f.At)).Distinct().Count();
             var both = bin || brief ? [] : files.Where(f => targets.Contains(f.Name)).Select(f => f.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             o.Add($"{(n == 1 ? "A fost" : "Au fost")} {(bin ? (n == 1 ? "trimis" : "trimise") + " în Coșul de reciclare" : n == 1 ? "șters" : "șterse")} {Files(n)}: {Named(files, brief)}, {When(files.Select(f => f.At), zone)}{(brief ? "" : $" (jurnalul de modificări al discului{Evidence(files.Select(f => f.Event))})")}. "
-                + $"Jurnalul discului nu arată contul.{(both.Count == 0 ? "" : $" {string.Join(", ", both.Take(2).Select(b => $"„{b}”"))} {(both.Count == 1 ? "este" : "sunt")} și în comanda de ștergere.")}{LoggedOn(files, sessions, brief)}");
+                + $"Jurnalul discului nu arată contul.{(both.Count == 0 ? "" : $" {string.Join(", ", both.Take(2).Select(b => $"„{b}”"))} {(both.Count == 1 ? "este" : "sunt")} și în comanda de ștergere.")}{LoggedOn(files, sessions, zone, brief)}");
         }
         return o;
     }
@@ -171,6 +214,8 @@ public static class DeletionsText
         var commands = CommandLines(d, findings, zone, accountOfSid, brief);
         var journal = Journal(d, zone, sessions, brief);
         var bin = FromBin(d, zone, brief);
+        var traces = RunTraces(d, findings);
+        int other = d.Other + d.Files.Count(f => f.IsRunTrace) - traces.Count;
         bool found = groups.Count + commands.Count + journal.Count + bin.Length > 0;
         var lines = new List<string>();
         if (!found) lines.Add(None(d));
@@ -184,10 +229,11 @@ public static class DeletionsText
             if (bin.Length > 0) lines.Add(bin);
             if (!brief && Lost(d) is { Length: > 0 } lost) lines.Add(lost);
         }
+        lines.AddRange(RunTraceLines(traces, zone, accountOfSid, brief));
         if ((!brief || !found) && Unplaced(d) is { Length: > 0 } unplaced) lines.Add(unplaced);
         if (!brief && d.Restored > 0) lines.Add($"{(d.Restored == 1 ? "Un fișier a fost scos" : $"{RoText.Count(d.Restored, "fișier", "fișiere")} au fost scoase")} înapoi din Coșul de reciclare: nu {(d.Restored == 1 ? "este socotit șters" : "sunt socotite șterse")}.");
-        if (!brief && d.Other == 1) lines.Add("O altă ștergere este a unui fișier al Windows sau al unui program (temporar, evidența programelor rulate, memoria browserului) ori înlocuit la salvare: este în cronologia cazului.");
-        else if (!brief && d.Other > 1) lines.Add($"Alte {RoText.CountFem(d.Other, "ștergere", "ștergeri")} sunt de fișiere ale Windows sau ale programelor (temporare, evidența programelor rulate, memoria browserului) ori înlocuite la salvare: sunt în cronologia cazului.");
+        if (!brief && other == 1) lines.Add("O altă ștergere este a unui fișier al Windows sau al unui program (temporar, evidența programelor rulate, memoria browserului) ori înlocuit la salvare: este în cronologia cazului.");
+        else if (!brief && other > 1) lines.Add($"Alte {RoText.CountFem(other, "ștergere", "ștergeri")} sunt de fișiere ale Windows sau ale programelor (temporare, evidența programelor rulate, memoria browserului) ori înlocuite la salvare: sunt în cronologia cazului.");
         bool named = groups.Any(g => g.Key.Account.Length > 0) || d.Commands.Any(c => c.Account.Length > 0);
         if (Missing(d, brief) is { Length: > 0 } missing && (!brief || !named)) lines.Add(missing);
         if (!named) return brief ? [.. lines.Take(BriefLines)] : lines;
@@ -202,11 +248,13 @@ public static class DeletionsText
         var groups = ByAccount(d);
         var parts = groups.Take(2).Select(g => $"{(g.Key.Confirmed ? "" : "dreptul de ștergere folosit pe ")}{Files(g.Count())} {(g.Key.Account.Length == 0 ? "fără cont în ce păstrează cazul" : From(Who(g.Key.Account, accountOfSid, true)))} ({(g.Key.Source == DeletionSource.RecycleBin ? "Coșul de reciclare" : "jurnalele Windows")})").ToList();
         if (groups.Count > 2) parts.Add($"încă {RoText.Count(groups.Skip(2).Sum(g => g.Count()), "înregistrare", "înregistrări")}");
-        if (d.Files.Count(f => f.Source == DeletionSource.Journal) is > 0 and var n) parts.Add($"{Files(n)} după jurnalul discului, care nu arată contul");
+        if (d.Files.Count(f => f.Source == DeletionSource.Journal && !f.IsRunTrace) is > 0 and var n) parts.Add($"{Files(n)} după jurnalul discului, care nu arată contul");
         var told = findings.Where(f => f.RuleId == DeletionFindings.RuleId).Select(f => f.FindingId).ToList();
         int commands = d.Commands.Select(c => c.Command.Source).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         if (commands > 0 || told.Count > 0) parts.Add($"{(commands > 0 ? RoText.CountFem(commands, "comandă de ștergere", "comenzi de ștergere") : "comenzi de ștergere")}{(told.Count > 0 ? $" ({string.Join(", ", told.Take(3))}{(told.Count > 3 ? $" și încă {told.Count - 3}" : "")})" : "")}");
         if (d.FromBin.Count > 0) parts.Add($"{Files(d.FromBin.Count)} {(d.FromBin.Count == 1 ? "eliminat" : "eliminate")} definitiv din Coș");
+        if (RunTraces(d, findings).Where(x => x.Trace.Confirmed).GroupBy(x => x.Program, StringComparer.OrdinalIgnoreCase).Select(g => $"„{SecretMask.Apply(g.Key)}” ({g.First().Of.FindingId})").ToList() is { Count: > 0 } ran)
+            parts.Add($"{(ran.Count == 1 ? "urma de rulare a programului" : "urmele de rulare ale programelor")} {string.Join(", ", ran.Take(3))}{(ran.Count > 3 ? $" și încă {ran.Count - 3}" : "")} (Windows șterge și singur asemenea urme)");
         return parts.Count == 0 ? $"{Heading} {None(d)}{(d.Unplaced > 0 ? " " + Unplaced(d) : "")}" : $"{Heading} Șterse: {string.Join("; ", parts)}.{(d.Lost > 0 ? " " + Lost(d) : "")}";
     }
 }

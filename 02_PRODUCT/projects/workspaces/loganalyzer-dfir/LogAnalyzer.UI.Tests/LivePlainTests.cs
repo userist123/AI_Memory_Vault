@@ -29,7 +29,7 @@ namespace LogAnalyzer.UI.Tests
             var a = new LiveSecurityMonitoringEngine().EvaluateLiveEvent(Ev(104, D("SubjectUserName", "labadmin")));
             Assert.NotNull(a);
             var s = LivePlain.Tell(a!, Ev(104, D("SubjectUserName", "labadmin")), Bucharest);
-            Assert.StartsWith("Pe 6 noiembrie 2026, la ora 15:20, pe calculatorul LAB-WS01, utilizatorul cu contul „labadmin” a șters jurnalul", s);
+            Assert.StartsWith("Pe 6 noiembrie 2026, la ora 15:20, pe calculatorul LAB-WS01, cineva, folosind contul „labadmin”, a șters jurnalul", s);
             NoCodes(s);
             Assert.NotEmpty(a.Plain);   // the engine fills it on every alert
         }
@@ -40,7 +40,7 @@ namespace LogAnalyzer.UI.Tests
             var e = new LiveSecurityMonitoringEngine();
             var acc = Ev(4720, D("SubjectUserName", "ana.pop") + D("TargetUserName", "labbackup$"));
             var s1 = LivePlain.Tell(e.EvaluateLiveEvent(acc)!, acc, Bucharest);
-            Assert.Contains("utilizatorul cu contul „ana.pop” a creat contul nou „labbackup$”", s1);
+            Assert.Contains("cineva, folosind contul „ana.pop”, a creat contul nou „labbackup$”", s1);
             NoCodes(s1);
             var svc = Ev(7045, D("ServiceName", "UpdSvc") + D("ImagePath", @"C:\ProgramData\upd\updsvc.exe") + D("AccountName", "LocalSystem"));
             var s2 = LivePlain.Tell(e.EvaluateLiveEvent(svc)!, svc, Bucharest);
@@ -117,10 +117,10 @@ namespace LogAnalyzer.UI.Tests
         {
             const string Ns2 = "http://schemas.microsoft.com/win/2004/08/events/eventlog";
             var s1102 = Tell(UserDataEv(1102, $"<LogFileCleared xmlns=\"{Ns2}\"><SubjectUserSid>S-1-5-21-1-2-3-1000</SubjectUserSid><SubjectUserName>labadmin</SubjectUserName><SubjectDomainName>LAB</SubjectDomainName><SubjectLogonId>0x1</SubjectLogonId></LogFileCleared>"));
-            Assert.Contains("utilizatorul cu contul „labadmin” a șters jurnalul „Security”", s1102);
+            Assert.Contains("cineva, folosind contul „labadmin”, a șters jurnalul „Security”", s1102);
             Assert.DoesNotContain("cineva", s1102);
             var s104 = Tell(UserDataEv(104, $"<LogFileCleared xmlns=\"{Ns2}\"><SubjectUserName>labadmin</SubjectUserName><SubjectDomainName>LAB</SubjectDomainName><Channel>Windows PowerShell</Channel><BackupPath></BackupPath></LogFileCleared>"));
-            Assert.Contains("utilizatorul cu contul „labadmin” a șters jurnalul „Windows PowerShell”", s104);
+            Assert.Contains("cineva, folosind contul „labadmin”, a șters jurnalul „Windows PowerShell”", s104);
         }
 
         // finding 2: AccountName of a 7045 is the run-as account; missing parts are left out, never „?”
@@ -144,7 +144,7 @@ namespace LogAnalyzer.UI.Tests
         public void Finding3_PsExec_started_here_names_its_account_and_the_service_side_names_no_one()
         {
             var cmd = Tell(Ev(4688, D("SubjectUserName", "labadmin") + D("NewProcessName", @"C:\Tools\PsExec.exe") + D("CommandLine", @"C:\Tools\PsExec.exe \\LAB-WS02 cmd")));
-            Assert.Contains("utilizatorul cu contul „labadmin” a pornit aici un program care rulează comenzi pe alt calculator, prin rețea", cmd);
+            Assert.Contains("cineva, folosind contul „labadmin”, a pornit aici un program care rulează comenzi pe alt calculator, prin rețea", cmd);
             Assert.DoesNotContain("PsExec", cmd);
             var install = Tell(Ev(7045, D("ServiceName", "PSEXESVC") + D("ImagePath", @"%SystemRoot%\PSEXESVC.exe") + D("AccountName", "LocalSystem"), "PSEXESVC"));
             Assert.Contains("a fost instalat serviciul nou „PSEXESVC”, care pornește singur programul", install);
@@ -158,13 +158,13 @@ namespace LogAnalyzer.UI.Tests
             // the command as Windows records it, in the CommandLine field of the event (until 2026-12 these tests gave it only as the message, which no 4688 looks like)
             static ParsedEvent Cmd(string line) => Ev(4688, D("SubjectUserName", "labadmin") + D("CommandLine", line.Replace("\"", "&quot;")));
             var add = Tell(Cmd("net user labbackup$ P@ssw0rd1 /add"));
-            Assert.Contains("utilizatorul cu contul „labadmin” a dat comanda de creare a unui cont nou „labbackup$” („net user … /add”); rezultatul nu se vede în acest eveniment", add);
+            Assert.Contains("cineva, folosind contul „labadmin”, a dat comanda de creare a unui cont nou „labbackup$” („net user … /add”); rezultatul nu se vede în acest eveniment", add);
             Assert.DoesNotContain("P@ssw0rd1", add);
             var noName = Tell(Cmd("net user /add"));
             Assert.Contains("a dat comanda de creare a unui cont nou („net user … /add”)", noName);
             Assert.DoesNotContain("?", noName);
             var wipe = Tell(Cmd("wevtutil cl \"Windows PowerShell\""));
-            Assert.Contains("utilizatorul cu contul „labadmin” a dat comanda de golire a jurnalului „Windows PowerShell”", wipe);
+            Assert.Contains("cineva, folosind contul „labadmin”, a dat comanda de golire a jurnalului „Windows PowerShell”", wipe);
             var wipe2 = Tell(Cmd("wevtutil.exe cl Security"));
             Assert.Contains("a dat comanda de golire a jurnalului „Security”", wipe2);
         }
