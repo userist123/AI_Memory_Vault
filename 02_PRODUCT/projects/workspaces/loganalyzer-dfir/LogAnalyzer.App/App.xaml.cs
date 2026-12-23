@@ -134,6 +134,8 @@ namespace LogAnalyzer.UI
             // Grids with their own double-click command, alerts (opened on selection) and the detail window's own grids are left alone.
             if (grid.InputBindings.OfType<System.Windows.Input.MouseBinding>().Any(b => b.MouseAction == System.Windows.Input.MouseAction.LeftDoubleClick)) return;
             if (item is LogAnalyzer.Core.Models.DetectedIssue || Window.GetWindow(grid) is GenericDetailWindow) return;
+            // a table that can be written: the double click edits the cell, as in a spreadsheet (tester T6-11)
+            if (!grid.IsReadOnly) return;
             e.Handled = true;
             // a finding of the case has its sheet on the page, under the table: the window with every field is for rows without one
             if (item is LogAnalyzer.Dfir.Model.Finding finding && InvestigationView.Around(grid) is { } page) page.ShowSheetOf(finding);
@@ -251,7 +253,7 @@ namespace LogAnalyzer.UI
                     $"Connectivity: {decision.Snapshot.State} via {decision.Snapshot.Source}: {string.Join("; ", decision.Snapshot.Details)}\n" +
                     $"Station role: {startup.Role.EffectiveRole} — {startup.Role.Summary}\n");
 
-                // Double-click on a row of ANY grid opens the full detail of that item (event, artifact, incident…).
+                // Double-click on a row of ANY grid opens the full detail of that item (event, artifact, incident…); not in a table that can be written.
                 EventManager.RegisterClassHandler(typeof(System.Windows.Controls.DataGridRow), System.Windows.Controls.Control.MouseDoubleClickEvent,
                     new System.Windows.Input.MouseButtonEventHandler(OnGridRowDoubleClick));
                 // Lab 2026-11-10: a row whose item has no text of its own was announced as its class name ("System.Data.DataRowView").
