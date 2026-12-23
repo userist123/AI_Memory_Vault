@@ -185,7 +185,10 @@ public sealed class HomeViewModelTests : IDisposable
         var root = MakeCase();
         var vm = New(out var inv, pick: () => root);
         await vm.OpenExistingCase();
-        inv.CloseCaseCommand.Execute(null);
+        var copy = LogAnalyzer.UI.Services.ExportAudit.ClipboardSetter;
+        LogAnalyzer.UI.Services.ExportAudit.ClipboardSetter = _ => { };   // the real clipboard needs an STA thread
+        try { inv.CloseCaseCommand.Execute(null); }
+        finally { LogAnalyzer.UI.Services.ExportAudit.ClipboardSetter = copy; }
         Assert.Contains("NU închide cazul", inv.ClosureText);
         var audit = string.Concat(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => f.Contains("audit", StringComparison.OrdinalIgnoreCase)).Select(File.ReadAllText));
         Assert.Contains("case.register_prints", audit);
