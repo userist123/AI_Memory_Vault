@@ -8,6 +8,8 @@
   goes through the windows of the application (UI Automation for reading and typing, the real mouse for clicking), nothing through its code.
   Exit 0 = every step passed. A step that fails is an error annotation, a picture in the output folder and exit code 1; the later steps still run
   when they can. Runs under Windows PowerShell 5.1 (UI Automation is part of the .NET Framework there).
+  On a desktop that takes no mouse (tried on a window of this script; the Windows 11 machines of GitHub) the buttons are pressed the way a screen reader
+  presses them, and the wheel is not tried; the output says so.
 .EXAMPLE
   ./eng/e2e/Invoke-CustomerRun.ps1 -Exe $exe -KeyGen $keygen -PrivateKey $key -Module insula -OutputDirectory $out
 #>
@@ -76,6 +78,10 @@ public static class LaDesk
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window, uint message, UIntPtr w, IntPtr l);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageW(IntPtr window, uint message, UIntPtr w, string l);
     [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr window);
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT at);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT at);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint which);
 
     public static string Screen { get { return GetSystemMetrics(0) + "x" + GetSystemMetrics(1); } }
 
@@ -154,6 +160,32 @@ public static class LaDesk
         SetCursorPos(x, y); System.Threading.Thread.Sleep(60);
         mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(40);
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    /// <summary>Presses a button of a native dialog without the mouse.</summary>
+    public static void Press(IntPtr button) { PostMessageW(button, 0x00F5, UIntPtr.Zero, IntPtr.Zero); }
+
+    static string Program(IntPtr window)
+    {
+        uint pid; GetWindowThreadProcessId(window, out pid);
+        string name; try { name = Process.GetProcessById((int)pid).ProcessName; } catch (Exception) { name = "?"; }
+        LaWindow w = Describe(window);
+        return name + " (" + pid + ") [" + w.Class + "] '" + w.Title + "' " + w.Bounds.X + "," + w.Bounds.Y + " " + w.Bounds.Width + "x" + w.Bounds.Height;
+    }
+
+    /// <summary>What the mouse meets at this point of the screen: where the cursor really is and whose window is under it.</summary>
+    public static string Under(int x, int y)
+    {
+        POINT at; bool moved = SetCursorPos(x, y), read = GetCursorPos(out at);
+        return "cursorul cerut la " + x + "," + y + (moved ? "" : " (refuzat)") + (read ? ", este la " + at.X + "," + at.Y + "; sub el: " + Program(GetAncestor(WindowFromPoint(at), 2)) : ", nu se poate citi");
+    }
+
+    /// <summary>Every window that a person would see, with its program.</summary>
+    public static List<string> OnScreen()
+    {
+        var list = new List<string>();
+        EnumWindows(delegate(IntPtr w, IntPtr v) { if (IsWindowVisible(w) && Describe(w).Bounds.Width >= 40) list.Add(Program(w)); return true; }, IntPtr.Zero);
+        return list;
     }
 
     /// <summary>One turn of the mouse wheel at a point of the screen: below zero = down.</summary>
@@ -362,13 +394,41 @@ function Get-Texts($Window, [int] $Max = 400) {
     return @($texts)
 }
 
+# Whether this desktop takes the mouse, seen on a window of this script: otherwise the application would be blamed for a button that never got the click.
+function Test-Mouse {
+    Add-Type -AssemblyName System.Windows.Forms
+    $form = New-Object Windows.Forms.Form -Property @{ Text = 'Proba mausului'; TopMost = $true; StartPosition = 'Manual'; Left = 300; Top = 300; Width = 400; Height = 300 }
+    $form.Tag = $false
+    $form.Add_MouseDown({ $this.Tag = $true })
+    try {
+        $form.Show(); $form.Activate()
+        for ($i = 0; $i -lt 5 -and -not $form.Tag; $i++) {
+            for ($j = 0; $j -lt 10; $j++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 30 }
+            [LaDesk]::Click(500, 480)
+            for ($j = 0; $j -lt 10; $j++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 30 }
+        }
+        if (-not $form.Tag) {
+            Write-Host "  mausul nu ajunge la ferestre: $([LaDesk]::Under(500, 480))"
+            [LaDesk]::OnScreen() | ForEach-Object { Write-Host "    | $_" }
+        }
+        return [bool]$form.Tag
+    } finally { $form.Close(); $form.Dispose() }
+}
+
 function Invoke-Click($Element) {
     try { $Element.SetFocus() } catch { }
     Start-Sleep -Milliseconds 120
     $r = $Element.Current.BoundingRectangle
     if ($r.IsEmpty -or $r.Width -lt 1) { throw "'$($Element.Current.Name)' nu este pe ecran" }
     if (-not $Element.Current.IsEnabled) { throw "'$($Element.Current.Name)' este dezactivat" }
-    [LaDesk]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+    if ($script:Mouse) { [LaDesk]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
+    else {
+        $way = $null
+        if ($Element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$way)) { $way.Invoke() }
+        elseif ($Element.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$way)) { $way.Select() }
+        elseif ($Element.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$way)) { $way.Toggle() }
+        else { throw "'$($Element.Current.Name)' nu se poate apăsa fără maus" }
+    }
     Start-Sleep -Milliseconds 200
 }
 
@@ -474,7 +534,7 @@ function Submit-FolderDialog($Dialog, [int] $Seconds, [string] $What) {
 function Close-Message($Window) {
     $button = [LaDesk]::Children($Window.Handle) | Where-Object { $_.Class -eq 'Button' } | Select-Object -First 1
     if (-not $button) { Write-Host "  mesajul '$($Window.Title)' nu are niciun buton"; return }
-    [LaDesk]::Click([int]($button.Bounds.X + $button.Bounds.Width / 2), [int]($button.Bounds.Y + $button.Bounds.Height / 2))
+    if ($script:Mouse) { [LaDesk]::Click([int]($button.Bounds.X + $button.Bounds.Width / 2), [int]($button.Bounds.Y + $button.Bounds.Height / 2)) } else { [LaDesk]::Press($button.Handle) }
     Start-Sleep -Milliseconds 500
 }
 
@@ -542,6 +602,7 @@ function Complete-Scope($Dialog) {
 # A turn of the mouse wheel, down and up, over the text fields and the lists of a page and over a few points of it. One turn over a text field closed the whole program
 # in a build whose pages were all opened here, but never scrolled (testers T16 and T17, 23.12.2026).
 function Invoke-Wheel($Main, [string] $Where) {
+    if (-not $script:Mouse) { return 0 }
     [LaDesk]::Front($Main.Handle)
     $b = $Main.Bounds
     $points = New-Object Collections.ArrayList
@@ -597,7 +658,7 @@ function Visit-Pages($Main, [string] $Prefix) {
         if ($script:App.HasExited) { throw "aplicația s-a închis la pagina '$($page.Name)'" }
     }
     Write-Host "  rotița mausului: $turned câmpuri și liste, pe $($seen.Count) pagini"
-    if ($turned -lt 10) { Add-Problem "rotița mausului a fost încercată numai peste $turned câmpuri" }   # the search field alone stands on every page
+    if ($script:Mouse -and $turned -lt 10) { Add-Problem "rotița mausului a fost încercată numai peste $turned câmpuri" }   # the search field alone stands on every page
 }
 
 function Open-Expander($Window, [string] $Name) {
@@ -729,6 +790,8 @@ function Get-NewFiles([datetime] $Since, [string] $Filter) {
 # ---- the run ------------------------------------------------------------------------------------------------------------------------
 
 Write-Host "Ecran: $([LaDesk]::Screen); $([LaDesk]::Enlarge(1920, 1080)); acum $([LaDesk]::Screen)"
+$script:Mouse = Test-Mouse
+Write-Host "Windows: $((Get-CimInstance Win32_OperatingSystem).Caption), build $([Environment]::OSVersion.Version.Build), $env:PROCESSOR_ARCHITECTURE; maus: $(if ($script:Mouse) { 'da' } else { 'NU: butoanele se apasă prin UI Automation, rotița nu se încearcă' })"
 $account = 'admin.proba'
 $password = 'Proba-' + [guid]::NewGuid().ToString('N').Substring(0, 16) + '!'
 $runStarted = Get-Date
