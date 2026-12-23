@@ -244,7 +244,7 @@ public static partial class Wp14Rules
             ObservedMediaStatus.Registered when differs => "; stick-ul este în registru, dar persoana, zona, abilitarea sau tipul de dispozitiv nu se potrivesc cu el",
             ObservedMediaStatus.Registered => "; stick-ul este în registru, dar nu s-a putut verifica dacă această folosire era permisă",
             ObservedMediaStatus.Authorized => "; stick-ul este în registru și are voie să fie folosit",
-            _ when registerInUse => "; nu se poate verifica în registrul de medii (stick fără serie sau registru necompletat)",
+            _ when registerInUse => $"; nu se poate verifica în registrul de medii ({(m.Serial.Length == 0 ? "stick-ul nu are serie" : "registrul de medii nu este completat")})",
             _ => m.Serial.Length == 0 ? "; stick-ul nu are serie, deci nu poate fi identificat în evidența suporturilor a unității"
                 : $"; {MediaWording.UnknownRecord}: comparați seria {m.Serial} cu această evidență",
         };

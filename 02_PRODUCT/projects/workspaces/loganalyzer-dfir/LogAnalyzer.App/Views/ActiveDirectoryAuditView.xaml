@@ -109,7 +109,7 @@
                                 <TextBlock Text="{Binding KerberosFindings.Count, StringFormat='{}{0} indicii AD'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding KerberosFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Active Directory și Kerberos" ItemsSource="{Binding KerberosFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Categorie" Binding="{Binding Category}" Width="140" MinWidth="140"/>
                                 <DataGridTextColumn Header="Tip atac / eveniment" Binding="{Binding AttackType}" Width="180" MinWidth="180"/>
@@ -138,7 +138,7 @@
                                 <TextBlock Text="{Binding AdAttributeDeltas.Count, StringFormat='{}{0} modificări de atribute'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding AdAttributeDeltas}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Valori atribute înainte și după" ItemsSource="{Binding AdAttributeDeltas}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Clasă obiect" Binding="{Binding ObjectClass}" Width="120" MinWidth="120"/>
                                 <DataGridTextColumn Header="DN obiect modificat" Binding="{Binding ObjectDn}" Width="220" MinWidth="220"/>
@@ -169,7 +169,7 @@
                                 <TextBlock Text="{Binding FileServerFindings.Count, StringFormat='{}{0} constatări'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding FileServerFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Server de fișiere" ItemsSource="{Binding FileServerFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Tip activitate fișier" Binding="{Binding ActivityType}" Width="190" MinWidth="190"/>
                                 <DataGridTextColumn Header="Severitate" Binding="{Binding Severity}" Width="100" MinWidth="100"/>
@@ -200,7 +200,7 @@
                                 <TextBlock Text="{Binding DnsFindings.Count, StringFormat='{}{0} modificări DNS'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding DnsFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Server DNS" ItemsSource="{Binding DnsFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Tip detecție" Binding="{Binding FindingType}" Width="180" MinWidth="180"/>
                                 <DataGridTextColumn Header="Severitate" Binding="{Binding Severity}" Width="100" MinWidth="100"/>
@@ -230,7 +230,7 @@
                                 <TextBlock Text="{Binding UbaAnomalies.Count, StringFormat='{}{0} conectări de verificat'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid Grid.Row="1" ItemsSource="{Binding UbaAnomalies}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid Grid.Row="1" AutomationProperties.Name="Conectări de verificat" ItemsSource="{Binding UbaAnomalies}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Utilizator" Binding="{Binding Username}" Width="160" MinWidth="160"/>
                                 <DataGridTextColumn Header="Tip" Binding="{Binding AnomalyType}" Width="210" MinWidth="210"/>
@@ -256,7 +256,7 @@
                                 <TextBlock Text="{Binding ComplianceResults.Count, StringFormat='{}{0} rânduri (NEEVALUAT = fără verdict)'}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
-                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" ItemsSource="{Binding ComplianceResults}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
+                        <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Legături orientative cu cerințe" ItemsSource="{Binding ComplianceResults}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Standard / cadru" Binding="{Binding Framework}" Width="170" MinWidth="170"/>
                                 <DataGridTextColumn Header="Articol / control" Binding="{Binding ArticleOrControl}" Width="160" MinWidth="160"/>

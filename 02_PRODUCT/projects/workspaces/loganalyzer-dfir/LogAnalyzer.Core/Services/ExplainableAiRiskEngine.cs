@@ -48,7 +48,7 @@ namespace LogAnalyzer.Core.Services
                 factorList.Add(new ExplainableRiskFactor
                 {
                     Category = "Execuție Obfuscată (Entropie Shannon)",
-                    Description = $"{highEntropyCount} comenzi sau scripturi cu entropie H > 4,8 (poate fi conținut codificat sau comprimat).",
+                    Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(highEntropyCount, "comandă sau script", "comenzi sau scripturi")} cu entropie H > 4,8 (poate fi conținut codificat sau comprimat).",
                     WeightPoints = points,
                     EvidenceSource = "Jurnale EVTX (EID 4688 / EID 4104)",
                     MitreTechniqueId = "T1027",

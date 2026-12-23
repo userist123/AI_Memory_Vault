@@ -53,9 +53,9 @@
             <TabItem x:Name="RelatedTab" Header="Corelate" Style="{StaticResource InspectorTabItemStyle}">
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Margin="0,0,0,6" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
-                               Text="Elemente din sesiune legate de acesta. Sub listă este scris ce s-a căutat. Dublu-click deschide fișa lor."/>
+                               Text="Elemente din sesiune legate de acesta. Sub listă este scris ce s-a căutat. Dublu-click sau Enter deschide fișa lor."/>
                     <TextBlock x:Name="RelatedScopeText" DockPanel.Dock="Bottom" Margin="0,6,0,0" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                    <DataGrid x:Name="RelatedGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MouseDoubleClick="Related_DoubleClick">
+                    <DataGrid x:Name="RelatedGrid" AutomationProperties.Name="Elemente corelate" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MouseDoubleClick="Related_DoubleClick" PreviewKeyDown="Related_KeyDown">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{views:ClockHeader Ora}" Binding="{views:TableTime TimeUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimeUtc" Width="150" MinWidth="150"/>
                             <DataGridTextColumn Header="Tip" Binding="{Binding Kind}" Width="90" MinWidth="90"/>
