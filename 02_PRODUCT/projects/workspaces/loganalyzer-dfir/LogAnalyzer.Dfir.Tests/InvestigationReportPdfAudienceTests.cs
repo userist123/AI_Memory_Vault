@@ -61,6 +61,22 @@ public sealed class InvestigationReportPdfAudienceTests(DemoFixture demo, ITestO
             Assert.True(Tight(pages[0].Text).Contains(Tight(whole), StringComparison.Ordinal), $"nu este pe pagina 1: {whole}\n--- pagina 1\n{pages[0].Text}\n--- pagina 2\n{pages[1].Text}");
     }
 
+    /// <summary>Between midnight and two (three in summer) the day of the case is not that of UTC and every hour of the header is written with both dates.</summary>
+    [Fact]
+    public void The_first_page_is_as_whole_in_a_report_made_after_midnight()
+    {
+        var night = LogAnalyzer.Dfir.Case.PreReportCheck.ForCase(demo.Result.Case) with { AtUtc = new DateTimeOffset(2026, 12, 23, 22, 43, 0, TimeSpan.Zero) };
+        var file = Path.Combine(Path.GetTempPath(), "ladfir_audience_" + Guid.NewGuid().ToString("N") + ".pdf");
+        try
+        {
+            InvestigationReportPdf.Write(demo.Result, file, DemoStory.Marking, audience: ReportAudience.Management, preCheck: night);
+            var pages = PdfPages.Read(File.ReadAllBytes(file));
+            Assert.Contains("la 2026-12-24 00:43 (UTC 2026-12-23 22:43): ", pages[0].Text);   // on one line, without the name of the case, which stands two lines above
+            Assert.Contains(Tight("doar ca material de lucru."), Tight(pages[0].Text));
+        }
+        finally { File.Delete(file); }
+    }
+
     [Theory]
     [InlineData(ReportAudience.Management)]
     [InlineData(ReportAudience.Audit)]

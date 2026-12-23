@@ -302,7 +302,7 @@ public static class InvestigationReportPdf
                 // ---- Page 1: "Concluzie pe scurt" before everything else ----
                 // F2: the result of the re-verification made just before this report, first on page 1.
                 var preColor = pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable && pre.Unverified == 0 ? "#065f46" : "#78350f";
-                P(col, pre.Line).FontSize(7.5f).Bold().FontColor(preColor);
+                P(col, pre.LineUnderTheCase).FontSize(7.5f).Bold().FontColor(preColor);
                 if (masker is not null) P(col, InvestigationReportText.MaskedNotice(masker.Keep)).FontSize(7.5f).Bold().FontColor("#78350f");
                 if (InvestigationReportText.PasswordNotice(r) is { } pw) P(col, pw).FontSize(7.5f);
                 col.Item().Background("#f8fafc").Border(1.2f).BorderColor(Ink).Padding(8).Column(sc =>
