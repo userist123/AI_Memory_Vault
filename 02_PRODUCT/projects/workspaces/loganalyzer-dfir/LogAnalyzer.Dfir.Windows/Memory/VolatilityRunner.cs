@@ -65,7 +65,12 @@ public static class VolatilityRunner
         var acl = aclCheck ?? AuthStoreProtection.CheckDirectory;
         if (profileProblem is not null) { refused.Add("Profilul uneltelor nu poate fi citit: " + profileProblem); return refused; }
         if (profile is null || profile.Executable.Length == 0)
-        { refused.Add($"Volatility nu este configurat: administratorul îl aprobă cu „LogAnalyzer.KeyGen volatility-profile” (profilul ajunge în {dir})."); return refused; }
+        {
+            // the approval is made with a program of the seller, which a customer never has (T11-12): the text says who gives it and what works without it
+            refused.Add($"Volatility nu este configurat pe această stație. Profilul uneltei aprobate îl dă furnizorul aplicației, la cerere; se pune în {dir}, unde pot scrie numai administratorii. " +
+                "Până atunci rulați Volatility separat și adăugați în caz, ca probe, rezultatele lui în format JSON (de exemplu pslist.json, netscan.json): aplicația le citește la fel.");
+            return refused;
+        }
         void Rights(string folder, string what)
         {
             var r = acl(folder);

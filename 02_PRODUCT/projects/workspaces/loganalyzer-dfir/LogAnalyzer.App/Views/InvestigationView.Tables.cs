@@ -16,6 +16,8 @@ namespace LogAnalyzer.UI.Views
     public partial class InvestigationView
     {
         private ScrollViewer? _page;      // scrolls the whole view when the window is too low for it
+        // how much of the sections a low window misses, the sheet it gets, and what stands around the table and the sheet (border, margin, splitter)
+        private const double LowWindow = 60, LowWindowSheet = 340, SectionsEdge = 26;
 
         private void Sections_Loaded(object sender, RoutedEventArgs e)
         {
@@ -27,6 +29,10 @@ namespace LogAnalyzer.UI.Views
         {
             if (_page is not { ActualHeight: > 0 } page) return;
             var height = CaseTableLayout.SectionsHeight(page.ActualHeight);
+            // tester T12-15: a window this low (1366x768 at 125 %) never shows the table and the sheet together, so the sheet need not be squeezed under the table: it gets room for its text
+            var low = height - page.ActualHeight > LowWindow;
+            if (low) height = Math.Max(height, CaseTableLayout.MinFindings + LowWindowSheet + SectionsEdge);
+            SheetRow.MinHeight = low ? LowWindowSheet : 120;
             if (Math.Abs(PageFill.GetMinHeight(ResultSections) - height) > 0.5) PageFill.SetMinHeight(ResultSections, height);
         }
 
@@ -84,6 +90,24 @@ namespace LogAnalyzer.UI.Views
             });
         }
 
+        /// <summary>
+        /// The keyboard on the first row of „Constatări”, so the arrows and Enter act there. Left on „Vezi constatările”, at the top of the page, Tab went back up and Enter pressed
+        /// „Investigație nouă” (tester T12-5). A list with no row leaves the keyboard on its section.
+        /// </summary>
+        private void FocusFirstFinding() => Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>   // the command selects the section after the click, and it may be drawn only then
+        {
+            if (!FindingsGrid.IsVisible) return;
+            var column = FindingsGrid.Columns.Where(c => c.Visibility == Visibility.Visible).MinBy(c => c.DisplayIndex);
+            if (FindingsGrid.Items.Count == 0 || column is null) { (ResultSections.SelectedItem as TabItem)?.Focus(); return; }
+            var first = FindingsGrid.Items[0];
+            FindingsGrid.SelectedItem = first;
+            FindingsGrid.ScrollIntoView(first, column);
+            FindingsGrid.UpdateLayout();      // the row is made when it is drawn; only then is there a cell to take the keyboard
+            if (column.GetCellContent(first)?.Parent is not DataGridCell cell) { FindingsGrid.Focus(); return; }
+            FindingsGrid.CurrentCell = new DataGridCellInfo(cell);
+            cell.Focus();
+        });
+
         /// <summary>„Arată dovezile” and the buttons beside it open their part directly under their row: the row goes to the top of the sheet, so the part is on the screen at once.</summary>
         private void FindingSheet_Click(object sender, RoutedEventArgs e)
         {
@@ -115,6 +139,18 @@ namespace LogAnalyzer.UI.Views
             FileSources.Contains(e.Source) && !Programs.Any(x => e.Process.EndsWith(x, StringComparison.OrdinalIgnoreCase)) ? "" : e.Process;
 
         public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => value is TimelineEvent e ? Of(e) : "";
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
+    }
+
+    /// <summary>
+    /// „Sursă” in the timeline and in its filter says what the source is (tester T11-29: „EventLog:Security”, „Artifact:AnyDeskConnectionTrace”). The events, the saved views and the
+    /// exported file keep the id.
+    /// </summary>
+    public sealed class TimelineSourceConverter : System.Windows.Data.IValueConverter
+    {
+        public static readonly TimelineSourceConverter Instance = new();
+
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => LogAnalyzer.Dfir.Language.TimelineSourceNames.Title(value as string);
         public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
     }
 }

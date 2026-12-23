@@ -7,6 +7,7 @@ using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 
 namespace LogAnalyzer.UI.ViewModels
@@ -47,7 +48,10 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var keepSource = SelectedTimelineSource;
             TimelineSources.Clear(); TimelineSources.Add(AllSources);
-            if (_result is not null) foreach (var s in _result.Timeline.Select(e => e.Source).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)) TimelineSources.Add(s);
+            // the list holds the ids and shows their names, so it is ordered by the names
+            if (_result is not null)
+                foreach (var s in _result.Timeline.Select(e => e.Source).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(TimelineSourceNames.Title, StringComparer.Create(CultureInfo.GetCultureInfo("ro-RO"), true)))
+                    TimelineSources.Add(s);
             _suppressFill = true;   // the caller refills
             try { SelectedTimelineSource = TimelineSources.Contains(keepSource) ? keepSource : AllSources; }
             finally { _suppressFill = false; }
@@ -179,7 +183,7 @@ namespace LogAnalyzer.UI.ViewModels
             finally { _suppressFill = false; }
             FillTimeline();
             TimelineNotesLine = $"Vederea „{name}”: {v.Describe()} — {LogAnalyzer.Dfir.Language.RoText.Count(Timeline.Count, "eveniment", "evenimente")}." +
-                                (missingSource is null ? "" : $" ATENȚIE: sursa „{missingSource}” nu mai există în cronologie; se arată toate sursele.");
+                                (missingSource is null ? "" : $" ATENȚIE: sursa „{TimelineSourceNames.Title(missingSource)}” nu mai există în cronologie; se arată toate sursele.");
         }
 
         [RelayCommand]

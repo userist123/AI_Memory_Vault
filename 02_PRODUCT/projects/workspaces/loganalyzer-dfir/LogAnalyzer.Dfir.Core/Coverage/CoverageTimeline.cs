@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 
 namespace LogAnalyzer.Dfir.Coverage;
@@ -33,8 +34,8 @@ public sealed class CoverageTimeline
     public DateOnly Day(int i) => FirstDay.AddDays(i);
 
     /// <summary>The legend of the map, for the page: what a filled cell, an empty cell and a listed gap mean.</summary>
-    public const string Legend = "Celulă colorată: în ziua aceea sursa are înregistrări în cronologie (cu cât e mai intensă, cu atât mai multe). " +
-        "Celulă goală: nicio înregistrare în ziua aceea. Lacunele posibile se caută numai în jurnalele Windows care scriu de obicei zilnic " +
+    public const string Legend = "Celulă închisă la culoare, cu punct (•): în ziua aceea sursa are înregistrări în cronologie (cu cât e mai închisă, cu atât mai multe; numărul lor apare când țineți mausul pe celulă). " +
+        "Celulă albă: nicio înregistrare în ziua aceea. Celulă cu semnul „?”: zi dintr-o lacună posibilă. Lacunele posibile se caută numai în jurnalele Windows care scriu de obicei zilnic " +
         "(Securitate, Sistem, Aplicație, Sysmon); celelalte surse scriu doar când se întâmplă ceva, iar o zi goală la ele nu înseamnă că lipsește ceva.";
 
     private static bool WritesDaily(string source) =>
@@ -77,9 +78,14 @@ public sealed class CoverageTimeline
         return c;
     }
 
+    /// <summary>What stands above the listed gaps. „niciuna” is said only when a log that writes every day was there to be searched; „” when the map is empty.</summary>
+    public string GapTitle => Rows.Count == 0 ? "" : Rows.Any(r => r.Gaps.Count > 0) ? "Lacune posibile:"
+        : Rows.Any(r => WritesDaily(r.Source)) ? "Lacune posibile: niciuna."
+        : "Lacune posibile: nu s-au putut căuta. Cronologia nu are niciunul dintre jurnalele care scriu zilnic (Securitate, Sistem, Aplicație, Sysmon).";
+
     /// <summary>The candidate gaps in words, with the reasons that are not tampering.</summary>
     public IEnumerable<string> GapLines() =>
         Rows.SelectMany(r => r.Gaps.Select(g =>
-            $"{r.Source}: nicio înregistrare între {Day(g.Start):yyyy-MM-dd} și {Day(g.Start + g.Days - 1):yyyy-MM-dd} ({g.Days} zile), deși jurnalul scrie de obicei zilnic și are înregistrări înainte și după — " +
+            $"{TimelineSourceNames.Title(r.Source)}: nicio înregistrare între {Day(g.Start):yyyy-MM-dd} și {Day(g.Start + g.Days - 1):yyyy-MM-dd} ({g.Days} zile), deși jurnalul scrie de obicei zilnic și are înregistrări înainte și după — " +
             "lacună posibilă: stația oprită, jurnal golit sau suprascris; se confirmă cu alte surse."));
 }

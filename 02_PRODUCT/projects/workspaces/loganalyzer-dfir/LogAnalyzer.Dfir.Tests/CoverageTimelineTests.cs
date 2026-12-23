@@ -1,4 +1,5 @@
 using LogAnalyzer.Dfir.Coverage;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using Xunit;
 
@@ -31,6 +32,48 @@ public sealed class CoverageTimelineTests
         Assert.Contains("lacună posibilă", line);
         Assert.DoesNotContain("CANDIDATE", line);
         Assert.Empty(c.Rows.Single(r => r.Source == "USB").Gaps);     // one day of activity: nothing before and after to compare with
+    }
+
+    /// <summary>Tester T10-17: „Lacune posibile:” stood alone when there was nothing to list. „niciuna” is only for a case in which a daily log was there to be searched.</summary>
+    [Fact]
+    public void The_title_of_the_gaps_says_none_only_when_a_daily_log_was_searched()
+    {
+        Assert.Equal("Lacune posibile: niciuna.", CoverageTimeline.Build([E("EventLog:Security", 0), E("EventLog:Security", 1), E("USB", 5)]).GapTitle);
+        Assert.Equal("Lacune posibile:", CoverageTimeline.Build([E("EventLog:Security", 0), E("EventLog:Security", 6)]).GapTitle);
+        var unsearched = CoverageTimeline.Build([E("USB", 0), E("USB", 6)]).GapTitle;
+        Assert.DoesNotContain("niciuna.", unsearched);
+        Assert.StartsWith("Lacune posibile: nu s-au putut căuta.", unsearched);
+        Assert.Equal("", CoverageTimeline.Build([]).GapTitle);
+    }
+
+    /// <summary>T10-17, T11-29: the map, its gaps and the filter of the timeline name a source as „Acasă” does, never by its id.</summary>
+    [Fact]
+    public void A_source_has_the_name_of_the_first_page_and_no_two_sources_share_one()
+    {
+        Assert.StartsWith("Jurnalul Securitate: nicio înregistrare", Assert.Single(CoverageTimeline.Build([E("EventLog:Security", 0), E("EventLog:Security", 6)]).GapLines()));
+        Assert.Equal(SourceNames.Of("UsnJournalParser"), TimelineSourceNames.Of("USN"));
+        Assert.Equal(SourceNames.Of("AnyDeskConnectionTraceParser"), TimelineSourceNames.Of("Artifact:AnyDeskConnectionTrace"));
+        Assert.Equal("Programele pornite automat (cheia Run)", TimelineSourceNames.Title("RunKey"));
+        Assert.Equal("Jurnalul Windows „TaskScheduler/Operational”", TimelineSourceNames.Title("EventLog:Microsoft-Windows-TaskScheduler/Operational"));
+        string[] ids = ["USN", "MFT", "I30", "Prefetch", "BAM", "ShimCache", "Amcache", "PCA", "SRUM", "USB", "SetupAPI", "MountPoints2", "MountedVolume", "LNK", "JumpList", "RecentDocs", "OfficeMRU",
+            "OpenSaveMRU", "LastVisitedMRU", "CIDSizeMRU", "UserAssist", "MUICache", "ShellBags", "RecycleBin", "BrowserVisit", "BrowserDownload", "RunKey", "Winlogon", "IFEO", "Service", "ScheduledTask",
+            "TaskCache", "SystemConfig", "DeletedRegistryKey", "HostsFile", "PsReadLineHistory", "PowerShellTranscript", "WindowsSearch", "WindowsSearchGather", "BitLocker", "auditpol", "Conturi locale", "Cameră și microfon",
+            "Firewall:pfirewall.log", "Zeek:conn", "Zeek:dns", "PCAP:flow", "PCAP:dns", "Memory:pslist", "Memory:netscan", "Artifact:AnyDeskTrace", "Artifact:AnyDeskConnectionTrace",
+            "Artifact:TeamViewerConnections", "Artifact:TeamViewerLogfile", "Artifact:RustDeskLog", "Artifact:NotepadTabState", "Artifact:DefenderDetectionHistory", "EventLog:Security", "EventLog:System",
+            "EventLog:Application", "EventLog:Microsoft-Windows-Sysmon/Operational", "EventLog:Microsoft-Windows-PowerShell/Operational", "EventLog:Windows PowerShell"];
+        Assert.All(ids, id => Assert.NotEqual(id, TimelineSourceNames.Of(id)));
+        Assert.Equal(ids.Length, ids.Select(TimelineSourceNames.Of).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        // an id of a newer version is shown as it is written, never hidden
+        Assert.Equal("SursăNouă", TimelineSourceNames.Title("SursăNouă"));
+        Assert.Equal("Artifact:Altceva", TimelineSourceNames.Title("Artifact:Altceva"));
+    }
+
+    [Fact]
+    public void The_legend_explains_the_signs_of_the_cells()
+    {
+        Assert.Contains("cu punct (•)", CoverageTimeline.Legend);
+        Assert.Contains("„?”", CoverageTimeline.Legend);
+        Assert.Contains("Celulă albă: nicio înregistrare", CoverageTimeline.Legend);
     }
 
     [Fact]

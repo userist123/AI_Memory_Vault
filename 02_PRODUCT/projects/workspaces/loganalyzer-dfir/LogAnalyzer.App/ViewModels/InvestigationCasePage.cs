@@ -87,6 +87,9 @@ namespace LogAnalyzer.UI.ViewModels
                 .Select(x => x.Rule).ToList();
         }
 
+        // the number of a feminine noun already named, with its verb: „una a avut”, „3 au avut”, „50 au avut”
+        private static string Rules(int n, string one, string many) => n == 1 ? "una " + one : $"{RoText.Number(n)} {many}";
+
         /// <summary>What the „Reguli potrivite” panel says above its list: how many rules ran, how many had nothing to check.</summary>
         public static string RulesIntro(InvestigationResult r)
         {
@@ -96,7 +99,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var blind = r.RulesNotCheckable;
                 lines.Insert(0, blind is null
                     ? $"{RoText.Count(r.RulesUsed.Count, "regulă încărcată", "reguli încărcate")} la analiză."
-                    : $"{RoText.Count(r.RulesUsed.Count, "regulă încărcată", "reguli încărcate")}: {r.RulesUsed.Count - blind.Count} au avut ce verifica, {blind.Count} nu au avut.");
+                    : $"{RoText.Count(r.RulesUsed.Count, "regulă încărcată", "reguli încărcate")}: {Rules(r.RulesUsed.Count - blind.Count, "a avut", "au avut")} ce verifica, {Rules(blind.Count, "nu a avut", "nu au avut")}.");
             }
             if (r.Detections.Count > 0)
                 lines.Add("O potrivire arată că elementul de probă îndeplinește criteriile regulii; nu dovedește singură intenția sau rezultatul unei activități.");

@@ -268,7 +268,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Raportul mascat nu a putut fi făcut: " + ErrorText.Of(ex); return; }
             result.Case.Audit("report.pdf_masked", $"{Path.GetFileName(file)} pseudonime={masker.Mapping.Count}");
             var signed = SignReport(file, result.Case, MaskedSigner(masker));
-            ReportStatus = CaseBeside(result) + $"Raport cu date personale mascate ({policy.Describe()}; {masker.Counts.Values.Sum()} valori înlocuite cu pseudonime; {SamePseudonyms}). " + signed + " " + RecordRedaction(result, policy, masker, "raport PDF", file);
+            ReportStatus = CaseBeside(result) + $"Raport cu date personale mascate ({policy.Describe()}; {RoText.Count(masker.Counts.Values.Sum(), "valoare înlocuită cu un pseudonim", "valori înlocuite cu pseudonime")}; {SamePseudonyms}). " + signed + " " + RecordRedaction(result, policy, masker, "raport PDF", file);
         }
 
         /// <summary>The signer written into the .sig of a masked export: the configured signer label passed through the masker, else the operator's pseudonym. Never the raw Windows user name.</summary>
@@ -299,7 +299,7 @@ namespace LogAnalyzer.UI.ViewModels
             try { await Task.Run(() => LogAnalyzer.Dfir.IO.TimelineCsv.Write(file, result.Timeline.Select(masker.Mask).ToList())); }
             catch (Exception ex) when (IsFileProblem(ex)) { ReportStatus = CaseBeside(result) + "Cronologia mascată nu a putut fi făcută: " + ErrorText.Of(ex); return; }
             result.Case.Audit("timeline.export_masked", $"{Path.GetFileName(file)} rows={result.Timeline.Count} pseudonime={masker.Mapping.Count}");
-            ReportStatus = CaseBeside(result) + SavedIn("Cronologia mascată a fost salvată", file) + $" {result.Timeline.Count.ToString("N0", Ro)} rânduri, {policy.Describe()}, {masker.Counts.Values.Sum()} valori înlocuite ({SamePseudonyms}). "
+            ReportStatus = CaseBeside(result) + SavedIn("Cronologia mascată a fost salvată", file) + $" {RoText.Count(result.Timeline.Count, "rând", "rânduri")}, {policy.Describe()}, {RoText.Count(masker.Counts.Values.Sum(), "valoare înlocuită", "valori înlocuite")} ({SamePseudonyms}). "
                 + RecordRedaction(result, policy, masker, "cronologie CSV", file);
         }
 
@@ -354,7 +354,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (_result is null) return;
             foreach (var r in Redactions.List(_result.Case))
                 RedactionRecords.Add($"{r.Id} · {LogAnalyzer.Dfir.Language.CaseClock.AtText(r.Utc)} · {r.Kind} {r.OutputName} · {(r.Mode == RedactionMode.Reversible ? "reversibilă" : "ireversibilă")} · "
-                    + string.Join(", ", r.Masked.Select(RedactionPolicy.Name)) + $" · {r.Counts.Values.Sum()} valori · de {r.Operator}");
+                    + string.Join(", ", r.Masked.Select(RedactionPolicy.Name)) + $" · {RoText.Count(r.Counts.Values.Sum(), "valoare", "valori")} · de {r.Operator}");
         }
 
         [RelayCommand]
@@ -375,7 +375,7 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var row in rows) RedactionPreviewRows.Add(row);
             RedactionPreviewLine = RedactionPreviewRows.Count == 0
                 ? $"Previzualizare ({policy.Describe()}): nimic de înlocuit în primele rânduri. {RedactionPolicy.NotSeen}"
-                : $"Previzualizare ({policy.Describe()}): primele {RedactionPreviewRows.Count} rânduri care se schimbă. Probele și analiza cazului nu se modifică; se schimbă doar fișierul exportat. {RedactionPolicy.NotSeen}";
+                : $"Previzualizare ({policy.Describe()}): {(RedactionPreviewRows.Count == 1 ? "un rând care se schimbă" : $"primele {RoText.Count(RedactionPreviewRows.Count, "rând", "rânduri")} care se schimbă")}. Probele și analiza cazului nu se modifică; se schimbă doar fișierul exportat. {RedactionPolicy.NotSeen}";
             FillRedactionRecords();
         }
 
@@ -406,7 +406,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var check = CaseArchive.Verify(a.ZipPath, a.ManifestSha256, signing.TrustedPublicKeys);
                 var unsigned = signing.Problem is { } unread ? $"setările semnăturii există, dar nu pot fi citite ({unread.TrimEnd('.')})" : a.SignNote;
                 ReportStatus = SavedIn("Arhiva a fost salvată", a.ZipPath) + (check.Ok ? " Este verificată: " : " VERIFICAREA EI A EȘUAT: ") +
-                               $"{a.FileCount} fișiere; SHA-256 manifest {a.ManifestSha256}; SHA-256 arhivă {a.ZipSha256} (și în {Path.GetFileName(CaseArchive.SidecarPath(a.ZipPath))}). " +
+                               $"{RoText.Count(a.FileCount, "fișier", "fișiere")}; SHA-256 manifest {a.ManifestSha256}; SHA-256 arhivă {a.ZipSha256} (și în {Path.GetFileName(CaseArchive.SidecarPath(a.ZipPath))}). " +
                                (a.Signed ? "Manifestul este semnat digital (manifest.json.sig). " : "Arhiva NU este semnată (" + unsigned + "): la import va trebui autentificată cu SHA-256 al manifestului. ") +
                                "README.txt din arhivă arată cum se verifică fără LogAnalyzer (Get-FileHash, certutil). Treceți SHA-256 al manifestului în registrul de custodie.";
             }
@@ -471,7 +471,7 @@ namespace LogAnalyzer.UI.ViewModels
             CollectFromThisStation = false;
             ShadowStatus = files.Count == 0
                 ? $"Copia {copy.Label} nu conține jurnale sau hive-uri citibile."
-                : $"Copia {copy.Label} este ținta analizei: {files.Count} fișiere (jurnale, hive-uri, Prefetch) adăugate la probe. La „Pornește analiza” se copiază în caz, cu originea în custodie.";
+                : $"Copia {copy.Label} este ținta analizei: {(files.Count == 1 ? "un fișier (jurnal, hive sau Prefetch) adăugat" : RoText.Count(files.Count, "fișier", "fișiere") + " (jurnale, hive-uri, Prefetch) adăugate")} la probe. La „Pornește analiza” se copiază în caz, cu originea în custodie.";
         }
 
         // ---- E1: historical sources in a folder (archived logs, Windows.old) ----
@@ -483,7 +483,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (dlg.ShowDialog() != true) return;
             var found = HistoricalSources.Discover(dlg.FolderName);
             AddBrought(found.Select(s => s.Path));
-            Log += $"Surse istorice găsite: {found.Count} ({found.Count(s => s.Origin.Contains("arhivat"))} jurnale arhivate, {found.Count(s => s.Origin.Contains("Windows.old"))} din Windows.old).{Environment.NewLine}";
+            Log += $"Surse istorice găsite: {found.Count} (jurnale arhivate: {found.Count(s => s.Origin.Contains("arhivat"))}, din Windows.old: {found.Count(s => s.Origin.Contains("Windows.old"))}).{Environment.NewLine}";
         }
 
         // ---- G3: „Colectează tot” ----

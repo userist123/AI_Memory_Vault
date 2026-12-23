@@ -39,6 +39,30 @@
         <Style x:Key="TwoLineTextStyle" TargetType="TextBlock" BasedOn="{StaticResource ThreeLineTextStyle}">
             <Setter Property="MaxHeight" Value="36"/>
         </Style>
+        <!-- one day of a source on the map of „Acoperire în timp” (T10-17): white and outlined without records; with records at least 3:1 darker than white, and a sign that needs no colours -->
+        <Style x:Key="CoverageDayStyle" TargetType="Border">
+            <Setter Property="Width" Value="11"/>
+            <Setter Property="Height" Value="18"/>
+            <Setter Property="Margin" Value="0,0,1,0"/>
+            <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Level}" Value="1"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background"><Setter.Value><SolidColorBrush Color="{StaticResource EvidenceAccentColor}" Opacity="0.75"/></Setter.Value></Setter></DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="2"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background"><Setter.Value><SolidColorBrush Color="{StaticResource EvidenceAccentColor}" Opacity="0.83"/></Setter.Value></Setter></DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="3"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background"><Setter.Value><SolidColorBrush Color="{StaticResource EvidenceAccentColor}" Opacity="0.91"/></Setter.Value></Setter></DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="4"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="{StaticResource EvidenceAccentBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsGap}" Value="True"><Setter Property="BorderBrush" Value="{StaticResource WarningBrush}"/><Setter Property="BorderThickness" Value="1.5"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="CoverageMarkStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
+            <Style.Triggers><DataTrigger Binding="{Binding IsGap}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/></DataTrigger></Style.Triggers>
+        </Style>
         <!-- what a table hides on a narrow window (CaseTableLayout) -->
         <Style x:Key="HiddenColumnsStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{StaticResource FontSizeMetadata}"/>
@@ -119,7 +143,7 @@
         <DockPanel>
             <StackPanel>
                 <TextBlock Style="{StaticResource PageTitleStyle}" Text="Investigație completă (caz)"/>
-                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Colectează (sau importă) probele, le parsează, construiește cronologia, corelează și reconstituie lanțul incidentului. Totul se păstrează într-un caz cu amprente de integritate (SHA-256) și cu istoricul fiecărei probe (lanț de custodie)."
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Adună probele (de pe stație sau din fișiere), le citește, le așază în ordinea timpului, caută legăturile dintre ele și reconstituie pașii incidentului. Totul se păstrează într-un caz cu amprente de integritate (SHA-256) și cu istoricul fiecărei probe (lanț de custodie)."
 />
             </StackPanel>
         </DockPanel>
@@ -446,7 +470,7 @@
                         <Button Content="Analizează copia aleasă" Command="{Binding ImportFromShadowCopyCommand}" Style="{StaticResource OutlineButtonStyle}"/>
                     </WrapPanel>
                     <TextBlock Text="{Binding ShadowStatus}" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0"/>
-                    <TextBlock Text="{Binding ImportFiles.Count, StringFormat='{}{0} fișiere de importat'}" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"/>
+                    <TextBlock Text="{Binding ImportFiles.Count, StringFormat='Fișiere de importat: {0}'}" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"/>
                 </StackPanel>
                 <TextBox AutomationProperties.Name="Jurnalul investigației" Grid.Column="2" Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Height="120" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                          FontFamily="Consolas" FontSize="12" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="8"/>
@@ -507,7 +531,7 @@
             </TabControl.Style>
             <TabItem Header="Lanțul incidentului" Style="{StaticResource NavItemStyle}" Tag="Rezultatul">
                 <DockPanel Margin="8">
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding IntegrityLine}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding VerificationLine}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8"/>
                     <TextBox AutomationProperties.Name="Lanțurile incidentului" Text="{Binding Chains, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
@@ -520,7 +544,7 @@
                         <!-- T1-11, T5-6: the list keeps room for whole rows (CaseTableLayout.WholeRows) -->
                         <RowDefinition Height="5*" MinHeight="330"/>
                         <RowDefinition Height="8"/>
-                        <RowDefinition Height="3*" MinHeight="120"/>
+                        <RowDefinition x:Name="SheetRow" Height="3*" MinHeight="120"/>
                     </Grid.RowDefinitions>
                     <!-- The grid stays; the card below is the panel of the selected finding (WP6a, U4). -->
                     <DockPanel Grid.Row="0">
@@ -620,6 +644,7 @@
             <TabItem Header="Colectări" Style="{StaticResource NavItemStyle}" Tag="Probele" AutomationProperties.Name="Colectări: fișele colectării din caz">
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding AcquisitionRunsLine}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <Grid>
                     <DataGrid HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Fișele colectării" ItemsSource="{Binding AcquisitionRuns}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single"
                               RowDetailsVisibilityMode="VisibleWhenSelected">
                         <DataGrid.RowStyle>
@@ -658,6 +683,9 @@
                             </DataTemplate>
                         </DataGrid.RowDetailsTemplate>
                     </DataGrid>
+                    <TextBlock Tag="{Binding AcquisitionRuns.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                               Text="Nicio fișă de colectare de arătat. O fișă apare după ce aplicația colectează ea însăși de pe o stație: cine a colectat, când și cu ce rezultat. Probele adăugate din fișiere nu au fișă."/>
+                    </Grid>
                 </DockPanel>
             </TabItem>
             <!-- Master plan 6.4: coverage in time: one row per source, one cell per day; silent stretches inside activity are candidate gaps -->
@@ -666,7 +694,8 @@
                     <TextBlock DockPanel.Dock="Top" Text="{Binding CoverageLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding CoverageAxis}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6"/>
                     <TextBlock DockPanel.Dock="Top" Text="{x:Static cov:CoverageTimeline.Legend}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <DockPanel DockPanel.Dock="Bottom"><TextBlock DockPanel.Dock="Top" Text="Lacune posibile:" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,2"/><ListBox ItemsSource="{Binding CoverageGapLines}" MaxHeight="120" Margin="0,6,0,0" AutomationProperties.Name="Lacune posibile în acoperire">
+                    <DockPanel DockPanel.Dock="Bottom"><TextBlock DockPanel.Dock="Top" Text="{Binding CoverageGapTitle}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,2"/><ListBox ItemsSource="{Binding CoverageGapLines}" MaxHeight="120" Margin="0,6,0,0" AutomationProperties.Name="Lacune posibile în acoperire">
+                        <ListBox.Style><Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}"><Style.Triggers><DataTrigger Binding="{Binding CoverageGapLines.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ListBox.Style>
                         <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate></ListBox.ItemTemplate>
                     </ListBox></DockPanel>
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
@@ -674,25 +703,13 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,1" AutomationProperties.Name="{Binding Source}">
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Source}" Width="190" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" ToolTip="{Binding Source}"/>
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Totals}" Width="70" TextAlignment="Right" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"/>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Source}" Width="270" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" ToolTip="{Binding SourceTip}"/>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Totals}" Width="70" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"/>
                                         <ItemsControl ItemsSource="{Binding Cells}">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Border Width="9" Height="16" Margin="0,0,1,0" ToolTip="{Binding Tooltip}"
-                                                            Background="{Binding Level, Converter={x:Static local:CoverageLevelBrushConverter.Instance}}">
-                                                        <Border.Style>
-                                                            <Style TargetType="Border">
-                                                                <Setter Property="BorderThickness" Value="0"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsGap}" Value="True">
-                                                                        <Setter Property="BorderBrush" Value="{StaticResource WarningBrush}"/><Setter Property="BorderThickness" Value="1.5"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
-                                                    </Border>
+                                                    <Border Style="{StaticResource CoverageDayStyle}" ToolTip="{Binding Tooltip}"><TextBlock Text="{Binding Mark}" Style="{StaticResource CoverageMarkStyle}"/></Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
@@ -711,8 +728,9 @@
             <TabItem Header="Executabile" Style="{StaticResource NavExpertItemStyle}" AutomationProperties.Name="Executabile: programele dintre probe, citite fără să fie rulate">
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding PeLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6"/>
-                    <DataGrid DockPanel.Dock="Top" ItemsSource="{Binding PeRows}" SelectedItem="{Binding SelectedPe}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single"
-                              MaxHeight="160" Margin="0,0,0,6" AutomationProperties.Name="Executabilele dintre probe">
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <DataGrid ItemsSource="{Binding PeRows}" SelectedItem="{Binding SelectedPe}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single"
+                              MaxHeight="160" AutomationProperties.Name="Executabilele dintre probe">
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name" Value="{Binding OriginalName}"/></Style>
                         </DataGrid.RowStyle>
@@ -724,7 +742,12 @@
                             <DataGridTextColumn Header="Probă" Binding="{Binding EvidenceId}" Width="90" MinWidth="90"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <DockPanel><TextBlock DockPanel.Dock="Top" Text="Fișa fișierului ales:" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,2"/><ListBox ItemsSource="{Binding PeDetail}" AutomationProperties.Name="Fișa executabilului ales" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <TextBlock Tag="{Binding PeRows.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                               Text="Niciun program de arătat. După ce adăugați în caz, ca probă, un fișier .exe sau .dll, aici apar semnătura și indicatorii lui."/>
+                    </Grid>
+                    <DockPanel>
+                        <DockPanel.Style><Style TargetType="DockPanel"><Style.Triggers><DataTrigger Binding="{Binding PeRows.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></DockPanel.Style>
+                        <TextBlock DockPanel.Dock="Top" Text="Fișa fișierului ales:" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,2"/><ListBox ItemsSource="{Binding PeDetail}" AutomationProperties.Name="Fișa executabilului ales" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate></ListBox.ItemTemplate>
                     </ListBox></DockPanel>
                 </DockPanel>
@@ -790,14 +813,14 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
                         <DockPanel Grid.Column="0" Margin="0,0,8,0">
                             <DataGrid DockPanel.Dock="Top" ItemsSource="{Binding IdentityRows}" SelectedItem="{Binding SelectedIdentity}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single"
-                                  MaxHeight="170" Margin="0,0,0,6" AutomationProperties.Name="Identitățile din caz">
+                                  MaxHeight="190" Margin="0,0,0,6" HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Identitățile din caz">
                             <DataGrid.RowStyle>
                                 <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name" Value="{Binding DisplayName}"/></Style>
                             </DataGrid.RowStyle>
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Cont" Binding="{Binding DisplayName}" Width="2*" MinWidth="60"/>
-                                <DataGridTextColumn Header="Nume în timp" Binding="{Binding NameHistory}" Width="2*" MinWidth="120"/>
-                                <DataGridTextColumn Header="SID" Binding="{Binding Sid}" Width="3*" MinWidth="50"/>
+                                <DataGridTextColumn Header="Cont" Binding="{Binding DisplayName}" Width="2*" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Nume în timp" Binding="{Binding NameHistory}" Width="2*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="SID" Binding="{Binding Sid}" Width="3*" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridCheckBoxColumn Header="Privilegiat" Binding="{Binding Privileged}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Reușite" Binding="{Binding Logons}" Width="80" MinWidth="80"/>
                                 <DataGridTextColumn Header="Eșuate" Binding="{Binding FailedLogons}" Width="70" MinWidth="70"/>
@@ -841,23 +864,27 @@
                             <DataGridTextColumn Header="Tehnic: titlu" Binding="{Binding Title}" Width="3*" MinWidth="130"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <TextBlock Grid.Row="1" Tag="{Binding SequenceFindings.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                               Text="Nicio secvență de arătat. O secvență leagă, în ordinea timpului, mai multe fapte găsite în probe; pașii ei apar sub tabel."/>
                     <TextBox AutomationProperties.Name="Pașii secvențelor" Grid.Row="2" Text="{Binding SequenceSteps, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
-                             Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="12" FontSize="12.5"/>
+                             Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="12" FontSize="12.5">
+                        <TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Style.Triggers><DataTrigger Binding="{Binding SequenceFindings.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBox.Style>
+                    </TextBox>
                 </Grid>
             </TabItem>
             <TabItem Header="Activitatea utilizatorului" Style="{StaticResource NavExpertItemStyle}" AutomationProperties.Name="Activitatea utilizatorului: foldere și fișiere folosite, șterse">
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding UserActivitySummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding UserActivityTimeNote, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <DataGrid AutomationProperties.Name="Activitatea utilizatorului" ItemsSource="{Binding UserActivity}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" EnableRowVirtualization="True">
+                    <DataGrid AutomationProperties.Name="Activitatea utilizatorului" HorizontalScrollBarVisibility="Auto" ItemsSource="{Binding UserActivity}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" EnableRowVirtualization="True">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Relevanță" Binding="{Binding Relevance}" Width="1.6*" MinWidth="100"/>
-                            <DataGridTextColumn Header="Sursă" Binding="{Binding SourceLabel}" Width="1.3*" MinWidth="70"/>
-                            <DataGridTextColumn Header="Cale" Binding="{Binding Path}" Width="3*" MinWidth="60"/>
+                            <DataGridTextColumn Header="Relevanță" Binding="{Binding Relevance}" Width="1.6*" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Sursă" Binding="{Binding SourceLabel}" Width="1.3*" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Cale" Binding="{Binding Path}" Width="3*" MinWidth="170" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Ora" Binding="{Binding TimeText}" Width="150" MinWidth="150"/>
-                            <DataGridTextColumn Header="Ce înseamnă ora" Binding="{Binding TimeMeaning}" Width="3*" MinWidth="140"/>
-                            <DataGridTextColumn Header="Utilizator / SID" Binding="{Binding Who}" Width="1.4*" MinWidth="150"/>
-                            <DataGridTextColumn Header="Detalii" Binding="{Binding Detail}" Width="3*" MinWidth="80"/>
+                            <DataGridTextColumn Header="Ce înseamnă ora" Binding="{Binding TimeMeaning}" Width="3*" MinWidth="150" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Utilizator / SID" Binding="{Binding Who}" Width="1.4*" MinWidth="150" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Detalii" Binding="{Binding Detail}" Width="3*" MinWidth="150" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Probă" Binding="{Binding Origin.EvidenceId}" Width="85" MinWidth="85"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -873,7 +900,10 @@
                     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                         <StackPanel Style="{StaticResource FieldPairStyle}">
                             <TextBlock Text="Sursa:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <ComboBox ItemsSource="{Binding TimelineSources}" SelectedItem="{Binding SelectedTimelineSource}" MinWidth="150" AutomationProperties.Name="Sursa evenimentelor"/>
+                            <ComboBox ItemsSource="{Binding TimelineSources}" SelectedItem="{Binding SelectedTimelineSource}" MinWidth="150" MaxWidth="330" AutomationProperties.Name="Sursa evenimentelor">
+                                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static local:TimelineSourceConverter.Instance}}"/></DataTemplate></ComboBox.ItemTemplate>
+                                <ComboBox.ItemContainerStyle><Style TargetType="ComboBoxItem"><Setter Property="AutomationProperties.Name" Value="{Binding Converter={x:Static local:TimelineSourceConverter.Instance}}"/></Style></ComboBox.ItemContainerStyle>
+                            </ComboBox>
                         </StackPanel>
                         <StackPanel Style="{StaticResource FieldPairStyle}">
                             <TextBlock Text="{local:ClockHeader 'de la'}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="{StaticResource TextSecondaryBrush}"/>
@@ -934,7 +964,7 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="&#xE734;" Binding="{Binding Converter={x:Static local:BookmarkMarkConverter.Instance}}" Width="34" MinWidth="34"><DataGridTextColumn.HeaderTemplate><DataTemplate><TextBlock Text="{Binding}" FontFamily="{StaticResource IconFontFamily}" ToolTip="Marcat" AutomationProperties.HelpText="Marcaj"/></DataTemplate></DataGridTextColumn.HeaderTemplate><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource IconFontFamily}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                             <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime Time.Utc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="Time.Utc" Width="155" MinWidth="155"/>
-                            <DataGridTextColumn Header="Sursă" Binding="{Binding Source}" SortMemberPath="Source" Width="Auto" MinWidth="70" MaxWidth="230" ElementStyle="{StaticResource TwoLineTextStyle}"/>
+                            <DataGridTextColumn Header="Sursă" Binding="{Binding Source, Converter={x:Static local:TimelineSourceConverter.Instance}}" SortMemberPath="Source" Width="Auto" MinWidth="70" MaxWidth="180" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="ID" Binding="{Binding EventId}" SortMemberPath="EventId" Width="Auto" MinWidth="55" MaxWidth="120"/>
                             <DataGridTextColumn Header="Proces" Binding="{Binding Converter={x:Static local:TimelineProgramConverter.Instance}}" SortMemberPath="Process" Width="Auto" MinWidth="80" MaxWidth="170" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="Utilizator" Binding="{Binding User}" SortMemberPath="User" Width="Auto" MinWidth="90" MaxWidth="170" ElementStyle="{StaticResource TwoLineTextStyle}"/>
@@ -968,19 +998,19 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="5*"/></Grid.ColumnDefinitions>
                         <DataGrid AutomationProperties.Name="Entități din graf" Grid.Column="0" ItemsSource="{Binding GraphEntities}" SelectedItem="{Binding SelectedEntity}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Tip" Binding="{Binding Type}" Width="90" MinWidth="90"/>
+                                <DataGridTextColumn Header="Tip" Binding="{Binding Type}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="Entitate" Binding="{Binding Label}" Width="*" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Grid.Column="0" Tag="{Binding GraphEntities.Count}" Style="{StaticResource EmptyTableHintStyle}"
                                    Text="Nicio entitate de arătat. Entitățile apar după analiza cazului; dacă ați scris ceva la „Caută entitate”, ștergeți textul."/>
-                        <DataGrid AutomationProperties.Name="Legăturile entității alese" Grid.Column="2" ItemsSource="{Binding GraphEdges}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                        <DataGrid AutomationProperties.Name="Legăturile entității alese" HorizontalScrollBarVisibility="Auto" Grid.Column="2" ItemsSource="{Binding GraphEdges}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Sens" Binding="{Binding Direction}" Width="60" MinWidth="60" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="Relație" Binding="{Binding Relation}" Width="110" MinWidth="110" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
-                                <DataGridTextColumn Header="Cu" Binding="{Binding OtherLabel}" Width="2*" MinWidth="40" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Cu" Binding="{Binding OtherLabel}" Width="2*" MinWidth="200" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime TimeUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimeUtc" Width="150" MinWidth="150"/>
-                                <DataGridTextColumn Header="Tipul probei" Binding="{Binding Classification}" Width="110" MinWidth="110"/>
+                                <DataGridTextColumn Header="Tipul probei" Binding="{Binding Classification}" Width="130" MinWidth="130"/>
                                 <DataGridTextColumn Header="Încredere" Binding="{Binding Confidence}" Width="100" MinWidth="100"/>
                                 <DataGridTextColumn Header="Probă / derivare" Binding="{Binding Support}" Width="2*" MinWidth="150" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="2*" MinWidth="70" ElementStyle="{StaticResource OneLineCellTextStyle}"/>

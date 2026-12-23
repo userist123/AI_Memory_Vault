@@ -1,7 +1,10 @@
+using System;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LogAnalyzer.Dfir.Identity;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -31,17 +34,21 @@ namespace LogAnalyzer.UI.ViewModels
             foreach (var i in rep.Identities.Where(i => !IdentityPrivilegedOnly || i.Privileged)) IdentityRows.Add(i);
             foreach (var g in rep.Gaps) IdentityGaps.Add($"{g.What} {g.Why}");
             foreach (var c in rep.DirectoryChanges.OrderByDescending(c => c.IsGpo).Take(500))
-                IdentityDirectory.Add($"{(c.IsGpo ? "GPO · " : "")}{c.Utc} · {c.Dc} · {c.Operation} · {c.ObjectDn}{(c.Attribute.Length > 0 ? $" · {c.Attribute}" : "")} · de {c.ActorName} ({c.ActorSid}) · {c.EvidenceId} {c.Locator}");
+                IdentityDirectory.Add($"{(c.IsGpo ? "GPO · " : "")}{When(c.Utc, "fără oră")} · {c.Dc} · {c.Operation} · {c.ObjectDn}{(c.Attribute.Length > 0 ? $" · {c.Attribute}" : "")} · de {c.ActorName} ({c.ActorSid}) · {c.EvidenceId} {c.Locator}");
             int gpo = rep.DirectoryChanges.Count(c => c.IsGpo);
-            IdentityLine = $"{LogAnalyzer.Dfir.Language.RoText.Count(rep.Identities.Count, "identitate", "identități")} ({rep.Identities.Count(i => i.Privileged)} privilegiate), "
-                + $"{LogAnalyzer.Dfir.Language.RoText.Count(rep.Sessions.Count, "sesiune", "sesiuni")}, {LogAnalyzer.Dfir.Language.RoText.Count(rep.DirectoryChanges.Count, "modificare de director", "modificări de director")}"
+            IdentityLine = $"{RoText.Count(rep.Identities.Count, "identitate", "identități")} ({RoText.Pronoun(rep.Identities.Count(i => i.Privileged), "privilegiată", "privilegiate")}), "
+                + $"{RoText.Count(rep.Sessions.Count, "sesiune", "sesiuni")}, {RoText.Count(rep.DirectoryChanges.Count, "modificare de director", "modificări de director")}"
                 + (gpo > 0 ? $" (dintre care {gpo} GPO)" : "")
                 + (rep.DomainControllers.Count > 0 ? $"; controlere de domeniu: {string.Join(", ", rep.DomainControllers)}" : "; fără jurnale de controler de domeniu")
-                + (rep.DuplicatesDropped > 0 ? $"; {rep.DuplicatesDropped} evenimente duplicate numărate o dată" : "") + ".";
+                + (rep.DuplicatesDropped > 0 ? $"; {RoText.Count(rep.DuplicatesDropped, "eveniment duplicat numărat", "evenimente duplicate numărate")} o singură dată" : "") + ".";
             SelectedIdentity = IdentityRows.FirstOrDefault();
         }
 
         partial void OnIdentityPrivilegedOnlyChanged(bool value) => FillIdentities();
+
+        // the record keeps its hours as text, in UTC; the page tells them on the clock of the case, as its other sections do
+        private static DateTimeOffset? Moment(string utc) => DateTimeOffset.TryParse(utc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : null;
+        private static string When(string utc, string unknown) => Moment(utc) is { } t ? CaseClock.AtSeconds(t) : unknown;
 
         partial void OnSelectedIdentityChanged(IdentityRecord? value)
         {
@@ -61,14 +68,14 @@ namespace LogAnalyzer.UI.ViewModels
             IdentityDetail.Add(value.KnownByNameOnly
                 ? $"{value.DisplayName}: văzut doar după nume, fără SID. Nu este legat de alt cont doar pentru că numele seamănă."
                 : $"{value.DisplayName} · SID {value.Sid}" + (value.SidHistory.Count > 0 ? $" · istoric SID: {string.Join(", ", value.SidHistory)}" : ""));
-            if (value.Names.Count > 1) IdentityDetail.Add("Nume în timp (SID-ul rămâne cheia): " + string.Join(" → ", value.Names.Select(n => n.Name + (n.FirstSeenUtc.Length > 0 ? $" ({n.FirstSeenUtc[..16].Replace('T', ' ')})" : ""))));
+            if (value.Names.Count > 1) IdentityDetail.Add("Nume în timp (SID-ul rămâne cheia): " + string.Join(" → ", value.Names.Select(n => n.Name + (n.FirstSeenUtc.Length > 0 ? $" ({CaseClock.AtText(n.FirstSeenUtc)})" : ""))));
             if (value.Privileged) IdentityDetail.Add("Privilegiat: " + value.PrivilegedReason);
-            IdentityDetail.Add($"{value.Logons} autentificări reușite, {value.FailedLogons} eșuate · stații: {string.Join(", ", value.Hosts)} · între {value.FirstSeenUtc} și {value.LastSeenUtc}");
+            IdentityDetail.Add($"{RoText.Count(value.Logons, "autentificare reușită", "autentificări reușite")}, {RoText.Pronoun(value.FailedLogons, "eșuată", "eșuate")} · stații: {string.Join(", ", value.Hosts)} · {CaseClock.Between(Moment(value.FirstSeenUtc), Moment(value.LastSeenUtc))}");
             foreach (var s in rep.Sessions.Where(s => s.Sid == value.Key).Take(60))
-                IdentityDetail.Add($"Sesiune pe {s.Host} (LogonId {s.LogonId}, tip {s.LogonType}{(s.SourceIp.Length > 0 ? ", din " + s.SourceIp : "")}): {(s.StartUtc.Length > 0 ? s.StartUtc : "început necunoscut")} → {(s.EndUtc.Length > 0 ? s.EndUtc : "sfârșit necunoscut")}"
+                IdentityDetail.Add($"Sesiune pe {s.Host} (LogonId {s.LogonId}, tip {s.LogonType}{(s.SourceIp.Length > 0 ? ", din " + s.SourceIp : "")}): {When(s.StartUtc, "început necunoscut")} → {When(s.EndUtc, "sfârșit necunoscut")}"
                     + (s.Elevated ? " · cu privilegii speciale" : "") + $" · încredere {s.Confidence}" + (s.Note.Length > 0 ? $" · {s.Note}" : ""));
             foreach (var a in value.Activity.Take(300))
-                IdentityDetail.Add($"{(a.Utc.Length > 0 ? a.Utc : "fără oră")} · {a.Host} · {a.EventId} · {a.Text} · {a.EvidenceId} {a.Locator}");
+                IdentityDetail.Add($"{When(a.Utc, "fără oră")} · {a.Host} · {a.EventId} · {a.Text} · {a.EvidenceId} {a.Locator}");
             if (value.Activity.Count > 300 || value.ActivityTruncated) IdentityDetail.Add($"… lista este scurtată; toată activitatea este în Analysis/identity.json și în cronologie.");
         }
     }
