@@ -91,6 +91,7 @@ public class ControlReportFixesTests
     private static StationFacts Many(int n)
     {
         var f = Station();
+        StationFactCollector.ReadPolicyOverrides(f.Settings, (_, _) => StationFactCollector.Absent);   // the policy keys were read and hold nothing
         f.PasswordPolicy = new PasswordPolicy(n, TimeSpan.FromDays(n), TimeSpan.Zero, 0, n, TimeSpan.FromMinutes(n), TimeSpan.FromMinutes(30));
         for (int i = 0; i < n; i++)
         {

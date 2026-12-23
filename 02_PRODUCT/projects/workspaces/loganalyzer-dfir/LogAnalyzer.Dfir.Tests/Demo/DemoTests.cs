@@ -152,6 +152,18 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         Assert.All(rows, e => Assert.Contains("date sintetice", e.Summary));
     }
 
+    /// <summary>The typed history never writes an hour: beside the transcript, which does, the copy to the stick is not „nesigur”, and neither is the chain that holds it (review 2026-12-23).</summary>
+    [Fact]
+    public void The_copy_to_the_stick_is_as_sure_as_its_dated_proof()
+    {
+        var copy = Assert.Single(demo.Result.Findings, f => f.RuleId == "MEDIA-COPY-COMMAND");
+        Assert.Contains(copy.SupportingEvidence, e => demo.Result.Timeline.Any(t => t.Source == "PsReadLineHistory" && t.EvidenceId == e.EvidenceId && t.Locator == e.Locator));
+        Assert.Equal((StandardState.Supported, Confidence.High), (copy.Verification.State, copy.Confidence));
+        Assert.Equal(StandardState.Supported, Assert.Single(demo.Result.Findings, f => f.RuleId == "INCIDENT-CHAIN").Verification.State);
+        Assert.Contains("Posibil: comandă de arhivare", demo.PdfText);
+        Assert.DoesNotContain("Posibil, dar nesigur", demo.PdfText);
+    }
+
     /// <summary>What the seller reads out must be what the buyer sees.</summary>
     [Fact]
     public void The_numbers_in_the_sellers_guide_are_those_of_the_package()
@@ -162,7 +174,8 @@ public sealed class DemoTests(DemoFixture demo, ITestOutputHelper output) : ICla
         var guide = File.ReadAllText(Path.Combine(dir.FullName, "docs", "vanzare", "GHID_DEMONSTRATIE.md"));
         var found = demo.Result.Findings;
         int In(StandardState s) => found.Count(f => f.Verification.State == s);
-        var verdict = $"{In(StandardState.Verified)} coroborate, {In(StandardState.Supported)} susținute, {In(StandardState.Unproven)} nedemonstrată, {In(StandardState.Unknown)} nedeterminate";
+        var verdict = $"{In(StandardState.Verified)} coroborate, {In(StandardState.Supported)} susținute, {In(StandardState.Unproven)} nedemonstrată";
+        Assert.Equal(0, In(StandardState.Unknown));   // the report leaves out a state that no finding has, and the guide says that there is none
         Assert.Contains(verdict, demo.PdfText);
         Assert.Contains(verdict, guide);
         Assert.Contains($"{found.Count} constatări, dintre care {found.Count(f => f.Severity >= Severity.High)} de severitate ridicată", guide);

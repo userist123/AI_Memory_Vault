@@ -19,6 +19,9 @@ public class AirGapStationChecksTests
     private static ControlCheck CheckAt(LogAnalyzer.Core.Services.Edition.StationPosture posture, string id, params (string K, string V)[] settings)
     {
         var f = new StationFacts { Posture = posture };
+        // the policy keys were read and hold nothing
+        foreach (var k in new[] { "RDP.PolicyDenyTSConnections", "Firewall.Policy.Domain", "Firewall.Policy.Private", "Firewall.Policy.Standard", "Firewall.Policy.Public", "Privacy.PolicyCamera", "Privacy.PolicyMicrophone", "Time.PolicyType", "Time.PolicyNtpServer" })
+            f.Settings[k] = StationFactCollector.Absent;
         foreach (var (k, v) in settings) f.Settings[k] = v;
         return ControlEvaluator.Evaluate(f).Checks.Single(c => c.Id == id);
     }

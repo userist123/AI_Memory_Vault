@@ -10,8 +10,28 @@ public sealed class ControlPolicyOverrideTests
     private static ControlCheck Run(string id, params (string Key, string Value)[] settings)
     {
         var f = new StationFacts { CollectedUtc = DateTimeOffset.UtcNow, Posture = StationPosture.Standalone };
+        StationFactCollector.ReadPolicyOverrides(f.Settings, (_, _) => StationFactCollector.Absent);   // the collector writes every key; none holds a policy
         foreach (var (k, v) in settings) f.Settings[k] = v;
         return ControlEvaluator.Evaluate(f).Checks.Single(c => c.Id == id);
+    }
+
+    /// <summary>A policy key that is not in the facts was never read: the local value may be overridden by it, so nothing is conform and nothing is an accusation (review R13B, L3).</summary>
+    [Theory]
+    [InlineData("P06", "RDP.PolicyDenyTSConnections", "RDP.fDenyTSConnections=1", @"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services")]
+    [InlineData("P06", "RDP.PolicyDenyTSConnections", "RDP.fDenyTSConnections=0", @"SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services")]
+    [InlineData("P07", "Firewall.Policy.Public", "Firewall.Domain=activ;Firewall.Private=activ;Firewall.Public=activ", @"WindowsFirewall\PublicProfile")]
+    [InlineData("P07", "Firewall.Policy.Standard", "Firewall.Domain=activ;Firewall.Private=activ;Firewall.Public=activ", @"WindowsFirewall\StandardProfile")]
+    [InlineData("P19", "Privacy.PolicyCamera", "Privacy.Webcam=Deny;Privacy.Microphone=Deny", "LetAppsAccessCamera")]
+    [InlineData("P19", "Privacy.PolicyMicrophone", "Privacy.Webcam=Deny;Privacy.Microphone=Deny", "LetAppsAccessMicrophone")]
+    public void A_policy_key_that_was_not_read_leaves_the_check_undetermined_and_is_named(string id, string missing, string settings, string source)
+    {
+        var f = new StationFacts { CollectedUtc = DateTimeOffset.UtcNow, Posture = StationPosture.Standalone };
+        StationFactCollector.ReadPolicyOverrides(f.Settings, (_, _) => StationFactCollector.Absent);
+        Assert.True(f.Settings.Remove(missing), missing);
+        foreach (var kv in settings.Split(';')) f.Settings[kv.Split('=')[0]] = kv.Split('=')[1];
+        var c = ControlEvaluator.Evaluate(f).Checks.Single(x => x.Id == id);
+        Assert.True(c.Status == ControlStatus.Nedeterminat, c.Status + " " + c.Detail);
+        Assert.Contains(c.Evidence, e => e.Contains(source, StringComparison.Ordinal) && e.Contains("necitit", StringComparison.Ordinal));
     }
 
     [Theory]

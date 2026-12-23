@@ -23,6 +23,7 @@ public class ControlAuditTests
             PasswordPolicy = new PasswordPolicy(6, null, TimeSpan.Zero, 0, 0, TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(30)),
             AuditPolicy = AuditPolicy.Subcategories.Keys.ToDictionary(k => k, k => k == "Process Creation" ? AuditSetting.None : AuditSetting.Success | AuditSetting.Failure),
         };
+        StationFactCollector.ReadPolicyOverrides(f.Settings, (_, _) => StationFactCollector.Absent);   // the policy keys were read and hold nothing
         f.Accounts.Add(new LocalAccount("Administrator", "S-1-5-21-1-2-3-500", false, true, true, false, null, true, false, ""));
         f.Accounts.Add(new LocalAccount("Guest", "S-1-5-21-1-2-3-501", true, false, false, false, null, false, false, ""));
         f.Accounts.Add(new LocalAccount("ion", "S-1-5-21-1-2-3-1001", false, true, true, false, Start.AddDays(5), true, false, ""));
