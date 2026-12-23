@@ -45,7 +45,7 @@ namespace LogAnalyzer.UI.ViewModels
         private bool MayDecide(AuthSession s)
         {
             if (s.IsPrimaryAdmin) return true;
-            Status = "Refuzat: numai administratorul principal poate lua această hotărâre.";
+            Say(Place.Audit, "Refuzat: numai administratorul principal poate lua această hotărâre.");
             return false;
         }
 
@@ -55,32 +55,32 @@ namespace LogAnalyzer.UI.ViewModels
             if (Session is not { } s || !MayDecide(s)) return;
             var check = AuthApp.Service.CheckAccounts();
             ShowIntegrity(check);
-            if (!MayAccept) { Status = check.Ok ? "Nu este nimic de acceptat: lista conturilor corespunde jurnalului de audit." : Integrity; return; }
+            if (!MayAccept) { Say(Place.Audit, check.Ok ? "Nu este nimic de acceptat: lista conturilor corespunde jurnalului de audit." : Integrity); return; }
             var facts = check.Problem + "\n\n" + Differences(check);
             if (check.AuditBroken) facts += "\n\nSeparat de lista conturilor: jurnalul de audit rămâne rupt și după acceptare. Pentru el este butonul „Resigilează jurnalul de audit”.";
             var password = AskAuthority(new("Acceptați lista conturilor așa cum este acum?", facts,
                 $"Răspunderea este a administratorului principal, {Person(s)}. După acceptare, rolurile și cardurile din listă dau drepturi, iar hotărârea rămâne în jurnalul de audit pe numele dumneavoastră.",
                 "Accept pe răspunderea mea"));
-            if (password is null) { Status = "Nu s-a acceptat nimic: lista conturilor rămâne neconfirmată."; return; }
-            Report(AuthApp.Service.AcceptCurrentAccountsState(s, password, check.CurrentSha256), "Lista conturilor a fost acceptată, iar hotărârea este în jurnalul de audit.");
+            if (password is null) { Say(Place.Audit, "Nu s-a acceptat nimic: lista conturilor rămâne neconfirmată."); return; }
+            Report(Place.Audit, AuthApp.Service.AcceptCurrentAccountsState(s, password, check.CurrentSha256), "Lista conturilor a fost acceptată, iar hotărârea este în jurnalul de audit.");
         }
 
         /// <summary>The second decision, never taken together with the first: a broken audit is sealed again as it is now.</summary>
         [RelayCommand]
         private void ResealAudit()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Say(Place.Audit, licenseRefusal); return; }
             if (Session is not { } s || !MayDecide(s)) return;
             var check = AuthApp.Service.CheckAccounts();
             ShowIntegrity(check);
-            if (!MayReseal) { Status = "Jurnalul de audit nu este rupt: nu este nimic de resigilat."; return; }
+            if (!MayReseal) { Say(Place.Audit, "Jurnalul de audit nu este rupt: nu este nimic de resigilat."); return; }
             var password = AskAuthority(new("Resigilați jurnalul de audit așa cum este acum?",
                 $"Jurnalul de audit al autentificării: {check.Audit.Message}.\n\nCe s-a scris în el fără cheia aplicației nu se mai poate deosebi de restul. După resigilare jurnalul se verifică din nou ca întreg, iar locul rupturii rămâne scris în el."
                     + (check.Accepted ? "" : "\n\nLista conturilor nu este acceptată prin aceasta: pentru ea este butonul „Acceptă starea curentă a conturilor”."),
                 $"Răspunderea este a administratorului principal, {Person(s)}. Faceți întâi o copie a folderului {AuthDirectory}: este dovada a ceea ce s-a întâmplat.",
                 "Resigilez pe răspunderea mea"));
-            if (password is null) { Status = "Nu s-a resigilat nimic: jurnalul de audit rămâne rupt."; return; }
-            Report(AuthApp.Service.ResealAudit(s, password), "Jurnalul de audit a fost resigilat, iar hotărârea este scrisă în el.");
+            if (password is null) { Say(Place.Audit, "Nu s-a resigilat nimic: jurnalul de audit rămâne rupt."); return; }
+            Report(Place.Audit, AuthApp.Service.ResealAudit(s, password), "Jurnalul de audit a fost resigilat, iar hotărârea este scrisă în el.");
         }
     }
 }

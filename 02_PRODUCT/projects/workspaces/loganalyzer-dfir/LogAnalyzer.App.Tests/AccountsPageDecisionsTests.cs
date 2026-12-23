@@ -173,6 +173,62 @@ public sealed class AccountsPageDecisionsTests : IDisposable
     }
 
     [Fact]
+    public void The_answer_stands_beside_the_button_that_was_pressed_and_the_one_before_goes_away()
+    {
+        var page = Page();
+        var told = new List<string?>();
+        page.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        void Pressed(System.Windows.Input.ICommand command, string property, string starts)
+        {
+            told.Clear();
+            command.Execute(null);
+            Answered(property, starts);
+        }
+        void Answered(string property, string starts)
+        {
+            var answers = typeof(AuthViewModel).GetProperties().Where(p => p.Name.EndsWith("Answer", StringComparison.Ordinal)).ToDictionary(p => p.Name, p => (string)p.GetValue(page)!);
+            Assert.Equal(8, answers.Count);
+            Assert.StartsWith(starts, answers[property]);
+            Assert.Equal(page.Status, answers[property]);
+            Assert.All(answers.Where(a => a.Key != property), a => Assert.Equal("", a.Value));
+            Assert.Superset(answers.Keys.ToHashSet(), told.OfType<string>().ToHashSet());                                // the same words in another place are told too
+        }
+        Pressed(page.ToggleRoleCommand, nameof(page.AccountsAnswer), "Alegeți întâi contul din tabel.");
+        Pressed(page.CorrectPersonCommand, nameof(page.PersonNameAnswer), "Alegeți întâi contul din tabel.");
+        Pressed(page.ToggleCardDisabledCommand, nameof(page.CardAnswer), "Alegeți întâi contul și cardul");
+        Pressed(page.EnrollForMeCommand, nameof(page.OwnCardsAnswer), "Alegeți un card detectat.");
+        Pressed(page.AcceptIntegrityCommand, nameof(page.AuditAnswer), "Nu este nimic de acceptat");
+        page.NewAccount = @"CORP\maria"; page.NewPerson = "Maria Ionescu";
+        Pressed(page.CreateAccountCommand, nameof(page.NewAccountAnswer), @"Cont creat: CORP\maria");
+        told.Clear();
+        page.ChangePassword("a", "b", "c");
+        Answered(nameof(page.PasswordAnswer), "Parolele noi nu coincid.");
+    }
+
+    [Fact]
+    public void Each_button_has_its_answer_next_to_it_and_the_red_frame_comes_before_everything_that_can_be_pressed()
+    {
+        var elements = XDocument.Load(Path.Combine(Root(), "LogAnalyzer.App", "Views", "AuthView.xaml")).Descendants().ToList();
+        static string Of(XElement e, string a) => (string?)e.Attribute(a) ?? "";
+        foreach (var (button, answer) in new[]
+        {
+            ("{Binding DetectCardsCommand}", "OwnCardsAnswer"), ("{Binding EnrollForMeCommand}", "OwnCardsAnswer"), ("ChangePassword_Click", "PasswordAnswer"),
+            ("{Binding ToggleRoleCommand}", "AccountsAnswer"), ("{Binding ToggleAccountDisabledCommand}", "AccountsAnswer"), ("{Binding EnrollForSelectedCommand}", "AccountsAnswer"),
+            ("{Binding CorrectPersonCommand}", "PersonNameAnswer"), ("{Binding ToggleCardDisabledCommand}", "CardAnswer"), ("{Binding CreateAccountCommand}", "NewAccountAnswer"),
+            ("{Binding ImportCaCommand}", "TrustAnswer"), ("{Binding ImportCrlCommand}", "TrustAnswer"), ("{Binding AcceptIntegrityCommand}", "AuditAnswer"), ("{Binding ResealAuditCommand}", "AuditAnswer"),
+        })
+        {
+            var after = elements.SkipWhile(e => e.Name.LocalName != "Button" || Of(e, "Command") != button && Of(e, "Click") != button).Skip(1).ToList();
+            var between = after.TakeWhile(e => !Of(e, "Text").EndsWith("Answer}", StringComparison.Ordinal)).ToList();
+            Assert.Equal("{Binding " + answer + "}", Of(after[between.Count], "Text"));
+            Assert.All(between, e => Assert.Equal("Button", e.Name.LocalName));                                          // only the other buttons of the same row stand between them
+        }
+        int frame = elements.FindIndex(e => e.Name.LocalName == "Border" && Of(e, "Visibility").Contains("IntegrityBroken"));
+        Assert.InRange(frame, 1, elements.FindIndex(e => e.Name.LocalName == "Button"));
+        Assert.DoesNotContain(elements, e => Of(e, "Text") == "{Binding Status}");
+    }
+
+    [Fact]
     public void The_accounts_without_a_row_in_the_users_register_are_read_again_each_time_the_page_is_opened()
     {
         var path = Path.Combine(_dir, "users.json");

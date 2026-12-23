@@ -39,7 +39,33 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _currentUser = "";
         [ObservableProperty] private bool _isAdministrator;
         [ObservableProperty] private bool _isPrimaryAdmin;
+        /// <summary>The answer of the last button pressed. The page shows it beside that button, through one of the properties below.</summary>
         [ObservableProperty] private string _status = "";
+
+        // The page is longer than the screen: an answer under its title was not seen from the button that asked for it (T6-19).
+        private enum Place { None, OwnCards, Password, Accounts, PersonName, Card, NewAccount, Trust, Audit }
+        private Place _answeredAt;
+
+        public string OwnCardsAnswer => AnswerAt(Place.OwnCards);
+        public string PasswordAnswer => AnswerAt(Place.Password);
+        public string AccountsAnswer => AnswerAt(Place.Accounts);
+        public string PersonNameAnswer => AnswerAt(Place.PersonName);
+        public string CardAnswer => AnswerAt(Place.Card);
+        public string NewAccountAnswer => AnswerAt(Place.NewAccount);
+        public string TrustAnswer => AnswerAt(Place.Trust);
+        public string AuditAnswer => AnswerAt(Place.Audit);
+        private static readonly string[] Answers = [nameof(OwnCardsAnswer), nameof(PasswordAnswer), nameof(AccountsAnswer), nameof(PersonNameAnswer), nameof(CardAnswer),
+            nameof(NewAccountAnswer), nameof(TrustAnswer), nameof(AuditAnswer)];
+
+        private string AnswerAt(Place place) => _answeredAt == place ? Status : "";
+
+        /// <summary>The answer of a button, beside it; the answer of the button pressed before goes away.</summary>
+        private void Say(Place place, string answer)
+        {
+            _answeredAt = place;
+            Status = answer;
+            foreach (var name in Answers) OnPropertyChanged(name);
+        }
 
         // Offline update of the detection lists (signed data pack brought on a registered medium); administrator only.
         public string DataPackLine => "Liste de detecție folosite: " + LogAnalyzer.Dfir.Analysis.ShippedData.Description +
@@ -154,10 +180,11 @@ namespace LogAnalyzer.UI.ViewModels
             SelectedCard = Cards.FirstOrDefault(c => c.Thumbprint == chosen);
         }
 
-        private bool Report(AuthResult r, string ok)
+        private bool Report(Place place, AuthResult r, string ok)
         {
-            Status = r.Ok ? ok + (string.IsNullOrEmpty(r.Message) ? "" : " " + r.Message) : "Refuzat: " + r.Message;
+            Say(place, r.Ok ? ok + (string.IsNullOrEmpty(r.Message) ? "" : " " + r.Message) : "Refuzat: " + r.Message);
             Refresh();
+            if (!IsAdministrator && place != Place.Password) Say(Place.OwnCards, Status);   // who took his own administrator role away no longer sees the accounts: the answer stays on the page
             AuthApp.NotifyIfChanged();                              // an administrator can change his own role: the other open pages follow
             return r.Ok;
         }
@@ -170,48 +197,48 @@ namespace LogAnalyzer.UI.ViewModels
                 var found = await Task.Run(() => AuthApp.Cards.Enumerate());
                 Detected.Clear();
                 foreach (var c in found) Detected.Add(new DetectedCardRow(c, c.Certificate.Subject, c.Reader, c.SerialHex));
-                Status = found.Count == 0 ? "Niciun card cu certificat și cheie privată în cititor (un badge RFID doar cu UID nu este acceptat)." : $"Pe card: {RoText.Count(found.Count, "certificat", "certificate")}.";
+                Say(Place.OwnCards, found.Count == 0 ? "Niciun card cu certificat și cheie privată în cititor (un badge RFID doar cu UID nu este acceptat)." : $"Pe card: {RoText.Count(found.Count, "certificat", "certificate")}.");
             }
-            catch (CardException ex) { Status = LogAnalyzer.UI.Views.UiSentence.Start(ErrorText.Of(ex)); }
+            catch (CardException ex) { Say(Place.OwnCards, LogAnalyzer.UI.Views.UiSentence.Start(ErrorText.Of(ex))); }
         }
 
         /// <summary>Enrols the selected detected card for the signed-in user (a replacement or an additional card). The card signs a challenge (PIN prompt).</summary>
         [RelayCommand]
         private async Task EnrollForMeAsync()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
-            if (Session is not { } s || SelectedDetected is not { } d) { Status = "Alegeți un card detectat."; return; }
-            Status = "Introduceți PIN-ul în fereastra Windows / SafeNet…";
-            Report(await Task.Run(() => AuthApp.Service.EnrollCard(s, s.Account, d.Card, AuthApp.Cards)), "Card înrolat pentru contul dumneavoastră.");
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Say(Place.OwnCards, licenseRefusal); return; }
+            if (Session is not { } s || SelectedDetected is not { } d) { Say(Place.OwnCards, "Alegeți un card detectat."); return; }
+            Say(Place.OwnCards, "Introduceți PIN-ul în fereastra Windows / SafeNet…");
+            Report(Place.OwnCards, await Task.Run(() => AuthApp.Service.EnrollCard(s, s.Account, d.Card, AuthApp.Cards)), "Card înrolat pentru contul dumneavoastră.");
         }
 
         [RelayCommand]
         private async Task EnrollForSelectedAsync()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
-            if (Session is not { } s || SelectedAccount is not { } a || SelectedDetected is not { } d) { Status = "Alegeți un cont și un card detectat."; return; }
-            Status = "Utilizatorul introduce PIN-ul în fereastra Windows / SafeNet…";
-            Report(await Task.Run(() => AuthApp.Service.EnrollCard(s, a.Account, d.Card, AuthApp.Cards)), $"Card înrolat pentru {a.Account}.");
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Say(Place.Accounts, licenseRefusal); return; }
+            if (Session is not { } s || SelectedAccount is not { } a || SelectedDetected is not { } d) { Say(Place.Accounts, "Alegeți un cont și un card detectat."); return; }
+            Say(Place.Accounts, "Utilizatorul introduce PIN-ul în fereastra Windows / SafeNet…");
+            Report(Place.Accounts, await Task.Run(() => AuthApp.Service.EnrollCard(s, a.Account, d.Card, AuthApp.Cards)), $"Card înrolat pentru {a.Account}.");
         }
 
         [RelayCommand]
         private void CreateAccount()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Say(Place.NewAccount, licenseRefusal); return; }
             if (Session is not { } s) return;
-            if (Report(AuthApp.Service.CreateAccount(s, NewAccount, NewPerson, NewIsAdministrator ? AuthRole.Administrator : AuthRole.Operator), $"Cont creat: {NewAccount} (numai card + PIN)."))
+            if (Report(Place.NewAccount, AuthApp.Service.CreateAccount(s, NewAccount, NewPerson, NewIsAdministrator ? AuthRole.Administrator : AuthRole.Operator), $"Cont creat: {NewAccount} (numai card + PIN)."))
             { NewAccount = ""; NewPerson = ""; NewIsAdministrator = false; }
         }
 
         [RelayCommand]
         private void ToggleRole()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
-            if (Session is not { } s || SelectedAccount is not { } a) { Status = "Alegeți întâi contul din tabel."; return; }
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Say(Place.Accounts, licenseRefusal); return; }
+            if (Session is not { } s || SelectedAccount is not { } a) { Say(Place.Accounts, "Alegeți întâi contul din tabel."); return; }
             bool lower = a.Role == "administrator";
             if (!Agreed(a, lower ? $"Schimbați rolul contului {Named(a)} din administrator global în operator?\n\nNu va mai putea schimba conturile, registrele și setările."
                     : $"Schimbați rolul contului {Named(a)} din operator în administrator global?\n\nVa putea schimba conturile, registrele și setările.")) return;
-            Report(AuthApp.Service.SetRole(s, a.Account, lower ? AuthRole.Operator : AuthRole.Administrator), $"Contul {a.Account} are acum rolul de {(lower ? "operator" : "administrator global")}.");
+            Report(Place.Accounts, AuthApp.Service.SetRole(s, a.Account, lower ? AuthRole.Operator : AuthRole.Administrator), $"Contul {a.Account} are acum rolul de {(lower ? "operator" : "administrator global")}.");
         }
 
         [ObservableProperty] private string _correctedPerson = "";
@@ -220,40 +247,40 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void CorrectPerson()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
-            if (Session is not { } s || SelectedAccount is not { } a) { Status = "Alegeți întâi contul din tabel."; return; }
-            if (Report(AuthApp.Service.SetPerson(s, a.Account, CorrectedPerson), $"Numele persoanei pentru contul {a.Account} a fost corectat. O sesiune deja deschisă îl folosește de la următoarea autentificare.")) CorrectedPerson = "";
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Say(Place.PersonName, licenseRefusal); return; }
+            if (Session is not { } s || SelectedAccount is not { } a) { Say(Place.PersonName, "Alegeți întâi contul din tabel."); return; }
+            if (Report(Place.PersonName, AuthApp.Service.SetPerson(s, a.Account, CorrectedPerson), $"Numele persoanei pentru contul {a.Account} a fost corectat. O sesiune deja deschisă îl folosește de la următoarea autentificare.")) CorrectedPerson = "";
         }
 
         /// <summary>Taking an access away is a protective action: an expired licence never stops it. Giving it back is a write like any other.</summary>
         [RelayCommand]
         private void ToggleAccountDisabled()
         {
-            if (Session is not { } s || SelectedAccount is not { } a) { Status = "Alegeți întâi contul din tabel."; return; }
+            if (Session is not { } s || SelectedAccount is not { } a) { Say(Place.Accounts, "Alegeți întâi contul din tabel."); return; }
             bool disable = a.State == "activ";
-            if (!disable && !LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (!disable && !LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Say(Place.Accounts, licenseRefusal); return; }
             if (!Agreed(a, disable ? $"Dezactivați contul {Named(a)}?\n\nPersoana nu se mai poate autentifica, iar dacă lucrează acum în aplicație, sesiunea i se încheie."
                     : $"Reactivați contul {Named(a)}?\n\nPersoana se va putea autentifica din nou, cu rolul de {a.Role}.")) return;
-            Report(AuthApp.Service.SetAccountDisabled(s, a.Account, disable), $"Contul {a.Account} a fost {(disable ? "dezactivat" : "reactivat")}.");
+            Report(Place.Accounts, AuthApp.Service.SetAccountDisabled(s, a.Account, disable), $"Contul {a.Account} a fost {(disable ? "dezactivat" : "reactivat")}.");
         }
 
         /// <summary>As <see cref="ToggleAccountDisabled"/>: a lost card is disabled whatever the state of the licence.</summary>
         [RelayCommand]
         private void ToggleCardDisabled()
         {
-            if (Session is not { } s || SelectedAccount is not { } a || SelectedCard is not { } c) { Status = "Alegeți întâi contul și cardul din tabele."; return; }
+            if (Session is not { } s || SelectedAccount is not { } a || SelectedCard is not { } c) { Say(Place.Card, "Alegeți întâi contul și cardul din tabele."); return; }
             bool disable = c.State == "activ";
-            if (!disable && !LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
-            Report(AuthApp.Service.SetCardDisabled(s, a.Account, c.Thumbprint, disable), $"Cardul {c.ShortThumbprint} al contului {a.Account} a fost {(disable ? "dezactivat" : "reactivat")}.");
+            if (!disable && !LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Say(Place.Card, licenseRefusal); return; }
+            Report(Place.Card, AuthApp.Service.SetCardDisabled(s, a.Account, c.Thumbprint, disable), $"Cardul {c.ShortThumbprint} al contului {a.Account} a fost {(disable ? "dezactivat" : "reactivat")}.");
         }
 
         [RelayCommand]
         private void ImportCa()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Say(Place.Trust, licenseRefusal); return; }
             if (Session is not { } s) return;
             var dlg = new OpenFileDialog { Title = "Certificat CA al organizației (DER sau PEM)", Filter = "Certificate (*.cer;*.crt;*.pem;*.der)|*.cer;*.crt;*.pem;*.der|Toate fișierele|*.*" };
-            if (dlg.ShowDialog() == true) Report(AuthApp.Service.ImportTrustCertificate(s, File.ReadAllBytes(dlg.FileName), dlg.FileName), "Certificat CA importat.");
+            if (dlg.ShowDialog() == true) Report(Place.Trust, AuthApp.Service.ImportTrustCertificate(s, File.ReadAllBytes(dlg.FileName), dlg.FileName), "Certificat CA importat.");
         }
 
         /// <summary>No licence gate: a revocation list only takes accesses away, and with "refuse on missing CRL" a stale one would lock everybody out.</summary>
@@ -262,7 +289,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (Session is not { } s) return;
             var dlg = new OpenFileDialog { Title = "Listă de revocare (CRL, DER sau PEM) obținută offline", Filter = "CRL (*.crl;*.pem)|*.crl;*.pem|Toate fișierele|*.*" };
-            if (dlg.ShowDialog() == true) Report(AuthApp.Service.ImportCrl(s, File.ReadAllBytes(dlg.FileName), dlg.FileName), "CRL importat.");
+            if (dlg.ShowDialog() == true) Report(Place.Trust, AuthApp.Service.ImportCrl(s, File.ReadAllBytes(dlg.FileName), dlg.FileName), "CRL importat.");
         }
 
         /// <summary>The limits the service applies, read from it: what the page says about them stays true.</summary>
@@ -315,14 +342,14 @@ namespace LogAnalyzer.UI.ViewModels
         public void ChangePassword(string current, string next, string confirm)
         {
             if (Session is not { } s) return;
-            if (next != confirm) { Status = "Parolele noi nu coincid."; return; }
-            Report(AuthApp.Service.ChangePassword(s, current, next), "Parola a fost schimbată.");
+            if (next != confirm) { Say(Place.Password, "Parolele noi nu coincid."); return; }
+            Report(Place.Password, AuthApp.Service.ChangePassword(s, current, next), "Parola a fost schimbată.");
         }
 
         [RelayCommand]
         private void AcceptIntegrity()
         {
-            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Say(Place.Audit, licenseRefusal); return; }
             AcceptAccounts();
         }
 
