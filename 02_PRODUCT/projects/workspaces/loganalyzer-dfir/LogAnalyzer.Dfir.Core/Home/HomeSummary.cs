@@ -86,10 +86,10 @@ public static class HomeAggregator
         {
             (level, label) = top switch
             {
-                Severity.Critical => (AttentionLevel.Critical, "Atenție critică"),
-                Severity.High => (AttentionLevel.High, "Atenție ridicată"),
-                Severity.Medium => (AttentionLevel.Medium, "Atenție medie"),
-                _ => (AttentionLevel.Low, "Observații minore"),
+                Severity.Critical => (AttentionLevel.Critical, "Atenție critică în cazul deschis"),
+                Severity.High => (AttentionLevel.High, "Atenție ridicată în cazul deschis"),
+                Severity.Medium => (AttentionLevel.Medium, "Atenție medie în cazul deschis"),
+                _ => (AttentionLevel.Low, "Observații minore în cazul deschis"),
             };
             if (i.AnalysisState == OperationState.Partial) label += " (analiză parțială)";
         }
@@ -132,12 +132,12 @@ public static class HomeAggregator
 
     public static string VerificationLine(IReadOnlyDictionary<string, int> counts)
     {
-        int Get(StandardState s) => counts.TryGetValue(s.ToSpec(), out var n) ? n : 0;
-        int solid = Get(StandardState.Verified) + Get(StandardState.Supported);
-        int weak = Get(StandardState.Unproven) + Get(StandardState.Unknown) + Get(StandardState.NotAssessed);
-        int bad = Get(StandardState.Contradicted) + Get(StandardState.Rejected);
-        static string C(int n, string one, string many) => LogAnalyzer.Dfir.Language.RoText.Count(n, one, many);
-        return $"Verificare automată (nu externă): {C(solid, "susținută", "susținute")}, {C(weak, "nedovedită sau neevaluată", "nedovedite sau neevaluate")}, {C(bad, "contrazisă sau respinsă", "contrazise sau respinse")}.";
+        // the words and the numbers of the report and of the page of the case (VerificationReport.VerdictOrder and LineRomanian, which this library cannot refer to)
+        StandardState[] order = [StandardState.Verified, StandardState.Supported, StandardState.Unproven, StandardState.Unknown, StandardState.NotAssessed,
+            StandardState.Contradicted, StandardState.Rejected];
+        var parts = order.Select(s => (State: s, N: counts.GetValueOrDefault(s.ToSpec()))).Where(x => x.N > 0)
+            .Select(x => LogAnalyzer.Dfir.Analysis.StateLabels.RomanianCount(x.State, x.N)).ToList();
+        return "Verificare automată (nu externă): " + (parts.Count == 0 ? "nicio constatare de verificat." : string.Join(", ", parts) + ".");
     }
 
     private static (TrustState, string) TrustOf(HomeInputs i)
@@ -171,11 +171,11 @@ public static class HomeAggregator
             int weak = vc.GetValueOrDefault(StandardState.Unproven.ToSpec());
             if (bad > 0) steps.Add(bad == 1 ? "O constatare este contrazisă sau respinsă: nu o prezentați ca fapt."
                 : $"{LogAnalyzer.Dfir.Language.RoText.Count(bad, "constatare", "constatări")} sunt contrazise sau respinse: nu le prezentați ca fapte.");
-            else if (weak > 0) steps.Add(weak == 1 ? "O constatare este nedovedită: căutați probe suplimentare."
-                : $"{LogAnalyzer.Dfir.Language.RoText.Count(weak, "constatare", "constatări")} sunt nedovedite: căutați probe suplimentare.");
+            else if (weak > 0) steps.Add(weak == 1 ? "O constatare este nedemonstrată: căutați probe suplimentare."
+                : $"{LogAnalyzer.Dfir.Language.RoText.Count(weak, "constatare", "constatări")} sunt nedemonstrate: căutați probe suplimentare.");
         }
         var holes = i.Coverage.Gaps;
-        if (holes.Count > 0) steps.Add("Completați sursele lipsă sau parțiale: " + string.Join(", ", holes.Take(4).Select(h => h.Family)) + (holes.Count > 4 ? $" și încă {holes.Count - 4}" : "") + ".");
+        if (holes.Count > 0) steps.Add("Completați sursele lipsă sau parțiale: " + string.Join(", ", holes.Take(4).Select(h => h.Family)) + (holes.Count > 4 ? " și altele (vezi „Surse lipsă sau incomplete” în caz)" : "") + ".");
         if (i.ScopeNote is { Length: > 0 }) steps.Add("Confirmați scopul cazului (acum: " + i.ScopeNote + ").");
         if (i.ReadOnly) steps.Add("Cazul este deschis doar pentru citire; nu se pot adăuga probe sau rula analize.");
         if (steps.Count == 0) steps.Add("Nicio acțiune urgentă; păstrați cazul și lanțul de custodie.");

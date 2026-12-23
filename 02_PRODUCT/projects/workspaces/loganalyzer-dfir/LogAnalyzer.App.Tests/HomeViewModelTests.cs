@@ -68,6 +68,24 @@ public sealed class HomeViewModelTests : IDisposable
         }
     }
 
+    /// <summary>T5-13: „Caz deschis: …” leaves with the case it is about. No window and no Dispatcher: only the rule.</summary>
+    [Fact]
+    public void The_line_of_an_opened_case_goes_when_another_case_is_shown()
+    {
+        var vm = (HomeViewModel)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(HomeViewModel));
+        var forget = typeof(HomeViewModel).GetMethod("ForgetStatusOfAnotherCase", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        void Show(string root) => forget.Invoke(vm, [root]);
+        Show("a");                     // the first case shown
+        vm.OpenStatus = "Caz deschis: A.";
+        Show("a");
+        Assert.Equal("Caz deschis: A.", vm.OpenStatus);
+        Show("b");
+        Assert.Equal("", vm.OpenStatus);
+        vm.OpenStatus = "Caz deschis: B.";
+        Show("");                      // no case shown any more
+        Assert.Equal("", vm.OpenStatus);
+    }
+
     [Fact]
     public async Task Role_intents_navigate_with_their_source_and_a_disabled_intent_only_explains_itself()
     {

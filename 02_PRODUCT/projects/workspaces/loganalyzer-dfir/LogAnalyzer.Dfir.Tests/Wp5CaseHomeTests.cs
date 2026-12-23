@@ -582,8 +582,20 @@ public sealed class Wp5CaseHomeTests : IDisposable
         Assert.Contains("nedeterminat", HomeAggregator.Build(Inputs(new() { [Severity.High] = 1 })).Found);
         var counts = VerificationReport.CountVerdicts([StandardState.Supported, StandardState.Unproven, StandardState.Contradicted]);
         var h = HomeAggregator.Build(Inputs(new() { [Severity.High] = 3 }, verification: counts));
-        Assert.Contains("1 susținută, 1 nedovedită sau neevaluată, 1 contrazisă sau respinsă", h.Found);
+        Assert.Contains("1 susținută, 1 nedemonstrată, 1 contrazisă", h.Found);
         Assert.Contains(h.NextSteps, s => s.Contains("O constatare este contrazisă sau respinsă"));
+    }
+
+    /// <summary>T5-14: Home counts with the words of the report and of the page of the case (<c>VerificationReport.BannerRomanian</c>).</summary>
+    [Fact]
+    public void Home_counts_the_findings_with_the_four_words_of_the_report()
+    {
+        var counts = VerificationReport.CountVerdicts([.. Enumerable.Repeat(StandardState.Verified, 4), .. Enumerable.Repeat(StandardState.Supported, 10),
+            StandardState.Unproven, .. Enumerable.Repeat(StandardState.Unknown, 4)]);
+        var h = HomeAggregator.Build(Inputs(new() { [Severity.High] = 19 }, verification: counts));
+        Assert.Contains(VerificationReport.LineRomanian(counts)["Verificare: ".Length..], h.Found);
+        Assert.Contains("4 coroborate, 10 susținute, 1 nedemonstrată, 4 nedeterminate", h.Found);
+        Assert.Contains(h.NextSteps, s => s.StartsWith("O constatare este nedemonstrată", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -617,7 +629,7 @@ public sealed class Wp5CaseHomeTests : IDisposable
         Assert.Equal(TrustState.Intact, h.TrustState);
         Assert.Contains("2 constatări", h.Found);
         Assert.Contains("titlu F-0001", h.Found);
-        Assert.Contains("1 susținută, 1 nedovedită", h.Found);
+        Assert.Contains("1 susținută, 1 nedemonstrată", h.Found);
         Assert.Contains("Acoperire: Minimă", h.CoverageLine);
     }
 }

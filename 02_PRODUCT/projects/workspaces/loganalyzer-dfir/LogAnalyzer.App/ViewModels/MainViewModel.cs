@@ -293,7 +293,7 @@ namespace LogAnalyzer.UI.ViewModels
             FilterHigh = true;
             FilterMedium = true;
             FilterInfo = true;
-            StatusMessage = "Filtrele au fost resetate.";
+            StatusMessage = FiltersResetLine;
         }
 
         [RelayCommand]
@@ -672,6 +672,7 @@ namespace LogAnalyzer.UI.ViewModels
 
             IssuesView = CollectionViewSource.GetDefaultView(DetectedIssues);
             IssuesView.Filter = FilterIssues;
+            OrderIssues(IssuesView);
 
             // Initialize Threat Hunting command center components
             InitializeProcessTree();
