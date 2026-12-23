@@ -14,7 +14,7 @@ public class Wp11ContractTests
     [
         "SMB-ADMIN-SHARE", "SMB-SHARE-PERMS-CHANGED", "ACCOUNT-CREATED", "ACCOUNT-ADDED-PRIVILEGED-GROUP", "ACCOUNT-CREATED-THEN-USED",
         "REMOTE-RDP-INTERNAL", "RDP-SESSIONS", "REMOTE-WINRM", "REMOTE-PSEXEC", "REMOTE-SSH", "SECURITY-AGENT-STOPPED", "VSS-SNAPSHOT-DELETED",
-        "DNS-RARE-DOMAIN", "DNS-SERVER-CHANGED", "REMOTE-TOOL-PRESENT", "REMOTE-TOOL-EXECUTED", "DISCOVERY-BURST",
+        "DNS-RARE-DOMAIN", "DNS-SERVER-CHANGED", "REMOTE-TOOL-PRESENT", "REMOTE-TOOL-LISTED", "REMOTE-TOOL-EXECUTED", "DISCOVERY-BURST",
         "KERBEROAST-RC4", "ASREP-ROAST", "ADCS-SAN", "NTLM-RELAY-MACHINE", "EDR-WFP-BLOCK", "DEF-HISTORY-ONLY", "WSEARCH-GATHER-ONLY", "SMB-SERVER-AUTH-FAIL", "SMB-CLIENT-SHARE-DENIED",
     ];
 
@@ -39,6 +39,7 @@ public class Wp11ContractTests
         Row("SystemConfig", 12, f: [("Interface", "{A}"), ("NameServer", "10.0.0.1")]),
         Row("SystemConfig", 13, f: [("Interface", "{A}"), ("NameServer", "8.8.8.8")]),
         Row("Amcache", 14, "teamviewer.exe", @"C:\Users\bob\Downloads\TeamViewer.exe", "abc"),
+        Row("Amcache", 15, "AnyViewer.exe", @"C:\Program Files (x86)\AnyViewer\AnyViewer.exe"),
         Row("Prefetch", 15, "ANYDESK.EXE", @"C:\Program Files (x86)\AnyDesk\AnyDesk.exe", f: [("RunCount", "2")]),
         Sec(4688, 16, ("NewProcessName", @"C:\Windows\System32\whoami.exe"), ("CommandLine", "whoami /all"), ("SubjectUserName", "bob")),
         Sec(4688, 16.1, ("NewProcessName", @"C:\Windows\System32\nltest.exe"), ("CommandLine", "nltest /dclist:corp"), ("SubjectUserName", "bob")),

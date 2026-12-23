@@ -183,6 +183,7 @@ public sealed class MissingEvidenceTextsTests
         Ce s-a șters cu adevărat și dacă există o copie (Coșul de reciclare, copii de siguranță, copii umbră).
         Tipul dispozitivului (tastatură, telefon), transferurile Bluetooth.
         Tipăririle făcute (PrintService 307), segmentul de rețea al imprimantei.
+        Programul care a pus driverul pe stație, contul și data.
         Trafic efectiv al programului (firewall 5156, SRUM).
         Traficul în fereastră, BSSID-ul, adaptorul și cine l-a activat.
         Un EDR sau Sysmon care înregistrează procesele în alt jurnal.

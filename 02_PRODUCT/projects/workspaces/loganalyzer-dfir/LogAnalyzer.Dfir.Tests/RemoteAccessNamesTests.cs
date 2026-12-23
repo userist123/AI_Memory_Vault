@@ -1,0 +1,135 @@
+using System.Text.Json;
+using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Language;
+using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Profile;
+using Xunit;
+using Xunit.Abstractions;
+using static LogAnalyzer.Dfir.Tests.W11;
+
+namespace LogAnalyzer.Dfir.Tests;
+
+/// <summary>REMOTE-TOOL-LISTED: a program recognised by file name in the public list LOLRMM, when the curated catalogue does not have it. Low and „de verificat”, never beside a finding of the curated tools about the same program.</summary>
+public class RemoteAccessNamesTests(ITestOutputHelper output)
+{
+    private const string Commit = "0123456789abcdef0123456789abcdef01234567", Path1 = @"C:\Program Files (x86)\AnyViewer\AnyViewer.exe";
+
+    private static List<Finding> Remote(ProcedureProfile? profile, params TimelineEvent[] rows) => Run(rows, profile).Where(f => f.RuleId.StartsWith("REMOTE-TOOL-", StringComparison.Ordinal)).ToList();
+    private static List<Finding> Remote(params TimelineEvent[] rows) => Remote(null, rows);
+    private static string List(string tools, string commit = Commit, string date = "2026-12-20") => "{\"commit\":\"" + commit + "\",\"date\":\"" + date + "\",\"tools\":{" + tools + "}}";
+    private static string Tool(string name, params string[] files) => $"{JsonSerializer.Serialize(name)}:{JsonSerializer.Serialize(files)}";
+
+    [Fact]
+    public void The_shipped_list_has_no_curated_tool_and_no_ordinary_program()
+    {
+        var list = RemoteAccessNames.Parse(ShippedData.ReadEmbedded(RemoteAccessNames.FileName));
+        Assert.True(list.Count > 100, $"{list.Count}");
+        Assert.Equal("20 decembrie 2026", list.DateText);
+        Assert.Equal("AnyViewer", list.ToolOf(Path1));
+        Assert.Equal("AnyViewer", list.ToolOf("ANYVIEWER.EXE"));
+        foreach (var t in Wp11Data.Default.Tools.Tools)
+            foreach (var file in t.Executables.Concat(t.ConditionalExecutables)) Assert.Null(list.ToolOf(file));
+        foreach (var name in new[] { "agent", "client", "service", "setup", "update", "helper", "launcher", "server", "host", "remote", "ssh", "mstsc", "msra", "quickassist", "psexec", "svchost", "explorer", "dwm",
+                     "chrome", "msedge", "firefox", "outlook", "winword", "excel", "teams", "ms-teams", "zoom", "webex", "webexmta", "atmgr", "skype", "slack", "acrobat", "acrord32", "putty", "plink", "winscp", "filezilla", "code",
+                     "yandexdisk", "onedrive", "googledrivefs", "dropbox", "nvda", "ninite", "7zfm", "vlc", "notepad++", "iperius", "netviewer", "rdclient", "remoteview", "connect", "goto", "tailscale", "netbird", "parsecd", "veyon-master" })
+            Assert.Null(list.ToolOf(name + ".exe"));
+    }
+
+    [Fact]
+    public void A_listed_program_is_low_and_to_be_verified_whether_only_present_or_also_run()
+    {
+        var present = Assert.Single(Remote(Row("Amcache", 0, "anyviewer.exe", Path1)));
+        Assert.Equal(("REMOTE-TOOL-LISTED", Severity.Low, SemanticType.Presence), (present.RuleId, present.Severity, present.SemanticType));
+        Assert.Equal("Programul AnyViewer apare în lista publică LOLRMM a uneltelor de acces la distanță", present.Title);
+                Assert.Contains("De verificat: programul este recunoscut numai după numele fișierului (anyviewer.exe)", present.Description);
+        Assert.Contains("lista nu spune că programul este dăunător", present.Description);
+        Assert.Equal("Pe 1 octombrie 2026, la ora 10:00, există programul „AnyViewer”, care apare în lista publică LOLRMM a uneltelor de acces la distanță; urmele nu arată că a fost pornit.", PlainStory.Tell(present, null, TimeZoneInfo.Utc));
+
+        var ran = Assert.Single(Remote(Row("Amcache", 0, "anyviewer.exe", Path1), Row("Prefetch", 5, "ANYVIEWER.EXE", Path1), Row("ShimCache", -90_000, "", Path1),
+            Sec(4688, 9, ("NewProcessName", Path1), ("CommandLine", "x"), ("SubjectUserName", "user"))));
+        Assert.Equal((Severity.Low, SemanticType.Execution), (ran.Severity, ran.SemanticType));
+        Assert.Equal("A fost pornit programul „AnyViewer”, care apare în lista publică LOLRMM a uneltelor de acces la distanță; de verificat dacă folosirea lui este aprobată", ran.PlainWhat);
+        Assert.Equal((T0, T0.AddMinutes(9)), (ran.FirstSeenUtc!.Value.UtcDateTime, ran.LastSeenUtc!.Value.UtcDateTime));   // the time of a ShimCache entry is that of the file
+        Assert.Equal(3, ran.SupportingEvidence.Count);
+        output.WriteLine(present.Description);
+        output.WriteLine(ran.Description);
+    }
+
+    [Fact]
+    public void A_service_is_read_with_its_wrapper_and_other_rows_with_the_name_say_nothing()
+    {
+        Assert.Equal("REMOTE-TOOL-LISTED", Assert.Single(Remote(Sys(7045, 0, "Service Control Manager", ("ServiceName", "x"), ("ImagePath", "\"" + Path1 + "\" -service")))).RuleId);
+        Assert.Equal("REMOTE-TOOL-LISTED", Assert.Single(Remote(Sys(7045, 0, "Service Control Manager", ("ServiceName", "x"), ("ImagePath", "cmd.exe /c \"" + Path1 + "\"")))).RuleId);
+        Assert.Empty(Remote(Row("Amcache", 0, "viewer.exe", @"C:\Program Files\AnyViewer.exe\viewer.exe"), Row("Amcache", 0, "myanyviewer.exe", @"C:\x\myanyviewer.exe"), Row("FileSystem", 0, "", Path1)));
+    }
+
+    [Fact]
+    public void A_curated_tool_is_never_said_twice_and_a_listed_one_does_not_raise_it()
+    {
+        Assert.Equal("REMOTE-TOOL-PRESENT", Assert.Single(Remote(Row("Amcache", 0, "anydesk.exe", @"C:\Program Files (x86)\AnyDesk\AnyDesk.exe"))).RuleId);
+        var both = Remote(Row("Amcache", 0, "anydesk.exe", @"C:\Program Files (x86)\AnyDesk\AnyDesk.exe"), Row("Amcache", 5, "anyviewer.exe", Path1));
+        Assert.Equal(["REMOTE-TOOL-LISTED", "REMOTE-TOOL-PRESENT"], both.Select(f => f.RuleId).Order());
+        Assert.All(both, f => Assert.Equal(Severity.Low, f.Severity));   // two curated tools within 24 h are Medium
+        // a program the curated catalogue learns later (a data pack) is left to it
+        var learned = new RemoteToolRow { Id = "x", Name = "AnyViewer", Aliases = ["anyviewer"], Executables = ["anyviewer.exe"] };
+        var data = new Wp11Data { Agents = Wp11Data.Default.Agents, Lists = Wp11Data.Default.Lists, Tools = new() { Tools = [.. Wp11Data.Default.Tools.Tools, learned] } };
+        Assert.Equal("REMOTE-TOOL-PRESENT", Assert.Single(Run([Row("Amcache", 0, "anyviewer.exe", Path1)], data: data)).RuleId);
+    }
+
+    [Fact]
+    public void A_program_approved_in_the_profile_is_informative_only_where_the_approval_covers_it()
+    {
+        var approved = Assert.Single(Remote(ProfileWithSoftware(("AnyViewer", "Exemplu SRL", "", "")), Row("Amcache", 0, "anyviewer.exe", Path1)));
+        Assert.Equal(Severity.Info, approved.Severity);
+        Assert.EndsWith("(aprobat în profil)", approved.Title);
+        Assert.Equal(Severity.Low, Assert.Single(Remote(ProfileWithSoftware(("AnyViewer", "Exemplu SRL", "", "")), Row("Amcache", 0, "anyviewer.exe", @"C:\Users\user\Downloads\AnyViewer.exe"))).Severity);
+    }
+
+    [Fact]
+    public void Hostile_paths_are_shown_harmless_and_a_flood_of_rows_cites_a_few()
+    {
+        var rows = Enumerable.Range(0, 3_000).Select(i => Row("Amcache", i, "anyviewer.exe", "C:\\" + new string('a', 5_000) + i + "\u202E\n\0\\AnyViewer.exe")).ToArray();
+        var f = Assert.Single(Remote(rows));
+        Assert.True(f.Description.Length < 4_000, $"{f.Description.Length}");
+        foreach (var text in new[] { f.Title, f.PlainWhat, f.Description, f.File }) Assert.DoesNotContain(text, c => char.IsControl(c) || c == '\u202E');
+        Assert.True(f.SupportingEvidence.Count <= 14);
+    }
+
+    public static TheoryData<string, string> Refused() => new()
+    {
+        { List(Tool("A\u202Eb", "anyviewer.exe")), "caractere ascunse" },
+        { List(Tool(new string('a', 10_000), "anyviewer.exe")), "prea lung" },
+        { List(Tool("A", new string('a', 10_000) + ".exe")), "nume simplu de program" },
+        { List(Tool("A", @"C:\x\anyviewer.exe")), "nume simplu de program" },
+        { List(Tool("A", "anyviewer*.exe")), "nume simplu de program" },
+        { List(Tool("A", "anyviewer.dll")), "nume simplu de program" },
+        { List(Tool("A", "any\u0007viewer.exe")), "nume simplu de program" },
+        { List(Tool("A", "")), "nume simplu de program" },
+        { List("\"A\":[1]"), "nume simplu de program" },
+        { List(Tool("A", "abc1.exe")), "prea scurt sau prea obișnuit" },
+        { List(Tool("A", "Agent.exe")), "prea scurt sau prea obișnuit" },
+        { List(Tool("A", "anyviewer.exe") + "," + Tool("B", "ANYVIEWER.EXE")), "de două ori" },
+        { List("\"A\":\"anyviewer.exe\""), "nu are fișiere" },
+        { List(""), "nicio unealtă" },
+        { List(Tool("A", "anyviewer.exe"), commit: "main"), "versiunea listei" },
+        { List(Tool("A", "anyviewer.exe"), date: "20.12.2026"), "data listei" },
+        { "{\"commit\":\"" + Commit + "\",\"date\":\"2026-12-20\"}", "uneltele lipsesc" },
+        { "[]", "versiunea listei" },
+    };
+
+    [Theory, MemberData(nameof(Refused))]
+    public void A_list_the_generator_could_not_have_written_is_refused_whole_and_said(string json, string reason)
+    {
+        Assert.Contains(reason, Assert.Throws<FormatException>(() => RemoteAccessNames.Parse(json)).Message);
+        var gap = RemoteAccessNames.Gap(() => RemoteAccessNames.Parse(json))!;
+        Assert.Equal(("Lista uneltelor de acces la distanță (LOLRMM)", EvidenceStatus.Failed), (gap.Artifact, gap.Status));
+        Assert.StartsWith("lista din program nu a putut fi citită: ", gap.Reason);
+    }
+
+    [Fact]
+    public void A_list_that_can_be_read_leaves_no_gap_and_damaged_JSON_does()
+    {
+        Assert.Null(RemoteAccessNames.Gap());
+        Assert.NotNull(RemoteAccessNames.Gap(() => RemoteAccessNames.Parse("{\"commit\":")));
+    }
+}

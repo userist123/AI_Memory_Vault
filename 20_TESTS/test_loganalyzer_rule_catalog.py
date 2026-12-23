@@ -19,6 +19,7 @@ PRODUCERS = [
     ANALYSIS / "BitLockerAudit.cs",
     ANALYSIS / "WindowsUpdateAudit.cs",
     ANALYSIS / "HostsFileRules.cs",
+    ANALYSIS / "KnownDriverFindings.cs",
     ROOT / "LogAnalyzer.Response/Containment/ProcessContainmentService.cs",
 ]
 CATALOG = ANALYSIS / "RuleContracts.cs"

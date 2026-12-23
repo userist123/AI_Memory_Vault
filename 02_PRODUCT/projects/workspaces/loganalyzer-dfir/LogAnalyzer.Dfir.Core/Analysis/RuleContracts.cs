@@ -40,6 +40,10 @@ public static class RuleContracts
     private static RuleContract L(string id, string meaning, string[] limits, string[] missing, string[] steps) =>
         R(id, "LogAnalyzer.Dfir.Analysis.LocalSecurityAudit", SemanticType.Configuration, meaning, limits, missing, steps);
 
+    private const string DriverListLimit = "Se compară numai driverele care au o amprentă în caz (inventarul Amcache, Sysmon 6, fișierele cazului); despre un driver fără amprentă nu se spune nimic. Lista este cea din data scrisă în constatare: un driver adăugat mai târziu nu este recunoscut.",
+        DriverPrintLimit = "Amprenta din Amcache acoperă numai primii 31 MB (31.457.280 de octeți) ai fișierului: un driver mai mare nu este recunoscut după ea.",
+        DriverMissing = "Programul care a pus driverul pe stație, contul și data.";
+
     private static readonly string[] SnapshotLimit = ["Arată starea la colectare (instantaneu), nu de când este așa și nici cine a setat-o."];
 
     public static IReadOnlyList<RuleContract> All => LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled ? Signed : UnitRecord.Value;
@@ -68,6 +72,14 @@ public static class RuleContracts
             ["Instalarea nu înseamnă că serviciul a pornit sau a făcut ceva.", "Locațiile în care utilizatorii pot scrie sunt folosite și de software legitim."],
             ["Pornirile serviciului (System 7036), Prefetch pentru binar, semnătura binarului."],
             ["Verificați semnătura și hash-ul binarului.", "Verificați cine a instalat serviciul (cont din eveniment)."]),
+        R("DRIVER-KNOWN-VULNERABLE", "LogAnalyzer.Dfir.Analysis.KnownDriverFindings", SemanticType.Presence, "Amprenta unui driver din caz este în lista publică LOLDrivers, la driverele vulnerabile: produse de obicei legitime, cu o greșeală de care se poate folosi cine are deja drepturi de administrator.",
+            [DriverListLimit, DriverPrintLimit, "Prezența sau încărcarea driverului nu arată că greșeala lui a fost folosită și nici cine l-a pus pe stație; multe programe ale producătorilor de calculatoare lasă astfel de drivere."],
+            [DriverMissing],
+            ["Aflați ce program a pus driverul (folderul, semnătura, evenimentul System 7045) și dacă acel program mai este folosit.", "Cereți producătorului versiunea corectată a programului sau dezinstalați-l dacă nu mai este necesar.", "Verificați ce s-a oprit pe stație după încărcarea driverului, mai ales antivirusul."]),
+        R("DRIVER-KNOWN-MALICIOUS", "LogAnalyzer.Dfir.Analysis.KnownDriverFindings", SemanticType.Presence, "Amprenta unui driver din caz este în lista publică LOLDrivers, la driverele rău intenționate: fișiere folosite de atacatori, nu produse cu o greșeală.",
+            [DriverListLimit, DriverPrintLimit, "Prezența fișierului nu arată că a fost încărcat, iar încărcarea nu arată ce a făcut driverul și nici cine l-a pus pe stație."],
+            [DriverMissing],
+            ["Nu ștergeți fișierul: păstrați-l ca probă și anunțați un specialist.", "Aflați cine a instalat driverul (System 7045, Security 4697) și ce programe au mai pornit atunci.", "Căutați aceeași amprentă pe alte stații."]),
         R("PERSIST-TASK", Corr, SemanticType.Configuration, "A fost creată o activitate planificată care indică un script sau o locație în care utilizatorii pot scrie.",
             ["Crearea nu înseamnă că activitatea planificată a rulat."],
             ["Rulările activității planificate (TaskScheduler 200/201) și Prefetch pentru executabil."],
@@ -370,6 +382,11 @@ public static class RuleContracts
             ["Prezența unui artefact nu dovedește execuția sau o sesiune.", "Lista aplicațiilor este o listă de date; o aplicație necunoscută ei nu este semnalată.", "Programele aprobate în profil apar doar informativ; o aprobare doar pe nume acoperă numai rulările și serviciile din Program Files și Windows de pe discul de sistem, în afara subfolderelor în care poate scrie utilizatorul; orice altă rulare sau serviciu are gravitate medie (un artefact doar de prezență, de exemplu Amcache, rămâne informativ).", "Identificarea este după nume (fișier, serviciu, domeniu DNS), nu după semnătură; o interogare DNS arată că stația a căutat domeniul, nu că unealta este instalată."],
             ["Artefacte de execuție (Prefetch, BAM, 4688, Sysmon 1), jurnalele propriei unelte, conexiunile de rețea."],
             ["Verificați dacă unealta este aprobată și instalată de organizație.", "Căutați artefacte de execuție și sesiuni în jurnalele uneltei."]),
+        R("REMOTE-TOOL-LISTED", W11, SemanticType.Presence, "Numele unui program din caz este în lista publică LOLRMM a uneltelor de acces și administrare de la distanță, iar unealta nu este în catalogul propriu al aplicației. Gravitate scăzută, și când programul a fost pornit.",
+            ["Programul este recunoscut numai după numele fișierului: alt program poate avea același nume, iar unul redenumit nu este recunoscut.", "Au fost păstrate din listă numai numele care spun unealta; numele obișnuite (agent.exe, client.exe) și programele cu alt rost au fost lăsate afară, deci lipsa constatării nu arată că nu există o astfel de unealtă.",
+             "Prezența sau pornirea programului nu arată o sesiune și nici cine s-a conectat; unealta nu se numără la regula despre două unelte pe aceeași stație."],
+            ["Jurnalele propriei unelte (sesiuni, parteneri), conexiunile de rețea, contul care a pornit-o."],
+            ["Verificați dacă unealta este aprobată și instalată de organizație.", "Verificați semnătura digitală a fișierului, ca să fie sigur că este unealta cu acest nume."]),
         R("REMOTE-TOOL-EXECUTED", W11, SemanticType.Execution, "Un artefact de execuție sau o sesiune din jurnalul propriu al uneltei (AnyDesk, TeamViewer, ScreenConnect) arată că o aplicație de acces de la distanță a rulat. Gravitate ridicată; o unealtă aprobată în profil care are o sesiune de intrare acceptată de la un ID/IP din afara profilului are gravitate medie („de verificat”), la fel RustDesk aprobat cu o conexiune de intrare de la o adresă din afara profilului (acceptarea nu reiese din jurnalul lui) și o unealtă aprobată doar într-o cale când cazul are numai jurnalul ei de sesiune, fără calea programului; Quick Assist rulat din locul lui normal (System32, WindowsApps) are gravitate medie, iar o unealtă aprobată doar pe nume care rulează din afara Program Files / Windows are gravitate medie.",
             ["Jurnalele de sesiune pot fi falsificate sau șterse de cine are acces la stația analizată: o sesiune din ele este dovadă de folosire cu încredere Medie, iar absența lor nu dovedește absența sesiunilor; AnyDesk și TeamViewer scriu ora locală a stației, RustDesk scrie decalajul față de UTC pe fiecare rând.", "Lista uneltelor este o listă de date; software aprobat în profil este doar informativ (aprobat în profil).",
              "O copie portabilă într-o altă cale decât cea aprobată în profil nu este considerată aprobată."],

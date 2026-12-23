@@ -891,6 +891,14 @@ public sealed class InvestigationPipeline
             var updates = WindowsUpdateAudit.Evaluate(r.Timeline, collectedAt, ws.Info.Host, () => $"F-{++updNo:D4}");
             found.AddRange(updates.Findings); r.Gaps.AddRange(updates.Gaps);
         });
+        // the drivers whose fingerprint is in the public list LOLDrivers (Amcache, Sysmon 6, the files of the case)
+        Optional(r, ws, "Driverele cunoscute ca periculoase", KnownDriverFindings.Lost, () =>
+        {
+            int drvNo = LiveStateAnalyzer.MaxFindingNo(found);
+            var drivers = KnownDriverFindings.Evaluate(ws.LoadEvidence(), r.Timeline, ws.Info.Host, () => $"F-{++drvNo:D4}");
+            found.AddRange(drivers.Findings); r.Gaps.AddRange(drivers.Gaps);
+        });
+        if (RemoteAccessNames.Gap() is { } unreadList) r.Gaps.Add(unreadList);   // the list behind REMOTE-TOOL-LISTED
         foreach (var live in ws.LoadEvidence().Where(e => e.SourceType == "live_snapshot"))
         {
             if (!ws.TryFullPath(live.StoredPath, out var liveFull)) { r.Gaps.Add(OutsideCaseGap(ws, live)); continue; }
