@@ -47,10 +47,27 @@ namespace LogAnalyzer.UI.Tests
             var assessment = new ExplainableAiRiskEngine().Evaluate(issues, 0, 0, 0, 0);
             Assert.InRange(assessment.TotalScore, 40, 74);
             Assert.Equal("RIDICAT (scor euristic)", assessment.Level);
-            Assert.Equal(["evenimentul 4688", "evenimentele 4624, 4625", "tabelele aduse de colectare", "alertă fără evenimente atașate", "evenimentele 1, 2, 3, 4 și altele", "lista alertelor"],
+            Assert.Equal(["regula scorului", "evenimentul 4688", "evenimentele 4624, 4625", "tabelele aduse de colectare", "alertă fără evenimente atașate", "evenimentele 1, 2, 3, 4 și altele", "lista alertelor"],
                 assessment.Factors.Select(f => f.EvidenceSource));
             var left = assessment.Factors[^1];
             Assert.Equal((0, "Încă 1 alertă nu intră în scor: se numără cele mai grave 5."), (left.WeightPoints, left.Description));
+        }
+
+        /// <summary>T16-5: the table showed 50 points under a score of 55, because the starting points were in no row. Also when nothing was found, and when the score stops at its limit.</summary>
+        [Theory]
+        [InlineData(0, 0, 0, 0, 0, 5)]
+        [InlineData(0, 0, 3, 0, 5, 55)]
+        [InlineData(1, 1, 1, 1, 7, 99)]
+        [InlineData(9, 9, 9, 9, 9, 99)]
+        public void The_points_in_the_table_add_up_to_the_score(int entropy, int masquerading, int night, int yara, int alerts, int score)
+        {
+            var issues = Enumerable.Range(0, alerts).Select(i => new DetectedIssue { Title = "Alertă " + i, Severity = score == 55 ? "High" : "Critical" });
+            var assessment = new ExplainableAiRiskEngine().Evaluate(issues, entropy, masquerading, night, yara);
+            Assert.Equal(score, assessment.TotalScore);
+            Assert.Equal(score, assessment.Factors.Sum(f => f.WeightPoints));
+            Assert.StartsWith("Punct de pornire: 5.", assessment.Factors[0].Description);
+            Assert.All(assessment.Factors, f => Assert.False(string.IsNullOrWhiteSpace(f.Category) || string.IsNullOrWhiteSpace(f.EvidenceSource)));
+            Assert.Equal(score == 99, assessment.Factors[^1].Category == "Limita scorului");
         }
     }
 }

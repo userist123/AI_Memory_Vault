@@ -38,7 +38,17 @@ namespace LogAnalyzer.Core.Services
         {
             var assessment = new ExplainableRiskAssessment();
             var factorList = new List<ExplainableRiskFactor>();
-            int rawScore = 5; // Baseline de siguranță
+            const int start = 5;
+            int rawScore = start;
+            // the rows of the table add up to the score, whoever counts them again
+            factorList.Add(new ExplainableRiskFactor
+            {
+                Category = "Punct de pornire",
+                Description = $"Punct de pornire: {start}. Se adaugă la orice evaluare, și când nu s-a găsit nimic.",
+                WeightPoints = start,
+                EvidenceSource = "regula scorului",
+                LegalJustification = "Lipsa alertelor nu dovedește că sistemul este curat, de aceea scorul nu pornește de la 0."
+            });
 
             // 1. Evaluare Euristică: Entropie Shannon mare
             if (highEntropyCount > 0)
@@ -134,8 +144,17 @@ namespace LogAnalyzer.Core.Services
             }
 
             assessment.TotalScore = Math.Min(99, rawScore);
+            if (rawScore > assessment.TotalScore)
+                factorList.Add(new ExplainableRiskFactor
+                {
+                    Category = "Limita scorului",
+                    Description = $"Rândurile de mai sus adună {LogAnalyzer.Dfir.Language.RoText.Count(rawScore, "punct", "puncte")}; scorul se oprește la {assessment.TotalScore}.",
+                    WeightPoints = assessment.TotalScore - rawScore,
+                    EvidenceSource = "regula scorului",
+                    LegalJustification = "Scorul nu este o certitudine, de aceea nu ajunge la 100."
+                });
             assessment.Factors = factorList;
-            assessment.MathematicalFormula = $"Scor Risc = Min(99, Baseline(5) + ∑ Factori Ponderați ({rawScore - 5})) = {assessment.TotalScore}/100";
+            assessment.MathematicalFormula = $"Scor Risc = Min(99, Baseline({start}) + ∑ Factori Ponderați ({rawScore - start})) = {assessment.TotalScore}/100";
 
             if (assessment.TotalScore >= 75)
             {
