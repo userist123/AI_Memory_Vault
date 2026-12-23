@@ -39,9 +39,19 @@ public sealed record PolicyNextStep(PolicyStepKind Kind, string Text, string But
                         $"Pasul următor: aprobarea. O face alt administrator al aplicației decât {record.RegisteredBy}, care a înregistrat politica (nimeni nu-și aprobă propria politică), în același cont Windows. " +
                         "Apăsați „Încheie sesiunea și închide aplicația” (pagina „Autentificare și conturi”). El pornește aplicația, se autentifică (un cont creat în aplicație intră numai cu card), " +
                         "deschide aceeași politică, scrie „Justificare aprobare” și apasă „Aprobă”. Cine aprobă nu mai poate aplica planul: aplicarea o face alt administrator.", "");
+                if (!planComputed)
+                    return new(PolicyStepKind.ComputePlan, "Pasul următor: vedeți ce aprobați. Calculați planul: fiecare setare, valoarea de acum a stației și valoarea cerută. Aprobarea se poate face numai după aceea.", "Calculează planul");
                 return approvalReasonGiven
-                    ? new(PolicyStepKind.Approve, "Pasul următor: aprobați politica. Justificarea scrisă se păstrează în istoric. Cine aprobă nu mai poate aplica planul: aplicarea o face alt administrator.", "Aprobă")
-                    : new(PolicyStepKind.Approve, "Pasul următor: scrieți în câmpul „Justificare aprobare” de ce aprobați politica (de exemplu numărul documentului care o cere), apoi apăsați „Aprobă”. Cine aprobă nu mai poate aplica planul: aplicarea o face alt administrator.", "");
+                    ? new(PolicyStepKind.Approve, "Pasul următor: citiți setările din tabelul „Plan”, apoi aprobați politica. Justificarea scrisă se păstrează în istoric. Cine aprobă nu mai poate aplica planul: aplicarea o face alt administrator.", "Aprobă")
+                    : new(PolicyStepKind.Approve, "Pasul următor: citiți setările din tabelul „Plan” (clic pe un rând: ce face și ce ar putea să nu mai meargă), scrieți în câmpul „Justificare aprobare” de ce aprobați politica (de exemplu numărul documentului care o cere), apoi apăsați „Aprobă”. Cine aprobă nu mai poate aplica planul: aplicarea o face alt administrator.", "");
+            case PolicyStatus.RolledBack:
+            case PolicyStatus.PartlyRolledBack:
+                var undone = record.Status == PolicyStatus.RolledBack
+                    ? "Aplicarea acestei politici a fost anulată pe această stație. "
+                    : "Aplicarea a fost anulată numai în parte: unele setări au rămas schimbate (vedeți istoricul politicii sau calculați planul). ";
+                var again = For(policyOpen, new PolicyRecord { Id = record.Id, Version = record.Version, Sha256 = record.Sha256, Author = record.Author, RegisteredBy = record.RegisteredBy, Status = PolicyStatus.Approved },
+                    currentOperator, approvalReasonGiven, planComputed, planToChange, canApply, applyRefusal, unreadable, total);
+                return again with { Text = undone + again.Text };
             case PolicyStatus.Approved:
                 if (!planComputed)
                     return new(PolicyStepKind.ComputePlan, "Pasul următor: calculați planul. Vedeți exact ce setări s-ar schimba pe stație, înainte de orice modificare." +

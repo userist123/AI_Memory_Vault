@@ -14,6 +14,8 @@ public static class PolicyWords
         PolicyStatus.Deployed => "Aplicată",
         PolicyStatus.Verified => "Verificată",
         PolicyStatus.Retired => "Retrasă",
+        PolicyStatus.RolledBack => "Anulată pe această stație",
+        PolicyStatus.PartlyRolledBack => "Anulată numai în parte",
         _ => s.ToString(),
     };
 

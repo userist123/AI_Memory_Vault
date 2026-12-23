@@ -39,10 +39,10 @@ public class PolicyNextStepTests
     [Fact]
     public void The_approver_is_told_to_write_the_reason_before_the_button_appears()
     {
-        var noReason = PolicyNextStep.For(true, Rec(PolicyStatus.Tested), "PC\\maria", false, false, 0, true);
+        var noReason = PolicyNextStep.For(true, Rec(PolicyStatus.Tested), "PC\\maria", false, true, 0, true);
         Assert.False(noReason.CanAct);
         Assert.Contains("Justificare aprobare", noReason.Text);
-        Assert.True(PolicyNextStep.For(true, Rec(PolicyStatus.Tested), "PC\\maria", true, false, 0, true).CanAct);
+        Assert.True(PolicyNextStep.For(true, Rec(PolicyStatus.Tested), "PC\\maria", true, true, 0, true).CanAct);
     }
 
     [Fact]
