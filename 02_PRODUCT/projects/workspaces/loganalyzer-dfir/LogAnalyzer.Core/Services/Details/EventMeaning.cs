@@ -208,6 +208,8 @@ namespace LogAnalyzer.Core.Services.Details
             ("GroupPolicy", 7320, "Politica de grup: eroare la aplicare. Codul de eroare din eveniment arată cauza (de exemplu controlerul de domeniu nu a putut fi contactat)."),
             ("UserPnp", 20001, "Windows a instalat driverul unui dispozitiv nou conectat (de exemplu un stick USB). Numele și seria dispozitivului sunt în eveniment."),
             ("UserPnp", 20003, "Windows a adăugat serviciul (driverul) pentru un dispozitiv nou conectat (de exemplu un stick USB)."),
+            ("Microsoft Office", 300, "Un mesaj al programelor Office (de exemplu întrebarea dacă se salvează modificările), cu numele documentului când mesajul îl spune. Documentul poate să nu mai existe; nu se vede ce s-a răspuns."),
+            ("Ntfs", 151, "Windows a numărat singur câte fișiere au fost șterse într-un interval, pe programe. Înregistrarea nu spune ce fișiere și nici ce cont; numele programelor sunt scurtate la 14 litere."),
             ("volsnap", 25, "Copiile de umbră (punctele de restaurare) ale unui disc au fost abandonate, de obicei din lipsă de spațiu. Fișierele vechi nu mai pot fi recuperate din ele."),
             ("volsnap", 33, "Cea mai veche copie de umbră a unui disc a fost ștearsă ca să se facă loc pentru una nouă."),
         ];

@@ -58,6 +58,7 @@ public sealed class CoverageTimelineTests
         string[] ids = ["USN", "MFT", "I30", "Prefetch", "BAM", "ShimCache", "Amcache", "PCA", "SRUM", "SRUM resurse", "USB", "SetupAPI", "MountPoints2", "MountedVolume", "Ecrane", "LNK", "JumpList", "RecentDocs", "OfficeMRU",
             "OpenSaveMRU", "LastVisitedMRU", "CIDSizeMRU", "UserAssist", "FeatureUsage", "MUICache", "ShellBags", "RecycleBin", "BrowserVisit", "BrowserDownload", "RunKey", "Winlogon", "IFEO", "Service", "ScheduledTask",
             "TaskCache", "SystemConfig", "DeletedRegistryKey", "HostsFile", "PsReadLineHistory", "PowerShellTranscript", "WindowsSearch", "WindowsSearchGather", "BitLocker", "auditpol", "Conturi locale", "Cameră și microfon", "Locație și captură de ecran", "Legătura cu telefonul",
+            "Sysinternals",
             "Firewall:pfirewall.log", "Zeek:conn", "Zeek:dns", "PCAP:flow", "PCAP:dns", "Memory:pslist", "Memory:netscan", "Artifact:AnyDeskTrace", "Artifact:AnyDeskConnectionTrace",
             "Artifact:TeamViewerConnections", "Artifact:TeamViewerLogfile", "Artifact:RustDeskLog", "Artifact:NotepadTabState", "Artifact:DefenderDetectionHistory", "EventLog:Security", "EventLog:System",
             "EventLog:Application", "EventLog:Microsoft-Windows-Sysmon/Operational", "EventLog:Microsoft-Windows-PowerShell/Operational", "EventLog:Windows PowerShell"];

@@ -158,6 +158,7 @@ public static class ArtifactKinds
         "Locație și captură de ecran" => "Locație și captură de ecran",
         "capability_access_db" => "istoricul camerei și al microfonului",
         "Legătura cu telefonul" or "phone_link_json" => "Legătura cu telefonul",
+        "Sysinternals" => "registrul (Sysinternals)",
         "Prefetch" or "prefetch" => "Prefetch",
         "Amcache" or "amcache" => "Amcache",
         "SRUM" => "SRUM",

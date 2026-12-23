@@ -204,6 +204,7 @@ public static class DeletionsText
 
     private static string None(DeletionReport d) =>
         d.Lost > 0 ? "Nu se poate spune din ce păstrează cazul. " + Lost(d)
+        : d.Counted.Told.Any(c => c.OfFolders || d.Read.Count == 0) ? "Nicio înregistrare din caz nu numește fișiere ale utilizatorilor care au fost șterse; Windows a numărat însă ștergeri, fără să le numească."
         : d.Read.Count == 0 ? "Nu se poate spune: cazul nu are nicio înregistrare dintr-o sursă care arată ștergeri."
         : $"Nu s-au găsit ștergeri de fișiere ale utilizatorilor în ce s-a putut citi: {string.Join(", ", d.Read)}. Aceasta nu dovedește că nu s-a șters nimic.";
 
@@ -229,6 +230,8 @@ public static class DeletionsText
             if (bin.Length > 0) lines.Add(bin);
             if (!brief && Lost(d) is { Length: > 0 } lost) lines.Add(lost);
         }
+        lines.AddRange(WindowsDeletionCounts.Lines(d.Counted, zone, found, brief));
+        lines.AddRange(SysinternalsTools.Lines(d.Erasers, zone, brief));
         lines.AddRange(RunTraceLines(traces, zone, accountOfSid, brief));
         if ((!brief || !found) && Unplaced(d) is { Length: > 0 } unplaced) lines.Add(unplaced);
         if (!brief && d.Restored > 0) lines.Add($"{(d.Restored == 1 ? "Un fișier a fost scos" : $"{RoText.Count(d.Restored, "fișier", "fișiere")} au fost scoase")} înapoi din Coșul de reciclare: nu {(d.Restored == 1 ? "este socotit șters" : "sunt socotite șterse")}.");
@@ -255,6 +258,7 @@ public static class DeletionsText
         if (d.FromBin.Count > 0) parts.Add($"{Files(d.FromBin.Count)} {(d.FromBin.Count == 1 ? "eliminat" : "eliminate")} definitiv din Coș");
         if (RunTraces(d, findings).Where(x => x.Trace.Confirmed).GroupBy(x => x.Program, StringComparer.OrdinalIgnoreCase).Select(g => $"„{SecretMask.Apply(g.Key)}” ({g.First().Of.FindingId})").ToList() is { Count: > 0 } ran)
             parts.Add($"{(ran.Count == 1 ? "urma de rulare a programului" : "urmele de rulare ale programelor")} {string.Join(", ", ran.Take(3))}{(ran.Count > 3 ? $" și încă {ran.Count - 3}" : "")} (Windows șterge și singur asemenea urme)");
+        if (WindowsDeletionCounts.Clause(d.Counted) is { Length: > 0 } counted) parts.Add(counted);
         return parts.Count == 0 ? $"{Heading} {None(d)}{(d.Unplaced > 0 ? " " + Unplaced(d) : "")}" : $"{Heading} Șterse: {string.Join("; ", parts)}.{(d.Lost > 0 ? " " + Lost(d) : "")}";
     }
 }

@@ -122,6 +122,15 @@ namespace LogAnalyzer.Core.Services
                         AskAboutLogon, $"Cont folosit: {EventFacts.Shown(account, 120)}");
                 }
 
+                case 151 when LogAnalyzer.Dfir.Analysis.WindowsDeletionCounts.Row(ev.ProviderName ?? "", ev.EventId, name => EventFacts.Field(ev, name)) is { } counted:
+                    return Told(ev, "Fișiere șterse, numărate de Windows", $"{counted} Windows scrie numele programelor scurtat la 14 litere.",
+                        "Căutați fișierele în Coșul de reciclare și în jurnalul de modificări al discului (USN), pentru același interval. Dacă nu cunoașteți programul, verificați ce este și cine l-a pornit.");
+
+                case 300 when LogAnalyzer.Dfir.Analysis.OfficeAlerts.Read(ev.ProviderName ?? "", ev.EventId, ev.XmlData) is { } alert:
+                    return Told(ev, "Mesaj al programelor Office", LogAnalyzer.Dfir.Analysis.OfficeAlerts.Sentence(alert),
+                        alert.Document.Length > 0 ? "Căutați documentul numit în mesaj, după nume, în documentele recente și în Coșul de reciclare: poate să nu mai existe." : "Mesajul nu numește un document; de obicei nu cere nimic.",
+                        alert.Document.Length > 0 ? $"Document numit: {EventFacts.Shown(alert.Document, 260)}" : "");
+
                 case 4672 when EventFacts.From(ev, "Security") && EventFacts.Actor(ev) is { } owner:
                 {
                     var rights = (EventFacts.Field(ev, "PrivilegeList", "Privileges") ?? "").Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);

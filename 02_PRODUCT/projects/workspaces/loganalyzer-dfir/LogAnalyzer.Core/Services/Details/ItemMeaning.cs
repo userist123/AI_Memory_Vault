@@ -137,6 +137,8 @@ namespace LogAnalyzer.Core.Services.Details
         private static void ExplainTimeline(LogAnalyzer.Dfir.Model.TimelineEvent row, List<string> into)
         {
             if (IsUsnDeletion(row)) into.Add("Fișierul a fost șters: jurnalul de modificări al discului (USN) a înregistrat ștergerea lui.");
+            if (row is { Source: "EventLog:" + LogAnalyzer.Dfir.Analysis.WindowsDeletionCounts.Channel, EventId: "151" }) into.Add("Windows a numărat singur fișierele șterse într-un interval, pe programe. Rândul nu spune ce fișiere și nici ce cont.");
+            if (row is { Source: LogAnalyzer.Dfir.Analysis.OfficeAlerts.EventSource, EventId: "300" }) into.Add("Un mesaj scris de Office în jurnalul lui. Documentul numit în mesaj poate să nu mai existe; mesajul nu arată ce s-a răspuns și nici sub ce cont.");
             into.Add($"Ce este: un rând din cronologia cazului: {TimelineSource(row.Source)}.");
             if (row.TimeSemantics is { Length: > 0 } time && time != "recorded") into.Add($"Ce înseamnă ora: {LogAnalyzer.Dfir.Language.TimeSources.Ro(time)}.");
         }
@@ -151,6 +153,7 @@ namespace LogAnalyzer.Core.Services.Details
             ("CIDSizeMRU", "un program care a deschis o fereastră de alegere a fișierelor"), ("ShellBags", "un folder deschis în Explorer"), ("RecycleBin", "un element din Coșul de reciclare"),
             ("Prefetch", "o urmă de pornire a unui program (Prefetch)"), ("BAM", "o urmă de rulare a unui program (BAM)"), ("ShimCache", "o intrare ShimCache: fișierul a fost văzut de Windows, nu neapărat rulat"),
             ("Amcache", "o intrare Amcache despre un program văzut de Windows"), ("PCA", "un program pornit din interfața Windows"), ("UserAssist", "un program pornit de utilizator din interfață"), ("FeatureUsage", "un program folosit de pe bara de activități"),
+            ("Sysinternals", "licența unei unelte Sysinternals, așa cum o păstrează registrul unui cont"),
             ("MUICache", "un program care a fost afișat de Windows cu numele lui"), ("PsReadLineHistory", "o comandă din istoricul PowerShell"), ("PowerShellTranscript", "o comandă din transcrierea PowerShell"),
             ("BrowserVisit", "o pagină vizitată în browser"), ("BrowserDownload", "o descărcare din browser"), ("HostsFile", "o intrare din fișierul hosts"),
             ("USB", "o urmă a unui dispozitiv USB"), ("MountPoints2", "un volum folosit în profilul unui utilizator"), ("MountedVolume", "un volum cunoscut de stație"), ("Ecrane", "un ecran legat la stație"),

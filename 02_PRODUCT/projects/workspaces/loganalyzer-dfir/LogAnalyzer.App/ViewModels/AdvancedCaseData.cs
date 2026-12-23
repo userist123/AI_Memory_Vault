@@ -135,6 +135,7 @@ namespace LogAnalyzer.UI.ViewModels
             "UserAssist" => "Program pornit de utilizator",
             "FeatureUsage" => "Program folosit de pe bara de activități (numai numărul, fără oră)",
             "MUICache" => "Program folosit de utilizator (MUICache)",
+            "Sysinternals" => "Unealtă Sysinternals a unui cont",
             "ShellBags" => "Folder deschis în Explorer",
             "RecentDocs" => "Document folosit recent",
             "OfficeMRU" => "Document deschis în Office",
