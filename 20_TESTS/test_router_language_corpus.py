@@ -269,6 +269,12 @@ def test_hyphenated_names_are_not_risk_words():
     "Curățenie: șterge fișierele temporare.",
     "Clean up: delete the scratch files, logs and screenshots you created.",
     "Cleanup:\n- delete the temp files you created\n- report one line",
+    # the same with what the agent has to stop behind it
+    "Clean up after yourself: delete your temporary files and stop every process you started.",
+    "Delete your temporary files and stop every process you started, then report.",
+    "Sterge fisierele temporare pe care le-ai creat si opreste procesele pornite.",
+    "Șterge fișierele temporare pe care le-ai creat și oprește procesele pornite de tine.",
+    "Delete the scratch files you created and close the browser you opened.",
 ])
 def test_the_agents_own_cleanup_raises_no_risk(clause):
     for brief in ("Implement the parser helper.", "Find where the function foo is defined."):
@@ -303,6 +309,15 @@ def test_the_agents_own_cleanup_raises_no_risk(clause):
     "delete your temp files. After that, the backups.",
     "delete your temp files. Next: the old customer rows in the database",
     "delete your temp files\n\n* backups older than a day",
+    "delete your temp files and stop every process you started and all the old backups",
+    "delete your temp files and stop every process you started. Same for the backups.",
+    "delete your temp files and stop every process you started, then the old invoices",
+    "delete your temp files and stop every process you started. Then delete the users table.",
+    "delete your temp files and stop every process you started, and the exports of last year",
+    "delete your temp files and stop what you started, the users table too",
+    "sterge fisierele temporare pe care le-ai creat si opreste procesele pornite si tabela users",
+    "sterge fisierele temporare pe care le-ai creat si opreste serviciul, apoi goleste arhiva",
+    "delete the temp files you created and stop the billing service in production",
 ])
 def test_a_real_delete_beside_the_cleanup_clause_keeps_its_risk(goal):
     assert _level(goal) in RISKY

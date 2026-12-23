@@ -722,15 +722,9 @@ def classify_hits(tc: TaskClass, goal: str) -> tuple[str, ...]:
 # made by the agent. "Your files" and "the files it created" can be anybody's data.
 _CLEANUP_FILES = r"(?:files?|folders?|logs?|outputs?|screenshots?|leftovers?|artifacts?|fisierele|fisiere|folderele|logurile|resturile)"
 _CLEANUP_ALL = r"(?:the|all|any|every|each|toate|orice)"
-_CLEANUP_CLAUSE = re.compile(  # (?=(?P<what>...))(?P=what): the longest run of these words, never a shorter one
-    r"\b(?:delete|remove|sterge|stergi|stergeti)"
-    rf"(?=(?P<what>(?:(?:, ?| ?/ ?| )(?:{_CLEANUP_FILES}|{_CLEANUP_ALL}|of|and|or|your|own|temp|temporary|scratch|collected"
-    r"|untracked|unused|you|have|that|which|created|made|generated|produced|left|behind|before|finishing|finish|when|done"
-    r"|directly|si|sau|temporare|proprii|colectate|tale|pe|care|le-ai|creat|facut|generat|la|final)(?![\w-]))+))(?P=what)"
-    r"(?P<end>[.;!)](?=\s|$)|, ?|(?=\n)|$)"
-)
 _CLEANUP_PART = re.compile(rf"(?:, ?| ?/ ?| )(?:(?:and|or|si|sau) )?(?={_CLEANUP_ALL}\b)")
 _CLEANUP_ITEM = re.compile(r"[,/]|\b(?:and|or|si|sau)\b")
+_CLEANUP_AND = re.compile(r",? (?:and|si)$")
 _CLEANUP_MADE = re.compile(r"\b(?:you(?: have)? (?:created|made|generated|produced|left behind)|le-ai (?:creat|facut|generat))\b")
 _CLEANUP_TEMP = re.compile(r"\b(?:temp|temporary|scratch|temporare)\b")
 _CLEANUP_OWNER = re.compile(r"\b(?:your|own|tale|proprii)\b")
@@ -746,6 +740,13 @@ _CLEANUP_NEXT = (
     r"|(?:ask|intreaba)(?: me| us|-ma)? (?:if|when|before|daca|cand|inainte)\b"
     r"|(?:leave (?:what|whatever|everything else)|lasa (?:ce|restul))\b"
     r"|(?:do not|don't|never|nu)(?: (?:face|faci|mai))? (?:commit|push|touch|modify|modifica|atinge)\b))")
+_CLEANUP_CLAUSE = re.compile(  # (?=(?P<what>...))(?P=what): the longest run of these words, never a shorter one
+    r"\b(?:delete|remove|sterge|stergi|stergeti)"
+    rf"(?=(?P<what>(?:(?:, ?| ?/ ?| )(?:{_CLEANUP_FILES}|{_CLEANUP_ALL}|of|and|or|your|own|temp|temporary|scratch|collected"
+    r"|untracked|unused|you|have|that|which|created|made|generated|produced|left|behind|before|finishing|finish|when|done"
+    r"|directly|si|sau|temporare|proprii|colectate|tale|pe|care|le-ai|creat|facut|generat|la|final)(?![\w-]))+))(?P=what)"
+    rf"(?P<end>[.;!)](?=\s|$)|, ?|(?=\n)|$|(?P<order>(?= {_CLEANUP_NEXT})))"  # "... and stop every process you started"
+)
 # In the same paragraph every sentence must be such an order, and none may take the delete up again.
 _CLEANUP_NEXT_ORDER = re.compile(
     rf" ?{_CLEANUP_NEXT}(?! (?:it|this|them) (?:on|for)\b)(?!.*"
@@ -792,6 +793,8 @@ def _sentences_after(rest: str) -> Iterator[str]:
 def _cleanup_spans(text: str) -> Iterator[tuple[int, int]]:
     for m in islice(_CLEANUP_CLAUSE.finditer(text), _MOST_EXEMPT):
         what, after = m["what"], text[m.end():m.end() + _SENTENCE_REACH]
+        if m["order"] is not None:
+            what = _CLEANUP_AND.sub("", what)
         if not re.search(rf"\b{_CLEANUP_FILES}\b", what):
             continue
         if not all(_CLEANUP_MADE.search(p) or all(_CLEANUP_TEMP.search(i) for i in _CLEANUP_ITEM.split(p))
@@ -805,7 +808,7 @@ def _cleanup_spans(text: str) -> Iterator[tuple[int, int]]:
             continue  # "delete your temp files" as the head of a list
         paragraph_end = text.find("\n", m.end(), m.end() + _PARAGRAPH_REACH)
         rest = text[m.end():paragraph_end if paragraph_end >= 0 else m.end() + _PARAGRAPH_REACH]
-        comma = m["end"].startswith(",")
+        comma = m["end"].startswith(",") or m["order"] is not None
         if rest.strip():
             harmless = (len(rest) < _PARAGRAPH_REACH
                         and all(_CLEANUP_NEXT_ORDER.match(part) for part in _sentences_after(rest) if part.strip())
