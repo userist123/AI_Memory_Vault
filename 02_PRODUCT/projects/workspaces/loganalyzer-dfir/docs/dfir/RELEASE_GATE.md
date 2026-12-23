@@ -200,9 +200,11 @@ the QuestPDF Community eligibility as `open` / `owner-decision`) and saved under
 an owner item may become `accepted` once decided. A file named `findings-register.draft.json` is never read by the gate
 (`release-gate/tests/Test-ReleaseGate.ps1` checks this).
 
-**Extended (2026-12-23).** The register now also has the findings of the later reviews (up to R17) and what the runs of the testers
-(T6-T9) found: 192 rows, 5 open, none critical, all `owner-decision`. Open are #10 Authenticode, #21 legacy trees, the QuestPDF
-eligibility and two known limits (`R16A-M2-R`, `R17A-6`) that wait for the owner to accept them. The offline licence key is resolved.
+**Extended (2026-12-23).** The register now also has the findings of the later reviews (up to R18) and what the runs of the testers
+(T6-T12, P3) found: 324 rows, 8 open, none critical or high, all `owner-decision`. Open are #10 Authenticode, #21 legacy trees, the
+QuestPDF eligibility, `R18C-9` (no protected environment for the signing secrets), `R18C-11` (the licence check is public and a licence
+cannot be withdrawn) and three known limits (`R16A-M2-R`, `R17A-6`, `T11-27`) that wait for the owner to accept them. The offline
+licence key is resolved.
 
 ## 5. Synthetic corpus (decision 7)
 

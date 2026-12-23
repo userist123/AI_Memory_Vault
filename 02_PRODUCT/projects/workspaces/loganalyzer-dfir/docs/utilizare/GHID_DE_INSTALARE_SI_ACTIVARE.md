@@ -171,6 +171,7 @@ După o instalare întreruptă, folderul programului poate lipsi. Rulați atunci
 | Conturile aplicației și jurnalul sigilat de autentificare | `%ProgramData%\LogAnalyzer\auth` (citibil numai de Administratori și SYSTEM) |
 | Martorul anti-revenire al jurnalului | `%ProgramFiles%\LogAnalyzer\witness` |
 | Registre, profil de proceduri, istoricul monitorului de dispozitive | `%ProgramData%\LogAnalyzer` (`registers`, `profile`, `device_monitor`) |
+| Jurnalul de lucru al aplicației și registrul de proveniență | `%ProgramData%\LogAnalyzer\AuditLogs\LogAnalyzer.<Ediție>` (citibil numai de Administratori și SYSTEM) |
 | Licența | `license.lic`, lângă program |
 
 **Verificare opțională după instalare.** În PowerShell pornit ca administrator (înlocuiți `Standalone` cu ediția dumneavoastră):
