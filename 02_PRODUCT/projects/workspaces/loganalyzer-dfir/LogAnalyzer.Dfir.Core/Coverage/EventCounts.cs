@@ -101,9 +101,10 @@ public sealed class EventCounts
         // a damaged piece of a log is one in this number, whatever it held: „at least”
         long unread = parsing.Where(OfLogs).Sum(p => (long)p.MalformedRecords);
         int files = parsing.Count(p => OfLogs(p) && p.Status == EvidenceStatus.Failed);
+        int logs = kinds.Keys.Select(k => k.Source).Distinct(StringComparer.OrdinalIgnoreCase).Count();
 
         yield return total == 0 ? "Cazul nu are niciun eveniment citit din jurnalele Windows."
-            : $"{Events(total)} din {RoText.Count(kinds.Keys.Select(k => k.Source).Distinct(StringComparer.OrdinalIgnoreCase).Count(), "jurnal Windows", "jurnale Windows")}, de {RoText.Count(kinds.Count, "fel", "feluri")}{(over > 0 ? " și încă altele" : "")}.";
+            : $"{Events(total)} {(logs == 1 ? "dintr-un singur jurnal Windows" : $"din {RoText.Count(logs, "jurnal Windows", "jurnale Windows")}")}, de {(kinds.Count == 1 ? "un singur fel" : RoText.Count(kinds.Count, "fel", "feluri"))}{(over > 0 ? " și încă altele" : "")}.";
         if (unread > 0) yield return $"Alte înregistrări, cel puțin {RoText.Number(unread)}, nu au putut fi citite și nu sunt numărate.";
         if (files > 0) yield return $"{RoText.Capitalize(RoText.CountMasc(files, "fișier de jurnal", "fișiere de jurnal"))} nu {(files == 1 ? "a putut fi citit" : "au putut fi citite")} deloc (vedeți „Surse lipsă sau incomplete”).";
         if (duplicates > 0) yield return $"{Events(duplicates)} se află de două ori în fișierele cazului și {(duplicates == 1 ? "este numărat" : "sunt numărate")} o singură dată.";

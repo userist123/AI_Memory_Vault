@@ -62,7 +62,7 @@ public sealed class EventCountsTests
             new() { EvidenceId = "E-1", Parser = "EvtxParser", ParserVersion = "1.1", Records = 2, MalformedRecords = 12, Status = EvidenceStatus.Partial },
             new() { EvidenceId = "E-2", Parser = "MftParser", ParserVersion = "1", Records = 9, MalformedRecords = 70, Status = EvidenceStatus.Partial },
         ];
-        Assert.Equal("2 evenimente din 1 jurnal Windows, de 1 fel. Alte înregistrări, cel puțin 12, nu au putut fi citite și nu sunt numărate.", EventCounts.Build([Ev("4624", 0), Ev("4624", 1)], parsing).Line);
+        Assert.Equal("2 evenimente dintr-un singur jurnal Windows, de un singur fel. Alte înregistrări, cel puțin 12, nu au putut fi citite și nu sunt numărate.", EventCounts.Build([Ev("4624", 0), Ev("4624", 1)], parsing).Line);
     }
 
     [Fact]
