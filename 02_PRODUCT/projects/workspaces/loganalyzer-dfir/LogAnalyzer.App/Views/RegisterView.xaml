@@ -16,6 +16,7 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel x:Name="Heading">
             <TextBlock Style="{StaticResource PageTitleStyle}" Text="{Binding Title}"/>
             <TextBlock Text="{Binding Notice}">
                 <!-- 2026-10-23: in Simplu the permissions line is a small secondary line under the one explanation -->
@@ -26,7 +27,6 @@
                     </DataTrigger></Style.Triggers>
                 </Style></TextBlock.Style>
             </TextBlock>
-            <TextBlock Text="{Binding AccessNotice}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
             <TextBlock
                        Text="{Binding SimpleLead}">
                 <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource PageLeadStyle}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
@@ -41,9 +41,9 @@
                 <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource PageLeadStyle}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
             </TextBlock>
             <Border Style="{StaticResource PageRuleStyle}"/>
-            <StackPanel Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <ctrl:EmptyStateCard What="{Binding EmptyWhat}" Why="{Binding EmptyWhy}" Step="{Binding EmptyStep}"/>
             </StackPanel>
+            <TextBlock Text="{Binding AccessNotice}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            <TextBlock x:Name="EmbeddedLead" Text="{Binding EmptyWhat}" TextWrapping="Wrap" Visibility="Collapsed" Foreground="{StaticResource TextPrimaryBrush}"/>
         </StackPanel>
 
         <Border Grid.Row="1" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,8">
@@ -99,19 +99,26 @@
 
         <Border Grid.Row="2" Style="{StaticResource ObsidianCardStyle}">
             <DockPanel Margin="8">
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Columns}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Hint}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                <Expander x:Name="ColumnsHelp" DockPanel.Dock="Top" Header="Avansat: cum se completează și numele coloanelor la import" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Hint}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                </Expander>
                 <DataGrid x:Name="RowsGrid" ItemsSource="{Binding View}" PreviewKeyDown="Grid_PreviewKeyDown" MinHeight="220" AutoGenerateColumns="True" AutoGeneratingColumn="Grid_AutoGeneratingColumn" CanUserAddRows="True" CanUserDeleteRows="True"
                           HeadersVisibility="Column" SelectionUnit="CellOrRowHeader" ClipboardCopyMode="IncludeHeader"/>
             </DockPanel>
         </Border>
 
-        <Border Grid.Row="3" Style="{StaticResource ObsidianCardStyle}" Margin="0,8,0,0" MaxHeight="150">
+        <StackPanel Grid.Row="3">
+        <Border x:Name="IssuesCard" Style="{StaticResource ObsidianCardStyle}" Margin="0,8,0,0" MaxHeight="150">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="Erori și avertismente (pe linii)" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4"/>
                 <ListBox AutomationProperties.Name="Erori și avertismente" ItemsSource="{Binding Issues}" Background="Transparent" BorderThickness="0"/>
             </DockPanel>
         </Border>
+        <!-- T9-34: under the table, so the table does not jump at the first letter typed -->
+        <StackPanel Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <ctrl:EmptyStateCard What="{Binding EmptyWhat}" Why="{Binding EmptyWhy}" Step="{Binding EmptyStep}"/>
+        </StackPanel>
+        </StackPanel>
     </Grid>
     </ScrollViewer>
 </UserControl>

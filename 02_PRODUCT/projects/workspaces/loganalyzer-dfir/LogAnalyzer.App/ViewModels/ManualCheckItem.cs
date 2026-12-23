@@ -11,6 +11,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         [ObservableProperty] private ManualAnswer _answer = ManualAnswer.NotAnswered;
         [ObservableProperty] private string _note = "";
+        /// <summary>What the previous control answered, when it was „NU”; empty otherwise. The answer itself is given again.</summary>
+        [ObservableProperty] private string _previous = "";
 
         public bool IsYes { get => Answer == ManualAnswer.Yes; set { if (value) Answer = ManualAnswer.Yes; } }
         public bool IsNo { get => Answer == ManualAnswer.No; set { if (value) Answer = ManualAnswer.No; } }

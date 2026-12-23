@@ -29,7 +29,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The measures of a control no saved report holds, by check: put back on the rows of the repeated control, whose plan starts again from the previous one.</summary>
         private readonly Dictionary<string, CorrectiveAction> _unsavedMeasures = new(StringComparer.Ordinal);
 
-        private IEnumerable<CorrectiveAction> TypedMeasures => CorrectiveActionItems.Where(a => a.State == CorrectiveState.Deschisa && (a.Measure.Length > 0 || a.Responsible.Length > 0 || a.Deadline.Length > 0));
+        private IEnumerable<CorrectiveAction> TypedMeasures => CorrectiveActionItems.Where(a => a.ClosedBy.Length > 0 || (a.State == CorrectiveState.Deschisa && (a.Measure.Length > 0 || a.Responsible.Length > 0 || a.Deadline.Length > 0)));
 
         private bool AnythingTyped => Notes.Length > 0 || RegistrationNumber.Length > 0 || MarkingTyped
             || ManualItems.Any(m => m.Answer != ManualAnswer.NotAnswered || m.Note.Length > 0) || TypedMeasures.Any();
@@ -39,7 +39,12 @@ namespace LogAnalyzer.UI.ViewModels
         {
             foreach (var a in CorrectiveActionItems.Where(a => a.State == CorrectiveState.Deschisa).ToList())
                 if (_unsavedMeasures.Remove(a.CheckId, out var typed))
+                {
                     (a.Measure, a.Proposed, a.Responsible, a.Deadline) = (typed.Measure, typed.Proposed, typed.Responsible, typed.Deadline);
+                    // a closure by the officer stays only while the repeated control still allows it
+                    if (typed.ClosedBy.Length > 0 && _report is not null && CorrectiveActions.CloseByOfficer(a, _report.Checks, "x", typed.ClosedBy, typed.ClosedUtc ?? DateTimeOffset.UtcNow) is null)
+                        a.Note = typed.Note;
+                }
             _unsavedMeasures.Clear();   // the check is no longer NECONFORM: there is nothing to correct
         }
 

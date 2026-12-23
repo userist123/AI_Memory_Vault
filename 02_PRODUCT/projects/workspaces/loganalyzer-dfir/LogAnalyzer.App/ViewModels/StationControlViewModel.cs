@@ -54,7 +54,7 @@ namespace LogAnalyzer.UI.ViewModels
         public static string ExpertStationDescription(LogAnalyzer.Dfir.Registers.StationName n) => PlainStationDescription(n);
         private static string StationText(string description) =>
             Environment.MachineName + (description.Length == 0 ? "" : " · " + description) + " · " + (AppModeContext.IsAirGapped ? "fără rețea (izolată)" : "conectată");
-        [ObservableProperty] private string _inspector = LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified;
+        [ObservableProperty] private string _inspector = LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed;
         [ObservableProperty] private string _notes = "";
         [ObservableProperty] private bool _isBusy;
         [ObservableProperty] private string _status = FlowHints[0];
@@ -72,13 +72,25 @@ namespace LogAnalyzer.UI.ViewModels
                 m.PropertyChanged += (_, e) =>
                 {
                     if (e.PropertyName is nameof(ManualCheckItem.Answer) or nameof(ManualCheckItem.Note)) TypedChanged();   // both are printed
-                    if (e.PropertyName == nameof(ManualCheckItem.Answer)) ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList());
+                    if (e.PropertyName == nameof(ManualCheckItem.Answer)) {
+                        ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList());
+                        // a „NU” of the controller asks for its measure like a NECONFORM check (T7-2, T7-3)
+                        if (_report is not null) { CorrectiveActions.SyncManual(CorrectiveActionItems, ManualItems.Select(x => x.ToResult()).ToList(), _report.Facts.CollectedUtc); RefreshCorrectiveActionsMissing(); }
+                    }
                 };
         }
         partial void OnSavedReportInfoChanged(string value) => OnPropertyChanged(nameof(HasSavedReport));
         public bool HasSavedReport => SavedReportInfo.Length > 0;
 
         public string[] StatusFilters { get; } = { "Toate", "NECONFORM", "DE VERIFICAT", "NEDETERMINAT", "CONFORM", "NU SE APLICĂ" };
+
+        public bool HasGaps => GapsText.Length > 0;
+        partial void OnGapsTextChanged(string value) => OnPropertyChanged(nameof(HasGaps));
+
+        /// <summary>The colour of the headline: the worst state among the checks of the control on screen.</summary>
+        public string WorstState => Worst(_report?.Checks ?? (System.Collections.Generic.IEnumerable<ControlCheck>)Checks);
+        private static string Worst(System.Collections.Generic.IEnumerable<ControlCheck> checks) =>
+            new[] { ControlStatus.Neconform, ControlStatus.DeVerificat, ControlStatus.Nedeterminat }.Where(s => checks.Any(c => c.Status == s)).Select(s => s.ToString()).FirstOrDefault() ?? "";
 
         partial void OnStatusFilterChanged(string value) => FillChecks();
 
@@ -221,8 +233,11 @@ namespace LogAnalyzer.UI.ViewModels
         {
             CorrectiveActionItems.Clear();
             if (_report is not null) foreach (var a in BuildCorrectiveActions(_report, _previousAtRun)) CorrectiveActionItems.Add(a);
+            if (_report is not null) CorrectiveActions.SyncManual(CorrectiveActionItems, ManualItems.Select(x => x.ToResult()).ToList(), _report.Facts.CollectedUtc);
             RestoreUnsavedMeasures();
             RefreshCorrectiveActionsMissing();
+            foreach (var m in ManualItems)
+                m.Previous = _previousAtRun is { } p ? LogAnalyzer.Dfir.Flow.ManualChecks.Recall(ReportClock.Day(p.CollectedUtc), p.Manual?.FirstOrDefault(x => x.Id == m.Check.Id)) : "";
         }
 
         /// <summary>The comparison printed in the proces-verbal: against the most recent saved control (the one the measures come from), or null when there is none.</summary>
@@ -296,7 +311,8 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var days = ControlPeriods.Days(PeriodChoice, PreviousControls.FirstOrDefault(), CustomDays, DateTimeOffset.UtcNow, out var note);
             if (days <= 0) return note;
-            PeriodDays = days; PeriodNote = _scopeFirstDay is { } first ? ScopePeriodText(first) + "." : note;
+            PeriodDays = days; PeriodNote = (_scopeFirstDay is { } first ? ScopePeriodText(first) + "." : note)
+                + EndedOrderNote(LogAnalyzer.UI.Services.LiveCase.ScopeConfirmedThisSession ? LogAnalyzer.UI.Services.LiveCase.CurrentScope : null, DateTimeOffset.UtcNow);
             return null;
         }
 
@@ -546,7 +562,24 @@ namespace LogAnalyzer.UI.ViewModels
             }
             var screen = ControlResultScreen.Build(_report, ProfileSections.ToList(), Comparison);
             var unreadLines = UnreadControlInputs.Sentences(_report.Facts).Select(x => x + " Reparați sau eliberați fișierul și repetați controlul.").ToList();
+            screen = NamedOnce(screen, _report);
             Result = unreadLines.Count == 0 ? screen : screen with { NextSteps = [.. unreadLines, .. screen.NextSteps] };
+            OnPropertyChanged(nameof(WorstState));
+        }
+
+        /// <summary>T9-36: the sources that could not be read are named once, in the list under the checks; the summary gives their number.
+        /// Only when that list really names every one of them.</summary>
+        internal static ControlResultScreen NamedOnce(ControlResultScreen screen, ControlReport report)
+        {
+            var unread = report.Facts.Coverage.Where(c => !c.Readable).Select(c => c.Channel).ToList();
+            if (unread.Count < 2 || !unread.All(u => report.Facts.Gaps.Any(g => g.Artifact.Contains(u, StringComparison.OrdinalIgnoreCase)))) return screen;
+            var names = string.Join(", ", unread);
+            var count = $"{RoText.Count(unread.Count, "sursă", "surse")} (numite în lista de sub verificări)";
+            return screen with
+            {
+                CoverageLine = screen.CoverageLine.Replace("necitite: " + names, "necitite: " + count, StringComparison.Ordinal),
+                Trust = screen.Trust.Replace("surse necitite: " + names, "surse necitite: " + count, StringComparison.Ordinal),
+            };
         }
 
         /// <summary>Why the clock is confirmed as corrected (written to the chained audit with the confirmation).</summary>

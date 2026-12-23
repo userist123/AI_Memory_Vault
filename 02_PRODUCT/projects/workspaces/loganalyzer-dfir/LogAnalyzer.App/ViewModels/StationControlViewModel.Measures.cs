@@ -104,6 +104,38 @@ namespace LogAnalyzer.UI.ViewModels
             MeasuresStatus = $"{RoText.Capitalize(RoText.CountFem(rows.Count, "propunere acceptată", "propuneri acceptate"))}; acceptarea este trecută în jurnalul de audit.";
         }
 
+        public const string MeasureClosedEvent = "control.measure_closed_by_officer";
+
+        /// <summary>The window that asks for the reason and confirms; null = the person gave up. Replaceable by tests.</summary>
+        internal Func<CorrectiveAction, string, string?> AskCloseReason { get; set; } = (measure, name) => LogAnalyzer.UI.Views.OfficerCloseWindow.Ask(measure, name);
+
+        /// <summary>A measure the program cannot close (DE VERIFICAT, or a question of the controller) is closed by a person, with a reason, a name and an audit entry.</summary>
+        [RelayCommand]
+        private void CloseByOfficer(IList? selected)
+        {
+            if (!LicenseGate.Require(LicenseFeatures.ReportPv, out var refusal)) { MeasuresStatus = refusal; return; }
+            if (_report is null) { MeasuresStatus = "Rulați întâi controlul."; return; }
+            var rows = selected?.OfType<CorrectiveAction>().ToList() ?? new List<CorrectiveAction>();
+            if (rows.Count != 1) { MeasuresStatus = "Selectați în tabel un singur rând: măsura pe care o închideți."; return; }
+            var row = rows[0];
+            var name = LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed;
+            if (name == "(neautentificat)") { MeasuresStatus = "Autentificați-vă întâi: închiderea poartă numele celui care o face."; return; }
+            // asked on a copy first: a measure that cannot be closed gets its reason without any question
+            var probe = new CorrectiveAction { CheckId = row.CheckId, State = row.State };
+            if (CorrectiveActions.CloseByOfficer(probe, _report.Checks, "motiv", name, DateTimeOffset.UtcNow) is { } no) { MeasuresStatus = no; return; }
+            if (AskCloseReason(row, name) is not { } reason) { MeasuresStatus = "Măsura a rămas deschisă."; return; }
+            if (string.IsNullOrWhiteSpace(reason)) { MeasuresStatus = "Scrieți motivul închiderii."; return; }
+            var detail = $"check={row.CheckId}; by={name}; reason={reason.Trim()}";
+            if (AuditMeasures(MeasureClosedEvent, detail) is { } error) { MeasuresStatus = "Măsura nu a fost închisă: închiderea nu a putut fi trecută în jurnalul de audit (" + error + ")."; return; }
+            if (LiveCase.ScopeConfirmedThisSession) LiveCase.GetConfirmed()?.Audit(MeasureClosedEvent, detail);
+            if (CorrectiveActions.CloseByOfficer(row, _report.Checks, reason, name, DateTimeOffset.UtcNow) is { } refused) { MeasuresStatus = refused; return; }
+            var at = CorrectiveActionItems.IndexOf(row);
+            if (at >= 0) CorrectiveActionItems[at] = row;   // the closed state is not a notifying property: the row is drawn again
+            TypedChanged();
+            RefreshCorrectiveActionsMissing();
+            MeasuresStatus = $"Măsura {row.CheckId} a fost închisă de {name}; închiderea este trecută în jurnalul de audit și apare în raport.";
+        }
+
         [RelayCommand] private void ApplyToIncomplete() => ApplyFields(CorrectiveActionItems.ToList(), onlyEmpty: true);
 
         /// <param name="selected">The rows selected in the table (DataGrid.SelectedItems).</param>
