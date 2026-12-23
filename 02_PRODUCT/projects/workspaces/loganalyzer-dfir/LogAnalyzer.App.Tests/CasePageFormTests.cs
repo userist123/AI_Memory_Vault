@@ -63,7 +63,7 @@ public sealed class CasePageFormTests
         Assert.False(InvestigationViewModel.RemoteCollectionIn(StationPosture.Standalone));
         Assert.True(InvestigationViewModel.RemoteCollectionIn(StationPosture.IsolatedNetwork));
         Assert.True(InvestigationViewModel.RemoteCollectionIn(StationPosture.Internet));
-        var tab = CaseTableLayoutTests.Page().Descendants().Single(e => e.Name.LocalName == "TabItem" && CaseTableLayoutTests.Of(e, "Header") == "Colectare la distanță");
+        var tab = CaseTableLayoutTests.Page().Descendants().Single(e => e.Name.LocalName == "TabItem" && CaseTableLayoutTests.Of(e, "Header") == "Colectare de pe altă stație (cu un suport)");
         Assert.Equal("{Binding HasRemoteCollection, Converter={StaticResource BoolToVis}}", CaseTableLayoutTests.Of(tab, "Visibility"));
     }
 

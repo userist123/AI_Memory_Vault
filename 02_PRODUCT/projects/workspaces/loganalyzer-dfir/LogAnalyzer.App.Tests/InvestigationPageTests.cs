@@ -34,7 +34,7 @@ public sealed class InvestigationPageTests : IDisposable
         [
             "Lanțul incidentului", "Cine ce a făcut", "Colectări", "Constatări", "Flux de lucru", "Acoperire în timp", "Laborator de reguli", "Executabile", "Identități",
             "Memorie (Volatility)", "Rulări și diferențe", "Integritate air-gap", "Secvențe", "Activitatea utilizatorului", "Cronologie", "{views:Term evidence_graph}",
-            "Ascunderea sau ștergerea urmelor", "Cronologie politici", "Analiză AI (locală)", "Colectare la distanță", "Surse lipsă sau incomplete", "Semnătură, arhivă, partajare",
+            "Ascunderea sau ștergerea urmelor", "Cronologie politici", "Analiză AI (locală)", "Colectare de pe altă stație (cu un suport)", "Surse lipsă sau incomplete", "Semnătură, arhivă, partajare",
         ];
         var now = Sections().Select(e => (string)e.Attribute("Header")!).ToList();
         Assert.Equal(before.Append("Reguli potrivite").OrderBy(x => x, StringComparer.Ordinal), now.OrderBy(x => x, StringComparer.Ordinal));

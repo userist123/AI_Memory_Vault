@@ -258,7 +258,7 @@ namespace LogAnalyzer.UI.ViewModels
             $"Cererea {requestId} autorizată pentru {host} și înregistrată în caz. " +
             (includeUserHives ? "Hive-urile utilizatorilor (NTUSER.DAT, UsrClass.dat) SUNT incluse în pachet (istoric personal). " : "Hive-urile utilizatorilor NU sunt incluse în pachet. ") +
             (includePersonalHistory ? "Istoricul personal (SRUM, fișiere recente, transcrieri PowerShell) ESTE inclus în pachet. " : "Istoricul personal (SRUM, fișiere recente, transcrieri PowerShell) nu este inclus în pachet. ") +
-            $"Rulați {scriptFile} ca administrator pe {host}; aduceți folderul LA_{host}_… înapoi și apăsați „Verifică și importă”.";
+            $"Urmați pașii de mai jos ca să rulați {scriptFile} pe {host}.";
         [ObservableProperty] private string _remoteStatus = "Pachetul rulează pe stația țintă (local, fără rețea), calculează SHA-256 acolo; îl aduceți pe suport extern și îl verificați aici înainte de import.";
 
         public string[] Profiles { get; } = { "Rapid (jurnale, Prefetch, stare live)", "Standard (+ SRUM)", "Complet (+ hive-uri utilizatori, Coș $I)" };
@@ -266,7 +266,7 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private bool _collectFromThisStation = true;
         // Case scope (owner decision 23): mandatory; the case is not created while a field is missing. Nothing is pre-filled on the operator's behalf.
         public string[] LegalBases { get; } = { "Incident", "Audit", "Control" };
-        public string[] NetworkCategories { get; } = { "Rețea izolată (fără legătură în afară)", "PC standalone", "Conectat" };
+        public string[] NetworkCategories { get; } = { "Rețea izolată (fără legătură în afară)", "calculator izolat, fără rețea", "Conectat" };
         public string[] ClassificationLevels { get; } = { "Clasificat", "Neclasificat" };
         [ObservableProperty] private string _scopePurpose = "";
         [ObservableProperty] private string _scopeApprover = "";
@@ -293,23 +293,15 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>
-        /// An investigation of THIS station: its scope is asked at the start (dialog pre-filled from the last case); this copies a confirmed scope into the form fields when the form is
-        /// still incomplete, so the investigation does not ask for the same answers twice. A form the operator already filled in is never overwritten. Never called for evidence brought
-        /// from another station: that one has its own scope, in this form.
+        /// An investigation of THIS station: its scope is asked at the start (dialog pre-filled from the last case); a confirmed scope then fills the fields still EMPTY, so the
+        /// investigation does not ask for the same answers twice. What a person typed is never overwritten. Never called for evidence brought from another station: that one has its
+        /// own scope, in this form.
         /// </summary>
         public bool AskScopeAtStart()
         {
-            bool confirmedHere = LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart();
-            ProposeScopeMarking();
-            if (!confirmedHere) return BuildScope().MissingFields().Count == 0;
-            if (BuildScope().MissingFields().Count == 0) return true;
-            if (LogAnalyzer.UI.Services.LiveCase.CurrentScope is not { IsConfirmed: true } s) return false;
-            ScopePurpose = s.Purpose; ScopeApprover = s.Approver; ScopeSystems = string.Join("; ", s.SystemsInScope);
-            ScopeFrom = s.PeriodFromUtc?.UtcDateTime.Date; ScopeTo = s.PeriodToUtc?.UtcDateTime.Date;
-            LegalBasisIndex = s.LegalBasis switch { LegalBasis.Incident => 0, LegalBasis.Audit => 1, LegalBasis.Control => 2, _ => -1 };
-            NetworkIndex = s.Network switch { NetworkCategory.AirGappedNetwork => 0, NetworkCategory.StandalonePc => 1, NetworkCategory.Connected => 2, _ => -1 };
-            ClassificationIndex = s.Classification switch { ClassificationLevel.Classified => 0, ClassificationLevel.Unclassified => 1, _ => -1 };
-            _scopeNotes = s.Notes; ScopeAct = s.AuthorizingAct;
+            _stationScopeSentence = null;
+            if (LogAnalyzer.UI.Services.LiveCase.EnsureScopeAtStart()) _stationScopeSentence = CopyStationScope();
+            else ProposeScopeMarking();
             return BuildScope().MissingFields().Count == 0;
         }
 
@@ -354,7 +346,13 @@ namespace LogAnalyzer.UI.ViewModels
         partial void OnCollectFromThisStationChanged(bool value)
         {
             ProposeCaseName();
-            if (_scopeUsed is { } used && used.ThisStation != value && LogAnalyzer.Dfir.Case.ScopeForm.Changes(used.Scope, BuildScope()).Count == 0) ForgetScope();
+            if (_scopeUsed is { } used && used.ThisStation != value && LogAnalyzer.Dfir.Case.ScopeForm.Changes(used.Scope, BuildScope()).Count == 0)
+            {
+                ForgetScope();
+                // back to this station after another one: none of the answers given for the other one stays, the station's own scope fills the form
+                if (value) { ScopePurpose = ScopeApprover = ""; ScopeFrom = ScopeTo = null; LegalBasisIndex = NetworkIndex = ClassificationIndex = -1; }
+            }
+            if (!value) TakeBackStationScope();
         }
 
         /// <summary>What belongs to one investigation only: its act, its marking, its notes and its systems. Without the systems the scope is incomplete, so it is asked again.</summary>
@@ -466,7 +464,7 @@ namespace LogAnalyzer.UI.ViewModels
             "period (to precedes from)" => "perioada (data de sfârșit e înaintea celei de început)",
             "systems in scope" => "sistemele în scop",
             "approver" => "aprobatorul",
-            "legal basis" => "temeiul",
+            "legal basis" => "motivul",
             "system category (network)" => "categoria sistemului (rețea)",
             "system category (classified/unclassified)" => "nivelul de clasificare",
             _ => field,
@@ -494,7 +492,10 @@ namespace LogAnalyzer.UI.ViewModels
             if (_intake.Completed) { _intake.Restart(); RaiseIntake(); return; }
             // This station: its scope first, at the start; the later scope step is then already filled. Evidence from another station never opens the window of this one (lab T3, B11):
             // its scope is asked at the scope step.
-            if (_intake.StepIndex == 0 && IntakeFromThisStation) { CollectFromThisStation = true; AskScopeAtStart(); }
+            string? copied = null;
+            if (_intake.StepIndex == 0 && IntakeFromThisStation) { CollectFromThisStation = true; AskScopeAtStart(); copied = _stationScopeSentence?.Replace("Nu s-a pornit nimic: verificați", "Verificați").Replace(" și apăsați din nou", " la pasul „Scopul cazului”"); }
+            // before the start: the station's scope may have been changed meanwhile (control page), or fields are still empty
+            else if (_intake.IsLastStep && !_intake.Completed && CollectFromThisStation && LogAnalyzer.UI.Services.LiveCase.ScopeConfirmedThisSession && CopyStationScope() is { } say) { IntakeError = say; return; }
             var error = ValidateIntakeStep();
             if (error is not null) { IntakeError = error; return; }
             bool wasLast = _intake.IsLastStep;
@@ -505,6 +506,7 @@ namespace LogAnalyzer.UI.ViewModels
                 Log += "Probele se colectează acum de pe această stație (doar citire)." + Environment.NewLine;
                 _intake.Next(); _intake.Next();
                 RaiseIntake();
+                if (copied is not null) IntakeError = copied;
                 return;
             }
             if (_intake.StepIndex == 0)
@@ -534,7 +536,14 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { NotStarted(licenseRefusal); return; }   // collection / import / analysis write the case
             if (IsBusy) { NotStarted("O analiză rulează deja; așteptați să se încheie sau opriți-o."); return; }   // review 2026-11-08, P7
             if (!CollectFromThisStation && ImportFiles.Count == 0) { NotStarted("Alegeți colectarea de pe această stație sau adăugați probe de importat."); return; }
-            if (CollectFromThisStation && BuildScope().MissingFields().Count > 0) AskScopeAtStart();
+            if (StationScopeNeedsASecondLook())
+            {
+                FormOpen = true;
+                NotStarted(_stationScopeSentence!);
+                if (_result is null) OperationStatus = "nepornit: verificați scopul din formular și porniți din nou";
+                if (LogAnalyzer.UI.Services.CollectAllState.Instance.IsRunning) LogAnalyzer.UI.Services.CollectAllState.Instance.Status = "Colectarea nu a produs date: " + RunNotice;
+                return;
+            }
             var scope = BuildScope();
             var missingScope = ScopeProblems();
             if (missingScope.Count > 0)
@@ -758,6 +767,8 @@ namespace LogAnalyzer.UI.ViewModels
                 var dlg = new SaveFileDialog { FileName = $"Colectare_{req.TargetHost}.ps1", Filter = "PowerShell (*.ps1)|*.ps1" };
                 if (dlg.ShowDialog() != true) { RemoteStatus = $"Cererea {req.RequestId} a fost autorizată, dar pachetul nu a fost salvat."; return; }
                 File.WriteAllText(dlg.FileName, RemoteCollection.PackageScript(req, sha), new System.Text.UTF8Encoding(true));
+                _remotePackageHost = req.TargetHost;
+                RemoteSteps = RemotePackageSteps(dlg.FileName, req.TargetHost, ws.Info.Scope.SystemsInScope);
                 RemoteStatus = RemoteGeneratedStatus(req.RequestId, req.TargetHost, Path.GetFileName(dlg.FileName), includeHives, includeHistory) + LiveCaseIntegrity();
             }
             catch (ArgumentException ex) { RemoteStatus = "Oprit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); }
@@ -769,11 +780,13 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { Log = licenseRefusal; return; }
             var dlg = new OpenFolderDialog { Title = "Folderul pachetului colectat (conține manifest.json)" };
             if (dlg.ShowDialog() != true) return;
+            if (WrongPackageFolder(dlg.FolderName, _remotePackageHost) is { } wrong) { RemoteStatus = wrong; return; }
             var ws = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
             if (ws is null) { RemoteStatus = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
             var check = RemoteCollection.Verify(ws, dlg.FolderName);
             if (!check.Ok) { RemoteStatus = "Pachetul NU a fost importat: " + string.Join("; ", check.Problems) + LiveCaseIntegrity(); return; }
             var items = RemoteCollection.Import(ws, check);
+            if (check.Manifest!.Host.Equals(_remotePackageHost, StringComparison.OrdinalIgnoreCase)) { RemoteSteps = ""; _remotePackageHost = ""; }
             // the station zone each file got at import (the target's, from the manifest) travels with it into the case of the run
             foreach (var i in items.Skip(1)) { var f = ws.FullPath(i.StoredPath); _importZones[f] = i.Timezone; _importCarried[f] = (i.SourceType, i.Notes); if (!ImportFiles.Contains(f)) ImportFiles.Add(f); }
             var failed = check.Manifest!.Steps.Where(s => s.Status is not ("ok" or "absent")).Select(s => $"{s.Artifact} ({s.Error})").ToList();
