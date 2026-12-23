@@ -209,7 +209,7 @@ După un import oprit nu trageți nicio concluzie din ce lipsește: poate fi în
 
 **Jurnalele pline.** Când un jurnal Windows este plin, Windows scrie din nou de la începutul lui; aplicația spune câte înregistrări vechi au mai rămas în fișier, dar nu le citește.
 
-**Folderul cu probe pentru investigație.** Dacă folderul conține mai ales probe pe care le citește numai investigația, programul întreabă întâi dacă deschideți „Investigație completă (caz)”.
+**Folderul cu probe pentru investigație.** Dacă în folder este cel puțin un fișier pe care îl citește numai investigația, programul îl numește și întreabă întâi dacă deschideți „Investigație completă (caz)”.
 
 **Închiderea programului** în timpul unui import, al unei colectări sau al unui control întreabă întâi. Un import întrerupt este semnalat la pornirea următoare, în pagini și în rapoarte. Cu un cont Windows merge o singură copie LogAnalyzer.
 
