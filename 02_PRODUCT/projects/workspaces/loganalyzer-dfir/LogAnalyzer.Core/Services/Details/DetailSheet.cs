@@ -11,7 +11,12 @@ using LogAnalyzer.Core.Models;
 
 namespace LogAnalyzer.Core.Services.Details
 {
-    public sealed record DetailField(string Section, string Name, string Value);
+    /// <summary>One field as it was read, with the name the program or Windows gives it; <see cref="DetailSheet.Shown"/> is what a person reads.</summary>
+    public sealed record DetailField(string Section, string Name, string Value)
+    {
+        /// <summary>The names inside a value that holds a whole row („EventId=7045; Level=…”), in their order; empty for a plain value.</summary>
+        internal IReadOnlyList<string> Parts { get; init; } = [];
+    }
 
     public sealed record RelatedItem(DateTime TimeUtc, string Kind, string Summary, string Link, object Source);
 
@@ -22,6 +27,8 @@ namespace LogAnalyzer.Core.Services.Details
         public string Kind { get; init; } = "";
         public DateTime? TimeUtc { get; init; }
         public List<DetailField> Fields { get; } = new();
+        /// <summary>The fields with their Romanian names (<see cref="FieldNames"/>); those without one stand last.</summary>
+        public IReadOnlyList<ShownField> Shown => FieldNames.Show(Fields);
         public List<string> Meaning { get; } = new();
         public List<RelatedItem> Related { get; } = new();
         /// <summary>Where related events were looked for and how far; empty when the item is not correlated at all.</summary>
@@ -38,10 +45,10 @@ namespace LogAnalyzer.Core.Services.Details
             var sb = new StringBuilder();
             sb.AppendLine($"{Title}  [{Kind}]");
             sb.AppendLine(TimeText);
-            foreach (var g in Fields.GroupBy(f => f.Section))
+            foreach (var g in Shown.GroupBy(f => f.Group))
             {
                 sb.AppendLine().AppendLine(g.Key.ToUpperInvariant());
-                foreach (var f in g) sb.AppendLine($"  {f.Name}: {f.Value}");
+                foreach (var f in g) sb.AppendLine($"  {f.Label}: {f.Value}");
             }
             if (Meaning.Count > 0)
             {
@@ -261,7 +268,7 @@ namespace LogAnalyzer.Core.Services.Details
                 {
                     if (otherComputer && key.Kind is "process" or "logon") continue;
                     if (!theirs.Any(t => t.Kind == key.Kind && t.Value.Equals(key.Value, StringComparison.OrdinalIgnoreCase))) continue;
-                    reason = $"{key.Field} = {key.Shown}";
+                    reason = $"{FieldNames.Of(key.Field) ?? key.Field}: {key.Shown}";
                     break;
                 }
                 if (reason is null) continue;
@@ -328,7 +335,7 @@ namespace LogAnalyzer.Core.Services.Details
         private static DetailSheet ForObject(object item)
         {
             var type = item.GetType();
-            var sheet = new DetailSheet { Title = DisplayName(item), Kind = type.Name, TimeUtc = FindTime(item), Source = item };
+            var sheet = new DetailSheet { Title = DisplayName(item), Kind = ItemMeaning.KindName(type.Name), TimeUtc = FindTime(item), Source = item };
             ItemMeaning.Explain(item, sheet.Meaning);
             foreach (var p in type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.GetIndexParameters().Length == 0))
             {
@@ -343,7 +350,8 @@ namespace LogAnalyzer.Core.Services.Details
                     foreach (var x in e)
                     {
                         if (i++ >= 200) break;
-                        Add(sheet, p.Name, $"#{i}", x is string or ValueType ? Format(x) : Flatten(x));
+                        if (x is string or ValueType) Add(sheet, p.Name, $"#{i}", Format(x));
+                        else if (Flatten(x) is { Count: > 0 } parts) sheet.Fields.Add(new DetailField(p.Name, $"#{i}", string.Join("; ", parts.Select(v => $"{v.Name}={v.Value}"))) { Parts = parts.ConvertAll(v => v.Name) });
                     }
                     continue;
                 }
@@ -363,7 +371,7 @@ namespace LogAnalyzer.Core.Services.Details
         {
             foreach (var n in new[] { "Title", "Name", "IncidentId", "FindingId", "Path", "ProgramPath", "Summary" })
                 if (item.GetType().GetProperty(n)?.GetValue(item) is string s && s.Length > 0) return s;
-            return item.GetType().Name;
+            return ItemMeaning.KindName(item.GetType().Name);
         }
 
         private static DateTime? FindTime(object item)
@@ -381,11 +389,19 @@ namespace LogAnalyzer.Core.Services.Details
             return null;
         }
 
-        private static string Flatten(object x) =>
-            string.Join("; ", x.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(p => p.GetIndexParameters().Length == 0)
-                .Select(p => { try { var v = p.GetValue(x); return v is string or ValueType ? $"{p.Name}={Format(v)}" : null; } catch (TargetInvocationException) { return null; } })
-                .Where(s => s is not null));
+        /// <summary>The simple properties of a row inside a list, in their order.</summary>
+        private static List<(string Name, string Value)> Flatten(object x)
+        {
+            var parts = new List<(string, string)>();
+            foreach (var p in x.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.GetIndexParameters().Length == 0))
+            {
+                object? v;
+                try { v = p.GetValue(x); }
+                catch (TargetInvocationException) { continue; }
+                if (v is string or ValueType) parts.Add((p.Name, Format(v)));
+            }
+            return parts;
+        }
 
         private static string Format(object? v) => v switch
         {

@@ -32,6 +32,28 @@ public sealed record ReportSignatureResult(ReportSignatureStatus Status, string 
         ReportSignatureStatus.Valid => "VALID", ReportSignatureStatus.Modified => "MODIFIED", ReportSignatureStatus.UnknownKey => "UNKNOWN KEY",
         ReportSignatureStatus.Missing => "MISSING", _ => "INVALID",
     };
+
+    /// <summary>The report or its signature could not be opened, so nothing was compared: no verdict about the report is given then.</summary>
+    public bool NotChecked { get; init; }
+
+    // how a message of Verify begins; the word of the verdict says the same
+    private static readonly string[] Openings = ["SEMNĂTURĂ VALIDĂ — ", "RAPORT MODIFICAT — ", "SEMNĂTURĂ INVALIDĂ — ", "CHEIE NECUNOSCUTĂ — "];
+
+    /// <summary>The verdict as a person reads it: the word in Romanian and the reason.</summary>
+    public string Verdict
+    {
+        get
+        {
+            var word = NotChecked ? "NEVERIFICAT" : Status switch
+            {
+                ReportSignatureStatus.Valid => "VALID", ReportSignatureStatus.Modified => "MODIFICAT", ReportSignatureStatus.UnknownKey => "CHEIE NECUNOSCUTĂ",
+                ReportSignatureStatus.Missing => "FĂRĂ SEMNĂTURĂ", _ => "SEMNĂTURĂ STRICATĂ",
+            };
+            var reason = Openings.FirstOrDefault(o => Message.StartsWith(o, StringComparison.Ordinal)) is { } opening ? Message[opening.Length..]
+                : Message.StartsWith("Raportul ", StringComparison.Ordinal) || Message.StartsWith("Fișierul ", StringComparison.Ordinal) ? char.ToLowerInvariant(Message[0]) + Message[1..] : Message;
+            return word + ": " + reason;
+        }
+    }
 }
 
 /// <summary>The password of the key was asked for and not given: the file stays unsigned because the person chose so, not because something is broken.</summary>
@@ -124,7 +146,7 @@ public static class ReportSignature
         ReportSignatureFile? s;
         try
         {
-            if (!File.Exists(reportPath)) return new(ReportSignatureStatus.Missing, "Raportul nu există: " + Path.GetFileName(reportPath), null, "");
+            if (!File.Exists(reportPath)) return new(ReportSignatureStatus.Missing, "Raportul nu există: " + Path.GetFileName(reportPath), null, "") { NotChecked = true };
             actual = Sha256File(reportPath);
             if (!File.Exists(sigPath)) return new(ReportSignatureStatus.Missing, "Raportul nu are fișier de semnătură (" + Path.GetFileName(sigPath) + ").", null, actual);
             try { s = JsonSerializer.Deserialize<ReportSignatureFile>(File.ReadAllText(sigPath)); }
@@ -132,7 +154,7 @@ public static class ReportSignature
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new(ReportSignatureStatus.Invalid, "Fișierul nu poate fi citit (" + ErrorText.Of(ex).TrimEnd('.') + "): verificarea nu s-a putut face.", null, actual);
+            return new(ReportSignatureStatus.Invalid, "Fișierul nu poate fi citit (" + ErrorText.Of(ex).TrimEnd('.') + "): verificarea nu s-a putut face.", null, actual) { NotChecked = true };
         }
         if (s is not null)
         {

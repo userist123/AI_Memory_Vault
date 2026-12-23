@@ -27,7 +27,7 @@ namespace LogAnalyzer.UI.Views
             _sheet = DetailSheetBuilder.Build(item);
             DataContext = _sheet;
             Title = _sheet.Title;
-            FieldsGrid.ItemsSource = _sheet.Fields;
+            FieldsGrid.ItemsSource = _sheet.Shown;
             MeaningBox.Text = _sheet.Meaning.Count > 0
                 ? string.Join(Environment.NewLine + Environment.NewLine, _sheet.Meaning)
                 : "Nu există o explicație predefinită pentru acest tip de element. Consultați câmpurile și forma brută.";

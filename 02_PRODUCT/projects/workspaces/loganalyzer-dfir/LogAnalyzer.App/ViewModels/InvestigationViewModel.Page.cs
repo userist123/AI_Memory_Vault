@@ -108,9 +108,20 @@ namespace LogAnalyzer.UI.ViewModels
             FormOpen = true;
         }
 
+        /// <summary>„Colectare la distanță” brings the evidence of another station; „Insula” is the module of one station alone.</summary>
+        public bool HasRemoteCollection => RemoteCollectionIn(LogAnalyzer.Core.Services.Edition.StationPostureContext.Current);
+        internal static bool RemoteCollectionIn(LogAnalyzer.Core.Services.Edition.StationPosture posture) => posture != LogAnalyzer.Core.Services.Edition.StationPosture.Standalone;
+
         // off and on again: the section may already have been left by the list, the property must still select it
         [RelayCommand]
         private void ShowFindings() { IsFindingsSelected = false; IsFindingsSelected = true; }
+
+        /// <summary>„Constatări” with this finding chosen: its sheet is under the table. A finding of another table („Secvențe”, „Integritate air-gap”) is one of the same case.</summary>
+        internal void ShowSheetOf(LogAnalyzer.Dfir.Model.Finding finding)
+        {
+            SelectedFinding = finding;
+            if (!IsFindingsSelected) ShowFindings();
+        }
 
         private string _cardCaseId = "";
 

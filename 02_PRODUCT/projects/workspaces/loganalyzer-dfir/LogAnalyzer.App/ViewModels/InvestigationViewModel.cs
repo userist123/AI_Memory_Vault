@@ -597,7 +597,7 @@ namespace LogAnalyzer.UI.ViewModels
                 Summary += $" · analiză: {LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[made.State].ToLower(Ro)} (nu verifică constatările)";
                 announced = true;
                 StateChanged?.Invoke(this, EventArgs.Empty);
-                Log += "Gata. Dublu-click pe o constatare sau pe un eveniment pentru detalii." + Environment.NewLine;
+                Log += "Gata. Un clic pe o constatare îi arată fișa, sub tabel; dublu clic sau Enter duce la ea. Dublu clic pe un eveniment din „Cronologie” îi arată toate câmpurile." + Environment.NewLine;
             }
             catch (OperationCanceledException) { OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[OperationState.Cancelled]; Log += "Oprit de operator." + Environment.NewLine; RunNotice = pipelineDone ? "Analiza s-a încheiat, dar ați oprit verificarea de integritate de după ea: rezultatele sunt afișate, reverificarea nu este făcută." : InvestigationCasePage.StoppedNotice(startedRoot, HasResult); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)

@@ -162,8 +162,28 @@
                         <Button Content="Salvează setările semnăturii" Command="{Binding SaveSigningCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,4"/>
                     </WrapPanel>
                     <TextBlock Text="{Binding SigningStatus}" Style="{StaticResource Answer}" Margin="0,4,0,0"/>
-                    <TextBlock Text="Cine primește raportul îl verifică tot în LogAnalyzer: pune aici cheia dumneavoastră publică, îi compară amprenta cu cea spusă de dumneavoastră și salvează; apoi apasă „Verifică un raport…” în „Investigație completă”, secțiunea „Semnătură, arhivă, partajare” (la nivelul Simplu bifează întâi „Arată toate secțiunile”). Raportul și fișierul .sig trebuie să fie în același folder."
-                               Style="{StaticResource OptionHelp}" Margin="0,8,0,0"/>
+                    <TextBlock Text="Cine primește raportul îl verifică tot în LogAnalyzer: pune aici cheia dumneavoastră publică, îi compară amprenta cu cea spusă de dumneavoastră și salvează; apoi apasă „Verifică un raport…”, aici sau în „Investigație completă”, secțiunea „Semnătură, arhivă, partajare”. Raportul și fișierul .sig trebuie să fie în același folder."
+                               Style="{StaticResource OptionHelp}" Margin="0,8,0,4"/>
+                    <StackPanel DataContext="{Binding Investigation}">
+                        <StackPanel.Resources>
+                            <!-- the verdict of „Verifică un raport…”: its colour goes with its words (Good, Bad, Warn) -->
+                            <Style x:Key="VerdictStyle" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                <Setter Property="Foreground" Value="{StaticResource WarningBrush}"/>
+                                <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding VerifyTone}" Value="Good"><Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding VerifyTone}" Value="Bad"><Setter Property="Foreground" Value="{StaticResource DangerBrush}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding VerifyStatus}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Resources>
+                        <Button Content="Verifică un raport…" Command="{Binding VerifyReportCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left"/>
+                        <TextBox Style="{StaticResource VerdictStyle}" IsReadOnly="True" Text="{Binding VerifyStatus, Mode=OneWay}" AutomationProperties.Name="Rezultatul verificării raportului" FontSize="13" Margin="0,4,0,0"/>
+                    </StackPanel>
 
                     <TextBlock Text="Export cu date personale mascate" Style="{StaticResource OptionName}"/>
                     <TextBlock Text="{Binding MaskedExportsLine}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>

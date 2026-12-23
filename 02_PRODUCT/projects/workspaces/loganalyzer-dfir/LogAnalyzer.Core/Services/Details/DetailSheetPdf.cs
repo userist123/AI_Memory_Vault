@@ -27,7 +27,7 @@ namespace LogAnalyzer.Core.Services.Details
                 page.Content().PaddingVertical(8).Column(col =>
                 {
                     col.Spacing(8);
-                    foreach (var g in s.Fields.GroupBy(f => f.Section))
+                    foreach (var g in s.Shown.GroupBy(f => f.Group))
                     {
                         col.Item().Text(g.Key).Bold().FontSize(10.5f);
                         col.Item().Table(t =>
@@ -35,7 +35,7 @@ namespace LogAnalyzer.Core.Services.Details
                             t.ColumnsDefinition(c => { c.ConstantColumn(150); c.RelativeColumn(); });
                             foreach (var f in g)
                             {
-                                t.Cell().BorderBottom(0.4f).BorderColor("#cbd5e1").Padding(2).Text(f.Name).Bold().FontSize(8);
+                                t.Cell().BorderBottom(0.4f).BorderColor("#cbd5e1").Padding(2).Text(f.Label).Bold().FontSize(8);
                                 t.Cell().BorderBottom(0.4f).BorderColor("#cbd5e1").Padding(2).Text(f.Value).FontSize(8);
                             }
                         });
