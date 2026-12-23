@@ -79,7 +79,9 @@ namespace LogAnalyzer.UI.Views
         /// </summary>
         private void AskBeforeLosingWork(MainViewModel viewModel, System.ComponentModel.CancelEventArgs e)
         {
-            if (e.Cancel || _closeAgreed || viewModel.LostByClosing() is not { } lost) return;
+            if (e.Cancel || _closeAgreed) return;
+            CommitPendingEdit();
+            if (viewModel.LostByClosing() is not { } lost) return;
             e.Cancel = true;
             if (_closeAsked) return;
             _closeAsked = true;
@@ -89,6 +91,20 @@ namespace LogAnalyzer.UI.Views
                 finally { _closeAsked = false; }
                 if (_closeAgreed) Close();
             }));
+        }
+
+        /// <summary>A cell still being typed in counts as typed: it is put into its table before the question.</summary>
+        private static void CommitPendingEdit()
+        {
+            for (var d = System.Windows.Input.Keyboard.FocusedElement as DependencyObject; d is System.Windows.Media.Visual; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
+                if (d is System.Windows.Controls.DataGrid grid) { grid.CommitEdit(System.Windows.Controls.DataGridEditingUnit.Row, true); return; }
+        }
+
+        /// <summary>For the ways out that end the application without asking the window (sign-out): true = leave.</summary>
+        internal bool ConfirmLeaving()
+        {
+            CommitPendingEdit();
+            return DataContext is not MainViewModel vm || vm.LostByClosing() is not { } lost || (_closeAgreed = CloseQuestionWindow.Ask(this, lost));
         }
 
         /// <summary>True when the item's tooltip is just its name and the name is shown whole (nothing cut with "…").</summary>

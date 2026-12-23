@@ -40,7 +40,7 @@ public static class RegisterImport
     /// (columns are then matched by name); without one the columns are positional. Valid rows are appended; every invalid row is listed with its line number
     /// and is NOT added.
     /// </summary>
-    public static RegisterImportResult<T> Text<T>(T target, string text, bool replace = false) where T : class, IRegisterData
+    public static RegisterImportResult<T> Text<T>(T target, string text, bool replace = false, Func<string, string>? label = null) where T : class, IRegisterData
     {
         var issues = new List<RegisterIssue>();
         var lines = ProfileImport.SplitRecords(text, out _);
@@ -50,7 +50,7 @@ public static class RegisterImport
         if (lines.Count > 0)
         {
             var header = lines[0].Fields;
-            var byName = cols.Select(c => header.FindIndex(h => h.Trim().Equals(c, StringComparison.OrdinalIgnoreCase))).ToArray();
+            var byName = cols.Select(c => header.FindIndex(h => IsColumn(h, c, label))).ToArray();
             if (byName.Count(i => i >= 0) >= Math.Max(1, cols.Count / 2) && byName[0] >= 0 || byName.Count(i => i >= 0) == cols.Count) { map = byName; first = 1; }
         }
         var existing = replace ? [] : target.Cells();
@@ -60,7 +60,7 @@ public static class RegisterImport
         {
             var (lineNo, f) = lines[i];
             if (f.All(string.IsNullOrWhiteSpace)) continue;
-            var cells = map.Select(ix => ix >= 0 && ix < f.Count ? f[ix].Trim() : "").ToArray();
+            var cells = RegisterRules.NormalizeDates(cols, map.Select(ix => ix >= 0 && ix < f.Count ? f[ix].Trim() : "").ToArray());
             if (f.Count > cols.Count && map.SequenceEqual(Enumerable.Range(0, cols.Count)))
                 issues.Add(new RegisterIssue(target.Title, lineNo, $"{f.Count} câmpuri în loc de {cols.Count}; câmpurile în plus ({string.Join(" | ", f.Skip(cols.Count))}) nu sunt folosite", false));
             var problems = target.ValidateRow(cells, existing.Concat(accepted).ToList());
@@ -68,8 +68,17 @@ public static class RegisterImport
             if (problems.Any(x => x.IsError)) { rejected++; continue; }
             accepted.Add(cells);
         }
+        if (rejected > 0) issues.Add(new RegisterIssue(target.Title, 0, "coloanele așteptate, în ordine (prima linie poate fi antetul cu aceste nume): " + string.Join(" · ", cols.Select(c => label?.Invoke(c) ?? c)), false));
         target.SetCells(existing.Concat(accepted));
         return new RegisterImportResult<T> { Register = target, RowsAccepted = accepted.Count, RowsRejected = rejected, Issues = issues };
+    }
+
+    /// <summary>A header cell names a column by its internal name or by the name the table shows.</summary>
+    internal static bool IsColumn(string header, string column, Func<string, string>? label)
+    {
+        static string Key(string s) => new(s.Trim().Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).Select(char.ToUpperInvariant).ToArray());
+        return Key(header) == Key(column) || label is not null && Key(header) == Key(label(column));
     }
 }
 

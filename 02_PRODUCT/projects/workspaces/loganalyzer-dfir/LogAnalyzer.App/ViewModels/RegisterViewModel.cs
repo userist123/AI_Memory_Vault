@@ -16,7 +16,7 @@ namespace LogAnalyzer.UI.ViewModels
     /// (CSV / JSON), validated line by line. It is data only: nothing here is applied to Windows, and every saved change goes to the hash-chained register
     /// audit. An empty register is "registru nedefinit", never "conform".
     /// </summary>
-    public abstract class RegisterViewModel<T> : ObservableObject where T : class, IRegisterData, new()
+    public abstract class RegisterViewModel<T> : ObservableObject, IUnsavedEdits, IRowDeletion where T : class, IRegisterData, new()
     {
         private T _register = new();
         private string _registerPath;
@@ -27,6 +27,57 @@ namespace LogAnalyzer.UI.ViewModels
         private readonly SaveGuard _guard = new();
         /// <summary>True when the register file is there but could not be read and nothing on the page came from it.</summary>
         private bool _contentUnknown;
+        /// <summary>The rows as they are in <see cref="RegisterPath"/> (or nothing, when there is no file).</summary>
+        private string _savedRows = "";
+        private bool _filling, _dirty;
+        private string _marking = LogAnalyzer.UI.Services.ReportMarking.Proposed;
+
+        /// <summary>The question before something typed is thrown away or a row is deleted; tests answer it themselves.</summary>
+        internal Func<string, bool> Confirm { get; set; } = UnsavedEdits.Ask;
+
+        public bool HasUnsavedChanges => _dirty;
+        public string UnsavedNotice => _dirty ? "Modificări nesalvate: apăsați „Salvează” ca să le păstrați." : "";
+        public string? UnsavedName => _dirty ? Title : null;
+
+        private string RowsKey() => string.Join("\u001e", Rows().Select(r => string.Join("\u001f", r)));
+
+        private void Edited()
+        {
+            if (_filling) return;
+            bool was = _dirty;
+            _dirty = RowsKey() != _savedRows;
+            if (!_contentUnknown) Definition = Rows().Count is > 0 and var n ? $"definit ({n} rânduri)" : "nedefinit: nu există rânduri";
+            if (_dirty && !was) Status = "";   // „Registru salvat…” is no longer true of what is in the table
+            OnPropertyChanged(nameof(HasUnsavedChanges));
+            OnPropertyChanged(nameof(UnsavedNotice));
+        }
+
+        private bool MayDiscard() => !_dirty || Confirm($"{Title}: există modificări nesalvate. Dacă încărcați din nou, ele se pierd.\n\nContinuați?");
+
+        /// <summary>„Șterge rândul” and the Delete key: asks first, and names the row.</summary>
+        private void DeleteRow(object? item)
+        {
+            if (!CanEdit) { Status = AccessNotice; return; }
+            if (item is not DataRowView view || view.Row.RowState == DataRowState.Detached) { Status = "Alegeți întâi rândul (dați clic într-o celulă a lui)."; return; }
+            int line = Data.Rows.IndexOf(view.Row) + 1;
+            var name = view.Row.ItemArray.Select(v => v?.ToString() ?? "").FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+            if (!Confirm($"Ștergeți rândul {line}{(name is null ? "" : $" („{name}”)")}?\n\nRândul dispare din fișier abia după „Salvează”.")) return;
+            Data.Rows.Remove(view.Row);
+            Edited();
+            OnPropertyChanged(nameof(IsEmpty));
+        }
+
+        /// <summary>The marking printed on the PDF: a proposal the person can change or empty.</summary>
+        public string Marking { get => _marking; set => SetProperty(ref _marking, value ?? ""); }
+
+        /// <summary>The first line under the title in Simplu, and the empty-page panel: each register speaks about itself.</summary>
+        public abstract string SimpleLead { get; }
+        public abstract string EmptyWhat { get; }
+        public abstract string EmptyWhy { get; }
+        public abstract string EmptyStep { get; }
+
+        /// <summary>What is valid but needs attention (terms that pass); said when the register is opened and saved.</summary>
+        protected virtual System.Collections.Generic.IEnumerable<RegisterIssue> Reminders(T register) => System.Array.Empty<RegisterIssue>();
 
         private static string? FileProblem(string path) => SaveGuard.Problem(path, json => RegisterImport.FromJson<T>(json).Register is not null);
 
@@ -37,11 +88,13 @@ namespace LogAnalyzer.UI.ViewModels
             Data = new DataTable(_register.Kind);
             foreach (var c in _register.Columns) Data.Columns.Add(c, typeof(string));
             // the "empty page" panel goes away as soon as the first row is typed, pasted or imported; the hint follows the language level
-            Data.RowChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
-            Data.RowDeleted += (_, _) => OnPropertyChanged(nameof(IsEmpty));
+            Data.RowChanged += (_, _) => { OnPropertyChanged(nameof(IsEmpty)); Edited(); };
+            Data.RowDeleted += (_, _) => { OnPropertyChanged(nameof(IsEmpty)); Edited(); };
+            Data.ColumnChanged += (_, _) => Edited();
+            DeleteRowCommand = new RelayCommand<object?>(DeleteRow);
             System.ComponentModel.PropertyChangedEventManager.AddHandler(LogAnalyzer.UI.Services.LanguageLevelState.Instance, (_, _) => OnPropertyChanged(nameof(Hint)), nameof(LogAnalyzer.UI.Services.LanguageLevelState.IsSimple));
             SaveCommand = new RelayCommand(Save);
-            ReloadCommand = new RelayCommand(() => LoadFrom(RegisterPath));
+            ReloadCommand = new RelayCommand(() => { if (MayDiscard()) LoadFrom(RegisterPath); });
             OpenFileCommand = new RelayCommand(OpenFile);
             ValidateCommand = new RelayCommand(ValidateNow);
             ImportJsonCommand = new RelayCommand(ImportJson);
@@ -75,6 +128,7 @@ namespace LogAnalyzer.UI.ViewModels
         public string Definition { get => _definition; private set => SetProperty(ref _definition, value); }
 
         public IRelayCommand SaveCommand { get; }
+        public IRelayCommand<object?> DeleteRowCommand { get; }
         public IRelayCommand ReloadCommand { get; }
         public IRelayCommand OpenFileCommand { get; }
         public IRelayCommand ValidateCommand { get; }
@@ -93,8 +147,6 @@ namespace LogAnalyzer.UI.ViewModels
         protected virtual string PrintTitle => _register.Title.ToUpperInvariant();
         /// <summary>The kind written to the export audit.</summary>
         protected virtual string PrintAuditKind => "pdf-register-" + _register.Kind;
-        private static string CurrentMarking() => LogAnalyzer.UI.Services.LiveCase.CurrentScope is { IsConfirmed: true } s ? s.Marking : "";
-
         private void Print()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
@@ -108,7 +160,7 @@ namespace LogAnalyzer.UI.ViewModels
             var header = LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(null, out _);
             var integrity = LogAnalyzer.Dfir.Windows.Registers.RegisterReportPdf.Integrity(RegisterPath, snapshot);
             if (LogAnalyzer.UI.Services.ExportAudit.Run(LogAnalyzer.UI.Services.ExportAudit.LiveCaseId, PrintAuditKind, snapshot.Cells().Count, dlg.FileName,
-                    () => LogAnalyzer.Dfir.Windows.Registers.RegisterReportPdf.Write(dlg.FileName, snapshot, header, CurrentMarking(), PrintTitle, LogAnalyzer.UI.Views.ColumnLabels.For, integrity: integrity)) is { } refused)
+                    () => LogAnalyzer.Dfir.Windows.Registers.RegisterReportPdf.Write(dlg.FileName, snapshot, header, Marking.Trim(), PrintTitle, LogAnalyzer.UI.Views.ColumnLabels.For, integrity: integrity)) is { } refused)
             { Status = refused; return; }
             var signLine = LogAnalyzer.Dfir.Reporting.ReportSigningSettings.Load().SignIfConfigured(dlg.FileName);
             Status = $"Registrul a fost tipărit în {dlg.FileName}. {signLine}";
@@ -145,14 +197,27 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void Push()
         {
-            Data.Clear();
-            foreach (var row in _register.Cells()) Data.Rows.Add(row.Cast<object>().ToArray());
+            _filling = true;
+            try
+            {
+                Data.Clear();
+                foreach (var row in _register.Cells()) Data.Rows.Add(row.Cast<object>().ToArray());
+            }
+            finally { _filling = false; }
+            Edited();
             Definition = DefinitionText();
             OnPropertyChanged(nameof(IsEmpty));
         }
 
         /// <summary>"registru nedefinit" is said once on the page (in its subtitle); here only the state.</summary>
         private string DefinitionText() => _register.IsDefined ? $"definit ({_register.Cells().Count} rânduri)" : "nedefinit: nu există rânduri";
+
+        /// <summary>The grid now holds what the file holds.</summary>
+        private void Stored()
+        {
+            _savedRows = RowsKey();
+            Edited();
+        }
 
         private void ShowIssues(System.Collections.Generic.IEnumerable<RegisterIssue> issues)
         {
@@ -184,6 +249,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 _register = new T();
                 Push();
+                if (path == RegisterPath) Stored();
                 ShowIssues(r.Issues);
                 Status = startup ? "Nu există un registru salvat." : "Fișierul nu există.";
                 return;
@@ -191,12 +257,17 @@ namespace LogAnalyzer.UI.ViewModels
             _register = r.Register;
             Announce();
             Push();
-            ShowIssues(r.Issues);
-            Status = $"Registru încărcat din {path}." + (r.HasErrors ? " Unele rânduri sunt invalide (vezi lista); ele nu sunt folosite la analiză." : "");
+            if (path == RegisterPath) Stored();   // another file opened: its rows are not in the register until „Salvează”
+            var reminders = Reminders(_register).ToList();
+            ShowIssues(r.Issues.Concat(reminders));
+            Status = $"Registru încărcat din {path}." + (r.HasErrors ? " Unele rânduri sunt invalide (vezi lista); ele nu sunt folosite la analiză." : "") + RemindersNote(reminders.Count);
         }
+
+        private static string RemindersNote(int count) => count == 0 ? "" : $" Atenție la termene: {LogAnalyzer.Dfir.Language.RoText.Count(count, "avertisment", "avertismente")} în lista de mai jos.";
 
         private void OpenFile()
         {
+            if (!MayDiscard()) return;
             var dlg = new OpenFileDialog { Filter = "Registru (*.json)|*.json|Toate fișierele|*.*", Title = $"Deschideți {Title.ToLowerInvariant()}" };
             if (dlg.ShowDialog() == true) LoadFrom(dlg.FileName);
         }
@@ -220,11 +291,15 @@ namespace LogAnalyzer.UI.ViewModels
                 ShowIssues(issues);
                 if (issues.Any(i => i.IsError)) { Status = $"Nu s-a salvat nimic: {issues.Count(i => i.IsError)} erori (vezi lista, pe linii)."; return; }
                 Sha256 = sha;
+                Push();       // the stored form of what was typed (dates, spaces)
+                Stored();
+                var reminders = Reminders(_register).ToList();
+                ShowIssues(issues.Concat(reminders));
                 Announce();
                 _contentUnknown = false;
                 Definition = DefinitionText();
                 OnPropertyChanged(nameof(IsEmpty));
-                Status = $"Registru salvat în {RegisterPath} (SHA-256 {sha}). Se folosește la următoarea analiză; fiecare caz își păstrează o copie și hash-ul în custodie. Modificarea este în jurnalul de audit al registrelor." + kept;
+                Status = $"Registru salvat în {RegisterPath} (SHA-256 {sha}). Se folosește la următoarea analiză; fiecare caz își păstrează o copie și hash-ul în custodie. Modificarea este în jurnalul de audit al registrelor." + kept + RemindersNote(reminders.Count);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -269,10 +344,10 @@ namespace LogAnalyzer.UI.ViewModels
         public void ImportText(string text, string source)
         {
             Pull();
-            var r = RegisterImport.Text(_register, text, ReplaceOnImport);
+            var r = RegisterImport.Text(_register, text, ReplaceOnImport, LogAnalyzer.UI.Views.ColumnLabels.For);
             Push();
             ShowIssues(r.Issues);
-            Status = $"{Title} din {source}: {r.RowsAccepted} rânduri adăugate, {r.RowsRejected} respinse" + (r.RowsRejected > 0 ? " (vezi lista, pe linii)." : ".");
+            Status = $"{Title} din {source}: {r.RowsAccepted} rânduri adăugate, {r.RowsRejected} respinse" + (r.RowsRejected > 0 ? " (vezi lista, pe linii). Coloanele așteptate: " + Columns + "." : ".");
         }
     }
 
@@ -280,6 +355,11 @@ namespace LogAnalyzer.UI.ViewModels
     public sealed class MediaRegisterViewModel : RegisterViewModel<MediaRegister>
     {
         public MediaRegisterViewModel(string? path = null) : base(path) { }
+
+        public override string SimpleLead => "Lista mediilor de stocare ale unității. Apăsați „Preia de pe stație”; completați apoi autorizarea, zona și utilizatorul.";
+        public override string EmptyWhat => "Registrul de medii este lista suporturilor de stocare ale unității: serie, tip, nivel, cui îi sunt atribuite.";
+        public override string EmptyWhy => "Mediile văzute pe stație se compară cu această listă. Un registru gol nu înseamnă „conform”.";
+        public override string EmptyStep => "Primul pas: apăsați „Preia de pe stație” (doar citire), apoi completați fiecare rând și salvați.";
 
         /// <summary>
         /// Every medium the station knows (full device inventory: internal disks, USB storage, cards, portable devices; with history from the
@@ -327,6 +407,11 @@ namespace LogAnalyzer.UI.ViewModels
     {
         public UpdateRegisterViewModel(string? path = null) : base(path) { }
 
+        public override string SimpleLead => "Lista actualizărilor aduse pe stație pe un suport. Apăsați „Preia de pe stație”; completați apoi de unde provin și cine le-a adus.";
+        public override string EmptyWhat => "Registrul actualizărilor offline ține fiecare actualizare adusă pe stația izolată pe un suport.";
+        public override string EmptyWhy => "Controlul stației compară actualizările instalate în perioadă cu acest registru. Un registru gol nu înseamnă „conform”.";
+        public override string EmptyStep => "Primul pas: apăsați „Preia de pe stație” (doar citire) sau scrieți primul rând în tabel, apoi salvați.";
+
         protected override System.Collections.Generic.IReadOnlyList<object> Discover() =>
             LogAnalyzer.Dfir.Windows.Audit.StationFactCollector.ReadInstalledUpdates().Cast<object>().ToList();
 
@@ -348,6 +433,11 @@ namespace LogAnalyzer.UI.ViewModels
     public sealed class InterventionRegisterViewModel : RegisterViewModel<InterventionRegister>
     {
         public InterventionRegisterViewModel(string? path = null) : base(path) { }
+
+        public override string SimpleLead => "Fiecare intervenție pe echipamentele sau programele stației, cu executantul și martorul. Se scrie de mână.";
+        public override string EmptyWhat => "Registrul intervențiilor arată cine a intervenit pe stație, ce a făcut și cine a fost martor.";
+        public override string EmptyWhy => "Controlul stației verifică acest registru. Un registru gol nu înseamnă „conform”.";
+        public override string EmptyStep => "Primul pas: scrieți prima intervenție direct în tabel, apoi apăsați „Salvează”.";
 
         /// <summary>Interventions are written by people; nothing on the station can be read into this register.</summary>
         public override bool HasDiscovery => false;
@@ -376,6 +466,11 @@ namespace LogAnalyzer.UI.ViewModels
     {
         public BackupRegisterViewModel(string? path = null) : base(path) { }
 
+        public override string SimpleLead => "Fiecare copie de siguranță: când, pe ce suport, cine a făcut-o și unde se păstrează. Se scrie de mână.";
+        public override string EmptyWhat => "Registrul copiilor de siguranță ține fiecare copie făcută și testul ei de restaurare.";
+        public override string EmptyWhy => "Controlul stației verifică vechimea ultimei copii și a ultimului test. Un registru gol nu înseamnă „conform”.";
+        public override string EmptyStep => "Primul pas: scrieți prima copie direct în tabel, apoi apăsați „Salvează”.";
+
         /// <summary>Backup copies are written down by people; nothing on the station can be read into this register.</summary>
         public override bool HasDiscovery => false;
 
@@ -399,6 +494,20 @@ namespace LogAnalyzer.UI.ViewModels
     {
         public UsersRegisterViewModel(string? path = null) : base(path) { }
 
+        public override string SimpleLead => "Lista persoanelor care lucrează pe stație. Apăsați „Preia de pe stație”; o completați apoi cu autorizările.";
+        public override string EmptyWhat => EmptyStates.UsersWhat;
+        public override string EmptyWhy => EmptyStates.UsersWhy;
+        public override string EmptyStep => EmptyStates.UsersStep;
+
+        /// <summary>The list of persons is the first paper asked for at a control.</summary>
+        public override bool CanPrint => true;
+        protected override string PrintTitle => "Registrul de evidență a utilizatorilor".ToUpper(System.Globalization.CultureInfo.GetCultureInfo("ro-RO"));
+        protected override string PrintAuditKind => "pdf-register-utilizatori";
+
+        protected override System.Collections.Generic.IEnumerable<RegisterIssue> Reminders(UsersRegister register) =>
+            register.Reminders(DateOnly.FromDateTime(DateTime.Now),
+                LogAnalyzer.Dfir.Profile.ProcedureProfile.EffectiveTrainingMaxAgeDays(LogAnalyzer.Dfir.Profile.ProfileProvider.Shared.Current?.TrainingMaxAgeDays ?? 0));
+
         protected override System.Collections.Generic.IReadOnlyList<object> Discover() =>
             LogAnalyzer.Dfir.Windows.Registers.StationDiscovery.ObservedAccounts().Cast<object>().ToList();
 
@@ -417,7 +526,7 @@ namespace LogAnalyzer.UI.ViewModels
         private const string SimpleHint =
             "Rândurile vin de pe stație (conturile existente sau folosite pe ea); persoana completează doar ce stația nu poate ști: autorizarea (nivelul), zonele și nevoia de a cunoaște. " +
             "Persoana; Conturile: DOMENIU\\utilizator, separate prin ; sau |; Identificatorii de cont: opțional; Autorizarea: nivel NATO, UE sau național (un rând pentru fiecare abilitare; gol = fără abilitare); " +
-            "Autorizare valabilă de la / până la: aaaa-LL-zz; Necesitatea de a cunoaște: note; Zone permise: zone separate prin ; sau |; " +
+            "Autorizare valabilă de la / până la: aaaa-LL-zz sau zz.ll.aaaa; Necesitatea de a cunoaște: note; Zone permise: zone separate prin ; sau |; " +
             "Ultima instruire și Angajament semnat: aaaa-LL-zz (opționale; verificarea U07 din control le cere). Abilitările se introduc manual; nu se deduc din nimic.";
 
         // the English words are the column names an imported CSV / JSON file must carry: said as such, never mixed into the legend

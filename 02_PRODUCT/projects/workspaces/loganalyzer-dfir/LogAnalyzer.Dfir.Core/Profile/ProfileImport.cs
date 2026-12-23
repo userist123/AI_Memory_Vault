@@ -61,7 +61,7 @@ public static class ProfileImport
     /// column names is optional (columns are then matched by name); without one the columns are positional. Valid rows are appended; every
     /// invalid row is listed with its line number and is NOT added.
     /// </summary>
-    public static ProfileImportResult Text(ProcedureProfile target, ProfileTable table, string text, bool replace = false)
+    public static ProfileImportResult Text(ProcedureProfile target, ProfileTable table, string text, bool replace = false, Func<string, string>? label = null)
     {
         var issues = new List<ProfileIssue>();
         var lines = SplitRecords(text, out var delimiter);

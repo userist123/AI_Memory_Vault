@@ -74,6 +74,7 @@ public sealed class UsersRegister : IRegisterData
 
     public void SetCells(IEnumerable<IReadOnlyList<string>> rows) =>
         Rows = rows.Select(r => Enumerable.Range(0, ColumnNames.Length).Select(i => i < r.Count ? (r[i] ?? "").Trim() : "").ToArray())
+                   .Select(c => RegisterRules.NormalizeDates(ColumnNames, c))
                    .Select(c => new UserRow { Person = c[0], Accounts = c[1], Sids = c[2], Clearance = c[3], ClearanceValidFrom = c[4], ClearanceValidTo = c[5], NeedToKnow = c[6], ZonesAllowed = c[7], LastTraining = c[8], PledgeSigned = c[9] })
                    .ToList();
 
@@ -124,6 +125,38 @@ public sealed class UsersRegister : IRegisterData
         for (int i = 0; i < cells.Count; i++)
             foreach (var (msg, err) in ValidateRow(cells[i], cells.Take(i).ToList())) issues.Add(new RegisterIssue(Title, i + 1, msg, err));
         return issues;
+    }
+
+    /// <summary>A clearance that ends within this many days is named ahead of time.</summary>
+    public const int ExpiryNoticeDays = 60;
+
+    /// <summary>Valid rows that need attention: per person and level the latest end of a clearance, per person the latest training. Never an error.</summary>
+    public List<RegisterIssue> Reminders(DateOnly today, int trainingMaxAgeDays)
+    {
+        var found = new List<RegisterIssue>();
+        var rows = Rows.Select((r, i) => (Row: r, Line: i + 1)).Where(x => x.Row.Person.Trim().Length > 0).ToList();
+        void Warn(int line, string message) => found.Add(new RegisterIssue(Title, line, message, false));
+
+        foreach (var g in rows.Where(x => x.Row.Clearance.Trim().Length > 0).GroupBy(x => (x.Row.Person.Trim().ToUpperInvariant(), x.Row.Clearance.Trim().ToUpperInvariant())))
+        {
+            if (g.Any(x => x.Row.ClearanceValidTo.Trim().Length == 0)) continue;   // one row of this level has no end
+            var dated = g.Select(x => (x.Row, x.Line, Ok: RegisterRules.TryDate(x.Row.ClearanceValidTo, out var d), To: d)).Where(x => x.Ok).ToList();
+            if (dated.Count == 0) continue;
+            var last = dated.MaxBy(x => x.To);
+            var who = $"abilitarea {last.Row.Clearance.Trim()} a persoanei „{last.Row.Person.Trim()}”";
+            if (last.To < today) Warn(last.Line, $"{who} a expirat la {last.To:yyyy-MM-dd}");
+            else if (last.To <= today.AddDays(ExpiryNoticeDays)) Warn(last.Line, $"{who} expiră la {last.To:yyyy-MM-dd} (în cel mult {ExpiryNoticeDays} de zile)");
+        }
+
+        foreach (var g in rows.GroupBy(x => x.Row.Person.Trim().ToUpperInvariant()))
+        {
+            var dated = g.Select(x => (x.Row, x.Line, Ok: RegisterRules.TryDate(x.Row.LastTraining, out var d), On: d)).Where(x => x.Ok).ToList();
+            if (dated.Count == 0) continue;
+            var last = dated.MaxBy(x => x.On);
+            if (today.DayNumber - last.On.DayNumber > trainingMaxAgeDays)
+                Warn(last.Line, $"ultima instruire a persoanei „{last.Row.Person.Trim()}” ({last.On:yyyy-MM-dd}) este mai veche decât termenul de {LogAnalyzer.Dfir.Language.RoText.Count(trainingMaxAgeDays, "zi", "zile")}");
+        }
+        return found.OrderBy(i => i.Line).ToList();
     }
 
     /// <summary>Rows whose account list or SID list names this account (DOMAIN\user, user) or SID.</summary>

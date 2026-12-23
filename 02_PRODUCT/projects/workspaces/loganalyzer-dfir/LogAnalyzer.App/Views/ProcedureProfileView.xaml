@@ -73,6 +73,8 @@
                 <TextBlock Text="{x:Static vmx:ProcedureProfileViewModel.TrainingLimitHelp}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                 <CheckBox Margin="0,8,0,0" Content="Mai multe secțiuni (sărbători legale, schimburi, rotirea jurnalelor, canale și destinații de transfer)" IsChecked="{Binding ShowMoreSections}"
                           Foreground="{StaticResource TextPrimaryBrush}" views:SimpleLevel.OnlyInSimple="True" AutomationProperties.Name="Mai multe secțiuni: arată și tabelele rar folosite"/>
+                <TextBlock Text="{Binding UnsavedNotice}" Foreground="{StaticResource CriticalBrush}" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding HeaderUnsavedNotice}" Foreground="{StaticResource CriticalBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding Status}" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
                 <Expander Header="Avansat" IsExpanded="False" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0" AutomationProperties.Name="Avansat: fișierul profilului">
                     <StackPanel>
@@ -143,7 +145,9 @@
                     <DockPanel Margin="8">
                         <TextBlock DockPanel.Dock="Top" Text="{Binding Section}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <TextBlock DockPanel.Dock="Top" Text="{Binding Hint}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
-                        <DataGrid AutomationProperties.Name="{Binding Title}" ItemsSource="{Binding View}" AutoGenerateColumns="True" AutoGeneratingColumn="Grid_AutoGeneratingColumn" CanUserAddRows="True" CanUserDeleteRows="True"
+                        <Button DockPanel.Dock="Bottom" HorizontalAlignment="Left" Content="Șterge rândul" Command="{Binding DataContext.DeleteRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding CurrentItem, ElementName=RowsGrid}" Style="{StaticResource OutlineButtonStyle}" Margin="0,6,0,0"/>
+                        <DataGrid x:Name="RowsGrid" PreviewKeyDown="Grid_PreviewKeyDown" AutomationProperties.Name="{Binding Title}" ItemsSource="{Binding View}" AutoGenerateColumns="True" AutoGeneratingColumn="Grid_AutoGeneratingColumn" CanUserAddRows="True" CanUserDeleteRows="True"
                                   HeadersVisibility="Column" SelectionUnit="CellOrRowHeader" ClipboardCopyMode="IncludeHeader"/>
                     </DockPanel>
                 </DataTemplate>
