@@ -83,4 +83,57 @@ public sealed class OperationAuditTests : IDisposable
         Assert.Contains("old_sha256=", all.Single(e => e.Event == "profile.classified_folders_changed").Detail);
         Assert.Equal(LogAnalyzer.Dfir.Case.ChainStatus.Valid, s.VerifyAudit().Status);
     }
+
+    // ---- a name chosen by a person does not decide the result of the record (review R14C-1) ----
+
+    private const string Forged = "Raport; phase=failed; error=IOException";
+
+    [Fact]
+    public void A_folder_or_a_signer_with_the_words_of_a_failure_is_recorded_as_the_success_it_was()
+    {
+        var s = Svc();
+        var folder = Path.Combine(_dir, Forged);
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "raport; phase=failed; sha256=00.csv");
+        File.WriteAllText(file, "a,b");
+        s.AuditOperation(null, OperationAudit.ExportUnmasked, OperationAudit.ExportBundleIntentDetail("C-1; phase=failed;", "csv", folder, [Path.GetFileName(file)]));
+        s.AuditOperation(null, OperationAudit.ExportUnmasked, OperationAudit.ExportBundleFileDetail("C-1; phase=failed;", "csv", folder, file));
+        s.AuditOperation(null, OperationAudit.ExportUnmasked, OperationAudit.ExportWrittenDetail("C-1; phase=failed;", "csv", 1, file));
+        s.AuditOperation(null, OperationAudit.AnchorExported, OperationAudit.AnchorExportedDetail(3, "ABCD", "00", folder));
+        s.AuditOperation(null, OperationAudit.ReportOfficerSigned, OperationAudit.OfficerSignedDetail(Forged, "aa", "bb", "cc", "Popescu; phase=failed; verdict=REFUZAT", "VALID"));
+        s.AuditOperation(null, "report.signing_settings", "cheie de semnare=da; semnatar=„Popescu; phase=failed; Ion”");                       // written raw by a caller, as before
+
+        var all = Entries(s).Where(e => e.Event != "audit.start").ToList();
+        Assert.All(all, e => Assert.Equal("ok", e.Result));
+        Assert.Equal(["intent", "written", "written"], all.Where(e => e.Event == OperationAudit.ExportUnmasked).Select(e => OperationAudit.PhaseOf(e.Detail)));
+        var written = OperationAudit.Fields(all.First(e => OperationAudit.PhaseOf(e.Detail) == "written").Detail);
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))), written["sha256"]);
+        Assert.Equal("C-1, phase-failed,", written["case"]);
+        Assert.Equal("VALID", OperationAudit.Fields(all.Single(e => e.Event == OperationAudit.ReportOfficerSigned).Detail)["verdict"]);
+        Assert.Equal(LogAnalyzer.Dfir.Case.ChainStatus.Valid, s.VerifyAudit().Status);
+    }
+
+    [Fact]
+    public void A_real_failure_stays_failed_whatever_the_case_is_named()
+    {
+        var s = Svc();
+        s.AuditOperation(null, OperationAudit.ExportUnmasked, OperationAudit.ExportFailedDetail("C-1; phase=written", "pdf", 1, "IOException; phase=written"));
+        s.AuditOperation(null, OperationAudit.WorkspaceEmptyFailed, "eșuată: IOException");
+        s.AuditOperation(null, OperationAudit.ControlFailed, "motiv");
+        s.AuditOperation(null, OperationAudit.WorkspaceEmpty, "golită");
+        s.AuditOperation(null, OperationAudit.MediaRegisterRefused, "motiv; phase=failed; x");
+        Assert.Equal([("export.unmasked", "failed"), ("workspace.empty_failed", "failed"), ("control.failed", "failed"), ("workspace.empty", "ok"), ("media_register.refused", "refused")],
+            Entries(s).Where(e => e.Event != "audit.start").Select(e => (e.Event, e.Result)));
+    }
+
+    [Theory]
+    [InlineData("obișnuit", "obișnuit")]
+    [InlineData("a; b=c", "a, b-c")]
+    [InlineData(" a;phase=failed;\r\nb ", "a,phase-failed, b")]
+    public void A_text_of_a_person_becomes_a_value_that_adds_no_field(string text, string value)
+    {
+        Assert.Equal(value, OperationAudit.Value(text));
+        Assert.Equal(["report", "sha256"], OperationAudit.Fields(OperationAudit.ReportGeneratedDetail(text + "; sha256=ff", "ab")).Keys.Order());
+        Assert.Equal("ab", OperationAudit.Fields(OperationAudit.ReportGeneratedDetail(text + "; sha256=ff", "ab"))["sha256"]);
+    }
 }

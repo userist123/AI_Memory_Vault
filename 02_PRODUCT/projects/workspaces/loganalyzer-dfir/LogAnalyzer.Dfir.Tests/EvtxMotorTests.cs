@@ -393,10 +393,11 @@ public sealed class EvtxMotorTests : IDisposable
         var hidden = EvtxTestLog.Prepared(4, 0);
         EvtxTestLog.Records(1, first: 4).AsSpan(512, 64).CopyTo(hidden.AsSpan(512));
         var (open, _) = ParseLog(EvtxTestLog.Of(EvtxTestLog.Records(3), hidden), 3);
-        Assert.Equal("chunk marcat gol, cu înregistrări după antet: 1 (#1); înregistrările acelea nu au fost citite", Assert.Single(open.Gaps).Reason);
+        Assert.Equal("înregistrări care se află în fișier, dar antetul nu le mai numără: 1 (#1: RecordID 4); înregistrările acelea nu au fost citite "
+            + "(antet care se oprește prea devreme sau chunk marcat gol, cu înregistrări după antet)", Assert.Single(open.Gaps).Reason);
         Assert.Equal((EvidenceStatus.Partial, 3, 1), (open.Status, open.Records, open.MalformedRecords));
         Assert.Equal(AntiForensicResult.Undetermined, Af02(open, events).Result);
-        Assert.StartsWith("Nedeterminat: Security.evtx: chunk marcat gol", Af02(open, events).Reason);
+        Assert.StartsWith("Nedeterminat: Security.evtx: înregistrări care se află în fișier, dar antetul nu le mai numără", Af02(open, events).Reason);
     }
 
     [Fact]

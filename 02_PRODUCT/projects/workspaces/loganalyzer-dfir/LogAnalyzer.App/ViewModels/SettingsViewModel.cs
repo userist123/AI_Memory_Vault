@@ -188,7 +188,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!LicenseGate.RequireWritable(out var refusal)) { SigningStatus = refusal; return; }
             var keys = Investigation.TrustedKeysText.Split(['\r', '\n', ';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
             // the name written beside a signature is free text: the audit says which account chose it
-            if (AuthApp.TryRecord("report.signing_settings", $"cheie de semnare={(Investigation.SigningKeyPath.Trim().Length > 0 ? "da" : "nu")}; chei de încredere={keys}; semnatar=„{Investigation.SignerName.Trim()}”") is { } error)
+            if (AuthApp.TryRecord("report.signing_settings", $"cheie de semnare={(Investigation.SigningKeyPath.Trim().Length > 0 ? "da" : "nu")}; chei de încredere={keys}; semnatar=„{OperationAudit.Value(Investigation.SignerName)}”") is { } error)
             {
                 SigningStatus = "Nu s-a salvat nimic: jurnalul de audit nu poate fi scris (" + error + ").";
                 return;

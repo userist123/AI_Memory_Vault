@@ -1880,6 +1880,15 @@ public static partial class ControlEvaluator
         // S05 the application's own time memory: station clock against the latest time the application recorded in its chained audit.
         DateTimeOffset? installAt = DateTimeOffset.TryParse(S("OS.InstallDate"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var instParsed) ? instParsed : null;
         var clockMem = LogAnalyzer.Dfir.Case.ClockMemoryCheck.Evaluate(f.CollectedUtc, f.LatestAppRecordUtc, installAt);
+        // no recorded time: the journal was not read (its programs, read right after its times, are missing too), or it was read and holds none
+        bool journalUnread = f.LatestAppRecordUtc is null && (f.CollectorExecs is null || Failure(f, AppAuditSource) is not null);
+        if (clockMem.State == LogAnalyzer.Dfir.Case.ClockMemoryState.Nedeterminat)
+            clockMem = clockMem with
+            {
+                Message = journalUnread
+                    ? $"Jurnalul aplicației {(Failure(f, AppAuditSource) is { } why ? $"nu a putut fi citit ({why})" : "nu a fost citit la acest control")}, deci nu se știe ce oră a notat aplicația ultima dată și ceasul nu poate fi comparat cu ea. Repetați controlul; dacă jurnalul nu se citește nici atunci, verificați dacă alt program ține fișierul lui."
+                    : "Jurnalul aplicației a fost citit, dar nu are nicio oră notată înainte de acest control (aplicația o notează la fiecare pornire), deci ceasul nu poate fi comparat cu ea. Reporniți aplicația și repetați controlul; dacă se repetă, verificați dacă jurnalul a fost înlocuit.",
+            };
         Add(r, "S05", "Software", "Ceasul stației față de memoria de timp a aplicației",
             clockMem.State switch
             {
@@ -1891,11 +1900,11 @@ public static partial class ControlEvaluator
             clockMem.Message + (clockMem.TimeUnreliable ? " Constatările care depind de oră au încredere redusă." : "")
                 + (f.ClockSuspectNote.Length > 0 ? " " + f.ClockSuspectNote + " Confirmați corectarea ceasului în aplicație." : "")
                 + (f.ClockAckText.Length > 0 ? " " + f.ClockAckText + "." : ""),
-            new[] { $"Ora stației: {ReportClock.Seconds(f.CollectedUtc)}", $"Ultima oră înregistrată de aplicație: {(f.LatestAppRecordUtc is { } la ? ReportClock.Seconds(la) : "niciuna")}",
+            new[] { $"Ora stației: {ReportClock.Seconds(f.CollectedUtc)}", $"Ultima oră înregistrată de aplicație: {(f.LatestAppRecordUtc is { } la ? ReportClock.Seconds(la) : journalUnread ? "necitită" : "niciuna")}",
                     $"Data instalării Windows: {(installAt is { } ia ? ReportClock.Seconds(ia) : "necitită")}" }
                 .Concat(f.ClockAckText.Length > 0 ? [f.ClockAckText] : []),
             "Dacă ceasul este în urmă, corectați ora (sursă de timp aprobată) și verificați bateria CMOS; treceți incidentul în registrul stației.",
-            UndeterminedCause.Necunoscuta);
+            journalUnread ? UndeterminedCause.SursaNecitita : UndeterminedCause.Necunoscuta);
 
         // S04 (C8) Windows updates installed in the period, compared with the register of offline updates.
         if (f.InstalledUpdates is not { } installed)

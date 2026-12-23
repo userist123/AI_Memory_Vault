@@ -14,6 +14,7 @@ namespace LogAnalyzer.Dfir.Windows.Audit;
 public static partial class ControlEvaluator
 {
     private static readonly string[] BroadSids = ["S-1-1-0", "S-1-5-11"];   // Everyone, Authenticated Users
+    private const string RepeatAsAdministrator = "Repetați controlul cu drepturi de administrator și verificați dacă folderele din profil se deschid pe stație.";
 
     /// <summary>The access types an audit rule must record on a classified folder: (rights bits that satisfy it, plain name).</summary>
     private static readonly (int Bits, string Name)[] NeededRights =
@@ -41,9 +42,38 @@ public static partial class ControlEvaluator
         A15(f, r);
     }
 
+    /// <summary>The names under which the collector and the control write these sources in the gaps (<see cref="StationFactCollector.Try"/>).</summary>
+    internal const string FolderRulesSource = "Regulile de audit ale folderelor clasificate", ClassifiedAnalysisSource = "Analiza informațiilor clasificate",
+                          AppAuditSource = "Jurnalul de audit al aplicației (ancoră, ceas, activitatea proprie)", SecurityArchivesSource = "Arhivele jurnalului Security";
+
+    /// <summary>
+    /// Why a source of this control could not be read, as its gap says it; null = nothing says that it failed. An empty fact of a source that failed is not „nothing defined”
+    /// and not „first run”: a check asks this before it gives such a reason (review R14C-3).
+    /// </summary>
+    internal static string? Failure(StationFacts f, string source) =>
+        f.Gaps.FirstOrDefault(g => g.Artifact == source && g.Status == LogAnalyzer.Dfir.Model.EvidenceStatus.Failed) is { } gap
+            ? gap.Reason.Trim().TrimEnd('.') is { Length: > 0 } why ? why : "motivul nu este cunoscut" : null;
+
+    /// <summary>
+    /// Why the access to the classified files was not followed in this control (<see cref="ControlReport.Classified"/> is null), without a full stop: the source or the analysis
+    /// failed, the folders did not reach the control, or the profile names none. For the check and for whoever shows or prints the same section.
+    /// </summary>
+    public static string WhyNotFollowed(StationFacts f) =>
+        Failure(f, FolderRulesSource) is { } unread ? $"Folderele clasificate din profil nu au putut fi citite pe stație ({unread})"
+        : Failure(f, ClassifiedAnalysisSource) is { } failed ? $"Analiza accesului la fișierele clasificate a eșuat ({failed})"
+        : f.FolderAudits is null ? "Folderele clasificate din profilul de proceduri nu au fost transmise controlului"
+        : "Profilul de proceduri nu definește foldere clasificate";
+
     private static void A10(StationFacts f, ControlReport r)
     {
         const string a10 = "Auditarea accesului la folderele clasificate (SACL)";
+        if (f.FolderAudits is null && Failure(f, FolderRulesSource) is { } unreadRules)
+        {
+            Add(r, "A10", "Audit", a10, ControlStatus.Nedeterminat,
+                $"Regulile de audit ale folderelor clasificate nu au putut fi citite ({unreadRules}), deci nu se știe dacă Windows înregistrează cine deschide, modifică sau șterge documentele.",
+                rec: RepeatAsAdministrator, cause: UndeterminedCause.SursaNecitita);
+            return;
+        }
         if (f.FolderAudits is not { } folders)
         {
             // not collected: the control ran without the procedure profile's folders (not a rights problem)
@@ -163,10 +193,16 @@ public static partial class ControlEvaluator
     private static void A15(StationFacts f, ControlReport r)
     {
         const string title = "Informații clasificate: acces și ieșiri fără aprobare";
+        if (f.FolderAudits is null && Failure(f, FolderRulesSource) is not null)
+        {
+            Add(r, "A15", "Audit", title, ControlStatus.Nedeterminat,
+                WhyNotFollowed(f) + ": nu se poate spune nimic despre accesul la documentele din ele sau despre ieșiri.", rec: RepeatAsAdministrator, cause: UndeterminedCause.SursaNecitita);
+            return;
+        }
         if (f.FolderAudits is not { Count: > 0 })
         {
             Add(r, "A15", "Audit", title, ControlStatus.Nedeterminat,
-                "Profilul de proceduri nu definește foldere clasificate (sau nu a fost transmis controlului): nu se știe ale cui fișiere trebuie urmărite. Completați tabelul «Foldere clasificate».",
+                WhyNotFollowed(f) + ": nu se știe ale cui fișiere trebuie urmărite. " + (f.FolderAudits is null ? "Deschideți profilul de proceduri și repetați controlul." : "Completați tabelul «Foldere clasificate»."),
                 rec: "Treceți în profilul de proceduri folderele cu documente clasificate.", cause: UndeterminedCause.RegulaInstitutiei);
             return;
         }
@@ -175,7 +211,7 @@ public static partial class ControlEvaluator
         catch (Exception ex)
         {
             // the analysis must never stop the control: an unexpected failure is a gap and the check says it could not be made
-            f.Gaps.Add(new LogAnalyzer.Dfir.Model.EvidenceGap("Analiza informațiilor clasificate", LogAnalyzer.Dfir.Model.EvidenceStatus.Failed, $"{ErrorText.Of(ex)}",
+            f.Gaps.Add(new LogAnalyzer.Dfir.Model.EvidenceGap(ClassifiedAnalysisSource, LogAnalyzer.Dfir.Model.EvidenceStatus.Failed, $"{ErrorText.Of(ex)}",
                 "Accesul și ieșirile fișierelor clasificate nu au fost evaluate", "Repetați controlul; trimiteți eroarea dezvoltatorilor", "Posibil"));
             Add(r, "A15", "Audit", title, ControlStatus.Nedeterminat,
                 $"Analiza accesului la fișierele clasificate a eșuat ({ErrorText.Of(ex).TrimEnd('.')}), deci nu se poate spune nimic despre ieșiri. Restul controlului este valabil.", cause: UndeterminedCause.Necunoscuta);
