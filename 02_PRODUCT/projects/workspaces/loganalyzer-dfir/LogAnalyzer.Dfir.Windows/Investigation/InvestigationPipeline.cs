@@ -1045,11 +1045,12 @@ public sealed class InvestigationPipeline
         progress?.Report("Graf de probe");
         Optional(r, ws, GraphStep, "Legăturile dintre probe nu au fost construite", () =>
         {
-            r.Graph = EvidenceGraph.Build(r.Timeline, r.Findings, stations.CaseStation);
-            var (graphJson, graphSha) = r.Graph.Snapshot(ws.Info.CaseId);
+            var graph = EvidenceGraph.Build(r.Timeline, r.Findings, stations.CaseStation);
+            var (graphJson, graphSha) = graph.Snapshot(ws.Info.CaseId);
             File.WriteAllText(Path.Combine(analysisDir, "graph.json"), graphJson);
             ws.RecordOutput("Analysis/graph.json", "EvidenceGraph", "1.0", evidenceIds);
-            ws.RecordTransformation("CASE", "EvidenceGraph", "1.0", "Analysis/graph.json", $"{r.Graph.Entities.Count} entități, {r.Graph.Relationships.Count} relații, SHA-256 {graphSha}");
+            ws.RecordTransformation("CASE", "EvidenceGraph", "1.0", "Analysis/graph.json", $"{graph.Entities.Count} entități, {graph.Relationships.Count} relații, SHA-256 {graphSha}");
+            r.Graph = graph;   // last: a step that did not end leaves no result that its gap says was not made
         }, "Analysis/graph.json");
         // Detection: rules shipped with the application plus the case's own Rules folder (ioc / yara / sigma).
         progress?.Report("Detecție (IOC, Sigma, YARA)");
@@ -1146,27 +1147,29 @@ public sealed class InvestigationPipeline
         progress?.Report("Identități și sesiuni");
         Optional(r, ws, IdentityStep, "Identitățile și sesiunile nu au fost reconstruite", () =>
         {
-            r.Identity = LogAnalyzer.Dfir.Identity.IdentityReconstruction.Build(r.Timeline);
-            LogAnalyzer.Dfir.Identity.IdentityReport.Write(Path.Combine(analysisDir, "identity.json"), r.Identity);
+            var identity = LogAnalyzer.Dfir.Identity.IdentityReconstruction.Build(r.Timeline);
+            LogAnalyzer.Dfir.Identity.IdentityReport.Write(Path.Combine(analysisDir, "identity.json"), identity);
             ws.RecordOutput(LogAnalyzer.Dfir.Identity.IdentityReport.RelPath, "IdentityReconstruction", LogAnalyzer.Dfir.Identity.IdentityReconstruction.Version, evidenceIds);
             ws.RecordTransformation("CASE", "IdentityReconstruction", LogAnalyzer.Dfir.Identity.IdentityReconstruction.Version, LogAnalyzer.Dfir.Identity.IdentityReport.RelPath,
-                $"{r.Identity.Identities.Count} identități, {r.Identity.Sessions.Count} sesiuni, {r.Identity.DirectoryChanges.Count} modificări de director, {r.Identity.DuplicatesDropped} duplicate eliminate");
+                $"{identity.Identities.Count} identități, {identity.Sessions.Count} sesiuni, {identity.DirectoryChanges.Count} modificări de director, {identity.DuplicatesDropped} duplicate eliminate");
             // the account's path (account → session → host → process → resource), by exact host + logon id and ProcessGuid only
-            r.IdentityGraph = LogAnalyzer.Dfir.Identity.IdentityGraph.Build(r.Identity, r.Timeline);
-            LogAnalyzer.Dfir.Identity.IdentityGraphReport.Write(Path.Combine(analysisDir, "identity_graph.json"), r.IdentityGraph);
+            var paths = LogAnalyzer.Dfir.Identity.IdentityGraph.Build(identity, r.Timeline);
+            LogAnalyzer.Dfir.Identity.IdentityGraphReport.Write(Path.Combine(analysisDir, "identity_graph.json"), paths);
             ws.RecordOutput(LogAnalyzer.Dfir.Identity.IdentityGraphReport.RelPath, "IdentityGraph", LogAnalyzer.Dfir.Identity.IdentityGraph.Version, evidenceIds);
             ws.RecordTransformation("CASE", "IdentityGraph", LogAnalyzer.Dfir.Identity.IdentityGraph.Version, LogAnalyzer.Dfir.Identity.IdentityGraphReport.RelPath,
-                $"{r.IdentityGraph.ProcessesLinked} procese și {r.IdentityGraph.ResourcesLinked} resurse legate de sesiuni");
+                $"{paths.ProcessesLinked} procese și {paths.ResourcesLinked} resurse legate de sesiuni");
+            (r.Identity, r.IdentityGraph) = (identity, paths);
         }, LogAnalyzer.Dfir.Identity.IdentityReport.RelPath, LogAnalyzer.Dfir.Identity.IdentityGraphReport.RelPath);
         Optional(r, ws, AntiForensicsStep, "Verificările de ascundere a urmelor nu au fost făcute", () =>
         {
-            r.AntiForensics.AddRange(LogAnalyzer.Dfir.Analysis.AntiForensics.Evaluate(r.Timeline, r.Gaps, maintenance,
+            var checks = LogAnalyzer.Dfir.Analysis.AntiForensics.Evaluate(r.Timeline, r.Gaps, maintenance,
                 found.Where(x => x.Severity >= Severity.High && x.RuleId != "LOG-TAMPER" && (x.FirstSeenUtc ?? x.LastSeenUtc) is not null).Select(x => (x.FirstSeenUtc ?? x.LastSeenUtc)!.Value).ToList(),
-                r.Parsing.Count(p => p.Parser == "EvtxParser" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty)));
-            File.WriteAllText(Path.Combine(analysisDir, "anti_forensics.json"), JsonSerializer.Serialize(r.AntiForensics, new JsonSerializerOptions { WriteIndented = true }));
+                r.Parsing.Count(p => p.Parser == "EvtxParser" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty)).ToList();
+            File.WriteAllText(Path.Combine(analysisDir, "anti_forensics.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
             ws.RecordOutput("Analysis/anti_forensics.json", "AntiForensics", "1.0", evidenceIds);
             ws.RecordTransformation("CASE", "AntiForensics", "1.0", "Analysis/anti_forensics.json",
-                $"{r.AntiForensics.Count(c => c.Result == AntiForensicResult.Detected)} detectate, {r.AntiForensics.Count(c => c.Result == AntiForensicResult.Undetermined)} nedeterminate (verificări de ascundere a urmelor)");
+                $"{checks.Count(c => c.Result == AntiForensicResult.Detected)} detectate, {checks.Count(c => c.Result == AntiForensicResult.Undetermined)} nedeterminate (verificări de ascundere a urmelor)");
+            r.AntiForensics.AddRange(checks);
         }, "Analysis/anti_forensics.json");
         if (r.PolicyTimeline is { } policyTimeline)
         {
