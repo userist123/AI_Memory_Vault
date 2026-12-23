@@ -14,21 +14,36 @@ public sealed record EvtxChunkInfo(int Index, bool Valid, string Problem, long F
     /// <summary>The chunk says that it keeps no checksums (flag 4): Windows reads it, but nothing shows whether it was changed after it was written.</summary>
     public bool NoChecksums { get; init; }
 
-    /// <summary>Whole records behind the last one that the header counts, each with the number after the one before it: how many, and the number of the first.</summary>
+    /// <summary>Whole records behind the last one that the header counts: how many, and the lowest and the highest number they have.</summary>
     public int Uncounted { get; init; }
     public long UncountedFrom { get; init; }
+    internal long UncountedTo { get; init; }
 
     /// <summary>
-    /// The <see cref="Uncounted"/> records go on from the last one that is counted: a log that was open when it was copied, or a changed one. Older numbers are what is
-    /// left from the time before, when the log went round and used the chunk again: in every such log, so they are counted and not called hidden.
+    /// The <see cref="Uncounted"/> records are not what a full log leaves behind when it goes round: a log that was open when it was copied, or a changed one. What is left from
+    /// the time before is older than every record that the log still counts, and the chunk prepared to be used next goes on from the newest one (<see cref="EvtxRepair"/> looks
+    /// at the whole file for that): such records are said too (<see cref="EvtxRepair.Older"/>), but not called hidden.
     /// </summary>
     public bool Hidden { get; init; }
 
-    /// <summary>The number of the last record found in the chunk, the hidden ones too; null = none was found.</summary>
-    internal long? LastFound { get; init; }
+    /// <summary>The records left from the time before; they are the <see cref="Uncounted"/> ones when none is hidden.</summary>
+    internal EvtxLeft Old { get; init; }
+
+    /// <summary>The header says that the chunk is empty and waits to be used next; <see cref="Next"/> = the number of the record that will be written first.</summary>
+    internal bool Prepared { get; init; }
+    internal long Next { get; init; }
+
+    /// <summary>The records that the header counts: the lowest and the highest number in the records themselves, and the last one by the log's own count (offset 16). Null = it counts none.</summary>
+    internal (long Lowest, long Highest, long LastNumber)? Counted { get; init; }
 
     /// <summary>Damaged, so left out of the repaired copy. A chunk that was never used, or that waits to be used next, is empty and not damaged.</summary>
     public bool Damaged => !Valid && !Problem.StartsWith(EvtxRepair.EmptyChunk, StringComparison.Ordinal);
+}
+
+/// <summary>Records that no header counts: how many, their lowest and their highest number.</summary>
+internal readonly record struct EvtxLeft(int Count, long From, long To)
+{
+    public EvtxLeft With(long number) => Count == 0 ? new(1, number, number) : new(Count + 1, Math.Min(From, number), Math.Max(To, number));
 }
 
 public sealed record EvtxRepairResult(string OutputPath, int TotalChunks, int KeptChunks, IReadOnlyList<EvtxChunkInfo> Chunks)
@@ -48,6 +63,7 @@ public sealed record EvtxRepairResult(string OutputPath, int TotalChunks, int Ke
 public static class EvtxRepair
 {
     internal const string EmptyChunk = "chunk gol";
+    private const string NeverUsed = $"{EmptyChunk} (nealocat)", WaitsToBeUsed = $"{EmptyChunk} (pregătit pentru scriere)";
     private const int FileHeaderSize = 4096, ChunkSize = 65536, ChunkHeaderSize = 512, RecordMinSize = 28;
     private const uint RecordMagic = 0x2A2A, NoChecksumsFlag = 4;
     private const string UncountedRecords = "înregistrări care se află în fișier, dar antetul nu le mai numără";
@@ -62,8 +78,9 @@ public static class EvtxRepair
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16, FileOptions.SequentialScan);
         if (fs.Length < FileHeaderSize) return list;
         fs.Position = FileHeaderSize;
-        var chunk = new byte[ChunkSize];
-        for (int i = 0; ReadFull(fs, chunk); i++) list.Add(CheckChunk(chunk, i, list.LastOrDefault()?.LastFound));
+        byte[] chunk = new byte[ChunkSize], before = new byte[ChunkSize];
+        for (int i = 0; ReadFull(fs, chunk); i++, (chunk, before) = (before, chunk)) list.Add(CheckChunk(chunk, i == 0 ? [] : before, i));
+        JudgeWhatIsLeft(list);
         return list;
     }
 
@@ -85,13 +102,10 @@ public static class EvtxRepair
         // First pass: which chunks are valid (only their offsets are kept in memory).
         var chunks = new List<EvtxChunkInfo>();
         var kept = new List<long>();
-        var buf = new byte[ChunkSize];
-        for (int i = 0; ReadFull(src, buf); i++)
-        {
-            var info = CheckChunk(buf, i, chunks.LastOrDefault()?.LastFound);
-            chunks.Add(info);
-            if (info.Valid) kept.Add(FileHeaderSize + (long)i * ChunkSize);
-        }
+        byte[] buf = new byte[ChunkSize], before = new byte[ChunkSize];
+        for (int i = 0; ReadFull(src, buf); i++, (buf, before) = (before, buf)) chunks.Add(CheckChunk(buf, i == 0 ? [] : before, i));
+        JudgeWhatIsLeft(chunks);
+        foreach (var info in chunks) if (info.Valid) kept.Add(FileHeaderSize + (long)info.Index * ChunkSize);
         if (kept.Count == 0) throw new InvalidDataException("Niciun chunk EVTX valid nu poate fi recuperat.");
         // The header stores the chunk count in 16 bits.
         if (kept.Count > ushort.MaxValue) kept = kept.Take(ushort.MaxValue).ToList();
@@ -140,19 +154,34 @@ public static class EvtxRepair
     {
         var hidden = chunks.Where(c => c.Hidden).ToList();
         return hidden.Count == 0 ? null : $"{UncountedRecords}: {hidden.Sum(c => (long)c.Uncounted)} (" + Named(hidden, c =>
-            $"#{c.Index}: RecordID {c.UncountedFrom}" + (c.Uncounted > 1 ? $"–{c.UncountedFrom + c.Uncounted - 1}" : ""))
+            $"#{c.Index}: " + (c.UncountedTo - c.UncountedFrom + 1 != c.Uncounted ? $"{c.Uncounted} cu RecordID între {c.UncountedFrom} și {c.UncountedTo}"
+                : $"RecordID {c.UncountedFrom}" + (c.Uncounted > 1 ? $"–{c.UncountedTo}" : "")))
             + $"); înregistrările acelea nu au fost citite (antet care se oprește prea devreme sau {Analysis.AntiForensics.HiddenRecordsMarker})";
+    }
+
+    /// <summary>
+    /// Null = nothing is left from the time before the log went round. Otherwise it is always said, in every log: a full log of Windows has such records, but someone who calls the
+    /// oldest chunk of a log „prepared”, with the right number, makes the same file.
+    /// </summary>
+    public static string? Older(IReadOnlyList<EvtxChunkInfo> chunks)
+    {
+        var old = chunks.Where(c => c.Old.Count > 0).Select(c => c.Old).ToList();
+        return old.Count == 0 ? null : $"înregistrări vechi, rămase în fișier, pe care jurnalul nu le mai numără și care nu au fost citite: {Language.RoText.Number(old.Sum(o => (long)o.Count))} (RecordID între "
+            + $"{old.Min(o => o.From)} și {old.Max(o => o.To)}); când un jurnal este plin, Windows scrie din nou de la începutul lui, peste cele mai vechi înregistrări";
     }
 
     private static string Named(List<EvtxChunkInfo> chunks, Func<EvtxChunkInfo, string> name) =>
         string.Join("; ", chunks.Take(20).Select(name)) + (chunks.Count > 20 ? $" și încă {chunks.Count - 20}" : "");
 
-    /// <summary>The rules of the engine (LogAnalyzer.Motor/src/container.rs): the two must agree about every chunk.</summary>
-    /// <param name="before">The number of the last record found in the chunk before this one; null = not known.</param>
-    private static EvtxChunkInfo CheckChunk(ReadOnlySpan<byte> c, int index, long? before)
+    /// <summary>
+    /// The rules of the engine (LogAnalyzer.Motor/src/container.rs): the two must agree about the records that a chunk counts. What stands behind them is said only here
+    /// (<see cref="JudgeWhatIsLeft"/>): the engine gives no record that the log does not count.
+    /// </summary>
+    /// <param name="before">The chunk before this one in the file; empty for the first.</param>
+    private static EvtxChunkInfo CheckChunk(ReadOnlySpan<byte> c, ReadOnlySpan<byte> before, int index)
     {
         if (!c[..8].SequenceEqual(ChunkMagic))
-            return new EvtxChunkInfo(index, false, c.IndexOfAnyExcept((byte)0) < 0 ? $"{EmptyChunk} (nealocat)" : "semnătură ElfChnk absentă", 0, 0);
+            return new EvtxChunkInfo(index, false, c.IndexOfAnyExcept((byte)0) < 0 ? NeverUsed : "semnătură ElfChnk absentă", 0, 0);
         long firstId = BinaryPrimitives.ReadInt64LittleEndian(c[24..]);
         long lastId = BinaryPrimitives.ReadInt64LittleEndian(c[32..]);
         uint freeOffset = BinaryPrimitives.ReadUInt32LittleEndian(c[48..]);
@@ -168,44 +197,77 @@ public static class EvtxRepair
         // Windows prepares the chunk it will write next: a good header, no record numbers, nothing behind it, or in a log that goes round the records of the time before.
         // Its records checksum is not one yet (0 or 0xFFFFFFFF).
         bool empty = freeOffset == ChunkHeaderSize, prepared = empty && firstId == -1 && lastId == -1;
-        const string Nothing = $"{EmptyChunk} (pregătit pentru scriere)";
-        if (prepared && c[ChunkHeaderSize..].IndexOfAnyExcept((byte)0) < 0) return new EvtxChunkInfo(index, false, Nothing, 0, 0);
+        if (prepared && c[ChunkHeaderSize..].IndexOfAnyExcept((byte)0) < 0) return new EvtxChunkInfo(index, false, WaitsToBeUsed, 0, 0);
         long first = BinaryPrimitives.ReadInt64LittleEndian(c[8..]), last = BinaryPrimitives.ReadInt64LittleEndian(c[16..]);
-        var (from, uncounted) = Behind(c, (int)freeOffset);
-        if (prepared && uncounted == 0) return new EvtxChunkInfo(index, false, "marcat gol, dar cu date după antet", firstId, lastId);
-        // older than the number written next, or than the chunk before this one: what the log has already written over in its order. A log cannot go on from before + 1 with old records
-        if (prepared && from != before + 1 && (from < first || from <= before)) return new EvtxChunkInfo(index, false, Nothing, 0, 0) { Uncounted = uncounted, UncountedFrom = from };
+        if (prepared && Behind(c, [], ChunkHeaderSize, null).New.Count == 0) return new EvtxChunkInfo(index, false, "marcat gol, dar cu date după antet", firstId, lastId);
         if (!prepared && !noChecksums && Crc32.HashToUInt32(c[ChunkHeaderSize..(int)freeOffset]) != recordsCrc)
             return new EvtxChunkInfo(index, false, "CRC înregistrări invalid (date modificate sau corupte)", firstId, lastId);
         var places = Places(c, (int)freeOffset);
-        long? counted = places.Count == 0 ? null : Number(c, places[^1]);
+        (long Lowest, long Highest)? counted = places.Count == 0 ? null : (long.MaxValue, long.MinValue);
+        foreach (int at in places) counted = (Math.Min(counted!.Value.Lowest, Number(c, at)), Math.Max(counted.Value.Highest, Number(c, at)));
+        var (left, old) = Behind(c, empty ? [] : before, (int)freeOffset, counted?.Highest);
         // an empty chunk whose numbers are wiped out counts none; a header that counts more than its chunk has is named for that (Miscounted)
-        long named = empty && uncounted > 0 && first <= 0 && last <= 0 ? 0 : Count(first, last);
-        bool hidden = uncounted > 0 && named == places.Count && (empty || from == counted + 1);
+        long named = empty && left.Count > 0 && first <= 0 && last <= 0 ? 0 : Count(first, last);
         return new EvtxChunkInfo(index, true, "", firstId, lastId)
         {
-            Named = named, Records = places, NoChecksums = noChecksums, Uncounted = uncounted, UncountedFrom = from, Hidden = hidden, LastFound = hidden ? from + uncounted - 1 : counted,
+            Named = named, Records = places, NoChecksums = noChecksums, Uncounted = left.Count, UncountedFrom = left.From, UncountedTo = left.To, Old = old, Prepared = prepared, Next = first,
+            Counted = counted is var (lowest, highest) ? (lowest, highest, last) : null,
         };
     }
 
     /// <summary>
-    /// The whole records behind the free offset whose numbers follow one another. Behind a header that counts none they are looked for in the whole chunk, because the first
-    /// can be spoiled; behind counted records only right after them, because the rest of a chunk that was used before is full of old records.
+    /// What the records behind the free space of the chunks are, with the whole file in view. A full log goes round over its oldest chunk. So what is left there is older than every
+    /// record that the log still counts, and the chunk prepared to be used next comes right after the newest one and names the number after it. A header that says „prepared” over
+    /// other records, or with another number, hides them, whatever its checksums: also when no chunk of the file counts a record any more.
     /// </summary>
-    private static (long From, int Count) Behind(ReadOnlySpan<byte> c, int free)
+    private static void JudgeWhatIsLeft(List<EvtxChunkInfo> chunks)
     {
-        int at = free;
-        while (free == ChunkHeaderSize && Whole(c, at, ChunkSize) == 0)
+        if (chunks.TrueForAll(c => c.Uncounted == 0 && c.Old.Count == 0)) return;
+        var counted = chunks.Where(c => c.Valid).Select(c => c.Counted).OfType<(long Lowest, long Highest, long LastNumber)>().ToList();
+        long oldest = counted.Count == 0 ? long.MinValue : counted.Min(r => r.Lowest), newest = counted.Count == 0 ? 0 : counted.Max(r => r.LastNumber);
+        int lastUsed = chunks.FindLastIndex(c => c.Problem != NeverUsed);
+        for (int i = 0; i < chunks.Count; i++)
         {
-            int next = c[(at + 1)..].IndexOf(RecordStart);
-            if (next < 0) return (0, 0);
-            at += 1 + next;
+            var c = chunks[i];
+            if (c.Uncounted == 0 && c.Old.Count == 0) continue;
+            bool agrees = c.Named == c.Records.Count;           // otherwise the header is named for its count
+            if (c.Prepared && c.UncountedTo < oldest && ComesAfter(chunks[i > 0 ? i - 1 : lastUsed], newest, c.Next))
+                chunks[i] = new EvtxChunkInfo(i, false, WaitsToBeUsed, 0, 0)
+                    { Uncounted = c.Uncounted, UncountedFrom = c.UncountedFrom, UncountedTo = c.UncountedTo, Old = new(c.Uncounted, c.UncountedFrom, c.UncountedTo) };
+            else if (c.Uncounted > 0) chunks[i] = c with { Hidden = agrees, Old = agrees ? c.Old : default };
+            else chunks[i] = c with { Uncounted = c.Old.Count, UncountedFrom = c.Old.From, UncountedTo = c.Old.To, Old = agrees ? c.Old : default };
         }
-        long from = 0;
-        int count = 0;
-        for (int size; (size = Whole(c, at, ChunkSize)) > 0 && (count == 0 || Number(c, at) == from + count); at += size, count++)
-            if (count == 0) from = Number(c, at);
-        return (from, count);
+    }
+
+    /// <summary>
+    /// The number of a prepared chunk goes on from the chunk before it, which has the newest record of the file (also one that its header does not count yet). Of a damaged chunk
+    /// that is not known: then no newer record may be counted.
+    /// </summary>
+    private static bool ComesAfter(EvtxChunkInfo before, long newest, long next) =>
+        before.Damaged ? next > newest
+        : before.Counted is { } last && last.LastNumber == newest && (next == newest + 1 || next == last.Highest + 1 || before.Hidden && next == newest + 1 + before.Uncounted);
+
+    /// <summary>
+    /// The whole records in the rest of the chunk: those with a number above the highest one that the header counts (all of them, when it counts none), and the others. They are looked
+    /// for up to the end, not only at the free offset: one spoiled record would hide all that come after it. What stands at the same place in the chunk before, byte for byte, is
+    /// the rest of a buffer that was written twice: it is judged there.
+    /// </summary>
+    private static (EvtxLeft New, EvtxLeft Old) Behind(ReadOnlySpan<byte> c, ReadOnlySpan<byte> before, int free, long? highest)
+    {
+        EvtxLeft left = default, old = default;
+        for (int at = free; at <= ChunkSize - RecordMinSize;)
+        {
+            int size = Whole(c, at, ChunkSize);
+            if (size > 0)
+            {
+                if (before.IsEmpty || !c.Slice(at, size).SequenceEqual(before.Slice(at, size)))
+                    if (highest is null || Number(c, at) > highest) left = left.With(Number(c, at)); else old = old.With(Number(c, at));
+                at += size;
+            }
+            else if (c[(at + 1)..].IndexOf(RecordStart) is var next and >= 0) at += 1 + next;
+            else break;
+        }
+        return (left, old);
     }
 
     /// <summary>From the first and the last number: a chunk that has no record yet names no last one.</summary>

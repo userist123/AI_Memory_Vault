@@ -140,12 +140,107 @@ public sealed class SearchMeaningTests(ITestOutputHelper output) : IDisposable
     [InlineData("</", "/", true)]
     [InlineData("<System/><Data>după</Data>", "dupa", true)]
     [InlineData("<System><Data>nu</Data></System><Data>da</Data>", "da", true)]
-    [InlineData("<System><Data>nu</Data></System><Data>da</Data>", "nu", false)]
+    [InlineData("<Event><System><Data>nu</Data></System><Data>da</Data></Event>", "nu", false)]
+    [InlineData("<Event><System><EventID>7<Computer>nu</System><Data>da</Data></Event>", "da", true)]
+    // only the part „System” right under „Event” has columns of its own: any other one was not written by Windows, and its text is searched (review R16A-L3)
+    [InlineData("<System><Data>nu</Data></System><Data>da</Data>", "nu", true)]
+    [InlineData("<Event><System><EventID>7</EventID></System><UserData><System>mimikatz</System></UserData></Event>", "mimikatz", true)]
+    [InlineData("<Event><System><EventID>7</EventID></System><UserData><a><System x='mimikatz'/></a></UserData></Event>", "mimikatz", true)]
+    [InlineData("<Event><System><EventID>7</EventID></System><System>mimikatz</System></Event>", "mimikatz", true)]
+    [InlineData("<Event><System/><System>mimikatz</System></Event>", "mimikatz", true)]
+    [InlineData("<Event><System><System>7</System>mimikatz</System></Event>", "mimikatz", true)]
+    [InlineData("<Event><System><EventData><Data>mimikatz</Data></EventData></Event>", "mimikatz", true)]     // the part „System” never ends
+    [InlineData("<Event><!-- mimikatz \"' --><EventData/></Event>", "mimikatz \"'", true)]
+    [InlineData("<Event><System><!--mimikatz--></System></Event>", "mimikatz", true)]
+    [InlineData("<Event><EventData><?a mimikatz '?></EventData></Event>", "mimikatz '", true)]
+    [InlineData("<Event><EventData><!-- mimikatz", "mimikatz", true)]
+    [InlineData("<Event><EventData><!DOCTYPE mimikatz>", "mimikatz", true)]
+    [InlineData("<Event><EventData><![CDATA[mimikatz", "mimikatz", true)]
     public void Xml_of_any_shape_is_read_without_losing_text(string xml, string typed, bool found)
     {
         var db = Database();
         db.SaveEvents([new ParsedEvent { EventId = 7, Message = "-", XmlData = xml }]);
         Assert.Equal(found ? 1 : 0, Events(db, typed));
+    }
+
+    /// <summary>
+    /// Review R16A-M1: one event, that an attacker can write into a log, ended every search with an error. The attributes of a tag that is never closed were written into the room twice; an
+    /// instruction or a comment with an odd number of quotes, which are well-formed XML, look like such a tag.
+    /// </summary>
+    [Theory]
+    [InlineData("<Event><EventData><a b=\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa logon\" c=\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"")]
+    [InlineData("<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><EventData><?a 'qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq logon' '?></EventData></Event>")]
+    [InlineData("<Event><EventData><!-- 'qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq logon' \" --></EventData></Event>")]
+    public void One_event_written_to_break_the_search_does_not_end_it(string xml)
+    {
+        var db = Database();
+        db.SaveEvents([new ParsedEvent { EventId = 1, Message = "-", XmlData = "<Event><EventData><Data Name='LogonType'>3</Data></EventData></Event>" }, new ParsedEvent { EventId = 2, Message = "-", XmlData = xml },
+            new ParsedEvent { EventId = 3, Message = "-", XmlData = "<Event><EventData><Data Name='A'>alt text</Data></EventData></Event>" }]);
+        Assert.Equal(2, Events(db, "logon"));
+        Assert.Equal(1, Events(db, "alt text"));
+        Assert.Equal(0, Events(db, "nu este nicăieri"));
+    }
+
+    /// <summary>20,000 texts made of pieces of markup in any order, and 200 written to be as large as possible once read: none throws, none needs more room than it is given.</summary>
+    [Fact]
+    public void No_text_of_an_event_breaks_the_reading_of_its_fields()
+    {
+        string[] pieces = ["<", ">", "/", "'", "\"", "=", " ", "\t", "!", "?", "&", ";", "#", "--", "<!--", "-->", "<?", "?>", "<![cdata[", "]]>", "<system", "</system>", "<system>", "<event>", "</event>", "<event ", "security", "userid='",
+            "xmlns='", "a", "b='", "&amp;", "&lt;", "&#9;", "&#xccb;", "&#3275;", "&#x1d160;", "&#0;", "&#xd800;", "&#99999999999;", "zebra", "ș", "\u09CB", "<a>", "</a>", "<a/>", "<a b='c'>"];
+        var random = new Random(17);
+        var texts = Enumerable.Range(0, 20_000).Select(_ => string.Concat(Enumerable.Range(0, random.Next(1, 40)).Select(_ => pieces[random.Next(pieces.Length)]))).ToList();
+        string[] starts = ["<a", "<?a", "<!--", "<!", "<a>", "<system", "<event><system><security", "</a", "<![cdata[", "&#3275;"], repeated = [" b='&#3275;'", " b=\"x\"", "''", "&#xccb;", "<", "'\"", "\u09CB", "&", "<a b='c'", "x"], ends = ["", "'"];
+        texts.AddRange(from start in starts from again in repeated from end in ends select start + string.Concat(Enumerable.Repeat(again, 400)) + end);
+        Assert.Equal(20_200, texts.Count);
+        var searches = new[] { "zebra", "x", "'", "\u09CB", "&" }.Select(t => new LikePattern(t)).ToList();
+        foreach (var text in texts)
+        {
+            var bytes = Encoding.UTF8.GetBytes(text);
+            Span<int> starting = [0], lengths = [bytes.Length];
+            using var folded = new FoldedTexts(bytes, starting, lengths);
+            var xml = folded.Content.Slice(folded.Starts[0], folded.Lengths[0]);
+            var room = new byte[xml.Length + EventXml.Room];
+            Assert.InRange(EventXml.Fields(xml, room), 0, room.Length);
+            foreach (var search in searches)
+            {
+                Span<bool> hit = [false];
+                search.MarkFields(folded, [true], hit);
+                // what is found in the fields is in the text; and an event without tags is searched whole
+                if (!text.Contains('&') && hit[0]) Assert.True(search.Matches(text), text);
+                if (!text.Contains('<') && !text.Contains('&')) Assert.Equal(search.Matches(text), hit[0]);
+            }
+        }
+    }
+
+    /// <summary>Well-formed events with the text in every place where XML can hold one: it is found, unless it stands in the part „System” that has columns of its own.</summary>
+    [Fact]
+    public void A_text_is_found_wherever_somebody_puts_it()
+    {
+        var random = new Random(170);
+        string Tree(int depth, string? hold)
+        {
+            var name = new[] { "Data", "System", "Security", "UserData", "b" }[random.Next(5)];
+            if (hold is not null && (depth == 0 || random.Next(3) == 0))
+                return random.Next(6) switch
+                {
+                    0 => $"<{name}>{hold}</{name}>", 1 => $"<{name} a='1' b=\"{hold}\"/>", 2 => $"<!-- ' {hold} -->", 3 => $"<?a \" {hold}?>", 4 => $"<{name}><![CDATA[< {hold}]]></{name}>", _ => $"<{name} c='&quot;{hold}' ><x/></{name}>",
+                };
+            if (depth == 0) return "<x>1</x>";
+            var at = random.Next(3);
+            return $"<{name} n='v'>" + string.Concat(Enumerable.Range(0, 3).Select(i => i == at || random.Next(2) == 0 ? Tree(depth - 1, i == at ? hold : null) : "text")) + $"</{name}>";
+        }
+        var search = new LikePattern("Zebră");
+        for (var i = 0; i < 3000; i++)
+        {
+            var inSystem = i % 5 == 0;
+            var xml = $"<Event xmlns='x'><System><Provider Name='p'/>{(inSystem ? "<Computer>zebra</Computer>" : "<EventID>7</EventID>")}</System>{Tree(random.Next(5), inSystem ? null : "zebra")}</Event>";
+            var bytes = Encoding.UTF8.GetBytes(xml);
+            Span<int> starts = [0], lengths = [bytes.Length];
+            using var folded = new FoldedTexts(bytes, starts, lengths);
+            Span<bool> hit = [false];
+            search.MarkFields(folded, [true], hit);
+            Assert.True(hit[0] == !inSystem, xml);
+        }
     }
 
     [Fact]

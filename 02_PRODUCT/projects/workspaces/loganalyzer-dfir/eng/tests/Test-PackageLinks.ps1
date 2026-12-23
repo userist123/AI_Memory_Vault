@@ -61,9 +61,47 @@ try {
         [IO.File]::WriteAllText($path, $case.Text, $(if ($case.Encoding) { [Text.Encoding]::Unicode } else { [Text.Encoding]::Latin1 }))
         Assert-Exit 1 $case.What $with
     }
+    # The vendor's own forms, which have no header (review R16A-L1). Also in pieces: LAPK1 and the letters that a bare key begins with stand nowhere else in this folder.
+    $begin = 'MIGH' + 'AgEAMBMGByqG' + 'SM49AgEGCCqGSM49AwEHBG0wawIBAQQg'
+    $more = 'c2ludGV0aWM' * 12
+    foreach ($case in @(
+            @{ Name = 'docs/semnare.txt'; Text = $begin + $more; What = 'the key for signing as the application makes it (Base64 of PKCS#8)' }
+            @{ Name = 'Data/setari.json'; Text = '{"a": "' + $begin + $more + '"}'; What = 'the same key inside a JSON file' }
+            @{ Name = 'Data/note'; Text = "text`r`n" + $begin + $more; Encoding = 'Unicode'; What = 'the same key written as UTF-16' }
+            @{ Name = 'Data/mare.txt'; Text = ('x' * (8MB - 9)) + $begin + $more; What = 'the same key across two of the pieces the check reads' }
+            @{ Name = 'Data/rsa.txt'; Text = 'MIIE' + 'vgIBADANBgkqhkiG9w0BAQEFAASC' + $more; What = 'an RSA key without a header' }
+            @{ Name = 'Data/rsa1.txt'; Text = 'MIIE' + 'pAIBAAKCAQEA' + $more; What = 'an RSA key of another tool' }
+            @{ Name = 'Data/ec.txt'; Text = 'MHcC' + 'AQEEI' + $more; What = 'an EC key of another tool' }
+            @{ Name = 'Data/ascuns.txt'; Text = 'MIHs' + 'MFcGCSqGSIb3DQEFDTBK' + $more; What = 'an encrypted key without a header' }
+            @{ Name = 'docs/parola.txt'; Text = 'LAPK1' + '-PASS:' + $more; What = 'a key protected with a password' }
+            @{ Name = 'docs/cont.txt'; Text = '  LAPK1' + '-DPAPI:' + $more; What = 'a key protected for a Windows account' }
+            @{ Name = 'x.dll'; Text = 'MZ' + "`0" * 100 + 'LAPK1' + '-DPAPI:' + $more; What = 'a protected key inside a program' })) {
+        $with = New-Package "key$(($i++))" 'x'
+        $path = Join-Path $with $case.Name
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+        [IO.File]::WriteAllText($path, $case.Text, $(if ($case.Encoding) { [Text.Encoding]::Unicode } else { [Text.Encoding]::Latin1 }))
+        Assert-Exit 1 $case.What $with
+    }
+    # The keys as .NET writes them now, not only as they are spelled above.
+    foreach ($made in @([Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve+NamedCurves]::nistP256), [Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve+NamedCurves]::nistP384),
+            [Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve+NamedCurves]::nistP521), [Security.Cryptography.RSA]::Create(2048))) {
+        $kind = "$($made.SignatureAlgorithm) $($made.KeySize)"
+        $forms = @{ 'PKCS#8' = $made.ExportPkcs8PrivateKey(); 'own form' = $(if ($made -is [Security.Cryptography.RSA]) { $made.ExportRSAPrivateKey() } else { $made.ExportECPrivateKey() }) }
+        $forms['encrypted'] = $made.ExportEncryptedPkcs8PrivateKey('parola', [Security.Cryptography.PbeParameters]::new('Aes256Cbc', 'SHA256', 1000))
+        foreach ($form in $forms.Keys) {
+            $with = New-Package "key$(($i++))" 'x'
+            [IO.File]::WriteAllText((Join-Path $with 'docs/n.txt'), [Convert]::ToBase64String($forms[$form]))
+            Assert-Exit 1 "a new $kind key without a header, $form" $with
+        }
+        $public = New-Package "key$(($i++))" 'x'
+        [IO.File]::WriteAllText((Join-Path $public 'docs/n.txt'), [Convert]::ToBase64String($made.ExportSubjectPublicKeyInfo()))
+        Assert-Exit 0 "the public key of the same $kind pair" $public
+        $made.Dispose()
+    }
     $without = New-Package 'nokey' 'x'
+    [IO.File]::WriteAllText((Join-Path $without 'chei.dll'), "MZ LAPK1-DPAPI:`0 LAPK1-PASS:`0 LAPK1-", [Text.Encoding]::Unicode)
     [IO.File]::WriteAllText((Join-Path $without 'cititor.dll'), 'MZ' + ($key -f 'PRIVATE') + "`0" + ($key -f 'RSA PRIVATE') + "`0 alt text", [Text.Encoding]::Latin1)
-    [IO.File]::WriteAllText((Join-Path $without 'cheie-publica.txt'), ($key -f 'PUBLIC') + $body)
+    [IO.File]::WriteAllText((Join-Path $without 'cheie-publica.txt'), ($key -f 'PUBLIC') + "`nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE$more`n")      # $body begins as a private key does
     Assert-Exit 0 'a program that only knows the header of a key, and a public key' $without
 
     # The packaging step as the workflow has it, on a package that keeps its own SHA256SUMS: what the check refuses never becomes an artifact.

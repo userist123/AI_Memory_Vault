@@ -10,7 +10,7 @@ namespace LogAnalyzer.Dfir.Tests;
 
 /// <summary>
 /// Records that stand in the file but are not counted any more by the header of their chunk (review R14C-2). A changed header is said, whatever its checksums; a healthy log that
-/// went round and wrote over its oldest chunks is full of old records behind the new ones, and nothing is said about it. Everything here is synthetic.
+/// went round and wrote over its oldest chunks is full of old records behind the new ones: they are counted in a note, and nothing is missing because of them. Everything here is synthetic.
 /// </summary>
 public sealed class EvtxHiddenRecordsTests : IDisposable
 {
@@ -98,7 +98,106 @@ public sealed class EvtxHiddenRecordsTests : IDisposable
         Assert.StartsWith(Text + "20 (#1: RecordID 11–20; #2: RecordID 21–30)", EvtxRepair.Hidden(chunks));
     }
 
+    /// <summary>Review R16A-H2: the number that the emptied header names was enough to call its fifty records „old”, and nothing was said.</summary>
+    [Theory]
+    [InlineData(1_000_000, 0u)]
+    [InlineData(1_000_000, 0xFFFFFFFFu)]
+    [InlineData(51, 0u)]
+    [InlineData(1, 0u)]
+    [InlineData(long.MaxValue, 0u)]
+    public void An_emptied_log_is_said_whatever_number_its_header_gives(long next, uint checksum)
+    {
+        var chunks = EvtxRepair.Inspect(Log(Over(EvtxTestLog.Prepared(next, checksum), EvtxTestLog.Records(50), 0)));
+        Assert.StartsWith(Text + "50 (#0: RecordID 1–50); înregistrările acelea nu au fost citite", EvtxRepair.Hidden(chunks));
+        Assert.Null(EvtxRepair.Older(chunks));
+        Assert.Equal((true, false, 0, 50), (chunks[0].Hidden, chunks[0].Damaged, chunks[0].Records.Count, chunks[0].Uncounted));
+    }
+
+    [Theory]
+    [InlineData(31)]                  // the number that a true header would have
+    [InlineData(1_000_000)]
+    public void A_log_with_every_chunk_emptied_shows_all_its_records(long next)
+    {
+        var chunks = EvtxRepair.Inspect(Log(Over(EvtxTestLog.Prepared(next), EvtxTestLog.Records(10), 0), Over(EvtxTestLog.Prepared(next), EvtxTestLog.Records(10, 11), 0), Over(EvtxTestLog.Prepared(next), EvtxTestLog.Records(10, 21), 0)));
+        Assert.StartsWith(Text + "30 (#0: RecordID 1–10; #1: RecordID 11–20; #2: RecordID 21–30)", EvtxRepair.Hidden(chunks));
+    }
+
+    [Fact]
+    public void Only_the_chunk_right_after_the_newest_record_can_be_prepared_with_old_ones()
+    {
+        // the two oldest chunks emptied, both with the number that fits the file
+        var chunks = EvtxRepair.Inspect(Log(Over(EvtxTestLog.Prepared(31), EvtxTestLog.Records(10), 0), Over(EvtxTestLog.Prepared(31), EvtxTestLog.Records(10, 11), 0), EvtxTestLog.Records(10, 21)));
+        Assert.StartsWith(Text + "10 (#1: RecordID 11–20)", EvtxRepair.Hidden(chunks));
+        Assert.Contains("nu au fost citite: 10 (RecordID între 1 și 10)", EvtxRepair.Older(chunks));
+
+        // in a log that went round, the chunk behind the one that is really prepared; and the newest one
+        var round = Round(0);
+        round[4] = Over(EvtxTestLog.Prepared(85), EvtxTestLog.Records(10, 41), 0);
+        Assert.StartsWith(Text + "10 (#4: RecordID 41–50)", EvtxRepair.Hidden(EvtxRepair.Inspect(Log(round))));
+        round = Round(0);
+        round[2] = Over(EvtxTestLog.Prepared(81), round[2], 0);
+        round[3] = Over(EvtxTestLog.Prepared(81), EvtxTestLog.Records(10, 31), 0);
+        Assert.Contains("#2: 10 cu RecordID între 25 și 84", EvtxRepair.Hidden(EvtxRepair.Inspect(Log(round))));
+    }
+
+    [Theory]
+    [InlineData(100, 1)]              // the old number is not the one after the newest record
+    [InlineData(31, 25)]              // the records behind it are not older than those that are counted
+    public void The_first_chunk_prepared_with_numbers_that_do_not_fit_the_file_is_said(long next, long first)
+    {
+        var chunks = EvtxRepair.Inspect(Log(Over(EvtxTestLog.Prepared(next), EvtxTestLog.Records(10, first), 0), EvtxTestLog.Records(10, 11), EvtxTestLog.Records(10, 21)));
+        Assert.StartsWith(Text + $"10 (#0: RecordID {first}–{first + 9})", EvtxRepair.Hidden(chunks));
+    }
+
+    /// <summary>A header that counts one record, and the second one spoiled or given an old number: the others still stand in the chunk.</summary>
+    [Theory]
+    [InlineData(0, 0, "48 (#0: RecordID 3–50)")]
+    [InlineData(8, 0, "48 (#0: RecordID 3–50)")]
+    [InlineData(8, 900, "49 (#0: 49 cu RecordID între 3 și 900)")]
+    public void One_spoiled_record_does_not_cover_those_behind_it(int at, long value, string said)
+    {
+        var c = Cut(EvtxTestLog.Records(50), 1);
+        Set(c, 512 + EvtxTestLog.RecordBytes + at, value);
+        Assert.StartsWith(Text + said, EvtxRepair.Hidden(EvtxRepair.Inspect(Log(c))));
+    }
+
     // ---- healthy: a log that went round ----
+
+    /// <summary>The logs that a station has: full, being written, right after it was cleared, prepared to go on, and a chunk written through the buffer of the one before it.</summary>
+    [Fact]
+    public void Ordinary_logs_have_nothing_hidden_and_nothing_left()
+    {
+        byte[][][] logs =
+        [
+            [EvtxTestLog.Records(1000), EvtxTestLog.Records(1000, 1001)],
+            [EvtxTestLog.Records(10), EvtxTestLog.Records(4, 11)],
+            [EvtxTestLog.Records(0)],
+            [EvtxTestLog.Prepared(1, 0)],
+            [EvtxTestLog.Records(1, 5001)],
+            [EvtxTestLog.Records(10), EvtxTestLog.Prepared(11, 0), new byte[65536]],
+            [EvtxTestLog.Records(10), Over(EvtxTestLog.Records(4, 11), EvtxTestLog.Records(10), 4)],
+        ];
+        Assert.All(logs, chunks =>
+        {
+            var seen = EvtxRepair.Inspect(Log(chunks));
+            Assert.Null(EvtxRepair.Hidden(seen));
+            Assert.Null(EvtxRepair.Older(seen));
+            Assert.Null(EvtxRepair.Miscounted(seen));
+            Assert.DoesNotContain(seen, c => c.Damaged);
+        });
+    }
+
+    /// <summary>Beside a damaged chunk the number cannot be compared: what was not damaged is not accused, and the old records are counted all the same.</summary>
+    [Fact]
+    public void A_damaged_newest_chunk_does_not_turn_the_old_records_into_hidden_ones()
+    {
+        var round = Round(0);
+        round[2][600] ^= 1;
+        var chunks = EvtxRepair.Inspect(Log(round));
+        Assert.True(chunks[2].Damaged);
+        Assert.Null(EvtxRepair.Hidden(chunks));
+        Assert.Contains("nu au fost citite: 10 (RecordID între 31 și 40)", EvtxRepair.Older(chunks));
+    }
 
     /// <summary>Six chunks of ten records; the log wrote 61–94 over the first four, so the chunk after the last one is prepared and has the old records behind it.</summary>
     private static byte[][] Round(uint checksum) =>
@@ -118,6 +217,8 @@ public sealed class EvtxHiddenRecordsTests : IDisposable
         Assert.DoesNotContain(chunks, c => c.Damaged || c.Hidden);
         Assert.Equal([(0, 0L), (0, 0L), (6, 25L), (10, 31L), (0, 0L), (0, 0L)], chunks.Select(c => (c.Uncounted, c.UncountedFrom)));
         Assert.Equal("chunk gol (pregătit pentru scriere)", chunks[3].Problem);
+        Assert.Equal("înregistrări vechi, rămase în fișier, pe care jurnalul nu le mai numără și care nu au fost citite: 16 (RecordID între 25 și 40); când un jurnal este plin, "
+            + "Windows scrie din nou de la începutul lui, peste cele mai vechi înregistrări", EvtxRepair.Older(chunks));
     }
 
     [Theory]
@@ -188,5 +289,34 @@ public sealed class EvtxHiddenRecordsTests : IDisposable
         var (healthy, whole) = Parse(engine, Log(Round(0)), (0, 61, 10), (1, 71, 10), (2, 81, 4), (4, 41, 10), (5, 51, 10));
         Assert.DoesNotContain(healthy.Gaps, g => g.Reason.Contains("înregistrări care se află în fișier", StringComparison.Ordinal) || g.Reason.Contains("chunk", StringComparison.Ordinal));
         Assert.Equal((EvidenceStatus.Success, 44, AntiForensicResult.NotDetected), (healthy.Status, healthy.Records, whole.Result));
+        var note = Assert.Single(healthy.Gaps, g => g.IsNote && g.Artifact == "Citirea jurnalului Security" && g.Reason.StartsWith("înregistrări vechi, rămase în fișier", StringComparison.Ordinal));
+        Assert.Contains("nu au fost citite: 16 (RecordID între 25 și 40)", note.Reason);
+
+        // the emptied log of review R16A-H2: no event, and the reading is not „whole”
+        var (emptied, unsure) = Parse(engine, Log(Over(EvtxTestLog.Prepared(1_000_000, 0), EvtxTestLog.Records(50), 0)));
+        Assert.StartsWith(Text + "50 (#0: RecordID 1–50)", Assert.Single(emptied.Gaps, g => !g.IsNote).Reason);
+        Assert.Equal((EvidenceStatus.Partial, 0, AntiForensicResult.Undetermined), (emptied.Status, emptied.Records, unsure.Result));
+
+        // a chunk that is damaged elsewhere: the repaired copy leaves the prepared one out, the count is said all the same
+        var round = Round(0);
+        round[5][600] ^= 1;
+        var (repaired, _) = Parse(engine, Log(round), (0, 61, 10), (1, 71, 10), (2, 81, 4), (3, 41, 10));
+        Assert.Single(repaired.Gaps, g => g.IsNote && g.Reason.Contains("nu au fost citite: 16 (RecordID între 25 și 40)", StringComparison.Ordinal));
+    }
+
+    /// <summary>The pages of a session read the same file with the other reader: it says the same two things, and the old records are no problem of the reading.</summary>
+    [Fact]
+    public void The_reader_of_the_session_says_the_same()
+    {
+        var reader = new LogAnalyzer.Infrastructure.EvtxParser();
+        // the records have only headers, so what Windows makes of them does not matter (and the tests on Linux have no Windows)
+        Record.Exception(() => reader.ParseEvtxFile(Log(Over(EvtxTestLog.Prepared(1_000_000, 0), EvtxTestLog.Records(50), 0))).ToList());
+        Assert.StartsWith(Text + "50 (#0: RecordID 1–50)", reader.LastRepairNote);
+        Assert.Equal(("", 0L), (reader.LastOlderNote, reader.LastAnnouncedRecords));
+
+        Record.Exception(() => reader.ParseEvtxFile(Log(Round(0))).ToList());
+        Assert.Equal("", reader.LastRepairNote);
+        Assert.StartsWith("înregistrări vechi, rămase în fișier, pe care jurnalul nu le mai numără și care nu au fost citite: 16 (RecordID între 25 și 40)", reader.LastOlderNote);
+        Assert.Equal(44, reader.LastAnnouncedRecords);
     }
 }

@@ -52,6 +52,29 @@ fn a_full_log_that_went_on_over_its_oldest_chunks_starts_with_the_oldest() {
     }
 }
 
+/// The header of a chunk made again as Windows leaves it on the chunk it will use next, over the records that stand in it.
+fn prepared(mut chunk: Vec<u8>, next: u64) -> Vec<u8> {
+    chunk[8..16].copy_from_slice(&next.to_le_bytes());
+    chunk[16..40].fill(0xFF);
+    chunk[48..52].copy_from_slice(&512u32.to_le_bytes());
+    chunk[52..56].fill(0);
+    seal_header(&mut chunk);
+    chunk
+}
+
+/// What a header does not count is not given and is no problem of the reading: which of these records are the old ones of a log that went round and which were hidden is
+/// said by the application's own check (`EvtxRepair.JudgeWhatIsLeft`), which has the whole file in view and agrees that the log counts none of them.
+#[test]
+fn records_behind_a_header_that_calls_its_chunk_empty_are_not_given() {
+    for next in [1, 11, 1_000_000, u64::MAX] {
+        let answer = read(&log::log(&[prepared(simple(1, 50), next)]));
+        assert_eq!((answer.ids(), answer.codes(), answer.end), (vec![], vec![], Some([0, 0, 0, 0, 4096 + 65536])), "number {next}");
+        // the other chunks are read whole, in their order
+        let answer = read(&log::log(&[prepared(simple(1, 3), next), simple(4, 3), simple(7, 3)]));
+        assert_eq!((answer.ids(), answer.codes()), ((4..=9).collect::<Vec<_>>(), vec![]), "number {next}");
+    }
+}
+
 #[test]
 fn a_damaged_chunk_is_named_and_the_others_keep_their_order() {
     for bad in 0..6 {
