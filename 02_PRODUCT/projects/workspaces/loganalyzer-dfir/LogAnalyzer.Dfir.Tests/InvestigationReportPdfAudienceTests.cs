@@ -72,7 +72,7 @@ public sealed class InvestigationReportPdfAudienceTests(DemoFixture demo, ITestO
         Assert.True(from > 0 && to > from, $"{from} {to}");
         foreach (var part in new[] { text[from..to], audience == ReportAudience.Management ? text : "" })
             foreach (var line in part.Split('\n'))
-                Assert.False(Regex.IsMatch(line, @"PowerShell:|\breg (?:load|query)|\bHK(?:LM|CU|U)\b|\bMITRE\b|\bT\d{4}(?:\.\d{3})?\b|\bEV-\d+|EventRecordID|\b[0-9A-Fa-f]{32,}\b|Get-FileHash|\bAF\d{2}\b|ControlSet|NTUSER|\bS-1-5-"), line);
+                Assert.False(Regex.IsMatch(line, @"\$env:|PowerShell:|\breg (?:load|query)|\bHK(?:LM|CU|U)\b|\bMITRE\b|\bT\d{4}(?:\.\d{3})?\b|\bEV-\d+|EventRecordID|\b[0-9A-Fa-f]{32,}\b|Get-FileHash|\bAF\d{2}\b|ControlSet|NTUSER|\bS-1-5-"), line);
     }
 
     [Theory]
@@ -88,7 +88,10 @@ public sealed class InvestigationReportPdfAudienceTests(DemoFixture demo, ITestO
         var story = new Regex(@"^Ce s-a întâmplat: (?<s>.+)$", RegexOptions.Multiline);
         var told = story.Matches(brief).Select(m => m.Groups["s"].Value).ToList();
         Assert.True(told.Count >= 10, $"{told.Count} cartonașe");
-        foreach (var s in told) Assert.Contains(s, full);
+        // a folder named with a variable in the command is told in words; the full report keeps the command
+        Assert.Contains("„$env:USERPROFILE\\", full);
+        Assert.DoesNotContain("$env:", brief);
+        foreach (var s in told) Assert.Contains(s, InvestigationReportPdfShort.FoldersInWords(full));
         foreach (Match card in Regex.Matches(brief, @"^Când: (?<w>.+)\n(?:.+\n)*?Constatarea: (?<id>F-\d{4}) · gravitate (?<g>\p{L}+)", RegexOptions.Multiline))
         {
             var f = demo.Result.Findings.Single(x => x.FindingId == card.Groups["id"].Value);
@@ -223,6 +226,18 @@ public sealed class InvestigationReportPdfAudienceTests(DemoFixture demo, ITestO
         Assert.NotEmpty(chain.AlternativeExplanations);
         Assert.Contains("\nExplicație nevinovată posibilă: " + chain.AlternativeExplanations[0], text);
         Assert.DoesNotContain("Atenție: ", text);
+    }
+
+    [Theory]
+    [InlineData(ReportAudience.Everything)]
+    [InlineData(ReportAudience.Management)]
+    [InlineData(ReportAudience.Legal)]
+    public void The_section_with_the_traces_of_an_attack_is_not_called_mistakes(ReportAudience audience)
+    {
+        var text = Report(audience).Text;
+        Assert.Matches(@"(?m)^\d+\. Ce trebuie explicat sau îndreptat$", text);
+        Assert.Matches(@"De explicat sau de îndreptat: \d+ \(vezi secțiunea „Ce trebuie explicat sau îndreptat”\)", text);
+        Assert.DoesNotContain("Greșeli găsite", text);
     }
 
     [Fact]

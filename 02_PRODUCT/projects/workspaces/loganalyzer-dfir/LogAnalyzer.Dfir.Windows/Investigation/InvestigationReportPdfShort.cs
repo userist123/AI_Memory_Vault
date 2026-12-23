@@ -56,6 +56,18 @@ public static class InvestigationReportPdfShort
 
     private static string Closed(string s) => s.TrimEnd().TrimEnd('.') + ".";
 
+    private static readonly Regex FolderVariable = new(@"„(?:\$env:(?<v>\w+)|%(?<v>\w+)%)(?:\\(?<rest>[^”]*))?”", RegexOptions.Compiled);
+
+    /// <summary>A folder that a command names with a variable, in words: „$env:USERPROFILE\Documents\X” is „Documents\X” (din profilul utilizatorului). The full report keeps the command as it was given.</summary>
+    public static string FoldersInWords(string text) => FolderVariable.Replace(text, m =>
+        m.Groups["v"].Value.ToUpperInvariant() switch
+        {
+            "USERPROFILE" or "HOME" => "profilul utilizatorului",
+            "APPDATA" or "LOCALAPPDATA" => "datele programelor utilizatorului",
+            "TEMP" or "TMP" => "folderul temporar",
+            _ => "",
+        } is { Length: > 0 } folder ? m.Groups["rest"].Length > 0 ? $"„{m.Groups["rest"].Value}” (din {folder})" : folder : m.Value);
+
     // ---- The measures ----
 
     public sealed record Measure(string Text, IReadOnlyList<string> Findings)

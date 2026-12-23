@@ -78,6 +78,13 @@ public sealed class InvestigationReportPdfShortTests
         Assert.Contains("Contrazice: Jurnalul arată altă oră.", rest);
     }
 
+    [Theory]
+    [InlineData(@"pune într-o arhivă „$env:USERPROFILE\Documents\Proiect-Demo” scrisă ca „E:\copie.zip”", @"pune într-o arhivă „Documents\Proiect-Demo” (din profilul utilizatorului) scrisă ca „E:\copie.zip”")]
+    [InlineData("copiază „%TEMP%\\a.zip” către „E:”", "copiază „a.zip” (din folderul temporar) către „E:”")]
+    [InlineData("pune într-o arhivă „$env:USERPROFILE”", "pune într-o arhivă profilul utilizatorului")]
+    [InlineData("copiază „$env:NECUNOSCUT\\a.txt”", "copiază „$env:NECUNOSCUT\\a.txt”")]   // a variable whose folder is not known stays as it was written
+    public void A_folder_named_with_a_variable_is_told_in_words(string text, string expected) => Assert.Equal(expected, InvestigationReportPdfShort.FoldersInWords(text));
+
     [Fact]
     public void Missing_sources_say_what_is_not_known_and_the_technical_ones_are_counted()
     {

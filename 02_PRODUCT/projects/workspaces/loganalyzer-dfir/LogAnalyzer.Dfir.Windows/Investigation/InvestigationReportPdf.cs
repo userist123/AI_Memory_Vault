@@ -76,7 +76,8 @@ public static class InvestigationReportPdf
             masker.Learn(info, r.Findings, r.Case.LoadEvidence());
             InvestigationMasking.LearnRuns(masker, r.AcquisitionRuns);
         }
-        string Plain(Finding f) => InvestigationReportText.Plain(f, zone, accountOfSid);
+        string Worded(string s) => brief ? InvestigationReportPdfShort.FoldersInWords(s) : s;
+        string Plain(Finding f) => Worded(InvestigationReportText.Plain(f, zone, accountOfSid));
         var stories = InvestigationReportText.PeopleStories(others, zone, accountOfSid);
         // where an imported file lay on the machine that did the import is not a fact of the case: its name is enough (station paths are untouched)
         var importPaths = new Lazy<List<EvidenceItem>>(() => r.Case.LoadEvidence().Where(e => e.AcquisitionMethod == "imported" && e.OriginalPath.Length > e.OriginalName.Length)
@@ -283,13 +284,13 @@ public static class InvestigationReportPdf
                     if (summary.Serious.Count > 0)
                     {
                         Sub("Ce este grav");
-                        foreach (var s in summary.Serious) P(sc, "• " + s);
+                        foreach (var s in summary.Serious) P(sc, "• " + Worded(s));
                         if (summary.SeriousMore.Length > 0) P(sc, summary.SeriousMore).FontSize(7.5f);
                     }
                     if (summary.DataLeft.Count > 0)
                     {
                         Sub(InvestigationReportText.DataLeftHeading);
-                        foreach (var s in summary.DataLeft) P(sc, "• " + s);
+                        foreach (var s in summary.DataLeft) P(sc, "• " + Worded(s));
                     }
                     Sub("Ce nu s-a putut verifica (surse lipsă sau incomplete)");
                     foreach (var s in summary.NotChecked) P(sc, "• " + (annexes ? s : InvestigationReportPdfShort.NotCheckedLine(s, r.Gaps))).FontSize(7.5f);
