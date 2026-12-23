@@ -437,6 +437,30 @@ public sealed class AlertsAfterRestartTests : IDisposable
         Assert.True(refused > 0 && refused < body.IndexOf("await ", StringComparison.Ordinal), export);
     }
 
+    /// <summary>T16-3: the report of the session says of the signs against the domain what their page shows when the export begins.</summary>
+    [Fact]
+    public void The_report_of_the_session_tells_the_signs_against_the_domain()
+    {
+        var vm = Start(Database());
+        string Told()
+        {
+            ((IDisposable)Call(vm, "HoldDataForExport")!).Dispose();
+            return string.Join("\n", Scope(vm));
+        }
+        Assert.Contains("(Kerberos) nu au fost căutate", Told());             // nothing was loaded
+
+        vm = Import(Database(), TableOfTheTester());
+        Until(() => !(bool)typeof(MainViewModel).GetField("_aiRunning", Hidden)!.GetValue(vm)!, "the end of the analysis");
+        Assert.True(vm.SecurityLogRead);
+        Assert.Empty(vm.KerberosFindings);
+        Assert.DoesNotContain("(Kerberos)", Told());                          // looked for, and none
+        vm.KerberosFindings.Add(new KerberosAdFinding { AttackType = "Kerberoasting", Severity = "High" });
+        Assert.Contains("\n1 semn de atac asupra parolelor de domeniu (Kerberos), cu severitate ridicată. Nu este în lista alertelor", Told());
+        Set(vm, "_aiRunning", true);                                          // the numbers on the page are of the data before
+        Assert.Contains("(Kerberos) nu au fost căutate", Told());
+        Set(vm, "_aiRunning", false);
+    }
+
     [Fact]
     public void The_page_of_the_alerts_shows_the_state_in_place_of_a_count()
     {

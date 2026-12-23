@@ -180,6 +180,21 @@ public sealed class SessionExportTableTests : IDisposable
         Assert.DoesNotContain("DetectedIssues.", drain);
     }
 
+    /// <summary>T16-3: the signs of attack on the domain are on a page of their own, and the report of the session said nothing of them.</summary>
+    [Fact]
+    public void The_session_report_says_how_many_signs_against_the_domain_there_are_how_serious_and_where()
+    {
+        static string Line(string? severities, bool securityLog = true, string page = "Active Directory") =>
+            MainViewModel.KerberosLine(severities?.Split(',', StringSplitOptions.RemoveEmptyEntries), securityLog, page);
+        Assert.Equal("3 semne de atac asupra parolelor de domeniu (Kerberos): 2 cu severitate ridicată, 1 cu severitate medie. Nu sunt în lista alertelor; se văd în aplicație pe pagina „Active Directory”.", Line("Medium,High,Info,High"));
+        Assert.Equal("1 semn de atac asupra parolelor de domeniu (Kerberos), cu severitate ridicată. Nu este în lista alertelor; se vede în aplicație pe pagina „Active Directory”.", Line("High"));
+        Assert.Equal("2 semne de atac asupra parolelor de domeniu (Kerberos), cu severitate medie. Nu sunt în lista alertelor, iar această ediție a aplicației nu are o pagină care să le arate.", Line("Medium,Medium", page: ""));
+        Assert.StartsWith("1 semn", Line("High", securityLog: false));      // found, whatever else was loaded
+        foreach (var none in new[] { "", "Info" }) Assert.Equal("", Line(none));
+        foreach (var notLookedFor in new[] { Line(null), Line("", securityLog: false), Line("Info", securityLog: false) })
+            Assert.Equal("Semnele de atac asupra parolelor de domeniu (Kerberos) nu au fost căutate: nu s-a analizat niciun jurnal de securitate.", notLookedFor);
+    }
+
     [Fact]
     public void The_session_report_names_its_sources_volume_and_period()
     {
@@ -189,6 +204,8 @@ public sealed class SessionExportTableTests : IDisposable
         Assert.Contains("2026-03-01 10:00:00 UTC", lines);
         Assert.Contains("20 000", lines);
         Assert.Contains("nu sunt incluse", lines);
+        Assert.DoesNotContain("Kerberos", lines);
+        Assert.Contains("\nK.\n", string.Join("\n", MainViewModel.SessionScopeLines(MainViewModel.NoCaseSourceLine, "", 5, 0, 5, default, default, kerberos: "K.")));
         var stored = string.Join("\n", MainViewModel.SessionScopeLines(MainViewModel.NoCaseSourceLine, "", 5, 0, 5, default, default));
         Assert.Contains("nu au rulat", stored);
         Assert.Contains("necunoscută", stored);

@@ -83,6 +83,8 @@ namespace LogAnalyzer.UI.ViewModels
             _workspaceGate.Wait(0);     // free: this thread has just seen it, and only this thread takes it
             _exporting = true;
             _exportOf = _replacementsSaid;
+            _kerberosSaid = KerberosLine(_aiRunning || _analysisOf != _replacementsSaid ? null : KerberosFindings?.Select(f => f.Severity).ToList(), SecurityLogRead,
+                LogAnalyzer.UI.Views.LocalAccountsScope.IsInsula ? "" : LogAnalyzer.Core.Services.Edition.ModuleCatalog.Pages.Single(p => p.Key == "8.ad").Title);
             var held = new HeldData(this);
             _ = SayWhatTheExportWaitsFor(held);
             return held;
@@ -250,12 +252,37 @@ namespace LogAnalyzer.UI.ViewModels
                 from = Math.Max(0, to - 500);
                 oldest = _databaseService.GetEvents(to - from, from, null!, null!, null!).Where(e => e.TimeCreated != default).Select(e => e.TimeCreated).DefaultIfEmpty().Min();
             }
+            var kerberos = _kerberosSaid ?? "";
+            // none found where none could be found; the isolated edition is for stations without a domain, so there it is not told
+            if (kerberos.Length == 0 && events > 0 && !LogAnalyzer.UI.Views.LocalAccountsScope.IsInsula && !_databaseService.GetEvents(1, 0, null!, null!, [4768, 4769, 4771]).Any()) kerberos = AdReportScope.NoKerberos;
             return SessionScopeLines(WorkspaceSourceLine, _currentSessionHashes, events, _databaseService.GetRegistryArtifactsCount(null!),
-                _databaseService.GetTimelineCount(null!), oldest, newest, _rulesOverStoredRows);
+                _databaseService.GetTimelineCount(null!), oldest, newest, _rulesOverStoredRows, kerberos);
+        }
+
+        /// <summary>What the files of the session say of the signs of attack on the domain, as the pages showed them when the export began (<see cref="HoldDataForExport"/>).</summary>
+        private string? _kerberosSaid;
+
+        /// <summary>
+        /// The signs of attack on the passwords of a domain are not alerts, so the list of alerts of a file does not hold them: how many there are, how serious and on which page; "" when they were
+        /// looked for and there are none (T16-3).
+        /// </summary>
+        /// <param name="severities">Of every row of that page; an informative one is an observation and is not counted there either. Null = the analysis of the data on the pages is not over.</param>
+        /// <param name="page">The page that lists them; "" = this edition has none.</param>
+        internal static string KerberosLine(IReadOnlyList<string>? severities, bool securityLog, string page)
+        {
+            const string one = "semn de atac asupra parolelor de domeniu (Kerberos)", many = "semne de atac asupra parolelor de domeniu (Kerberos)";
+            var signs = (severities ?? []).Where(s => s != "Info").GroupBy(s => s).OrderByDescending(g => Enum.TryParse<LogAnalyzer.Dfir.Model.Severity>(g.Key, true, out var rank) ? rank : 0).ToList();
+            if (signs.Count == 0) return severities is not null && securityLog ? "" : "Semnele de atac asupra parolelor de domeniu (Kerberos) nu au fost căutate: nu s-a analizat niciun jurnal de securitate.";
+            static string Of(string severity) => "cu severitate " + ExportText.Severity(severity).ToLower(System.Globalization.CultureInfo.GetCultureInfo("ro-RO"));
+            int all = signs.Sum(g => g.Count());
+            return RoText.Count(all, one, many) + (signs.Count == 1 ? ", " + Of(signs[0].Key) : ": " + string.Join(", ", signs.Select(g => $"{RoText.Number(g.Count())} {Of(g.Key)}")))
+                + (all == 1 ? ". Nu este în lista alertelor" : ". Nu sunt în lista alertelor")
+                + (page.Length > 0 ? $"; {(all == 1 ? "se vede" : "se văd")} în aplicație pe pagina „{page}”." : $", iar această ediție a aplicației nu are o pagină care să {(all == 1 ? "îl" : "le")} arate.");
         }
 
         /// <param name="rulesOverStoredRows">The rules were run in this session over rows that no import of this session brought.</param>
-        internal static IReadOnlyList<string> SessionScopeLines(string sourceLine, string sessionHashes, int events, int registry, int timeline, DateTime oldest, DateTime newest, bool rulesOverStoredRows = false)
+        /// <param name="kerberos"><see cref="KerberosLine"/>; "" = no line.</param>
+        internal static IReadOnlyList<string> SessionScopeLines(string sourceLine, string sessionHashes, int events, int registry, int timeline, DateTime oldest, DateTime newest, bool rulesOverStoredRows = false, string kerberos = "")
         {
             var missing = MissingFromImport(sourceLine);
             bool fromCase = missing is null;
@@ -274,6 +301,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!fromCase && files.Count == 0 && !rulesOverStoredRows) lines.Add("Regulile de alertare nu au rulat în această sesiune asupra acestor date.");
             else if (!fromCase && rulesOverStoredRows) lines.Add("Regulile de alertare au rulat în această sesiune asupra datelor rămase în baza de lucru" + (events > 20000 ? "; au analizat cel mult cele mai noi 20 000 de evenimente de securitate." : "."));
             else if (!fromCase && events > 20000) lines.Add("Regulile de alertare de la import au analizat cel mult cele mai noi 20 000 de evenimente de securitate.");
+            if (kerberos.Length > 0) lines.Add(kerberos);
             lines.Add("Alertele monitorizării în timp real nu sunt incluse.");
             return lines;
         }
