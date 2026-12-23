@@ -29,6 +29,7 @@ public sealed class EventPagesPagingTests
         Assert.Equal("Rândurile 1-100 din 250", GridPaging.RowsText(1, 100, 250));
         Assert.Equal("Rândurile 201-250 din 250", GridPaging.RowsText(3, 100, 250));
         Assert.Equal(GridPaging.NoRows, GridPaging.RowsText(1, 100, 0));
+        Assert.Equal("Rândurile 60.001-60.079 din 60.079", GridPaging.RowsText(601, 100, 60_079));
     }
 
     [Theory]

@@ -104,6 +104,20 @@ namespace LogAnalyzer.UI.Tests
             }
         }
 
+        /// <summary>T19: the only grave sign of a session stood after 200,000 observations, on the page and in the report.</summary>
+        [Fact]
+        public void The_gravest_rows_of_both_engines_come_first()
+        {
+            var station = new StandaloneSamAuditEngine().Analyze([
+                WindowsEvents.AccountCreated("ana", "nou"),
+                WindowsEvents.GroupChanged(4733, "-", "S-1-5-21-1-2-3-1105", "Administrators", "S-1-5-32-544"),
+                WindowsEvents.AuditPolicyChanged("ana", "%%8448")]).Select(f => f.Severity).ToList();
+            Assert.Equal(station.OrderByDescending(Rank), station);
+            Assert.True(station.Distinct().Count() > 1);
+            static int Rank(string severity) => Array.IndexOf(["Info", "Low", "Medium", "High", "Critical"], severity);
+            Assert.Equal(["b", "c", "a", "d"], ReportRows.GravestFirst([("a", "Info"), ("b", "High"), ("c", "High"), ("d", "Info")], r => r.Item2).Select(r => r.Item1));
+        }
+
         /// <summary>A log made with hundreds of thousands of names gives as many rows: a PDF of all of them took minutes and gigabytes.</summary>
         [Fact]
         public void A_report_of_very_many_rows_holds_the_gravest_and_the_newest_and_says_how_many_there_are()
@@ -112,7 +126,7 @@ namespace LogAnalyzer.UI.Tests
             var rows = Enumerable.Range(0, 3_000).Select(i => new KerberosAdFinding { AttackType = "Tichet", Severity = i == 0 ? "High" : "Info", TargetAccount = $"cont-{i:0000}", Timestamp = start.AddMinutes(i) }).ToList();
 
             var shown = ReportRows.Of(rows, f => f.Severity, f => f.Timestamp, out var left);
-            Assert.Equal(rows.Take(1).Concat(rows.Skip(3_000 - ReportRows.Limit + 1)), shown);   // the grave one is the oldest
+            Assert.Equal(rows.Take(1).Concat(rows.Skip(3_000 - ReportRows.Limit + 1).Reverse()), shown);   // the grave one, which is the oldest, stands first, then the newest
             Assert.StartsWith("În tabel sunt 1.000 din 3.000 de rânduri: cele mai grave", left);
 
             var html = new AdAuditHtmlReportService().GenerateHtmlReport(new AdAuditSummary(), new StandaloneSamSummary(), rows, [], [], [], isAirGapped: false);
@@ -132,6 +146,16 @@ namespace LogAnalyzer.UI.Tests
                     return new FileInfo(file).Length;
                 }
                 Assert.InRange(Size(rows), 1, Size(shown) * 11 / 10);   // the same table and one sentence more
+
+                // the alerts of the session: a log cleared thousands of times gives as many
+                var alerts = Enumerable.Range(0, 3_000).Select(i => new DetectedIssue { Title = $"Jurnal golit {i:0000}", Severity = "High", CreatedAt = start.AddMinutes(i) }).ToList();
+                long Session(List<DetectedIssue> of)
+                {
+                    var file = Path.Combine(folder.FullName, $"sesiune-{of.Count}.pdf");
+                    PdfReportService.GenerateReport(file, of, [], "");
+                    return new FileInfo(file).Length;
+                }
+                Assert.InRange(Session(alerts), 1, Session(alerts[..ReportRows.Limit]) * 11 / 10);
             }
             finally { folder.Delete(recursive: true); }
         }

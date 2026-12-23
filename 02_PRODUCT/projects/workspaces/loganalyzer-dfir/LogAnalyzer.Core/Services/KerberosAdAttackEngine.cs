@@ -48,10 +48,13 @@ namespace LogAnalyzer.Core.Services
             {
                 if (!EventFacts.From(e, "Security")) continue;
                 bool matters = Matters(e, controllers);
-                if (IsOfController(e) && controllers.Add(ShortName(e.MachineName))) yield return (e, RelevantEvents.NamesTheComputer);
-                else if (matters) yield return (WithoutMessage(e), e.EventId == 4662 && EventFacts.Actor(e)!.EndsWith('$') ? -4662 : e.EventId);
+                if (IsOfController(e) && controllers.Add(ShortName(e.MachineName))) yield return (matters ? OnlyTheComputer(e) : e, RelevantEvents.NamesTheComputer);
+                if (matters) yield return (WithoutMessage(e), e.EventId == 4662 && EventFacts.Actor(e)!.EndsWith('$') ? -4662 : e.EventId);
             }
         }
+
+        /// <summary>Says only which computer wrote the event. The event itself is held among those of its kind: a flood of names of computers must not push out an attack (R22A).</summary>
+        private static ParsedEvent OnlyTheComputer(ParsedEvent e) => new() { EventId = 5136, ProviderName = e.ProviderName, MachineName = e.MachineName, TimeCreated = e.TimeCreated };
 
         /// <summary>A ticket without its message, which repeats the fields: of tickets, and only of them, hundreds of thousands may be held.</summary>
         private static ParsedEvent WithoutMessage(ParsedEvent e) => e.EventId is 4768 or 4769 && EventFields.HasXml(e)
@@ -107,7 +110,7 @@ namespace LogAnalyzer.Core.Services
             TicketsWithoutPreAuthentication(list, findings);
             Replication(list, controllers, findings);
             NewControllers(list, controllers, findings);
-            return findings;
+            return ReportRows.GravestFirst(findings, f => f.Severity);
         }
 
         public List<KerberosAdFinding> AnalyzeEvents(IEnumerable<ParsedEvent> events) => Analyze(events);

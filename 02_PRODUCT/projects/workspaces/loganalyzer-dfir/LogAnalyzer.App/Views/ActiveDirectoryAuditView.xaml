@@ -113,7 +113,7 @@
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
                                 <!-- T6-30: no „0” beside the „—” of a figure that was not evaluated -->
                                 <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding KerberosFindings.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
-                                <TextBlock Text="{Binding KerberosFindings.Count, StringFormat='Indicii AD: {0}'}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding KerberosFindings.Count, StringFormat='Indicii AD: {0:N0}', ConverterCulture=ro-RO}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid HorizontalScrollBarVisibility="Auto" Grid.Row="1" AutomationProperties.Name="Active Directory și Kerberos" ItemsSource="{Binding KerberosFindings}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">
@@ -242,7 +242,7 @@
                         <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,10">
                             <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Text="Jurnalul Security: 4624 și 4625 (subcategoria de audit &#x201E;Logon&#x201D;). Semnalează conectări pe două stații la interval scurt, reușite după eșecuri și, ca simplu context, conectări în afara programului." FontSize="12" Foreground="{StaticResource EvidenceAccentBrush}"/>
                             <Border DockPanel.Dock="Right" Background="{StaticResource Surface3Brush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock Text="{Binding UbaAnomalies.Count, StringFormat='{}{0} conectări de verificat'}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{Binding UbaAnomalies.Count, StringFormat='Conectări de verificat: {0:N0}', ConverterCulture=ro-RO}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Border>
                         </DockPanel>
                         <DataGrid Grid.Row="1" AutomationProperties.Name="Conectări de verificat" ItemsSource="{Binding UbaAnomalies}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True">

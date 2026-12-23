@@ -2312,7 +2312,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (evidence) _lastAnalysisLine = StatusMessage;
                 UpdateStorylineAndAptAttribution();
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
+            catch (Exception ex)   // also when the memory was not enough: no file may keep the findings of the data before (R22A)
             {
                 SayWhatAnOlderVersionDid();
                 if (_analysisRerun || dataSet != _dataSet) return;   // the rows were replaced while they were read: the analysis of the new ones follows

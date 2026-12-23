@@ -137,7 +137,8 @@ Pe domenii, după ce se vede în program.
 - Căutarea găsește și pluralul și alte forme ale cuvintelor din tabele, iar când nu găsește nimic spune care cuvânt are rezultate singur.
 - Alertele se fac din toate evenimentele încărcate, nu numai din cele mai noi 20.000. Când sunt încărcate peste 50.000, „Analiza riscului” spune lângă scor ce s-a citit, iar un nivel scăzut nu mai este verde. Punctele din tabel dau scorul.
 - Raportul sesiunii spune câte semne de atac asupra parolelor de domeniu (Kerberos) s-au găsit, cât de grave sunt și pe ce pagină se văd.
-- Atacurile asupra domeniului, conturile, grupurile și mediile USB mai vechi decât cele mai noi 50.000 de evenimente apar pe pagini și în rapoarte. Dacă peste 200.000 de evenimente contează, se folosesc cele mai noi, iar pagina spune câte.
+- Atacurile asupra domeniului, conturile, grupurile și mediile USB mai vechi decât cele mai noi 50.000 de evenimente apar pe pagini și în rapoarte. Dacă peste 200.000 de evenimente contează, se folosesc cele mai noi, iar pagina spune câte. Conectările de verificat se caută numai în cele mai noi 50.000, iar rapoartele o spun lângă cifră.
+- Pe paginile „Active Directory” și „Conturi locale și USB” și în rapoartele lor, rândurile grave sunt primele. Un tabel cu peste 1.000 de rânduri este scurtat în PDF și în HTML, iar raportul spune câte sunt; fișierul CSV le are pe toate.
 - Un jurnal golit poartă același nume în alertă și în cronologie, iar o schimbare a auditului făcută de Windows nu mai este pusă pe seama procedurii unității.
 
 #### Ecrane

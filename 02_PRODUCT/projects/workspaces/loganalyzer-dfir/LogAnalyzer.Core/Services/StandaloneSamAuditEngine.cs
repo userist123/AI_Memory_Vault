@@ -82,7 +82,7 @@ namespace LogAnalyzer.Core.Services
             findings.AddRange(OfClearedLog(list));
             findings.AddRange(OfDevices(StorageDevices(list)));
             findings.AddRange(OfRights(list));
-            return findings;
+            return ReportRows.GravestFirst(findings, f => f.Severity);
         }
 
         // ---------------------------------------------------------------- the group of administrators

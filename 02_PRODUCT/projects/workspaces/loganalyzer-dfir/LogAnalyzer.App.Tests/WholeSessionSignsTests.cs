@@ -202,12 +202,12 @@ public sealed class WholeSessionSignsTests : IDisposable
             for (int i = 0; i < tickets; i++) yield return Ticket(T0.AddSeconds(1 + i), "DC1.lab.local", "cont" + i, "svc_" + i, "0x17");
         }
         var few = KerberosAdAttackEngine.Relevant(Log(100), limit: 50);
-        Assert.Equal(50, few.Count);
-        Assert.Equal("svc_51|svc_99", string.Join("|", new[] { few[1], few[^1] }.Select(e => EventFacts.Ticket(e)!.Service)));
-        Assert.Equal("Evenimentele 4769 care contează sunt prea multe pentru memorie: s-au folosit numai cele mai noi 49 din 100.", few.Cut);
+        Assert.Equal(50, few.Count);      // the name of the controller, what the person did and 48 tickets
+        Assert.Equal("svc_52|svc_99", string.Join("|", new[] { few[2], few[^1] }.Select(e => EventFacts.Ticket(e)!.Service)));
+        Assert.Equal("Evenimentele 4769 care contează sunt prea multe pentru memorie: s-au folosit numai cele mai noi 48 din 100.", few.Cut);
         Assert.Equal(few.Cut, few.NewestFirst().Cut);
         Assert.Contains(new KerberosAdAttackEngine().Analyze(few), f => f.MitreTechniqueId == "T1003.006" && f.TargetAccount == @"LAB\ana");
-        Assert.Equal("", KerberosAdAttackEngine.Relevant(Log(49), limit: 50).Cut);
+        Assert.Equal("", KerberosAdAttackEngine.Relevant(Log(48), limit: 50).Cut);
 
         // a ticket is held without its message, which repeats the fields; the caller's event is left as it is
         var said = Ticket(T0, "DC1.lab.local", "ana", "svc_1", "0x17");
@@ -218,8 +218,14 @@ public sealed class WholeSessionSignsTests : IDisposable
         // the replication of computers, which is ordinary, does not push out that of a person
         IEnumerable<ParsedEvent> replicated = [Replication(T0, "DC1.lab.local", "ana"), .. Enumerable.Range(1, 60).Select(i => Replication(T0.AddSeconds(i), "DC1.lab.local", "DC9$"))];
         var some = KerberosAdAttackEngine.Relevant(replicated, limit: 20);
-        Assert.Equal("Evenimentele 4662 care contează sunt prea multe pentru memorie: s-au folosit numai cele mai noi 19 din 60.", some.Cut);
+        Assert.Equal("Evenimentele 4662 care contează sunt prea multe pentru memorie: s-au folosit numai cele mai noi 19 din 61.", some.Cut);
         Assert.Contains(new KerberosAdAttackEngine().Analyze(some), f => f.TargetAccount == @"LAB\ana");
+
+        // nor do the names of computers: the first event of a controller names it, and here it is the attack itself (R22A)
+        IEnumerable<ParsedEvent> names = [Replication(T0, "DC1.lab.local", "ana"), .. Enumerable.Range(1, 60).Select(i => Ticket(T0.AddSeconds(i), $"PC-{i}.lab.local", "cont", "HOST$"))];
+        var named = KerberosAdAttackEngine.Relevant(names, limit: 20);
+        Assert.Equal("Evenimentele vin de la prea multe calculatoare: ca posibile controlere de domeniu s-au folosit numai cele mai noi 19 din 61.", named.Cut);
+        Assert.Equal(@"LAB\ana", Assert.Single(new KerberosAdAttackEngine().Analyze(named)).TargetAccount);
 
         // the same for the station: the logons of an administrator and one old USB stick
         IEnumerable<ParsedEvent> station = [Stick(T0, "LAB-PC", @"USBSTOR\Disk&Ven_Lab&Prod_Stick&Rev_1.0\AA000001&0"), .. Enumerable.Range(1, 60).Select(i => Rights(T0.AddSeconds(i), "LAB-PC", "admin.lab", "S-1-5-21-1-2-3-1104", "SeDebugPrivilege"))];
@@ -337,6 +343,8 @@ public sealed class WholeSessionSignsTests : IDisposable
         Assert.Equal((true, true, true), (scope.SecurityLoaded, scope.KerberosLoaded, scope.DevicesLoaded));
         Assert.Equal("Evenimente citite pentru acest raport: 50.000 din 50.012 din baza de lucru. A fost atinsă limita de 50.000 (cele mai noi); conturile, grupurile, politicile, drepturile, indiciile Kerberos/AD "
             + "și mediile de stocare au fost căutate în toate cele 50.012.", scope.Lines()[0]);
+        Assert.Equal("Conectările de verificat și accesul la fișiere au fost căutate numai în cele mai noi 50.000: ce este mai vechi nu apare aici. Parolele greșite urmate de o intrare reușită se caută în toate "
+            + "evenimentele; alertele despre ele sunt pe pagina „Amenințări și detecții”.", scope.Lines()[1]);
         var summary = new AdAuditSummary { TotalAdEventsAnalyzed = vm.AdEventsAnalyzedCount, KerberosAttacksDetected = vm.AdKerberosAttacksCount };
         var csv = new AdAuditReportService().GenerateCsvReport(summary, vm.KerberosFindings, [], new StandaloneSamSummary { UsbStorageEventsCount = vm.SamUsbStorageEventsCount }, [], scope);
         Assert.Contains("Conturi Create,0", csv);                    // the security log was looked at, though none of its events is among the newest
@@ -403,6 +411,43 @@ public sealed class WholeSessionSignsTests : IDisposable
         Set(vm, "_databaseService", db);
         Assert.Contains(MainViewModel.NoKerberosAnalysis, SessionLines(vm));
         Assert.Null(Scope(vm));
+    }
+
+    /// <summary>R22A: the error was thrown away, so the files of the new data were made with the findings of the data before.</summary>
+    [Fact]
+    public void An_analysis_for_which_the_memory_was_not_enough_is_said_and_leaves_no_findings_of_before_for_the_files()
+    {
+        var db = Database(Old, Ordinary(50_000));
+        var vm = Start(db);
+        Analyse(vm);
+        Assert.Contains(SessionLines(vm), l => l.Contains("semne de atac asupra parolelor de domeniu"));
+        var failing = DispatchProxy.Create<IDatabaseService, FailsWhileReading>();
+        ((FailsWhileReading)(object)failing).Of(db, () => throw new OutOfMemoryException());
+        Set(vm, "_databaseService", failing);
+        Analyse(vm);
+        Assert.Equal("Analiza nu a putut fi făcută: " + LogAnalyzer.Dfir.Language.ErrorText.Of(new OutOfMemoryException()), vm.StatusMessage);
+        Set(vm, "_databaseService", db);
+        Assert.Contains(MainViewModel.NoKerberosAnalysis, SessionLines(vm));
+        Assert.Null(Scope(vm));
+    }
+
+    /// <summary>T19: the PDF of the domain said „0” of the logons, in green, though they had been looked for only among the newest events. R22A: a session with only events of files is of the security log.</summary>
+    [Fact]
+    public void A_figure_of_the_newest_events_says_so_in_the_reports()
+    {
+        ParsedEvent[] files = [.. Enumerable.Range(0, 3).Select(i => new ParsedEvent { EventId = 4663, ProviderName = "Microsoft-Windows-Security-Auditing", MachineName = "LAB-PC", TimeCreated = T0.AddSeconds(i) })];
+        var part = AdReportScope.From(files, 1_300) with { Signs = new(Security: false, Kerberos: false, Devices: false, Cut: "") };
+        Assert.True(part.SecurityLoaded);
+        Assert.Equal(("numai în cele mai noi 3", "Nicio conectare de semnalat în cele mai noi 3 din 1.300 de evenimente. Aceasta nu dovedește că nu a existat un atac."), (part.OnlyNewest, part.NoLogons));
+        string Html(AdReportScope scope) => new AdAuditHtmlReportService().GenerateHtmlReport(new AdAuditSummary(), new StandaloneSamSummary(), [], [], [], [], isAirGapped: false, scope: scope);
+        Assert.Contains("Conectări de verificat (numai în cele mai noi 3)</div>", Html(part));
+        Assert.Contains(HtmlText.Encode(part.NoLogons), Html(part));
+        Assert.Contains(part.NoLogons, new AdAuditReportService().GenerateCsvReport(new AdAuditSummary(), [], [], new StandaloneSamSummary(), [], part));
+
+        var all = AdReportScope.From(files, files.Length);
+        Assert.Equal(("", "Nicio conectare de semnalat în evenimentele analizate. Aceasta nu dovedește că nu a existat un atac."), (all.OnlyNewest, all.NoLogons));
+        Assert.Contains("Conectări de verificat</div>", Html(all));
+        Assert.DoesNotContain(all.Lines(), l => l.Contains("Conectările de verificat"));
     }
 
     /// <summary>R21: a file made while the analysis runs said that no security log was analysed, though one was loaded.</summary>

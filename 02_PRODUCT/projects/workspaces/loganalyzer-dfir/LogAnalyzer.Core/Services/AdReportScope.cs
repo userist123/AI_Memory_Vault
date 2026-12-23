@@ -15,9 +15,9 @@ namespace LogAnalyzer.Core.Services
 
         public const string NoDeviceSource = "Dispozitive de stocare USB: neevaluate, în evenimentele citite nu există nicio sursă de evenimente despre dispozitive (de exemplu Security 6416, UserPnp, Kernel-PnP sau DriverFrameworks).";
 
-        public bool SecurityLoaded => Signs?.Security ?? SecurityEvents > 0;
+        public bool SecurityLoaded => SecurityEvents > 0 || Signs is { Security: true };
         public bool KerberosLoaded => Signs?.Kerberos ?? KerberosEvents != 0;
-        public bool DevicesLoaded => Signs?.Devices ?? DeviceEvents > 0;
+        public bool DevicesLoaded => DeviceEvents > 0 || Signs is { Devices: true };
 
         /// <summary>
         /// More events are in the store than were read, and the two engines that look for rare events (accounts, groups, policies, Kerberos, storage media) looked in all of them:
@@ -69,6 +69,13 @@ namespace LogAnalyzer.Core.Services
         /// <summary>Why nothing is said of the logons, which are looked for only in the events read; "" = they were.</summary>
         public string LogonsNotEvaluated => SecurityEvents > 0 ? "" : SecurityLoaded ? $"Neevaluat: conectările se caută numai în cele mai noi {RoText.Count(EventsRead, "eveniment", "evenimente")}, iar acestea nu sunt din jurnalul de securitate." : NotLoaded;
 
+        /// <summary>More events are loaded than were read, so a figure of the events read is not one of all of them: „numai în cele mai noi 50.000”; "" = all were read.</summary>
+        public string OnlyNewest => EventsInStore > EventsRead ? $"numai în cele mai noi {RoText.Number(EventsRead)}" : "";
+
+        /// <summary>For a table of logons without a row: why nothing was looked for, or where.</summary>
+        public string NoLogons => LogonsNotEvaluated is { Length: > 0 } not ? not
+            : $"Nicio conectare de semnalat în {(EventsInStore > EventsRead ? $"cele mai noi {RoText.Number(EventsRead)} din {RoText.Count(EventsInStore, "eveniment", "evenimente")}" : "evenimentele analizate")}. Aceasta nu dovedește că nu a existat un atac.";
+
         /// <summary>For a caller that has only the number of events: nothing else is stated about them.</summary>
         public static AdReportScope CountOnly(int events) => new(events, events, events, null, default, default);
 
@@ -78,6 +85,8 @@ namespace LogAnalyzer.Core.Services
                 + (EventsInStore <= EventsRead ? $" (limita: {RoText.Number(ReadLimit)})."
                     : $". A fost atinsă limita de {RoText.Number(ReadLimit)} (cele mai noi); " + (Signs is null ? "restul evenimentelor nu intră în raport."
                         : $"conturile, grupurile, politicile, drepturile, indiciile Kerberos/AD și mediile de stocare au fost căutate în toate cele {RoText.Number(EventsInStore)}.")),
+            // T19: a report said „0” of the logons, in green, about a session whose wrong passwords were older than the events read
+            .. Signs is null ? Array.Empty<string>() : [$"Conectările de verificat și accesul la fișiere au fost căutate {OnlyNewest}: ce este mai vechi nu apare aici. Parolele greșite urmate de o intrare reușită se caută în toate evenimentele; alertele despre ele sunt pe pagina „Amenințări și detecții”."],
             .. Signs is { Cut.Length: > 0 } ? [Signs.Cut] : Array.Empty<string>(),
             .. Missing.Length > 0 ? [Missing] : Array.Empty<string>(),
             FirstUtc == default ? "Perioada evenimentelor citite: necunoscută."

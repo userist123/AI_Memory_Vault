@@ -1,4 +1,5 @@
 using System;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -16,7 +17,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (total <= 0) return NoRows;
             long first = (long)(page - 1) * size + 1;
-            return $"Rândurile {first}-{Math.Min((long)page * size, total)} din {total}";
+            return $"Rândurile {RoText.Number(first)}-{RoText.Number(Math.Min((long)page * size, total))} din {RoText.Number(total)}";
         }
     }
 }

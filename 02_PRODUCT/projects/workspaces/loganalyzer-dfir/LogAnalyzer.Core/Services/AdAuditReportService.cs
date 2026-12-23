@@ -55,7 +55,7 @@ namespace LogAnalyzer.Core.Services
             sb.AppendLine("Utilizator,Tip,Severitate,Stație,Descriere,Data evenimentului (UTC)");
             foreach (var u in logons)
                 sb.AppendLine($"\"{Escape(u.Username)}\",\"{Escape(u.AnomalyType)}\",\"{ExportText.Severity(u.Severity)}\",\"{Escape(u.Workstation)}\",\"{Escape(u.Description)}\",\"{EventTimeText.Utc(u.Timestamp)}\"");
-            if (logons.Count == 0) sb.AppendLine($"\"{Escape(read.LogonsNotEvaluated is { Length: > 0 } notRead ? notRead : Nothing("conectări de semnalat"))}\"");
+            if (logons.Count == 0) sb.AppendLine($"\"{Escape(read.NoLogons)}\"");
 
             if (samFindings is not null)
             {

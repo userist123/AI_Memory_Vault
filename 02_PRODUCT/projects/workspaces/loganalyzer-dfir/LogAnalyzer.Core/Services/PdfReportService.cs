@@ -90,6 +90,8 @@ namespace LogAnalyzer.Core.Services
                         }
                         else
                         {
+                            var shownAlerts = ReportRows.Of(issueList, i => i.Severity, i => i.CreatedAt, out var left, "Toate sunt pe pagina „Amenințări și detecții”, de unde „Exportă tabelul (CSV)” le scrie într-un fișier.");
+                            if (left.Length > 0) col.Item().Text(left);
                             col.Item().Table(table =>
                             {
                                 table.ColumnsDefinition(columns =>
@@ -113,7 +115,7 @@ namespace LogAnalyzer.Core.Services
                                 });
 
                                 int idx = 0;
-                                foreach (var issue in issueList)
+                                foreach (var issue in shownAlerts)
                                 {
                                     string bg = idx++ % 2 == 0 ? "#ffffff" : "#f8fafc";
                                     table.Cell().Background(bg).Padding(4).Text(ExportText.Severity(issue.Severity)).Bold().FontColor(GetSeverityColor(issue.Severity)).FontSize(7.5f);

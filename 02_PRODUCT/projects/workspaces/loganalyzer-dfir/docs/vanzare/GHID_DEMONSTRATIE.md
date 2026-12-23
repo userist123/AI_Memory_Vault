@@ -60,6 +60,7 @@ Spuneți: „Fiecare mediu conectat se vede pe loc și poate primi numărul de �
 **Minutul 7–12. Cazul pregătit.** Pe „Acasă”: „Deschide un control anterior”. În fereastra „Folderul unui caz existent (conține case.json)” alegeți `D:\Demo\caz\DEMONSTRATIE-STATIE-DEMO-20261112`. Așteptați, pe „Acasă”, mesajul „Caz deschis: DEMONSTRAȚIE – date sintetice — stick necunoscut pe STATIE-DEMO (DEMONSTRATIE-STATIE-DEMO-20261112)”. Apoi, în meniu, „Investigație completă (caz)”.
 Clientul vede: atenție ridicată, 21 de constatări, dintre care 5 de severitate ridicată.
 Apar și două note; sunt normale: cronologia a fost citită din fișierul `timeline.csv` (doar coloanele lui), iar detecțiile și regulile sunt citite din caz. La acoperire, „Jurnale de evenimente Windows” apare „Necolectat”, deși pagina „Jurnale Windows (EVTX)” are 13 rânduri: cazul nu conține fișiere de jurnal Windows (.evtx), iar cele 13 rânduri sunt evenimente inventate. Spuneți asta înainte să fiți întrebat.
+Nu apăsați „Reanalizează cazul deschis” pe cazul pregătit: cele 13 evenimente inventate nu stau într-un fișier, deci lipsesc după o analiză nouă, iar constatările se schimbă. Dacă ați apăsat din greșeală, dezarhivați din nou demonstrația.
 Arătați, pe rând:
 
 - fila „Lanțul incidentului”: programul pornit de pe stick, programul lăsat de el în folderul utilizatorului, activitatea planificată care îl pornește singur, unealta de acces de la distanță și, la sfârșit, comanda de arhivare pe stick;
