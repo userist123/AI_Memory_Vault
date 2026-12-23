@@ -52,8 +52,9 @@ namespace LogAnalyzer.UI.ViewModels
             n.Kind == LogAnalyzer.Dfir.Registers.StationNameKind.Unknown ? "" : n.Describe();
         /// <summary>Expert: the same. A name outside the application's format is not mentioned: no unit ever defined a naming rule.</summary>
         public static string ExpertStationDescription(LogAnalyzer.Dfir.Registers.StationName n) => PlainStationDescription(n);
+        // T11-13: this is known before anything is read from the station, so it says only the state of the application; what the station is comes from the control
         private static string StationText(string description) =>
-            Environment.MachineName + (description.Length == 0 ? "" : " · " + description) + " · " + (AppModeContext.IsAirGapped ? "fără rețea (izolată)" : "conectată");
+            Environment.MachineName + (description.Length == 0 ? "" : " · " + description) + " · funcțiile de rețea ale aplicației: " + (AppModeContext.IsAirGapped ? "oprite" : "pornite");
         [ObservableProperty] private string _inspector = LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed;
         [ObservableProperty] private string _notes = "";
         [ObservableProperty] private bool _isBusy;
@@ -75,7 +76,7 @@ namespace LogAnalyzer.UI.ViewModels
                     if (e.PropertyName == nameof(ManualCheckItem.Answer)) {
                         ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList());
                         // a „NU” of the controller asks for its measure like a NECONFORM check (T7-2, T7-3)
-                        if (_report is not null) { CorrectiveActions.SyncManual(CorrectiveActionItems, ManualItems.Select(x => x.ToResult()).ToList(), _report.Facts.CollectedUtc); RefreshCorrectiveActionsMissing(); BuildResult(); }
+                        if (_report is not null) { SyncManualMeasures(_report.Facts.CollectedUtc); RefreshCorrectiveActionsMissing(); BuildResult(); Summary = SummaryText(); }
                     }
                 };
         }
@@ -143,6 +144,8 @@ namespace LogAnalyzer.UI.ViewModels
         {
             HookManual();
             HookMeasures();
+            HookMessages();
+            ComparisonChanges.CollectionChanged += (_, _) => RaiseComparison();
             _flow = new GuidedFlow("Verifică această stație",
             [
                 new FlowStep("station", "Ce stație?", "Controlul se face pe acest calculator. Aplicația doar citește; nu modifică nimic."),
@@ -255,6 +258,13 @@ namespace LogAnalyzer.UI.ViewModels
             LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(ReportHeaderPath, out problem);
         /// <summary>The inspector's function as the header last gave it: while the field still holds it, a new header replaces it.</summary>
         private string _headerFunctionDefault = "";
+        /// <summary>The function saved in the header, unless another one was typed; the header may have been saved after the page was made (T10-30). One that cannot be read proposes nothing.</summary>
+        private void ProposeInspectorFunction(LogAnalyzer.Dfir.Reporting.ReportHeaderProfile header, string? problem)
+        {
+            if (problem is not null) return;
+            if (InspectorFunction == _headerFunctionDefault) InspectorFunction = header.InspectorFunction;
+            _headerFunctionDefault = header.InspectorFunction;
+        }
         [ObservableProperty] private string _inspectorFunction = "";
         [ObservableProperty] private string _registrationNumber = "";
         [ObservableProperty] private string _markingLevel = "";
@@ -290,6 +300,7 @@ namespace LogAnalyzer.UI.ViewModels
         partial void OnResultChanged(ControlResultScreen? value)
         {
             InvalidateSavedReport();   // the result screen (with the comparison) is printed
+            RaiseComparison();
             OnPropertyChanged(nameof(HasResult)); OnPropertyChanged(nameof(ResultAreaMinHeight));
             ResultNextSteps.Clear();
             if (value is not null) foreach (var st in value.NextSteps) ResultNextSteps.Add(st);
@@ -449,7 +460,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             if (!_flow.Next()) { RaiseFlow(); return; }
             SetFlowHint();
-            if (_flow.StepIndex == 3) { LoadProfileSections(); ProposeMarking(); }   // read again before the run: a passing lock may be gone, the level of the station may have been written since
+            if (_flow.StepIndex == 3) { LoadProfileSections(); ProposeMarking(); ProposeInspectorFunction(LoadHeaderProfile(out var unread), unread); }   // read again before the run: a passing lock may be gone, the level of the station or the header of the unit may have been written since
             RaiseFlow();
             if (wasLast && _flow.Completed)
             {
@@ -522,8 +533,7 @@ namespace LogAnalyzer.UI.ViewModels
         private void CompareNow()
         {
             if (_report is null) { Status = "Rulați întâi controlul."; return; }
-            var prev = SelectedPrevious is { } chosen && chosen.CollectedUtc != _report.Facts.CollectedUtc ? chosen : _previousAtRun;   // never this run against itself
-            if (prev is null) { Status = "Nu există un control anterior cu care să compar."; return; }
+            if (ToCompareWith is not { } prev) { Status = "Nu există un control anterior cu care să compar."; return; }
             Comparison = ControlComparison.Compare(prev, _report.Checks);
             ComparisonChanges.Clear();
             foreach (var ch in Comparison.Worse.Concat(Comparison.Better).Concat(Comparison.New).Concat(Comparison.Removed).Concat(Comparison.ApplicabilityChanged)) ComparisonChanges.Add(ch);
@@ -539,6 +549,17 @@ namespace LogAnalyzer.UI.ViewModels
             ComparisonOpen = true;
             ComparisonShownRequest++;
         }
+
+        /// <summary>The earlier control „Compară cu controlul anterior” uses: the chosen one or the last before this run, never this run against itself.</summary>
+        private PreviousControl? ToCompareWith => SelectedPrevious is { } chosen && chosen.CollectedUtc != _report?.Facts.CollectedUtc ? chosen : _previousAtRun;
+
+        public bool HasComparisonChanges => ComparisonChanges.Count > 0;
+        /// <summary>Why there is no list of differences (T10-27: an empty table with no sentence); empty while there is one.</summary>
+        public string ComparisonEmptyText => HasComparisonChanges ? ""
+            : Comparison is { } c ? $"Nicio diferență față de controlul din {ReportClock.Day(c.PreviousUtc)}: verificările automate au aceleași rezultate."
+            : ToCompareWith is null ? "Nu există un control anterior salvat cu care să se compare."
+            : "Controlul nu este încă comparat: apăsați „Compară cu controlul anterior”.";
+        private void RaiseComparison() { OnPropertyChanged(nameof(HasComparisonChanges)); OnPropertyChanged(nameof(ComparisonEmptyText)); }
 
         [ObservableProperty] private bool _comparisonOpen;
         [ObservableProperty] private int _comparisonShownRequest;
@@ -712,20 +733,19 @@ namespace LogAnalyzer.UI.ViewModels
                 ActionsEmptyText = Actions.Count > 0 ? "" : EmptyListText(_report.Facts.Coverage, "Nicio acțiune de afișat");
                 FillClassified();
                 RebuildCorrectiveActions();
-                Summary = $"NECONFORM {_report.Count(ControlStatus.Neconform)} · DE VERIFICAT {_report.Count(ControlStatus.DeVerificat)} · " +
-                          $"NEDETERMINAT {_report.Count(ControlStatus.Nedeterminat)} · CONFORM {_report.Count(ControlStatus.Conform)}" +
-                          (_report.Count(ControlStatus.NuSeAplica) > 0 ? $" · NU SE APLICĂ {_report.Count(ControlStatus.NuSeAplica)}" : "");
+                Summary = SummaryText();
                 GapsText = _report.Facts.Gaps.Count == 0 ? "" :
                     "Surse lipsă sau incomplete: " + string.Join("; ", _report.Facts.Gaps.Select(g => $"{g.Artifact} ({g.Reason})"));
                 Status = _report.Facts.IsAdministrator
-                    ? $"Control finalizat: {_report.Checks.Count} verificări, {_report.Actions.Count} acțiuni în cronologie.{DoubleClickHint}"
+                    ? $"Control finalizat: {AutomaticChecks(_report)}, {RoText.CountFem(_report.Actions.Count, "acțiune", "acțiuni")} în cronologie.{DoubleClickHint}"
                     : "Control finalizat FĂRĂ drepturi de administrator: jurnalul Security și o parte din setări nu au putut fi citite (verificările respective sunt NEDETERMINATE). Reporniți aplicația ca administrator.";
                 if (!auditedStart || !auditedFinish || !auditedHashing) Status += " ATENȚIE: controlul nu a putut fi trecut în jurnalul de audit (vezi avertismentul de sus).";
                 if (_answersDropped) { Status += AnswersDroppedNote; _answersDropped = false; }
                 if (_answersKept) { Status += AnswersKeptNote; _answersKept = false; }
                 if (anchorProblem is not null) Status += " ATENȚIE: " + anchorProblem;
+                FinishedLine = Status;
                 // 2026-10-22 PC walkthrough: the empty-data banner and the status bar must follow a finished control
-                LogAnalyzer.UI.Services.CollectAllState.Instance.RecordControl("Control stație finalizat: " + Summary + ".");
+                LogAnalyzer.UI.Services.CollectAllState.Instance.RecordControl("Control stație finalizat, " + Summary + ".");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
@@ -925,8 +945,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (gate is not null) { Status = gate; return null; }
             var headerProfile = LoadHeaderProfile(out var headerProblem);
             if (headerProblem is not null) { Status = $"Raportul nu s-a generat: antetul unității există, dar nu poate fi citit ({headerProblem}). Reparați-l sau salvați-l din nou pe pagina cu procedurile, apoi repetați."; return null; }
-            if (InspectorFunction == _headerFunctionDefault) InspectorFunction = headerProfile.InspectorFunction;
-            _headerFunctionDefault = headerProfile.InspectorFunction;
+            ProposeInspectorFunction(headerProfile, headerProblem);
             if (Result is null) BuildResult();
             // section 3e is always against the same previous control the measures (3d) were carried from, whatever period was chosen
             var comparison = ReportComparison(_report, _previousAtRun);
@@ -964,7 +983,7 @@ namespace LogAnalyzer.UI.ViewModels
             // a new file: no signature of an earlier version is shown beside it
             OfficerStatus = UnsignedOfficerStatus;
             OfficerInfo = "";
-            Status = "Raport salvat în caz.";
+            Status = $"Raportul a fost salvat în caz: {pdf}";
             LoadPreviousControls();
             return pdf;
         }

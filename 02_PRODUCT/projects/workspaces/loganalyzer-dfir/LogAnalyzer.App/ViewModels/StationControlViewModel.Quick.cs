@@ -69,17 +69,63 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <inheritdoc cref="IStationQuickControl.HomeStatus"/>
         public string HomeStatus => Array.IndexOf(FlowHints, Status) >= 0 || Status.Contains("„Înainte”", StringComparison.Ordinal) ? ""   // the sentence under the main button already says what happens (2026-10-23 round 4)
-            : Status.Replace(DoubleClickHint, "", StringComparison.Ordinal);   // Home has no rows to double-click (2026-10-22 PC walkthrough)
+            : (SaidBesideButton && Status != _saidToHome ? FinishedLine : Status).Replace(DoubleClickHint, "", StringComparison.Ordinal);   // Home has no rows to click (2026-10-22 PC walkthrough)
 
         /// <summary>The hint appended to the result line; only the Control stație page has the grid it refers to.</summary>
-        public const string DoubleClickHint = " Dublu-click pe orice rând pentru detalii.";
+        public const string DoubleClickHint = " Un clic pe un rând îi arată detaliile.";
 
-        partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(HomeStatus));
+        /// <summary>What the finished control said about itself: it stays under the title of the result whatever the buttons answer afterwards (T10-30). Empty without a control.</summary>
+        [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _finishedLine = "";
 
-        /// <summary>The result chips of the last control, worst first; empty before the first control.</summary>
-        public System.Collections.Generic.IReadOnlyList<StatusCount> ResultCounts =>
-            _report is null ? [] : new[] { ControlStatus.Neconform, ControlStatus.DeVerificat, ControlStatus.Nedeterminat, ControlStatus.Conform, ControlStatus.NuSeAplica }
-                .Select(st => new StatusCount(ControlReportPdf.StatusText(st), _report.Count(st), StatusCount.ToneOf(st))).Where(c => c.Count > 0 || c.Label != ControlReportPdf.StatusText(ControlStatus.NuSeAplica)).ToList();
+        /// <summary>The last message, under the sentence of the control; empty while it is that sentence, or is said beside the button that gave it.</summary>
+        public string ResultMessage => Status == FinishedLine || SaidBesideButton ? "" : Status;
+
+        private bool SaidBesideButton => Status.Length > 0 && (Status == ReportAnswer || Status == OfficerAnswer);
+
+        /// <summary>The answer to a button pressed on Acasă, said there too; what a button of the control page answered is said only beside it.</summary>
+        private string _saidToHome = "";
+
+        private void AskedFromHome(Action work)
+        {
+            work();
+            _saidToHome = Status;
+            OnPropertyChanged(nameof(HomeStatus));
+        }
+
+        private void HookMessages() => PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is not (nameof(Status) or nameof(FinishedLine) or nameof(ReportAnswer) or nameof(OfficerAnswer))) return;
+            OnPropertyChanged(nameof(HomeStatus));
+            OnPropertyChanged(nameof(ResultMessage));
+        };
+
+        /// <summary>The automatic checks by result, worst first; „NU SE APLICĂ” only when there is one.</summary>
+        private static System.Collections.Generic.List<StatusCount> AutomaticCounts(ControlReport report) =>
+            new[] { ControlStatus.Neconform, ControlStatus.DeVerificat, ControlStatus.Nedeterminat, ControlStatus.Conform, ControlStatus.NuSeAplica }
+                .Select(st => new StatusCount(ControlReportPdf.StatusText(st), report.Count(st), StatusCount.ToneOf(st))).Where(c => c.Count > 0 || c.Label != ControlReportPdf.StatusText(ControlStatus.NuSeAplica)).ToList();
+
+        /// <summary>
+        /// The result chips of the last control, worst first; empty before the first control. The answers „NU” of the person are in the title of the result and in the report beside
+        /// the automatic checks, so they are counted here too, apart (R18B-10: „ATENȚIE” in the title, 0 NECONFORM on Acasă).
+        /// </summary>
+        public System.Collections.Generic.IReadOnlyList<StatusCount> ResultCounts
+        {
+            get
+            {
+                if (_report is null) return [];
+                var counts = AutomaticCounts(_report);
+                if (SaidNo > 0) counts.Insert(1, new StatusCount("Răspunsuri „NU” ale dumneavoastră", SaidNo, "Critical"));
+                return counts;
+            }
+        }
+
+        /// <summary>The questions the person who controls answered „NU”.</summary>
+        private int SaidNo => ManualItems.Count(m => m.Answer == ManualAnswer.No);
+        private static string AutomaticChecks(ControlReport report) => RoText.CountFem(report.Checks.Count, "verificare automată", "verificări automate");
+
+        /// <summary>The same numbers in one line, above the list of checks: „95 de verificări automate: NECONFORM 2 · …; 1 răspuns „NU” al dumneavoastră”.</summary>
+        private string SummaryText() => _report is null ? ""
+            : $"{AutomaticChecks(_report)}: " + string.Join(" · ", AutomaticCounts(_report).Select(c => $"{c.Label} {c.Count}")) + (SaidNo > 0 ? "; " + RoText.Count(SaidNo, "răspuns „NU” al dumneavoastră", "răspunsuri „NU” ale dumneavoastră") : "");
 
         partial void OnSummaryChanged(string value) => OnPropertyChanged(nameof(ResultCounts));
 
@@ -155,10 +201,10 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>True while a letter of the marking is being told to the page: the period did not change, and working it out reads the whole audit.</summary>
         private bool _onlyMarkingChanged;
 
-        void IStationQuickControl.OpenReport() => OpenReport();
-        void IStationQuickControl.SignAsOfficer() => SignAsOfficer();
-        void IStationQuickControl.ExportForOfficer() => ExportForOfficer();
-        void IStationQuickControl.ExportSignedMediaHistory() => ExportMediaHistory();
+        void IStationQuickControl.OpenReport() => AskedFromHome(OpenReport);
+        void IStationQuickControl.SignAsOfficer() => AskedFromHome(SignAsOfficer);
+        void IStationQuickControl.ExportForOfficer() => AskedFromHome(ExportForOfficer);
+        void IStationQuickControl.ExportSignedMediaHistory() => AskedFromHome(ExportMediaHistory);
 
         /// <summary>„Raportul controlului (PDF)” on Acasă: the report of this control, saved in the case the first time, then opened (no dialog).</summary>
         private void OpenReport()

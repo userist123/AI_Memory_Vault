@@ -53,6 +53,19 @@ namespace LogAnalyzer.UI.Views
         /// <summary>T9-36: the summary says how many sources are missing; their names are listed once, under the checks.</summary>
         private void ShowGaps_Click(object sender, System.Windows.RoutedEventArgs e) => GapsList.BringIntoView();
 
+        /// <summary>T10-12: the box that opens in a cell of the measures takes the cursor, or what is typed goes nowhere and the cell stays „lipsește”.</summary>
+        private void CellBox_Loaded(object sender, System.Windows.RoutedEventArgs e)
+        {
+            if (sender is not TextBox box) return;
+            box.Focus();
+            box.CaretIndex = box.Text.Length;
+        }
+
+        /// <summary>T12-9: with every proposal accepted the button goes off and the keyboard would start again from the top of the page; the next thing to fill in is „Responsabil”.</summary>
+        private void AcceptProposals_Click(object sender, System.Windows.RoutedEventArgs e) =>
+            // Click comes before the command: the look at the button waits until the proposals were accepted (or refused)
+            Dispatcher.BeginInvoke(new System.Action(() => { if (IsVisible && !AcceptProposalsButton.IsEnabled) ResponsibleForAllBox.Focus(); }), DispatcherPriority.Input);
+
         /// <summary>The sheet of another check starts at its top (T7-23).</summary>
         private void OnCheckSelected(object? sender, PropertyChangedEventArgs e) => CheckSheet.ScrollToTop();
 

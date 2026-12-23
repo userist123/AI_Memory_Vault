@@ -38,9 +38,29 @@ namespace LogAnalyzer.UI.ViewModels
         private void HookMeasures() => CorrectiveActionItems.CollectionChanged += (_, e) =>
         {
             if (e.Action == NotifyCollectionChangedAction.Add)
-                foreach (CorrectiveAction a in e.NewItems!) a.PropertyChanged += OnMeasureChanged;
+                foreach (CorrectiveAction a in e.NewItems!) { a.PropertyChanged -= OnMeasureChanged; a.PropertyChanged += OnMeasureChanged; }   // once, also for a row taken out and put back
             RaiseMeasures();
         };
+
+        /// <summary>
+        /// The state of a measure, its note and the officer who closed it do not announce their change, and a table keeps the cells of a row replaced with the
+        /// same object: the row is taken out and put back, so the page shows what the report will print (T10-4: the row said „Deschisă” after „a fost închisă”).
+        /// </summary>
+        private void RedrawMeasure(CorrectiveAction row)
+        {
+            var at = CorrectiveActionItems.IndexOf(row);
+            if (at < 0) return;
+            CorrectiveActionItems.RemoveAt(at);
+            CorrectiveActionItems.Insert(at, row);
+        }
+
+        /// <summary>The answers of the controller in the register of measures; the rows it opened or closed are drawn again.</summary>
+        private void SyncManualMeasures(DateTimeOffset collectedUtc)
+        {
+            var before = CorrectiveActionItems.Select(a => (Row: a, a.State, a.Note)).ToList();
+            CorrectiveActions.SyncManual(CorrectiveActionItems, ManualItems.Select(x => x.ToResult()).ToList(), collectedUtc);
+            foreach (var b in before.Where(b => b.State != b.Row.State || b.Note != b.Row.Note)) RedrawMeasure(b.Row);
+        }
 
         private void OnMeasureChanged(object? sender, PropertyChangedEventArgs e)
         {
@@ -129,8 +149,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (AuditMeasures(MeasureClosedEvent, detail) is { } error) { MeasuresStatus = "Măsura nu a fost închisă: închiderea nu a putut fi trecută în jurnalul de audit (" + error + ")."; return; }
             if (LiveCase.ScopeConfirmedThisSession) LiveCase.GetConfirmed()?.Audit(MeasureClosedEvent, detail);
             if (CorrectiveActions.CloseByOfficer(row, _report.Checks, reason, name, DateTimeOffset.UtcNow) is { } refused) { MeasuresStatus = refused; return; }
-            var at = CorrectiveActionItems.IndexOf(row);
-            if (at >= 0) CorrectiveActionItems[at] = row;   // the closed state is not a notifying property: the row is drawn again
+            RedrawMeasure(row);
             TypedChanged();
             RefreshCorrectiveActionsMissing();
             MeasuresStatus = $"Măsura {row.CheckId} a fost închisă de {name}; închiderea este trecută în jurnalul de audit și apare în raport.";

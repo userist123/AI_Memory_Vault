@@ -139,7 +139,11 @@
         <!-- T9-5: after a control the answer comes first: what was found, then the list; everything else is under the list -->
         <StackPanel x:Name="ResultHeadline" Margin="0,0,0,8" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="{Binding Result.Headline}" Style="{StaticResource AlarmTitleStyle}" Tag="{Binding Result.Level}"/>
-            <TextBlock Text="{Binding Status}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+            <!-- T10-30: the sentence of the control stays; the last message is under it, unless it is already said beside the button that gave it -->
+            <TextBlock Text="{Binding FinishedLine}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding ResultMessage}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0">
+                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding ResultMessage}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+            </TextBlock>
         </StackPanel>
         </StackPanel>
 
@@ -149,7 +153,7 @@
                 <DockPanel Margin="8">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <ComboBox AutomationProperties.Name="Filtru după rezultat" DockPanel.Dock="Right" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding StatusFilter}" Width="160"/>
-                        <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     </DockPanel>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="4*"/></Grid.ColumnDefinitions>
@@ -160,7 +164,7 @@
                             <DataGrid.Columns>
                                 <!-- redesign 2026-11-17: the result as a badge with the PDF's word, a symbol and the tone of the Home chips (never colour only);
                                      it showed the enum name ("DeVerificat", "NuSeAplica") before -->
-                                <DataGridTemplateColumn Header="Rezultat" Width="140" MinWidth="140" SortMemberPath="Status">
+                                <DataGridTemplateColumn Header="Rezultat" Width="Auto" MinWidth="150" SortMemberPath="Status">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <Grid>
@@ -200,8 +204,8 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Cod" Binding="{Binding Id}" Width="50" MinWidth="50"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="local:TermTip.Auto" Value="True"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                                <DataGridTextColumn Header="Verificare" Binding="{Binding Title}" Width="2*" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Cod" Binding="{Binding Id}" Width="60" MinWidth="60"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="local:TermTip.Auto" Value="True"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                                <DataGridTextColumn Header="Verificare" Binding="{Binding Title}" Width="2*" MinWidth="180" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                                 <DataGridTextColumn Header="Ce s-a găsit" Binding="{Binding Detail}" Width="3*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -408,6 +412,17 @@
                         </Style.Triggers>
                     </Style></TextBlock.Style>
                 </TextBlock>
+                <!-- T10-16: where the saved report is, and the way to open it, right under the button that saved it -->
+                <Border Visibility="{Binding HasSavedReport, Converter={StaticResource BoolToVis}}" Background="{StaticResource CanvasBrush}" CornerRadius="6" Padding="10" Margin="0,2,0,6">
+                    <StackPanel>
+                        <TextBox Text="{Binding SavedReportInfo, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" MinHeight="0"
+                                 Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Confirmarea salvării raportului: loc, amprentă și pașii următori"/>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Content="Deschide raportul" Command="{Binding OpenSavedReportCommand}" Margin="0,0,8,0"/>
+                            <Button Content="Deschide folderul" Command="{Binding OpenCaseFolderCommand}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
                 <WrapPanel Visibility="{Binding HasMissingMeasures, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
                     <TextBlock x:Name="MeasuresMissingText" AutomationProperties.AutomationId="MeasuresMissingText" Text="{Binding CorrectiveActionsMissing}" Foreground="{StaticResource WarningBrush}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,6"/>
                     <Button x:Name="CompleteMeasuresButton" AutomationProperties.AutomationId="CompleteMeasuresButton" AutomationProperties.Name="Completează măsurile" Content="Completează măsurile" Command="{Binding ShowMissingMeasuresCommand}" Margin="0,0,0,6"/>
@@ -420,7 +435,7 @@
                     <WrapPanel>
                         <Button x:Name="ProposeMeasuresButton" AutomationProperties.AutomationId="ProposeMeasuresButton" AutomationProperties.Name="Completează măsurile propuse" Content="Completează măsurile propuse" Command="{Binding ProposeMeasuresCommand}" Margin="0,0,8,6"
                                 ToolTip="Scrie, numai în măsurile goale, recomandarea verificării respective, marcată ca propunere. Nimic din ce ați scris nu se înlocuiește."/>
-                        <Button x:Name="AcceptProposalsButton" AutomationProperties.AutomationId="AcceptProposalsButton" AutomationProperties.Name="Acceptă propunerile" Content="Acceptă propunerile" Command="{Binding AcceptProposalsCommand}" IsEnabled="{Binding HasProposals}" Margin="0,0,8,6"
+                        <Button x:Name="AcceptProposalsButton" AutomationProperties.AutomationId="AcceptProposalsButton" AutomationProperties.Name="Acceptă propunerile" Content="Acceptă propunerile" Command="{Binding AcceptProposalsCommand}" Click="AcceptProposals_Click" IsEnabled="{Binding HasProposals}" Margin="0,0,8,6"
                                 ToolTip="Acceptă toate măsurile propuse, printr-un singur act trecut în jurnalul de audit. Citiți-le înainte."/>
                         <Button x:Name="PrintWorkListButton" AutomationProperties.AutomationId="PrintWorkListButton" AutomationProperties.Name="Lista neconformităților (document de lucru)" Content="Lista neconformităților (document de lucru)" Command="{Binding PrintWorkListCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,6"
                                 ToolTip="PDF de tipărit înainte de stabilirea măsurilor. Nu este raportul pentru procesul-verbal."/>
@@ -488,7 +503,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                                 <DataGridTemplateColumn.CellEditingTemplate>
-                                    <DataTemplate><TextBox Text="{Binding Measure, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" AcceptsReturn="False" AutomationProperties.Name="Măsura"/></DataTemplate>
+                                    <DataTemplate><TextBox Text="{Binding Measure, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" AcceptsReturn="False" AutomationProperties.Name="Măsura" Loaded="CellBox_Loaded"/></DataTemplate>
                                 </DataGridTemplateColumn.CellEditingTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="Responsabil" Width="*" MinWidth="110" SortMemberPath="Responsible">
@@ -518,7 +533,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                                 <DataGridTemplateColumn.CellEditingTemplate>
-                                    <DataTemplate><TextBox Text="{Binding Responsible, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" AcceptsReturn="False" AutomationProperties.Name="Responsabil"/></DataTemplate>
+                                    <DataTemplate><TextBox Text="{Binding Responsible, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" AcceptsReturn="False" AutomationProperties.Name="Responsabil" Loaded="CellBox_Loaded"/></DataTemplate>
                                 </DataGridTemplateColumn.CellEditingTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="Termen (zz.ll.aaaa)" Width="150" MinWidth="150" SortMemberPath="Deadline">
@@ -548,10 +563,23 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                                 <DataGridTemplateColumn.CellEditingTemplate>
-                                    <DataTemplate><TextBox Text="{Binding Deadline, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" AcceptsReturn="False" AutomationProperties.Name="Termen"/></DataTemplate>
+                                    <DataTemplate><TextBox Text="{Binding Deadline, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" AcceptsReturn="False" AutomationProperties.Name="Termen" Loaded="CellBox_Loaded"/></DataTemplate>
                                 </DataGridTemplateColumn.CellEditingTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Stare" Binding="{Binding StateText, Mode=OneWay}" IsReadOnly="True" Width="80" MinWidth="80"/>
+                            <DataGridTemplateColumn Header="Stare" IsReadOnly="True" Width="110" MinWidth="110" SortMemberPath="StateText">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock TextWrapping="Wrap" Margin="4,2" Foreground="{StaticResource TextPrimaryBrush}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="Închisă de ofițer"/>
+                                                    <Style.Triggers><DataTrigger Binding="{Binding ClosedBy}" Value=""><Setter Property="Text" Value="{Binding StateText}"/></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                 </StackPanel>
@@ -598,18 +626,13 @@
                                  Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Rezultatul semnării, înregistrării sau copierii jurnalului"/>
                     </StackPanel>
                 </Border>
-                <Border Visibility="{Binding HasSavedReport, Converter={StaticResource BoolToVis}}" Background="{StaticResource CanvasBrush}" CornerRadius="6" Padding="10" Margin="0,6,0,0">
-                    <StackPanel>
-                        <TextBox Text="{Binding SavedReportInfo, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" MinHeight="0"
-                                 Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.Name="Confirmarea salvării raportului: loc, amprentă și pașii următori"/>
-                        <WrapPanel Margin="0,6,0,0">
-                            <Button Content="Deschide raportul" Command="{Binding OpenSavedReportCommand}" Margin="0,0,8,0"/>
-                            <Button Content="Deschide folderul" Command="{Binding OpenCaseFolderCommand}"/>
-                        </WrapPanel>
-                    </StackPanel>
-                </Border>
                 <Expander x:Name="ComparisonSection" Header="Diferențe față de controlul anterior" IsExpanded="{Binding ComparisonOpen}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0">
-                    <DataGrid AutomationProperties.Name="Diferențe față de controlul anterior" ItemsSource="{Binding ComparisonChanges}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="220">
+                    <StackPanel>
+                    <TextBlock Text="{Binding ComparisonEmptyText}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding ComparisonEmptyText}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
+                    <DataGrid AutomationProperties.Name="Diferențe față de controlul anterior" ItemsSource="{Binding ComparisonChanges}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="220"
+                              Visibility="{Binding HasComparisonChanges, Converter={StaticResource BoolToVis}}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Ce s-a schimbat" Binding="{Binding Kind}" Width="140" MinWidth="140"/>
                             <DataGridTextColumn Header="Cod" Binding="{Binding Id}" Width="60" MinWidth="60"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="local:TermTip.Auto" Value="True"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
@@ -618,6 +641,7 @@
                             <DataGridTextColumn Header="Acum" Binding="{Binding AfterText}" Width="110" MinWidth="110"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                    </StackPanel>
                 </Expander>
             </StackPanel>
         </Border>

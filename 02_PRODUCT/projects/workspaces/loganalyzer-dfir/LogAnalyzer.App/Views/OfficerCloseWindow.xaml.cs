@@ -9,9 +9,13 @@ namespace LogAnalyzer.UI.Views
         private OfficerCloseWindow(CorrectiveAction measure, string name)
         {
             InitializeComponent();
-            Question.Text = $"Închideți măsura {measure.CheckId} {measure.Title}? Programul nu a constatat remedierea: închiderea se face pe răspunderea dumneavoastră, se scrie cu numele {name} și rămâne în jurnalul de audit.";
+            Question.Text = QuestionText(measure, name);
             Loaded += (_, _) => ReasonInput.Focus();
         }
+
+        /// <summary>The title of a measure of the controller is itself a question: one question mark, not two (T10-30).</summary>
+        internal static string QuestionText(CorrectiveAction measure, string name) =>
+            $"Închideți măsura {measure.CheckId} {measure.Title.TrimEnd('?', ' ')}? Programul nu a constatat remedierea: închiderea se face pe răspunderea dumneavoastră, se scrie cu numele {name} și rămâne în jurnalul de audit.";
 
         /// <summary>The reason typed; null = the person gave up.</summary>
         internal static string? Ask(CorrectiveAction measure, string name)

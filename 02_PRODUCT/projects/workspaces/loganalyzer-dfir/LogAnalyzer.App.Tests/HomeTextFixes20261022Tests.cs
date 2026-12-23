@@ -69,8 +69,8 @@ public sealed class HomeTextFixes20261022Tests
     {
         var vm = new StationControlViewModel();
         vm.Status = "Control finalizat: 90 verificări, 62 acțiuni în cronologie." + StationControlViewModel.DoubleClickHint;
-        Assert.Contains("Dublu-click", vm.Status);
-        Assert.DoesNotContain("Dublu-click", vm.HomeStatus);
+        Assert.Contains("Un clic pe un rând îi arată detaliile.", vm.Status);   // T10-24: one click is enough
+        Assert.DoesNotContain("clic", vm.HomeStatus);
         Assert.Contains("62 acțiuni în cronologie.", vm.HomeStatus);
     }
 
