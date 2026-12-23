@@ -3680,7 +3680,7 @@
         "commits": [
           "79b3d64e9"
         ],
-        "note": "Reparată și unită; verificată în cod la 4154eacab. Testul numit a trecut pe Linux.",
+        "note": "Reparată și unită; verificată în cod la 4154eacab. Testul numit a trecut pe Linux. A rămas: lista „Categoria sistemului” oferă „Conectat” și în ediția „Insula”.",
         "tests": "SmallScreenAndKeyboardX12Tests.A_missing_date_is_framed_and_the_marking_is_the_one_the_reports_would_take"
       }
     },
@@ -3742,7 +3742,7 @@
         "commits": [
           "26ccc4a07"
         ],
-        "note": "Reparată și unită; verificată în cod la 4154eacab. Testul numit a trecut pe Linux. Prima jumătate a constatării nu este reparată: după „Deschide un control anterior” pagina „Acasă” nu coboară singură la rezultat; o frază de sus spune unde este.",
+        "note": "Reparată și unită; verificată în cod la 4154eacab. Testul numit a trecut pe Linux. Prima jumătate a constatării nu este reparată: după „Deschide un control anterior” pagina „Acasă” nu merge singură la rezultat, care este deasupra butoanelor; linia de sus a paginii spune unde este.",
         "tests": "ControlPageAgreesX13Tests.An_empty_list_of_differences_says_why"
       }
     },
@@ -4071,7 +4071,7 @@
         "commits": [
           "41f4ef2af"
         ],
-        "note": "Reparată și unită; verificată în cod la 4154eacab. Testul numit a trecut pe Linux. Cu un caz deschis, cifra se numără tot numai din jurnale, nu și din registru; pagina o spune.",
+        "note": "Reparată și unită; verificată în cod la 4154eacab. Testul numit a trecut pe Linux. Cu un caz deschis, cifra se numără tot numai din jurnale, nu și din registru; când ele lipsesc, în locul ei scrie „necitit”.",
         "tests": "StandalonePageTests.A_stick_in_the_USB_history_and_in_event_6416_is_one_device"
       }
     },
@@ -4242,7 +4242,7 @@
           "f34e4f823",
           "7d433e413"
         ],
-        "note": "Reparată și unită; verificată în cod la 4154eacab. Testele numite au trecut pe Linux.",
+        "note": "Reparată și unită; verificată în cod la 4154eacab. Testele numite au trecut pe Linux. A rămas în raport o frază greoaie: „A cincea constatare gravă este lanțul care leagă constatări între ele”.",
         "tests": "CasePageWave19Tests.The_timeline_names_its_sources_in_words; X11PagesTests.Every_action_of_the_custody_chain_is_said_in_words; StepsNotEndedTests.The_rules_without_anything_to_check_are_counted_in_plain_Romanian"
       }
     },
@@ -4873,7 +4873,7 @@
           "4ae0f4bba",
           "c192b7d80"
         ],
-        "note": "Reparată și unită; verificată în cod la 4154eacab. Testul numit a trecut pe Linux.",
+        "note": "Reparată și unită; verificată în cod la 4154eacab. Testul numit a trecut pe Linux. A rămas: fără un marcaj scris, subsolul spune „Fără marcaj introdus” și când scopul cazului este „Neclasificat”.",
         "tests": "ReportSaysWhatItKnowsTests.The_report_has_its_hour_a_line_for_the_register_and_places_that_a_person_can_find"
       }
     },
