@@ -55,6 +55,8 @@ namespace LogAnalyzer.UI.Views
             NoticeAck.Visibility = _mode is SignInWindowMode.Unlock or SignInWindowMode.Ended ? Visibility.Collapsed : Visibility.Visible;
             UpdateSignInButtons();
             Loaded += async (_, _) => await RefreshCardsAsync();
+            // T9-17: what is typed right away at the locked screen goes into the password field
+            ContentRendered += (_, _) => { if (_mode == SignInWindowMode.Unlock && PasswordPanel.Visibility == Visibility.Visible) { Activate(); PasswordBox.Focus(); } };
             // Enter in the password field signs in / unlocks (lab VM 2026-11-06: only the mouse could); while a new password is set, Enter first
             // moves to the confirmation and submits from there.
             PasswordBox.KeyDown += (_, e) => OnPasswordEnter(e, fromConfirm: false);
@@ -137,8 +139,9 @@ namespace LogAnalyzer.UI.Views
                 case SignInWindowMode.Unlock:
                     TitleText.Text = "Sesiune blocată";
                     IntroText.Text = SessionTexts.LockedText(_locked?.LockReason);
+                    if (_locked is not null) IntroText.Text = SessionTexts.LockedHeading(_locked.Account, _locked.Person, DateTimeOffset.UtcNow) + " " + IntroText.Text;
                     if (_locked?.Mode == SignInMode.Card) PasswordPanel.Visibility = Visibility.Collapsed;
-                    else { CardPanel.Visibility = Visibility.Collapsed; AccountLabel.Visibility = AccountBox.Visibility = Visibility.Collapsed; PasswordTitle.Text = "Parola administratorului principal"; PasswordHint.Text = ""; PasswordButton.Content = "Deblochează"; }
+                    else { CardPanel.Visibility = Visibility.Collapsed; AccountLabel.Visibility = AccountBox.Visibility = Visibility.Collapsed; PasswordTitle.Text = "Parola administratorului principal"; PasswordHint.Text = ""; PasswordButton.Content = "Deblochează"; PasswordButton.SetResourceReference(StyleProperty, "AccentButtonStyle"); }
                     ExitButton.Content = "Încheie și închide aplicația";
                     break;
                 case SignInWindowMode.Ended:

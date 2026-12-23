@@ -21,6 +21,7 @@ namespace LogAnalyzer.UI.Services
             new("Ctrl + F", "Mută cursorul în câmpul de filtrare al paginii; unde nu există, în căutarea din antet.", "F", "Control"),
             new("Enter, în căutarea din antet", "Caută în evenimente, reguli și artefacte: apare lista cu ce s-a găsit, iar un clic pe rând deschide locul lui.", "Enter"),
             new("Esc, în căutarea din antet", "Închide lista cu ce s-a găsit.", "Escape"),
+            new("Ctrl + Shift + L", "Blochează sesiunea acum; deblocarea cere cardul sau parola.", "L", "Control+Shift"),
             new("Ctrl + Enter", "Face controlul stației cu opțiunile obișnuite; rezultatul apare pe „Acasă”.", "Enter", "Control"),
             new("Ctrl + O", "Deschide raportul controlului făcut.", "O", "Control"),
             new("Ctrl + Shift + S", "Semnează raportul ca ofițer; Windows cere PIN-ul cardului.", "S", "Control+Shift"),
