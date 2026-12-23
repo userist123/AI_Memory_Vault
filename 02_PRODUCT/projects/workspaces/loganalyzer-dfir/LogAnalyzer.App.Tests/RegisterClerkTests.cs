@@ -116,7 +116,7 @@ public sealed class RegisterClerkTests : IDisposable
         Assert.Contains("1 rânduri adăugate, 0 respinse", vm.Status);
 
         var users = Users();
-        users.ImportText("ceva;altceva\nx;y", "test");
+        users.ImportText("ceva\nx", "test");
         Assert.Contains(LogAnalyzer.UI.Views.ColumnLabels.For("Person"), users.Status);
         Assert.Contains(users.Issues, i => i.Contains("coloanele așteptate"));
     }
@@ -178,5 +178,15 @@ public sealed class RegisterClerkTests : IDisposable
         Assert.Contains("Antetul unității a fost salvat", vm.Status);
         Assert.Equal("UM 0000", LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(vm.HeaderPath, out _).Unit);
         Assert.Null(vm.UnsavedName);
+    }
+
+    [Fact]
+    public void A_profile_csv_with_romanian_column_names_and_dates_is_read()
+    {
+        var p = new ProcedureProfile();
+        var header = string.Join(";", ProfileTables.Columns(ProfileTable.Holidays).Select(LogAnalyzer.UI.Views.ColumnLabels.For));
+        var r = ProfileImport.Text(p, ProfileTable.Holidays, header + "\n01.12.2026;x", label: LogAnalyzer.UI.Views.ColumnLabels.For);
+        Assert.Equal((1, 0), (r.RowsAccepted, r.RowsRejected));
+        Assert.Equal("2026-12-01", p.Holidays[0].Date);
     }
 }

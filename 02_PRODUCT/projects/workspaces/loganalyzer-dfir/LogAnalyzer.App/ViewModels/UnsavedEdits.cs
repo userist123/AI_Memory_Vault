@@ -13,6 +13,8 @@ namespace LogAnalyzer.UI.ViewModels
     public interface IRowDeletion
     {
         IRelayCommand<object?> DeleteRowCommand { get; }
+        /// <summary>The page came on screen.</summary>
+        void PageShown() { }
     }
 
     internal static class UnsavedEdits

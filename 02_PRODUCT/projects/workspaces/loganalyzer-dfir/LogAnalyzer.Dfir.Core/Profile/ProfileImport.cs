@@ -71,7 +71,7 @@ public static class ProfileImport
         if (lines.Count > 0)
         {
             var header = lines[0].Fields;
-            var byName = cols.Select(c => header.FindIndex(h => h.Trim().Equals(c, StringComparison.OrdinalIgnoreCase))).ToArray();
+            var byName = cols.Select(c => header.FindIndex(h => LogAnalyzer.Dfir.Registers.RegisterImport.IsColumn(h, c, label))).ToArray();
             if (byName.Count(i => i >= 0) >= Math.Max(1, cols.Count / 2) && byName[0] >= 0 || byName.Count(i => i >= 0) == cols.Count) { map = byName; first = 1; }
         }
         var accepted = new List<string[]>();
@@ -84,6 +84,7 @@ public static class ProfileImport
             var (lineNo, f) = lines[i];
             if (f.All(string.IsNullOrWhiteSpace)) continue;
             var cells = map.Select(ix => ix >= 0 && ix < f.Count ? f[ix].Trim() : "").ToArray();
+            if (table is ProfileTable.Holidays or ProfileTable.MaintenanceWindows) { int at = table == ProfileTable.Holidays ? 0 : 1; cells[at] = ProfileTables.NormalizeDate(cells[at]); }
             if (f.Count > cols.Count && map.SequenceEqual(Enumerable.Range(0, cols.Count)))
                 issues.Add(new ProfileIssue(table, lineNo, $"{f.Count} câmpuri în loc de {cols.Count}; câmpurile în plus ({string.Join(" | ", f.Skip(cols.Count))}) nu sunt folosite", false));
             // Validate against the zones known so far (the zones table may be pasted first, in another call).
