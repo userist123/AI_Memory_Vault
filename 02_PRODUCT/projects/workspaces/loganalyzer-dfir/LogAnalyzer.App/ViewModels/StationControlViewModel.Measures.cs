@@ -72,11 +72,12 @@ namespace LogAnalyzer.UI.ViewModels
         private void ReopenForNewNo(CorrectiveAction row)
         {
             var closedBy = row.ClosedBy;
-            if (!CorrectiveActions.ReopenForNewNo(row)) return;
-            var detail = $"check={row.CheckId}; by={LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed}; closed_by={closedBy}; answer=NU";
+            bool expired = ManualItems.Any(m => m.Check.Id == row.CheckId && m.Answer != LogAnalyzer.Dfir.Flow.ManualAnswer.No);   // a „Da” with an accreditation that had expired
+            if (!CorrectiveActions.ReopenForNewNo(row, expired)) return;
+            var detail = $"check={row.CheckId}; by={LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed}; closed_by={closedBy}; answer={(expired ? "Da, acreditare expirată" : "NU")}";
             var error = AuditMeasures(MeasureReopenedEvent, detail);
             if (LiveCase.ScopeConfirmedThisSession) LiveCase.GetConfirmed()?.Audit(MeasureReopenedEvent, detail);
-            MeasuresStatus = $"Măsura {row.CheckId}, închisă de {closedBy}, este din nou deschisă, pentru că la întrebarea ei s-a răspuns iar „NU”"
+            MeasuresStatus = $"Măsura {row.CheckId}, închisă de {closedBy}, este din nou deschisă, pentru că {(expired ? "acreditarea scrisă la întrebarea ei a expirat" : "la întrebarea ei s-a răspuns iar „NU”")}"
                 + (error is null ? "; redeschiderea este trecută în jurnalul de audit și apare în raport." : $". Redeschiderea apare în raport, dar nu a putut fi trecută în jurnalul de audit ({error}).");
         }
 

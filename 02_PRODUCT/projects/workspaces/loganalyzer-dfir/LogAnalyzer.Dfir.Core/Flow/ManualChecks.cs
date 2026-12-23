@@ -16,7 +16,9 @@ public enum ManualAnswer { NotAnswered, Yes, No, CannotCheck, NotApplicable }
 public sealed record ManualCheck(string Id, string Question, string Why, string How, string ComparedWith);
 
 /// <param name="By">Who gave the answer; written only with „Nu se aplică”, where the reason is that person's own.</param>
-public sealed record ManualCheckResult(string Id, ManualAnswer Answer, string Note, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? By = null);
+/// <param name="ValidUntil">The date until which the accreditation is valid (<see cref="AccreditationDate"/>); written only when the officer gave one.</param>
+public sealed record ManualCheckResult(string Id, ManualAnswer Answer, string Note, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? By = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ValidUntil = null);
 
 public static class ManualChecks
 {
@@ -115,11 +117,13 @@ public static class ManualChecks
         _ => "Neverificat",
     };
 
-    /// <summary>The answer as it counts: „Nu se aplică” without its reason, and an answer this version does not know (from a file), are no answer.</summary>
-    public static ManualAnswer Counted(ManualCheckResult? result) => result switch
+    /// <summary>The answer as it counts: „Nu se aplică” without its reason, and an answer this version does not know (from a file), are no answer.
+    /// A „Da” whose accreditation had expired on the day of the control (<paramref name="controlDay"/>) is a problem like a „NU”.</summary>
+    public static ManualAnswer Counted(ManualCheckResult? result, DateOnly? controlDay = null) => result switch
     {
         null => ManualAnswer.NotAnswered,
         { Answer: ManualAnswer.NotApplicable } when string.IsNullOrWhiteSpace(result.Note) => ManualAnswer.NotAnswered,
+        _ when AccreditationDate.Expired(result, controlDay) => ManualAnswer.No,
         _ => Enum.IsDefined(result.Answer) ? result.Answer : ManualAnswer.NotAnswered,
     };
 
@@ -127,22 +131,25 @@ public static class ManualChecks
     public static IReadOnlyList<ManualCheck> NotApplicable(IReadOnlyCollection<ManualCheckResult> results) =>
         All.Where(q => Counted(results.FirstOrDefault(r => r.Id == q.Id)) == ManualAnswer.NotApplicable).ToList();
 
-    /// <summary>The questions answered „NU”, in the order of the list, with the controller's note: deviations a person found, not the program.</summary>
-    public static IReadOnlyList<(ManualCheck Check, string Note)> Deviations(IReadOnlyCollection<ManualCheckResult> results) =>
-        All.Select(q => (Check: q, Result: results.FirstOrDefault(r => r.Id == q.Id))).Where(x => x.Result?.Answer == ManualAnswer.No)
+    /// <summary>The questions answered „NU”, in the order of the list, with the controller's note: deviations a person found, not the program.
+    /// With the day of the control, also the accreditation that had expired (<see cref="AccreditationDate.DeviationWords"/> tells the two apart).</summary>
+    public static IReadOnlyList<(ManualCheck Check, string Note)> Deviations(IReadOnlyCollection<ManualCheckResult> results, DateOnly? controlDay = null) =>
+        All.Select(q => (Check: q, Result: results.FirstOrDefault(r => r.Id == q.Id))).Where(x => Counted(x.Result, controlDay) == ManualAnswer.No)
            .Select(x => (x.Check, x.Result!.Note.Trim())).ToList();
 
-    /// <summary>What is recalled beside a question at the next control; the answer itself is given again. Empty = it was neither „NU” nor „Nu se aplică”.</summary>
+    /// <summary>What is recalled beside a question at the next control; the answer itself is given again. Empty = it was neither „NU” nor „Nu se aplică”, and it had no date of the accreditation.</summary>
     public static string Recall(string previousDay, ManualCheckResult? previous) =>
         Counted(previous) == ManualAnswer.NotApplicable ? $"La controlul din {previousDay} răspunsul a fost „Nu se aplică”: {previous!.Note.Trim()}"
+        : AccreditationDate.Declared(previous) is { } until ? $"La controlul din {previousDay} s-a declarat că acreditarea este valabilă până la {AccreditationDate.Text(until)}."
         : previous is not { Answer: ManualAnswer.No } ? ""
         : $"La controlul din {previousDay} răspunsul a fost NU" + (previous.Note.Trim() is { Length: > 0 } n ? $": {n}" : ".");
 
     /// <summary>One line per question for the report and the result screen; unanswered questions are listed as „Neverificat”, never dropped.</summary>
-    public static string Summary(IReadOnlyCollection<ManualCheckResult> results)
+    public static string Summary(IReadOnlyCollection<ManualCheckResult> results, DateOnly? controlDay = null)
     {
-        int yes = results.Count(r => r.Answer == ManualAnswer.Yes), no = results.Count(r => r.Answer == ManualAnswer.No),
-            cannot = results.Count(r => r.Answer == ManualAnswer.CannotCheck), apart = results.Count(r => Counted(r) == ManualAnswer.NotApplicable), open = All.Count - yes - no - cannot - apart;
-        return $"Verificări făcute de controlor: {no} cu răspuns NU · {cannot} nu au putut fi verificate · {open} neverificate · {yes} în regulă" + (apart > 0 ? $" · {apart} nu se aplică" : "");
+        int expired = AccreditationDate.ExpiredIn(results, controlDay) is null ? 0 : 1;
+        int yes = results.Count(r => r.Answer == ManualAnswer.Yes) - expired, no = results.Count(r => r.Answer == ManualAnswer.No),
+            cannot = results.Count(r => r.Answer == ManualAnswer.CannotCheck), apart = results.Count(r => Counted(r) == ManualAnswer.NotApplicable), open = All.Count - yes - no - cannot - apart - expired;
+        return $"Verificări făcute de controlor: {no} cu răspuns NU · " + (expired > 0 ? "1 cu acreditarea expirată · " : "") + $"{cannot} nu au putut fi verificate · {open} neverificate · {yes} în regulă" + (apart > 0 ? $" · {apart} nu se aplică" : "");
     }
 }
