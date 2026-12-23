@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using LogAnalyzer.Core.Models;
 
@@ -53,6 +54,11 @@ namespace LogAnalyzer.Core.Interfaces
         { stop.ThrowIfCancellationRequested(); return GetTimelineCount(search); }
         int GetUniqueHostsCount(CancellationToken stop)
         { stop.ThrowIfCancellationRequested(); return GetUniqueHostsCount(); }
+
+        // Everything, for the rules: read a part at a time while it is asked for, so what is given may be more than the memory holds. „stop” is looked at between the parts.
+        /// <summary>The events with one of these ids, the oldest first (those without a time before all).</summary>
+        IEnumerable<ParsedEvent> GetAllEvents(IReadOnlyList<int> targetEventIds, CancellationToken stop) => GetEvents(int.MaxValue, 0, null!, null!, [.. targetEventIds], stop).Reverse();
+        IEnumerable<RegistryArtifact> GetAllRegistryArtifacts(CancellationToken stop) => GetRegistryArtifacts(int.MaxValue, 0, null!, stop);
 
         /// <summary>The totals of what was saved here since the last <see cref="ClearDatabase"/>, known without reading the database; null when there was none.</summary>
         DatabaseTotals? KnownTotals => null;

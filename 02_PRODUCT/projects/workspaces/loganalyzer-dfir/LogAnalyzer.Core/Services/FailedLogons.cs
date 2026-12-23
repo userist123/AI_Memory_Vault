@@ -138,7 +138,8 @@ namespace LogAnalyzer.Core.Services
         /// The failed logons of a whole session: the series that ended with a logon of the same account, the series without one, and what is left as one information per station.
         /// </summary>
         /// <param name="events">The successful logons (4624) are read too: without them nobody can say how a series ended.</param>
-        public static IEnumerable<(EventJudgement Judgement, IReadOnlyList<ParsedEvent> Events)> Judge(IEnumerable<ParsedEvent> events)
+        /// <param name="more">More of the session follows these events: nobody can say yet that an account did not get in after a series.</param>
+        public static IEnumerable<(EventJudgement Judgement, IReadOnlyList<ParsedEvent> Events)> Judge(IEnumerable<ParsedEvent> events, bool more = false)
         {
             foreach (var station in events.Where(e => e.EventId == 4624 || Is(e)).GroupBy(e => OneLogon.Station(e.MachineName), StringComparer.OrdinalIgnoreCase))
             {
@@ -171,7 +172,7 @@ namespace LogAnalyzer.Core.Services
                     foreach (var account in wrong.Where(e => !ended.Contains(e)).GroupBy(e => User(e) ?? "", StringComparer.OrdinalIgnoreCase))
                     {
                         var (failures, start, end) = EventSeries.Busiest(account.Select((e, i) => (e.TimeCreated, i.ToString())), Window);
-                        if (account.Key.Length > 0 && failures >= SameAccount) yield return (OnOneAccount(station.Key, account.Key, source.Key, failures, During(start, end), account.Count(e => IsLocked(e) && e.TimeCreated != default && EventTimeText.ToUtc(e.TimeCreated) is var at && at >= start && at <= end), Afterwards(end, entered.Count, entered[account.Key])), account.ToList());
+                        if (account.Key.Length > 0 && failures >= SameAccount) yield return (OnOneAccount(station.Key, account.Key, source.Key, failures, During(start, end), account.Count(e => IsLocked(e) && e.TimeCreated != default && EventTimeText.ToUtc(e.TimeCreated) is var at && at >= start && at <= end), Afterwards(end, entered.Count, entered[account.Key], more)), account.ToList());
                         else alone.AddRange(account);
                     }
                 }
@@ -191,13 +192,79 @@ namespace LogAnalyzer.Core.Services
         }
 
         /// <summary>The mild words are for a series nobody got in after, so the alert says what the events show about it: no logon of the account later, or the first one, which is not joined to the series.</summary>
-        private static string Afterwards(DateTime end, int accountsEntered, IEnumerable<ParsedEvent> logons)
+        private static string Afterwards(DateTime end, int accountsEntered, IEnumerable<ParsedEvent> logons, bool more)
         {
             var known = logons.ToList();
             if (accountsEntered == 0 || known.Exists(e => e.TimeCreated == default)) return " Din evenimentele citite nu se poate spune dacă cineva a intrat după ele.";
             var next = known.Where(e => EventTimeText.ToUtc(e.TimeCreated) > end).MinBy(e => EventTimeText.ToUtc(e.TimeCreated));
-            return next is null ? " După ele, contul nu mai are nicio autentificare reușită în evenimentele citite."
+            return next is null ? more ? " Jurnalul este foarte mare și a fost judecat pe părți: aici nu se spune dacă cineva a intrat mai târziu cu acest cont." : " După ele, contul nu mai are nicio autentificare reușită în evenimentele citite."
                 : $" După ele, contul a intrat la {EventTimeText.Utc(EventTimeText.ToUtc(next.TimeCreated))}, {EventFacts.Logon(next)!.How}{(Source(next) is { Length: > 0 } source ? $", {From(source)}" : "")}.";
+        }
+
+        /// <summary>
+        /// The logons of a session that is read in parts, the oldest first. Held are only those the series need: the refusals, the logons that can end one (<see cref="CanEndASeries"/>), those
+        /// without a time, and one logon of each station (it shows where the station stands among the others, and that the log has logons at all). The judgements are those of the session in one
+        /// piece.
+        /// </summary>
+        public sealed class InParts
+        {
+            /// <summary>When each account was last refused, and the first logon after that; when a source was last refused. In ticks, 0 = none.</summary>
+            private readonly Dictionary<string, (long Refused, long Logon)> _accounts = new(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, long> _sources = new(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, (long Place, ParsedEvent Event)> _ofStation = new(StringComparer.OrdinalIgnoreCase);
+            private List<(long Place, ParsedEvent Event)> _held = [];
+
+            public int Count => _held.Count;
+
+            /// <param name="part">Whole seconds of the session: a refusal can stand after a logon of the same instant.</param>
+            /// <param name="place">Where its first event stands among all of the session; the others follow it.</param>
+            public void Add(IReadOnlyList<ParsedEvent> part, long place)
+            {
+                foreach (var (e, i, at) in part.Select((e, i) => (e, i, At: EventTimeText.ToUtc(e.TimeCreated).Ticks)).Where(p => p.e.EventId == 4624 || Is(p.e)).OrderBy(p => p.At).ThenBy(p => p.e.EventId == 4624))
+                {
+                    var station = OneLogon.Station(e.MachineName);
+                    if (Is(e))
+                    {
+                        _held.Add((place + i, e));
+                        _accounts[$"{station}|{User(e)}"] = (at, 0);
+                        _sources[$"{station}|{Source(e)}"] = at;
+                    }
+                    else if (EventFacts.Logon(e) is { } logon)
+                    {
+                        if (at == 0 || CanEndASeries(e, station, logon.User, at)) _held.Add((place + i, e));
+                        if (!_ofStation.TryGetValue(station, out var first) || place + i < first.Place) _ofStation[station] = (place + i, e);
+                    }
+                }
+            }
+
+            /// <summary>
+            /// A logon says something about the refusals before it when it is the first of its account after the last one, when it comes at most <see cref="Window"/> after that, or when its
+            /// source was refused, with whatever account, in the last two windows (<see cref="GotIn"/>). A busy server has a million others, of accounts that mistyped their password once.
+            /// </summary>
+            private bool CanEndASeries(ParsedEvent logon, string station, string user, long at)
+            {
+                var account = $"{station}|{user}";
+                if (!_accounts.TryGetValue(account, out var last)) return false;
+                bool first = at > last.Refused && (last.Logon == 0 || last.Logon == at);
+                if (first) _accounts[account] = (last.Refused, at);
+                return first || at - last.Refused <= Window.Ticks || _sources.TryGetValue($"{station}|{Source(logon)}", out var refused) && at - refused <= 2 * Window.Ticks;
+            }
+
+            /// <param name="more">More of the session follows, but too many are held: the older ones are judged now. Those of the last minutes stay, because a logon that comes may end their series.</param>
+            public IReadOnlyList<(EventJudgement Judgement, IReadOnlyList<ParsedEvent> Events)> Judge(bool more)
+            {
+                var now = _held;
+                if (more && _held.Count > 0)
+                {
+                    static long At((long Place, ParsedEvent Event) held) => EventTimeText.ToUtc(held.Event.TimeCreated).Ticks;
+                    var byTime = _held.OrderBy(At).ToList();
+                    int cut = Math.Max(byTime.FindIndex(h => At(h) >= At(byTime[^1]) - 2 * Window.Ticks), byTime.Count / 2);
+                    now = byTime.Where((h, i) => i < cut || h.Event.EventId == 4624).ToList();   // who got in after the cut counts for the refusals before it
+                    _held = byTime.Skip(cut).ToList();
+                }
+                else _held = [];
+                return FailedLogons.Judge(now.Concat(_ofStation.Values).DistinctBy(h => h.Place).OrderBy(h => h.Place).Select(h => h.Event).ToList(), more).ToList();
+            }
         }
 
         private static string During(DateTime from, DateTime to) => $"în cel mult {Minutes}, {EventSeries.Period([from, to])}";

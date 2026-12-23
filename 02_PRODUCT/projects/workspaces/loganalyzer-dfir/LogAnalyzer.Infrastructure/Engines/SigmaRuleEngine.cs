@@ -59,6 +59,12 @@ namespace LogAnalyzer.Infrastructure.Engines
         {
             var matches = new EventMatches();   // bounded: never one reference per matching event
             foreach (var e in events) matches.Add(e);
+            return Alert(rule, matches);
+        }
+
+        /// <summary>The same for events that were collected while a session was read in parts.</summary>
+        public static DetectedIssue Alert(SigmaRuleDefinition rule, EventMatches matches)
+        {
             var station = matches.Earliest?.MachineName;
             var issue = new DetectedIssue
             {

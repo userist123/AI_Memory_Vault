@@ -77,21 +77,26 @@ namespace LogAnalyzer.Infrastructure.Engines
         /// <summary>Explicit timeout of every rule pattern (security audit #11): patterns come from the rule list, the text from evidence.</summary>
         public static TimeSpan MatchTimeout => LogAnalyzer.Dfir.RegexDefaults.RuleMatchTimeout;
 
-        public List<DetectedIssue> Evaluate(IEnumerable<ParsedEvent> events)
+        /// <summary>One evaluation, whose events may come in several parts: the patterns are compiled once, and a rule that could not be evaluated is told once and stays off for the parts that follow.</summary>
+        public sealed class Run
+        {
+            internal readonly Dictionary<YaraRule, List<Regex>> Compiled = [];
+            internal readonly HashSet<YaraRule> Disabled = [];
+        }
+
+        public List<DetectedIssue> Evaluate(IEnumerable<ParsedEvent> events) => Evaluate(events, new Run());
+
+        public List<DetectedIssue> Evaluate(IEnumerable<ParsedEvent> events, Run run)
         {
             var issues = new List<DetectedIssue>();
 
-            foreach (var rule in Rules)
-            {
-                rule.MatchCount = 0;
-            }
-
             // Compile each rule's patterns once, with the timeout. An invalid pattern or a timeout makes the rule "not evaluated": it is reported,
             // never counted as a match and never silently treated as clean, and it is not run on the remaining events.
-            var compiled = new Dictionary<YaraRule, List<Regex>>();
-            var disabled = new HashSet<YaraRule>();
-            foreach (var rule in Rules)
+            var compiled = run.Compiled;
+            var disabled = run.Disabled;
+            foreach (var rule in Rules.Where(r => !run.Compiled.ContainsKey(r)).ToList())
             {
+                rule.MatchCount = 0;
                 var list = new List<Regex>();
                 foreach (var rp in rule.RegexPatterns)
                 {

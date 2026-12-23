@@ -83,15 +83,16 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>What an analysis found, for a person who does not know the names of the techniques.</summary>
         /// <param name="stored">The rows were in the working database already, from an earlier use of the application or an import that broke off, and the rules were run over them again.</param>
-        internal static string AnalysisLine(int risk, int alerts, int kerberos, int lolbas, int scenarios, bool partly = false, bool stored = false)
+        /// <param name="ofAPart">What the score was made from when that is not everything (<see cref="PartlyRead"/>); "" = everything.</param>
+        internal static string AnalysisLine(int risk, int alerts, int kerberos, int lolbas, int scenarios, bool partly = false, bool stored = false, string ofAPart = "")
         {
             var found = new List<string>();
             if (alerts > 0) found.Add(RoText.Count(alerts, "alertă", "alerte"));
             if (kerberos > 0) found.Add(RoText.Count(kerberos, "semn de atac asupra parolelor de domeniu (Kerberos)", "semne de atac asupra parolelor de domeniu (Kerberos)"));
             if (lolbas > 0) found.Add(RoText.Count(lolbas, "folosire suspectă a unui program din Windows", "folosiri suspecte ale unor programe din Windows"));
             if (scenarios > 0) found.Add(RoText.Count(scenarios, "scenariu posibil de atac", "scenarii posibile de atac"));
-            return (stored ? "Regulile au fost verificate asupra datelor rămase în baza de lucru: " : "Analiza fișierelor încărcate s-a terminat: ") + $"scorul lor de risc este {risk} din 100. " + (found.Count > 0 ? "S-au găsit: " + string.Join("; ", found) + "."
-                : (partly ? "În ce s-a putut citi din datele încărcate" : "În datele încărcate") + " nu s-au găsit alerte, atacuri asupra parolelor de domeniu, folosiri suspecte ale programelor din Windows sau scenarii posibile de atac."
+            return (stored ? "Regulile au fost verificate asupra datelor rămase în baza de lucru: " : "Analiza fișierelor încărcate s-a terminat: ") + $"scorul lor de risc este {risk} din 100{(ofAPart.Length > 0 ? $", din citire parțială: {ofAPart}" : "")}. " + (found.Count > 0 ? "S-au găsit: " + string.Join("; ", found) + "."
+                : (partly ? "În ce s-a putut citi din datele încărcate" : "În datele încărcate") + (ofAPart.Length > 0 ? " nu s-au găsit alerte, iar în cele mai noi evenimente nu s-au găsit " : " nu s-au găsit alerte, ") + "atacuri asupra parolelor de domeniu, folosiri suspecte ale programelor din Windows sau scenarii posibile de atac."
                 + (partly ? " Ce nu s-a putut citi este scris pe pagini, în rândul despre sursa datelor." : ""));
         }
 

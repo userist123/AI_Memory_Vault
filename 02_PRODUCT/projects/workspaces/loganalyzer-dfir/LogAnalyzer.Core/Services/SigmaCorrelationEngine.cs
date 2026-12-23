@@ -277,10 +277,12 @@ namespace LogAnalyzer.Core.Services
         private static bool IsNetworkLogon(ParsedEvent e) => e.EventId == 4624 && EventFacts.Logon(e) is { Type: 3, IsPerson: true };
 
         /// <summary>A service whose program is on a share, installed right after a network logon, is High: the judgement of the event alone, raised by what came before it.</summary>
-        public static Func<ParsedEvent, EventJudgement, EventJudgement> RaiseAfterNetworkLogon(IEnumerable<ParsedEvent> events)
+        /// <param name="last">The last network logon of each station: all that a service among the events after these can follow.</param>
+        public static Func<ParsedEvent, EventJudgement, EventJudgement> RaiseAfterNetworkLogon(IEnumerable<ParsedEvent> events, out List<ParsedEvent> last)
         {
             var logons = events.Where(e => !Untimed(e) && IsNetworkLogon(e)).OrderBy(At).GroupBy(e => e.MachineName ?? "", StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+            last = logons.Values.Select(there => there[^1]).ToList();
             return (e, judged) => judged.Rank < 3 && EventFacts.Service(e) is { } service && EventRules.RunsFromShare(service.Command) && logons.TryGetValue(e.MachineName ?? "", out var there) && LogonBefore(there, e) is { } logon
                 ? judged with { Severity = "High", Seen = $"{judged.Seen} Cu cel mult un minut înainte, contul „{EventFacts.Shown(EventFacts.Logon(logon)!.User, 120)}” s-a autentificat prin rețea (Security 4624, tip 3)." }
                 : judged;
