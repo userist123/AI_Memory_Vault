@@ -4,7 +4,7 @@ Aplicație Windows pentru controlul stațiilor și analiza locală a probelor di
 
 ## Ce probleme rezolvă
 - **„Este stația în regulă?”** Verifică setări, conturi, jurnale și suporturi conectate. Fiecare verificare are un rezultat, cu motivul lui: CONFORM, NECONFORM, DE VERIFICAT, NEDETERMINAT sau NU SE APLICĂ.
-- **„Cine a lucrat, când și cu ce suport?”** Autentificări, sesiuni cu drepturi de administrator, dispozitive conectate, conexiuni pornite de pe stație spre alte calculatoare.
+- **„Cine a lucrat, când și cu ce suport?”** Autentificări, sesiuni cu drepturi de administrator, dispozitive conectate, conexiuni pornite din conturile stației spre alte calculatoare.
 - **„Ce s-a întâmplat?”** Adună probele într-un caz, le analizează și le leagă într-o cronologie. Rezumatul cazului răspunde și la „Au plecat date?” și „Ce s-a șters și de cine?”, atât cât arată urmele. Raportul se scrie pentru cititorul lui: scurt pentru conducere, cu detalii pentru specialiști.
 - **„Ce punem în procesul-verbal?”** Raport PDF, cu amprentă SHA-256 și, opțional, semnătură cu cardul ofițerului de securitate.
 
