@@ -64,7 +64,7 @@ public static class AppInstallDate
         if (File.Exists(auditPath) && new FileInfo(auditPath).Length > 0) return false;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(auditPath))!);
         new HashChain(auditPath).Append(new LogAnalyzer.Dfir.Auth.AuthAuditEntry(FirstStartEvent, "aplicație", "", "", "", "ok",
-            "prima pornire a aplicației pe stație, înainte de activarea licenței și de crearea administratorului", nowUtc ?? DateTimeOffset.UtcNow, "", ""));
+            "primul rând al acestui jurnal, scris la pornire, înainte de activarea licenței și de crearea administratorului", nowUtc ?? DateTimeOffset.UtcNow, "", ""));
         return true;
     }
     /// <summary>Records that are written at the very start of a new store, before or with the primary administrator.</summary>
