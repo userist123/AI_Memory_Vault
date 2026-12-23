@@ -41,6 +41,8 @@ public sealed class ControlNotApplicableAnswerTests
         Assert.DoesNotContain("nu se aplică", b.Vm.ManualSummary);
         m.Note = "sigiliu 12";
         m.IsYes = true;   // the box is a remark again and carries no name
+        Assert.Equal("", m.Note);   // the reason is not taken as the remark (R19C-4)
+        m.Note = "sigiliu 12";
         Assert.Equal(("Observație:", new ManualCheckResult("M04", ManualAnswer.Yes, "sigiliu 12")), (m.NoteLabel, m.ToResult()));
     }
 

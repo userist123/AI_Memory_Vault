@@ -55,10 +55,11 @@ namespace LogAnalyzer.UI.ViewModels
         }
 
         /// <summary>The answers of the controller in the register of measures; the rows it opened or closed are drawn again.</summary>
-        private void SyncManualMeasures(DateTimeOffset collectedUtc)
+        private void SyncManualMeasures(DateTimeOffset collectedUtc, string? nowNo = null)
         {
             var before = CorrectiveActionItems.Select(a => (Row: a, a.State, a.Note)).ToList();
             CorrectiveActions.SyncManual(CorrectiveActionItems, ManualItems.Select(x => x.ToResult()).ToList(), collectedUtc);
+            if (CorrectiveActionItems.FirstOrDefault(a => a.CheckId == nowNo) is { } row) CorrectiveActions.ReopenForNewNo(row);
             foreach (var b in before.Where(b => b.State != b.Row.State || b.Note != b.Row.Note)) RedrawMeasure(b.Row);
         }
 

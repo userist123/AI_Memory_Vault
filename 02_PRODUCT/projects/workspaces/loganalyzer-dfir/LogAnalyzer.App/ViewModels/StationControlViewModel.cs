@@ -75,12 +75,15 @@ namespace LogAnalyzer.UI.ViewModels
                     if (e.PropertyName is nameof(ManualCheckItem.Answer) or nameof(ManualCheckItem.Note)) TypedChanged();   // both are printed
                     if (e.PropertyName == nameof(ManualCheckItem.Answer)) {
                         ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList());
+                        // an answer that has become „NU” also undoes the officer's closing kept for the control that is repeated (R19C-1)
+                        var nowNo = m.Answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No ? m.Check.Id : null;
+                        if (nowNo is not null && _unsavedMeasures.TryGetValue(nowNo, out var kept)) CorrectiveActions.ReopenForNewNo(kept);
                         // a „NU” of the controller asks for its measure like a NECONFORM check (T7-2, T7-3)
-                        if (_report is not null) { SyncManualMeasures(_report.Facts.CollectedUtc); RefreshCorrectiveActionsMissing(); BuildResult(); Summary = SummaryText(); }
+                        if (_report is not null) { SyncManualMeasures(_report.Facts.CollectedUtc, nowNo); RefreshCorrectiveActionsMissing(); BuildResult(); Summary = SummaryText(); }
                     }
                 };
         }
-        partial void OnSavedReportInfoChanged(string value) => OnPropertyChanged(nameof(HasSavedReport));
+        partial void OnSavedReportInfoChanged(string value) { OnPropertyChanged(nameof(HasSavedReport)); FillNextSteps(); }
         public bool HasSavedReport => SavedReportInfo.Length > 0;
 
         public string[] StatusFilters { get; } = { "Toate", "NECONFORM", "DE VERIFICAT", "NEDETERMINAT", "CONFORM", "NU SE APLICĂ" };
@@ -302,8 +305,16 @@ namespace LogAnalyzer.UI.ViewModels
             InvalidateSavedReport();   // the result screen (with the comparison) is printed
             RaiseComparison();
             OnPropertyChanged(nameof(HasResult)); OnPropertyChanged(nameof(ResultAreaMinHeight));
+            FillNextSteps();
+        }
+
+        /// <summary>„Ce urmează?”: the step „Salvați raportul…” is not asked while the saved report matches what is on the screen (T13).</summary>
+        private void FillNextSteps()
+        {
             ResultNextSteps.Clear();
-            if (value is not null) foreach (var st in value.NextSteps) ResultNextSteps.Add(st);
+            if (Result is { } shown)
+                foreach (var st in shown.NextSteps)
+                    if (_lastReportPdf is null || st != ControlResultScreen.SaveStep) ResultNextSteps.Add(st);
         }
 
         private void RaiseFlow()

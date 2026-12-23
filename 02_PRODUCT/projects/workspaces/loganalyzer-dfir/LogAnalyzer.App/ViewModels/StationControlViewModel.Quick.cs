@@ -174,7 +174,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 if (!_onlyMarkingChanged || _periodText.Length == 0)
                     _periodText = (_scopeFirstDay ?? (PeriodChoice == ControlPeriodChoice.SinceLastControl ? ConfirmedScopeFirstDay() : null)) is { } first
-                        ? "Perioada controlului: " + ScopePeriodText(first) + "."
+                        ? "Perioada controlului: " + ScopePeriodText(first)["Perioada din scopul cazului: ".Length..] + " (din scopul cazului)."
                         : PeriodChoice == ControlPeriodChoice.SinceLastControl
                         ? "Perioada controlului: " + QuickPlan().Basis + "."
                         : $"Perioada controlului: {ControlPeriods.Label(PeriodChoice)}" + (PeriodChoice == ControlPeriodChoice.Custom ? $" ({CustomDays} zile)" : "") + ", aleasă pe pagina „Control stație”.";

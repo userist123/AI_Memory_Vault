@@ -33,6 +33,8 @@ public sealed class CorrectiveAction : INotifyPropertyChanged
     /// <summary>The measure was filled by the application from the check's recommendation and the inspector has not accepted or changed it yet.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Proposed { get => _proposed; set { if (_proposed == value) return; _proposed = value; Changed(); } }
+    /// <summary>The measure and its mark „propusă” in one announcement: between two the row would look complete and the page would say the report can be made (R19C-3).</summary>
+    public void ProposeMeasure(string measure) { _measure = measure; _proposed = true; Changed(); }
     public string Responsible { get => _responsible; set { if (_responsible == (value ?? "")) return; _responsible = value ?? ""; Changed(); } }
     /// <summary>The deadline as typed (yyyy-MM-dd or dd.MM.yyyy); see <see cref="CorrectiveActions.TryDeadline"/>.</summary>
     public string Deadline { get => _deadline; set { if (_deadline == (value ?? "")) return; _deadline = value ?? ""; Changed(); } }
@@ -143,14 +145,29 @@ public static class CorrectiveActions
                 if (!no && !written) { items.Remove(a); continue; }
                 a.State = no ? CorrectiveState.Deschisa : CorrectiveState.Inchisa;
                 a.ClosedUtc = no ? null : collectedUtc;
-                a.Note = no ? "" : $"Închisă: controlorul a schimbat răspunsul la întrebarea {q.Id}, care nu mai este NU.";
+                a.Note = no ? (a.Note.StartsWith(ReopenedNote, StringComparison.Ordinal) ? a.Note : "") : $"Închisă: controlorul a schimbat răspunsul la întrebarea {q.Id}, care nu mai este NU.";
                 continue;
             }
             bool yes = answer == LogAnalyzer.Dfir.Flow.ManualAnswer.Yes;
             a.State = yes ? CorrectiveState.Inchisa : CorrectiveState.Deschisa;
             a.ClosedUtc = yes ? collectedUtc : null;
-            a.Note = yes ? $"Închisă: controlorul a răspuns „Da” la întrebarea {q.Id} la acest control." : StillOpen(q.Id, answer);
+            a.Note = yes ? $"Închisă: controlorul a răspuns „Da” la întrebarea {q.Id} la acest control." : answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No && a.Note.StartsWith(ReopenedNote, StringComparison.Ordinal) ? a.Note
+                : StillOpen(q.Id, answer);
         }
+    }
+
+    private const string ReopenedNote = "Redeschisă: ";
+
+    /// <summary>
+    /// The answer of a question has just BECOME „NU”: the measure the officer closed for it is due again (review R19C-1). Without a change of the answer his
+    /// closing stands. False = he had not closed it, nothing changes.
+    /// </summary>
+    public static bool ReopenForNewNo(CorrectiveAction a)
+    {
+        if (a.ClosedBy.Length == 0) return false;
+        a.Note = $"{ReopenedNote}răspunsul la întrebarea {a.CheckId} a devenit NU după ce ofițerul ({a.ClosedBy}) închisese măsura.";
+        a.ClosedBy = ""; a.ClosedUtc = null; a.State = CorrectiveState.Deschisa;
+        return true;
     }
 
     private static string StillOpen(string id, LogAnalyzer.Dfir.Flow.ManualAnswer answer) => answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No
@@ -229,7 +246,7 @@ public static class CorrectiveActions
         {
             var rec = checks.FirstOrDefault(c => c.Id == a.CheckId)?.Recommendation.Trim();
             if (string.IsNullOrEmpty(rec)) continue;
-            a.Measure = rec; a.Proposed = true; filled++;
+            a.ProposeMeasure(rec); filled++;
         }
         return (filled, actions.Count(a => a.State == CorrectiveState.Deschisa && string.IsNullOrWhiteSpace(a.Measure)));
     }
