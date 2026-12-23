@@ -242,7 +242,7 @@ Copierea unui rând întreg este un export: cere o sesiune deschisă și dreptul
 ## 1. Ce face aplicația, pe scurt
 
 - **Citește** stația: conturi, setări de securitate, jurnalele Windows. Controlul **nu modifică setările** stației.
-- **Judecă** ce a găsit după reguli și după procedurile organizației și spune pentru fiecare verificare: CONFORM, NECONFORM, DE VERIFICAT sau NEDETERMINAT.
+- **Judecă** ce a găsit după reguli și după procedurile organizației și spune pentru fiecare verificare: CONFORM, NECONFORM, DE VERIFICAT, NEDETERMINAT sau NU SE APLICĂ ([ce înseamnă](#cum-cititi-rezultatele)).
 - **Explică** fiecare rezultat pe înțeles: ce s-a verificat, de ce contează, cum, ce s-a găsit și ce aveți de făcut.
 - **Produce** raportul pentru procesul-verbal (PDF), cu amprenta lui (SHA-256), cu care se poate verifica ulterior dacă fișierul a fost schimbat.
 
@@ -456,6 +456,7 @@ Sunt urme slabe și indirecte: rezultatul este **DE VERIFICAT**, niciodată NECO
 | **NECONFORM** | Ce s-a găsit încalcă regula. | Se trece în procesul-verbal și se cere remedierea (vezi „Ce faceți” în explicație). |
 | **DE VERIFICAT** | Aplicația arată faptele, dar doar organizația poate spune dacă erau aprobate. | Comparați cu documentele: registre, aprobări, liste de software. |
 | **NEDETERMINAT** | Nu s-a putut stabili. Nu înseamnă nici bine, nici rău. | Citiți cauza scrisă la verificare: regulă necompletată în „Profil de proceduri”, registru lipsă sau gol, sursă necitită. Completați ce lipsește și rulați din nou; dacă sursa rămâne necitită, notați asta. |
+| **NU SE APLICĂ** | Regula nu privește ediția sau configurația aceasta; motivul este scris la verificare. Nu se numără nici ca abatere, nici ca verificare făcută. | Nimic. |
 
 **Important:** lipsa urmelor nu dovedește că un lucru nu s-a întâmplat. De aceea, de exemplu, faptul că nu s-a găsit niciun stick USB apare DE VERIFICAT, nu CONFORM: jurnalele au o istorie limitată.
 
