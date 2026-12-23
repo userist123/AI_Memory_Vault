@@ -24,7 +24,7 @@ public sealed class InvestigationButtonsTests : IDisposable
         vm.ShowLoaded(CaseLoader.OpenAsync(ws.Root).GetAwaiter().GetResult().Case!);
         var shown = vm.CurrentResult;
         Assert.True(vm.ShowSummary);
-        CollectAllState.Instance.IsRunning = true;   // as „Colectează tot” sets it
+        vm.CollectFromThisStation = CollectAllState.Instance.IsRunning = true;   // as „Colectează tot” sets them
 
         await vm.RunCommand.ExecuteAsync(null);      // no prompt in a test: the same as „Mai târziu”
 

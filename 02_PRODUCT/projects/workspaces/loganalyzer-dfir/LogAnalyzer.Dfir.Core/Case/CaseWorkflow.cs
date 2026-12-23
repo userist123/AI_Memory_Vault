@@ -309,8 +309,8 @@ public sealed class CaseWorkflow
 
     // ---- writing: every method validates against the current state, under the log's own lock file ----
 
-    /// <summary>What a case closed by its workflow says about being read-only.</summary>
-    public const string ClosedReason = "cazul a fost închis; în el nu se mai scrie nimic";
+    /// <summary>What a case closed by its workflow says about being read-only. Its audit log still grows (T13-2): openings, re-checks and reports are added after the record of the closing.</summary>
+    public const string ClosedReason = "cazul a fost închis; nu i se mai schimbă probele, constatările și deciziile";
 
     /// <param name="reopens">The one step allowed on a case that is read-only because it was closed.</param>
     private StateResult Write(string actor, string action, Func<CaseWorkflowState, StateResult> check, Func<CaseWorkflowState, WorkflowEvent> make, bool reopens = false)
@@ -333,7 +333,7 @@ public sealed class CaseWorkflow
                     // read from the disk under the lock: another program may have closed the case since it was opened here (R18B-6); from now on this one writes nothing in it either
                     bool closed = s.Stage == CaseStage.Closed;
                     if (closed && !_ws.IsReadOnly) _ws.MarkReadOnly(ClosedReason, closedOnly: true);
-                    result = closed && !reopens ? StateResult.Refuse("cazul este închis: în el nu se mai scrie nimic până când aprobatorul lui îl redeschide, cu motiv") : check(s);
+                    result = closed && !reopens ? StateResult.Refuse("cazul este închis: probele, constatările și deciziile nu se mai schimbă până când aprobatorul lui îl redeschide, cu motiv") : check(s);
                 }
                 if (result.Ok)
                 {
@@ -607,5 +607,58 @@ public sealed class CaseWorkflow
             // Ok: the case IS closed; only the register text is missing, and the reason says so
             return (new StateResult(true, "cazul este închis, dar capetele lanțurilor nu au putut fi citite pentru registru: " + ErrorText.Of(ex)), list, null);
         }
+    }
+
+    /// <summary>
+    /// The codes of the last closing, for the custody register, read from the logs of a closed case; nothing is written (tester T13-3: they were seen once, at the closing). The audit code is the one
+    /// of the record <c>case.closed</c>; the custody and workflow codes are the last ones written until then, as <see cref="Close"/> gave them. No codes from a log that is not intact: nobody could
+    /// say that they are the ones of that moment.
+    /// </summary>
+    /// <returns>The text, or null and why there is none.</returns>
+    public (string? Text, string Reason) ClosingPrints()
+    {
+        var s = Load();
+        var record = AuditLines().LastOrDefault(l => l.Contains("\"action\":\"case.closed\"", StringComparison.Ordinal));
+        // a closing made with the button of an older version has no step in the workflow log; one that was reopened since is not a closing any more
+        if (s.Stage != CaseStage.Closed && (s.Reopened > 0 || record is null)) return (null, "cazul nu este închis");
+        if (record is null) return (null, "jurnalul de audit nu are înregistrarea închiderii");
+        if (LinkOf(record) is not { } closing) return (null, "înregistrarea închiderii nu are cod în jurnalul de audit, care este al unei versiuni vechi");
+        var chains = _ws.VerifyChains();
+        foreach (var c in new[] { chains.Audit, chains.Custody }.Concat(s.Chain is { } w ? [w] : Array.Empty<ChainVerification>()))
+            if (c.Status == ChainStatus.Broken) return (null, $"jurnalul {c.Log} nu este intact ({c.Reason})");
+
+        var custody = (File.Exists(_ws.CustodyJsonlPath) ? System.Text.Encoding.UTF8.GetString(ReadShared(_ws.CustodyJsonlPath)).Split('\n') : []).Select(LinkOf).OfType<ChainLink>().ToList();
+        var until = custody.TakeWhile(l => l.AtUtc <= closing.AtUtc).ToList();
+        if (custody.Skip(until.Count).Any(l => l.AtUtc <= closing.AtUtc)) return (null, "orele din lanțul de custodie nu sunt în ordine, deci nu se știe care era ultima lui înregistrare la închidere");
+        var flow = s.Stage != CaseStage.Closed ? null
+            : System.Text.Encoding.UTF8.GetString(ReadShared(LogPath)).Split('\n').Where(l => l.Contains("\"kind\":\"stage\"", StringComparison.Ordinal)).Select(LinkOf).LastOrDefault();
+        var by = closing.Detail.StartsWith("by=", StringComparison.Ordinal) ? closing.Detail[3..] : closing.Detail;
+        return (string.Join(Environment.NewLine, new[]
+        {
+            $"ÎNCHIDERE CAZ {_ws.Info.CaseId} ({_ws.Info.Name})",
+            $"Data: {StationClock.Romanian(closing.AtUtc, "yyyy-MM-dd HH:mm")} (ora României), {closing.AtUtc.UtcDateTime:yyyy-MM-dd HH:mm} UTC   Operator: {by}",
+            $"Custodie: înregistrarea nr. {until.LastOrDefault()?.Seq ?? 0}  {until.LastOrDefault()?.Hash ?? HashChain.Genesis}",
+            $"Audit:    înregistrarea nr. {closing.Seq}  {closing.Hash}",
+            flow is null ? "" : $"Flux:     înregistrarea nr. {flow.Seq}  {flow.Hash}",
+            _ws.ScopeNote ?? "Scop: confirmat",
+            "Codurile sunt citite din jurnalele cazului, de la înregistrarea închiderii; afișarea lor nu scrie nimic în caz.",
+            "Se înscriu în registrul de custodie (pe hârtie sau electronic) cu semnătură și dată.",
+        }.Where(l => l.Length > 0)), "");
+    }
+
+    private sealed record ChainLink(long Seq, string Hash, DateTimeOffset AtUtc, string Detail);
+
+    /// <summary>The number, the code and the time of one line of a chained log; null for a line without a code (an older version) or one that cannot be read.</summary>
+    private static ChainLink? LinkOf(string line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return null;
+        try
+        {
+            using var d = JsonDocument.Parse(line);
+            var r = d.RootElement;
+            return r.TryGetProperty("seq", out var seq) && r.TryGetProperty("hash", out var hash) && r.TryGetProperty("timestampUtc", out var at)
+                ? new ChainLink(seq.GetInt64(), hash.GetString() ?? "", at.GetDateTimeOffset(), r.TryGetProperty("detail", out var detail) ? detail.GetString() ?? "" : "") : null;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { return null; }
     }
 }

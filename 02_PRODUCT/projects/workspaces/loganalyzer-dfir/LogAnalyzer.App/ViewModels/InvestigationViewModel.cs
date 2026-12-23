@@ -191,7 +191,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Raised when the workflow closed or reopened the case shown here (tester T8-5): only what is written about its state changes.</summary>
         public event EventHandler<LogAnalyzer.Dfir.Case.CaseLifecycle>? LifecycleChanged;
 
-        private const string CaseStateMark = " · caz deschis, stare: ";
+        private const string CaseStateMark = " · stare: ";
 
         /// <summary>The way back from a closed case, only when the workflow would accept it; otherwise why there is none (R18B-4: the page promised a step that was then refused).</summary>
         private static string ReopenHint(LogAnalyzer.Dfir.Case.CaseWorkspace ws)
@@ -206,9 +206,13 @@ namespace LogAnalyzer.UI.ViewModels
             bool closed = state == LogAnalyzer.Dfir.Case.CaseLifecycle.Sealed;
             Summary = (Summary.IndexOf(CaseStateMark, StringComparison.Ordinal) is >= 0 and var at ? Summary[..at] : Summary) + CaseStateMark + LogAnalyzer.Dfir.Case.CaseLifecycleNames.Label(state);
             IsReadOnlyCase = closed;
-            ReadOnlyNotice = closed ? "Cazul este închis: în el nu se mai scrie nimic. " + ReopenHint(_result!.Case) : "";
+            ClosureText = "";   // the prints were taken in the state before (T13-1)
+            ReadOnlyNotice = closed ? "Cazul este închis. Probele, constatările și deciziile nu se mai schimbă; " + ClosedStillAudits + ReopenHint(_result!.Case) : "";
             LifecycleChanged?.Invoke(this, state);
         }
+
+        /// <summary>What a closed case still records (T13-2): the number of the closing in the paper register is smaller than the one printed on a report made after it.</summary>
+        private const string ClosedStillAudits = "deschiderile, reverificările și rapoartele se adaugă în jurnalul de audit, după înregistrarea închiderii. ";
 
         /// <summary>WP5: the existing case shown on this page (null for a result of a run made here).</summary>
         public LogAnalyzer.Dfir.Windows.Investigation.LoadedCase? Loaded { get; private set; }
@@ -238,7 +242,7 @@ namespace LogAnalyzer.UI.ViewModels
             OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[loaded.Result.State] + " — " + loaded.Result.StateReason;
             Summary += CaseStateMark + LogAnalyzer.Dfir.Case.CaseLifecycleNames.Label(loaded.Lifecycle);
             IsReadOnlyCase = loaded.ReadOnly;
-            ReadOnlyNotice = loaded.ReadOnly ? "Caz deschis doar pentru citire: " + string.Join("; ", loaded.ReadOnlyReasons) + (loaded.Workspace.IsReadOnlyBecauseClosed ? ". " + ReopenHint(loaded.Workspace) : "") : "";
+            ReadOnlyNotice = loaded.ReadOnly ? "Caz deschis doar pentru citire: " + string.Join("; ", loaded.ReadOnlyReasons) + (loaded.Workspace.IsReadOnlyBecauseClosed ? "; " + ClosedStillAudits + ReopenHint(loaded.Workspace) : "") : "";
             Log = $"Caz deschis: {loaded.Workspace.Info.CaseId} ({loaded.Workspace.Root}).{Environment.NewLine}" + string.Concat(loaded.Notes.Select(n => "Notă: " + n + Environment.NewLine));
             StateChanged?.Invoke(this, EventArgs.Empty);
             return true;
@@ -247,6 +251,7 @@ namespace LogAnalyzer.UI.ViewModels
         public InvestigationViewModel(Func<InvestigationViewModel, object?>? aiFactory = null)
         {
             AiAnalysis = aiFactory?.Invoke(this);
+            ImportFiles.CollectionChanged += (_, _) => { if (ImportFiles.Count == 0) _folderRead = null; OnPropertyChanged(nameof(ImportLine)); };
             _signingUnread = SigningFileProblem() is not null;   // an unread settings file left the fields empty
             _signingGuard.Loaded(SigningSettingsPath, !_signingUnread);
             // a person written in the users register after the analysis is named in „Cine ce a făcut” too (review 2026-11-07); weak, so a closed screen is not kept alive
@@ -289,7 +294,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         public string[] Profiles { get; } = { "Rapid (jurnale, Prefetch, stare live)", "Standard (+ SRUM)", "Complet (+ hive-uri utilizatori, Coș $I)" };
         [ObservableProperty] private int _profileIndex = 1;
-        [ObservableProperty] private bool _collectFromThisStation = true;
+        /// <summary>The box of the lower form. One choice with step 1 of the assistant, whose default is the brought folder: it started ticked, and the examiner's own computer was investigated (T14-2).</summary>
+        [ObservableProperty] private bool _collectFromThisStation;
         // Case scope (owner decision 23): mandatory; the case is not created while a field is missing. Nothing is pre-filled on the operator's behalf.
         public string[] LegalBases { get; } = { "Incident", "Audit", "Control" };
         public string[] NetworkCategories { get; } = { "Rețea izolată (fără legătură în afară)", "Calculator izolat, fără rețea", "Conectat" };
@@ -359,9 +365,9 @@ namespace LogAnalyzer.UI.ViewModels
             return missing;
         }
 
-        [ObservableProperty] private string _caseName = ProposedCaseName(thisStation: true);
+        [ObservableProperty] private string _caseName = ProposedCaseName(thisStation: false);
         /// <summary>The name last proposed by the application: it follows the source of the evidence until a person writes another one.</summary>
-        private string _caseNameProposed = ProposedCaseName(thisStation: true);
+        private string _caseNameProposed = ProposedCaseName(thisStation: false);
 
         /// <summary>The name of this computer only for evidence of this computer: a case from a folder of another station does not carry it.</summary>
         internal static string ProposedCaseName(bool thisStation) => $"Investigație {(thisStation ? Environment.MachineName : "probe importate")} {DateTime.Now:yyyy-MM-dd}";
@@ -378,6 +384,8 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Another source of the evidence: the proposed name follows it, and the answers the last run used for the other station are not taken over in silence (also from „Colectează tot”).</summary>
         partial void OnCollectFromThisStationChanged(bool value)
         {
+            // step 1 says the same source; the box ticked beside a folder or files leaves them chosen, and the start asks about the two computers
+            if (!value || ImportFiles.Count == 0 && !FolderWaits) IntakeFromThisStation = value;
             ProposeCaseName();
             if (_scopeUsed is { } used && used.ThisStation != value && LogAnalyzer.Dfir.Case.ScopeForm.Changes(used.Scope, BuildScope()).Count == 0)
             {
@@ -433,9 +441,11 @@ namespace LogAnalyzer.UI.ViewModels
             if (ImportFiles.Count == before) return 0;
             if (CollectFromThisStation)
             {
+                if (IntakeFromThisStation) IntakeFolder = "";   // a folder chosen before this station does not come back with these files
                 CollectFromThisStation = false;
                 RunNotice = ("„Colectează de pe această stație” a fost debifată, pentru că ați adăugat probe aduse: altfel rezultatul ar amesteca două calculatoare. Bifați-o din nou numai dacă le vreți pe amândouă în același caz. " + OtherStationMarkingNote()).TrimEnd();
             }
+            else if (OtherStationMarkingNote() is { Length: > 0 } marking) RunNotice = marking;
             return ImportFiles.Count - before;
         }
 
@@ -463,8 +473,56 @@ namespace LogAnalyzer.UI.ViewModels
             AddBroughtFolder(dlg.FolderName);
         }
 
+        /// <summary>No brought evidence is chosen any more: the folder of step 1 leaves with its files, or the start would read it again (T14-2).</summary>
         [RelayCommand]
-        private void ClearFiles() => ImportFiles.Clear();
+        private void ClearFiles()
+        {
+            ImportFiles.Clear();
+            IntakeFolder = "";
+            if (IntakeFromThisStation) return;
+            IntakeRestart();
+            if (CollectFromThisStation) IntakeFromThisStation = true;   // the only source left
+        }
+
+        // ───────── T14-2: the folder chosen in step 1 and the lower form ─────────
+
+        /// <summary>The folder of step 1 whose files are in the list of evidence; null = none, also for a folder that had no files. An emptied list forgets it.</summary>
+        private IncomingEvidenceScan? _folderRead;
+
+        /// <summary>A folder is chosen in step 1 and its files are not in the list yet.</summary>
+        private bool FolderWaits => IntakeFromFolder && IntakeFolder.Trim().Length > 0 && IntakeFolder != _folderRead?.Folder;
+
+        /// <summary>How many files the start imports; „0” beside a chosen folder that was not read yet looked as if nothing was chosen.</summary>
+        public string ImportLine => $"Fișiere de importat: {ImportFiles.Count}" + (FolderWaits ? ". Folderul ales mai sus nu este încă în listă: „Pornește investigația” îl citește întâi." : "");
+
+        private void FolderIsRead(IncomingEvidenceScan scan) { _folderRead = scan.HasAnything ? scan : null; OnPropertyChanged(nameof(ImportLine)); }
+
+        /// <summary>The files of the folder read before leave the list; those added in the form stay.</summary>
+        private void TakeOutReadFolder()
+        {
+            foreach (var f in _folderRead?.Importable ?? []) ImportFiles.Remove(f);
+            _folderRead = null;
+        }
+
+        /// <summary>
+        /// „Pornește investigația” with a folder chosen in step 1 that „Înainte” has not read: its files join the list, in place of those of the folder read before. Null = go on; otherwise why nothing
+        /// starts and what to do.
+        /// </summary>
+        private string? ReadWaitingFolder()
+        {
+            if (!FolderWaits) return null;
+            var scan = IncomingEvidence.Scan(IntakeFolder);
+            if (!scan.HasAnything)
+                return $"Nu s-a pornit nimic: din folderul ales, „{IntakeFolder}”, nu s-a putut lua nicio probă ("
+                     + (!Directory.Exists(IntakeFolder) ? "folderul nu există sau nu poate fi citit" : scan.Problems.Count > 0 ? scan.Problems[0].TrimEnd('.') : "nu conține fișiere")
+                     + "). Alegeți alt folder la „De unde vin probele?”; pentru calculatorul acesta, alegeți acolo „Această stație”.";
+            TakeOutReadFolder();
+            var there = ImportFiles.ToHashSet(StringComparer.Ordinal);
+            foreach (var f in scan.Importable) if (there.Add(f)) ImportFiles.Add(f);
+            FolderIsRead(scan);
+            Log += $"Folder scanat: {scan.Summary}{Environment.NewLine}";
+            return null;
+        }
 
         // ───────── WP18 S4: "Primește probe de la o stație", in three steps ─────────
 
@@ -480,14 +538,21 @@ namespace LogAnalyzer.UI.ViewModels
         public bool IntakeFromThisStation
         {
             get => _intakeFromThisStation;
-            set { if (SetProperty(ref _intakeFromThisStation, value)) OnPropertyChanged(nameof(IntakeFromFolder)); }
+            set
+            {
+                if (!SetProperty(ref _intakeFromThisStation, value)) return;
+                OnPropertyChanged(nameof(IntakeFromFolder));
+                if (value) { TakeOutReadFolder(); if (IntakeScan is not null) IntakeRestart(); }
+                CollectFromThisStation = value;   // the box of the lower form follows (T14-2)
+                OnPropertyChanged(nameof(ImportLine));
+            }
         }
         public bool IntakeFromFolder
         {
             get => !_intakeFromThisStation;
             set => IntakeFromThisStation = !value;
         }
-        [ObservableProperty] private string _intakeFolder = "";
+        [ObservableProperty, NotifyPropertyChangedFor(nameof(ImportLine))] private string _intakeFolder = "";
         [ObservableProperty] private IncomingEvidenceScan? _intakeScan;
         [ObservableProperty] private string _intakeError = "";
         public ObservableCollection<IncomingFamily> IntakeFamilies { get; } = new();
@@ -574,6 +639,7 @@ namespace LogAnalyzer.UI.ViewModels
                 IntakeScan = IncomingEvidence.Scan(IntakeFolder);
                 IntakeFamilies.Clear(); foreach (var fam in IntakeScan.Families) IntakeFamilies.Add(fam);
                 ImportFiles.Clear(); foreach (var f in IntakeScan.Importable) ImportFiles.Add(f);
+                FolderIsRead(IntakeScan);
                 CollectFromThisStation = false;
                 ProposeScopeMarking();
                 Log += $"Folder scanat: {IntakeScan.Summary}{Environment.NewLine}";
@@ -584,7 +650,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (wasLast && _intake.Completed) await Run();
         }
 
-        [RelayCommand] private void IntakeBack() { _intake.Back(); if (IntakeFromThisStation && _intake.StepIndex == 1) _intake.Back(); RaiseIntake(); }
+        [RelayCommand] private void IntakeBack() { _intake.Back(); if (IntakeScan is null && _intake.StepIndex == 1) _intake.Back(); RaiseIntake(); }
         [RelayCommand] private void IntakeStop() { _intake.Stop(); RaiseIntake(); Log += "Primirea probelor a fost oprită; ce ați ales rămâne." + Environment.NewLine; }
         [RelayCommand] private void IntakeRestart() { _intake.Restart(); IntakeScan = null; IntakeFamilies.Clear(); RaiseIntake(); }
 
@@ -596,6 +662,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { NotStarted(licenseRefusal); return; }   // collection / import / analysis write the case
             if (IsBusy) { NotStarted("O analiză rulează deja; așteptați să se încheie sau opriți-o."); return; }   // review 2026-11-08, P7
+            if (ReadWaitingFolder() is { } notRead) { FormOpen = true; NotStarted(notRead); return; }
             if (!CollectFromThisStation && ImportFiles.Count == 0) { NotStarted("Alegeți colectarea de pe această stație sau adăugați probe de importat."); return; }
             if (StationScopeNeedsASecondLook())
             {
@@ -669,6 +736,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var verdict = (await Task.Run(() => checkedCase.Recheck(ct))).Summary;
                 if (!IsShown(checkedCase)) return;   // the verdict belongs to that case only
                 IntegrityLine = verdict;
+                RefreshWorkflow();   // the closing list was made before this verdict (T13-4)
                 OperationStatus = LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[made.State] + " — " + made.StateReason;
                 Summary += $" · analiză: {LogAnalyzer.Dfir.Analysis.StateLabels.RomanianOperation[made.State].ToLower(Ro)} (nu verifică constatările)";
                 announced = true;
@@ -815,6 +883,7 @@ namespace LogAnalyzer.UI.ViewModels
             _result.Case.Audit("report.pdf", $"{dlg.FileName} · {LogAnalyzer.Dfir.Reporting.ReportAudiences.Label(audience)}");
             ReportStatus = SignReport(dlg.FileName, _result.Case);
             IntegrityLine = _result.Case.LastRecheck?.Summary ?? IntegrityLine;
+            RefreshWorkflow();   // the report re-checked the evidence: the closing list says the same verdict (T13-4)
             if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, /* UNC: just chosen in the dialog */ allowUnc: true) is { } notOpened) ReportStatus += " " + notOpened;
         }
 
@@ -872,18 +941,33 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Text shown at case close (owner decision 30): the final chain heads to record in the custody register.</summary>
         [ObservableProperty] private string _closureText = "";
 
-        /// <summary>"Amprente pentru registrul de custodie": audits the reading (never a closure) and shows the head hashes of the custody and audit chains; the operator copies them out of the case.</summary>
+        /// <summary>
+        /// "Amprente pentru registrul de custodie": audits the reading (never a closure) and shows the head hashes of the custody and audit chains; the operator copies them out of the case. In a closed
+        /// case it shows the codes of the closing again, read from the logs, and writes nothing in the case (tester T13-3: they were seen once).
+        /// </summary>
         [RelayCommand]
         private void CloseCase()
         {
             if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CaseLocal, out var licenseRefusal)) { ClosureText = licenseRefusal; return; }
             if (_result is null) { ClosureText = "Rulați întâi o investigație sau deschideți un caz: amprentele sunt ale cazului deschis."; return; }
-            if (IsReadOnlyCase) { ClosureText = "Cazul este deschis doar pentru citire: în el nu se mai scrie nimic, nici în jurnalul de audit."; return; }
-            var closure = LogAnalyzer.Dfir.Case.CaseClosure.RegisterPrints(_result.Case, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed);   // who works in the application, not the account of Windows (T10-14)
-            ClosureText = closure.RegisterText;
+            string prints;
+            if (IsReadOnlyCase)
+            {
+                (string? Text, string Reason) closing;
+                try { closing = new LogAnalyzer.Dfir.Case.CaseWorkflow(_result.Case).ClosingPrints(); }
+                catch (Exception ex) when (IsFileProblem(ex)) { closing = (null, "jurnalele cazului nu pot fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
+                if (closing.Text is null)
+                {
+                    ClosureText = $"Cazul este deschis doar pentru citire, deci amprente noi nu se iau: luarea lor se scrie în caz. Codurile închiderii nu se pot arăta: {closing.Reason}.";
+                    return;
+                }
+                prints = closing.Text;
+            }
+            else prints = LogAnalyzer.Dfir.Case.CaseClosure.RegisterPrints(_result.Case, LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoNamed).RegisterText;   // who works in the application, not the account of Windows (T10-14)
+            ClosureText = prints;
             try
             {
-                if (LogAnalyzer.UI.Services.ExportAudit.Clipboard(_result.Case.Info.CaseId, "closure_register", closure.RegisterText) is { } refused) ClosureText += Environment.NewLine + refused;
+                if (LogAnalyzer.UI.Services.ExportAudit.Clipboard(_result.Case.Info.CaseId, "closure_register", prints) is { } refused) ClosureText += Environment.NewLine + refused;
                 else ClosureText += Environment.NewLine + "(Copiat în clipboard.)";
             }
             catch (System.Runtime.InteropServices.COMException) { /* clipboard busy: the text stays on screen */ }

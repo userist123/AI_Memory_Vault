@@ -197,7 +197,7 @@
                     <Button Content="Vezi constatările" Command="{Binding ShowFindingsCommand}" Click="OnShowResults" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.AutomationId="InvestigationShowFindings" Margin="0,0,6,6"/>
                     <Button Content="Deschide folderul cazului" Command="{Binding OpenCaseCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,6"/>
                     <Button Content="Amprente pentru registrul de custodie" Command="{Binding CloseCaseCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,6"
-                            ToolTip="Afișează amprentele (capetele) lanțurilor de custodie și de audit, de înscris în registrul de custodie cu semnătură și dată. Nu închide cazul."/>
+                            ToolTip="Afișează amprentele (capetele) lanțurilor de custodie și de audit, de înscris în registrul de custodie cu semnătură și dată. Nu închide cazul. Într-un caz închis arată din nou codurile închiderii."/>
                     <Button Content="Investigație nouă" Command="{Binding NewInvestigationCommand}" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.AutomationId="InvestigationNew" Margin="0,0,0,6"/>
                 </WrapPanel>
                 <TextBox AutomationProperties.Name="Rezultatul ultimului raport" Text="{Binding ReportStatus, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold">
@@ -470,7 +470,7 @@
                         <Button Content="Analizează copia aleasă" Command="{Binding ImportFromShadowCopyCommand}" Style="{StaticResource OutlineButtonStyle}"/>
                     </WrapPanel>
                     <TextBlock Text="{Binding ShadowStatus}" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0"/>
-                    <TextBlock Text="{Binding ImportFiles.Count, StringFormat='Fișiere de importat: {0}'}" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"/>
+                    <TextBlock Text="{Binding ImportLine}" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" Margin="0,6,0,0"/>
                 </StackPanel>
                 <TextBox AutomationProperties.Name="Jurnalul investigației" Grid.Column="2" Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Height="120" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                          FontFamily="Consolas" FontSize="12" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" Padding="8"/>
@@ -1146,8 +1146,11 @@
                             </WrapPanel>
                         </StackPanel>
                         <!-- the answer sits right under the buttons (lab 2026-11-07: above the reason box it scrolled out of view at 1024 px) -->
-                        <TextBlock Text="{Binding WorkflowStatus}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource EvidenceAccentBrush}" Margin="0,-4,0,12"
-                                   AutomationProperties.HelpText="Răspunsul fluxului de lucru" AutomationProperties.LiveSetting="Polite"/>
+                        <!-- a box, not a label: the codes of the closing are chosen and copied from here (tester T13-3) -->
+                        <TextBox Text="{Binding WorkflowStatus, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource EvidenceAccentBrush}" Margin="0,-4,0,12"
+                                 BorderThickness="0" Background="Transparent" MinHeight="0" Padding="0" AutomationProperties.Name="Răspunsul fluxului de lucru" AutomationProperties.LiveSetting="Polite">
+                            <TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Style.Triggers><DataTrigger Binding="{Binding WorkflowStatus}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBox.Style>
+                        </TextBox>
 
                         <TextBlock Text="Lista de închidere" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <TextBlock Text="{Binding WorkflowChecklistLine}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,4"/>
@@ -1169,8 +1172,8 @@
                         </DataGrid>
 
                         <TextBlock Text="Constatări importante: decizia revizorului" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <TextBlock Text="Alegeți în tabel una sau mai multe constatări (cu Ctrl sau Shift) și scrieți motivul sus, în „Motiv, justificare sau notă”: toate primesc aceeași decizie, cu același motiv." TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
-                        <WrapPanel Margin="0,4,0,4">
+                        <TextBlock Text="Alegeți în tabel una sau mai multe constatări (cu Ctrl sau Shift) și scrieți motivul sus, în „Motiv, justificare sau notă”: toate primesc aceeași decizie, cu același motiv." TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" Visibility="{Binding IsWorkflowOpen, Converter={StaticResource BoolToVis}}"/>
+                        <WrapPanel Margin="0,4,0,4" Visibility="{Binding IsWorkflowOpen, Converter={StaticResource BoolToVis}}">
                             <StackPanel Style="{StaticResource FieldPairStyle}">
                                 <TextBlock Text="Decizia:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <ComboBox ItemsSource="{Binding WorkflowDecisionNames}" SelectedIndex="{Binding SelectedDecision}" MinWidth="200" AutomationProperties.Name="Decizia pentru constatare"/>
@@ -1204,11 +1207,12 @@
                                 <ItemsControl ItemsSource="{Binding WorkflowParticipants}" Margin="0,4,0,6" AutomationProperties.Name="Participanții cazului">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <DockPanel Margin="0,0,0,2">
-                                                <Button DockPanel.Dock="Right" Content="Scoate din caz…" Command="{Binding DataContext.WorkflowTakeOutCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Style="{StaticResource OutlineButtonStyle}" Padding="8,2"
+                                            <!-- the button under the name: beside it, a long name broke in the middle of a word at 125 % (tester T15-8) -->
+                                            <StackPanel Margin="0,0,0,6">
+                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                                <Button Content="Scoate din caz…" Command="{Binding DataContext.WorkflowTakeOutCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Style="{StaticResource OutlineButtonStyle}" Padding="8,2" HorizontalAlignment="Left" Margin="0,2,0,0"
                                                         Visibility="{Binding MayBeTakenOut, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding Text, StringFormat='Scoate din caz: {0}'}" ToolTip="Pentru cine a fost adăugat din greșeală: cere motivul, care rămâne în jurnalul cazului."/>
-                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                            </DockPanel>
+                                            </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>

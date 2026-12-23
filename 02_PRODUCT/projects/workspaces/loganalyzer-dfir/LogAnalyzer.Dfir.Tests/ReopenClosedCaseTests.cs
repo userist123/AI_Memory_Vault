@@ -144,9 +144,48 @@ public sealed class ReopenClosedCaseTests : IDisposable
         var at = File.ReadLines(ws.AuditChainPath).Select(l => System.Text.Json.JsonDocument.Parse(l).RootElement).Last(e => e.GetProperty("action").GetString() == "case.closed")
             .GetProperty("timestampUtc").GetDateTimeOffset();
         var opened = CaseLoader.Open(ws.Root).Case!;
-        Assert.Equal($"cazul a fost închis de ioana la {LogAnalyzer.Dfir.Language.CaseClock.At(at, LogAnalyzer.Dfir.Language.CaseClock.Of(ws.Info).Zone)}; în el nu se mai scrie nimic",
+        Assert.Equal($"cazul a fost închis de ioana la {LogAnalyzer.Dfir.Language.CaseClock.At(at, LogAnalyzer.Dfir.Language.CaseClock.Of(ws.Info).Zone)}; nu i se mai schimbă probele, constatările și deciziile",
             Assert.Single(opened.ReadOnlyReasons));
         Assert.Equal(opened.ReadOnlyReasons[0], opened.Workspace.ReadOnlyReason);
+    }
+
+    private static string[] Codes(string? text) => text!.Split(Environment.NewLine).Where(l => l.StartsWith("Custodie:", StringComparison.Ordinal) || l.StartsWith("Audit:", StringComparison.Ordinal) || l.StartsWith("Flux:", StringComparison.Ordinal)).ToArray();
+
+    /// <summary>T13-3: the codes of the closing were shown once. They are read again from the logs of the case, the same ones, also after later records.</summary>
+    [Fact]
+    public void The_codes_of_the_last_closing_are_read_again_from_the_logs()
+    {
+        var ws = Closed();
+        var wf = new CaseWorkflow(ws);
+        var first = Codes(wf.ClosingPrints().Text);
+        Assert.True(wf.Move("ioana", CaseStage.Investigation, "probă nouă").Ok);
+        Assert.Equal((null, "cazul nu este închis"), wf.ClosingPrints());
+        Assert.True(wf.Move("ana", CaseStage.Review).Ok);
+        var closure = wf.Close("ioana", []).Closure!;
+        ws.Audit("report.pdf", "raport.pdf");   // a report made after the closing
+
+        var opened = new CaseWorkflow(CaseLoader.Open(ws.Root).Case!.Workspace);
+        var read = opened.ClosingPrints().Text!;
+        Assert.Equal(3, Codes(read).Length);
+        Assert.Equal(Codes(closure.RegisterText), Codes(read));
+        Assert.NotEqual(first, Codes(read));
+        Assert.Contains("Operator: ioana", read);
+        Assert.StartsWith($"ÎNCHIDERE CAZ {ws.Info.CaseId} ({ws.Info.Name})", read);
+
+        // the button of an older version closed without a step in the workflow log: two codes
+        var old = InvestigationPipeline.NewCase(Path.Combine(_root, "cases"), "caz vechi", TestScopes.Valid());
+        Assert.Equal((null, "cazul nu este închis"), new CaseWorkflow(old).ClosingPrints());
+        Assert.Equal(Codes(CaseClosure.Close(old, "ana").RegisterText), Codes(new CaseWorkflow(old).ClosingPrints().Text));
+    }
+
+    [Fact]
+    public void No_codes_are_given_from_a_log_that_is_not_intact()
+    {
+        var ws = Closed();
+        File.WriteAllText(ws.AuditChainPath, File.ReadAllText(ws.AuditChainPath).Replace("by=ioana", "by=mihai", StringComparison.Ordinal));
+        var (text, reason) = new CaseWorkflow(ws).ClosingPrints();
+        Assert.Null(text);
+        Assert.Contains("nu este intact", reason);
     }
 
     [Theory]
@@ -169,7 +208,7 @@ public sealed class ReopenClosedCaseTests : IDisposable
         }
         var opened = CaseLoader.Open(ws.Root).Case!;
         Assert.Equal((CaseLifecycle.Sealed, true, false), (opened.Lifecycle, opened.ReadOnly, opened.Workspace.IsReadOnlyBecauseClosed));
-        Assert.EndsWith("; în el nu se mai scrie nimic și nu poate fi redeschis: " + why, Assert.Single(opened.ReadOnlyReasons));
+        Assert.EndsWith("; nu i se mai schimbă probele, constatările și deciziile și nu poate fi redeschis: " + why, Assert.Single(opened.ReadOnlyReasons));
         Assert.False(new CaseWorkflow(opened.Workspace).Move("ioana", CaseStage.Investigation, "probă nouă").Ok);
     }
 }

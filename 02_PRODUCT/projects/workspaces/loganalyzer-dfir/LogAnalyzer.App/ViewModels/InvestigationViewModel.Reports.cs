@@ -468,6 +468,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (!ShadowCopies.IsAdministrator()) { ShadowStatus = "Nedeterminat: citirea unei copii de umbră cere drepturi de administrator."; return; }
             var files = await Task.Run(() => ShadowCopies.ArtifactPaths(copy));
             foreach (var f in files) if (!ImportFiles.Contains(f)) ImportFiles.Add(f);
+            if (IntakeFromThisStation) IntakeFolder = "";   // a folder chosen before this station does not come back with the copy (T14-2)
             CollectFromThisStation = false;
             ShadowStatus = files.Count == 0
                 ? $"Copia {copy.Label} nu conține jurnale sau hive-uri citibile."

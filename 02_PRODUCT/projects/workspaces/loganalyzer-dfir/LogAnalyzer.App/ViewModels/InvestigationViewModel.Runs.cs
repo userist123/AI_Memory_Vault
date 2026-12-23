@@ -86,6 +86,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var verdict = (await System.Threading.Tasks.Task.Run(() => r.Case.Recheck(ct))).Summary;   // as after a first run: the rewritten outputs are re-checked
                 if (!IsShown(r.Case)) return;
                 IntegrityLine = verdict;
+                RefreshWorkflow();   // the closing list still had the verdict on the outputs before (T13-4)
                 Log += "Reanaliza s-a încheiat: " + (r.RunDiff?.Summary ?? "prima rulare înregistrată a cazului") + Environment.NewLine;
             }
             catch (OperationCanceledException) { RunDiffSummary = "Reanaliza a fost oprită."; }

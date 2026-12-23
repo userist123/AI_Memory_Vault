@@ -334,7 +334,11 @@ namespace LogAnalyzer.UI.ViewModels
                 _result!.Case.MarkReadOnly(CaseWorkflow.ClosedReason, closedOnly: true);   // as when it is opened again
                 ShowLifecycle(CaseLifecycle.Sealed);
             }
-            if (closure is not null) Answer(WorkflowPart.Stage, "Cazul este închis. Înscrieți în registrul de custodie: " + closure.RegisterText.ReplaceLineEndings(" · "));
+            if (closure is not null)
+            {
+                Answer(WorkflowPart.Stage, "Cazul este închis. Înscrieți în registrul de custodie: " + closure.RegisterText.ReplaceLineEndings(" · "));
+                ClosureText = closure.RegisterText;   // stays in the card of the result after „Reîncarcă” (T13-3)
+            }
         }
 
         // ---- tasks ----
