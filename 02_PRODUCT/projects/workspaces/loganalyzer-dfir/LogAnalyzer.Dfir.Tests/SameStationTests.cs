@@ -17,19 +17,19 @@ public sealed class SameStationTests : IDisposable
     private const string Security = "EventLog:Security", Sysmon = "EventLog:Microsoft-Windows-Sysmon/Operational";
 
     /// <summary>A file brought into the case from somewhere else: nothing but its own rows says which computer it is from.</summary>
-    private void Import(string key, string type)
+    private void Import(string key, string type, string notes = "")
     {
         var original = Path.Combine(_lab.Dir, key + ".bin");
         File.WriteAllText(original, "imported-" + key);
-        _lab.Ev[key] = _lab.Ws.ImportFile(original, "s", type, TemporalType.Historical, "Import", "1");
+        _lab.Ev[key] = _lab.Ws.ImportFile(original, "s", type, TemporalType.Historical, "Import", "1", notes: notes);
     }
 
-    private EvidenceRef Row(string key, string source, string host, string user = "", double minutes = 0, string path = Program)
+    private EvidenceRef Row(string key, string source, string host, string user = "", double? minutes = 0, string path = Program, string? locator = null)
     {
-        var locator = "r=" + _lab.Events.Count;
+        locator ??= "r=" + _lab.Events.Count;
         _lab.Events.Add(new TimelineEvent
         {
-            Time = Timestamp.FromUtc(VerificationLab.T0.AddMinutes(minutes).UtcDateTime, "", "test"), Source = source, EventId = source == Security ? "4688" : source == Sysmon ? "1" : "",
+            Time = minutes is { } m ? Timestamp.FromUtc(VerificationLab.T0.AddMinutes(m).UtcDateTime, "", "test") : Timestamp.Unknown(), Source = source, EventId = source == Security ? "4688" : source == Sysmon ? "1" : "",
             EvidenceId = _lab.Ev[key].EvidenceId, Locator = locator, Summary = "x", TimeSemantics = "recorded", Host = host, User = user, Path = path,
         });
         return _lab.Ref(key, locator);
@@ -131,20 +131,88 @@ public sealed class SameStationTests : IDisposable
         Is(StandardState.Supported, Judge([Row("sec", Security, "PC01"), Row("sys", Sysmon, "PC02")], rule: "PERSIST-SERVICE-USERPATH"), "stații cu nume diferite (PC01, PC02)");
     }
 
-    [Fact]
-    public void A_station_that_was_renamed_is_one_station()
+    /// <summary>A record of an event log, with its number.</summary>
+    private EvidenceRef Record(string key, long number, string host, double minutes = 0, string source = Security) => Row(key, source, host, minutes: minutes, locator: "EventRecordID=" + number);
+
+    [Theory]
+    [InlineData(Security)]
+    [InlineData("evtx")]        // a log taken by a remote package
+    public void A_station_that_was_renamed_is_one_station(string type)
     {
-        Import("sec", "evtx"); Import("bam", "system_hive");
-        Row("sec", Security, "WIN-SETUP01", minutes: -600); Row("sec", Security, "PC01", minutes: -500);
-        Is(StandardState.Verified, Judge([Row("sec", Security, "PC01"), Row("bam", "BAM", "")]), "2 surse independente");
+        Import("sec", type); Import("bam", "system_hive");
+        Record("sec", 41, "WIN-SETUP01", -600); Record("sec", 42, "WIN-SETUP01", -599); Record("sec", 43, "PC01", -500);
+        Is(StandardState.Verified, Judge([Record("sec", 44, "PC01"), Row("bam", "BAM", "")]), "2 surse independente");
+    }
+
+    [Fact]
+    public void A_station_renamed_twice_and_joined_to_a_domain_is_one_station()
+    {
+        Import("sec", Security); Import("bam", "system_hive");
+        Record("sec", 1, "WIN-SETUP01", -600); Record("sec", 2, "TEMP01", -590); Record("sec", 3, "PC01", -580); Record("sec", 4, "PC01.lab.local", -570);
+        Is(StandardState.Verified, Judge([Record("sec", 5, "PC01.lab.local"), Row("bam", "BAM", "")]), "2 surse independente");
     }
 
     [Fact]
     public void Two_stations_made_from_one_image_stay_two()
     {
-        Import("sec", "evtx"); Import("sys", "evtx");
-        Row("sec", Security, "WIN-SETUP01", minutes: -600); Row("sys", Sysmon, "WIN-SETUP01", minutes: -600);   // both logs begin with the name of the image
-        Is(StandardState.Supported, Judge([Row("sec", Security, "PC01"), Row("sys", Sysmon, "PC02")]), "stații cu nume diferite (PC01, PC02)");
+        Import("sec", Security); Import("sys", Sysmon);
+        Record("sec", 1, "WIN-SETUP01", -600); Record("sys", 1, "WIN-SETUP01", -600, Sysmon);   // both logs begin with the name of the image
+        Is(StandardState.Supported, Judge([Record("sec", 2, "PC01"), Record("sys", 2, "PC02", source: Sysmon)]), "stații cu nume diferite (PC01, PC02)");
+    }
+
+    /// <summary>
+    /// Review r15a, 2: PC01 and PC02 each have their own log, and a third one names first PC01, then only PC02. Whoever plants it would make one computer of the two, and what happened on one
+    /// would „confirm” what happened on the other.
+    /// </summary>
+    [Theory]
+    [InlineData("EventLog:ForwardedEvents", Security, Security, 1, 2, 3)]                       // the records of a collector of events, numbered by it
+    [InlineData("EventLog:ForwardedEvents", "EventLog:ForwardedEvents", "EventLog:ForwardedEvents", 1, 2, 3)]
+    [InlineData("EventLog:jurnal", Security, Security, 1, 2, 3)]                                // the same file under another name
+    [InlineData(Security, Security, Security, 5000, 5001, 9000)]                                // each station has its own counter
+    [InlineData(Security, Security, Security, 5000, 5001, 700)]
+    [InlineData("evtx", Security, "EventLog:System", 1, 2, 3)]                                  // two channels in one file
+    [InlineData("csv", Security, Security, 1, 2, 3)]                                            // a merged table
+    [InlineData("csv", "CSV", "CSV", 1, 2, 3)]
+    public void A_log_gathered_from_two_stations_does_not_make_them_one(string type, string firstChannel, string secondChannel, long one, long two, long three)
+    {
+        Import("sec", Security); Import("sys", Sysmon); Import("third", type);
+        Record("third", one, "PC01", -60, firstChannel); Record("third", two, "PC01", -50, firstChannel); Record("third", three, "PC02", 5, secondChannel);
+        Is(StandardState.Supported, Judge([Record("sec", 10, "PC01"), Record("sys", 20, "PC02", 5, Sysmon)]), "stații cu nume diferite (PC01, PC02)");
+    }
+
+    [Theory]
+    [InlineData("EventRecordID=2;occurrence=2", 5)]     // a number that repeats: two counters
+    [InlineData("r=3", 5)]                              // no number
+    [InlineData("EventRecordID=3", -55)]                // the numbers say „after”, the time says „before”
+    public void Numbers_and_times_that_do_not_agree_show_no_rename(string locator, double minutes)
+    {
+        Import("sec", Security); Import("sys", Sysmon); Import("third", Security);
+        Record("third", 1, "PC01", -60); Record("third", 2, "PC01", -50); Row("third", Security, "PC02", minutes: minutes, locator: locator);
+        Is(StandardState.Supported, Judge([Record("sec", 10, "PC01", -52), Record("sys", 20, "PC02", 5, Sysmon)]), "stații cu nume diferite (PC01, PC02)");
+    }
+
+    [Theory]
+    [InlineData("WIN-SETUP01", -400)]           // the old name in another log, after the new one appeared
+    [InlineData("WIN-SETUP01.lab.local", -500)] // at the same moment, with a domain
+    [InlineData("PC01", -650)]                  // the new name in another log, before the old one ended
+    [InlineData("WIN-SETUP01", null)]           // at a time that is not known
+    public void A_record_of_any_other_source_that_shows_both_computers_at_once_ends_the_rename(string name, int? minutes)
+    {
+        Import("sec", Security); Import("bam", "system_hive"); Import("other", "powershell_transcript");
+        Record("sec", 41, "WIN-SETUP01", -600); Record("sec", 42, "PC01", -500);
+        Row("other", "PowerShellTranscript", name, minutes: minutes, path: @"C:\Windows\System32\cmd.exe");
+        Is(StandardState.Supported, Judge([Record("sec", 43, "PC01"), Row("bam", "BAM", "")]), "nu se știe de pe ce stație", "WIN-SETUP01");
+    }
+
+    [Theory]
+    [InlineData("system_hive", "", false)]
+    [InlineData("software_hive", "", false)]
+    [InlineData("system_hive", "Sursă istorică (copie VSS). Importat de operator din: x", true)]    // an older copy of the same hive
+    public void With_the_registry_of_two_computers_in_the_case_two_names_are_two_computers(string type, string notes, bool one)
+    {
+        Import("sec", Security); Import("bam", type); Import("second", type, notes);
+        Record("sec", 41, "WIN-SETUP01", -600); Record("sec", 42, "PC01", -500);
+        Is(one ? StandardState.Verified : StandardState.Supported, Judge([Record("sec", 43, "PC01"), Row("bam", "BAM", "")]));
     }
 
     [Fact]
