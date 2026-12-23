@@ -1,7 +1,7 @@
 # LogAnalyzer - versiuni Windows susținute și lista de laborator
 
 Sursa: `WINDOWS_TOOLING_COMPAT.md` (partea 3). Lista de versiuni este cea decisă de proprietar (deciziile 15 și 32, `CONTRACT_AUDIT_STAGE1.md` §8).
-Versiunile nu au fost verificate pe rând în laborator, iar pe calculatoare fizice nu s-a făcut încă nicio încercare. S-a verificat automat numai pe o mașină virtuală cu
+Versiunile nu au fost verificate pe rând în laborator, iar lista de laborator de la sfârșit nu este bifată pentru nicio versiune. S-a verificat automat numai pe o mașină virtuală cu
 Windows Server 2025: coloana "Stare" spune ce.
 
 ## Pachetul este self-contained
