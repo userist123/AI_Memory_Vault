@@ -102,7 +102,7 @@ namespace LogAnalyzer.Infrastructure
                 {
                     // records that are not the ones already given would be missing or there twice, and nobody would see it
                     if (seen is null || (++passed == given && seen != mark))
-                        throw new InvalidDataException($"{name} nu dă aceleași înregistrări la a doua citire; s-au păstrat primele {given}, restul fișierului nu a fost citit.");
+                        throw new InvalidDataException($"{name} nu dă aceleași înregistrări la a doua citire.");   // how many were kept is said by the one who kept them
                     continue;
                 }
                 if (record is null) yield break;

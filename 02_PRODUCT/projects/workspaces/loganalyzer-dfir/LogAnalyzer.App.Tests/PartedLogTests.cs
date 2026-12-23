@@ -136,7 +136,7 @@ public sealed class PartedLogTests
         var taken = new List<string>();
         var error = Assert.Throws<InvalidDataException>(() => { foreach (var record in Parted(log, 1).Records()) taken.Add(record); });
         Assert.Equal(Log(80), taken);
-        Assert.Contains("s-au păstrat primele 80, restul fișierului nu a fost citit", error.Message);
+        Assert.EndsWith(" nu dă aceleași înregistrări la a doua citire.", error.Message);   // the import adds how many were kept: said here too, the number stood twice in one sentence
     }
 
     [Fact]
