@@ -3,6 +3,7 @@ using LogAnalyzer.Core.Services;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Testing;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -28,7 +29,7 @@ public sealed class P1HostileTextTests(ITestOutputHelper output)
     {
         var text = Repeat(unit, 32_000);
         ProtectionCommands.InText("sc stop x");   // the data of the rules is loaded once
-        var watch = Stopwatch.StartNew();
+        var watch = WorkClock.StartNew();
         ProtectionCommands.InText(text);
         ProtectionCommands.InScript(text);
         ProtectionCommands.InCommandLine(text);

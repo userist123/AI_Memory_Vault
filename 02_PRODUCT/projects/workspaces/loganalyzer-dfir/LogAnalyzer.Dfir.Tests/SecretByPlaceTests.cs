@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using LogAnalyzer.Dfir.Privacy;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -108,7 +109,7 @@ public sealed class SecretByPlaceTests
         foreach (var piece in new[] { "autologon.exe a ", "sqlplus -S ", "rclone config ", "openssl -", "bitsadmin /setcredentials ", "vncpasswd \"", "expdp userid=" })
         {
             var text = string.Concat(Enumerable.Repeat(piece, 200_000 / piece.Length));
-            var watch = Stopwatch.StartNew();
+            var watch = WorkClock.StartNew();
             SecretMask.Apply(text);
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), piece + watch.Elapsed);
         }

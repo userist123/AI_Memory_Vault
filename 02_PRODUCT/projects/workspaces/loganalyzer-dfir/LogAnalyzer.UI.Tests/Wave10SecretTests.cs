@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.Core.Services.Network;
+using LogAnalyzer.Testing;
 using Xunit;
 using static LogAnalyzer.UI.Tests.WindowsEvents;
 
@@ -227,7 +228,7 @@ namespace LogAnalyzer.UI.Tests
         public void A_hundred_thousand_characters_are_masked_in_linear_time(string piece)
         {
             var text = "cmd /c " + string.Concat(Enumerable.Repeat(piece, 100_000 / piece.Length + 1));
-            var clock = Stopwatch.StartNew();
+            var clock = WorkClock.StartNew();
             EventFacts.Shown(text);
             EventFacts.ShownFrom(text, 50_000, 240);
             Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"{clock.Elapsed}");

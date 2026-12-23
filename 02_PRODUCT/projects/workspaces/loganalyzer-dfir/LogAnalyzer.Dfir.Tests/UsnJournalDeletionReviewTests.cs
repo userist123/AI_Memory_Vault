@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -124,7 +125,7 @@ public sealed class UsnJournalDeletionReviewTests
             P4688($"fsutil usn deletejournal /d D:{new string(' ', spaces)}journal", @"C:\Windows\System32\fsutil.exe", 600),
         };
         Rule(events);   // warm up the JIT: the bound is for the scan, not for loading the code
-        var sw = Stopwatch.StartNew();
+        var sw = WorkClock.StartNew();
         var found = Rule(events);
         sw.Stop();
         Assert.True(sw.ElapsedMilliseconds < 100, $"{sw.ElapsedMilliseconds} ms");

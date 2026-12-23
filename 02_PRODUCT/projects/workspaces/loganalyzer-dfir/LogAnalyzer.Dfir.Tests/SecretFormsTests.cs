@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using LogAnalyzer.Dfir.Privacy;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -156,7 +157,7 @@ public sealed class SecretFormsTests
         TimeSpan limit = TimeSpan.FromMilliseconds(500), best = TimeSpan.MaxValue;
         for (int run = 0; run < 10 && best >= limit; run++)
         {
-            var clock = Stopwatch.StartNew();
+            var clock = WorkClock.StartNew();
             SecretMask.Apply(text);
             if (clock.Elapsed < best) best = clock.Elapsed;
         }

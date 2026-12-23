@@ -3,6 +3,7 @@ using System.IO;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Infrastructure.Services;
+using LogAnalyzer.Testing;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -110,7 +111,7 @@ public sealed class SortedEventsTests(ITestOutputHelper output) : IDisposable
             var order = new EventOrder((EventColumn)row[0], (bool)row[1]);
             foreach (var offset in new[] { 0, count / 2, count - 100 })
             {
-                var clock = Stopwatch.StartNew();
+                var clock = WorkClock.StartNew();
                 Assert.Equal(100, database.GetEvents(order, 100, offset, "", [], CancellationToken.None).Count);
                 output.WriteLine($"{order.Column} {(order.Descending ? "descending" : "ascending")} from {offset}: {clock.ElapsedMilliseconds} ms");
                 if (clock.Elapsed > slowest) slowest = clock.Elapsed;

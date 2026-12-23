@@ -1,6 +1,7 @@
 using System.Text;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Privacy;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -103,7 +104,7 @@ public class MaskedKnownNamesTests
         var m = new PiiMasker().KnownUser("ștefănescu");
         foreach (var piece in new[] { @"\u0219", @"D:\u0219", @"\\u0219 ", "&#537;", "&amp;amp;amp;amp;", "%BA", @"\" })
         {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var watch = WorkClock.StartNew();
             m.Mask(string.Concat(Enumerable.Repeat(piece, 100_000 / piece.Length)));
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{piece}: {watch.Elapsed}");
         }
@@ -350,7 +351,7 @@ public class MaskedKnownNamesTests
         ];
         foreach (var text in texts)
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var sw = WorkClock.StartNew();
             var masked = m.Mask(text);
             Assert.DoesNotContain("popescu", masked);
             Assert.True(sw.Elapsed < TimeSpan.FromSeconds(15), $"{text[..20]}…: {sw.Elapsed}");                    // under a second each on an idle machine

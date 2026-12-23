@@ -4,6 +4,7 @@ using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Acquisition;
 using LogAnalyzer.Dfir.Windows.Investigation;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -32,7 +33,7 @@ public sealed class HostileRuleTests : IDisposable
     {
         foreach (var n in new[] { 33, 100_000 })
         {
-            var clock = Stopwatch.StartNew();
+            var clock = WorkClock.StartNew();
             Assert.Throws<FormatException>(() => SigmaLite.Load(("r.yml", Sigma(Repeat(open, n) + "sel" + Repeat(close, n)))));
             Assert.Throws<FormatException>(() => YaraLite.Parse(Yara(Repeat(open, n) + "$a" + Repeat(close, n))));
             Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), clock.Elapsed.ToString());
@@ -100,7 +101,7 @@ public sealed class HostileRuleTests : IDisposable
         File.WriteAllText(csv, "type,value\npath," + Repeat("*a", 40) + "*b\n");
         var ioc = IocMatcher.LoadCsv(csv);
         var e = new TimelineEvent { Path = "C:\\" + new string('a', 20_000), EvidenceId = "E1", Source = "x", Summary = "", Time = default! };
-        var clock = Stopwatch.StartNew();
+        var clock = WorkClock.StartNew();
         Assert.Empty(ioc.MatchEvents([e]).ToList());
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), clock.Elapsed.ToString());
         File.WriteAllText(csv, "type,value\npath," + new string('a', 2000) + "\n");

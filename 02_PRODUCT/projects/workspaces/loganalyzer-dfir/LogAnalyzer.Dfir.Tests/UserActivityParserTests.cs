@@ -7,6 +7,7 @@ using LogAnalyzer.Dfir.Parsing;
 using LogAnalyzer.Dfir.Tests.Synthetic;
 using LogAnalyzer.Dfir.Windows.Investigation;
 using LogAnalyzer.Dfir.Windows.Parsers;
+using LogAnalyzer.Testing;
 using Xunit;
 using static LogAnalyzer.Dfir.Tests.Synthetic.ShellItemBuilder;
 
@@ -333,7 +334,7 @@ public sealed class UserActivityParserTests : IDisposable
         var p = Path.Combine(_dir, "UsrClass.dat");
         File.WriteAllBytes(p, hive);
 
-        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var sw = WorkClock.StartNew();
         var (r, s) = RunUsrClass(p);
         sw.Stop();
 

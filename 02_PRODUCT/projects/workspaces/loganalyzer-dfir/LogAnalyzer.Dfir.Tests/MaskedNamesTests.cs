@@ -1,6 +1,7 @@
 using System.Text;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Privacy;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -274,7 +275,7 @@ public class MaskedNamesTests
             _ => $"Folderul C:\\Users\\ion.{Word(i % 2000)} a fost șters de {Word(3000 + i % 2000)}",
         }).ToList();
         m.Mask("încălzire");
-        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var sw = WorkClock.StartNew();
         var masked = texts.Select(m.Mask).ToList();
         sw.Stop();
         Assert.DoesNotContain(masked, t => t.Contains("escu") || t.Contains("PC-") || t.Contains("AB77") || t == PiiMasker.NotChecked);

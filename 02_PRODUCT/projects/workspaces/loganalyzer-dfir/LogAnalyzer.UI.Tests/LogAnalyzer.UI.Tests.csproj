@@ -23,5 +23,7 @@
     <!-- The application project needs Windows to run, so its plain services are compiled here from the files the application ships. -->
     <Compile Include="..\LogAnalyzer.App\Services\ChainOfCustodyService.cs;..\LogAnalyzer.App\Services\EvidenceIntakeService.cs;..\LogAnalyzer.App\Services\SecurePathService.cs"
              Link="Services\%(Filename)%(Extension)" />
+    <!-- The clock that counts the work of a test, not its waiting. -->
+    <Compile Include="..\LogAnalyzer.Dfir.Tests\WorkClock.cs" Link="WorkClock.cs" />
   </ItemGroup>
 </Project>

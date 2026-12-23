@@ -1,6 +1,7 @@
 using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Network;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -172,7 +173,7 @@ public sealed class CorrelationAndNetworkReviewTests : IDisposable
         Assert.Contains(r.Gaps, g => g.Reason.Contains("limita"));
 
         var scan = Enumerable.Range(0, 150_000).Select(h => Zeek(h * 0.0004, "10.66.0.50", 1024 + h % 60000, $"10.{h / 65536 % 256}.{h / 256 % 256}.{h % 256 + 1}", 445)).ToList();
-        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var sw = WorkClock.StartNew();
         Assert.Contains(NetworkHeuristics.Run(scan, NextId).Findings, x => x.RuleId == "NET-SCAN");
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(20), $"{sw.Elapsed}");
     }

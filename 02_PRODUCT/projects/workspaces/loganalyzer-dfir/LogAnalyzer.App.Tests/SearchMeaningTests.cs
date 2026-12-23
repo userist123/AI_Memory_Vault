@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Infrastructure.Services;
+using LogAnalyzer.Testing;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -301,7 +302,7 @@ public sealed class SearchMeaningTests(ITestOutputHelper output) : IDisposable
             {
                 var db = new DatabaseService(_dir, Key);
                 db.GetEventsCount(null!, null!, null!);
-                var clock = Stopwatch.StartNew();
+                var clock = WorkClock.StartNew();
                 Assert.Equal(found, db.GetEventsCount(text, null!, null!));
                 if (clock.Elapsed < best) best = clock.Elapsed;
             }

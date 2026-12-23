@@ -1,5 +1,5 @@
 # todo-claude-loganalyzer-mvp
-STATUS: IN_PROGRESS        UPDATED: 2026-12-23T18:35:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-23T19:55:00Z
 TASK: owner order 2026-12-21: bring LogAnalyzer to a sellable MVP (protected, working, installable, documented); on 2026-12-22 he asked for heavy commands in Rust,
 a research of what each component lacks, a check of menu and options, and many parallel agents, with a pause whenever the 5-hour usage limit is hit.
 BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open), stacked on claude/loganalyzer-f1f3-hg585 (PR #370, not yet in main)    BASE: e0f756996
@@ -26,8 +26,10 @@ BRANCH / PR: claude/project-thread-bp7mme / PR #446 (open), stacked on claude/lo
 ## Verification
 - Windows CI on 1940a0306: all green (build and all tests, three packages with install, self-test and uninstall, demonstration, customer run in the three editions,
   engine). The run on the last commit of the branch decides for the delivered packages.
-- Measured on Windows Server 2025, 4 processors, 150,000 events (64 MB): import 49 s to 7.1-9.3 s (9.3 with the new database library); the window frozen at a search 3.8 s to 0.0 s; engine against the
+- Measured on Windows Server 2025, 4 processors, 150,000 events (64 MB): import 49 s to 7.1-10.1 s (six runs; 9.3 and 10.1 with the new database library); the window frozen at a search 3.8 s to 0.0 s; engine against the
   Windows reader: 128 logs, 74,250 of 74,250 records identical; Security log of 15,579 records 0.04 s against 0.79 s.
+- Two speed tests failed once on Windows (811b158d3): the build machine was thirty times slower for a moment and the tests counted the waiting too. The tests that limit
+  pure computation now use `LogAnalyzer.Dfir.Tests/WorkClock.cs` (processor time of the thread); under 40 busy loops the old clock failed 9 of 44, the new one none.
 - Linux: the touched classes run at every merge; no failure outside the lists that need Windows. The truth is the Windows CI.
 - `Dependency audit` is red because of npm lock files of other projects; red on main too since 2026-12-14. Not part of this work.
 

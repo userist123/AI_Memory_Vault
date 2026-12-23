@@ -1,5 +1,6 @@
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.UI.Tests
@@ -43,7 +44,7 @@ namespace LogAnalyzer.UI.Tests
             var events = new List<ParsedEvent>();
             for (int i = 0; i < 16000; i++) events.Add(Logon(4625, Start.AddMilliseconds(i), address: "10.0.0.8"));
             for (int i = 0; i < 16000; i++) events.Add(Logon(4624, Start.AddMilliseconds(16000 + i)));
-            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var watch = WorkClock.StartNew();
             Assert.Empty(new SigmaCorrelationEngine().CorrelateEvents(events));
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
         }

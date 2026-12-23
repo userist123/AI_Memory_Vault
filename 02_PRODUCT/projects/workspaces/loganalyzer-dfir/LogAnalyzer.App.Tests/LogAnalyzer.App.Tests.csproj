@@ -30,5 +30,7 @@
     <!-- The window-free rules of the License Manager (the seller's tool; no application references it). -->
     <Compile Include="..\LogAnalyzer.LicenseManager\LicenseIssue.cs" Link="LicenseManager\LicenseIssue.cs" />
     <Compile Include="..\LogAnalyzer.LicenseManager\LicenseLedger.cs" Link="LicenseManager\LicenseLedger.cs" />
+    <!-- The clock that counts the work of a test, not its waiting. -->
+    <Compile Include="..\LogAnalyzer.Dfir.Tests\WorkClock.cs" Link="WorkClock.cs" />
   </ItemGroup>
 </Project>

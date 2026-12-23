@@ -4,6 +4,7 @@ using LogAnalyzer.Dfir.Compliance;
 using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Policy;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -47,7 +48,7 @@ public sealed class SafeYamlTests
     [MemberData(nameof(Hostile), DisableDiscoveryEnumeration = true)]
     public void A_hostile_text_is_refused_fast_with_a_FormatException(string what, string yaml)
     {
-        var clock = Stopwatch.StartNew();
+        var clock = WorkClock.StartNew();
         var ex = Assert.Throws<FormatException>(() => SafeYaml.Load(yaml, SafeYamlLimits.Rule, "regula.yml"));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"{what}: {clock.Elapsed}");
         Assert.StartsWith("regula.yml", ex.Message);

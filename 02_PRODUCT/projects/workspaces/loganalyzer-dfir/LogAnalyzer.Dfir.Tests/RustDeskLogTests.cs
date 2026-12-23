@@ -5,6 +5,7 @@ using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Parsing;
 using LogAnalyzer.Dfir.RemoteTools;
 using LogAnalyzer.Dfir.Windows.Investigation;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -169,7 +170,7 @@ public sealed class RustDeskLogTests : IDisposable
     {
         var sb = new StringBuilder();
         for (int i = 0; i < 10_000; i++) sb.Append(Wr($"{8 + i / 3600:00}:{i / 60 % 60:00}:{i % 60:00}.000000", $"File: C:\\Users\\TEST-user\\Desktop\\f{i}.txt"));
-        var w = Stopwatch.StartNew();
+        var w = WorkClock.StartNew();
         var (r, e) = RunText(sb.ToString());
         w.Stop();
         Assert.Equal(10_000, r.Records);
@@ -471,7 +472,7 @@ public sealed class RustDeskLogTests : IDisposable
             sb.Append(Close($"{h:00}:{m:00}:{s:00}.500000", (1000 + i).ToString()));
             sb.Append(Loop($"{h:00}:{m:00}:{s:00}.600000", (1000 + i).ToString()));
         }
-        var sw = Stopwatch.StartNew();
+        var sw = WorkClock.StartNew();
         var (r, e) = RunText(sb.ToString());
         sw.Stop();
         Assert.Equal(2000, r.Records);
@@ -486,7 +487,7 @@ public sealed class RustDeskLogTests : IDisposable
         var sb = new StringBuilder();
         for (int i = 0; i < 2000; i++) sb.Append(Open($"08:{(i / 60) % 60:00}:{i % 60:00}.000000", (5000 + i).ToString(), "192.0.2.1:1000"));
         sb.Append(Wake("09:59:00.000000", "true"));                              // 64 partner sessions open: ambiguous, never attached
-        var sw = Stopwatch.StartNew();
+        var sw = WorkClock.StartNew();
         var (r, e) = RunText(sb.ToString());
         sw.Stop();
         Assert.Equal(2000, r.Records);

@@ -5,6 +5,7 @@ using LogAnalyzer.Core.Services;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -574,7 +575,7 @@ public sealed class ProtectionCommandsTableTests
     {
         var text = string.Concat(Enumerable.Repeat(Text(unit), 32_000 / unit.Length));
         var unread = new List<TimelineEvent>();
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var watch = WorkClock.StartNew();
         Correlation.Run([Logged(text).Single().Investigation], unread: unread);
         Assert.True(watch.ElapsedMilliseconds < 2000, watch.Elapsed.ToString());
         if (counted is { } expected) Assert.Equal(expected ? 1 : 0, unread.Count);

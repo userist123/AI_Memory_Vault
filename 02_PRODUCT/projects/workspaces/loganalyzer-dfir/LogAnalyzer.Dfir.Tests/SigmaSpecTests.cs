@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Testing;
 using Xunit;
 
 namespace LogAnalyzer.Dfir.Tests;
@@ -89,7 +90,7 @@ public sealed class SigmaSpecTests
     {
         var value = new string('a', 16 * 1024 * 1024);
         var pattern = string.Concat(Enumerable.Repeat("a*", 1000)) + "b";
-        var clock = Stopwatch.StartNew();
+        var clock = WorkClock.StartNew();
         Assert.False(Hits($"F: '{pattern}'", E(("F", value))));
         Assert.True(Hits($"F|contains: '{pattern[..^1]}'", E(("F", value))));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), clock.Elapsed.ToString());
@@ -198,7 +199,7 @@ public sealed class YaraTextTests
         var text = start + string.Concat(Enumerable.Repeat(filler, (YaraLite.MaxTextChars - 64) / Math.Max(1, filler.Length)));
         if (filler.Length == 0) text = string.Concat(Enumerable.Repeat(start, 500_000));
         if (start.Contains('{')) text += "x condition: zz }";
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var clock = WorkClock.StartNew();
         Assert.Throws<FormatException>(() => YaraLite.Parse(text));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), clock.Elapsed.ToString());
     }

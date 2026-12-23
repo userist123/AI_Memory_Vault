@@ -8,6 +8,7 @@ using LogAnalyzer.Core.Services;
 using LogAnalyzer.Core.Services.Details;
 using LogAnalyzer.Core.Services.Network;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Testing;
 using Xunit;
 using static LogAnalyzer.UI.Tests.WindowsEvents;
 
@@ -387,7 +388,7 @@ namespace LogAnalyzer.UI.Tests
         {
             static string Of(string words) => string.Concat(Enumerable.Repeat(words, 32000 / words.Length));
             string spaces = Of(" "), lines = Of("\n");
-            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var watch = WorkClock.StartNew();
             ParsedEvent[] events =
             [
                 Script(Of("DownloadString ")), Script(Of("iwr ")), Script(Of("iwr -OutFile a ")), Script($"DownloadFile({spaces}x"), Script($"'a','b','c'; &{spaces}x"),

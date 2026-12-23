@@ -1,5 +1,6 @@
 ﻿using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Testing;
 using Xunit;
 using static LogAnalyzer.Dfir.Tests.W11;
 
@@ -119,7 +120,7 @@ public class A4FindingTests
                 events.Add(new TimelineEvent { Time = Timestamp.FromUtc(created.AddSeconds(i * 20 + n), "", "t"), Source = "USN", EvidenceId = "U", Locator = $"u{i}-{n}", Summary = "t",
                     Fields = new Dictionary<string, string> { ["FileId"] = id, ["Usn"] = (i * 10 + n).ToString(), ["Reason"] = reason, ["FileName"] = $"f{i}.exe", ["ParentFileId"] = "0x5" } });
         }
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var watch = WorkClock.StartNew();
         var found = NtfsTimestomp.Detect(events);
         Assert.Equal(4000, found.Count);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), watch.Elapsed.ToString());
