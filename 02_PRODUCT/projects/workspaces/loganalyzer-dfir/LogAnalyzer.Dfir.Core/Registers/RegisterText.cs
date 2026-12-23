@@ -22,10 +22,12 @@ public static class RegisterText
         catch (DecoderFallbackException) when (!bom)
         {
             encoding = "Windows-1250 (Europa Centrală)";
-            return CodePagesEncodingProvider.Instance.GetEncoding(1250)!.GetString(b);
+            // 1250 has no ș and ț with comma below: an Excel that saves in it writes „?” in their place, so a „?” inside a word is a lost letter
+            return System.Text.RegularExpressions.Regex.Replace(CodePagesEncodingProvider.Instance.GetEncoding(1250)!.GetString(b), @"(?<=\p{L})\?|\?(?=\p{L})", "\uFFFD");
         }
         catch (DecoderFallbackException)
         {
+            encoding = "UTF-8";
             return Encoding.UTF8.GetString(b[3..]);   // says it is UTF-8 and is damaged: the damaged characters are refused row by row
         }
     }

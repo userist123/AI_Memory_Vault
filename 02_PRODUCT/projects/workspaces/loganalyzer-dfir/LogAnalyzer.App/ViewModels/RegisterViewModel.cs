@@ -376,16 +376,13 @@ namespace LogAnalyzer.UI.ViewModels
             if (dlg.ShowDialog() != true) return;
             try
             {
-                if (LogAnalyzer.UI.Services.ExportAudit.Run(LogAnalyzer.UI.Services.ExportAudit.LiveCaseId, "csv-registru-gol", 0, dlg.FileName, () => WriteEmptyCsv(dlg.FileName)) is { } refused)
+                if (LogAnalyzer.UI.Services.ExportAudit.Run(LogAnalyzer.UI.Services.ExportAudit.LiveCaseId, "csv-registru-gol", 0, dlg.FileName,
+                        () => File.WriteAllText(dlg.FileName, RegisterImport.EmptyCsv(_register, LogAnalyzer.UI.Views.ColumnLabels.For), new System.Text.UTF8Encoding(true))) is { } refused)
                 { Status = refused; return; }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = "Fișierul nu a putut fi scris: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex); return; }
             Status = $"Fișierul gol a fost scris în {dlg.FileName}. Completați câte un rând pentru fiecare înregistrare, apoi „Importă CSV…”; linia care începe cu „{RegisterImport.ExampleMark}” nu se importă.";
         }
-
-        /// <summary>UTF-8 with BOM, so that Excel shows the diacritics.</summary>
-        internal void WriteEmptyCsv(string path) =>
-            File.WriteAllText(path, RegisterImport.EmptyCsv(_register, LogAnalyzer.UI.Views.ColumnLabels.For), new System.Text.UTF8Encoding(true));
 
         private void Paste()
         {
@@ -449,7 +446,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var unit = LogAnalyzer.Dfir.Registers.StationName.Parse(Environment.MachineName).UnitCode;
             var c = LogAnalyzer.Dfir.Registers.RegisterAutoFill.MergeMedia(register, observed.Cast<LogAnalyzer.Dfir.Registers.ObservedMedium>(), unit, DateTimeOffset.UtcNow);
-            return $"Preluat de pe stație: {c.Added} medii noi, {c.AlreadyPresent} erau deja în registru. Salvați ca să păstrați.";
+            return $"Preluat de pe stație: {LogAnalyzer.Dfir.Language.RoText.Count(c.Added, "mediu nou", "medii noi")}; deja în registru: {c.AlreadyPresent}. Salvați ca să păstrați.";
         }
 
         public override string Hint =>
@@ -477,7 +474,7 @@ namespace LogAnalyzer.UI.ViewModels
         protected override string MergeObserved(UpdateRegister register, System.Collections.Generic.IReadOnlyList<object> observed)
         {
             var c = register.MergeInstalled(observed.Cast<LogAnalyzer.Dfir.Windows.Audit.InstalledUpdateFact>().Select(u => (u.HotFixId, u.InstalledOn)));
-            return $"Preluat de pe stație: {c.Added} actualizări Windows noi, {c.AlreadyPresent} erau deja în registru. Completați proveniența și cine a adus suportul, apoi salvați.";
+            return $"Preluat de pe stație: {LogAnalyzer.Dfir.Language.RoText.Count(c.Added, "actualizare Windows nouă", "actualizări Windows noi")}; deja în registru: {c.AlreadyPresent}. Completați proveniența și cine a adus suportul, apoi salvați.";
         }
 
         public override string Hint =>
@@ -573,7 +570,7 @@ namespace LogAnalyzer.UI.ViewModels
         protected override string MergeObserved(UsersRegister register, System.Collections.Generic.IReadOnlyList<object> observed)
         {
             var c = LogAnalyzer.Dfir.Registers.RegisterAutoFill.MergeUsers(register, observed.Cast<LogAnalyzer.Dfir.Registers.ObservedAccount>(), DateTimeOffset.UtcNow);
-            return $"Preluat de pe stație: {c.Added} conturi noi, {c.AlreadyPresent} erau deja în registru. Salvați ca să păstrați.";
+            return $"Preluat de pe stație: {LogAnalyzer.Dfir.Language.RoText.Count(c.Added, "cont nou", "conturi noi")}; deja în registru: {c.AlreadyPresent}. Salvați ca să păstrați.";
         }
 
         // the stored sentence starts in lower case (it is a pinned constant of the register); on screen it is a subtitle and starts with a capital

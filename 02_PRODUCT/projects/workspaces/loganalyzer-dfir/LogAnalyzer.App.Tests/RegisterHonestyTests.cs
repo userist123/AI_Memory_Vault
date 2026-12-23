@@ -44,7 +44,7 @@ public sealed class RegisterHonestyTests : IDisposable
     [InlineData(1200)]
     public void A_csv_keeps_the_romanian_names_in_every_encoding_excel_writes(int codePage)
     {
-        const string name = "Ștefănescu Țuțu Mărgineanu Bălan";
+        var name = codePage == 1250 ? "Ştefănescu Ţuţu Mărgineanu Bălan" : "Ștefănescu Țuțu Mărgineanu Bălan";   // 1250 holds only the cedilla forms
         var encoding = codePage == 1250 ? CodePagesEncodingProvider.Instance.GetEncoding(1250)! : codePage == 1200 ? Encoding.Unicode : new UTF8Encoding(false);
         var csv = Path.Combine(_dir, "oameni.csv");
         File.WriteAllBytes(csv, [.. (codePage == 1200 ? encoding.GetPreamble() : []), .. encoding.GetBytes($"Persoana;Conturi\n{name};ion\n")]);
@@ -52,6 +52,14 @@ public sealed class RegisterHonestyTests : IDisposable
         vm.ImportFile(csv);
         Assert.Equal(name, vm.Rows()[0][0]);
         Assert.Contains(codePage == 1250 ? "citit ca Windows-1250" : codePage == 1200 ? "citit ca UTF-16" : "citit ca UTF-8", vm.Status);
+    }
+
+    [Fact]
+    public void A_letter_that_excel_itself_lost_refuses_the_row()
+    {
+        var text = RegisterText.Decode(CodePagesEncodingProvider.Instance.GetEncoding(1250)!.GetBytes("Ion Popescu;ion\nȘtefan Moț;stefan\nBălan;b"), out _);
+        var r = RegisterImport.Text(new UsersRegister(), text);
+        Assert.Equal((2, 1), (r.RowsAccepted, r.RowsRejected));
     }
 
     [Fact]
@@ -91,7 +99,7 @@ public sealed class RegisterHonestyTests : IDisposable
     {
         var vm = Users();
         var path = Path.Combine(_dir, "gol.csv");
-        vm.WriteEmptyCsv(path);
+        File.WriteAllText(path, RegisterImport.EmptyCsv(new UsersRegister(), LogAnalyzer.UI.Views.ColumnLabels.For), new UTF8Encoding(true));
         var text = File.ReadAllText(path);
         foreach (var c in UsersRegister.ColumnNames) Assert.Contains(LogAnalyzer.UI.Views.ColumnLabels.For(c), text);
         vm.Confirm = q => throw new InvalidOperationException(q);
