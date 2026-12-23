@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
 
 namespace LogAnalyzer.Dfir.AI;
 
@@ -56,13 +57,14 @@ public static class EvidenceReasoner
         var byLocator = timeline.GroupBy(e => (e.EvidenceId, e.Locator)).ToDictionary(g => g.Key, g => g.First());
         var items = new List<CatalogItem>();
         int omitted = 0, e = 0, g = 0;
-        static string Cut(string s, int n) { s = s.ReplaceLineEndings(" "); return s.Length <= n ? s : s[..n] + "…"; }
+        // no password reaches the model or the page that shows its answer; it is hidden before the cut, which could leave the first half of it
+        static string Cut(string s, int n) { s = SecretMask.Apply(s).ReplaceLineEndings(" "); return s.Length <= n ? s : s[..n] + "…"; }
 
         foreach (var f in findings.OrderByDescending(f => f.Severity).ThenByDescending(f => f.Confidence))
         {
             if (items.Count >= maxItems) { omitted++; continue; }
             items.Add(new CatalogItem(f.FindingId, "finding",
-                $"{f.RuleId} [{f.Severity}, {f.Classification.ToSpec()}, încredere {f.Confidence.ToSpec()}] {f.Title}. {Cut(f.Description, 600)}" +
+                $"{f.RuleId} [{f.Severity}, {f.Classification.ToSpec()}, încredere {f.Confidence.ToSpec()}] {SecretMask.Apply(f.Title)}. {Cut(f.Description, 600)}" +
                 (f.FirstSeenUtc is { } t ? $" (de la {t:yyyy-MM-ddTHH:mm:ssZ})" : "") + (f.MitreTechniqueId.Length > 0 ? $" ATT&CK {f.MitreTechniqueId}." : ""),
                 f.SupportingEvidence));
             foreach (var r in f.SupportingEvidence.Take(4))
@@ -70,7 +72,7 @@ public static class EvidenceReasoner
                 if (!byLocator.TryGetValue((r.EvidenceId, r.Locator), out var ev) || items.Any(i => i.Kind == "event" && i.Evidence[0] == r)) continue;
                 if (items.Count >= maxItems) { omitted++; continue; }
                 items.Add(new CatalogItem($"E{++e}", "event",
-                    $"{ev.Source} {ev.EventId} la {ev.Time.UtcIso} ({ev.TimeSemantics}): {Cut(ev.Summary, 300)}" + (ev.Path.Length > 0 ? $" Cale: {ev.Path}." : ""), [r]));
+                    $"{ev.Source} {ev.EventId} la {ev.Time.UtcIso} ({ev.TimeSemantics}): {Cut(ev.Summary, 300)}" + (ev.Path.Length > 0 ? $" Cale: {SecretMask.Apply(ev.Path)}." : ""), [r]));
             }
         }
         foreach (var a in antiForensics.Where(a => a.Result == AntiForensicResult.Detected))

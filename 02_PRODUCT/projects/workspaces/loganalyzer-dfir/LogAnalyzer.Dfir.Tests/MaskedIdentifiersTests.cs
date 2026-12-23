@@ -121,7 +121,7 @@ public class MaskedIdentifiersTests
     [InlineData("captura_10.0.0.5.pcap", "captura_IP-1.pcap")]
     [InlineData("export_ana.pop@firma.example_2026.eml", "email-1@mascat.invalid_2026.eml")]
     [InlineData("jurnal_srv7.dep.example.org-20261222.log", null)]
-    [InlineData("popescului și popescu1", "popescului și popescu1")]
+    [InlineData("popescului și popescu1", "popescului și Utilizator-1_1")]
     public void A_name_joined_to_other_words_is_masked_too_but_never_inside_a_longer_word(string text, string? expected)
     {
         var masked = new PiiMasker().KnownHost("PC01").KnownUser("popescu").Mask(text);

@@ -99,7 +99,8 @@ public static partial class ControlEvaluator
             "Comparați comenzile neconfirmate cu ce a rulat operatorul aplicației la acea oră; o comandă pe care nimeni nu o poate explica este tratată ca activitate străină.");
     }
 
+    // the password first, the cut after it: a cut can leave the first half of a password in a text that no longer reads like one
     private static string OwnText(LogFact l) => l.Id == 4104 && l.Channel == PowerShellChannel
-        ? $"bloc de script {Shorten(V(l, "ScriptBlockText"), 80)}"
-        : $"{V(l, l.Channel == SysmonChannel ? "Image" : "NewProcessName")} {Shorten(V(l, "CommandLine"), 160)}".Trim();
+        ? $"bloc de script {Shorten(LogAnalyzer.Dfir.Privacy.SecretMask.Apply(V(l, "ScriptBlockText")), 80)}"
+        : $"{V(l, l.Channel == SysmonChannel ? "Image" : "NewProcessName")} {Shorten(LogAnalyzer.Dfir.Privacy.SecretMask.Apply(V(l, "CommandLine")), 160)}".Trim();
 }
