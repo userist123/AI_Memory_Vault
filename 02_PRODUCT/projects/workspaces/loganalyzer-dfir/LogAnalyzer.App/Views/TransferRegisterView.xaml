@@ -214,7 +214,16 @@
                     <TextBlock Text="{Binding VerifySummary}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,4"/>
                     <ItemsControl ItemsSource="{Binding VerifyResults}" MaxHeight="150" AutomationProperties.Name="Rezultatul verificării după conținut">
                         <ItemsControl.Template><ControlTemplate><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></ControlTemplate></ItemsControl.Template>
-                        <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,2" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
+                        <ItemsControl.ItemTemplate><DataTemplate>
+                            <!-- T6-26: the word of the result is in the text; the colour and the weight only add to it -->
+                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,2" FontSize="12">
+                                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/><Setter Property="FontWeight" Value="SemiBold"/><Style.Triggers>
+                                    <DataTrigger Binding="{Binding Status}" Value="Identical"><Setter Property="Foreground" Value="{StaticResource SuccessBrush}"/><Setter Property="FontWeight" Value="Normal"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="DifferentContent"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="NotFound"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/></DataTrigger>
+                                </Style.Triggers></Style></TextBlock.Style>
+                            </TextBlock>
+                        </DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <ItemsControl ItemsSource="{Binding VerifyUnlisted}" MaxHeight="100" AutomationProperties.Name="Fișiere de pe suport care nu apar în niciun transfer">
                         <ItemsControl.Template><ControlTemplate><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></ControlTemplate></ItemsControl.Template>

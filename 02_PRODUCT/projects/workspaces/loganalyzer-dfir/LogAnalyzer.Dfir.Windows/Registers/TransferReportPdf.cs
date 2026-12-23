@@ -23,7 +23,7 @@ public static class TransferReportPdf
 
     public static void Write(string path, TransferRegister register, IReadOnlyList<TransferFinding> findings, ReportHeaderProfile header, string marking, bool isolated,
                              DateTime? from = null, DateTime? to = null, TransferVerification? verification = null, LogAnalyzer.Dfir.Case.PreReportCheck? preCheck = null,
-                             TransferIntegrity? integrity = null)
+                             TransferIntegrity? integrity = null, string? station = null)
     {
         QuestPDF.Settings.License = LicenseType.Community;
         // F2: the declared SHA-256 are re-verified on the medium just before the report (null = do it now from the last content verification).
@@ -31,9 +31,14 @@ public static class TransferReportPdf
         var integrityLine = integrity is null ? "Potrivirea fișierului registrului cu jurnalul de audit NU a fost verificată în această tipăritură."
             : (integrity.Sha256.Length > 0 ? $"SHA-256 al fișierului registrului: {integrity.Sha256}. " : "") + integrity.Text;
         TextObserver.Value?.Invoke(integrityLine);
-        PrintedLines.Value?.Invoke(pre.Line);
+        var preLine = TransferReportLine.Of(pre, verification);
+        PrintedLines.Value?.Invoke(preLine);
         var rows = register.Rows.Where(r => !TransferRegister.TryDateTime(r.DateTime, out var d) || ((from is null || d >= from) && (to is null || d <= to)))
                                 .OrderBy(r => r.DateTime, StringComparer.Ordinal).ToList();
+        var generated = $"Generat {LogAnalyzer.Dfir.Language.StationClock.Romanian(DateTimeOffset.UtcNow, "yyyy-MM-dd HH:mm")}, ora României, pe {Environment.MachineName} · {LogAnalyzer.Dfir.Language.RoText.Count(rows.Count, "înregistrare", "înregistrări")}" +
+                        (from is not null || to is not null ? $" · perioada {from:yyyy-MM-dd} – {to:yyyy-MM-dd}" : "") +
+                        $" · {station ?? (isolated ? "stație izolată (fără rețea)" : "stație conectată")}";
+        TextObserver.Value?.Invoke(generated);
         foreach (var r in rows)
         {
             TextObserver.Value?.Invoke($"{r.RegistrationNumber} {register.StateOf(r)} | {(r.Copies.Trim().Length > 0 ? r.Copies.Trim() : "1")} | {r.Notes}");
@@ -50,9 +55,7 @@ public static class TransferReportPdf
                 if (header.Unit.Length > 0) h.Item().AlignCenter().Text(header.Unit).Bold().FontSize(11);
                 if (header.Structure.Length > 0) h.Item().AlignCenter().Text(header.Structure).FontSize(9);
                 h.Item().AlignCenter().Text("REGISTRUL DE EVIDENȚĂ A TRANSFERURILOR DE DATE PE MEDII DE STOCARE").Bold().FontSize(12);
-                h.Item().AlignCenter().Text($"Generat {DateTime.Now:yyyy-MM-dd HH:mm} pe {Environment.MachineName} · {LogAnalyzer.Dfir.Language.RoText.Count(rows.Count, "înregistrare", "înregistrări")}" +
-                                            (from is not null || to is not null ? $" · perioada {from:yyyy-MM-dd} – {to:yyyy-MM-dd}" : "") +
-                                            $" · {(isolated ? "stație izolată (fără rețea)" : "stație conectată")}").FontSize(7.5f).FontColor("#4b5563");
+                h.Item().AlignCenter().Text(generated).FontSize(7.5f).FontColor("#4b5563");
                 foreach (var f in header.ExtraFields.Where(f => f.Label.Length > 0)) h.Item().AlignCenter().Text($"{f.Label}: {f.Value}").FontSize(7.5f);
                 h.Item().PaddingTop(4).LineHorizontal(1).LineColor("#111827");
             });
@@ -60,7 +63,7 @@ public static class TransferReportPdf
             {
                 col.Spacing(6);
                 col.Item().Text(integrityLine).Bold().FontSize(8).FontColor(integrity is { Confirmed: true } ? "#374151" : "#b91c1c");
-                col.Item().Text(pre.Line).Bold().FontSize(8).FontColor(pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable && !pre.Partial && pre.Unverified == 0 ? "#065f46" : "#78350f");
+                col.Item().Text(preLine).Bold().FontSize(8).FontColor(pre.BlocksConfirmed ? "#b91c1c" : pre.Applicable && !pre.Partial && pre.Unverified == 0 ? "#065f46" : "#78350f");
 
                 // the checks stand before the table, so that the signatures close the register itself
                 col.Item().Text("Verificări automate").Bold().FontSize(9.5f);
@@ -167,6 +170,14 @@ public static class TransferReportPdf
             ReportFooter.Compose(page.Footer(), "transfers", $"LogAnalyzer {DfirInfo.ApplicationVersion}", null, LogAnalyzer.Dfir.Reporting.MarkingText.Line(marking));
         })).GeneratePdf(path);
     }
+
+    /// <summary>What the head says the station is, by its edition (the posture it was built for).</summary>
+    public static string StationKind(LogAnalyzer.Core.Services.Edition.StationPosture posture) => posture switch
+    {
+        LogAnalyzer.Core.Services.Edition.StationPosture.Standalone => "stație izolată (fără rețea)",
+        LogAnalyzer.Core.Services.Edition.StationPosture.IsolatedNetwork => "rețea izolată (fără internet)",
+        _ => "stație conectată",
+    };
 
     /// <summary>One line per file with its own SHA-256; when the two lists of a row do not pair up, both are printed as they are and that is said.</summary>
     public static List<string> FileLines(TransferRow r)

@@ -73,7 +73,7 @@ public sealed class OneClockInTextsTests : IDisposable
     {
         var root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "LogAnalyzer.slnx"))) root = Path.GetDirectoryName(root)!;
-        var clock = new Regex(@"ToLocalTime\(|\.LocalDateTime\b|TimeZoneInfo\.Local\b|DateTime(Offset)?\.Now:(HH|dd\.MM\.yyyy HH)");
+        var clock = new Regex(@"ToLocalTime\(|\.LocalDateTime\b|TimeZoneInfo\.Local\b|DateTime(Offset)?\.Now:(HH|dd\.MM\.yyyy HH|yyyy-MM-dd HH)|DateTime(Offset)?\.Now\.ToString\(""(yyyy-MM-dd |dd\.MM\.yyyy )?HH");
         var found = new[] { "LogAnalyzer.App", "LogAnalyzer.Core", "LogAnalyzer.Dfir.Core", "LogAnalyzer.Dfir.Windows" }
             .SelectMany(p => Directory.EnumerateFiles(Path.Combine(root, p), "*.cs", SearchOption.AllDirectories))
             .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(d => d is "bin" or "obj") && !Allowed.ContainsKey(Path.GetFileName(f)))

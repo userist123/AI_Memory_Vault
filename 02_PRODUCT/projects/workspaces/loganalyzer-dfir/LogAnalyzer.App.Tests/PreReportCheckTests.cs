@@ -128,7 +128,7 @@ public sealed class PreReportCheckTests : IDisposable
         TransferReportPdf.PrintedLines.Value = l => printed.Add(l);
         TransferReportPdf.Write(Path.Combine(_k.Dir, "t.pdf"), new TransferRegister { Rows = [row] }, [], new LogAnalyzer.Dfir.Reporting.ReportHeaderProfile(), "", true, verification: v);
         var line = Assert.Single(printed);
-        Assert.Contains("1 OK · 1 modificate · 0 lipsă", line);   // doc2 is still there under its name, with another SHA-256
+        Assert.Contains("identice 1; cu conținut diferit 1; negăsite 0", line);   // doc2 is still there under its name, with another SHA-256
     }
 
     [Fact]

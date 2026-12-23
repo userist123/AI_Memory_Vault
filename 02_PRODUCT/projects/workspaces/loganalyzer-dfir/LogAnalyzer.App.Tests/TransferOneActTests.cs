@@ -39,3 +39,16 @@ public sealed class TransferOneActTests
         Assert.Contains("Classification = MediumLevel();", after);
     }
 }
+
+/// <summary>T6-30: the form names the person, not the account.</summary>
+public sealed class TransferPersonTests
+{
+    [Fact]
+    public void The_person_is_the_name_the_users_register_knows_for_the_account()
+    {
+        using var nobody = LogAnalyzer.Dfir.Auth.OperatorIdentity.Scope(null, false);
+        var users = new UsersRegister { Rows = [new UserRow { Person = "Ion Popescu", Accounts = LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified }] };
+        Assert.Equal("Ion Popescu", TransferViewModel.DefaultPerson(users));
+        Assert.Equal(LogAnalyzer.Dfir.Auth.OperatorIdentity.WhoDomainQualified, TransferViewModel.DefaultPerson(new UsersRegister()));
+    }
+}
