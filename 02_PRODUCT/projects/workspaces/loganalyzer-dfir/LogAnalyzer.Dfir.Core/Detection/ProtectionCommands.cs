@@ -335,7 +335,7 @@ public static class ProtectionCommands
         public Scan(string text)
         {
             _text = text;
-            _left = 500_000 + 5 * Math.Min(text.Length, MaxRead);
+            _left = 100_000 + 7 * Math.Min(text.Length, MaxRead);   // an ordinary script spends three times its length
         }
 
         private bool Spend(int work) => _left > 0 && (_left -= work) > 0;
@@ -372,7 +372,7 @@ public static class ProtectionCommands
         }
 
         /// <summary>How many names of commands the simple look stops at, and how much of a text it reads.</summary>
-        private int _looks = 10_000;
+        private int _looks = 3_000;
         private const int MaxLook = 2_000_000;
 
         /// <summary>
@@ -390,8 +390,9 @@ public static class ProtectionCommands
             for (int i = 0; i <= text.Length; i++)
             {
                 char c = i < text.Length ? text[i] : ' ';
-                if (c is '^' or '`' or '"' or '\'') continue;   // they stand in words only to hide them
-                if (!char.IsWhiteSpace(c) && c is not (';' or '|' or '&' or '(' or ')' or '{' or '}' or ',' or '<' or '>')) { if (from < 0) from = i; value.Append(c); continue; }
+                bool begins = c is '"' or '\'' && value.Length > 0 && value[^1] == '=';   // „$a='sc stop x'”: the text is not part of the word before it
+                if (c is '^' or '`' or '"' or '\'' && !begins) continue;   // they stand in words only to hide them
+                if (!begins && !char.IsWhiteSpace(c) && c is not (';' or '|' or '&' or '(' or ')' or '{' or '}' or ',' or '<' or '>')) { if (from < 0) from = i; value.Append(c); continue; }
                 if (from >= 0) words.Add((from, value.ToString()));
                 from = -1;
                 value.Clear();
@@ -423,6 +424,8 @@ public static class ProtectionCommands
             public readonly Dictionary<string, string> Files = new(StringComparer.OrdinalIgnoreCase);
             /// <summary>What each statement writes out, as far as it was asked for since <see cref="Files"/> last changed.</summary>
             public readonly Dictionary<Statement, List<string>> Written = [];
+            /// <summary>The files already run: all of them are written before the first one is, so a second run says the same.</summary>
+            public readonly HashSet<string> Ran = new(StringComparer.OrdinalIgnoreCase);
             public bool RunsUnknown;
 
             public void Give(string variable, Statement value)
@@ -518,6 +521,7 @@ public static class ProtectionCommands
             if (s.Words.Count == 0 || IsMention(s, shell)) return;
             RunsKept(s, scope, depth);
             var tried = new HashSet<string>(StringComparer.Ordinal);
+            int again = 0;
             for (int i = shell == Shell.Cmd ? AfterIf(s.Words) : 0; i < s.Words.Count; i++)
             {
                 var w = s.Words[i];
@@ -536,9 +540,9 @@ public static class ProtectionCommands
                     return;
                 }
                 if (shell == Shell.PowerShell && name is "start-process" or "saps" or "start") { StartProcess(s, i, scope, depth); return; }
-                // „start sc sc stop x”: a later word with the same name can be the command. It is read too, but it is paid for: a text that is nothing but names would ask for all the
-                // words after each of them
-                if ((Commands.Contains(name) || ClearsLog(name)) && (tried.Add(name) || Spend(4 * (s.Words.Count - i))))
+                // „psexec -u sc sc stop x”: a later word with the same name can be the command. One is read too, not all: a text that is nothing but names would ask for all the words after
+                // each of them
+                if ((Commands.Contains(name) || ClearsLog(name)) && (tried.Add(name) || again++ == 0))
                 {
                     var (args, raw) = Arguments(s, i + 1, scope, name == "wevtutil" || ClearsLog(name));
                     var changes = Read(name, args, raw, () => Services(s, i, scope));
@@ -803,6 +807,7 @@ public static class ProtectionCommands
             {
                 var name = FileName(s.Words[i].Value);
                 if (!scope.Files.TryGetValue(name, out var text) && !(i == 0 && (scope.Files.TryGetValue(name + ".bat", out text) || scope.Files.TryGetValue(name + ".cmd", out text)))) continue;
+                if (!scope.Ran.Add(name)) continue;
                 if (name.Contains(".ps", StringComparison.OrdinalIgnoreCase)) Script(text, depth + 1);
                 else Cmd(text, depth + 1);
             }

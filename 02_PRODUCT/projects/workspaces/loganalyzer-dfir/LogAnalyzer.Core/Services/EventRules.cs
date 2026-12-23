@@ -304,9 +304,10 @@ namespace LogAnalyzer.Core.Services
             {
                 var item = shown ?? EventFacts.Shown(change.Written);
                 // a command known only by its words, or one that may stand in a comment, is told with its doubt first
-                var doubt = change.Doubt == ProtectionCommands.PerhapsComment ? "Nu este sigur că este o comandă: textul poate fi doar o explicație (comentariu) din script, pentru că partea dinaintea lui nu este cunoscută. "
-                    : change.Doubt.Length > 0 ? "Nu este sigur că a fost rulată: textul este prea lung sau prea încâlcit pentru a fi urmărit până la capăt, iar aplicația a recunoscut în el doar cuvintele comenzii. " : "";
-                EventJudgement Hit(string severity, string technique, string title, string what, string caution, string plain) => new(title, severity, technique, what, doubt + caution, plain) { Item = item };
+                var (doubt, unsure) = change.Doubt.Length == 0 ? ("", "") : change.Doubt == ProtectionCommands.PerhapsComment
+                    ? ("Nu este sigur că este o comandă: textul poate fi doar o explicație (comentariu) din script, pentru că partea dinaintea lui nu este cunoscută. ", " (nu este sigur: textul poate fi doar o explicație din script)")
+                    : ("Nu este sigur că a fost rulată: textul este prea lung sau prea încâlcit pentru a fi urmărit până la capăt, iar aplicația a recunoscut în el doar cuvintele comenzii. ", " (nu este sigur: aplicația a recunoscut doar cuvintele comenzii, într-un text prea încâlcit)");
+                EventJudgement Hit(string severity, string technique, string title, string what, string caution, string plain) => new(title, severity, technique, what, doubt + caution, plain + unsure) { Item = item };
                 if (change.Act == ProtectionAct.SwitchOff)
                     yield return Hit("High", "T1562.001", "Comandă de oprire a unei protecții Microsoft Defender", $"Comanda cere oprirea unei protecții a antivirusului („{change.Parameter}”).", DefenderCaution,
                         "{who} a dat o comandă de oprire a unei protecții a antivirusului Microsoft Defender");
@@ -337,7 +338,10 @@ namespace LogAnalyzer.Core.Services
                     yield return Hit("High", "T1562.002", "Comandă de oprire a auditului Windows", "Comanda cere ca Windows să nu mai înregistreze toate sau o parte din acțiunile făcute pe calculator.", RecordingCaution,
                         "{who} a dat o comandă de oprire a auditului Windows: ce s-a făcut după ea poate lipsi din jurnal");
                 else if (change.Act == ProtectionAct.LogCleared)
-                    yield return TypedLogClear(change.Values.FirstOrDefault(), item) is var clear && doubt.Length > 0 ? clear with { Caution = doubt + clear.Caution } : clear;
+                {
+                    var clear = TypedLogClear(change.Values.FirstOrDefault(), item);
+                    yield return clear with { Caution = doubt + clear.Caution, Plain = clear.Plain + unsure };
+                }
             }
         }
 
