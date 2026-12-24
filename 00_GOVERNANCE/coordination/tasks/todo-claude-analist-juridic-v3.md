@@ -74,8 +74,8 @@ GAP TABLE (12 rows; "failed" = what went wrong with 2.1 on a real question):
 | 11 | d: ECHR case search | - | search command for HUDOC | - | - | drop: no baseline answer failed without it |
 | 12 | fees, interest, odds of winning | OUG 80/2013 | calculators | - | - | drop: article numbers in the map are enough; odds cannot be proven |
 NEXT (in order):
-1. Release pin 50 in its own commit, full pytest once, push to feat/analist-juridic-skill, PR #389 title and text, read CI once.
-2. Owner: merge PR #389, then sign the release (`release_sig.py sign`, tag rel/50).
+1. PR #389: read CI once.
+2. Owner: merge PR #389 with a merge commit (not squash: the pin names a commit of this branch), then sign the release (`release_sig.py sign`, tag rel/50).
 3. After the merge: install on the PC from a clean copy of main.
 BLOCKERS / OWNER QUESTIONS:
 - The agent-bridge HTTP port 8765 is taken by another local server; not touched.
@@ -83,4 +83,6 @@ KEY FILES:
 - .claude/skills/analist-juridic/
 - .claude/skills/cost-router/registry_src/skills/analist-juridic/route.meta.json
 - 20_TESTS/fixtures/specialist_golden.json
-VERIFICATION SO FAR: tests/test_scripts.py 193, OK; both selectors agree on all 285 golden messages.
+VERIFICATION SO FAR: full pytest once: 14401 passed, 6 failed. Two were ours (new skill tests not listed for CI) and pass after the repair,
+  135 passed in the three affected files. The other four are test_unified_route[codex, gemini_cli, antigravity, chatgpt]: they fail on this PC
+  because an installed skill (agent-bridge) is not in the repository; the test file is the same as on main.
