@@ -116,10 +116,11 @@ public static partial class Wp14Rules
 
     private static (Observed Medium, MediumConnection Connection)? ConnectedAt(IEnumerable<Observed> media, string letter, DateTimeOffset at)
     {
-        foreach (var m in media.Where(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase)))
-            foreach (var k in Connections(m))
-                if (k.ConnectUtc <= at && (k.DisconnectUtc is { } end ? at <= end : at - k.ConnectUtc <= OpenConnection)) return LetterDenied(media, m, letter, at) ? null : (m, k);
-        return null;
+        // of two media with the letter the one that connected last, as for the files; when neither came last, none
+        var there = media.Where(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(m => Connections(m).Where(k => k.ConnectUtc <= at && (k.DisconnectUtc is { } end ? at <= end : at - k.ConnectUtc <= OpenConnection)).TakeLast(1).Select(k => (Medium: m, Connection: k)))
+            .OrderByDescending(x => x.Connection.ConnectUtc).Take(2).ToList();
+        return there.Count == 0 || there.Count == 2 && there[0].Connection.ConnectUtc == there[1].Connection.ConnectUtc || LetterDenied(there[0].Medium, letter, at) ? null : there[0];
     }
 
     private static string MediumText(Observed m) => (m.Label.Length > 0 ? $"„{m.Label}”" : "fără nume") + (m.Serial.Length > 0 ? $" (seria {m.Serial})" : " (fără serie)");

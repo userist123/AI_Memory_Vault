@@ -70,13 +70,14 @@ public static class VolumeLabels
     }
 
     /// <summary>
-    /// The labels of the volumes of one medium, tied by a serial: that of the volume or that of the USB device, never by the label or the letter. "" when there is none.
+    /// The labels of the volumes of one medium, tied by a serial, never by the label or the letter: that of the USB device, when the row names one, else that of the volume, which a copy of the
+    /// volume on another device has too. "" when there is none.
     /// </summary>
     public static string Of(IEnumerable<TimelineEvent> timeline, IReadOnlySet<string> volumeSerials, Func<string, bool> isTheDevice)
     {
         static string F(TimelineEvent e, string key) => e.Fields.GetValueOrDefault(key, "");
         var said = timeline.Where(e => e.Source == EventSource && F(e, "VolumeLabel").Length > 0 && F(e, "VolumeSerial") is { Length: > 0 } serial &&
-                (volumeSerials.Contains(serial) || F(e, "Serial") is { Length: > 0 } usb && isTheDevice(usb)))
+                (F(e, "Serial") is { Length: > 0 } usb ? isTheDevice(usb) : volumeSerials.Contains(serial)))
             .Select(e => $"„{F(e, "VolumeLabel")}” (seria volumului {F(e, "VolumeSerial")}, {e.EvidenceId})").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return said.Count == 0 ? "" : $" {(said.Count == 1 ? "Eticheta volumului" : "Etichetele volumelor")}, din registru (EMDMgmt), după serie: {string.Join(", ", said.Take(3))}{(said.Count > 3 ? $" și încă {said.Count - 3}" : "")}.";
     }

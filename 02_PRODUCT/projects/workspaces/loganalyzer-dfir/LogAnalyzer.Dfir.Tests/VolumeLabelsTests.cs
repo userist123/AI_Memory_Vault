@@ -119,7 +119,10 @@ public sealed class VolumeLabelsTests : IDisposable
         Assert.Contains(r.Gaps, g => g.Reason == "peste 2.000 de volume în EMDMgmt; restul nu au fost citite");
     }
 
-    /// <summary>The label is said in the finding about a medium when the serial of the volume or of the device is its own; an equal label on another volume says nothing about it.</summary>
+    /// <summary>
+    /// The label is said in the finding about a medium when the row names that device; an equal label says nothing about it, and neither does an equal serial of the volume on another device: a copied
+    /// volume keeps it (review R27, 10).
+    /// </summary>
     [Fact]
     public void The_finding_about_a_medium_has_its_label_by_the_serial_and_never_by_the_label_alone()
     {
@@ -141,8 +144,10 @@ public sealed class VolumeLabelsTests : IDisposable
             var input = new Wp14Input { Scope = new CaseScope { Network = NetworkCategory.AirGappedNetwork, Classification = ClassificationLevel.Unclassified } };
             return Assert.Single(Wp14Rules.Run([.. stick, .. Parse(k => Emd(k, keys)).Rows], () => $"F-{++n:D4}", input), f => f.RuleId == "MEDIA-USAGE").Description;
         }
-        Assert.Contains(" Eticheta volumului, din registru (EMDMgmt), după serie: „ARHIVA” (seria volumului 0001E240, EV-1).", Said(Usb + "ARHIVA_123456", Usb + "ARHIVA_99"));
-        Assert.Contains(" Eticheta volumului, din registru (EMDMgmt), după serie: „VECHI” (seria volumului 0000004D, EV-1).", Said(Usb.Replace("DEMO0001", "STICK0001") + "VECHI_77"));
+        var own = Usb.Replace("DEMO0001", "STICK0001");
+        Assert.Contains(" Eticheta volumului, din registru (EMDMgmt), după serie: „ARHIVA” (seria volumului 0001E240, EV-1).", Said(own + "ARHIVA_123456", Usb + "ARHIVA_99"));
+        Assert.Contains(" Eticheta volumului, din registru (EMDMgmt), după serie: „VECHI” (seria volumului 0000004D, EV-1).", Said(own + "VECHI_77"));
+        Assert.DoesNotContain("EMDMgmt", Said(Usb + "ARHIVA_123456"));                                  // the same volume, copied on another device
         Assert.DoesNotContain("EMDMgmt", Said(Usb + "ARHIVA_99", Usb + "_123456"));
     }
 
