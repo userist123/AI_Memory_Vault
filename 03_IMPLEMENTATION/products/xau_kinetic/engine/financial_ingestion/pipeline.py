@@ -40,6 +40,15 @@ if not logger.handlers:
 # 1. IN-MEMORY TTL CACHE
 # ============================================================================
 
+def _uptime() -> float:
+    """Seconds since start: untouched by changes of the PC clock, and counting the time the PC sleeps.
+
+    On Linux time.monotonic() stands still during suspend, which would keep an old price fresh.
+    """
+    boottime = getattr(time, "CLOCK_BOOTTIME", None)
+    return time.monotonic() if boottime is None else time.clock_gettime(boottime)
+
+
 class MarketCache:
     """Thread-safe in-memory cache with configurable TTL (Time-To-Live)."""
 
@@ -52,15 +61,15 @@ class MarketCache:
         if key not in self._store:
             return None
         timestamp, value = self._store[key]
-        if time.time() - timestamp > self._default_ttl:
+        if _uptime() - timestamp > self._default_ttl:
             del self._store[key]
             return None
         return value
 
     def set(self, key: str, value: Any, ttl: Optional[int] = None) -> None:
-        """Stores item with current timestamp."""
+        """Stores item with the time since start, so a change of the PC clock does not age it."""
         effective_ttl = ttl if ttl is not None else self._default_ttl
-        self._store[key] = (time.time() + (effective_ttl - self._default_ttl), value)
+        self._store[key] = (_uptime() + (effective_ttl - self._default_ttl), value)
 
     def clear(self) -> None:
         """Clears all cached entries."""
@@ -68,7 +77,7 @@ class MarketCache:
 
     def size(self) -> int:
         """Returns number of non-expired cached entries."""
-        now = time.time()
+        now = _uptime()
         expired = [k for k, (ts, _) in self._store.items() if now - ts > self._default_ttl]
         for k in expired:
             del self._store[k]
