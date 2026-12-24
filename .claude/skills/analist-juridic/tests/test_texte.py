@@ -418,7 +418,7 @@ class TestChat(Baza):
 
     def test_every_kind_of_quote_mark_is_read(self):
         for a, b in (("„", "”"), ("“", "”"), ("«", "»"), (",,", "''"), ("„", "“"), ("»", "«"), ("”", "”"), ('"', '"'), ("''", "''"),
-                     ("‘", "’"), ("‹", "›"), ("‟", "”"), ("„", '"')):
+                     ("‘", "’"), ("‹", "›"), ("‟", "”"), ("„", '"'), ("❝", "❞")):
             self.rau("nu apare literal", self.adauga(f"Legea spune {a}Termenul este de 90 de zile{b}."))
             r = self.chat(self.adauga(f"Legea spune {a}Termenul este de 45 de zile{b}."))
             self.assertEqual(r.returncode, 0, a + b + r.stdout)
@@ -494,6 +494,53 @@ class TestChat(Baza):
             r = self.cu_temei(temei, f"Se aplică {t}.")
             self.assertEqual(r.returncode, 1, (temei, t, r.stdout))
             self.assertRegex(r.stdout, rf"art\. {nr} .*alt act", (temei, t))
+
+    def test_an_act_mentioned_in_passing_does_not_take_the_articles(self):
+        m = "[Codul muncii]({url})"
+        for temei in (m + ", art. 60 (RIL nr. 18/2025), art. 268", m + ", art. 60, Decizia CCR nr. 12/2020; art. 268",
+                      m + ", art. 60; Decizia nr. 39/2024 a Înaltei Curți; art. 268", m + ", art. 268 (RIL nr. 18/2025)",
+                      m + ", art. 60 (HP nr. 45/2020)\nart. 268", m + ", art. 60; HP nr. 45/2020, art. 268",
+                      m + ", republicat, cu modificările aduse de Legea 283/2024: art. 268",
+                      m + ", modificat prin Legea 283/2024 și OUG 5/2025, art. 268",
+                      m + ", aprobat prin Legea nr. 53/2003, completat de OUG 1/2024: art. 60; art. 268",
+                      m + ", art. 60 (textul din Legea 283/2024); art. 268"):
+            r = self.cu_temei(temei, "Se aplică art. 268 din Codul muncii.")
+            self.assertEqual(r.returncode, 0, (temei, r.stdout))
+            r = self.cu_temei(temei, "Se aplică art. 268 din Legea 283/2024.")  # and the reverse is still an error
+            self.assertIn("alt act", r.stdout, temei)
+        # named right at the article, the amending act does hold it
+        r = self.cu_temei(m + ", modificat prin Legea 283/2024; art. 5 din Legea 283/2024", "Vezi art. 5 din Legea 283/2024.")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        # an act and its article inside the same brackets belong together
+        r = self.cu_temei(m + ", art. 60 (și Codul penal, art. 226); art. 268", "Vezi art. 226 C. pen. și art. 268 C. muncii.")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        # the same in the answer itself
+        for t in ("După RIL 18/2025, art. 268 se aplică.", "Spre deosebire de Codul civil, art. 268 dă 45 de zile.",
+                  "Pe lângă Codul civil, art. 268 dă un termen."):
+            r = self.cu_temei(m + ", art. 268", t)
+            self.assertEqual(r.returncode, 0, (t, r.stdout))
+
+    def test_the_name_and_the_link_of_an_act_both_count(self):
+        for titlu, url, nume, scris in (
+                ("LEGE nr. 331 din 8 octombrie 2024", URL, "Codul silvic", "Codul silvic"),
+                ("LEGE nr. 331 din 8 octombrie 2024", URL, "Codul silvic", "Legea 331/2024"),
+                ("", "https://publications.europa.eu/resource/celex/31993L0013", "Directiva 93/13/CEE", "Directiva 93/13"),
+                ("", "https://publications.europa.eu/resource/celex/31985L0374", "Directiva 85/374/CEE", "Directiva 85/374/CEE"),
+                ("", "https://publications.europa.eu/resource/celex/32011L0083", "Directiva 2011/83/UE", "Directiva 2011/83"),
+                ("LEGE nr. 554 din 2 decembrie 2004", URL, "Legea 554/2004", "Legea 554/04")):
+            self.pune(titlu=titlu, url=url)
+            self.fisier("alt.manifest.json", json.dumps({**json.loads(self.man.read_text(encoding="utf-8")), "url": URL}))
+            r = self.cu_temei(f"[{nume}]({url}), art. 6", f"Vezi art. 6 din {scris}.")
+            self.assertEqual(r.returncode, 0, (nume, scris, r.stdout))
+        # the link of one known code under the name of another one stays an error
+        self.pune(titlu="CODUL MUNCII din 24 ianuarie 2003")
+        self.assertIn("alt act", self.cu_temei("[Codul penal]({url}), art. 6", "Vezi art. 6 din Codul penal.").stdout)
+
+    def test_very_long_text_is_refused_before_parsing(self):
+        import time
+        t0 = time.monotonic()
+        self.rau("prea lung", CHAT + "[" * 100_000)
+        self.assertLess(time.monotonic() - t0, 5)
 
     def test_act_known_from_the_title_of_the_capture(self):
         self.pune(titlu="CODUL MUNCII din 24 ianuarie 2003 (**republicat**)")

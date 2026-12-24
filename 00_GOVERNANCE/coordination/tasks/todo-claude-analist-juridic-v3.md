@@ -14,7 +14,7 @@ tags:
   - "checkpoint"
 ---
 # todo-claude-analist-juridic-v3
-STATUS: IN_PROGRESS        UPDATED: 2026-12-24T03:07:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-24T04:44:18Z
 TASK: make the skill `analist-juridic` faster and more professional; make the router name it for every real legal question.
 BRANCH / PR: feat/analist-juridic-skill / PR #389    BASE: a922e510 (origin/main)
 DONE:
@@ -41,7 +41,22 @@ DONE:
   - Round 2 (all six, fresh agents, fresh judges): new version better on 6 of 6; points 74 of 79 against 69 of 79; no serious error, but two
     medium errors (d: recording a private talk is an offence anywhere, not only in a home; f: a credit paid in instalments is one whole).
     Both rules corrected in the map with the official text and a practised case. Second attempt on the same questions: disclose.
-  - Round 3 (running): d and f again, plus three questions never used before (online return, unpaid child support, phone contract price rise).
+  - Round 3: d and f again (new version better on both), plus three questions never used before: online return 19 against 17 of 21 (new better),
+    child support 12 and 12 of 12 (old slightly better), phone contract price rise 10 and 10 of 11 (new better, the old one had a medium error).
+  - Round 4, on the version that is delivered (map and scripts had changed after round 3): fresh answers, fresh blind judges, new version better on
+    6 of 6; points 75 of 78 against 66 of 78; no serious or medium error in the new one. The judges found the old answers easier for a layperson
+    on a, c and e: the new ones are denser. The questions had been used in earlier rounds: disclose.
+- Legal text reviewed twice by a separate agent (87 points, then 77 changed statements); every gap checked on the official text and fixed.
+  Pensions (civil and military), telephone contracts and refused access added to the map.
+- Code reviewed twice by separate agents: F1-F10, then N1-N7 on the changes only. All reproduced ones fixed, red test first. No third round.
+- Live runs, once each: captura_act --istoric, --la-data, --celex; legis.py cauta, modificari, decizii, text; ue.py; termen.py (four regimes).
+- Routing, main -> this branch. Unseen set of 60 (30 legal, 30 look-alikes): cost-router 2 -> 18 of 30, false alarms 0 -> 2; prompt-director
+  3 -> 17 of 30, false alarms 1 -> 0. Kept-aside half: 1 -> 13 and 1 -> 8 of 30. Totals (never the messages) were seen more than once.
+- A broad word such as "impozit" alone gives way to any specialist named directly and does not count next to a clear word of programming.
+ACCEPTED RESIDUALS:
+- registry.json has about 100 bytes left under its 16 KB limit: a new skill with many phrases needs a decision on the limit first.
+- verifica_memo --chat: quotes under 12 characters and text in backticks are not checked; an answer over 20,000 characters is refused.
+- A server that sends nothing at all can overrun the time limit of a request by its socket timeout.
 - `penal` regime of termen.py filled from CPP art. 269. Tax code id corrected in the map: 171280 (170005 is the tax procedure code).
 GAP TABLE (12 rows; "failed" = what went wrong with 2.1 on a real question):
 | # | Failed question | Source opened | Repair | Test | Cost per answer | Decision |
@@ -59,14 +74,13 @@ GAP TABLE (12 rows; "failed" = what went wrong with 2.1 on a real question):
 | 11 | d: ECHR case search | - | search command for HUDOC | - | - | drop: no baseline answer failed without it |
 | 12 | fees, interest, odds of winning | OUG 80/2013 | calculators | - | - | drop: article numbers in the map are enough; odds cannot be proven |
 NEXT (in order):
-1. Practice round on unseen questions from other areas; each error found becomes a rule plus a permanent test.
-2. Blind comparison of the same six questions, old against new.
-3. Golden cases, generated files, release pin 50 (the owner signs it), final routing measurement once.
-4. Two independent reviews, full pytest once, push, PR text.
+1. Release pin 50 in its own commit, full pytest once, push to feat/analist-juridic-skill, PR #389 title and text, read CI once.
+2. Owner: merge PR #389, then sign the release (`release_sig.py sign`, tag rel/50).
+3. After the merge: install on the PC from a clean copy of main.
 BLOCKERS / OWNER QUESTIONS:
 - The agent-bridge HTTP port 8765 is taken by another local server; not touched.
 KEY FILES:
 - .claude/skills/analist-juridic/
 - .claude/skills/cost-router/registry_src/skills/analist-juridic/route.meta.json
 - 20_TESTS/fixtures/specialist_golden.json
-VERIFICATION SO FAR: `git diff --stat origin/main` empty after the merge commit.
+VERIFICATION SO FAR: tests/test_scripts.py 193, OK; both selectors agree on all 285 golden messages.

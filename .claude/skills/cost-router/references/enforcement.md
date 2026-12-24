@@ -429,7 +429,7 @@ acceptance/summary/not_for text is never emitted into hook context; it cannot ta
 folding and not made only of common RO/EN stopwords (trusted: compile error; untrusted: the trigger is dropped).
 Accepted residual: the opt-in SessionStart self-update (off by default) runs `install.py`, which compiles the registry
 inside a hook. `--verify` recompiles it. `lib/specialists.py` picks at most one id (plus an overlay) for the prompt by
-trigger match (folded text, whole words, Romanian endings), then task-class fit, then priority (an entry met only through its broad `stems` counts as 12, so a specialist named directly wins); the hook prints
+trigger match (folded text, whole words, Romanian endings), then task-class fit, then priority (an entry met only through its broad `stems` counts as 12, so a specialist named directly wins, and does not count at all next to a clear word of programming: `_TECH`); the hook prints
 ` spec=<id>` and, in the long form, the specialist's acceptance check. The hint is advisory: prompt text can only select
 an id of the closed set and never gives tools or authority. One thing may change: when the chosen specialist is a shipped
 skill, which only the main session can load, the route drops its subagent and takes the skill's minimum tier if that is

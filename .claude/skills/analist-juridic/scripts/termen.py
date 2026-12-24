@@ -105,8 +105,11 @@ def main(argv=None, reguli=REGULI, azi=None):
     refuzat = r"lucr[ăa]toare|\bmuncii\b|\b53/2003\b" if a.minim else r"lucr[ăa]toare|preaviz"
     # with --minim the event is searched only for working days: „preaviz” is expected there
     din_eveniment = r"lucr[ăa]toare" if a.minim else refuzat
+    # „concediere cu preaviz”, „fără preaviz”: the event is the dismissal, not the notice
+    eveniment = re.sub(r"\b(?:cu|f[ăa]r[ăa]|dup[ăa]|expirarea|sf[âa]r[șs]itul)\s+(?:\d+\s+(?:de\s+)?zile\s+(?:de\s+)?)?preaviz\w*", "",
+                       a.eveniment, flags=re.I)
     munca = re.search(r"\bmuncii\b|\b53/2003\b|\bC\.?\s?M\b", a.temei, re.I)
-    if re.search(refuzat, f"{a.temei} {a.regim}", re.I) or re.search(din_eveniment, a.eveniment, re.I) or \
+    if re.search(refuzat, f"{a.temei} {a.regim}", re.I) or re.search(din_eveniment, eveniment, re.I) or \
             munca and any(numeste_articol(a.temei, x) for x in ("75", "81")):
         ap.error("scriptul numără zile calendaristice; preavizul din Codul muncii și alte termene în zile lucrătoare se numără "
                  "separat, pe calendar, după textul legii" +

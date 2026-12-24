@@ -107,6 +107,15 @@ class TestTermen(unittest.TestCase):
         self.assertEqual(self.cu("--minim", eveniment="primirea preavizului de către chiriaș")[0], 0)
         self.assertEqual(self.cu("--minim", temei="art 75 alin. (1) C. muncii")[0], 2)
 
+    def test_dismissal_with_or_without_notice_is_computed(self):
+        for ev, asteptat in (("comunicarea deciziei de concediere, fără preaviz", 0), ("primirea deciziei de concediere cu preaviz", 0),
+                             ("primirea deciziei de concediere cu 20 de zile de preaviz", 0), ("încetarea contractului după preaviz", 0),
+                             ("primirea preavizului", 2), ("ziua în care am primit preavizul", 2), ("comunicarea deciziei de preaviz", 2),
+                             ("preaviz", 2)):
+            cod, out = self.cli("--de-la", "2026-12-24", "--durata", "45z", "--regim", "procedural", "--temei",
+                                "art. 268 alin. (1) lit. a) Codul muncii", "--eveniment", ev)
+            self.assertEqual(cod, asteptat, (ev, out))
+
     def test_deadline_already_over(self):
         arg = ("--de-la", "2026-10-01", "--durata", "45z", "--regim", "civil", "--temei", "art. 1", "--eveniment", "comunicarea")
         cod, out = self.cli(*arg, azi=D(2026, 11, 17))      # 1 Oct + 46 days = Monday 16 Nov 2026

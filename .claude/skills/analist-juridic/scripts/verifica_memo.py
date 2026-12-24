@@ -58,6 +58,7 @@ SEP = (r"(?<!art\.)(?<!Art\.)(?<!alin\.)(?<!nr\.)(?<!pct\.)(?<!par\.)(?<!lit\.)(
 GRADE = {"A", "B", "C", "D"}
 ETICHETE = ("Răspuns:", "Fă acum:", "Până când și unde:", "Ce urmează:", "Temei:", "Ce poate schimba răspunsul:", "Neverificat:")
 RANDURI_CHAT, CUVINTE_CHAT = 18, 550
+SEMNE_CHAT = 20_000  # longer than any short answer with its links; the checks below are slow on hostile text
 # *text* on one line; not **bold**, not a list bullet
 CURSIV_LUNG = 25
 INITIAL = re.compile(r"\bpublicat\w*\s+initial", re.I)
@@ -283,6 +284,8 @@ def acte_neanuntate(t, surse, spans, linkuri, folosite):
 
 def verifica_chat(text, dosar, avertismente=None):
     """-> (defects, summary). Notes that are not defects are added to the list avertismente."""
+    if len(text) > SEMNE_CHAT:
+        return [f"text prea lung: {len(text)} de semne, cel mult {SEMNE_CHAT}; nu a fost verificat"], "Capturi folosite: 0"
     defecte, text = [], fara_cedila(text)
     surse = citeste_sursele(dosar, defecte)
     if not surse:

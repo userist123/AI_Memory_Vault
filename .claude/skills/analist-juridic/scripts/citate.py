@@ -4,7 +4,7 @@ from bisect import bisect_right
 
 from articol import exponenti
 
-SEMN = re.compile(r"[„‟“”«»‹›\"″]|,,(?=[^\s,])|''")
+SEMN = re.compile(r"[„‟“”❝❞«»‹›\"″]|,,(?=[^\s,])|''")
 OMIS = re.compile(r"\[\s*(?:…|\.\.\.)\s*\]|\(\s*(?:…|\.\.\.)\s*\)|…")
 SCURT, APROAPE = 8, 300  # a fragment under SCURT characters counts only at most APROAPE characters from its neighbours
 
@@ -23,7 +23,7 @@ def citate(text):
         c, ant, urm = m.group(), text[:m.start()][-1:] or " ", text[m.end():m.end() + 1] or " "
         pare_deschis = (urm.isalnum() or urm in "([…-*_„“«§") and not (ant.isalnum() or ant in ".;!?…)]")
         slab = c in ('"', "″", "''")  # the same mark opens and closes; alone it may be an inch sign
-        if c in ("„", "‟", ",,"):
+        if c in ("„", "‟", "❝", ",,"):
             deschide = True
         elif c in "«‹":
             deschide = not (deschise and deschise[-1][2] in "»›" and not pare_deschis)
