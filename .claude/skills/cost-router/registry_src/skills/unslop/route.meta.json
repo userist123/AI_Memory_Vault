@@ -1,0 +1,65 @@
+{
+ "schema_version": 1,
+ "id": "unslop",
+ "kind": "skill",
+ "domain": [
+  "design"
+ ],
+ "task_classes": [
+  "implement",
+  "design",
+  "review",
+  "frontier"
+ ],
+ "triggers": {
+  "ro": [
+   "arata facut de ai",
+   "pare facut de ai",
+   "interfata arata a ai",
+   "pagina arata a ai",
+   "site-ul arata a ai",
+   "sa nu mai para facut",
+   "gradient violet",
+   "curata interfata",
+   "interfata generica",
+   "arata facuta de ai",
+   "pare facuta de ai",
+   "asta arata a ai"
+  ],
+  "en": [
+   "unslop",
+   "vibecoded",
+   "vibe coded",
+   "looks ai-generated",
+   "looks ai generated",
+   "looking ai-generated",
+   "looking ai generated",
+   "purple gradient",
+   "purple gradients",
+   "polish the ui"
+  ]
+ },
+ "summary": "Repairs an existing AI-looking interface: spacing, colour, type, copy, layout.",
+ "run_in": "main",
+ "tier": {
+  "min": "sonnet",
+  "default": "sonnet",
+  "max": "opus"
+ },
+ "tools": [
+  "Read",
+  "Edit",
+  "Write",
+  "Bash"
+ ],
+ "authority": {
+  "write": "workspace",
+  "execute": true,
+  "network": "none",
+  "spawn": false
+ },
+ "acceptance": "Features, content and section order kept; the tells are gone in a screenshot.",
+ "risk_ceiling": "medium",
+ "privacy": "standard",
+ "priority": 68
+}

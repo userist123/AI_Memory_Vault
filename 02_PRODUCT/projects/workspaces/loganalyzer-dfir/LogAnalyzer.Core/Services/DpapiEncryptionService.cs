@@ -2,6 +2,7 @@ using System;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services
 {
@@ -20,7 +21,7 @@ namespace LogAnalyzer.Core.Services
             }
             catch (Exception ex)
             {
-                throw new InvalidOperationException($"Eroare la criptarea DPAPI: {ex.Message}");
+                throw new InvalidOperationException($"Eroare la criptarea DPAPI: {ErrorText.Of(ex)}");
             }
         }
 
@@ -36,7 +37,7 @@ namespace LogAnalyzer.Core.Services
             }
             catch (Exception ex)
             {
-                throw new InvalidOperationException($"Eroare la decriptarea DPAPI: {ex.Message}");
+                throw new InvalidOperationException($"Eroare la decriptarea DPAPI: {ErrorText.Of(ex)}");
             }
         }
 

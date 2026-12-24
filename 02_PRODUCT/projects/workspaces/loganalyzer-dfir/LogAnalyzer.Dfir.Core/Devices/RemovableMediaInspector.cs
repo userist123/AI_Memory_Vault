@@ -39,7 +39,7 @@ public static class RemovableMediaInspector
         var rootPath = root.TrimEnd('\\', '/') + "\\";
         List<FileSystemInfo> top;
         try { top = Read(rootPath); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new MediaInspection { Root = rootPath, Unreadable = true, Error = ex.Message }; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new MediaInspection { Root = rootPath, Unreadable = true, Error = LogAnalyzer.Dfir.Language.ErrorText.Of(ex).TrimEnd('.') }; }
 
         var driveName = rootPath.Length >= 2 && rootPath[1] == ':' ? char.ToUpperInvariant(rootPath[0]).ToString() : "";
         foreach (var e in top)

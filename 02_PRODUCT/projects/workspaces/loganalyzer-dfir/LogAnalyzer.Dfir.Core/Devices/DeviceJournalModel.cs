@@ -73,6 +73,9 @@ public sealed class DeviceJournalEntry
     /// </summary>
     [JsonIgnore] public string SupersededBy { get; set; } = "";
 
+    /// <summary>Never stored: a row the control made from the sealed audit because the monitor's file does not have it (<see cref="DeviceJournalRebuild.ForControl"/>); what the audit does not hold is unknown, not absent.</summary>
+    [JsonIgnore] public bool FromSealedAudit { get; set; }
+
     public DeviceStatus Status => DeviceMonitorRules.Status(Present, ConfigManagerErrorCode);
 
     public DeviceJournalEntry Copy() => (DeviceJournalEntry)MemberwiseClone();
@@ -95,6 +98,12 @@ public sealed class PendingSeal
 {
     [JsonPropertyName("event")] public string Event { get; set; } = "";
     [JsonPropertyName("detail")] public string Detail { get; set; } = "";
+    /// <summary>Set when the record is made; written inside the sealed detail when the record had been kept on disk, so a restart does not seal it twice.</summary>
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    /// <summary>Read from the pending file of an earlier run.</summary>
+    [JsonIgnore] public bool Restored { get; set; }
+    /// <summary>Is in the pending file.</summary>
+    [JsonIgnore] public bool Persisted { get; set; }
 }
 
 /// <summary>
@@ -203,12 +212,27 @@ public sealed class DeviceJournal
     /// <summary>Most run windows kept.</summary>
     public const int MaxRuns = 5000;
 
+    /// <summary>
+    /// "" = the content is the file's. Otherwise why the file could not be read: this object then holds only what is known without it, and
+    /// <see cref="DeviceJournalStore.Save"/> never writes it over that file.
+    /// </summary>
+    [JsonIgnore] public string UnreadReason { get; set; } = "";
+
+    /// <summary>Set by check D05, never stored: the file could not be read, is damaged or is missing, so the sealed audit alone is judged.</summary>
+    [JsonIgnore] public bool Unusable { get; set; }
+
+    /// <summary>
+    /// Set by check D05, never stored: this content completed with what the sealed audit proves and the file does not hold (<see cref="DeviceJournalRebuild.ForControl"/>). The check
+    /// and the report section count, list and judge it; the comparison of the file with the audit always uses the file's own content. Null = there is no usable audit to complete it from.
+    /// </summary>
+    [JsonIgnore] public DeviceJournal? ForControl { get; set; }
+
     public DeviceJournalEntry? Find(string identity) => Devices.FirstOrDefault(d => d.Identity.Equals(identity, StringComparison.OrdinalIgnoreCase));
 
     public DeviceJournal Copy() => new()
     {
         Version = Version, Devices = Devices.Select(d => d.Copy()).ToList(), Alerts = [.. Alerts], Runs = Runs.Select(r => r.Copy()).ToList(),
-        Radios = Radios.Select(r => r.Copy()).ToList(), PendingSeals = PendingSeals.Select(p => new PendingSeal { Event = p.Event, Detail = p.Detail }).ToList(), SealingRefused = SealingRefused?.Copy(),
+        Radios = Radios.Select(r => r.Copy()).ToList(), PendingSeals = PendingSeals.Select(p => new PendingSeal { Event = p.Event, Detail = p.Detail, Id = p.Id }).ToList(), SealingRefused = SealingRefused?.Copy(),
     };
 }
 

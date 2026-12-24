@@ -1,0 +1,144 @@
+name: LogAnalyzer customer run
+
+# The published application on a real Windows desktop, driven through its own windows the way a customer does: activation with a licence issued by
+# the vendor's tool, the first administrator, every page, the station control with its report, an investigation of the station, the demonstration case,
+# a very large event log (one edition), a second start; with the regional settings and the time zone of a Romanian customer.
+# The licence key pair is made for this run and dies with the runner; the package built here is never delivered (the delivered one comes from
+# loganalyzer-dfir-build.yml, with the vendor's public key).
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '02_PRODUCT/projects/workspaces/loganalyzer-dfir/**'
+      - '.github/workflows/loganalyzer-customer-run.yml'
+  pull_request:
+    paths:
+      - '02_PRODUCT/projects/workspaces/loganalyzer-dfir/**'
+      - '.github/workflows/loganalyzer-customer-run.yml'
+  workflow_dispatch:
+    inputs:
+      print_pictures:
+        description: 'Also print every picture and report in the log, for someone who cannot download the artifact (the log of a public repository is read by anyone)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: 02_PRODUCT/projects/workspaces/loganalyzer-dfir
+
+jobs:
+  customer-run:
+    name: Run ${{ matrix.edition }}${{ matrix.system }}
+    runs-on: ${{ matrix.machine || 'windows-latest' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: LogAnalyzer.Standalone
+            project: LogAnalyzer.App.Classified/LogAnalyzer.App.Classified.csproj
+            module: insula
+            large-log: 150000      # one edition is enough: the reader is the same in all three
+          - edition: LogAnalyzer.Retea
+            project: LogAnalyzer.App.Network/LogAnalyzer.App.Network.csproj
+            module: arhipelag
+          - edition: LogAnalyzer.Internet
+            project: LogAnalyzer.App/LogAnalyzer.App.csproj
+            module: continent
+          # The stations of the customers have a desktop Windows, not a server. GitHub gives Windows 11 only on ARM processors: the same x64 package runs there
+          # through the translation of Windows, so it shows what the application says about a Windows 11, not how fast it is.
+          - edition: LogAnalyzer.Standalone
+            project: LogAnalyzer.App.Classified/LogAnalyzer.App.Classified.csproj
+            module: insula
+            machine: windows-11-arm
+            system: ' on Windows 11'
+    env:
+      EDITION: ${{ matrix.edition }}
+      PROJECT: ${{ matrix.project }}
+      MODULE: ${{ matrix.module }}
+      LARGE_LOG: ${{ matrix.large-log || 0 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/global.json
+          architecture: x64
+
+      - name: Licence key of this run
+        shell: pwsh
+        run: |
+          dotnet build LogAnalyzer.KeyGen/LogAnalyzer.KeyGen.csproj -c Release -o "$env:RUNNER_TEMP/keygen" -nologo -v q
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:RUNNER_TEMP/keygen/LogAnalyzer.KeyGen.exe" license-keygen "$env:RUNNER_TEMP/licence.key" "$env:RUNNER_TEMP/licence.pub"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory -Force -Path LogAnalyzer.Core/Licensing | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/licence.pub" LogAnalyzer.Core/Licensing/license-public-keys.txt -Force
+
+      # The engine that reads event logs, unsigned like the rest of this package; the run is worth nothing if the application does not have it.
+      - name: Engine (Rust)
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ARCH -eq 'ARM64') {
+            $pinned = [regex]::Match((Get-Content -Raw LogAnalyzer.Motor/rust-toolchain.toml), 'channel = "([\d.]+)"').Groups[1].Value
+            $env:RUSTUP_TOOLCHAIN = "$pinned-x86_64-pc-windows-msvc"
+            rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --force-non-host
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          $motor = ./eng/Build-Motor.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'motor')
+          "MOTOR_FILE=$motor" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          dotnet publish $env:PROJECT -c Release -p:PublishProfile=win-x64-singlefile "-p:LaMotorPath=$env:MOTOR_FILE" -nologo -v q
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./eng/Assert-MotorInPackage.ps1 -PackageDirectory "publish/$env:EDITION/win-x64" -Edition $env:EDITION
+          exit $LASTEXITCODE
+
+      - name: Demonstration case
+        shell: pwsh
+        env:
+          LA_DEMO_OUT: 'C:\Demo'
+        run: |
+          Set-TimeZone -Id 'GTB Standard Time'
+          dotnet test LogAnalyzer.Dfir.Tests/LogAnalyzer.Dfir.Tests.csproj -c Release -nologo -v q --filter "FullyQualifiedName~Demo.DemoTests.Writes_the_package"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem $env:LA_DEMO_OUT -Recurse -File | Measure-Object Length -Sum | Format-List Count, Sum
+
+      - name: Use the application
+        shell: pwsh
+        env:
+          # The pictures and the reports are in the artifact. In the log only when a person starts the run by hand and asks for them.
+          E2E_PRINT_PICTURES: ${{ github.event_name == 'workflow_dispatch' && inputs.print_pictures }}
+        run: |
+          & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -Command "Set-Culture ro-RO"
+          $target = Join-Path $env:ProgramFiles "LogAnalyzer/$env:EDITION"
+          New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+          Copy-Item -Path "publish/$env:EDITION/win-x64" -Destination $target -Recurse
+          & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File eng/e2e/Invoke-CustomerRun.ps1 `
+            -Exe (Join-Path $target "$env:EDITION.exe") -KeyGen "$env:RUNNER_TEMP/keygen/LogAnalyzer.KeyGen.exe" -PrivateKey "$env:RUNNER_TEMP/licence.key" `
+            -Module $env:MODULE -OutputDirectory "$env:RUNNER_TEMP\customer-run" -DemoFolder 'C:\Demo' -LargeLogEvents $env:LARGE_LOG
+          exit $LASTEXITCODE
+
+      - name: Upload pictures and reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: customer-run-${{ matrix.edition }}${{ matrix.machine && '-windows-11' }}
+          path: ${{ runner.temp }}/customer-run
+          if-no-files-found: warn
+          retention-days: 14

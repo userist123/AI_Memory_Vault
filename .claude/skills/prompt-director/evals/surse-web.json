@@ -1,0 +1,40 @@
+{
+  "skill": "skill:surse-web",
+  "should": [
+    "Caută pe internet cele mai noi reguli ANAF pentru PFA și citează sursele",
+    "cerceteaza online cum se face o factura electronica e-Factura si da-mi sursele",
+    "gaseste pe net articolul din Monitorul Oficial despre salariul minim",
+    "verifica pe internet daca firma are datorii la ANAF",
+    "citeste linkul asta https://example.com/stiri si fa-mi un rezumat cu citare",
+    "search the web for the latest Playwright release notes and cite the sources",
+    "research online how other apps handle offline sync, from web sources",
+    "read this link and tell me what it says: https://example.org/page",
+    "fa un raport din surse despre piata de imobiliare, cu linkuri verificabile",
+    "cauta online ONRC firme radiate din Cluj",
+    "Poti sa te uiti pe site-ul primariei si sa-mi spui care sunt taxele locale pe 2026? Pune si linkul.",
+    "Find out what changed in the latest Node.js LTS release and give me the links where you read it.",
+    "Caută pe internet ce procesoare au apărut în 2026 și dă-mi linkurile",
+    "Cercetează pe net care sunt cele mai bune magazine de biciclete din Cluj, cu surse",
+    "Verifică pe internet când se lansează următorul Raspberry Pi și citează pagina oficială",
+    "Caută pe net știri despre legea privind salarizarea"
+  ],
+  "should_not": [
+    "intreaba codex ce parere are despre functia asta",
+    "ask Gemini for a second opinion on the architecture",
+    "fa un site de prezentare pentru cafeneaua mea",
+    "scrie o cerere catre primarie in Word",
+    "testeaza aplicatia ca un utilizator",
+    "taie in clipuri streamul de aseara",
+    "logo animat 3d pentru canalul meu"
+  ],
+  "ambiguous": [
+    {
+      "prompt": "Ce spune legea despre prescriptie? Cauta pe internet textul oficial",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Cauta pe net si intreaba Codex care varianta e mai buna",
+      "winner": "skill:surse-web"
+    }
+  ]
+}

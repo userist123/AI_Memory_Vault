@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using LogAnalyzer.Dfir.Reporting;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.Services
 {
@@ -80,7 +81,7 @@ namespace LogAnalyzer.UI.Services
                 si.CheckSignature(verifySignatureOnly: true);
                 return new CmsResult(true, X509CertificateLoader.LoadCertificate(si.Certificate.RawData), "");
             }
-            catch (CryptographicException ex) { return new CmsResult(false, null, ex.Message); }
+            catch (CryptographicException ex) { return new CmsResult(false, null, ErrorText.Of(ex)); }
         }
     }
 }

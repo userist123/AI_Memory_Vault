@@ -119,7 +119,7 @@ public class MediaUsageAttributionTests
         var l = Assert.Single(links);
         Assert.Equal(FileLinkKind.OpenedFromMedium, l.Kind);
         Assert.Equal("a", l.Item);
-        Assert.Contains("deschis de pe acest suport", l.Reason);
+        Assert.Contains("este de pe acest suport", l.Reason);
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public class MediaUsageAttributionTests
         var f = Assert.Single(Run(Partition1006(0), UsbRow(0), lnk));
         Assert.Contains("doar aceeași literă (indiciu)", f.Description);
         Assert.Contains("nu este citită", f.Description);
-        Assert.DoesNotContain("deschis de pe acest suport", f.Description);
+        Assert.Contains("0 de pe acest suport, după seria volumului", f.Description);
     }
 
     // ---- medium detail (live): "Tot despre un dispozitiv" ----

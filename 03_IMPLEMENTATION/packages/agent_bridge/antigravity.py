@@ -102,6 +102,8 @@ class AntigravitySession:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             bufsize=1,
         )
         self._reader = threading.Thread(target=self._pump_stdout, args=(self._process, self._events), daemon=True)

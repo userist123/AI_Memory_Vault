@@ -226,7 +226,7 @@ public sealed class DeletedRegistryTracesTests : IDisposable
     {
         // The SYSTEM hive was read (another device is present) but AAA111, logged by Windows, has no key.
         var f = Assert.Single(Run(Part1006("AAA111", 0), Part1006("LIVE01", 1), UsbKey("LIVE01")));
-        Assert.Equal("Urme de dispozitive șterse din registry", f.Title);
+        Assert.Equal("Urme de dispozitive șterse din Registrul Windows", f.Title);
         Assert.Contains(Wp14Rules.TracesMayBeCleanedSignal, f.Signals!);
         Assert.Contains("AAA111", f.Description);
         Assert.DoesNotContain("LIVE01", f.Description);

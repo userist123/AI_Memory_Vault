@@ -15,10 +15,11 @@ public static partial class SequenceRules
     private static List<Medium> MediaWithWrites(Ctx c)
     {
         var list = new List<Medium>();
-        foreach (var o in Wp14Rules.ObservedUsb(c.Events))
+        var observed = Wp14Rules.ObservedUsb(c.Events);
+        foreach (var o in observed)
         {
             if (o.Letter.Length == 0) continue;
-            var writes = Wp14Rules.ActivityOn(c.Events, o.Letter).Where(a => a.Write && T(a.Event) is not null).ToList();
+            var writes = Wp14Rules.ActivityOfMedium(observed, o, c.Events).Where(a => a.Write && T(a.Event) is not null).ToList();
             if (writes.Count == 0) continue;
             var presence = c.Existing.FirstOrDefault(f => IsMediaPresence(f) && o.Serial.Length > 0 && SerialOf(f) == o.Serial);
             var act = c.Existing.FirstOrDefault(f => f.RuleId == "MEDIA-FILE-ACTIVITY" && o.Serial.Length > 0 && SerialOf(f) == o.Serial);

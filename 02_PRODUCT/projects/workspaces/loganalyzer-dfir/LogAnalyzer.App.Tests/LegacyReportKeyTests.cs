@@ -36,7 +36,8 @@ public sealed class LegacyReportKeyTests : IDisposable
         var (priv, _) = ReportSignature.GenerateKey();
         Assert.True(ReportKeyProtection.IsLegacyBareKey(priv));
         Assert.False(ReportKeyProtection.IsLegacyBareKey(ReportKeyProtection.ProtectWithPassphrase(priv, "pw")));
-        Assert.Contains("report-key-protect", ReportKeyProtection.LegacyBareKeyWarning);
+        Assert.Contains("Creați o cheie nouă, protejată cu parolă, în „Setări”, secțiunea „Rapoarte”.", ReportKeyProtection.LegacyBareKeyWarning);
+        Assert.DoesNotContain("KeyGen", ReportKeyProtection.LegacyBareKeyWarning);   // a program that the customer does not have
     }
 
     [Fact]

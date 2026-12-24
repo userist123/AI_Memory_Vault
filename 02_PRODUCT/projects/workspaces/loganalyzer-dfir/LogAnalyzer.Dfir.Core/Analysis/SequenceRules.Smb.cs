@@ -153,7 +153,7 @@ public static partial class SequenceRules
                               Bs.Take(8).Select(x => Ref(x.E, x.What)).ToList(), [])
                         : SequenceEngine.Missing("staging local", "USN / Security 4663 / Sysmon 11", stagingSrc),
                     new($"scriere pe suportul de stocare amovibil {m.Name}", "USN / Security 4663 pe volumul mediului", T(Cs[0].Event), Fold(Cs.Select(x => WriteAccount(m, x)), 3), $"mediu {m.Name} ({m.Letter}:)",
-                        $"{Cs.Count} urme de scriere pe unitatea {m.Letter}: {Fold(Cs.Select(x => Leaf(PathOf(x))), 6)}", Cs.Take(8).Select(x => Ref(x.Event, x.What)).ToList(), m.FindingIds.ToList()),
+                        $"{LogAnalyzer.Dfir.Language.RoText.Count(Cs.Count, "urmă de scriere", "urme de scriere")} pe unitatea {m.Letter}: {Fold(Cs.Select(x => Leaf(PathOf(x))), 6)}", Cs.Take(8).Select(x => Ref(x.Event, x.What)).ToList(), m.FindingIds.ToList()),
                 };
                 var title = $"Secvență: acces la partajare la {Stamp(aFirst)}; staging local " + (Bs.Count > 0 ? $"la {Stamp(Bs[0].Time)}" : "pas neobservat") +
                             $"; scriere pe mediul {m.Name} la {Stamp(T(Cs[0].Event))} ({(proven ? "legătură de nume de fișier dovedită" : "corelare temporală")})";

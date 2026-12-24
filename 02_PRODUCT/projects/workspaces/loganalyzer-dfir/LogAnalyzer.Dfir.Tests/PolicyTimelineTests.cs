@@ -98,8 +98,10 @@ public sealed class PolicyTimelineTests
         Assert.Equal("AUDIT_POLICY", c.Kind); Assert.Equal("Process Creation", c.Attribute);
         Assert.Contains("necesită verificare", c.Lifecycle);   // no procedure profile: NotAssessed
         Assert.Equal(Severity.High, c.Severity);           // removal of success auditing is High when not routine
-        var gpoApplied = new Dictionary<string, string>(f) { ["SubjectUserName"] = "DC01$" };
+        var gpoApplied = new Dictionary<string, string>(f) { ["SubjectUserName"] = "DC01$", ["SubjectUserSid"] = "S-1-5-18" };   // as Windows writes it: the computer's name, the SID of SYSTEM
         Assert.Equal(Severity.Info, Assert.Single(Build([E(Sec, "4719", T0, gpoApplied)]).Changes).Severity);
+        var namedLikeAComputer = new Dictionary<string, string>(f) { ["SubjectUserName"] = "DC01$" };   // the SID is of a person's account
+        Assert.Equal(Severity.High, Assert.Single(Build([E(Sec, "4719", T0, namedLikeAComputer)]).Changes).Severity);
     }
 
     [Fact]

@@ -1,12 +1,15 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics.Eventing.Reader;
 using System.Security;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Core.Models;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Infrastructure.Watchers
 {
-    public class LiveEventLogWatcherService : ILiveEventSource
+    public class LiveEventLogWatcherService : ILiveEventSource, ILiveCoverage
     {
         private EventLogWatcher? _securityWatcher;
         private EventLogWatcher? _sysmonWatcher;
@@ -14,6 +17,10 @@ namespace LogAnalyzer.Infrastructure.Watchers
         private EventLogWatcher? _classicPowerShellWatcher;
         private EventLogWatcher? _systemWatcher;
         private bool _isRunning;
+        private readonly List<(string Channel, string Reason)> _missing = new();
+        private const int Channels = 5;
+
+        public IReadOnlyList<string> MissingChannels => _missing.ConvertAll(m => m.Channel);
 
         public event Action<ParsedEvent>? OnEventReceived;
         public event Action<string>? OnStatusChanged;
@@ -29,6 +36,7 @@ namespace LogAnalyzer.Infrastructure.Watchers
         public void StartWatching(string? remoteHost = null, string? domain = null, string? username = null, SecureString? password = null)
         {
             if (_isRunning) return;
+            _missing.Clear();
 
             try
             {
@@ -58,14 +66,14 @@ namespace LogAnalyzer.Infrastructure.Watchers
                 // 104 = a System-channel log was cleared: the live rule for it could never fire while only 7045 was subscribed (senior review L8)
                 TrySubscribeChannel(session, "System", "*[System[(EventID=7045 or EventID=104)]]", ref _systemWatcher);
 
-                _isRunning = true;
-                OnStatusChanged?.Invoke("🔴 Monitorizare în timp real ACTIVĂ. Se interceptează evenimente...");
+                _isRunning = _missing.Count < Channels;
+                OnStatusChanged?.Invoke(StartStatus(Channels, _missing));
             }
             catch (Exception ex)
             {
                 _isRunning = false;
                 OnErrorOccurred?.Invoke(ex);
-                OnStatusChanged?.Invoke($"Eroare pornire abonare live: {ex.Message}");
+                OnStatusChanged?.Invoke($"Eroare pornire abonare live: {ErrorText.Of(ex)}");
             }
         }
 
@@ -85,8 +93,18 @@ namespace LogAnalyzer.Infrastructure.Watchers
             }
             catch (Exception ex)
             {
-                OnStatusChanged?.Invoke($"Avertisment: Canalul '{channelName}' nu este accesibil ({ex.Message}).");
+                DisposeWatcher(ref watcher);
+                _missing.Add((channelName, ErrorText.Of(ex)));
             }
+        }
+
+        /// <summary>What really runs: all channels, a part of them (the missing ones named) or nothing (with the reasons).</summary>
+        public static string StartStatus(int channels, IReadOnlyList<(string Channel, string Reason)> missing)
+        {
+            var why = string.Join("; ", missing.Select(m => $"{m.Channel}: {m.Reason}"));
+            return missing.Count == 0 ? "🔴 Monitorizare în timp real ACTIVĂ. Se interceptează evenimente..."
+                : missing.Count >= channels ? $"Monitorizarea în timp real NU este activă: niciun jurnal nu a putut fi urmărit. {why}"
+                : $"Monitorizare în timp real activă parțial ({channels - missing.Count} din {channels} jurnale). Neurmărite: {why}";
         }
 
         private static string? TryXml(EventRecord rec)
@@ -117,9 +135,10 @@ namespace LogAnalyzer.Infrastructure.Watchers
                     EventId = rec.Id,
                     // Missing record time stays unknown (default), never the time it was received.
                     TimeCreated = rec.TimeCreated ?? default,
-                    Level = rec.LevelDisplayName ?? "Information",
+                    // the number, never the level name: Windows translates the name
+                    Level = EventLevels.FromNumber(rec.Level),
                     ProviderName = rec.ProviderName ?? "SecurityLog",
-                    MachineName = rec.MachineName ?? Environment.MachineName,
+                    MachineName = rec.MachineName,
                     Message = message ?? $"Eveniment ID {rec.Id}",
                     // the record's XML: who did it (SubjectUserName…), so log-clear subjects and field explanations work live too (senior review L9)
                     XmlData = TryXml(rec),
@@ -139,6 +158,7 @@ namespace LogAnalyzer.Infrastructure.Watchers
         public void StopWatching()
         {
             if (!_isRunning) return;
+            _missing.Clear();
 
             DisposeWatcher(ref _securityWatcher);
             DisposeWatcher(ref _sysmonWatcher);

@@ -138,6 +138,23 @@ function Get-FirewallRows {
     }
 }
 
+# A program or a driver started from a share is not opened: Windows would sign in at that computer with the account of the one who runs the collection.
+# Each part of the path is asked about by itself, from the root down, so nothing behind a link is touched: a user of the station can turn a folder of his into a junction to a stick
+# that carries a link to a share. A path that cannot be judged (a link, a part that cannot be read, a name that Windows would open as another one) is not opened.
+function Test-LocalPath([string]$Path) {
+    if ($Path -notmatch '^[A-Za-z]:\\' -or $Path.IndexOf(':', 2) -ge 0 -or $Path -match '[ .]([\\/]|$)') { return $false }
+    if ([System.IO.DriveInfo]::new($Path.Substring(0, 3)).DriveType -notin 'Fixed', 'Removable', 'CDRom', 'Ram') { return $false }
+    $cur = $Path.Substring(0, 2)
+    foreach ($part in $Path.Substring(3).Split([char[]]'\/')) {
+        if (-not $part) { continue }
+        $cur = $cur + '\' + $part
+        try { if (([System.IO.File]::GetAttributes($cur) -band [System.IO.FileAttributes]::ReparsePoint) -and (Get-Item -LiteralPath $cur -Force).LinkType) { return $false } }
+        catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] { return $true }
+        catch { return $false }
+    }
+    return $true
+}
+
 function Get-DriverRows {
     Get-CimInstance Win32_SystemDriver | ForEach-Object {
         $path = [string]$_.PathName
@@ -146,7 +163,7 @@ function Get-DriverRows {
         elseif ($sysPath.StartsWith('\??\')) { $sysPath = $sysPath.Substring(4) }
         elseif ($sysPath -match '(?i)^system32\\') { $sysPath = Join-Path $sysRoot $sysPath }
         $sig = $null
-        if ($sysPath -and (Test-Path -LiteralPath $sysPath)) { $sig = Get-AuthenticodeSignature -FilePath $sysPath -ErrorAction SilentlyContinue }
+        if ((Test-LocalPath $sysPath) -and (Test-Path -LiteralPath $sysPath)) { $sig = Get-AuthenticodeSignature -FilePath $sysPath -ErrorAction SilentlyContinue }
         [pscustomobject]@{ Name = $_.Name; DisplayName = $_.DisplayName; State = $_.State; Path = $sysPath
             IsSigned = $(if ($sig) { $sig.Status -eq 'Valid' } else { $false }); Signer = $(if ($sig -and $sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { $null }) }
     }
@@ -166,6 +183,11 @@ function Get-PsHistoryRows {
     $root = Get-UsersRoot
     foreach ($d in Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue) {
         $f = Join-Path $d.FullName 'AppData\Roaming\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt'
+        # Asked before the first look at the file: behind a link it can lie on another computer, or be the file of somebody else, which would be filed here under the name of this user.
+        if (-not (Test-LocalPath $f)) {
+            Add-Manifest "Istoric PowerShell, profilul $($d.Name)" 'ERROR' "necitit: calea lui nu duce sigur la un disc al acestei statii sau nu poate fi citita ($f)" | Write-Host
+            continue
+        }
         if (-not (Test-Path -LiteralPath $f)) { continue }
         foreach ($line in Get-Content -LiteralPath $f -ErrorAction SilentlyContinue) {
             if (-not [string]::IsNullOrWhiteSpace($line)) { [pscustomobject]@{ User = $d.Name; Command = $line; File = $f } }
@@ -191,9 +213,13 @@ function Get-DefenderRows {
 
 function Get-ProcessRows {
     Get-Process | Where-Object { $_.Path } | ForEach-Object {
-        $h = 'N/A'
-        try { $h = Get-Sha256Hex $_.Path } catch { }
-        [pscustomobject]@{ PID = $_.Id; Name = $_.Name; Path = $_.Path; Company = $_.Company; SHA256 = $h }
+        # The path is read once and only that path is opened: $_.Company would ask the program again, and the program can answer with another path than the one that was checked.
+        $path = $_.Path; $h = 'N/A'; $company = 'nu a fost deschis: calea nu duce sigur la un disc al acestei statii'
+        if (Test-LocalPath $path) {
+            try { $company = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($path).CompanyName } catch { $company = '' }
+            try { $h = Get-Sha256Hex $path } catch { }
+        }
+        [pscustomobject]@{ PID = $_.Id; Name = $_.Name; Path = $path; Company = $company; SHA256 = $h }
     }
 }
 

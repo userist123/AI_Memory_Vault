@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Text;
 using LogAnalyzer.Dfir.Detection;
 using LogAnalyzer.Dfir.Model;
@@ -90,15 +90,26 @@ public sealed class RuleRegexTimeoutTests : IDisposable
     }
 
     [Fact]
-    public void Sigma_stops_a_timed_out_rule_for_the_run_and_says_how_many_events_it_skipped()
+    public void Sigma_skips_only_the_event_that_timed_out_and_says_how_many()
     {
         var s = SigmaLite.Load(Short, ("rx.yml", SigmaRule("sel or benign")));
         var timeouts = new List<RuleTimeout>();
         var events = new[] { E("1", Hostile), E("2", Hostile), E("3", "ok") };
         var hits = Within(() => s.Match(events, timeouts).ToList());
-        Assert.Empty(hits);                                                          // the rule is not evaluated after its timeout, and that is reported:
+        Assert.Single(hits);                                                         // the event after the hostile ones is still found
         Assert.Equal(2, timeouts.Count);
-        Assert.Contains("2 evenimente ulterioare", timeouts[1].Detail);
+        Assert.Contains("2 evenimente nu au fost evaluate", timeouts[1].Detail);
+    }
+
+    [Fact]
+    public void Sigma_stops_a_rule_after_many_timeouts_and_says_what_was_not_read()
+    {
+        var s = SigmaLite.Load(Short, ("rx.yml", SigmaRule("sel or benign")));
+        var timeouts = new List<RuleTimeout>();
+        var events = Enumerable.Range(1, 12).Select(i => E(i.ToString(), Hostile)).ToArray();
+        Within(() => s.Match(events, timeouts).ToList());
+        Assert.Equal(2, timeouts.Count);
+        Assert.Contains("4 evenimente ulterioare nu au fost evaluate", timeouts[1].Detail);
     }
 
     [Fact]

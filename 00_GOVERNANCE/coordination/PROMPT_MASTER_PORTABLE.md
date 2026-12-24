@@ -5,12 +5,16 @@ target tools — ChatGPT, Gemini, Grok, Qwen, DeepSeek, Ollama, Antigravity,
 Codex, Cursor, Copilot, Perplexity, Midjourney, Sora, ElevenLabs, n8n and the
 rest. It does not need adapting to *cover* more AIs.
 
-What is not portable is the **container**. `SKILL.md` with YAML frontmatter in
-`.agents/skills/` is a Claude Code convention: Claude Code discovers and loads
-it, and nothing else does. Antigravity, Codex, ChatGPT, Gemini and Perplexity
-will never see it sitting in that directory.
+What is not portable is the **place**. Each runtime that loads `SKILL.md` files
+looks in its own directories: Claude Code in `.claude/skills`, Codex, Gemini
+CLI and Antigravity in `.agents/skills`. Chat products load neither.
 
 So this file is the same capability in a form each of them can take.
+
+For every prompt one agent writes for another, the current skill is
+`prompt-director` (`.claude/skills/prompt-director/SKILL.md`). Working rules for
+chat apps that are not about prompts are in the
+[portable core](../../10_DOCUMENTATION/portable/AI_CORE_RULES.md).
 
 Source: <https://github.com/nidhinjs/prompt-master> · MIT · v1.8.0 ·
 commit `2bd9251` · audited 2026-09-12, see `PROVENANCE.json`.
@@ -21,12 +25,13 @@ commit `2bd9251` · audited 2026-09-12, see `PROVENANCE.json`.
 
 | agent | where it goes |
 |---|---|
-| **Claude Code** | already installed at `.agents/skills/prompt-master/`; invoke with `/prompt-master` |
+| **Claude Code** | loads project skills from `.claude/skills` only, so `prompt-master` is not listed there: open `.agents/skills/prompt-master/SKILL.md` |
 | **Claude (web/desktop)** | Settings → Capabilities → Skills, or paste the block below into a Project's custom instructions |
 | **ChatGPT** | Customize ChatGPT → custom instructions, or a Project's instructions; paste the block below |
-| **Gemini** | a Gem's instructions; paste the block below |
-| **Antigravity** | it reads this repository — point it at this file, or at `.agents/skills/prompt-master/SKILL.md` directly |
-| **Codex** | same: it has repo access, so reference the path |
+| **Gemini (app)** | a Gem's instructions; paste the block below |
+| **Antigravity** | point it at this file, or at `.agents/skills/prompt-master/SKILL.md` by path |
+| **Codex** | reference `.agents/skills/prompt-master/SKILL.md` by path |
+| **Gemini CLI** | reference `.agents/skills/prompt-master/SKILL.md` by path |
 | **Perplexity** | Spaces → AI Instructions; paste the block below |
 | **Ollama / local** | put the block in a `Modelfile` `SYSTEM` directive |
 

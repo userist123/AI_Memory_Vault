@@ -179,8 +179,8 @@ def test_a_refused_post_with_a_body_is_answered_not_reset(api):
 
     The handler answered 401 before reading the body; on Windows, closing a socket
     with unread data sends a RST, so the client sometimes saw WinError 10053
-    instead of the 401 (seen 2026-11-19 in the full suite). The body is now read
-    before the token check.
+    instead of the 401 (seen 2026-11-19 in the full suite). The token is still
+    checked first; the unread body is then discarded, within bounds (`_linger`).
     """
     big = {"content": "x" * 200_000, "type": "fact"}
     for _ in range(15):

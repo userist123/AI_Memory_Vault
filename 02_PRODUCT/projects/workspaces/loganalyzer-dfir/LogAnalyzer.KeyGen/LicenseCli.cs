@@ -3,6 +3,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Services;
 using LogAnalyzer.Dfir.Reporting;
 
@@ -15,7 +17,8 @@ namespace LogAnalyzer.KeyGen;
 /// report key (DPAPI for the current user by default, or a passphrase); never overwrites, never inside a git repository. The printed public key
 /// goes into <c>LogAnalyzer.Core/Licensing/license-public-keys.txt</c> (compiled into the editions).</item>
 /// <item><c>license-sign &lt;private-key-file&gt; --hardware-id &lt;16 hex&gt; --expires &lt;yyyy-MM-dd&gt; [--id &lt;licence id&gt;] [--out &lt;license.lic&gt;]</c>:
-/// prints the signed licence (LA1.…), after checking it with the same verification the application performs.</item>
+/// with <c>--module insula|arhipelag|continent --holder &lt;text&gt; [--feature &lt;name&gt;]…</c> prints the signed licence (LA2.…), after checking it with the
+/// same verification the application performs (no <c>--feature</c> = the default set of the module). <c>--module</c> is mandatory: LA1 is no longer issued.</item>
 /// </list>
 /// </summary>
 public static class LicenseCli
@@ -67,11 +70,12 @@ public static class LicenseCli
         }
     }
 
-    public static int Sign(string[] args, TextWriter o, TextReader? input = null)
+    public static int Sign(string[] args, TextWriter o, TextReader? input = null, string? issuedRegister = null)
     {
-        const string usage = "Utilizare: license-sign <fișier-cheie-privată> --hardware-id <16 hex> --expires <AAAA-LL-ZZ> [--id <id licență>] [--out <license.lic>]";
+        const string usage = "Utilizare: license-sign <fișier-cheie-privată> --hardware-id <16 hex> --expires <AAAA-LL-ZZ> [--id <id licență>] --module <insula|arhipelag|continent> --holder <titular> [--feature <capabilitate>]… [--out <license.lic>]";
         if (args.Length < 2) { o.WriteLine(usage); return 1; }
-        string? hw = null, expires = null, id = null, outFile = null;
+        string? hw = null, expires = null, id = null, outFile = null, module = null, holder = null;
+        var features = new System.Collections.Generic.List<string>();
         for (int i = 2; i < args.Length; i++)
         {
             string? Next() => i + 1 < args.Length ? args[++i] : null;
@@ -81,10 +85,18 @@ public static class LicenseCli
                 case "--expires": expires = Next(); break;
                 case "--id": id = Next(); break;
                 case "--out": outFile = Next(); break;
+                case "--module": module = Next(); break;
+                case "--holder": holder = Next(); break;
+                case "--feature": if (Next() is { } f) features.Add(f.Trim()); else { o.WriteLine(usage); return 1; } break;
                 default: o.WriteLine(usage); return 1;
             }
         }
         if (hw is null || expires is null) { o.WriteLine(usage); return 1; }
+        if (module is null) { o.WriteLine("[-] --module este obligatoriu (insula, arhipelag sau continent): licențele fără modul (LA1) nu se mai emit."); o.WriteLine(usage); return 1; }
+        module = module.Trim().ToLowerInvariant();
+        if (!LicenseFeatures.IsKnownModule(module)) { o.WriteLine("[-] Modul necunoscut: insula, arhipelag sau continent."); return 1; }
+        if (string.IsNullOrWhiteSpace(holder) || holder.Trim().Length > LicenseService.MaxHolderLength || holder.Any(char.IsControl))
+        { o.WriteLine($"[-] --holder este obligatoriu (1–{LicenseService.MaxHolderLength} caractere, fără caractere de control)."); return 1; }
         hw = hw.Trim().ToUpperInvariant();
         if (!LicenseService.IsHardwareId(hw)) { o.WriteLine("[-] Hardware ID invalid: exact 16 caractere hexazecimale, cum apare în fereastra de activare a aplicației."); return 1; }
         if (!DateTime.TryParseExact(expires.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry))
@@ -102,11 +114,13 @@ public static class LicenseCli
                 if (string.IsNullOrEmpty(pass)) { o.WriteLine("Parola cheii (nu se afișează pe ecran):"); pass = ReportCli.ReadSecret(input); }
             }
             using var key = ReportSignature.LoadPrivateKey(text, pass);
-            var licence = LicenseService.Sign(key, hw, expiry.Date, id);
-            // Self-check with exactly the verification the application performs, against this key's public half.
-            var self = new LicenseService([Convert.ToBase64String(key.ExportSubjectPublicKeyInfo())]).Check(hw, licence, DateTime.UtcNow, out _);
+            var licence = LicenseService.SignV2(key, hw, expiry.Date, module, holder!, features.Count > 0 ? features : null, id);
+            // Self-check with exactly the verification the application performs, against this key's public half, as the module it is issued for.
+            var self = new LicenseService([Convert.ToBase64String(key.ExportSubjectPublicKeyInfo())], null, null, LicenseFeatures.PostureOf(module))
+                .Check(hw, licence, DateTime.UtcNow, out _);
             if (self != LicenseCheck.Valid) { o.WriteLine("[-] Auto-verificarea a eșuat (" + self + "): licența nu se distribuie."); return 1; }
             if (outFile is not null) File.WriteAllText(outFile, licence);
+            if (id is not null) WarnIfUsed(id, issuedRegister ?? DefaultRegister, o);
             o.WriteLine($"[+] Licență semnată pentru {hw}, valabilă până la {expiry:yyyy-MM-dd} inclusiv (UTC), cheia {ReportSignature.KeyId(Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()))}:");
             o.WriteLine(licence);
             if (outFile is not null) o.WriteLine("[+] Scrisă și în " + Path.GetFullPath(outFile));
@@ -117,5 +131,33 @@ public static class LicenseCli
             o.WriteLine("[-] " + ex.Message);
             return 1;
         }
+    }
+
+    /// <summary>The register that License Manager keeps for the current user; licences signed here are not written to it.</summary>
+    private static string DefaultRegister =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LogAnalyzer", "LicenseManager", "issued_licenses.csv");
+
+    /// <summary>Warns when a licence in the register already carries this id: a station that met the id once gives the new licence no time of its own.</summary>
+    private static void WarnIfUsed(string id, string register, TextWriter o)
+    {
+        if (!File.Exists(register)) return;
+        try
+        {
+            var used = Regex.Matches(File.ReadAllText(register), @"LA2\.([A-Za-z0-9_-]+)\.").Any(m => IdOf(m.Groups[1].Value) == id);
+            if (used)
+                o.WriteLine($"[!] Atenție: id-ul {id} apare deja în registrul licențelor emise ({register}). O stație care a văzut acest id tratează licența nouă ca pe cea veche; folosiți alt id sau omiteți --id.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.WriteLine($"[!] Registrul licențelor emise nu a putut fi citit ({ex.Message}); refolosirea id-ului nu a fost verificată."); }
+    }
+
+    private static string? IdOf(string payload)
+    {
+        try
+        {
+            var b64 = payload.Replace('-', '+').Replace('_', '/');
+            using var doc = JsonDocument.Parse(Convert.FromBase64String(b64.PadRight((b64.Length + 3) / 4 * 4, '=')));
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("id", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        }
+        catch (Exception ex) when (ex is FormatException or JsonException) { return null; }
     }
 }

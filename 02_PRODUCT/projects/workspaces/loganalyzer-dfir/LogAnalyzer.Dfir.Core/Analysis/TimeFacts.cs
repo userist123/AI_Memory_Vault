@@ -34,6 +34,7 @@ public static class TimeFacts
     public static SemanticType SemanticOf(string source, string timeSemantics)
     {
         if (timeSemantics.Contains("not execution", StringComparison.OrdinalIgnoreCase)) return SemanticType.Presence;
+        if (source == "PCA" && timeSemantics.StartsWith("ora notei", StringComparison.Ordinal)) return SemanticType.Observation;   // the time of a note about the program, not of a run
         return AntiOverclaim.SemanticForArtifact(source);
     }
 
@@ -55,7 +56,20 @@ public static class TimeReliability
 {
     public const string Actor = "TimeReliability/1.0";
 
-    public static bool IsUnreliable(TimelineEvent e) => !e.Time.IsKnown || e.TimeUncertainty.StartsWith("Oră ambiguă", StringComparison.Ordinal);
+    public static bool IsUnreliable(TimelineEvent e) => !e.Time.IsKnown || IsAmbiguous(e.TimeUncertainty);
+
+    /// <summary>The local hour that comes twice when the clock is turned back (<see cref="TimeFacts.Describe"/>).</summary>
+    public static bool IsAmbiguous(string timeUncertainty) => timeUncertainty.StartsWith("Oră ambiguă", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The record comes from a source that never writes when it happened (review 2026-12-23): the PowerShell history, the hosts file, MountedDevices, MUICache, the older entries of a list
+    /// of recent items, a command line found in memory. Such a row supports the fact and says nothing about its time, so the time is judged by the other rows. The list is closed: any
+    /// other row without a time, and one whose written time could not be used, is of a source that writes it.
+    /// </summary>
+    public static bool WritesNoTime(string source, string timeSemantics, string rawTime) =>
+        rawTime.Length == 0
+        && (source is "PsReadLineHistory" or "HostsFile" or "MountedVolume" or "MUICache" or "Memory:cmdline" or "Memory:malfind"
+            || timeSemantics.StartsWith("no time recorded", StringComparison.Ordinal) || timeSemantics.Contains("no time of its own", StringComparison.Ordinal));
 
     /// <summary>
     /// A clock change made by something other than time synchronization. Same filter as AF05 (AntiForensics): W32Time runs in
@@ -83,8 +97,12 @@ public static class TimeReliability
         {
             if (f.AuditTrail.Any(a => a.Actor == Actor)) continue;
             string? why = null;
-            if (f.SupportingEvidence.Any(r => rows.TryGetValue((r.EvidenceId, r.Locator), out var l) && l.Any(IsUnreliable)))
+            var cited = f.SupportingEvidence.SelectMany(r => rows.GetValueOrDefault((r.EvidenceId, r.Locator)) ?? []).ToList();
+            var judged = cited.Where(e => e.Time.IsKnown || !WritesNoTime(e.Source, e.TimeSemantics, e.Time.Raw)).ToList();
+            if (judged.Any(IsUnreliable))
                 why = "o probă are oră lipsă sau ambiguă";
+            else if (judged.Count == 0 && cited.Count > 0 && (f.FirstSeenUtc ?? f.LastSeenUtc) is not null)
+                why = "nicio probă citată nu scrie ora";
             else if (stationClockUnreliable && (f.FirstSeenUtc ?? f.LastSeenUtc) is not null)
                 why = "ceasul stației de analiză nu corespunde memoriei de timp a aplicației (dat înapoi sau resetat)";
             else if ((f.FirstSeenUtc ?? f.LastSeenUtc) is { } from)
@@ -97,7 +115,7 @@ public static class TimeReliability
             if (f.Confidence > Confidence.Low) f.Confidence--;
             var msg = before == f.Confidence
                 ? $"Ora nu este de încredere ({why}): încrederea era deja {before.ToSpec()} și nu a mai fost coborâtă. Severitatea nu a fost modificată."
-                : $"Ora nu este de încredere ({why}): încrederea {before.ToSpec()} → {f.Confidence.ToSpec()}. Severitatea nu a fost modificată.";
+                : $"Ora nu este de încredere ({why}): {LogAnalyzer.Dfir.Language.RoLabels.Confidence(before)} a devenit {LogAnalyzer.Dfir.Language.RoLabels.Confidence(f.Confidence)["grad de încredere: ".Length..]}. Severitatea nu a fost modificată.";
             f.Limitations.Add(msg);
             f.AuditTrail.Add(new("confidence.lowered", Actor, msg));
             lowered++;

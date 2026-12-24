@@ -1,0 +1,35 @@
+{
+ "skill": "skill:invitatii-cinematice",
+ "should": [
+  "Fă-mi o invitație de nuntă digitală cinematică cu plic și sigiliu",
+  "invitatie digitala pentru botezul fetitei, cu RSVP",
+  "vreau un save the date animat pentru nunta noastra",
+  "invitatii pentru aniversare, golden reveal si muzica",
+  "boarding pass invitatie pentru petrecere",
+  "make a digital invitation for my wedding with an envelope and wax seal",
+  "save the date with RSVP, cinematic reveal",
+  "digital invitation for a birthday party, golden reveal",
+  "invitatie de nunta in stil boarding pass",
+  "Fratele meu se casatoreste in august si vrea ceva special sa trimita invitatilor pe WhatsApp, un link cu animatie.",
+  "Make something fancy I can send to guests for my daughter's christening, with a reply button"
+ ],
+ "should_not": [
+  "trimite invitatia la sedinta Teams de maine",
+  "creeaza un meeting in calendar pentru luni",
+  "fa un landing page pentru firma",
+  "logo animat 3d cu reveal",
+  "fa un document Word cu oferta",
+  "taie in clipuri streamul",
+  "send an invite link for the Teams meeting"
+ ],
+ "ambiguous": [
+  {
+   "prompt": "Fa un site pentru nunta noastra cu RSVP",
+   "winner": "skill:invitatii-cinematice"
+  },
+  {
+   "prompt": "invitatie de nunta, vreau si o pagina web",
+   "winner": "skill:invitatii-cinematice"
+  }
+ ]
+}

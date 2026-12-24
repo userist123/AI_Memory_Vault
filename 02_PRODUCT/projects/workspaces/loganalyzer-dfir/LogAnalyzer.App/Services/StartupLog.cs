@@ -13,7 +13,8 @@ namespace LogAnalyzer.UI.Services
     /// <c>%LOCALAPPDATA%\LogAnalyzer\logs</c> folder, never next to the shared executable, and every line is redacted: the Windows user, machine
     /// and domain names and the user segment of profile paths are replaced by placeholders. <see cref="Classify"/> is the policy of the
     /// dispatcher's unhandled-exception handler: known, recoverable failures (I/O, access, cancellation, regex timeout, invalid input file,
-    /// blocked network, refused host change) keep the application running; anything else closes it (fail closed).
+    /// blocked network, refused host change, a call refused by Windows, a WMI that does not answer) keep the application running; anything else closes it
+    /// (fail closed). A damaged WMI is an ordinary finding on an investigated station, not a fault of the application.
     /// </summary>
     public static class StartupLog
     {
@@ -84,6 +85,8 @@ namespace LogAnalyzer.UI.Services
             AggregateException a => a.Flatten().InnerExceptions.Count > 0 && a.Flatten().InnerExceptions.All(IsKnown),
             System.Reflection.TargetInvocationException { InnerException: { } inner } => IsKnown(inner),
             IOException or UnauthorizedAccessException or OperationCanceledException or RegexMatchTimeoutException or InvalidDataException => true,
+            System.ComponentModel.Win32Exception or System.Management.ManagementException => true,
+            TypeInitializationException { TypeName: { } type } => type.StartsWith("System.Management.", StringComparison.Ordinal),   // the WMI modules of Windows are missing
             LogAnalyzer.Core.Services.Connectivity.NetworkBlockedException => true,
             LogAnalyzer.Dfir.Auth.HostChangeNotAuthorizedException => true,
             _ => false,

@@ -7,6 +7,7 @@ namespace LogAnalyzer.UI.Views
         public SplashWindow()
         {
             InitializeComponent();
+            TxtVersion.Text = LogAnalyzer.Dfir.Model.DfirInfo.ApplicationVersion;
         }
     }
 }

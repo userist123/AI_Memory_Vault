@@ -30,7 +30,7 @@ public sealed class Wp18AccessibilityTests
     }
 
     /// <summary>The five screens, as the prompt's §6.5 names them.</summary>
-    private static readonly string[] Screens = ["Views/HomeView.xaml", "Views/StationControlView.xaml", "Views/InvestigationView.xaml", "Views/ProcedureProfileView.xaml", "Views/AuthView.xaml", "Views/MediaCenterView.xaml", "Views/TransferRegisterView.xaml"];
+    private static readonly string[] Screens = ["Views/HomeView.xaml", "Views/StationControlView.xaml", "Views/InvestigationView.xaml", "Views/ProcedureProfileView.xaml", "Views/AuthView.xaml", "Views/MediaCenterView.xaml", "Views/TransferRegisterView.xaml", "Views/SettingsView.xaml"];
 
     private static readonly HashSet<string> Interactive = ["Button", "ToggleButton", "CheckBox", "RadioButton", "TextBox", "ComboBox", "DatePicker", "DataGrid", "ListBox", "ListView", "TabControl", "Expander", "Slider", "PasswordBox"];
     private static readonly HashSet<string> NamedByOwnText = ["Button", "ToggleButton", "CheckBox", "RadioButton"];
@@ -54,6 +54,20 @@ public sealed class Wp18AccessibilityTests
             }
         }
         Assert.True(missing.Count == 0, "Elements without an automation name:\n" + string.Join("\n", missing));
+    }
+
+    /// <summary>
+    /// A text block is read aloud by its name, and its name is its text. A fixed name on a text that changes („Pasul curent” on the step, „Verdictul
+    /// verificării probelor” on the verdict) hides the content from a screen reader: the label belongs in HelpText.
+    /// </summary>
+    [Fact]
+    public void No_text_that_changes_is_hidden_from_a_screen_reader_by_a_fixed_name()
+    {
+        var hidden = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(AppDir(), "*.xaml", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar)))
+            foreach (var e in XDocument.Parse(File.ReadAllText(file)).Descendants().Where(e => e.Name.LocalName == "TextBlock" && IsLiteral(e, "AutomationProperties.Name") && !IsLiteral(e, "Text")))
+                hidden.Add($"{Path.GetFileName(file)}: {e.Attributes().First(x => x.Name.LocalName == "AutomationProperties.Name").Value}");
+        Assert.True(hidden.Count == 0, "Texts replaced by a fixed name:\n" + string.Join("\n", hidden));
     }
 
     [Fact]
@@ -155,6 +169,7 @@ public sealed class Wp18AccessibilityTests
         ["InvestigationView", (Func<FrameworkElement>)(() => new InvestigationView { DataContext = new InvestigationViewModel() })],
         ["ProcedureProfileView", (Func<FrameworkElement>)(() => new ProcedureProfileView { DataContext = new ProcedureProfileViewModel() })],
         ["AuthView", (Func<FrameworkElement>)(() => new AuthView())],   // its view model needs the authentication store; the XAML and the theme are what is checked here
+        ["SettingsView", (Func<FrameworkElement>)(() => new SettingsView())],   // as above
     ];
 
     [Theory]

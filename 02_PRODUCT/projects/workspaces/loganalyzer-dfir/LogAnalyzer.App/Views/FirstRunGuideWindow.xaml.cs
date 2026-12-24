@@ -16,7 +16,11 @@ namespace LogAnalyzer.UI.Views
             vm.CloseRequested += Close;
             Closing += (_, _) => { vm.CloseRequested -= Close; vm.Close(); };   // the X remembers it as seen, like Esc (no second Close while closing)
             Closed += (_, _) => { if (ReferenceEquals(_open, this)) _open = null; };
+            FullGuideButton.Visibility = LogAnalyzer.UI.Services.ProductGuide.Exists ? Visibility.Visible : Visibility.Collapsed;
         }
+
+        private void FullGuide_Click(object sender, RoutedEventArgs e) =>
+            FullGuideStatus.Text = LogAnalyzer.UI.Services.ProductGuide.Open() ?? "Am cerut Windows să deschidă ghidul.";
 
         /// <summary>Opens the guide, or brings the open one to the front; owned by the main window when that is visible.</summary>
         public static void ShowModeless()

@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Părțile despre `DfirCasePackagingService` și `SuperTimelineExportService` sunt istorie: clasele au fost eliminate.
+
 # Research 2026-10-12: usefulness and workflow (fewer pages, one screen per job)
 
 > Owner concern: the application still makes the work too heavy: too many pages and steps, and unrelated tools nested together. This document

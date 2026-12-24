@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using LogAnalyzer.Dfir.IO;
 using YamlDotNet.RepresentationModel;
 
 namespace LogAnalyzer.Dfir.Policy;
 
-public enum PolicyStatus { Draft, Validated, Tested, Approved, Deployed, Verified, Retired }
+public enum PolicyStatus { Draft, Validated, Tested, Approved, Deployed, Verified, Retired, RolledBack, PartlyRolledBack }
 
 /// <summary>What a control reads (and, if remediable, writes): a registry value, an audit subcategory or a service start mode.</summary>
 public sealed record SettingRef(string Type, string Hive, string Key, string Name, string ValueType)
@@ -69,13 +70,12 @@ public static class PolicyLoader
     private static readonly string[] ControlKeys = ["id", "title", "description", "scope", "detection", "desired_state", "remediation", "verification",
                                                     "severity", "evidence_required", "dependencies", "exceptions", "references", "impact"];
 
-    public static PolicyDocument LoadFile(string path) => Parse(File.ReadAllText(path), Path.GetExtension(path).TrimStart('.').ToLowerInvariant(), path);
+    public static PolicyDocument LoadFile(string path) => Parse(SafeYaml.ReadFile(path, SafeYamlLimits.Policy), Path.GetExtension(path).TrimStart('.').ToLowerInvariant(), path);
 
     public static PolicyDocument Parse(string text, string format = "lapolicy", string sourcePath = "")
     {
-        var stream = new YamlStream();
-        stream.Load(new StringReader(text));
-        if (stream.Documents.Count == 0 || stream.Documents[0].RootNode is not YamlMappingNode root) throw new FormatException("Politica nu este un document YAML/JSON.");
+        var what = sourcePath.Length > 0 ? Path.GetFileName(sourcePath) : "Politica";
+        if (SafeYaml.Load(text, SafeYamlLimits.Policy, what) is not YamlMappingNode root) throw new FormatException("Politica nu este un document YAML/JSON.");
         var p = Map(root, "policy") ?? throw new FormatException("Lipsește secțiunea „policy”.");
         Reject(p, PolicyKeys, "policy");
         var controlsNode = Child(root, "controls") as YamlSequenceNode ?? throw new FormatException("Lipsește lista „controls”.");
@@ -93,10 +93,11 @@ public static class PolicyLoader
         var desired = Child(c, "desired_state") switch
         {
             YamlScalarNode s => new Expectation("equals", [s.Value ?? ""]),
+            YamlMappingNode m when !OneExpectation(m) => throw new FormatException($"controls[{index}]: desired_state trebuie să aibă o singură formă: equals, in, absent sau min/max."),
             YamlMappingNode m when Child(m, "equals") is YamlScalarNode e => new Expectation("equals", [e.Value ?? ""]),
-            YamlMappingNode m when Child(m, "in") is YamlSequenceNode seq => new Expectation("in", seq.Children.Select(x => ((YamlScalarNode)x).Value ?? "").ToList()),
+            YamlMappingNode m when Child(m, "in") is YamlSequenceNode seq => new Expectation("in", seq.Children.Select(x => SafeYaml.Item(x, "in", $"controls[{index}]")).ToList()),
             YamlMappingNode m when Child(m, "absent") is YamlScalarNode { Value: "true" } => new Expectation("absent", []),
-            YamlMappingNode m when Child(m, "min") is not null || Child(m, "max") is not null => new Expectation("range", [Text(m, "min"), Text(m, "max")]),
+            YamlMappingNode m when Child(m, "min") is not null || Child(m, "max") is not null => Range(Text(m, "min"), Text(m, "max"), index),
             _ => throw new FormatException($"controls[{index}]: desired_state trebuie să fie o valoare sau equals / in / absent / min-max."),
         };
         return new PolicyControl(Text(c, "id"), Text(c, "title"), Text(c, "description"), Text(c, "scope"), setting, desired,
@@ -104,14 +105,33 @@ public static class PolicyLoader
             List(c, "exceptions"), List(c, "references"), Text(c, "impact"));
     }
 
+    private static bool OneExpectation(YamlMappingNode m)
+    {
+        var keys = m.Children.Keys.Select(k => ((YamlScalarNode)k).Value ?? "").ToList();
+        return keys.Count == 1 && keys[0] is "equals" or "in" or "absent" or "min" or "max" || keys.Count == 2 && keys.Contains("min") && keys.Contains("max");
+    }
+
+    /// <summary>The bounds are checked when the policy is read: a bound that is not a number would otherwise fail (or wrap) when a station is assessed.</summary>
+    private static Expectation Range(string min, string max, int index)
+    {
+        long? Bound(string v) => v.Length == 0 ? null
+            : long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n
+            : throw new FormatException($"controls[{index}]: limita „{(v.Length > 40 ? v[..40] + "…" : v)}” din desired_state nu este un număr întreg.");
+        var (lo, hi) = (Bound(min), Bound(max));
+        if (lo is null && hi is null) throw new FormatException($"controls[{index}]: desired_state min/max nu are nicio limită.");
+        if (lo > hi) throw new FormatException($"controls[{index}]: desired_state are min mai mare decât max.");
+        return new Expectation("range", [min, max]);
+    }
+
     private static YamlNode? Child(YamlMappingNode m, string key) => m.Children.TryGetValue(new YamlScalarNode(key), out var v) ? v : null;
     private static YamlMappingNode? Map(YamlMappingNode m, string key) => Child(m, key) as YamlMappingNode;
-    private static string Text(YamlMappingNode m, string key) => Child(m, key) is YamlScalarNode s ? s.Value ?? "" : "";
+    private static string Text(YamlMappingNode m, string key) => SafeYaml.Text(m, key, "Politica") ?? "";
     private static IReadOnlyList<string> List(YamlMappingNode m, string key) => Child(m, key) switch
     {
-        YamlSequenceNode seq => seq.Children.Select(x => x is YamlScalarNode s ? s.Value ?? "" : x.ToString()).ToList(),
+        YamlSequenceNode seq => seq.Children.Select(x => SafeYaml.Item(x, key, "Politica")).ToList(),
         YamlScalarNode s when (s.Value ?? "").Length > 0 => [s.Value!],
-        _ => [],
+        null or YamlScalarNode => [],
+        _ => throw new FormatException($"Politica: „{key}” trebuie să fie o listă."),
     };
 
     private static void Reject(YamlMappingNode m, string[] allowed, string where)

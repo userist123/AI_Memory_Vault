@@ -21,10 +21,10 @@ internal sealed class VerificationLab : IDisposable
     public List<Finding> Findings { get; } = [];
     public Dictionary<string, EvidenceItem> Ev { get; } = [];
 
-    public VerificationLab()
+    public VerificationLab(string host = "AUDITED")
     {
         Ws = CaseWorkspace.Create(Path.Combine(Dir, "case"), new CaseInfo
-        { CaseId = "CASE-V", Name = "v", CreatedAtUtc = DateTimeOffset.UtcNow, Host = "AUDITED", Scope = TestScopes.Valid() });
+        { CaseId = "CASE-V", Name = "v", CreatedAtUtc = DateTimeOffset.UtcNow, Host = host, Scope = TestScopes.Valid() });
         Directory.CreateDirectory(Path.Combine(Ws.Root, "Analysis"));
     }
 
@@ -91,7 +91,7 @@ internal sealed class VerificationLab : IDisposable
         using var w = new CsvWriter(Analysis("timeline.csv"), header);
         foreach (var e in Events)
             w.WriteRow(new object?[] { e.Time.Utc?.ToString("o") ?? "", e.TimeSemantics, e.Source, e.EventId, e.Provider, e.Host, e.User, e.Process, e.Pid, e.Path, e.RemoteIp, e.RemotePort, e.Dns, e.Summary, "DIRECT", e.EvidenceId, e.Locator, "", "p", "1",
-                                   e.Time.Raw, e.Time.ConversionMethod, "", "", "OBSERVATION" });
+                                   e.Time.Raw, e.Time.ConversionMethod, "", e.TimeUncertainty, "OBSERVATION" });
     }
 
     public void WriteFindings(Action<JsonObject>? mutate = null)

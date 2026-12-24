@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Recenzia este a codului din 2026-10-11. Clasele de parsere și servicii numite aici care nu mai sunt în surse (lista în `UNWIRED_COMPONENTS.md`; au fost eliminate) sunt istorie, la fel motoarele de detecție pe care le numește și care nu mai există.
+
 # Senior review: detection, collection, alerting, attribution, explanation and performance (2026-10-11)
 
 This is an independent, read-only review. All paths are relative to `02_PRODUCT/projects/workspaces/loganalyzer-dfir/`.

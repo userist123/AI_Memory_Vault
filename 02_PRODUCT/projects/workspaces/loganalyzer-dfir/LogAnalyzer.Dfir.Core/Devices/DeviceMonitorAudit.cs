@@ -66,6 +66,8 @@ public sealed record DeviceAuditReading(bool ChainValid, IReadOnlyDictionary<str
         for (int i = 0; i < 16 && Renames.TryGetValue(id, out var next); i++) id = next;
         return id;
     }
+    /// <summary>The times whose records may never have reached the journal (<see cref="DeviceJournalStore.Unwritten"/>).</summary>
+    public IReadOnlyList<UnwrittenTime> Unwritten() => DeviceJournalStore.Unwritten(Gaps, Runs);
     /// <summary>The time of the last journal reset, or null.</summary>
     public DateTimeOffset? LastResetUtc => Resets.Count > 0 ? Resets.Max(r => r.TimeUtc) : null;
 }
@@ -109,6 +111,14 @@ public static class DeviceMonitorAuditCheck
     public static bool HasDevice(DeviceJournal journal, DeviceAuditAlert a) =>
         journal.Devices.Any(d => OperationAudit.DeviceField(d.Identity).Equals(a.Identity, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Whether any sealed record names this device.</summary>
+    public static bool IsSealed(DeviceAuditReading audit, DeviceJournalEntry e)
+    {
+        var id = OperationAudit.DeviceField(e.Identity);
+        bool Same(string x) => x.Equals(id, StringComparison.OrdinalIgnoreCase);
+        return audit.Devices.Any(d => Same(d.Identity)) || audit.CriticalAlerts.Concat(audit.InfoAlerts).Any(a => Same(a.Identity)) || audit.Presence.Any(p => Same(p.Identity)) || audit.States.Any(x => Same(x.Identity));
+    }
+
     public static bool IsCloneAlert(string text) => DeviceMonitorRules.IsCloneAlert(text);
 
     /// <summary>How far a first-seen time may differ between the journal and the sealed record.</summary>
@@ -122,8 +132,10 @@ public static class DeviceMonitorAuditCheck
     /// <item>an in-scope journal row that has no sealed first-seen record (a row added by hand);</item>
     /// <item>a device sealed as first seen IN the period whose row is not among the rows of the period (its dates or state moved out of it);</item>
     /// <item>a sealed alert (critical or connection) of the period, written after the last journal reset, whose device has no in-scope journal row of the same
-    /// class in the period (<paramref name="inPeriod"/>: the rows the report lists), e.g. a row whose dates were moved out of the period.</item>
+    /// class in the period (<paramref name="inPeriod"/>: the rows of the file in it), e.g. a row whose dates were moved out of the period.</item>
     /// </list>
+    /// What was sealed while the monitor could not write its journal is not a finding (<see cref="DeviceAuditReading.Unwritten"/>); it is judged all the same
+    /// (<see cref="DeviceJournalRebuild.ForControl"/>).
     /// </summary>
     public static IReadOnlyList<string> DeviceMismatches(DeviceJournal journal, DeviceAuditReading audit, DateTimeOffset fromUtc, DateTimeOffset toUtc, IEnumerable<DeviceJournalEntry> inPeriod)
     {
@@ -132,11 +144,14 @@ public static class DeviceMonitorAuditCheck
         var findings = new List<string>();
         var rows = new Dictionary<string, DeviceJournalEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in journal.Devices) rows.TryAdd(K(d.Identity), d);
+        var never = audit.Unwritten();
+        bool NeverWritten(DateTimeOffset t) => never.Any(u => u.Holds(t));
+        // the file is held to the first record it could have: a later run that met a device of an unwritten time wrote its own row and sealed its own first sight
         var sealedById = audit.Devices.GroupBy(d => d.Identity, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.OrderBy(d => d.FirstSeenUtc).First(), StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(g => g.Key, g => g.OrderBy(d => NeverWritten(d.RecordUtc)).ThenBy(d => d.FirstSeenUtc).First(), StringComparer.OrdinalIgnoreCase);
         foreach (var (id, sd) in sealedById)
         {
-            if (sd.FirstSeenUtc > toUtc) continue;
+            if (sd.FirstSeenUtc > toUtc || !rows.ContainsKey(id) && NeverWritten(sd.RecordUtc)) continue;
             var what = $"{(sd.Device.Length > 0 ? sd.Device : id)} ({ClassWord(sd.Class)}, văzut prima dată {T(sd.FirstSeenUtc)})";
             if (!rows.TryGetValue(id, out var row))
             {
@@ -154,12 +169,12 @@ public static class DeviceMonitorAuditCheck
         var listed = new Dictionary<string, DeviceJournalEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in inPeriod) listed.TryAdd(K(d.Identity), d);
         foreach (var (id, sd) in sealedById)
-            if (sd.FirstSeenUtc >= fromUtc && sd.FirstSeenUtc <= toUtc && rows.ContainsKey(id) && !listed.ContainsKey(id))
+            if (sd.FirstSeenUtc >= fromUtc && sd.FirstSeenUtc <= toUtc && rows.ContainsKey(id) && !listed.ContainsKey(id) && !NeverWritten(sd.RecordUtc))
                 findings.Add($"dispozitivul {(sd.Device.Length > 0 ? sd.Device : id)} ({ClassWord(sd.Class)}) a fost văzut prima dată în perioadă ({T(sd.FirstSeenUtc)}), dar rândul lui nu apare în perioadă în jurnalul monitorului (tip, stare sau date schimbate în fișier?)");
         var reset = audit.LastResetUtc;
         foreach (var (a, kind) in audit.CriticalAlerts.Select(a => (a, "alerta critică")).Concat(audit.InfoAlerts.Select(a => (a, "alerta de conectare"))))
         {
-            if (a.TimeUtc < fromUtc || a.TimeUtc > toUtc || reset is { } r && a.TimeUtc < r) continue;
+            if (a.TimeUtc < fromUtc || a.TimeUtc > toUtc || reset is { } r && a.TimeUtc < r || NeverWritten(a.TimeUtc)) continue;
             if (!listed.TryGetValue(a.Identity, out var row))
                 findings.Add($"{kind} sigilată din {T(a.TimeUtc)} pentru {a.Device} ({ClassWord(a.Class)}) — {a.Text} — nu are rând în perioadă în jurnalul monitorului (rând șters sau cu date mutate?)");
             else if (a.Class.Length > 0 && !a.Class.Equals(row.Class.ToString(), StringComparison.OrdinalIgnoreCase) && !AlertClassAgrees(audit, a, row.Class, sealedById))
@@ -286,9 +301,10 @@ public static class DeviceMonitorAuditCheck
         var pending = new HashSet<string>(journal.PendingSeals.Where(p => p.Event is OperationAudit.DeviceDisconnected or OperationAudit.DevicePresent)
             .Select(p => Field(p.Detail, "identity")).Where(x => x.Length > 0), StringComparer.OrdinalIgnoreCase);
         const string Connect = "conectare sigilată";
+        var never = audit.Unwritten();
         var events = audit.Presence.Select(p => new PresenceEvent(p.TimeUtc, p.Identity, p.Present, p.Class, p.Present ? "prezență sigilată la pornirea monitorului" : "deconectare sigilată"))
             .Concat(audit.InfoAlerts.Concat(audit.CriticalAlerts).Where(a => !DeviceMonitorRules.IsVolumeChangedAlert(a.Text)).Select(a => new PresenceEvent(a.TimeUtc, a.Identity, true, a.Class, Connect)))
-            .Where(e => e.TimeUtc >= since && e.TimeUtc <= toUtc).ToList();
+            .Where(e => e.TimeUtc >= since && e.TimeUtc <= toUtc && !never.Any(u => u.Holds(e.TimeUtc))).ToList();
         foreach (var g in events.GroupBy(e => e.Identity, StringComparer.OrdinalIgnoreCase))
         {
             if (!rows.TryGetValue(g.Key, out var row) || pending.Contains(g.Key)) continue;

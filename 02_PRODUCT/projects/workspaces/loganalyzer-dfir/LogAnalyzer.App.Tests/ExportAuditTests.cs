@@ -176,14 +176,13 @@ public sealed class ExportAuditTests : IDisposable
     /// </summary>
     private static readonly Dictionary<string, string> NotUnmaskedExports = new(StringComparer.Ordinal)
     {
-        ["MainViewModel.GenerateHostIsolationScript"] = "response script generated from a template (host name only), no case evidence",
-        ["MainViewModel.GenerateKillProcessScript"] = "response script generated from a template, no case evidence",
         ["MainViewModel.SanitizeMediaAndGenerateCertPdfAsync"] = "certificate of a wipe already done, recorded in the provenance ledger; refusing it after the wipe would lose the certificate",
         ["InvestigationViewModel.GenerateRemotePackage"] = "collection script of an authorised request, audited in the case by RemoteCollection.Authorize",
         ["InvestigationViewModel.ExportMaskedPdf"] = "masked export (pseudonyms), audited in the case as report.pdf_masked",
         ["InvestigationViewModel.ExportMaskedTimeline"] = "masked export (pseudonyms), audited in the case as timeline.export_masked",
         ["DomainInvestigationViewModel.SaveScript"] = "mail collection script generated from a template, no case evidence",
         ["ProcedureProfileViewModel.SaveAs"] = "copy of the procedure profile (configuration), audited as profile.edited / profile.classified_folders_changed",
+        ["ActivationWindow.SaveRequest_Click"] = "offline licence request (product, module, hardware id, UTC date; no case data, no user or machine name); recorded audit-first in the application log (AuditLogService, license.request_saved) before the file is written; not in the sealed chain, which the sign-in service opens only after the licence (accepted residual, owner checkpoint 2026-11-05)",
     };
 
     /// <summary>
@@ -205,7 +204,7 @@ public sealed class ExportAuditTests : IDisposable
         ["StationControlViewModel.PickFolder"] = "the picker helper itself: returns the folder; every caller that writes is checked here",
         ["StationControlViewModel.ChooseOfficerExportFolder"] = "only chooses and remembers the folder; writes nothing",
         ["MainViewModel.LoadFolderAsync"] = "reads a folder of logs or a storage medium (read)",
-        ["MainViewModel.SelectCollectionOutputDir"] = "only chooses the folder; the writes of the legacy collector and of the syslog listener are audited in StartCollectionAsync / StartSyslog (ExportAudit.RunAsync / Run, finding B3)",
+        ["MainViewModel.SelectCollectionOutputDir"] = "only chooses the folder; the writes of the legacy collector are audited in StartCollectionAsync (ExportAudit.RunAsync, finding B3)",
     };
 
     /// <summary>
@@ -295,7 +294,7 @@ public sealed class ExportAuditTests : IDisposable
                 if (!body.Contains("ExportAudit.Run(", StringComparison.Ordinal)) problems.Add($"{key}: writes a file chosen in a SaveFileDialog without ExportAudit.Run");
             }
         }
-        Assert.True(dialogs >= 25, $"only {dialogs} SaveFileDialog found: the scan is broken");
+        Assert.True(dialogs >= 23, $"only {dialogs} SaveFileDialog found: the scan is broken");   // 2026-12-22: nine dialogs of unbound, data-inventing commands were removed
         Assert.True(problems.Count == 0, string.Join("\n", problems));
         // the allowlist stays exact: an entry for a method that no longer opens a save dialog is removed
         Assert.DoesNotContain(NotUnmaskedExports.Keys, k => !seen.Contains(k));
@@ -309,7 +308,9 @@ public sealed class ExportAuditTests : IDisposable
         @"|new\s+(?:System\.IO\.)?(?:FileStream|StreamWriter)\s*\((?![^;\r\n]*FileAccess\.Read\b(?!Write))" +
         @"|\bFile\.Open\s*\((?![^;\r\n]*FileAccess\.Read\b(?!Write))" +
         @"|\b(?:fi|\w*(?:[Ff]ile|[Ii]nfo)\w*)\.(?:OpenWrite|Create|CreateText|AppendText)\s*\(\s*\)" +
-        @"|new\s+(?:System\.IO\.)?FileInfo\s*\([^;\r\n]*\)\s*\.(?:OpenWrite|Create|CreateText|AppendText)\s*\(");
+        @"|new\s+(?:System\.IO\.)?FileInfo\s*\([^;\r\n]*\)\s*\.(?:OpenWrite|Create|CreateText|AppendText)\s*\(" +
+        // the cross-process append helper of Dfir.Core writes files too (Write, WriteText, WriteAfterLastLine, RewriteUnderHandle)
+        @"|\bSharedAppend\.(?:Write\w*|Rewrite\w*)\s*\(");
 
     /// <summary>
     /// Methods with a raw file write that is neither a user export nor in need of ExportAudit.Run, with the reason. Everything else must call
@@ -319,8 +320,9 @@ public sealed class ExportAuditTests : IDisposable
     {
         ["SignedPolicyStartup.Load"] = "app data: the high-water mark of the signed policy version",
         ["ChainOfCustodyService.Append"] = "app data: the chain-of-custody log of the application itself",
-        ["ProtectedSecretStore.Protect"] = "app data: DPAPI-protected secret in the application folder (temp file then move)",
         ["StartupLog.Append"] = "app data: the redacted startup log",
+        ["UiSettings.Write"] = "app data: the display choices of the Windows user (text size, start page), no case data",
+        ["SaveGuard.Refusal"] = "app data: the copy of a damaged profile, register or settings file, kept beside the file before it is replaced",
         ["DomainInvestigationViewModel.SaveText"] = "LiveCase.Root: evidence stored in the case and registered with its hash",
         ["MediaCenterViewModel.Log"] = "LiveCase.Root: media_live.jsonl inside the case",
         ["MediaHistoryFlows.Export"] = "audit-first through the audit callback (media_history.exported) before any byte is written",
@@ -328,7 +330,8 @@ public sealed class ExportAuditTests : IDisposable
         ["MediaRegisterFlows.Export"] = "helper called only from SignedMediaRegisterViewModel inside ExportAudit.Run",
         ["OfficerFlows.SignedPathFor"] = "OfficerFlows.SignReport (the scan attributes it to the preceding method): signed copy next to a report generated by the application, audited as report.officer_signed by the caller",
         ["StationControlViewModel.CopyWithSignature"] = "helper called only inside ExportAudit.Run / RunBundle",
-        ["StationControlViewModel.ManageOfficers"] = "writes the approval into the application's own officer-requests folder (app data)",
+        ["StationControlViewModel.ManageOfficersNow"] = "writes the approval into the application's own officer-requests folder (app data)",
+        ["ActivationWindow.SaveRequest_Click"] = "offline licence request: four fixed fields, no case data; audit-first in the application log (license.request_saved), see NotUnmaskedExports",
     };
 
     [Fact]
@@ -382,6 +385,9 @@ public sealed class ExportAuditTests : IDisposable
     [InlineData("using var w = fi.CreateText();")]
     [InlineData("using var w = fi.AppendText();")]
     [InlineData("using var s = new FileInfo(p).Create();")]
+    [InlineData("SharedAppend.WriteText(p, x);")]
+    [InlineData("LogAnalyzer.Dfir.IO.SharedAppend.WriteAfterLastLine(p, last => x);")]
+    [InlineData("SharedAppend.Write(p, empty => x);")]
     public void The_raw_write_guard_recognises_every_form_of_a_file_write(string code) => Assert.Matches(RawWrite, code);
 
     [Theory]
@@ -405,11 +411,11 @@ public sealed class ExportAuditTests : IDisposable
     }
 
     [Fact]
-    public void The_legacy_collector_and_the_syslog_listener_write_through_the_export_audit()
+    public void The_legacy_collector_writes_through_the_export_audit()
     {
         var text = File.ReadAllText(Path.Combine(AppDir(), "ViewModels", "MainViewModel.cs"));
         var decls = MethodDecl.Matches(text).Cast<Match>().ToList();
-        foreach (var (name, call) in new[] { ("StartCollectionAsync", "ExportAudit.RunAsync("), ("StartSyslog", "ExportAudit.Run(") })
+        foreach (var (name, call) in new[] { ("StartCollectionAsync", "ExportAudit.RunAsync(") })
         {
             var decl = decls.Single(d => d.Groups[1].Value == name);
             var next = decls.First(d => d.Index > decl.Index);
@@ -424,6 +430,7 @@ public sealed class ExportAuditTests : IDisposable
     {
         ["StationControlViewModel.CopyAnchorCode"] = "anchor code of the application audit, no case data",
         ["ActivationWindow.CopyHwid_Click"] = "hardware id of the station for activation, no case data",
+        ["AboutWindow.CopyHwid_Click"] = "hardware id of the station for a licence renewal, no case data",
     };
 
     [Fact]

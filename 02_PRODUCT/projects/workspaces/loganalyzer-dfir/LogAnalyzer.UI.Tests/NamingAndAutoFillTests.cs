@@ -45,7 +45,7 @@ public sealed class NamingConventionTests
     {
         var s = StationName.Parse("WS-01");
         Assert.Equal(StationNameKind.Unknown, s.Kind);
-        Assert.Equal("Numele stației nu urmează convenția", s.Describe());
+        Assert.Equal("Nu este stabilită o regulă de denumire în profilul de proceduri", s.Describe());
     }
 }
 

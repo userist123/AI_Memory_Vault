@@ -241,11 +241,11 @@ public sealed class OfficerAndAnchorTests : IDisposable
     public void The_officer_store_is_its_own_file_and_round_trips()
     {
         var store = new OfficerStore(Path.Combine(_dir, "officers", "security_officers.json"));
-        Assert.Empty(store.Load().Officers);
-        var d = store.Load();
+        Assert.Empty(store.TryLoad(out _).Officers);
+        var d = store.TryLoad(out _);
         d.Officers.Add(new SecurityOfficerRow { Name = "Unu", Fingerprint = "AB", Certificate = "", Basis = OfficerRegistry.BasisFirst });
         store.Save(d);
-        Assert.Equal("Unu", Assert.Single(store.Load().Officers).Name);
+        Assert.Equal("Unu", Assert.Single(store.TryLoad(out _).Officers).Name);
         Assert.NotEqual(Path.GetFullPath(ProfileStore.DefaultPath), Path.GetFullPath(OfficerStore.Shared.Path));
     }
 

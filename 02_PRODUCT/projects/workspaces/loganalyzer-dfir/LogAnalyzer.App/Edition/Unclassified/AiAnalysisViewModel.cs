@@ -68,7 +68,7 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Net.Http.HttpRequestException or TaskCanceledException or IOException)
             {
-                AiStatus = "Oprit: " + ex.Message;
+                AiStatus = "Oprit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             }
         }
     }

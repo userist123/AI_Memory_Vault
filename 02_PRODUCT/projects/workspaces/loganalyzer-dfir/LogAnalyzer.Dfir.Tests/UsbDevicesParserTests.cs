@@ -1,5 +1,6 @@
 using System.Text;
 using DiscUtils.Registry;
+using LogAnalyzer.Dfir.Devices;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Parsers;
 using Xunit;
@@ -18,7 +19,7 @@ public sealed class UsbDevicesParserTests(ITestOutputHelper output) : IDisposabl
 
     private static EvidenceItem Item(string path) => new() { EvidenceId = "EV-U", CaseId = "C", Source = "system_hive", SourceType = "system_hive", StoredPath = path };
 
-    private string Hive()
+    private string Hive(params (string Id, long FileTime)[] installs)
     {
         Directory.CreateDirectory(_dir);
         var path = Path.Combine(_dir, "SYSTEM");
@@ -28,7 +29,8 @@ public sealed class UsbDevicesParserTests(ITestOutputHelper output) : IDisposabl
         var inst = hive.Root.CreateSubKey(@"ControlSet001\Enum\USBSTOR\Disk&Ven_Kingston&Prod_DataTraveler_3.0&Rev_\E0D55EA574B119C128820337&0");
         inst.SetValue("FriendlyName", "Kingston DataTraveler 3.0 USB Device", RegistryValueType.String);
         var props = @"ControlSet001\Enum\USBSTOR\Disk&Ven_Kingston&Prod_DataTraveler_3.0&Rev_\E0D55EA574B119C128820337&0\Properties\{83da6326-97a6-4088-9453-a1923f573b29}";
-        hive.Root.CreateSubKey(props + @"\0064").SetValue("", BitConverter.GetBytes(First.ToFileTimeUtc()), RegistryValueType.Binary);
+        foreach (var (id, at) in installs.Length > 0 ? installs : [("0065", First.ToFileTimeUtc()), ("0064", First.AddSeconds(2).ToFileTimeUtc())])
+            hive.Root.CreateSubKey(props + @"\" + id).SetValue("", BitConverter.GetBytes(at), RegistryValueType.Binary);
         hive.Root.CreateSubKey(props + @"\0066").SetValue("", BitConverter.GetBytes(Arrival.ToFileTimeUtc()), RegistryValueType.Binary);
         hive.Root.CreateSubKey(@"ControlSet001\Enum\USB\VID_0951&PID_1666\E0D55EA574B119C128820337");
         hive.Root.CreateSubKey("MountedDevices").SetValue(@"\DosDevices\E:",
@@ -44,7 +46,7 @@ public sealed class UsbDevicesParserTests(ITestOutputHelper output) : IDisposabl
         var r = new UsbDevicesParser().Parse(Item(p), p, sink, default);
 
         Assert.Equal(EvidenceStatus.Success, r.Status);
-        Assert.Equal(2, sink.Events.Count);                                       // 0064 and 0066; no 0067 recorded
+        Assert.Equal(2, sink.Events.Count);                                       // 0065 and 0066; 0064 is of the same installation, no 0067 recorded
         var arrival = Assert.Single(sink.Events, e => e.TimeSemantics.Contains("arrival"));
         Assert.Equal(new DateTimeOffset(Arrival), arrival.Time.Utc);
         Assert.Equal("Kingston", arrival.Fields["Vendor"]);
@@ -53,6 +55,43 @@ public sealed class UsbDevicesParserTests(ITestOutputHelper output) : IDisposabl
         Assert.Equal("VID_0951&PID_1666", arrival.Fields["VidPid"]);
         Assert.Equal("E:", arrival.Fields["DriveLetter"]);
         Assert.Equal(new DateTimeOffset(First), Assert.Single(sink.Events, e => e.TimeSemantics.Contains("first install")).Time.Utc);
+    }
+
+    private List<TimelineEvent> Read(params (string Id, long FileTime)[] installs)
+    {
+        var p = Hive(installs);
+        var sink = new ListSink();
+        Assert.Equal(EvidenceStatus.Success, new UsbDevicesParser().Parse(Item(p), p, sink, default).Status);
+        return sink.Events;
+    }
+
+    /// <summary>devpkey.h: 0065 is the first installation; 0064 is written again when the driver is updated (it was read as the first one until 24 December 2026).</summary>
+    [Fact]
+    public void The_first_installation_is_not_the_one_that_a_driver_update_writes_again()
+    {
+        var updated = First.AddDays(40);
+        var events = Read(("0064", updated.ToFileTimeUtc()), ("0065", First.ToFileTimeUtc()));
+        var first = Assert.Single(events, e => e.TimeSemantics == UsbDeviceTimes.FirstInstall);
+        Assert.Equal((new DateTimeOffset(First), true, true), (first.Time.Utc!.Value, first.Summary.EndsWith(": prima instalare", StringComparison.Ordinal), first.Locator.EndsWith(@"\0065", StringComparison.Ordinal)));
+        var last = Assert.Single(events, e => e.TimeSemantics == UsbDeviceTimes.LastInstall);
+        Assert.Equal((new DateTimeOffset(updated), true, true), (last.Time.Utc!.Value, last.Summary.EndsWith(": ultima instalare", StringComparison.Ordinal), last.Locator.EndsWith(@"\0064", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Without_0065_no_date_is_called_the_first_installation()
+    {
+        var events = Read(("0064", First.ToFileTimeUtc()));
+        Assert.DoesNotContain(events, e => e.TimeSemantics.Contains("first install") || e.Summary.Contains("prima instalare"));
+        Assert.Single(events, e => e.TimeSemantics == UsbDeviceTimes.LastInstall);
+    }
+
+    /// <summary>A date that no calendar holds, written by whoever can write the hive, does not hide the other devices and dates.</summary>
+    [Fact]
+    public void An_impossible_date_is_an_unknown_time_and_stops_nothing()
+    {
+        var events = Read(("0065", long.MaxValue), ("0064", First.ToFileTimeUtc()));
+        Assert.Null(Assert.Single(events, e => e.TimeSemantics == UsbDeviceTimes.FirstInstall).Time.Utc);
+        Assert.Equal(new DateTimeOffset(Arrival), Assert.Single(events, e => e.TimeSemantics == UsbDeviceTimes.LastArrival).Time.Utc);
     }
 
     [Fact]

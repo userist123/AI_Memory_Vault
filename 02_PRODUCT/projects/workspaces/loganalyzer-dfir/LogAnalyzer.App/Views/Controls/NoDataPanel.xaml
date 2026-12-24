@@ -18,6 +18,8 @@
                         </MultiDataTrigger.Conditions>
                         <Setter Property="Visibility" Value="Visible"/>
                     </MultiDataTrigger>
+                    <!-- events, alerts or registry artifacts are loaded: „there are no data” would be false on any page (T9-16) -->
+                    <DataTrigger Binding="{Binding HasLoadedData}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                     <!-- Home and the control page: a finished station control, or earlier controls saved on this station, also remove the offer (Investigation and Media have no data from it). -->
                     <MultiDataTrigger>
                         <MultiDataTrigger.Conditions>
@@ -38,11 +40,12 @@
             </Style>
         </Border.Style>
         <DockPanel>
-            <Button DockPanel.Dock="Right" Content="Colectează acum" Command="{x:Static services:CollectAllState.Command}" Style="{StaticResource AccentButtonStyle}"
-                    AutomationProperties.Name="Colectează acum (colectare și analiză completă pentru rolul stației)" VerticalAlignment="Center"/>
+            <Button DockPanel.Dock="Right" Content="Colectează tot" Command="{x:Static services:CollectAllState.Command}"
+                    AutomationProperties.Name="Colectează tot (colectare și analiză completă pentru rolul stației)" VerticalAlignment="Center"/>
             <StackPanel>
                 <TextBlock Text="{x:Static services:CollectAllState.EmptyTitle}" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}"/>
                 <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,12,0"/>
+                <TextBlock Text="„Colectează tot” de aici este butonul din bara de sus: adună datele stației într-un caz de investigație și le analizează; pe stația de control face apoi și controlul." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,12,0"/>
             </StackPanel>
         </DockPanel>
     </Border>

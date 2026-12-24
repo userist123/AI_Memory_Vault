@@ -19,6 +19,9 @@ public class AirGapStationChecksTests
     private static ControlCheck CheckAt(LogAnalyzer.Core.Services.Edition.StationPosture posture, string id, params (string K, string V)[] settings)
     {
         var f = new StationFacts { Posture = posture };
+        // the policy keys were read and hold nothing
+        foreach (var k in new[] { "RDP.PolicyDenyTSConnections", "Firewall.Policy.Domain", "Firewall.Policy.Private", "Firewall.Policy.Standard", "Firewall.Policy.Public", "Privacy.PolicyCamera", "Privacy.PolicyMicrophone", "Time.PolicyType", "Time.PolicyNtpServer" })
+            f.Settings[k] = StationFactCollector.Absent;
         foreach (var (k, v) in settings) f.Settings[k] = v;
         return ControlEvaluator.Evaluate(f).Checks.Single(c => c.Id == id);
     }
@@ -73,7 +76,7 @@ public class AirGapStationChecksTests
     {
         var off = Check(true, "P29", ("Print.LogEnabled", "0"), ("Print.PrinterCount", "2"), ("Print.PrinterNames", "A; B"), ("Print.NetworkPrinters", ""));
         Assert.Equal(ControlStatus.Neconform, off.Status);
-        Assert.Contains("OPRIT", off.Detail);
+        Assert.Contains("oprit", off.Detail);
         var net = Check(true, "P29", ("Print.LogEnabled", "1"), ("Print.PrinterCount", "2"), ("Print.NetworkPrinters", "Imprimanta de rețea"));
         Assert.Equal(ControlStatus.Neconform, net.Status);
         Assert.Contains("imprimante de rețea", net.Detail);
@@ -99,7 +102,7 @@ public class AirGapStationChecksTests
         Assert.Equal(ControlStatus.DeVerificat, def.Status);
         Assert.Contains("ActivitiesCache.db", def.Detail);
         Assert.Equal(ControlStatus.Conform, Check(true, "P30", ("Clipboard.HistoryUser", "1"), ("Clipboard.HistoryPolicy", "0"), ("Activity.FeedPolicy", "0"), ("Activity.CachePresent", "da")).Status);
-        Assert.Equal(ControlStatus.Conform, Check(true, "P30", ("Clipboard.HistoryUser", Absent), ("Clipboard.HistoryPolicy", Absent), ("Activity.FeedPolicy", Absent), ("Activity.CachePresent", "nu")).Status);
+        Assert.Equal(ControlStatus.DeVerificat, Check(true, "P30", ("Clipboard.HistoryUser", Absent), ("Clipboard.HistoryPolicy", Absent), ("Activity.FeedPolicy", Absent), ("Activity.CachePresent", "nu")).Status);   // not set is not the same as switched off by policy
         Assert.Equal(ControlStatus.Nedeterminat, Check(true, "P30").Status);
     }
 

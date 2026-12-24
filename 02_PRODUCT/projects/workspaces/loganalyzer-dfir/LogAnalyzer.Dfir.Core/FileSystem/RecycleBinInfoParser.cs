@@ -94,7 +94,7 @@ public sealed class RecycleBinInfoParser : EvidenceParserBase
 
         var sid = OwnerSid.Match(item.OriginalPath ?? "") is { Success: true } m ? m.Groups[1].Value : "";
         var when = Timestamp.FromFileTime(info.DeletedFileTime, "Recycle Bin $I FILETIME");
-        var sizeText = info.Size >= 0 ? $"{info.Size:N0} octeți" : "dimensiune necunoscută";
+        var sizeText = info.Size >= 0 ? LogAnalyzer.Dfir.Language.RoText.Count(info.Size, "octet", "octeți") : "dimensiune necunoscută";
         sink.Add(new TimelineEvent
         {
             Time = when,

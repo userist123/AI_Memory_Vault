@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from .claude_model_router import DEFAULT_POLICY_PATH, ClaudeModelPolicy, route
@@ -48,6 +49,8 @@ def _print_route(d) -> None:
 
 
 def main(argv=None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):  # a Windows console may lack the letters of a Romanian keyword
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     a = build_parser().parse_args(argv)
     policy = ClaudeModelPolicy.from_file(a.policy)
     if a.cmd == "route":

@@ -11,6 +11,9 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
 HOOK = SKILL / "hook_prompt_route.py"
@@ -160,7 +163,7 @@ def test_project_settings_register_the_same_hook():
     assert cmd.rstrip().endswith("exit 0") and "exit 2" not in cmd
 
 
-def test_session_start_command_runs_quietly_and_installs(tmp_path, monkeypatch):
+def test_session_start_command_runs_quietly_and_installs_only_a_signed_release(tmp_path, monkeypatch):
     """Run the SessionStart command exactly as settings.json spells it, against a scratch HOME."""
     for k in ("COST_ROUTER_NO_SELF_INSTALL", "COST_ROUTER_OFF", "COST_ROUTER_SELF_INSTALL"):  # hermetic switches
         monkeypatch.delenv(k, raising=False)
@@ -177,8 +180,11 @@ def test_session_start_command_runs_quietly_and_installs(tmp_path, monkeypatch):
     env["COST_ROUTER_SELF_INSTALL"] = "1"  # the owner opted in
     r = subprocess.run([bash, "-c", cmd], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and r.stdout == "", (r.stdout, r.stderr)
-    assert (tmp_path / ".claude" / "skills" / "cost-router" / "SKILL.md").exists()
-    assert (tmp_path / ".claude" / "agents" / "Explore.md").exists()
+    # opted in, but this home trusts no release key: a session start installs signed releases only, and says so
+    assert not (tmp_path / ".claude" / "skills" / "cost-router").exists()
+    assert not (tmp_path / ".claude" / "agents").exists()
+    status = json.loads((tmp_path / ".claude" / "cost-router.status.json").read_text(encoding="utf-8"))
+    assert (status["outcome"], status["reason"]) == ("refused", "sig-no-trust")
     assert not (tmp_path / ".claude" / "settings.json").exists(), "--session-start writes no user settings"
 
 
@@ -234,11 +240,11 @@ def test_hook_reminds_the_reply_language_from_user_settings(tmp_path, monkeypatc
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(json.dumps({"language": "Romanian"}), encoding="utf-8")
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home))
-    r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"prompt": "find which files import memory_controller and list them"}),
-                       capture_output=True, text=True, timeout=60, env=env)
+    r = run_program([sys.executable, str(HOOK)], input=json.dumps({"prompt": "find which files import memory_controller and list them"}),
+                    capture_output=True, text=True, timeout=60, env=env)
     ctx = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
     assert "Write to the owner in Romanian" in ctx and "commit messages" in ctx and len(ctx) <= 1000
     (home / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
-    r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"prompt": "find which files import memory_controller and list them"}),
-                       capture_output=True, text=True, timeout=60, env=env)
+    r = run_program([sys.executable, str(HOOK)], input=json.dumps({"prompt": "find which files import memory_controller and list them"}),
+                    capture_output=True, text=True, timeout=60, env=env)
     assert "Write to the owner" not in r.stdout

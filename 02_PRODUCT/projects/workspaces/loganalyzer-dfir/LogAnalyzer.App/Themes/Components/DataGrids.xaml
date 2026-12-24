@@ -1,9 +1,129 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- High-Density Forensic DataGrid -->
-    
-    
+    <!--
+        Tables, "Dosar" theme (design step 8, 2026-11-10). Based on the Fluent styles, only the look changes:
+        - a quiet header band (SemiBold 12, secondary ink) with a strong rule under it;
+        - horizontal hairlines only, no vertical grid, rows at least 30 px;
+        - the selected row is a pale cobalt tint with ink text and a cobalt rail, not the solid Windows-accent block (it clashed with the theme
+          and hid the text colour of a status column: a red "neconectat" turned white on blue).
+    -->
+    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+        <Setter Property="Background" Value="{StaticResource Surface1Brush}"/>
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="BorderBrush" Value="{StaticResource StrongBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding" Value="8,7"/>
+        <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+    </Style>
 
+    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+        <Setter Property="BorderThickness" Value="2,0,0,0"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{StaticResource ElevatedPanelBrush}"/>
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="{StaticResource BadgeLowBgBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource PrimaryAccentBrush}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- after the row style: it names it -->
+    <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+        <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
+        <!-- the Fluent table style names a row style of its own, which silently replaced the one above on every table without a RowStyle: the selected row could not be seen -->
+        <Setter Property="RowStyle" Value="{StaticResource {x:Type DataGridRow}}"/>
+        <Setter Property="RowBackground" Value="{StaticResource Surface2Brush}"/>
+        <Setter Property="AlternatingRowBackground" Value="{StaticResource Surface2Brush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="VerticalGridLinesBrush" Value="Transparent"/>
+        <Setter Property="HeadersVisibility" Value="Column"/>
+        <Setter Property="MinRowHeight" Value="30"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <!-- a table that is only read is one stop of Tab (T9-26): the arrows move inside it -->
+        <Style.Triggers>
+            <Trigger Property="IsReadOnly" Value="True"><Setter Property="KeyboardNavigation.TabNavigation" Value="Once"/></Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+        <!-- the Fluent cell template ignores Padding, so the cell has its own. The 1 px border is always there (transparent) and becomes the focus ring,
+             so focus never moves the text; with it the padding is 7,3 = 8,4 from the edge, like the header. -->
+        <Setter Property="Padding" Value="7,3"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="DataGridCell">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                        <ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <!-- the selected row keeps its own text colours (a status column stays red / green); only the background changes, on the row -->
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=DataGridRow}}"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter Property="BorderBrush" Value="{StaticResource PrimaryAccentBrush}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Raw multi-line text (a PowerShell 4104 message is hundreds of px tall): the cell shows the first two lines, the whole text is in the tooltip. -->
+    <Style x:Key="TwoLineCellTextStyle" TargetType="TextBlock">
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="MaxHeight" Value="34"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="ToolTipService.ShowDuration" Value="60000"/>
+    </Style>
+
+    <!-- One-line cell text that never runs into the next column: trimmed with an ellipsis, the whole text in the tooltip. -->
+    <Style x:Key="OneLineCellTextStyle" TargetType="TextBlock">
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    </Style>
+
+    <!-- The severity in a table looks like the badge of the sheet: its colour on its tint, with the sign and the word of SeverityLabels
+         (never colour alone). Still the text of a text column, so sorting, filtering, copying and row names are unchanged. -->
+    <Style x:Key="SeverityCellStyle" TargetType="TextBlock" BasedOn="{StaticResource OneLineCellTextStyle}">
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Padding" Value="2,2"/>
+        <Style.Triggers>
+            <Trigger Property="Text" Value="◆ Critică"><Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/><Setter Property="Background" Value="{StaticResource BadgeCriticalBgBrush}"/></Trigger>
+            <Trigger Property="Text" Value="▲ Ridicată"><Setter Property="Foreground" Value="{StaticResource HighBrush}"/><Setter Property="Background" Value="{StaticResource BadgeHighBgBrush}"/></Trigger>
+            <Trigger Property="Text" Value="■ Medie"><Setter Property="Foreground" Value="{StaticResource MediumBrush}"/><Setter Property="Background" Value="{StaticResource BadgeMediumBgBrush}"/></Trigger>
+            <Trigger Property="Text" Value="▼ Scăzută"><Setter Property="Foreground" Value="{StaticResource PrimaryAccentBrush}"/><Setter Property="Background" Value="{StaticResource BadgeLowBgBrush}"/></Trigger>
+            <Trigger Property="Text" Value="○ Informativă"><Setter Property="Foreground" Value="{StaticResource PrimaryAccentBrush}"/><Setter Property="Background" Value="{StaticResource BadgeLowBgBrush}"/></Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- a list that only shows something is not a stop of Tab (T9-26): it was an empty thick frame -->
+    <Style TargetType="ItemsControl">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
+    </Style>
 
 </ResourceDictionary>

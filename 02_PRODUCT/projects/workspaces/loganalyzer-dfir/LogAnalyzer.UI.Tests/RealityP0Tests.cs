@@ -14,20 +14,6 @@ namespace LogAnalyzer.UI.Tests
     /// </summary>
     public class RealityP0Tests
     {
-        [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void ContainmentScript_IsNeverReportedAsExecuted(bool airGapped)
-        {
-            var r = new AlertActionTriggerService().ExecuteContainmentScript("Izolare Cont / Stație", "user1", airGapped);
-
-            Assert.False(r.Success);
-            Assert.Equal(ContainmentExecutionResult.NotExecuted, r.Status);
-            Assert.DoesNotContain("SIMULATION", r.OutputLog);
-            Assert.DoesNotContain("PENDING AGENT ACK", r.OutputLog);
-            Assert.DoesNotContain("validată", r.OutputLog);
-            Assert.Contains("NU a fost executată", r.OutputLog);
-        }
 
         [Fact]
         public async Task Sanitization_ZeroPass_IsVerifiedByReadBack()
@@ -109,20 +95,6 @@ namespace LogAnalyzer.UI.Tests
             var text = new SanitizationCertificateGenerator().GenerateTextCertificate(new SanitizationCertificateData());
             Assert.Contains("NECONFIRMATĂ", text);
             Assert.Contains("NEDECLARAT", text);
-        }
-
-        [Fact]
-        public void SuperTimeline_RegistryWithoutLastWrite_IsNotStampedWithNow()
-        {
-            var csv = Path.Combine(Path.GetTempPath(), $"st_{Guid.NewGuid():N}.csv");
-            try
-            {
-                new SuperTimelineExportService().ExportPlasoCsv(csv, new List<ParsedEvent>(), new List<ForensicArtifact>(),
-                    new List<RegistryArtifact> { new RegistryArtifact { KeyPath = @"HKLM\X", ValueName = "v", LastWriteTime = null } });
-                // A registry value without a last-write time cannot be placed on a timeline: no row, never "now".
-                Assert.Single(File.ReadAllLines(csv));
-            }
-            finally { File.Delete(csv); }
         }
 
         private static string TempFile(byte[] content)

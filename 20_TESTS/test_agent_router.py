@@ -40,6 +40,15 @@ def test_external_research_routes_to_perplexity_but_requires_host_confirmation()
     assert d.status.value == "PLANNED"
 
 
+def test_the_web_part_of_the_project_is_not_the_web():
+    router = AgentRouter(REG)
+    for goal in ("Search the web app for the old logo", "search the web client for uses of the date helper", "Search the web/ folder"):
+        assert "external_research" not in router.profile(TaskRequest(goal=goal)).recognised, goal
+    for goal in ("Search the web for the new price list", "search the web site of the ministry for the new tax rules",
+                 "search the web pages of competitors for prices", "search the web service providers in Cluj", "search the web and compare the web apps you find", "cauta pe net ce spune producatorul"):
+        assert "external_research" in router.profile(TaskRequest(goal=goal)).recognised, goal
+
+
 def test_high_risk_coding_gets_independent_verifier():
     req = TaskRequest(goal="modify production code and review the implementation impact", capabilities=("coding","repo"), risk=RiskLevel.HIGH, require_independent_verifier=True, min_quality=QualityTier.HEAVY)
     d = AgentRouter(REG).route(req, {"codex": True, "claude_code": True, "antigravity": True, "perplexity": False})
@@ -63,3 +72,13 @@ def test_visual_task_falls_back_to_available_runtime():
     assert d.status.value == "ROUTED"
     assert d.primary is not None
     assert d.primary.runtime_id == "claude_code"
+
+
+def test_a_lighter_runtime_for_critical_work_is_said_in_the_answer():
+    worker = AgentRouter(REG).route(TaskRequest(goal="wipe the staging disk and reinstall", requested_runtime="claude_subagent_worker"),
+                                    {rid: True for rid in REG.runtimes})
+    assert worker.status.value == "ROUTED" and worker.classification["risk"] == "critical"
+    assert [w for w in worker.warnings if w.startswith("model_floor: critical risk") and "heavy tier" in w]
+    ordinary = AgentRouter(REG).route(TaskRequest(goal="implement a parser with tests", requested_runtime="claude_subagent_worker"),
+                                      {rid: True for rid in REG.runtimes})
+    assert ordinary.status.value == "ROUTED" and not any(w.startswith("model_floor") for w in ordinary.warnings)

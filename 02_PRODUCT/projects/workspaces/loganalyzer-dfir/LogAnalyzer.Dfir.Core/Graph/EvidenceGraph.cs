@@ -3,16 +3,19 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 
 namespace LogAnalyzer.Dfir.Graph;
 
-/// <summary>Relationship types of master spec §7, plus three explicit extensions (DOWNLOADED, OPENED, DETECTED).</summary>
+/// <summary>Relationship types of master spec §7, plus four explicit extensions (DOWNLOADED, OPENED, DETECTED, HAS_SHORTCUT_TO).</summary>
 public enum RelationType
 {
     Executed, Spawned, ConnectedTo, Resolved, Authenticated, Created, Modified, Deleted, Persisted, Loaded, Installed, LoggedOn,
     MemberOf, AuthorizedBy, Violates, Satisfies, Supports, Contradicts, DerivedFrom, PartOf, DependsOn,
     Downloaded, Opened, Detected,
+    /// <summary>A shortcut to the file exists. It proves neither that the file was opened nor when.</summary>
+    HasShortcutTo,
     // Vocabulary of lessons learned §94, added so later parsers can use them; nothing emits these yet.
     Accessed, Copied, Changed, Transmitted, Printed, Mounted, Unmounted,
 }
@@ -102,6 +105,19 @@ public sealed class EvidenceGraph
 
     private static readonly string[] CodeExtensions = [".exe", ".dll", ".cmd", ".bat", ".ps1", ".vbs", ".js", ".hta", ".msi", ".scr"];
 
+    /// <summary>
+    /// True when the source keeps the hour of something else than the link: the last write of the target of a shortcut or of a registry key, the date the author of a task wrote (T14-3).
+    /// </summary>
+    private static bool HasAnotherHour(TimelineEvent e) => e.Time.IsKnown && new[] { "last modified", "last written", "registration date" }.Any(x => e.TimeSemantics.Contains(x, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The reason of a link, with the hour that is not the hour of the link named as what it is.</summary>
+    internal static string WithNamedHour(string reason, string meaning, DateTimeOffset hour) => $"{(reason.Length > 0 ? reason + "; " : "")}{meaning}: {CaseClock.AtSeconds(hour)}";
+
+    /// <summary>False only for a UserAssist entry that counts no start, no hour and no use of the window: Windows writes such entries for programs nobody started.</summary>
+    private static bool Ran(TimelineEvent e) => e.Source != "UserAssist" || e.Time.IsKnown || e.Fields.GetValueOrDefault("RunCount", "") != "0" || e.Fields.GetValueOrDefault("FocusCount", "") is not ("" or "0");
+
+    internal const string ShortcutReason = "scurtătură (fișier .lnk): nu dovedește că fișierul a fost deschis", ListShortcutReason = "scurtătură dintr-o listă Jump List: nu dovedește că fișierul a fost deschis";
+
     public static EvidenceGraph Build(IReadOnlyList<TimelineEvent> events, IReadOnlyList<Finding> findings, string hostName)
     {
         var g = new EvidenceGraph();
@@ -115,6 +131,13 @@ public sealed class EvidenceGraph
             if (!v.Entities.Contains(x)) v.Entities.Add(x);
         }
         string F(TimelineEvent e, string k) => e.Fields.TryGetValue(k, out var v) ? v : "";
+        // The hour of a link is the hour at which what it says happened. A source that keeps another hour gives the link none, and the reason names that hour.
+        void LinkNamingHour(Entity from, RelationType type, Entity to, TimelineEvent e, string reason)
+        {
+            if (HasAnotherHour(e)) g.LinkStored(from, type, to, Timestamp.Unknown(), e.EvidenceId, e.Locator, reason: WithNamedHour(reason, TimeSources.Ro(e.TimeSemantics), e.Time.Utc!.Value));
+            else g.Link(from, type, to, e, reason: reason);
+        }
+        var listed = new HashSet<(string, string, string)>();
 
         foreach (var e in events)
         {
@@ -132,18 +155,24 @@ public sealed class EvidenceGraph
                                                       && CodeExtensions.Any(x => r.EndsWith(x, StringComparison.OrdinalIgnoreCase))))
                     {
                         var file = g.Add("File", r);
-                        g.Link(exe, RelationType.Loaded, file, e, reason: "fișier referit în Prefetch-ul programului (accesat în primele secunde)");
+                        // one list for all the runs of the program: it does not say in which of them the file was read, so it is one link, without an hour
+                        if (listed.Add((e.EvidenceId, exe.Id, file.Id)))
+                            g.LinkStored(exe, RelationType.Loaded, file, Timestamp.Unknown(), e.EvidenceId, e.Locator,
+                                         reason: "fișier din lista Prefetch a programului: accesat în primele secunde după o pornire (lista nu spune după care)");
                         Note(e, file);
                     }
                     break;
                 }
                 case "BAM":
                 case "UserAssist":
+                case "PCA" when LogAnalyzer.Dfir.FileSystem.PcaLaunchParser.IsStart(e):
                 {
-                    if (e.Path.Length == 0) break;
+                    if (e.Path.Length == 0 || !Ran(e)) break;
                     var actor = e.User.Length > 0 ? g.Add("User", e.User) : host;
                     var file = g.Add("File", e.Path);
-                    g.Link(actor, RelationType.Executed, file, e, reason: e.Source == "BAM" ? "BAM: ultima rulare" : "UserAssist: pornit din interfață");
+                    g.Link(actor, RelationType.Executed, file, e, reason: e.Source == "BAM" ? "BAM: ultima rulare"
+                        : e.Source == "UserAssist" && !e.Time.IsKnown && F(e, "RunCount") == "0" ? "UserAssist: fereastra programului a fost folosită; nicio pornire din interfață nu este numărată"
+                        : $"{e.Source}: pornit din interfață");
                     Note(e, file);
                     break;
                 }
@@ -153,19 +182,21 @@ public sealed class EvidenceGraph
                     var file = g.Add("File", e.Path);
                     // The file came from the last URL of the chain (e.Dns); the page the user was on (tab) may be another site.
                     var origin = e.Dns.Length > 0 ? g.Add("Domain", e.Dns) : host;
-                    g.Link(origin, RelationType.Downloaded, file, e, reason: "domeniul URL-ului final al descărcării");
+                    var unfinished = Wp14Rules.Unfinished(e) is { Length: > 0 } u ? $" ({u})" : "";
+                    g.Link(origin, RelationType.Downloaded, file, e, reason: (e.Dns.Length > 0 ? "domeniul URL-ului final al descărcării" : "descărcare; istoricul browserului nu are un domeniu pentru adresa finală") + unfinished);
                     if (Uri.TryCreate(F(e, "TabUrl"), UriKind.Absolute, out var tab) && tab.Host.Length > 0 && DomainId(tab.Host) != origin.Id)
-                        g.Link(g.Add("Domain", tab.Host), RelationType.Downloaded, file, e, reason: "pagina (tab-ul) din care a pornit descărcarea");
+                        g.Link(g.Add("Domain", tab.Host), RelationType.Downloaded, file, e, reason: "pagina (tab-ul) din care a pornit descărcarea" + unfinished);
                     Note(e, file);
                     break;
                 }
                 case "Service":
                 {
                     var svc = g.Add("Service", e.Service.Length > 0 ? e.Service : e.Locator[(e.Locator.LastIndexOf('\\') + 1)..]);
+                    bool off = F(e, "StartValue") == "4";   // a disabled service starts nothing
                     foreach (var p in new[] { e.Path, F(e, "ServiceDll") }.Where(p => p.Length > 0))
                     {
                         var file = g.Add("File", p);
-                        g.Link(file, RelationType.Persisted, svc, e, reason: "binarul / DLL-ul unui serviciu configurat");
+                        LinkNamingHour(file, off ? RelationType.PartOf : RelationType.Persisted, svc, e, off ? "binarul / DLL-ul unui serviciu dezactivat: nu pornește cât rămâne așa" : "binarul / DLL-ul unui serviciu configurat");
                         Note(e, file);
                     }
                     Note(e, svc);
@@ -177,7 +208,8 @@ public sealed class EvidenceGraph
                     if (e.Path.Length > 0)
                     {
                         var file = g.Add("File", e.Path);
-                        g.Link(file, RelationType.Persisted, task, e, reason: "comanda unei activități planificate");
+                        bool off = F(e, "Enabled") is "false" or "0";
+                        LinkNamingHour(file, off ? RelationType.PartOf : RelationType.Persisted, task, e, off ? "comanda unei activități planificate dezactivate: nu pornește cât rămâne așa" : "comanda unei activități planificate");
                         Note(e, file);
                     }
                     Note(e, task);
@@ -190,7 +222,11 @@ public sealed class EvidenceGraph
                     if (e.Path.Length == 0) break;
                     var key = g.Add("RegistryKey", e.Locator);
                     var file = g.Add("File", e.Path);
-                    g.Link(file, RelationType.Persisted, key, e, reason: $"pornire automată ({e.Source})");
+                    LinkNamingHour(file, RelationType.Persisted, key, e, e.Source switch
+                    {
+                        "IFEO" => F(e, "Target") is { Length: > 0 } instead ? $"rulează în locul programului {instead}, când acela este pornit (IFEO)" : "rulează în locul altui program (IFEO)",
+                        "Winlogon" => "pornit la intrarea în Windows (Winlogon)", _ => "pornire automată (cheia Run)",
+                    });
                     Note(e, file);
                     Note(e, key);
                     break;
@@ -198,7 +234,8 @@ public sealed class EvidenceGraph
                 case "USB":
                 {
                     var dev = g.Add("Device", F(e, "Serial"), $"{F(e, "Vendor")} {F(e, "Product")} {F(e, "Serial")}".Trim());
-                    if (e.TimeSemantics.Contains("first install")) g.Link(dev, RelationType.Installed, host, e, reason: "prima instalare a dispozitivului");
+                    if (LogAnalyzer.Dfir.Devices.UsbDeviceTimes.IsLastInstall(e.TimeSemantics)) g.Link(dev, RelationType.Installed, host, e, reason: "ultima instalare a dispozitivului (se schimbă la actualizarea driverului)");
+                    else if (e.TimeSemantics.Contains("first install")) g.Link(dev, RelationType.Installed, host, e, reason: "prima instalare a dispozitivului");
                     else if (e.TimeSemantics.Contains("arrival")) g.Link(dev, RelationType.ConnectedTo, host, e, reason: "ultima conectare");
                     Note(e, dev);
                     break;
@@ -208,11 +245,14 @@ public sealed class EvidenceGraph
                 {
                     if (e.Path.Length == 0 || !e.Path.Contains('\\')) break;
                     var file = g.Add("File", e.Path);
-                    g.Link(host, RelationType.Opened, file, e, reason: e.Source == "LNK" ? "shortcut din Recent" : "element din Jump List");
+                    // Only the list of an application („last used”) tells an opening and its hour. A shortcut, also one inside a Jump List, keeps the last write of the file it points to.
+                    bool list = e.Source == "JumpList" && !e.TimeSemantics.Contains("last modified", StringComparison.OrdinalIgnoreCase), opened = list && e.Time.IsKnown;
+                    LinkNamingHour(host, opened ? RelationType.Opened : RelationType.HasShortcutTo, file, e, opened ? "Jump List: ultima folosire a fișierului prin această aplicație"
+                        : list ? "element dintr-o listă Jump List, fără ora folosirii" : e.Source == "LNK" ? ShortcutReason : ListShortcutReason);
                     Note(e, file);
                     break;
                 }
-                case "PCAP:dns" when F(e, "Kind") == "response" && e.Dns.Length > 0:
+                case "PCAP:DNS" or "PCAP:dns" when F(e, "Kind") == "response" && e.Dns.Length > 0:   // the parser writes the first
                 {
                     var domain = g.Add("Domain", e.Dns);
                     foreach (var a in F(e, "Answers").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(a => IPAddress.TryParse(a, out _)))
@@ -228,7 +268,8 @@ public sealed class EvidenceGraph
                 {
                     var client = g.Add("IpAddress", F(e, "ClientIP"));
                     var server = g.Add("IpAddress", F(e, "ServerIP"));
-                    g.Link(client, RelationType.ConnectedTo, server, e, reason: $"flux {F(e, "Protocol")} spre portul {F(e, "ServerPort")}");
+                    bool unanswered = F(e, "Protocol") == "TCP" && F(e, "SYN") is not ("" or "0") && F(e, "SYNACK") == "0";
+                    g.Link(client, RelationType.ConnectedTo, server, e, reason: $"flux {F(e, "Protocol")} spre portul {F(e, "ServerPort")}" + (unanswered ? "; în captură nu apare niciun răspuns la cererea de conectare" : ""));
                     Note(e, server);
                     break;
                 }
@@ -250,14 +291,17 @@ public sealed class EvidenceGraph
         }
 
         // Findings: what their evidence produced SUPPORTS them; chains contain their steps; a download tied to a run derives it.
-        var findingEntity = findings.ToDictionary(f => f.FindingId, f => g.Add("Finding", f.FindingId, $"{f.RuleId}: {f.Title}"));
+        // A repeated finding id must never stop the investigation (evaluation 2026-11-05: ToDictionary threw and the app closed); the
+        // pipeline records the duplicate as a gap, the graph keeps one node per id.
+        var findingEntity = findings.GroupBy(f => f.FindingId, StringComparer.Ordinal)
+                                    .ToDictionary(x => x.Key, x => g.Add("Finding", x.Key, $"{x.First().Title} ({x.First().RuleId})"), StringComparer.Ordinal);
         foreach (var f in findings)
         {
             var fe = findingEntity[f.FindingId];
             foreach (var r in f.SupportingEvidence)
                 if (produced.TryGetValue((r.EvidenceId, r.Locator), out var p))
                     foreach (var x in p.Entities)
-                        g.Link(x, RelationType.Supports, fe, p.Event, reason: r.Description);
+                        LinkNamingHour(x, RelationType.Supports, fe, p.Event, r.Description);
             foreach (var part in f.RelatedFindingIds.Where(findingEntity.ContainsKey))
                 g.Link(findingEntity[part], RelationType.PartOf, fe, null, derivation: $"{f.RuleId} {f.FindingId}",
                        classification: Classification.Correlated, confidence: f.Confidence, reason: "pas al lanțului de incident (apropiere în timp)");

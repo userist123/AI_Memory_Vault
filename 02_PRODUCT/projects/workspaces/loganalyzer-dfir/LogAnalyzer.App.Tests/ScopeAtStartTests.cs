@@ -5,7 +5,7 @@ using Xunit;
 namespace LogAnalyzer.App.Tests;
 
 /// <summary>The case scope is asked at the start of a control or investigation; a complete scope is not asked again later (report time).</summary>
-[Collection("LiveCaseStatic")]
+[Collection(GlobalStateCollection.Name)]
 public sealed class ScopeAtStartTests : IDisposable
 {
     private static CaseScope Complete() => new()

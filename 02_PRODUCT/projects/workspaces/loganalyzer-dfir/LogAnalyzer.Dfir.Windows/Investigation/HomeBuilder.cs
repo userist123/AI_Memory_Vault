@@ -12,11 +12,11 @@ public static class HomeBuilder
     {
         coverage ??= CaseLoader.CoverageOf(r, ws);
         var bySeverity = r.Findings.GroupBy(f => f.Severity).ToDictionary(g => g.Key, g => g.Count());
-        var top = r.Findings.OrderByDescending(f => f.Severity).ThenBy(f => f.FindingId, StringComparer.Ordinal).Take(3).Select(f => $"{f.Title} ({f.Severity.ToSpec()})").ToList();
+        var top = r.Findings.OrderByDescending(f => f.Severity).ThenBy(f => f.FindingId, StringComparer.Ordinal).Take(3).Select(f => $"{f.Title} (severitate {LogAnalyzer.Dfir.Language.RoLabels.Severity(f.Severity).ToLowerInvariant()})").ToList();
         return HomeAggregator.Build(new HomeInputs
         {
             CaseOpen = true, CaseName = ws.Info.Name, AnalysisState = r.State, AnalysisStateReason = r.StateReason,
-            FindingsBySeverity = bySeverity, TopFindings = top, GapCount = r.Gaps.Count,
+            FindingsBySeverity = bySeverity, TopFindings = top, GapCount = ReadingNotes.Missing(r.Gaps).Count,
             VerificationCounts = r.Verification?.Counts,
             Integrity = ws.LastRecheck?.Verdict, IntegritySummary = ws.LastRecheck?.Summary ?? "",
             Coverage = coverage, ScopeNote = ws.ScopeNote, ReadOnly = readOnlyReasons is { Count: > 0 }, ReadOnlyReasons = readOnlyReasons ?? [],

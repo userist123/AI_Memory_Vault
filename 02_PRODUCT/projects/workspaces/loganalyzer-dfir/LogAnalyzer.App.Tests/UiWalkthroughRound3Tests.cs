@@ -161,7 +161,8 @@ public sealed class UiWalkthroughRound3Tests
         Assert.Contains("AiExecutiveSummary = evidence ? explainableRisk.ExecutiveSummaryRo", vm);
         Assert.Contains("foreach (var factor in explainableRisk.Factors.Where(_ => evidence))", vm);
         Assert.Equal("Nu există date analizate.", MainViewModel.NoDataSummary);
-        Assert.Equal("#94a3b8", MainViewModel.NeutralRiskColor);
+        // the neutral grey is the muted text token of the Registru theme (was the old dark-theme slate #94a3b8)
+        Assert.Equal(LogAnalyzer.UI.Services.ThemeColors.TextMuted, MainViewModel.NeutralRiskColor);
         // the green „normal” summary of the engine is never assigned unconditionally
         Assert.DoesNotMatch(@"AiExecutiveSummary = explainableRisk\.ExecutiveSummaryRo;", vm);
         Assert.DoesNotMatch(@"AiRiskColor = explainableRisk\.LevelColor;", vm);
@@ -176,7 +177,7 @@ public sealed class UiWalkthroughRound3Tests
         var grid = page[start..page.IndexOf("</DataGrid.Columns>", start, StringComparison.Ordinal)];
         Assert.Contains("HorizontalScrollBarVisibility=\"Auto\"", grid[..grid.IndexOf('>')]);
         var columns = Regex.Matches(grid, "<DataGrid(?:Text|Template)Column Header=\"([^\"]*)\"[^>]*>").Select(m => m.Value).ToList();
-        Assert.Equal(9, columns.Count);
+        Assert.Equal(13, columns.Count);   // Stare, Persoană, Aprobare, Observații: what the signer must see (T2-3)
         foreach (var c in columns)
         {
             var header = Regex.Match(c, "Header=\"([^\"]*)\"").Groups[1].Value;

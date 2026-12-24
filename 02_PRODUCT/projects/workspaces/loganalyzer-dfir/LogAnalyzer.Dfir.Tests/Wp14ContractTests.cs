@@ -13,20 +13,22 @@ public class Wp14ContractTests
     private static readonly string[] AllRules =
     [
         "MEDIA-AUTHORIZED", "MEDIA-REGISTERED", "MEDIA-UNREGISTERED", "MEDIA-UNAUTHORIZED", "MEDIA-UNKNOWN", "MEDIA-FILE-ACTIVITY", "MEDIA-OPTICAL-ACTIVITY",
-        "AIRGAP-NETWORK-CONNECTED", "AIRGAP-WIFI-ASSOCIATED", "AIRGAP-BLUETOOTH-PAIRED", "AIRGAP-DHCP-LEASE", "AIRGAP-NIC-ADDED",
+        "AIRGAP-NETWORK-CONNECTED", "AIRGAP-WIFI-ASSOCIATED", "AIRGAP-BLUETOOTH-PAIRED", "AIRGAP-DHCP-LEASE", "AIRGAP-NIC-ADDED", "AIRGAP-PORTABLE-DEVICE",
     ];
 
     /// <summary>A timeline in which every rule fires at least once (classified, air-gapped scope; register defined).</summary>
     private static List<TimelineEvent> Everything() =>
     [
         Usb("OK1", 0, letter: "E:"), Usb("AUTH1", 1), Usb("WD1", 2), Usb("REG1", 3), Usb("NOREG", 3.5), Usb("", 4, label: "Stick fără serie"),
-        Sec(4663, 5, ("ObjectName", @"E:\a.docx"), ("AccessMask", "0x2")),
+        // written before any other stick arrives: a later letterless stick would leave the trace without an owner (review Z1-H3)
+        Sec(4663, 0.5, ("ObjectName", @"E:\a.docx"), ("AccessMask", "0x2")),
         Ev("Application", 1, 6, "IMAPI2"),
         Ev("Microsoft-Windows-NetworkProfile/Operational", 10000, 7, "Microsoft-Windows-NetworkProfile", ("Name", "Rețea-X")),
         Ev("Microsoft-Windows-WLAN-AutoConfig/Operational", 8001, 8, "Microsoft-Windows-WLAN-AutoConfig", ("SSID", "Hotspot")),
         Ev("Microsoft-Windows-Kernel-PnP/Configuration", 400, 9, "Microsoft-Windows-Kernel-PnP", ("DeviceInstanceId", @"BTHENUM\DEV_001A7DDA7113\7&1")),
         Ev("Microsoft-Windows-Dhcp-Client/Operational", 50036, 10, "Microsoft-Windows-Dhcp-Client", ("IPAddress", "192.168.1.9")),
         Ev("Microsoft-Windows-Kernel-PnP/Configuration", 400, 11, "Microsoft-Windows-Kernel-PnP", ("DeviceInstanceId", @"PCI\VEN_8086&DEV_15BB\3&1"), ("ClassGuid", "{4d36e972-e325-11ce-bfc1-08002be10318}")),
+        Ev("Microsoft-Windows-Kernel-PnP/Configuration", 400, 12, "Microsoft-Windows-Kernel-PnP", ("DeviceInstanceId", @"USB\VID_04E8&PID_6860\R58M12ABCDE"), ("ClassGuid", Wp14Rules.WpdClassGuid), ("DriverDescription", "Galaxy A52")),
     ];
 
     private static List<Finding> Enriched()

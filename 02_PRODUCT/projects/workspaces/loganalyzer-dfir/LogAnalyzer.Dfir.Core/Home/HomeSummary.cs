@@ -33,6 +33,14 @@ public sealed record HomeInputs
     public string? ScopeNote { get; init; }
     public bool ReadOnly { get; init; }
     public IReadOnlyList<string> ReadOnlyReasons { get; init; } = [];
+    /// <summary>The case was closed by an operator: it is read, nothing is added to it, so nothing that adds to it is asked for (T10-6).</summary>
+    public bool Closed { get; init; }
+    /// <summary>How many of <see cref="FindingsBySeverity"/> already have the decision of a reviewer. Null = no decision could be read: everything is still to be reviewed.</summary>
+    public IReadOnlyDictionary<Severity, int>? DecidedBySeverity { get; init; }
+    /// <summary>How many of <see cref="FindingsBySeverity"/> the reviewer rejected as „fals pozitiv”: they are still in the case, but are not told as a problem (tester T17-2). Null = none.</summary>
+    public IReadOnlyDictionary<Severity, int>? RejectedBySeverity { get; init; }
+    /// <summary>The sources of „Surse lipsă sau incomplete” in the case, by the names written there, each once (tester T16-6). Null = not known here: then the families without data are named, and nobody is sent there.</summary>
+    public IReadOnlyList<string>? MissingSources { get; init; }
 }
 
 /// <summary>The five answers of the Home page (U3) and the data behind them.</summary>
@@ -54,6 +62,8 @@ public sealed record HomeSummary
     public string CoverageLine { get; init; } = "";
     public CoverageMatrix Coverage { get; init; } = CoverageMatrix.Unknown([]);
     public int TotalFindings { get; init; }
+    /// <summary>What the answers were computed from; the page adds what only it knows (the closing, the decisions) and computes them again.</summary>
+    public HomeInputs Inputs { get; init; } = new();
 }
 
 public static class HomeAggregator
@@ -66,7 +76,9 @@ public static class HomeAggregator
     {
         var cov = i.Coverage;
         int total = i.FindingsBySeverity.Values.Sum();
-        int N(Severity s) => i.FindingsBySeverity.TryGetValue(s, out var n) ? n : 0;
+        int rejected = i.RejectedBySeverity?.Values.Sum() ?? 0;
+        int N(Severity s) => Math.Max(0, i.FindingsBySeverity.GetValueOrDefault(s) - (i.RejectedBySeverity?.GetValueOrDefault(s) ?? 0));
+        string inCase = i.Closed ? "în cazul arătat" : "în cazul deschis";   // a closed case is not said to be open
         var top = Enum.GetValues<Severity>().Where(s => N(s) > 0).DefaultIfEmpty(Severity.Info).Max();
         string coverageLine = $"Acoperire: {cov.OverallLabel} — {cov.OverallReason}";
 
@@ -82,14 +94,15 @@ public static class HomeAggregator
                 ? "Nedeterminat: analiza nu a fost rulată pentru acest caz"
                 : $"Nedeterminat: analiza nu a fost finalizată ({StateWord(i.AnalysisState)}){(i.AnalysisStateReason.Length > 0 ? " — " + i.AnalysisStateReason : "")}";
         }
+        else if (total > 0 && rejected == total) { level = AttentionLevel.Low; label = "Constatările au fost respinse de revizor " + inCase; }
         else if (total > 0)
         {
             (level, label) = top switch
             {
-                Severity.Critical => (AttentionLevel.Critical, "Atenție critică"),
-                Severity.High => (AttentionLevel.High, "Atenție ridicată"),
-                Severity.Medium => (AttentionLevel.Medium, "Atenție medie"),
-                _ => (AttentionLevel.Low, "Observații minore"),
+                Severity.Critical => (AttentionLevel.Critical, "Atenție critică " + inCase),
+                Severity.High => (AttentionLevel.High, "Atenție ridicată " + inCase),
+                Severity.Medium => (AttentionLevel.Medium, "Atenție medie " + inCase),
+                _ => (AttentionLevel.Low, "Observații minore " + inCase),
             };
             if (i.AnalysisState == OperationState.Partial) label += " (analiză parțială)";
         }
@@ -104,20 +117,22 @@ public static class HomeAggregator
         if (!i.CaseOpen) problem = "Nedeterminat: nu este deschis niciun caz.";
         else if (level == AttentionLevel.Undetermined && total == 0) problem = label + ".";
         else if (total == 0) problem = $"{NothingDetected}. Aceasta nu înseamnă că sistemul este curat: acoperire {cov.OverallLabel.ToLowerInvariant()}, {LogAnalyzer.Dfir.Language.RoText.Count(i.GapCount, "sursă lipsă sau incompletă", "surse lipsă sau incomplete")}.";
+        else if (rejected == total) problem = $"Nicio constatare rămasă după revizuire: {LogAnalyzer.Dfir.Language.RoText.Pronoun(total, "a fost respinsă de revizor ca fals pozitiv", "au fost respinse de revizor ca fals pozitive")}.";
         else problem = level >= AttentionLevel.High ? $"Da: {LogAnalyzer.Dfir.Language.RoText.Count(N(Severity.Critical) + N(Severity.High), "constatare", "constatări")} de severitate ridicată sau critică."
-                     : level == AttentionLevel.Medium ? $"Posibil: {LogAnalyzer.Dfir.Language.RoText.Count(N(Severity.Medium), "constatare", "constatări")} de severitate medie de revizuit."
+                     : level == AttentionLevel.Medium ? $"Posibil: {LogAnalyzer.Dfir.Language.RoText.Count(N(Severity.Medium), "constatare", "constatări")} de severitate medie{(i.Closed || Undecided(i, Severity.Medium) == 0 ? "" : " de revizuit")}."
                      : "Doar observații de severitate scăzută; verificați acoperirea înainte de a le considera neînsemnate.";
         if (trustState == TrustState.Compromised) problem += " În plus, integritatea probelor este compromisă.";
 
         string seriousness = total == 0
             ? (i.CaseOpen ? "Nu se poate stabili: nu există constatări, iar lipsa lor nu dovedește lipsa activității." : "Nedeterminat.")
-            : $"Severitate maximă: {SeverityWord(top)}.";
+            : rejected == total ? "Nicio constatare rămasă după revizuire." : $"Severitate maximă: {SeverityWord(top)}.";
 
         string found;
         if (!i.CaseOpen) found = "Nimic de arătat: nu este deschis niciun caz.";
         else
         {
-            var bySev = Enum.GetValues<Severity>().Reverse().Where(s => N(s) > 0).Select(s => $"{N(s)} {SeverityWord(s).ToLowerInvariant()}").ToList();
+            var bySev = Enum.GetValues<Severity>().Reverse().Where(s => N(s) > 0).Select(s => SeverityCount(s, N(s))).ToList();
+            if (rejected > 0) bySev.Add(LogAnalyzer.Dfir.Language.RoText.Count(rejected, "respinsă de revizor ca fals pozitiv", "respinse de revizor ca fals pozitive"));
             found = total == 0 ? $"{NothingDetected}." : $"{LogAnalyzer.Dfir.Language.RoText.Count(total, "constatare", "constatări")} ({string.Join(", ", bySev)}).";
             found += i.VerificationCounts is { } vc ? " " + LogAnalyzer.Dfir.Home.HomeAggregator.VerificationLine(vc) : " Verificare automată: nerulată sau indisponibilă (nedeterminat).";
             if (i.TopFindings.Count > 0) found += " Primele: " + string.Join("; ", i.TopFindings.Take(3)) + ".";
@@ -127,16 +142,26 @@ public static class HomeAggregator
         {
             Attention = level, AttentionLabel = label, Problem = problem, Seriousness = seriousness, Trust = trust, TrustState = trustState, Found = found,
             NextSteps = NextSteps(i, total, level, trustState), CoverageLine = coverageLine, Coverage = cov, TotalFindings = total,
+            Inputs = i,
         };
+    }
+
+    /// <summary>The findings of these severities that no reviewer decided on yet.</summary>
+    private static int Undecided(HomeInputs i, params ReadOnlySpan<Severity> severities)
+    {
+        int left = 0;
+        foreach (var s in severities) left += Math.Max(0, i.FindingsBySeverity.GetValueOrDefault(s) - (i.DecidedBySeverity?.GetValueOrDefault(s) ?? 0));
+        return left;
     }
 
     public static string VerificationLine(IReadOnlyDictionary<string, int> counts)
     {
-        int Get(StandardState s) => counts.TryGetValue(s.ToSpec(), out var n) ? n : 0;
-        int solid = Get(StandardState.Verified) + Get(StandardState.Supported);
-        int weak = Get(StandardState.Unproven) + Get(StandardState.Unknown) + Get(StandardState.NotAssessed);
-        int bad = Get(StandardState.Contradicted) + Get(StandardState.Rejected);
-        return $"Verificare automată (nu externă): {solid} susținute, {weak} nedovedite sau neevaluate, {bad} contrazise sau respinse.";
+        // the words and the numbers of the report and of the page of the case (VerificationReport.VerdictOrder and LineRomanian, which this library cannot refer to)
+        StandardState[] order = [StandardState.Verified, StandardState.Supported, StandardState.Unproven, StandardState.Unknown, StandardState.NotAssessed,
+            StandardState.Contradicted, StandardState.Rejected];
+        var parts = order.Select(s => (State: s, N: counts.GetValueOrDefault(s.ToSpec()))).Where(x => x.N > 0)
+            .Select(x => LogAnalyzer.Dfir.Analysis.StateLabels.RomanianCount(x.State, x.N)).ToList();
+        return "Verificare automată (nu externă): " + (parts.Count == 0 ? "nicio constatare de verificat." : string.Join(", ", parts) + ".");
     }
 
     private static (TrustState, string) TrustOf(HomeInputs i)
@@ -159,20 +184,39 @@ public static class HomeAggregator
     {
         var steps = new List<string>();
         if (!i.CaseOpen) { steps.Add("Alegeți: verificați acest calculator, analizați probe sau deschideți un caz existent."); return steps; }
-        if (trust == TrustState.Compromised) steps.Add("Nu folosiți rezultatele ca probă: investigați probele modificate sau lipsă și reachiziționați-le din sursa originală.");
+        if (trust == TrustState.Compromised) steps.Add("Nu folosiți rezultatele ca probă: investigați probele modificate sau lipsă și reachiziționați-le din sursa originală" + (i.Closed ? ", într-un caz nou." : "."));
+        int bad = (i.VerificationCounts?.GetValueOrDefault(StandardState.Contradicted.ToSpec()) ?? 0) + (i.VerificationCounts?.GetValueOrDefault(StandardState.Rejected.ToSpec()) ?? 0);
+        string contested = bad == 1 ? "O constatare este contrazisă sau respinsă: nu o prezentați ca fapt."
+            : $"{LogAnalyzer.Dfir.Language.RoText.Count(bad, "constatare", "constatări")} sunt contrazise sau respinse: nu le prezentați ca fapte.";
+        if (i.Closed)   // it is only read: no analysis, decision, source or scope is asked for in it (T10-6)
+        {
+            if (bad > 0) steps.Add(contested);
+            steps.Add("Cazul este închis: în el nu mai este nimic de făcut. Păstrați folderul cazului așa cum este.");
+            return steps;
+        }
         if (i.AnalysisState == OperationState.NotStarted) steps.Add("Rulați analiza pe probele cazului.");
         else if (i.AnalysisState is OperationState.Failed or OperationState.Cancelled or OperationState.Blocked) steps.Add("Analiza nu s-a finalizat: reluați-o după ce remediați cauza.");
-        if (level >= AttentionLevel.High) steps.Add($"Revizuiți constatările de severitate ridicată sau critică ({i.FindingsBySeverity.GetValueOrDefault(Severity.Critical) + i.FindingsBySeverity.GetValueOrDefault(Severity.High)}).");
-        else if (level is AttentionLevel.Medium or AttentionLevel.Low) steps.Add($"Revizuiți cele {LogAnalyzer.Dfir.Language.RoText.Count(total, "constatare", "constatări")}.");
+        if (level >= AttentionLevel.High)
+        {
+            int all = i.FindingsBySeverity.GetValueOrDefault(Severity.Critical) + i.FindingsBySeverity.GetValueOrDefault(Severity.High), left = Undecided(i, Severity.Critical, Severity.High);
+            if (left > 0) steps.Add("Revizuiți constatările de severitate ridicată sau critică " + (left == all ? $"({all})." : $"rămase fără decizie ({left} din {all})."));
+        }
+        else if (level is AttentionLevel.Medium or AttentionLevel.Low)
+        {
+            int left = Undecided(i, Enum.GetValues<Severity>());
+            if (left == total) steps.Add(total == 1 ? "Revizuiți constatarea." : $"Revizuiți cele {LogAnalyzer.Dfir.Language.RoText.Count(total, "constatare", "constatări")}.");
+            else if (left > 0) steps.Add($"Revizuiți constatările rămase fără decizie ({left} din {total}).");
+        }
         if (i.VerificationCounts is { } vc)
         {
-            int bad = vc.GetValueOrDefault(StandardState.Contradicted.ToSpec()) + vc.GetValueOrDefault(StandardState.Rejected.ToSpec());
             int weak = vc.GetValueOrDefault(StandardState.Unproven.ToSpec());
-            if (bad > 0) steps.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(bad, "constatare", "constatări")} sunt contrazise sau respinse: nu le prezentați ca fapte.");
-            else if (weak > 0) steps.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(weak, "constatare", "constatări")} sunt nedovedite: căutați probe suplimentare.");
+            if (bad > 0) steps.Add(contested);
+            else if (weak > 0) steps.Add(weak == 1 ? "O constatare este nedemonstrată: căutați probe suplimentare."
+                : $"{LogAnalyzer.Dfir.Language.RoText.Count(weak, "constatare", "constatări")} sunt nedemonstrate: căutați probe suplimentare.");
         }
-        var holes = i.Coverage.Gaps;
-        if (holes.Count > 0) steps.Add("Completați sursele lipsă sau parțiale: " + string.Join(", ", holes.Take(4).Select(h => h.Family)) + (holes.Count > 4 ? $" și încă {holes.Count - 4}" : "") + ".");
+        // the sources that the case lists, by the names under which the section shows them: the reader is sent there for them (tester T16-6)
+        var holes = i.MissingSources ?? [.. i.Coverage.Gaps.Select(g => g.Family)];
+        if (holes.Count > 0) steps.Add("Completați sursele lipsă sau incomplete: " + string.Join("; ", holes.Take(4)) + (holes.Count > 4 ? "; și altele" : "") + (i.MissingSources is null ? "." : " (vezi „Surse lipsă sau incomplete” în caz)."));
         if (i.ScopeNote is { Length: > 0 }) steps.Add("Confirmați scopul cazului (acum: " + i.ScopeNote + ").");
         if (i.ReadOnly) steps.Add("Cazul este deschis doar pentru citire; nu se pot adăuga probe sau rula analize.");
         if (steps.Count == 0) steps.Add("Nicio acțiune urgentă; păstrați cazul și lanțul de custodie.");
@@ -183,6 +227,16 @@ public static class HomeAggregator
     {
         Severity.Critical => "Critică", Severity.High => "Ridicată", Severity.Medium => "Medie", Severity.Low => "Scăzută", _ => "Informativă",
     };
+
+    private static string SeverityCount(Severity s, int n)
+    {
+        var (one, many) = s switch
+        {
+            Severity.Critical => ("critică", "critice"), Severity.High => ("ridicată", "ridicate"), Severity.Medium => ("medie", "medii"),
+            Severity.Low => ("scăzută", "scăzute"), _ => ("informativă", "informative"),
+        };
+        return LogAnalyzer.Dfir.Language.RoText.Count(n, one, many);
+    }
 
     private static string StateWord(OperationState s) => s switch
     {

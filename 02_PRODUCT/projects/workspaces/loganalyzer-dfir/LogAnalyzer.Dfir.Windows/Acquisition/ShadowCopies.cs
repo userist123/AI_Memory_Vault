@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Management;
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.Language;
 using EnumerationOptions = System.IO.EnumerationOptions;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
@@ -10,7 +11,7 @@ public sealed record ShadowCopyInfo(string Id, string DeviceObject, string Volum
 {
     /// <summary>Root to read files from: "\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopyN\".</summary>
     public string Root => DeviceObject.TrimEnd('\\') + "\\";
-    public string Label => $"{System.IO.Path.GetFileName(DeviceObject.TrimEnd('\\'))} · creată {(CreatedUtc is { } t ? t.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "la o dată necunoscută")} · {Id}";
+    public string Label => $"{System.IO.Path.GetFileName(DeviceObject.TrimEnd('\\'))} · creată {(CreatedUtc is { } t ? LogAnalyzer.Dfir.Language.StationClock.Shown(t) : "la o dată necunoscută")} · {Id}";
 }
 
 public enum ShadowListStatus { Listed, None, NotAdministrator, Failed }
@@ -46,7 +47,7 @@ public static class ShadowCopies
         }
         catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or PlatformNotSupportedException)
         {
-            return new(ShadowListStatus.Failed, [], "Nedeterminat: copiile de umbră nu au putut fi citite prin WMI (" + ex.Message + ").");
+            return new(ShadowListStatus.Failed, [], "Nedeterminat: copiile de umbră nu au putut fi citite prin WMI (" + ErrorText.Of(ex).TrimEnd('.') + ").");
         }
     }
 

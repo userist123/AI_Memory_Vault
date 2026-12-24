@@ -16,11 +16,12 @@ namespace LogAnalyzer.Core.Models
         public int AccountLockouts { get; set; }
         public int PrivilegedGroupChanges { get; set; }
         public int GpoPolicyChanges { get; set; }
+        /// <summary>Indications of an attack (Medium and above); the observations, which are Info, are not counted.</summary>
         public int KerberosAttacksDetected { get; set; }
     }
 
     /// <summary>
-    /// Detecție atac sau activitate malițioasă pe Active Directory & Kerberos.
+    /// Un indiciu sau o observație din evenimentele Kerberos și Active Directory (Info = observație, nu un indiciu de atac).
     /// </summary>
     public class KerberosAdFinding
     {
@@ -28,11 +29,11 @@ namespace LogAnalyzer.Core.Models
         public string AttackType { get; set; } = string.Empty;
         public string TargetAccount { get; set; } = string.Empty;
         public string ClientIp { get; set; } = string.Empty;
-        public string Severity { get; set; } = "High";
+        public string Severity { get; set; } = string.Empty;
         public string MitreTechniqueId { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
-        public string ContainmentActionRo { get; set; } = "Izolare cont și rotație imediată a parolei / SPN.";
-        public DateTime Timestamp { get; set; } = DateTime.UtcNow;
+        public string ContainmentActionRo { get; set; } = string.Empty;
+        public DateTime Timestamp { get; set; }
         public DateTime DetectedAt => Timestamp;
     }
 
@@ -53,21 +54,6 @@ namespace LogAnalyzer.Core.Models
     }
 
     /// <summary>
-    /// Detecție securitate identitate hibridă Azure AD / Entra ID Cloud.
-    /// </summary>
-    public class AzureAdFinding
-    {
-        public string ActivityType { get; set; } = string.Empty;
-        public string UserPrincipalName { get; set; } = string.Empty;
-        public string Severity { get; set; } = "High";
-        public string SourceLocationOrIp { get; set; } = string.Empty;
-        public string MitreTechniqueId { get; set; } = "T1078.004";
-        public string Description { get; set; } = string.Empty;
-        public string RemediationActionRo { get; set; } = string.Empty;
-        public DateTime Timestamp { get; set; } = DateTime.UtcNow;
-    }
-
-    /// <summary>
     /// Detecție activitate fișiere pe servere Windows și stocare NAS.
     /// </summary>
     public class FileServerAuditFinding
@@ -75,12 +61,12 @@ namespace LogAnalyzer.Core.Models
         public string ActivityType { get; set; } = string.Empty;
         public string SharePathOrFileName { get; set; } = string.Empty;
         public string AccessedBy { get; set; } = string.Empty;
-        public string Severity { get; set; } = "High";
-        public string ServerHost { get; set; } = "FileServer01";
-        public string MitreTechniqueId { get; set; } = "T1486";
+        public string Severity { get; set; } = string.Empty;
+        public string ServerHost { get; set; } = string.Empty;
+        public string MitreTechniqueId { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public string RemediationActionRo { get; set; } = string.Empty;
-        public DateTime Timestamp { get; set; } = DateTime.UtcNow;
+        public DateTime Timestamp { get; set; }
     }
 
     /// <summary>

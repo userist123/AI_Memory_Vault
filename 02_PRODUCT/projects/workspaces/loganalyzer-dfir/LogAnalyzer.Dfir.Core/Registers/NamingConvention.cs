@@ -45,6 +45,6 @@ public sealed partial record StationName(StationNameKind Kind, string Raw, strin
     {
         StationNameKind.Standalone => $"Stație izolată: cod unitate {UnitCode}, compartiment {Compartment}, număr de înregistrare {RegistrationNumber}, clasificare {Classification}",
         StationNameKind.Networked => $"Stație în rețea: rețeaua {Network}, stația de lucru {Number}",
-        _ => "Numele stației nu urmează convenția",
+        _ => "Nu este stabilită o regulă de denumire în profilul de proceduri",
     };
 }

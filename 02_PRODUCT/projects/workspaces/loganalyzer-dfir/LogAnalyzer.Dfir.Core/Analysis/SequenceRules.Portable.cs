@@ -25,7 +25,7 @@ public static partial class SequenceRules
     {
         var tools = d.ArchiverTools.Concat(d.PortableTools).Select(Low).ToHashSet();
         var list = new List<Program>();
-        var rows = c.Events.Where(e => e.Source is "Prefetch" or "BAM" or "Amcache" && T(e) is not null).Select(e => (E: e, Path: ExeOf(e))).Where(x => LetterOfPath(x.Path).Length > 0);
+        var rows = c.Events.Where(e => (e.Source is "Prefetch" or "BAM" or "Amcache" || LogAnalyzer.Dfir.FileSystem.PcaLaunchParser.IsStart(e)) && T(e) is not null).Select(e => (E: e, Path: ExeOf(e))).Where(x => LetterOfPath(x.Path).Length > 0);
         foreach (var g in rows.GroupBy(x => Low(x.Path)))
         {
             var path = g.First().Path; var name = Leaf(path); var letter = LetterOfPath(path);
@@ -33,12 +33,12 @@ public static partial class SequenceRules
             if (removable.Contains(letter)) where = $"unitate amovibilă {letter}:";
             else if (d.UserWritablePathParts.Any(p => p.Length > 0 && path.Contains(p, StringComparison.OrdinalIgnoreCase)) &&
                      (tools.Contains(Low(name)) || d.PortableNameWords.Any(w => w.Length > 0 && name.Contains(w, StringComparison.OrdinalIgnoreCase))))
-                where = "cale în care utilizatorii pot scrie";
+                where = "cale în care conturi fără drepturi de administrator pot scrie";
             else continue;
             var first = g.Min(x => T(x.E))!.Value;
             // First seen in the case period: the earliest row for the path must fall inside it (when the scope gives a period).
             if (c.Scope.PeriodFromUtc is { } pf && first < pf || c.Scope.PeriodToUtc is { } pt && first > pt) continue;
-            bool executed = g.Any(x => x.E.Source is "Prefetch" or "BAM");
+            bool executed = g.Any(x => x.E.Source is "Prefetch" or "BAM" || LogAnalyzer.Dfir.FileSystem.PcaLaunchParser.IsStart(x.E));
             var accounts = g.Select(x => x.E.User).Where(u => u.Length > 0).Distinct().ToList();
             list.Add(new(path, name, first, executed, string.Join(", ", accounts), where, g.Select(x => x.E).ToList()));
         }
@@ -136,7 +136,7 @@ public static partial class SequenceRules
                 steps.Add(miss);
             }
             steps.Add(new($"scriere pe suportul de stocare amovibil {m.Name}", "USN / Security 4663 pe volumul mediului", T(cs[0].Event), Fold(cs.Select(x => WriteAccount(m, x)), 3), $"mediu {m.Name} ({m.Letter}:)",
-                $"{cs.Count} urme de scriere pe unitatea {m.Letter}: {Fold(cs.Select(x => Leaf(PathOf(x))), 6)}", cs.Take(8).Select(x => Ref(x.Event, x.What)).ToList(), m.FindingIds.ToList()));
+                $"{LogAnalyzer.Dfir.Language.RoText.Count(cs.Count, "urmă de scriere", "urme de scriere")} pe unitatea {m.Letter}: {Fold(cs.Select(x => Leaf(PathOf(x))), 6)}", cs.Take(8).Select(x => Ref(x.Event, x.What)).ToList(), m.FindingIds.ToList()));
 
             var t1 = progs.Count > 0 ? $"software {(progs[0].Executed ? "rulat" : "prezent")} la {Stamp(progs[0].FirstSeen)}" : "software portabil: pas neobservat";
             var t2 = arcs.Count > 0 ? $"arhivă creată la {Stamp(arcs[0].Hit.Time)}" : "arhivă: pas neobservat";

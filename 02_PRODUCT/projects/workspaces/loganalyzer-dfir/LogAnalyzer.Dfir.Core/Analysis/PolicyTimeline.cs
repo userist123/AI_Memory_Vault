@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Policy;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Analysis;
 
@@ -159,6 +160,13 @@ public sealed class PolicyTimelineResult
         Severity = g.Severity, Category = "Control gap", Classification = Classification.Correlated,
         Confidence = g.Evidence.Count > 0 ? Confidence.Medium : Confidence.Low,
         FirstSeenUtc = g.WindowStart, LastSeenUtc = g.WindowEnd,
+        PlainWhat = $"Există o diferență între ce cere politica de securitate și ce se vede pe calculator: setarea {PlainPhrases.Q(g.Title)} este configurată, dar " + g.BrokenLevel switch
+        {
+            "applied" => "nu se vede că a fost preluată de calculator",
+            "enforced" => "starea efectivă a calculatorului nu o arată activă",
+            _ => "în jurnale nu apar evenimentele pe care ar trebui să le producă",
+        } + (g.DisablesAuditing ? "; astfel jurnalele pot să nu mai arate o parte din activitate" : "") +
+        "; probele nu arată de ce (poate fi o întârziere de aplicare, o filtrare sau un calculator oprit)",
         Description = g.Summary,
         ClassificationReason = "Politica așteptată (nivelul configurat) comparată cu probele de aplicare, de stare efectivă și de evenimente; fiecare nivel este observat, neobservat sau nedeterminat, iar un nivel nedeterminat nu produce decalaj.",
         SupportingEvidence = g.Evidence.Take(30).ToList(),
@@ -270,7 +278,7 @@ public static class PolicyTimeline
                 all.AddRange(ExpectedSetting.From(doc));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
-            { issues.Add($"{row.PolicyPath}: {ex.Message}"); }
+            { issues.Add($"{row.PolicyPath}: {ErrorText.Of(ex)}"); }
         }
         return all;
     }
@@ -286,7 +294,7 @@ public static class PolicyTimeline
         var levels = options.Expected.Select(s => Levels(s, timed, apps, security, options)).ToList();
         var gaps = levels.Select(l => Gap(l, changes, apps, security, options)).Where(g => g is not null).Select(g => g!).ToList();
         string note = options.Expected.Count > 0 ? "" :
-            "Politica așteptată: nedefinită (profilul de proceduri nu leagă nicio politică sau fișierul nu a putut fi citit); nivelurile configurat / aplicat / impus / observat nu se evaluează, iar asta nu înseamnă conform."
+            "Nivelurile configurat / aplicat / impus / observat nu se evaluează: politica așteptată este nedefinită (profilul de proceduri nu leagă nicio politică sau fișierul nu a putut fi citit), iar asta nu înseamnă conform."
             + (options.ExpectedIssues.Count > 0 ? " Motiv: " + string.Join("; ", options.ExpectedIssues) : "");
         return new PolicyTimelineResult
         {
@@ -360,11 +368,11 @@ public static class PolicyTimeline
         foreach (var e in sec.Where(e => e.EventId == "4739"))
         {
             string[] skip = ["SubjectUserSid", "SubjectUserName", "SubjectDomainName", "SubjectLogonId", "DomainName", "DomainSid", "DomainPolicyChanged"];
-            var attrs = e.Fields.Where(kv => !kv.Key.StartsWith("_x", StringComparison.Ordinal) && !skip.Contains(kv.Key, StringComparer.OrdinalIgnoreCase) && kv.Value.Length > 0 && kv.Value != "-").Select(kv => $"{kv.Key}={kv.Value}").ToList();
+            var attrs = e.Fields.Where(kv => !kv.Key.StartsWith("_x", StringComparison.Ordinal) && !skip.Contains(kv.Key, StringComparer.OrdinalIgnoreCase) && kv.Value.Length > 0 && kv.Value != "-").Select(kv => $"{kv.Key}={(kv.Value == "unavailable" ? "necunoscut" : kv.Value)}").ToList();
             list.Add(new PolicyChange
             {
                 TimeUtc = e.Time.Utc!.Value, Kind = "DOMAIN_POLICY", EventId = "4739", Who = Who(e), Host = e.Host, TargetKind = "Domain", TargetId = F(e, "DomainName"), TargetName = F(e, "DomainName"),
-                Attribute = "domain policy", NewValue = string.Join("; ", attrs), Detail = "politica de domeniu modificată; evenimentul nu poartă valorile vechi", Evidence = [Ref(e, "politică de domeniu modificată")],
+                Attribute = "politica de domeniu", NewValue = string.Join("; ", attrs), Detail = "politica de domeniu modificată; evenimentul nu poartă valorile vechi", Evidence = [Ref(e, "politică de domeniu modificată")],
             });
         }
         foreach (var e in sec.Where(e => e.EventId == "4719"))
@@ -475,7 +483,7 @@ public static class PolicyTimeline
             if (first.Count > 0)
             {
                 appState = LevelState.Observed;
-                appReason = $"Prima aplicare după modificare: {string.Join("; ", first.OrderBy(f => f.Host).Select(f => $"{f.Host} la {f.TimeUtc:yyyy-MM-dd HH:mm} UTC"))}. Stații fără aplicare în dovezi: " +
+                appReason = $"Prima aplicare după modificare: {string.Join("; ", first.OrderBy(f => f.Host).Select(f => $"{f.Host} la {LogAnalyzer.Dfir.Language.CaseClock.At(f.TimeUtc)}"))}. Stații fără aplicare în dovezi: " +
                             (hosts.Except(first.Select(f => f.Host), StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } rest ? string.Join(", ", rest) : "niciuna") + ".";
             }
             else
@@ -501,7 +509,7 @@ public static class PolicyTimeline
                         applied.Take(5).Select(e => Ref(e, "politică de audit aplicată prin GPO")).ToList());
             var last = security.LastOrDefault(e => e.Time.Utc is not null);
             if (last is not null && last.Time.Utc >= c.TimeUtc + RefreshObservation)
-                return (BehaviorState.NotObserved, $"GPO-ul a adăugat extensia de audit, dar niciun 4719 aplicat de sistem nu apare în {ApplicationWindow.TotalHours:0}h după modificare, deși jurnalul Security continuă până la {last.Time.Utc:yyyy-MM-dd HH:mm} UTC (peste intervalul de reîmprospătare ~2h). Un 4719 apare doar dacă setarea de audit se schimbă efectiv.",
+                return (BehaviorState.NotObserved, $"GPO-ul a adăugat extensia de audit, dar niciun 4719 aplicat de sistem nu apare în {ApplicationWindow.TotalHours:0}h după modificare, deși jurnalul Security continuă până la {LogAnalyzer.Dfir.Language.CaseClock.At(last.Time.Utc)} (peste intervalul de reîmprospătare ~2h). Un 4719 apare doar dacă setarea de audit se schimbă efectiv.",
                         [Ref(last, "ultimul eveniment Security din jurnal")]);
             return (BehaviorState.NotEvaluable, "GPO-ul adaugă extensia de audit, dar jurnalul Security nu continuă după modificare cel puțin 2h (interval de reîmprospătare): nu se poate vedea dacă s-a aplicat.", []);
         }
@@ -540,14 +548,14 @@ public static class PolicyTimeline
             if (before.Count == 0)
                 return (BehaviorState.NotEvaluable, $"Înainte de modificare nu apar evenimente {idText} pe stație: nu se poate vedea o oprire.", []);
             return after.Count == 0
-                ? (BehaviorState.Observed, $"Evenimentele {idText} apăreau înainte ({before.Count}) și nu mai apar în {hours:0.#}h după modificare, deși jurnalul Security continuă.", [Ref(before[^1], "ultimul eveniment auditat înainte"), Ref(lastAfter, "jurnalul continuă după modificare")])
+                ? (BehaviorState.Observed, $"Evenimentele {idText} apăreau înainte ({before.Count}) și nu mai apar în {RoText.Number(hours, "0.#")}h după modificare, deși jurnalul Security continuă.", [Ref(before[^1], "ultimul eveniment auditat înainte"), Ref(lastAfter, "jurnalul continuă după modificare")])
                 : (BehaviorState.NotObserved, $"{LogAnalyzer.Dfir.Language.RoText.Count(after.Count, "eveniment", "evenimente")} {idText} apar și după modificare: auditarea continuă.", after.Take(3).Select(e => Ref(e, "eveniment auditat după modificare")).ToList());
         }
         if (after.Count > 0 && before.Count == 0)
             return (BehaviorState.Observed, $"Evenimentele {idText} nu apăreau înainte și apar după modificare ({after.Count}).", after.Take(3).Select(e => Ref(e, "eveniment auditat după modificare")).ToList());
         if (after.Count > 0) return (BehaviorState.NotEvaluable, $"Evenimentele {idText} apăreau și înainte de modificare: apariția lor nu poate fi atribuită modificării.", []);
         return fx.FrequentSuccess && addedS
-            ? (BehaviorState.NotObserved, $"Nu apare niciun eveniment {idText} în {hours:0.#}h după modificare, deși activitatea auditată este frecventă și jurnalul continuă.", [Ref(lastAfter, "jurnalul continuă după modificare")])
+            ? (BehaviorState.NotObserved, $"Nu apare niciun eveniment {idText} în {RoText.Number(hours, "0.#")}h după modificare, deși activitatea auditată este frecventă și jurnalul continuă.", [Ref(lastAfter, "jurnalul continuă după modificare")])
             : (BehaviorState.NotEvaluable, $"Nu apare niciun eveniment {idText} după modificare, dar lipsa lor poate însemna lipsa activității auditate.", []);
     }
 
@@ -570,9 +578,9 @@ public static class PolicyTimeline
             var errEvents = gpEvents.Where(IsError).ToList();
             var lastOk = okEvents.LastOrDefault(); var lastErr = errEvents.LastOrDefault();
             if (lastErr is not null && (lastOk is null || lastErr.Time.Utc > lastOk.Time.Utc))
-                applied = new() { State = LevelState.NotObserved, Reason = $"Ultima procesare a politicii pe {lastErr.Host} (la {lastErr.Time.Utc:yyyy-MM-dd HH:mm} UTC) a raportat eroare (GroupPolicy {lastErr.EventId}{(F(lastErr, "ErrorCode") is { Length: > 0 } c ? ", ErrorCode " + c : "")}), fără o procesare reușită ulterioară.", Evidence = [Ref(lastErr, "eroare de procesare GroupPolicy")] };
+                applied = new() { State = LevelState.NotObserved, Reason = $"Ultima procesare a politicii pe {lastErr.Host} (la {LogAnalyzer.Dfir.Language.CaseClock.At(lastErr.Time.Utc)}) a raportat eroare (GroupPolicy {lastErr.EventId}{(F(lastErr, "ErrorCode") is { Length: > 0 } c ? ", ErrorCode " + c : "")}), fără o procesare reușită ulterioară.", Evidence = [Ref(lastErr, "eroare de procesare GroupPolicy")] };
             else if (lastOk is not null)
-                applied = new() { State = LevelState.Observed, Reason = $"{(audit ? "Extensia de audit" : "Extensia de politică")} a fost procesată fără eroare (ultima la {lastOk.Time.Utc:yyyy-MM-dd HH:mm} UTC pe {lastOk.Host}). Arată procesarea extensiei, nu valoarea setării.", Evidence = [Ref(lastOk, "extensie procesată")] };
+                applied = new() { State = LevelState.Observed, Reason = $"{(audit ? "Extensia de audit" : "Extensia de politică")} a fost procesată fără eroare (ultima la {LogAnalyzer.Dfir.Language.CaseClock.At(lastOk.Time.Utc)} pe {lastOk.Host}). Arată procesarea extensiei, nu valoarea setării.", Evidence = [Ref(lastOk, "extensie procesată")] };
             else
                 applied = new() { Reason = audit ? "GroupPolicy/Operational nu menționează extensia de audit ({F3CCC681…}) în intervalul analizat: setarea nu poate fi legată de o aplicare." : "GroupPolicy/Operational nu conține evenimente de extensie procesată pentru această setare." };
         }
@@ -602,11 +610,11 @@ public static class PolicyTimeline
                 observed = hits.Count > 0 ? new() { State = LevelState.NotObserved, Reason = $"Se cere „No Auditing”, dar apar {LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "eveniment", "evenimente")} {idText}.", Evidence = hits.Take(3).Select(e => Ref(e, "eveniment auditat deși nu ar trebui")).ToList() }
                                          : new() { Reason = $"Se cere „No Auditing”: lipsa evenimentelor {idText} e compatibilă, dar nu o dovedește (poate lipsi activitatea)." };
             else if (hits.Count > 0)
-                observed = new() { State = LevelState.Observed, Reason = $"{LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "eveniment", "evenimente")} {idText} în jurnalul Security ({hits[0].Time.UtcIso} – {hits[^1].Time.UtcIso}).", Evidence = [Ref(hits[0], "primul eveniment auditat"), Ref(hits[^1], "ultimul eveniment auditat")] };
+                observed = new() { State = LevelState.Observed, Reason = $"{LogAnalyzer.Dfir.Language.RoText.Count(hits.Count, "eveniment", "evenimente")} {idText} în jurnalul Security ({LogAnalyzer.Dfir.Language.CaseClock.Span(hits[0].Time.Utc, hits[^1].Time.Utc)}).", Evidence = [Ref(hits[0], "primul eveniment auditat"), Ref(hits[^1], "ultimul eveniment auditat")] };
             else if (withTime.Count > 1 && spanH >= MinObservation.TotalHours && wantS && !wantF && fx.FrequentSuccess || withTime.Count > 1 && spanH >= MinObservation.TotalHours && wantS && wantF && fx.FrequentSuccess)
-                observed = new() { State = LevelState.NotObserved, Reason = $"Niciun eveniment {idText} în {spanH:0.#}h de jurnal Security ({LogAnalyzer.Dfir.Language.RoText.Count(withTime.Count, "eveniment", "evenimente")}), deși activitatea auditată e frecventă.", Evidence = [Ref(withTime[0], "începutul jurnalului Security"), Ref(withTime[^1], "sfârșitul jurnalului Security")] };
+                observed = new() { State = LevelState.NotObserved, Reason = $"Niciun eveniment {idText} în {RoText.Number(spanH, "0.#")}h de jurnal Security ({LogAnalyzer.Dfir.Language.RoText.Count(withTime.Count, "eveniment", "evenimente")}), deși activitatea auditată e frecventă.", Evidence = [Ref(withTime[0], "începutul jurnalului Security"), Ref(withTime[^1], "sfârșitul jurnalului Security")] };
             else
-                observed = new() { Reason = withTime.Count > 1 && spanH >= MinObservation.TotalHours ? $"Niciun eveniment {idText}, dar lipsa lor poate însemna lipsa activității auditate." : $"Jurnalul Security din probe e prea scurt sau lipsește ({LogAnalyzer.Dfir.Language.RoText.Count(withTime.Count, "eveniment", "evenimente")}, {spanH:0.#}h) pentru a judeca lipsa evenimentelor {idText}." };
+                observed = new() { Reason = withTime.Count > 1 && spanH >= MinObservation.TotalHours ? $"Niciun eveniment {idText}, dar lipsa lor poate însemna lipsa activității auditate." : $"Jurnalul Security din probe e prea scurt sau lipsește ({LogAnalyzer.Dfir.Language.RoText.Count(withTime.Count, "eveniment", "evenimente")}, {RoText.Number(spanH, "0.#")}h) pentru a judeca lipsa evenimentelor {idText}." };
         }
         else observed = new() { Reason = s.Type == "audit" ? $"Subcategoria „{s.Name}” nu are evenimente asociate în catalogul instrumentului." : $"Setarea de tip „{s.Type}” nu are evenimente asociate în catalogul instrumentului: nivelul observed nu poate fi evaluat." };
 
@@ -648,7 +656,7 @@ public static class PolicyTimeline
         var sev = disablesAuditing && highs > 0 ? Severity.High : Severity.Medium;
         var levels = string.Join(", ", SettingLevels.Names.Select(n => $"{n}={l.Level(n).State.ToString().Aggregate("", (acc, ch) => acc + (acc.Length > 0 && char.IsUpper(ch) ? "_" : "") + char.ToUpperInvariant(ch))}"));
         string summary = $"„{s.Title}” ({s.Source}) cere {s.DesiredDisplay}. Niveluri: {levels}. Se rupe la nivelul „{broken}”: {l.Level(broken).Reason}" +
-                         (sev == Severity.High ? $" Auditarea e dezactivată în fereastra {start:yyyy-MM-dd HH:mm} – {end:yyyy-MM-dd HH:mm} UTC și {LogAnalyzer.Dfir.Language.RoText.Count(highs, "constatare", "constatări")} High cad în ea." : disablesAuditing ? " Nicio constatare High nu cade în fereastra decalajului." : "");
+                         (sev == Severity.High ? $" Auditarea e dezactivată în fereastra {LogAnalyzer.Dfir.Language.CaseClock.Span(start, end)} și {LogAnalyzer.Dfir.Language.RoText.Count(highs, "constatare", "constatări")} High cad în ea." : disablesAuditing ? " Nicio constatare High nu cade în fereastra decalajului." : "");
         var missing = SettingLevels.Names.Where(n => l.Level(n).State == LevelState.Unknown).Select(n => n switch
         {
             "applied" => "Microsoft-Windows-GroupPolicy/Operational de la stație (5016/5312)",

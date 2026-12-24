@@ -126,7 +126,7 @@ public sealed class OfficerStateProbeTests : IDisposable
     public void A_change_made_through_the_application_is_listed_for_review_not_NECONFORM()
     {
         var paper = Anchor();
-        var d = _store.Load();
+        var d = _store.TryLoad(out _);
         d.Officers.Add(new SecurityOfficerRow { Name = "Unu", Fingerprint = "AB", Basis = OfficerRegistry.BasisFirst });
         _store.Save(d);
         _audit.AuditOperation(null, OperationAudit.OfficerRegistered, OperationAudit.OfficerRegisteredDetail("AB", "Unu", OfficerRegistry.BasisFirst, "") + "; " + State());

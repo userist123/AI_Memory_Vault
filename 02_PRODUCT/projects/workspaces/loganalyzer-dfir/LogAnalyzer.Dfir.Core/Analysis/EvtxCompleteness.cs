@@ -39,7 +39,7 @@ public static class EvtxCompleteness
     /// <summary>Channels Windows writes to all the time while it runs: a tail that stops early means the log was stopped.</summary>
     public static readonly IReadOnlyList<string> AlwaysActiveChannels = ["Security", "System", "Application"];
 
-    private static long RecordId(TimelineEvent e)
+    internal static long RecordId(TimelineEvent e)
     {
         if (!e.Locator.StartsWith("EventRecordID=", StringComparison.Ordinal)) return -1;
         var s = e.Locator.AsSpan(14);
@@ -47,7 +47,7 @@ public static class EvtxCompleteness
         return long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : -1;
     }
 
-    private static string Time(DateTimeOffset? t) => t is { } x ? x.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC" : "oră necunoscută";
+    private static string Time(DateTimeOffset? t) => LogAnalyzer.Dfir.Language.CaseClock.At(t);
 
     /// <summary>The channel of a timeline row ("" when the row is not from an event log).</summary>
     public static string ChannelOf(TimelineEvent e) => e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) ? e.Source[9..] : "";
@@ -58,7 +58,7 @@ public static class EvtxCompleteness
         var evs = timeline.Where(e => ChannelOf(e).Equals(channel, StringComparison.OrdinalIgnoreCase)).ToList();
         if (evs.Count == 0)
             return new(channel, null, $"sursă lipsă: jurnalul {channel}, de ce lipsește: nu are nicio înregistrare în caz (canal necolectat, oprit sau gol), " +
-                                      $"cum se pornește: colectarea cu drepturi de administrator și activarea canalului (wevtutil sl \"{channel}\" /e:true)", []);
+                                      $"cum se pornește: colectarea cu drepturi de administrator și activarea canalului (wevtutil sl {LogAnalyzer.Dfir.Presentation.ManualVerification.Dq(channel)} /e:true)", []);
         var reasons = new List<string>();
         var missing = new List<string>();
         bool incomplete = false, undetermined = false;
@@ -74,13 +74,13 @@ public static class EvtxCompleteness
                 long diff = ordered[i].id - ordered[i - 1].id;
                 if (diff <= 1) continue;
                 incomplete = true;
-                missing.Add($"RecordID {ordered[i - 1].id + 1}–{ordered[i].id - 1} ({diff - 1} înregistrări) între {Time(ordered[i - 1].e.Time.Utc)} și {Time(ordered[i].e.Time.Utc)}");
+                missing.Add($"RecordID {ordered[i - 1].id + 1}–{ordered[i].id - 1} ({LogAnalyzer.Dfir.Language.RoText.Count(diff - 1, "înregistrare", "înregistrări")}) {LogAnalyzer.Dfir.Language.CaseClock.Between(ordered[i - 1].e.Time.Utc, ordered[i].e.Time.Utc)}");
             }
         }
         if (numbered == 0)
             return new(channel, null, $"sursă lipsă: numerele EventRecordID ale jurnalului {channel}, de ce lipsește: rândurile din caz nu poartă numărul înregistrării (export fără număr), " +
                                       "cum se pornește: colectarea fișierului .evtx original cu aplicația (EvtExportLog)", []);
-        if (missing.Count > 0) reasons.Add($"{missing.Count} goluri în numerotarea înregistrărilor (înregistrări șterse sau pierdute)");
+        if (missing.Count > 0) reasons.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(missing.Count, "gol", "goluri")} în numerotarea înregistrărilor (înregistrări șterse sau pierdute)");
 
         // 2. Clearing of this log, judged only at or after the period start (without a period: listed, the verdict stays neevaluat).
         bool security = channel.Equals("Security", StringComparison.OrdinalIgnoreCase);
@@ -95,7 +95,7 @@ public static class EvtxCompleteness
             missing.Add($"tot ce era în jurnal înainte de golirea din {Time(c.Time.Utc)} ({(c.EventId == "1102" ? "Security 1102" : "System 104")})");
         }
         if (relevantClears.Count > 0) reasons.Add($"jurnalul a fost golit de {relevantClears.Count} {(relevantClears.Count == 1 ? "dată" : "ori")}{(periodFromUtc is null ? "" : " în perioada controlată")}");
-        if (clears.Count > relevantClears.Count) reasons.Add($"{clears.Count - relevantClears.Count} goliri înainte de perioada controlată (nu afectează perioada)");
+        if (clears.Count > relevantClears.Count) reasons.Add($"{LogAnalyzer.Dfir.Language.RoText.Count(clears.Count - relevantClears.Count, "golire", "goliri")} înainte de perioada controlată (nu afectează perioada)");
 
         // 3. Event-log service shut down (Security 1100): listed, not judged.
         var stops = security ? evs.Count(e => e.EventId == "1100") : 0;
@@ -114,7 +114,7 @@ public static class EvtxCompleteness
         else if (oldest is { } o && o > p)
         {
             incomplete = true;
-            missing.Add($"{Time(p)} – {Time(o)} (începutul perioadei controlate până la cea mai veche înregistrare păstrată)");
+            missing.Add($"{LogAnalyzer.Dfir.Language.CaseClock.Span(p, o)} (începutul perioadei controlate până la cea mai veche înregistrare păstrată)");
             reasons.Add(firstId > 1
                 ? $"cea mai veche înregistrare păstrată (RecordID {firstId}, {Time(o)}) este după începutul perioadei: jurnalul a fost suprascris (circular) sau golit"
                 : $"cea mai veche înregistrare ({Time(o)}) este după începutul perioadei: jurnalul nu acoperă începutul perioadei");
@@ -133,7 +133,7 @@ public static class EvtxCompleteness
             if (active)
             {
                 incomplete = true;
-                missing.Add($"{Time(n)} – {Time(end)} (de la ultima înregistrare până la sfârșitul perioadei)");
+                missing.Add($"{LogAnalyzer.Dfir.Language.CaseClock.Span(n, end)} (de la ultima înregistrare până la sfârșitul perioadei)");
                 reasons.Add($"ultima înregistrare ({Time(n)}) este cu mult înainte de sfârșitul perioadei ({Time(end)}) pe un jurnal în care Windows scrie permanent: jurnalul a fost oprit sau serviciul de jurnalizare a fost oprit");
             }
             else

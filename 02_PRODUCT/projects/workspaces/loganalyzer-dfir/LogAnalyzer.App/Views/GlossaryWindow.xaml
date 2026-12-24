@@ -5,11 +5,17 @@
         Title="Ce înseamnă? — glosarul aplicației" fit:WindowFit.ToWorkArea="True" Width="760" Height="560" MinWidth="520" MinHeight="360"
         WindowStartupLocation="CenterOwner" Background="{StaticResource WorkspaceBrush}" FontSize="13">
     <DockPanel Margin="16">
+        <!-- Escape closes: the window only shows information -->
+        <Button DockPanel.Dock="Bottom" Content="Închide" IsCancel="True" Click="Close_Click" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Right" Margin="0,10,0,0" Padding="16,5"/>
         <TextBlock DockPanel.Dock="Top" Text="Ce înseamnă?" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
         <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,10"
                    Text="Fiecare termen tehnic din aplicație, cu numele pe înțelesul tuturor și o explicație scurtă. Numele tehnic rămâne în paranteză și în nivelul Expert."/>
-        <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Content="Ghid de început (3 ecrane)" Click="Guide_Click" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,0,10"
-                AutomationProperties.Name="Deschide ghidul de început" ToolTip="Cele trei ecrane de început: ce face aplicația, drumul obișnuit și unde găsiți ajutor."/>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Button Content="Ghid de început" Click="Guide_Click" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,0"
+                    AutomationProperties.Name="Deschide ghidul de început" ToolTip="Câteva ecrane scurte: ce face aplicația, ce completați întâi, drumul obișnuit și unde găsiți ajutor."/>
+            <Button x:Name="FullGuideButton" Content="Ghidul complet" Click="FullGuide_Click" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.Name="Ghidul complet de utilizare" ToolTip="Deschide ghidul de utilizare al aplicației."/>
+            <TextBlock x:Name="FullGuideStatus" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
+        </WrapPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <TextBlock Text="Caută:" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
             <TextBox x:Name="SearchBox" AutomationProperties.Name="Caută în glosar" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" Padding="6,4"/>
@@ -18,11 +24,14 @@
         <DataGrid x:Name="Grid" AutomationProperties.Name="Glosarul termenilor" ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                   GridLinesVisibility="Horizontal" RowHeight="NaN" CanUserResizeRows="False">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Pe înțelesul tuturor" Binding="{Binding Romanian}" Width="1.4*">
+                <DataGridTextColumn Header="Pe înțelesul tuturor" Binding="{Binding Romanian}" Width="1.4*" MinWidth="180">
                     <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontWeight" Value="SemiBold"/></Style></DataGridTextColumn.ElementStyle>
                 </DataGridTextColumn>
-                <DataGridTextColumn Header="Termenul tehnic" Binding="{Binding Technical}" Width="Auto"/>
-                <DataGridTextColumn Header="Ce înseamnă" Binding="{Binding Explanation}" Width="3*">
+                <!-- a share of the width, not the width of its longest name: that one left the explanation 110 px (T10-18) -->
+                <DataGridTextColumn Header="Termenul tehnic" Binding="{Binding Technical}" Width="1.4*" MinWidth="110">
+                    <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+                <DataGridTextColumn Header="Ce înseamnă" Binding="{Binding Explanation}" Width="3*" MinWidth="110">
                     <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
                 </DataGridTextColumn>
             </DataGrid.Columns>

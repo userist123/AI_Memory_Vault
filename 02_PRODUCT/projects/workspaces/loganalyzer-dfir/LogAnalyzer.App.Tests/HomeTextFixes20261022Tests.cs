@@ -69,8 +69,8 @@ public sealed class HomeTextFixes20261022Tests
     {
         var vm = new StationControlViewModel();
         vm.Status = "Control finalizat: 90 verificări, 62 acțiuni în cronologie." + StationControlViewModel.DoubleClickHint;
-        Assert.Contains("Dublu-click", vm.Status);
-        Assert.DoesNotContain("Dublu-click", vm.HomeStatus);
+        Assert.Contains("Un clic pe un rând îi arată detaliile.", vm.Status);   // T10-24: one click is enough
+        Assert.DoesNotContain("clic", vm.HomeStatus);
         Assert.Contains("62 acțiuni în cronologie.", vm.HomeStatus);
     }
 
@@ -145,7 +145,7 @@ public sealed class HomeTextFixes20261022Tests
         var view = new LogAnalyzer.Dfir.Case.RecentCaseView(entry, true);
         Assert.Equal("ACTIVE", entry.State);                 // stored data unchanged
         Assert.Equal("activ", view.DisplayState);
-        Assert.Equal("deschis ultima dată " + at.ToLocalTime().ToString("dd.MM.yyyy HH:mm"), view.LastOpenedLocalText);
+        Assert.Equal("deschis ultima dată " + LogAnalyzer.Dfir.Language.StationClock.Shown(at, "dd.MM.yyyy HH:mm"), view.LastOpenedLocalText);
         Assert.Equal("sigilat (închis)", new LogAnalyzer.Dfir.Case.RecentCaseView(entry with { State = "SEALED" }, true).DisplayState);
         var xaml = File.ReadAllText(Path.Combine(AppDir(), "Views", "HomeView.xaml"));
         Assert.Contains("ToolTip=\"{Binding Entry.Path}\"", xaml);
@@ -165,9 +165,9 @@ public sealed class HomeTextFixes20261022Tests
     [Fact]
     public void The_investigation_texts_use_romanian_numbers_severity_words_and_lowercase_state()
     {
-        var vm = File.ReadAllText(Path.Combine(AppDir(), "ViewModels", "InvestigationViewModel.cs"));
-        Assert.Contains("Timeline.Count.ToString(\"N0\", Ro)", vm);
-        Assert.Contains("RomanianOperation[_result.State].ToLower(Ro)", vm);
+        var vm = File.ReadAllText(Path.Combine(AppDir(), "ViewModels", "InvestigationViewModel.cs")) + File.ReadAllText(Path.Combine(AppDir(), "ViewModels", "InvestigationViewModel.Page.cs"));
+        Assert.Contains("RoText.Count(r.Timeline.Count, \"eveniment\", \"evenimente\")", vm);   // „1.234 de evenimente”: grouped, and agreed with the noun
+        Assert.Contains("RomanianOperation[made.State].ToLower(Ro)", vm);
         Assert.Contains("RoLabels.Severity(c.Severity).ToLower(Ro)", vm);
         Assert.DoesNotContain("[{c.Severity.ToSpec()}]", vm);
     }

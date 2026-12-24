@@ -1,4 +1,4 @@
-using LogAnalyzer.Dfir.Analysis;
+﻿using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
 using Xunit;
 
@@ -171,5 +171,28 @@ public class ReviewFixAirGapTests
         }
         Assert.Contains("Deny_Write CD/DVD=necitit", Observed(null));
         Assert.Contains("Deny_Write CD/DVD=nesetat", Observed(false));
+    }
+
+    [Fact]
+    public void The_policy_that_denies_every_removable_class_closes_the_optical_finding_and_an_unread_one_is_not_told_as_not_set()
+    {
+        List<Finding> With(bool? all)
+        {
+            var f = new AirGapFacts { CollectedUtc = new DateTimeOffset(T0) };
+            f.Burn.CdDvdDenyWrite = false;
+            f.Burn.AllStorageDenied = all;
+            f.Burn.Writers.Add(new() { Name = "W", CanWrite = true });
+            return Run([], f).Where(x => x.RuleId == "AIRGAP-OPTICAL-WRITE-UNBLOCKED").ToList();
+        }
+        Assert.Empty(With(true));
+        Assert.Contains("nu sunt setate", Assert.Single(With(false)).Description);
+        // Deny_Write was read (not set), Deny_All was not: each is told as it is, and neither the title nor the plain sentence says writing is not blocked
+        var finding = Assert.Single(With(null));
+        var unread = finding.Description;
+        Assert.Contains("(Deny_All) nu a putut fi citită", unread);
+        Assert.Contains("(Deny_Write) nu este setată", unread);
+        Assert.DoesNotContain("nu sunt setate", unread);
+        Assert.Contains("nu se știe", finding.Title);
+        Assert.Contains("nu se știe", LogAnalyzer.Dfir.Language.PlainStory.Fallback(finding));
     }
 }

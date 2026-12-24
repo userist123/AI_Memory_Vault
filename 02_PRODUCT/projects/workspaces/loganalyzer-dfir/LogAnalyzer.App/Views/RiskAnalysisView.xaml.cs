@@ -7,6 +7,7 @@ namespace LogAnalyzer.UI.Views
         public RiskAnalysisView()
         {
             InitializeComponent();
+            PageWheel.Attach(PageScroll);
         }
     }
 }

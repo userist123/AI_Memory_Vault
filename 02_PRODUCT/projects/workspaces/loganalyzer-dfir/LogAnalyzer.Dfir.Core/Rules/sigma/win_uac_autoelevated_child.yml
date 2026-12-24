@@ -1,0 +1,77 @@
+title: Un program Windows cu ridicare automată a drepturilor a pornit un interpretor (Security 4688)
+id: 8dc31768-7b4a-5b05-b9bd-bb2c5c541b24
+status: experimental
+description: 'Ce s-a văzut: fodhelper, computerdefaults sau eventvwr au pornit o linie de comandă, PowerShell sau alt interpretor. În mod normal aceste programe nu fac asta; este rezultatul tipic al unei ocoliri UAC. Nu dovedește ce a făcut procesul pornit. Sursa este Security 4688; programul și părintele lui se văd și fără auditul liniei de comandă (părintele de la Windows 10), dar condițiile pe textul comenzii cer acest audit.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  up:
+    ParentProcessName|endswith:
+      - '\fodhelper.exe'
+      - '\computerdefaults.exe'
+      - '\eventvwr.exe'
+  child:
+    NewProcessName|endswith:
+      - '\cmd.exe'
+      - '\powershell.exe'
+      - '\pwsh.exe'
+      - '\wscript.exe'
+      - '\cscript.exe'
+      - '\mshta.exe'
+      - '\rundll32.exe'
+      - '\regsvr32.exe'
+      - '\reg.exe'
+  condition: event and (up and child)
+falsepositives:
+  - 'Nu se cunoaște o folosire obișnuită; verificați cheile shell\open\command ale utilizatorului.'
+level: high
+tags:
+  - attack.t1548.002
+---
+title: Un program Windows cu ridicare automată a drepturilor a pornit un interpretor (Sysmon 1)
+id: 3e82976e-25fe-5e37-aeba-026b8e56a528
+status: experimental
+description: 'Ce s-a văzut: fodhelper, computerdefaults sau eventvwr au pornit o linie de comandă, PowerShell sau alt interpretor. În mod normal aceste programe nu fac asta; este rezultatul tipic al unei ocoliri UAC. Nu dovedește ce a făcut procesul pornit. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  up:
+    ParentImage|endswith:
+      - '\fodhelper.exe'
+      - '\computerdefaults.exe'
+      - '\eventvwr.exe'
+  child:
+    - Image|endswith:
+        - '\cmd.exe'
+        - '\powershell.exe'
+        - '\pwsh.exe'
+        - '\wscript.exe'
+        - '\cscript.exe'
+        - '\mshta.exe'
+        - '\rundll32.exe'
+        - '\regsvr32.exe'
+        - '\reg.exe'
+    - OriginalFileName:
+        - 'Cmd.Exe'
+        - 'PowerShell.EXE'
+        - 'pwsh.dll'
+        - 'wscript.exe'
+        - 'cscript.exe'
+        - 'MSHTA.EXE'
+        - 'RUNDLL32.EXE'
+        - 'REGSVR32.EXE'
+        - 'reg.exe'
+  condition: event and (up and child)
+falsepositives:
+  - 'Nu se cunoaște o folosire obișnuită; verificați cheile shell\open\command ale utilizatorului.'
+level: high
+tags:
+  - attack.t1548.002

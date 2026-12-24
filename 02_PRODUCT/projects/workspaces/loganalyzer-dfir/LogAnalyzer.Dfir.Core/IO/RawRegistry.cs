@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.IO;
 
@@ -43,7 +44,7 @@ public sealed class RawRegistry
         try { return read(); }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or OverflowException or EndOfStreamException or FormatException)
         {
-            throw new InvalidDataException($"Hive corupt: {ex.GetType().Name}: {ex.Message}", ex);
+            throw new InvalidDataException($"Hive corupt: {ErrorText.Of(ex)}", ex);
         }
     }
 
@@ -82,6 +83,43 @@ public sealed class RawRegistry
     /// <summary>Reads the subkey at <paramref name="offset"/> (from <see cref="ChildOffsets"/>) with its path under <paramref name="parent"/>.</summary>
     public RawKey ReadChild(RawKey parent, int offset) => Guard(() => ReadKey(offset, $@"{parent.Path}\{KeyName(offset)}"));
 
+    /// <summary>Name of the subkey at <paramref name="offset"/> (from <see cref="ChildOffsets"/>) without reading its values, so a key whose values are damaged can still be named.</summary>
+    public string ChildName(int offset) => Guard(() => KeyName(offset));
+
+    /// <summary>
+    /// The levels of keys under the root, and the characters of the paths of all keys together: what a reader that keeps the whole tree pays for. Without recursion; each key is counted
+    /// once and a branch that cannot be read is left out, so a looping or damaged hive ends too. The count stops one level over <paramref name="maxLevels"/> or once it is over
+    /// <paramref name="maxCharacters"/>.
+    /// </summary>
+    public (int Levels, long Characters) Extent(int maxLevels, long maxCharacters, CancellationToken ct = default)
+    {
+        var seen = new HashSet<int> { _rootCell };
+        var level = new List<(int Key, int Path)> { (_rootCell, 0) };
+        long characters = 0;
+        for (int levels = 0; ; levels++)
+        {
+            var next = new List<(int Key, int Path)>();
+            foreach (var (nk, above) in level)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var key = Cell(nk);
+                    Expect(key, "nk");
+                    int path = above + 1 + BinaryPrimitives.ReadUInt16LittleEndian(key.AsSpan(0x48));
+                    characters += path;
+                    if (characters > maxCharacters) return (levels, characters);
+                    if (BinaryPrimitives.ReadInt32LittleEndian(key.AsSpan(0x14)) == 0) continue;
+                    foreach (var child in ListOffsets(BinaryPrimitives.ReadInt32LittleEndian(key.AsSpan(0x1C)))) if (seen.Add(child)) next.Add((child, path));
+                }
+                catch (Exception ex) when (ex is InvalidDataException or ArgumentException or OverflowException or EndOfStreamException) { }
+            }
+            if (next.Count == 0) return (levels, characters);
+            if (levels == maxLevels) return (levels + 1, characters);
+            level = next;
+        }
+    }
+
     private int? Locate(string keyPath)
     {
         int nk = _rootCell;
@@ -113,7 +151,11 @@ public sealed class RawRegistry
                 bool ascii = (BinaryPrimitives.ReadUInt16LittleEndian(vk.AsSpan(0x10)) & 1) != 0;
                 // A non-compressed name is UTF-16 code units, whatever text they form (some programs store ANSI bytes there).
                 var name = ascii ? Encoding.Latin1.GetString(vk, 0x14, nameLen) : Utf16Units(vk.AsSpan(0x14, nameLen));
-                values.Add(new RawValue(name, BinaryPrimitives.ReadInt32LittleEndian(vk.AsSpan(0x0C)), Data(vk)));
+                bool inline = (BinaryPrimitives.ReadUInt32LittleEndian(vk.AsSpan(4)) & 0x80000000) != 0;
+                values.Add(new RawValue(name, BinaryPrimitives.ReadInt32LittleEndian(vk.AsSpan(0x0C)), Data(vk))
+                {
+                    DataCellOffset = inline ? -1 : BinaryPrimitives.ReadInt32LittleEndian(vk.AsSpan(8)),
+                });
             }
         }
         return new RawKey(keyPath, lastWrite, subkeys, values) { CellOffset = nk };
@@ -164,6 +206,9 @@ public sealed class RawRegistry
             int segments = BinaryPrimitives.ReadUInt16LittleEndian(cell.AsSpan(2));
             var seglist = Cell(BinaryPrimitives.ReadInt32LittleEndian(cell.AsSpan(4)));
             if ((long)segments * 4 > seglist.Length) throw new InvalidDataException($"Lista de segmente big-data ({segments}) depășește celula ({seglist.Length} octeți).");
+            // The declared size is attacker-controlled: it can never exceed what the segments can hold, nor the file itself.
+            if (size > _s.Length || (long)segments * BigDataSegment < size)
+                throw new InvalidDataException($"Dimensiunea big-data declarată ({size} octeți) depășește hive-ul ({_s.Length} octeți) sau capacitatea celor {segments} segmente.");
             var result = new byte[size];
             int done = 0;
             for (int i = 0; i < segments && done < size; i++)
@@ -227,6 +272,9 @@ public sealed class RawRegistry
 
 public sealed record RawValue(string Name, int Type, byte[] Data)
 {
+    /// <summary>Hive-bin-relative offset of the cell that holds the data; -1 when the data is stored inline in the value cell. Two values with the same offset share their bytes.</summary>
+    public int DataCellOffset { get; init; } = -1;
+
     public const int RegSz = 1, RegExpandSz = 2, RegBinary = 3, RegDword = 4, RegMultiSz = 7, RegQword = 11;
 
     /// <summary>Text of REG_SZ / REG_EXPAND_SZ (not expanded) / REG_MULTI_SZ (joined by spaces); DWORD as decimal; otherwise "".</summary>

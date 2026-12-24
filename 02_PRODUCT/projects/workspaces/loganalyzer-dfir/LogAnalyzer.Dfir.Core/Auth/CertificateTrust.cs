@@ -27,7 +27,7 @@ public sealed class ParsedCrl
     {
         try { var der = Unpem(data); var crl = ParseDer(der); return crl.WithDer(der); }
         catch (Exception ex) when (ex is AsnContentException or InvalidOperationException or CryptographicException or ArgumentException or InvalidCastException)
-        { throw new FormatException("fișierul nu este o listă de revocare (CRL) validă: " + ex.Message, ex); }
+        { throw new FormatException("fișierul nu este o listă de revocare (CRL) validă: " + Language.ErrorText.Of(ex), ex); }
     }
 
     private static byte[] Unpem(byte[] data)

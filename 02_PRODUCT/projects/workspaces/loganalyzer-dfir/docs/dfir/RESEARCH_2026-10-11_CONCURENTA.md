@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Ce spune despre codul propriu este de la data cercetării. Clasele de parsere și servicii numite aici care nu mai sunt în surse (lista în `UNWIRED_COMPONENTS.md`; au fost eliminate) sunt istorie.
+
 # Cercetare 2026-10-11: concurența LogAnalyzer (DFIR + control de conformitate pe stații izolate)
 
 Stare: cercetare web. Fiecare rând cu sursă e `DOCUMENT_VERIFIED`, dar verificat **doar la nivelul rezumatului paginii întors de motorul de căutare**: paginile nu au fost citite integral și niciun produs nu a fost rulat. Nimic de aici nu e `RUNTIME_VERIFIED`.

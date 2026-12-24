@@ -5,6 +5,32 @@
         Windows 11 (Fluent) buttons, WP18 redesign 2026-10-11 (docs/dfir/RESEARCH_2026-10-11_UI_SI_POLITICI.md): the default Button and
         "AccentButtonStyle" come from PresentationFramework.Fluent. The keys below keep the views working and only state intent.
     -->
+    <!-- A disabled button can be read (T9-8): its text is the muted ink (#61676E, over 4.5:1), and the state is shown by the ground and the border.
+         These are the keys the Fluent button templates take their disabled colours from; this dictionary is merged after theirs. -->
+    <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="{StaticResource TextMutedColor}"/>
+    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="{StaticResource Surface1Color}"/>
+    <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="{StaticResource HairlineBorderColor}"/>
+    <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="{StaticResource TextMutedColor}"/>
+    <SolidColorBrush x:Key="AccentButtonBackgroundDisabled" Color="{StaticResource Surface1Color}"/>
+    <SolidColorBrush x:Key="AccentButtonBorderBrushDisabled" Color="{StaticResource HairlineBorderColor}"/>
+    <SolidColorBrush x:Key="ToggleButtonForegroundDisabled" Color="{StaticResource TextMutedColor}"/>
+    <SolidColorBrush x:Key="ToggleButtonBackgroundDisabled" Color="{StaticResource Surface1Color}"/>
+    <SolidColorBrush x:Key="ToggleButtonBorderBrushDisabled" Color="{StaticResource HairlineBorderColor}"/>
+    <SolidColorBrush x:Key="RepeatButtonForegroundDisabled" Color="{StaticResource TextMutedColor}"/>
+    <SolidColorBrush x:Key="RepeatButtonBackgroundDisabled" Color="{StaticResource Surface1Color}"/>
+    <SolidColorBrush x:Key="RepeatButtonBorderBrushDisabled" Color="{StaticResource HairlineBorderColor}"/>
+    <SolidColorBrush x:Key="HyperlinkButtonForegroundDisabled" Color="{StaticResource TextMutedColor}"/>
+    <SolidColorBrush x:Key="RadioButtonForegroundDisabled" Color="{StaticResource TextMutedColor}"/>
+
+    <!-- A button that can be pressed has an edge that can be seen (T12): the Fluent one had at most 1.4:1 on white. The disabled keys above stay pale. -->
+    <SolidColorBrush x:Key="ButtonBorderBrush" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="{StaticResource ControlBorderColor}"/>
+    <!-- ToggleButton, RepeatButton and Slider -->
+    <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="ToggleButtonBorderBrushPressed" Color="{StaticResource ControlBorderColor}"/>
+    <SolidColorBrush x:Key="RepeatButtonBorderBrushPressed" Color="{StaticResource ControlBorderColor}"/>
+
     <Style x:Key="OutlineButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"/>
     <Style x:Key="ActionButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"/>
     <Style x:Key="DangerButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -28,31 +54,32 @@
     <!-- Success / Containment Button -->
 
     <!-- Sidebar Navigation RadioButton Styled as Button -->
-    <Style x:Key="SidebarTabStyle" TargetType="RadioButton">
-        <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
-        <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Padding" Value="14,10"/>
-        <Setter Property="Margin" Value="0,2"/>
+    <!-- SidebarTabStyle is defined in Navigation.xaml (merged later, so that definition was the one in use; redesign 2026-11-17 removed this dead copy) -->
+
+    <!-- The „?” next to a heading (HelpButton): a round button of the application, large enough to hit (T9-32). -->
+    <Style x:Key="HelpButtonStyle" TargetType="Button">
+        <Setter Property="Width" Value="26"/>
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="Margin" Value="6,0,0,0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="FontSize" Value="{StaticResource FontSizeDense}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Foreground" Value="{StaticResource PrimaryAccentBrush}"/>
+        <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ControlBorderBrush}"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="3" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="circle" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="13">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
-                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                        </Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter Property="Background" Value="{StaticResource Surface3Brush}"/>
-                            <Setter Property="Foreground" Value="{StaticResource PrimaryAccentBrush}"/>
-                            <Setter Property="FontWeight" Value="Bold"/>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="circle" Property="Background" Value="{StaticResource Surface3Brush}"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="circle" Property="BorderBrush" Value="{StaticResource TextPrimaryBrush}"/>
+                            <Setter TargetName="circle" Property="BorderThickness" Value="2"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -64,7 +91,7 @@
     <Style x:Key="ChipTabStyle" TargetType="RadioButton">
         <Setter Property="Background" Value="{StaticResource Surface1Brush}"/>
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ControlBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="12,5"/>
         <Setter Property="Margin" Value="0,0,6,0"/>
@@ -87,6 +114,11 @@
                             <Setter Property="Foreground" Value="{StaticResource PrimaryAccentBrush}"/>
                             <Setter Property="FontWeight" Value="Bold"/>
                         </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/>
+                            <Setter Property="Background" Value="{StaticResource Surface1Brush}"/>
+                            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -99,7 +131,7 @@
     <Style x:Key="ActionRowStyle" TargetType="Button">
         <Setter Property="Background" Value="{StaticResource Surface2Brush}"/>
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource ControlBorderBrush}"/>
         <Setter Property="Padding" Value="16,12"/>
         <Setter Property="Margin" Value="0,0,0,4"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>

@@ -6,27 +6,43 @@ import json
 # Asiguram ca radacina proiectului este in PYTHONPATH
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from cognitive_core.orchestrator import MultiAgentDispatcher
+from cognitive_core.orchestrator import AgentRole, MultiAgentDispatcher, validate_agent_role
+
+# Their answer would pass for a model's judgement or work, but these workers return a fixed text and call no model,
+# whatever provider the model tiers name.
+MODEL_ROLES = {AgentRole.CRITIC, AgentRole.SYNTHESIZER}
+
 
 def main():
-    parser = argparse.ArgumentParser(description="Dispecer Distribuit de Calcul pentru Claude Code & Agenti Locali")
+    parser = argparse.ArgumentParser(
+        description="Runs the memory workers of the vault (memory workers only: no coding agent, no remote model). "
+                    "To hand a task to an agent: python -m routing.route_cli dispatch --goal \"<task>\"")
     parser.add_argument("--role", choices=["coder", "critic", "memory", "router"], default="coder", help="Rolul agentului")
     parser.add_argument("--node", choices=["auto", "kaggle", "colab", "local"], default="auto", help="Nodul de calcul tinta")
     parser.add_argument("--prompt", required=True, help="Promptul de sarcina pentru LLM")
     parser.add_argument("--system", default="", help="System prompt optional")
-    parser.add_argument("--output", default="", help="Calea catre fisierul tinta unde sa salveze rezultatul direct")
+    parser.add_argument("--output", default="", help="Refuzat: niciun worker de aici nu genereaza un fisier")
 
     args = parser.parse_args()
+    role = validate_agent_role(args.role)
 
     dispatcher = MultiAgentDispatcher()
 
     # Daca utilizatorul a cerut un nod explicit (kaggle/colab/local), suprascriem prioritatea
     if args.node != "auto":
         nodes = dispatcher.config.get("nodes", {})
-        if args.node in nodes:
-            # Setam temporar prioritatea maxima pentru nodul ales
-            for k in nodes:
-                nodes[k]["enabled"] = (k == args.node)
+        if args.node not in nodes:
+            parser.error(f"node '{args.node}' is not configured (configured: {', '.join(sorted(nodes))})")
+        # Setam temporar prioritatea maxima pentru nodul ales
+        for k in nodes:
+            nodes[k]["enabled"] = (k == args.node)
+
+    if role in MODEL_ROLES:
+        print("UNVERIFIED: no critic model configured")
+        sys.exit(1)
+
+    if args.output:
+        parser.error("--output saves a model's answer and this worker calls no model; redirect stdout instead")
 
     from cognitive_core.recall_cli import search_markdown_vault
     
@@ -43,7 +59,7 @@ def main():
     system_prompt = f"{base_system}{memory_context}"
     
     print(f"[*] Memory injected: {len(memories)} vault notes found.", file=sys.stderr)
-    print(f"[*] Dispecerizeaza sarcina cu failover automat (Kaggle -> Colab -> Local)...", file=sys.stderr)
+    print("[*] Dispecerizeaza catre workerul de memorie...", file=sys.stderr)
 
     try:
         response = dispatcher.dispatch(
@@ -52,32 +68,7 @@ def main():
             user_input=args.prompt
         )
         
-        # Daca este specificat un fisier de iesire, curatam markdown si salvam
-        if args.output:
-            out_content = response
-            # Curatare blocuri ```typescript ... ```
-            if "```" in out_content:
-                lines = out_content.split("\n")
-                filtered = []
-                in_code = False
-                for line in lines:
-                    if line.strip().startswith("```"):
-                        in_code = not in_code
-                        continue
-                    if in_code:
-                        filtered.append(line)
-                if filtered:
-                    out_content = "\n".join(filtered)
-
-            out_dir = os.path.dirname(os.path.abspath(args.output))
-            if out_dir and not os.path.exists(out_dir):
-                os.makedirs(out_dir, exist_ok=True)
-
-            with open(args.output, "w", encoding="utf-8") as f:
-                f.write(out_content)
-            print(f"[SUCCESS] Codul generat de GPU a fost salvat direct in: {args.output}")
-        else:
-            print(response)
+        print(response)
 
     except Exception as e:
         print(f"[ERROR] Failed to execute task on remote node: {e}", file=sys.stderr)

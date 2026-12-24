@@ -1,4 +1,4 @@
-using LogAnalyzer.Dfir.Analysis;
+﻿using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
 using Xunit;
 using static LogAnalyzer.Dfir.Tests.W11;
@@ -45,8 +45,26 @@ public class Wp14MediaTests
     public void Registered_when_the_user_who_used_the_medium_cannot_be_established_and_the_register_assigns_one()
     {
         var x = Only(Go([Usb("AA001")], media: W14.Media(Row("AA001", user: @"CORP\ion"))), "MEDIA-REGISTERED");
-        Assert.Contains("utilizatorul care a folosit mediul nu a putut fi stabilit", x.Description);
+        Assert.Contains("utilizatorul care a folosit suportul nu a putut fi stabilit", x.Description);
         Assert.Equal(AirGapAuthorization.NotAuthorized, x.AirGap!.Authorized);
+    }
+
+    [Fact]
+    public void An_unknown_user_is_told_as_not_verified_and_a_different_device_as_not_matching()
+    {
+        var unknown = Only(Go([Usb("AA001")], media: W14.Media(Row("AA001", user: @"CORP\ion"))), "MEDIA-REGISTERED");
+        Assert.Contains("nu s-a putut verifica", unknown.PlainWhat);
+        Assert.DoesNotContain("nu se potrivesc", unknown.PlainWhat);
+        var other = Only(Go([Usb("AA001", vidpid: "VID_AAAA&PID_BBBB")], media: W14.Media(Row("AA001", vidpid: "0951:1666"))), "MEDIA-REGISTERED");
+        Assert.Contains("nu se potrivesc", other.PlainWhat);
+    }
+
+    [Fact]
+    public void A_stick_used_before_its_approval_began_is_not_told_as_expired()
+    {
+        var x = Only(Go([Usb("AA001")], media: W14.Media(Row("AA001", from: "2026-10-02", to: "2026-12-31"))), "MEDIA-UNAUTHORIZED");
+        Assert.DoesNotContain("expirat", x.PlainWhat);
+        Assert.Contains("înainte de începutul ei", x.Description);
     }
 
     [Fact]
@@ -122,7 +140,8 @@ public class Wp14MediaTests
     {
         var f = Go([Usb("AA001")], media: emptyRegister ? new LogAnalyzer.Dfir.Registers.MediaRegister() : null);
         var x = Only(f, "MEDIA-UNKNOWN");
-        Assert.Contains("registru nedefinit", x.Description);
+        // the signed register is switched off by default: the reason is what the application does not know, not a register to define
+        Assert.Contains("aplicația nu cunoaște evidența suporturilor", x.Description);
         Assert.DoesNotContain(f, y => y.RuleId is "MEDIA-AUTHORIZED" or "MEDIA-UNREGISTERED" or "MEDIA-UNAUTHORIZED");
         Assert.DoesNotContain("conform", x.Description, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(AirGapAuthorization.Undefined, x.AirGap!.Authorized);
@@ -143,6 +162,22 @@ public class Wp14MediaTests
         // an expired clearance does not count
         var expired = Users(["Ion", @"CORP\ion", "", "STRICT SECRET", "2020-01-01", "2021-01-01", "", ""]);
         Assert.Single(Go([Usb("AA001"), ion], media: m, users: expired), y => y.RuleId == "MEDIA-REGISTERED" && y.Description.Contains("abilitare"));
+    }
+
+    [Fact]
+    public void An_observation_without_a_time_is_not_compared_with_the_dates_of_a_clearance()
+    {
+        var m = W14.Media(Row("AA001", cls: "NATO SECRET"));
+        var ion = new TimelineEvent
+        {
+            Time = Timestamp.Unknown(), Source = "EventLog:Security", EventId = "6416", EvidenceId = "EV-1", Locator = "row=1", Summary = "t",
+            Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["DeviceId"] = @"USBSTOR\DISK&VEN_K&PROD_D&REV_1\AA001&0", ["ClassName"] = "DiskDrive", ["SubjectUserName"] = "ion", ["SubjectDomainName"] = "CORP" },
+        };
+        var enough = Users(["Ion", @"CORP\ion", "", "STRICT SECRET", "2026-01-01", "2027-01-01", "", ""]);
+        var x = Only(Go([ion], media: m, users: enough), "MEDIA-REGISTERED");
+        Assert.Contains("nu se poate compara", x.Description);
+        var told = string.Join(" | ", x.Title, x.Description, x.PlainWhat, x.AirGap!.Observed);
+        Assert.False(told.Contains("nu se potrivesc"), told);
     }
 
     [Fact]

@@ -19,25 +19,22 @@ namespace LogAnalyzer.Core.Services.Details
         private static readonly Dictionary<string, (string Name, string What)> Kinds = new()
         {
             ["ExplainableRiskFactor"] = ("Factor de risc", "Un motiv pentru care aplicația a crescut scorul de risc al stației. Punctele arată cât contează din scorul total de 100."),
-            ["AiAnomalyItem"] = ("Anomalie detectată automat", "Un comportament care iese din tiparul obișnuit al stației. Anomalia nu înseamnă automat un atac; este un semn de verificat."),
-            ["UbaAnomalyItem"] = ("Comportament neobișnuit al unui utilizator", "Activitatea unei persoane diferă de obiceiurile ei (oră, stație, volum)."),
+            ["UbaAnomalyItem"] = ("Comportament neobișnuit al unui utilizator", "O activitate a unui cont pe care o regulă a aplicației o semnalează (de exemplu la o oră din afara programului sau pe altă stație). Aplicația nu o compară cu obiceiurile persoanei."),
             ["AttackStorylineNode"] = ("Etapă în firul atacului", "Un pas din succesiunea reconstruită a unui posibil atac (de exemplu intrare, persistență, exfiltrare)."),
             ["AptActorProfile"] = ("Profil de grup de atacatori", "Un grup cunoscut ale cărui tehnici seamănă cu ce s-a găsit. Asemănarea NU înseamnă că grupul a atacat; arată doar tipare comune."),
-            ["AzureAdFinding"] = ("Constatare în contul cloud (Azure AD / Entra)", "O activitate a unui cont din cloud care merită verificată."),
             ["ComplianceCheckResult"] = ("Rezultat de conformitate", "Cum se raportează stația la o cerință dintr-un standard sau o lege (de exemplu NIS2, ISO 27001)."),
-            ["CorrelatedProcessNode"] = ("Proces (program care a rulat)", "Un program pornit pe stație, cu cine l-a pornit și ce a pornit la rândul lui."),
             ["ProcessNode"] = ("Proces (program care a rulat)", "Un program în arborele proceselor: cine l-a pornit și ce a pornit la rândul lui."),
             ["DetectedIssue"] = ("Alertă", "O problemă detectată de regulile aplicației, cu evenimentele pe care se bazează."),
             ["DnsAuditFinding"] = ("Constatare DNS", "O problemă în serviciul de nume al rețelei (DNS), care traduce nume de calculatoare în adrese."),
             ["EmployeeSessionActivity"] = ("Sesiune de lucru", "Când a intrat și a ieșit o persoană pe stație, de câte ori a blocat și deblocat ecranul."),
             ["FileServerAuditFinding"] = ("Constatare pe serverul de fișiere", "Un acces la un folder partajat sau la un fișier care merită verificat."),
-            ["IocItem"] = ("Indicator de compromitere (IOC)", "O urmă concretă (adresă, nume de fișier, amprentă) asociată cu activitate rău-intenționată cunoscută. Se caută pe alte stații."),
+            ["IocItem"] = ("Indicator de compromitere (IOC)", "O valoare concretă (adresă, nume de fișier, amprentă) care se poate căuta și în altă parte. Faptul că apare în listă nu arată că este cunoscută ca rea."),
             ["KerberosAdFinding"] = ("Constatare Kerberos / Active Directory", "O problemă la autentificarea în domeniu (Kerberos este sistemul de bilete prin care conturile se autentifică în rețea)."),
-            ["LolbasFinding"] = ("Program Windows folosit abuziv (LOLBAS)", "Un program care face parte din Windows, dar a fost folosit într-un mod des întâlnit la atacatori (ca să nu aducă programe proprii)."),
+            ["LolbasFinding"] = ("Program Windows folosit și în atacuri (LOLBAS)", "Pornirea unui program din Windows pentru care o regulă a aplicației a recunoscut linia de comandă sau programul care l-a pornit. Este de verificat, nu dovedește un atac."),
             ["MitreTechnique"] = ("Tehnică de atac (MITRE ATT&CK)", "O metodă cunoscută prin care atacatorii acționează, din catalogul public MITRE ATT&CK."),
-            ["MultiEventCorrelationFinding"] = ("Corelare între mai multe evenimente", "Mai multe evenimente care, puse împreună într-un interval scurt, formează un tipar de atac cunoscut."),
-            ["ProvenanceLedgerEntry"] = ("Intrare în registrul de custodie", "O operație făcută asupra unei probe (cine, când, ce), înlănțuită prin amprente: dacă cineva modifică o intrare, lanțul se rupe și se vede."),
-            ["SigmaRule"] = ("Regulă de detecție Sigma", "O regulă publică, într-un format standard, care descrie ce evenimente indică o anumită activitate."),
+            ["MultiEventCorrelationFinding"] = ("Corelare între mai multe evenimente", "Mai multe evenimente care, puse împreună, se potrivesc cu un tipar folosit în atacuri. Același tipar poate avea și o explicație obișnuită."),
+            ["ProvenanceLedgerEntry"] = ("Intrare în registrul de custodie", "O operație făcută asupra unei probe (cine, când, ce), înlănțuită prin amprente: dacă cineva modifică o intrare, lanțul se rupe și acest lucru se vede la verificarea lanțului."),
+            ["SigmaRule"] = ("Regulă de detecție Sigma", "O regulă într-un format standard (Sigma), care descrie ce evenimente indică o anumită activitate."),
             ["StandaloneSamFinding"] = ("Constatare pe conturile locale (SAM)", "O problemă la conturile locale ale stației (baza SAM păstrează conturile și parolele locale)."),
             ["StorageAuditItem"] = ("Element de stocare", "Un fișier, folder sau suport cu un risc asociat (de exemplu acces neobișnuit, dimensiune, loc)."),
             ["AdAttributeDelta"] = ("Modificare în Active Directory", "Un atribut al unui obiect din domeniu (cont, grup, calculator) a fost schimbat."),
@@ -52,6 +49,24 @@ namespace LogAnalyzer.Core.Services.Details
             ["LiveDeviceEntry"] = ("Dispozitiv conectat sau deconectat", "Un dispozitiv (stick, disc, telefon) care tocmai a fost conectat sau scos, comparat cu registrul suporturilor aprobate."),
             ["DeviceAssessment"] = ("Dispozitiv comparat cu registrul", "Un dispozitiv cunoscut de stație și dacă figurează în registrul suporturilor aprobate."),
         };
+
+        // rows whose sheet has no explanation of the kind, only its name
+        private static readonly Dictionary<string, string> OtherKinds = new()
+        {
+            ["Finding"] = "Constatare", ["TimelineEvent"] = "Eveniment din cronologia cazului", ["ParsedEvent"] = "Eveniment Windows", ["RegistryArtifact"] = "Artefact registry", ["CrossStationFinding"] = "Constatare pe mai multe stații",
+            ["AccountRow"] = "Cont", ["AcquisitionRunRow"] = "Colectare", ["ActionEntry"] = "Acțiune", ["AiClaimRow"] = "Afirmație din analiza AI", ["RejectedStatement"] = "Afirmație respinsă", ["CaseTaskItem"] = "Sarcină a cazului",
+            ["CheckChange"] = "Verificare schimbată", ["ChecklistItem"] = "Punct din lista de închidere", ["ClassifiedFileReport"] = "Fișier clasificat", ["ControlAssessment"] = "Evaluarea unui control", ["ControlResult"] = "Rezultatul unui control",
+            ["PreviousControl"] = "Control anterior", ["CorrectiveAction"] = "Măsură de corectare", ["CoverageRow"] = "Acoperirea unei tehnici", ["CoverageHeatRow"] = "Acoperirea unei tehnici", ["CustodyRow"] = "Intrare în registrul de custodie",
+            ["DeviceDetail"] = "Dispozitiv", ["DeviceMonitorRow"] = "Dispozitiv", ["DeviceRecord"] = "Dispozitiv", ["DeviceJournalEntry"] = "Intrare în jurnalul dispozitivelor", ["Entity"] = "Entitate din graf", ["GraphEdgeRow"] = "Legătură din graf",
+            ["EvidenceItem"] = "Probă", ["EvidenceRef"] = "Trimitere la o probă", ["HashedFile"] = "Fișier cu amprentă", ["HashSetRow"] = "Set de amprente", ["KnownHashSet"] = "Set de amprente", ["IdentityRecord"] = "Identitate",
+            ["ManualCheckItem"] = "Verificare făcută de om", ["MatchedRule"] = "Regulă potrivită", ["WorkbenchRule"] = "Regulă", ["MediaEnrollmentRow"] = "Suport înregistrat", ["MediaRegisterHistoryRow"] = "Modificare în registrul suporturilor",
+            ["PeTriageRow"] = "Program examinat", ["PersonStory"] = "Ce a făcut o persoană", ["PolicyTransition"] = "Schimbare de politică", ["RadioChange"] = "Schimbare la o legătură radio", ["ScenarioRow"] = "Scenariu",
+            ["ShadowCopyInfo"] = "Copie de umbră", ["StagedPackage"] = "Pachet pregătit", ["TransferRow"] = "Transfer", ["UnlistedFile"] = "Fișier nedeclarat", ["DeclaredFileResult"] = "Fișier declarat",
+            ["UnregisteredConnection"] = "Conectare a unui suport neînregistrat", ["UserActivityItem"] = "Urmă a activității unui utilizator", ["WorkflowHistoryRow"] = "Pas din istoricul cazului", ["WorkflowReviewRow"] = "Constatare de revizuit",
+        };
+
+        /// <summary>What a row is, in Romanian; never the name of the type.</summary>
+        internal static string KindName(string type) => Kinds.TryGetValue(type, out var known) ? known.Name : OtherKinds.GetValueOrDefault(type, "Rând din tabel");
 
         private static readonly string[] WhyProps = ["Description", "Explanation", "Details", "Detail", "Reason", "AnomalyReason", "EvidenceSummary", "SecurityImpact", "LegalJustification", "StorageImpact", "Verdict", "MatchText"];
         private static readonly string[] DoProps = ["RemediationActionRo", "ContainmentActionRo", "RequiredAction", "Recommendation", "WhatToDo"];
@@ -69,6 +84,7 @@ namespace LogAnalyzer.Core.Services.Details
             var t = item.GetType();
             string P(string n) => t.GetProperty(n)?.GetValue(item) is { } v ? Convert.ToString(v, CultureInfo.InvariantCulture)?.Trim() ?? "" : "";
 
+            if (item is LogAnalyzer.Dfir.Model.TimelineEvent row) ExplainTimeline(row, into);
             if (Kinds.TryGetValue(t.Name, out var k)) into.Add($"Ce este: {k.Name}. {k.What}");
             // A registered explainer (for example the control-check guide) already says what was found and what to do: it replaces the generic lines.
             if (Explainers.TryGetValue(t.Name, out var external))
@@ -105,13 +121,49 @@ namespace LogAnalyzer.Core.Services.Details
                     into.Add(Technique(id));
 
             foreach (var n in DoProps) if (P(n) is { Length: > 0 } d) into.Add($"Ce faceți: {d}");
-            if (t.Name is "CorrelatedProcessNode" && P("IsSuspicious") == "True") into.Add("Procesul a fost marcat ca suspect; motivul este scris mai sus. Arătați-l unui specialist înainte de orice acțiune.");
             if (t.Name is "AptActorProfile") into.Add("Ce faceți: nimic pe baza asemănării singure; folosiți-o doar ca indiciu pentru ce să mai căutați.");
-            if (t.Name is "ProvenanceLedgerEntry") into.Add("Ce faceți: nimic; intrarea este o dovadă a ce s-a făcut cu proba. Verificarea lanțului se face din pagina „Lanțul de custodie”.");
+            if (t.Name is "ProvenanceLedgerEntry") into.Add("Ce faceți: nimic; intrarea este o dovadă a ce s-a făcut cu proba. Verificarea lanțului se face din pagina „Istoricul probelor”.");
 
             if (into.Count == 0)
                 into.Add($"Acest element ({t.Name}) nu are încă o explicație scrisă în aplicație. Valorile lui sunt în fila „Toate câmpurile”.");
         }
+
+        /// <summary>The change journal of the disk recorded that this file was deleted (reason 0x200).</summary>
+        internal static bool IsUsnDeletion(LogAnalyzer.Dfir.Model.TimelineEvent row) =>
+            row.Source == "USN" && (row.Fields.GetValueOrDefault("ReasonCode") is { Length: > 2 } code && code.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                    && uint.TryParse(code.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var n) && (n & 0x200) != 0
+                || Regex.IsMatch(row.Fields.GetValueOrDefault("Reason") ?? "", @"file[ _]delete", RegexOptions.IgnoreCase));
+
+        private static void ExplainTimeline(LogAnalyzer.Dfir.Model.TimelineEvent row, List<string> into)
+        {
+            if (IsUsnDeletion(row)) into.Add("Fișierul a fost șters: jurnalul de modificări al discului (USN) a înregistrat ștergerea lui.");
+            into.Add($"Ce este: un rând din cronologia cazului: {TimelineSource(row.Source)}.");
+            if (row.TimeSemantics is { Length: > 0 } time && time != "recorded") into.Add($"Ce înseamnă ora: {LogAnalyzer.Dfir.Language.TimeSources.Ro(time)}.");
+        }
+
+        // by the beginning of the source: „EventLog:Security”, „Artifact:AnyDeskTrace”, „Zeek:conn”
+        private static readonly (string Source, string Sentence)[] TimelineSources =
+        [
+            ("EventLog", "un eveniment scris de Windows într-un jurnal"), ("USN", "o modificare de fișier sau de folder din jurnalul de modificări al discului (USN)"),
+            ("MFT", "o intrare din evidența fișierelor discului ($MFT)"), ("I30", "o urmă din indexul unui folder ($I30)"), ("LNK", "o scurtătură: arată că un fișier a fost deschis"),
+            ("JumpList", "o listă de fișiere folosite recent cu un program (Jump List)"), ("RecentDocs", "lista documentelor deschise recent"), ("OfficeMRU", "lista fișierelor recente din Office"),
+            ("OpenSaveMRU", "un fișier ales într-o fereastră de deschidere sau de salvare"), ("LastVisitedMRU", "un folder ales într-o fereastră de deschidere sau de salvare"),
+            ("CIDSizeMRU", "un program care a deschis o fereastră de alegere a fișierelor"), ("ShellBags", "un folder deschis în Explorer"), ("RecycleBin", "un element din Coșul de reciclare"),
+            ("Prefetch", "o urmă de pornire a unui program (Prefetch)"), ("BAM", "o urmă de rulare a unui program (BAM)"), ("ShimCache", "o intrare ShimCache: fișierul a fost văzut de Windows, nu neapărat rulat"),
+            ("Amcache", "o intrare Amcache despre un program văzut de Windows"), ("PCA", "un program pornit din interfața Windows"), ("UserAssist", "un program pornit de utilizator din interfață"),
+            ("MUICache", "un program care a fost afișat de Windows cu numele lui"), ("PsReadLineHistory", "o comandă din istoricul PowerShell"), ("PowerShellTranscript", "o comandă din transcrierea PowerShell"),
+            ("BrowserVisit", "o pagină vizitată în browser"), ("BrowserDownload", "o descărcare din browser"), ("HostsFile", "o intrare din fișierul hosts"),
+            ("USB", "o urmă a unui dispozitiv USB"), ("MountPoints2", "un volum folosit în profilul unui utilizator"), ("MountedVolume", "un volum cunoscut de stație"),
+            ("Service", "un serviciu sau un driver instalat"), ("ScheduledTask", "o activitate planificată"), ("TaskCache", "o activitate planificată, așa cum o ține registrul"),
+            ("RunKey", "o cheie de pornire automată"), ("Winlogon", "o setare a conectării la Windows"), ("IFEO", "o setare care schimbă felul în care pornește un program"),
+            ("WMI", "o urmă WMI (administrarea Windows)"), ("DeletedRegistryKey", "o cheie de registru ștearsă, recuperată din fișierul registrului"), ("SRUM", "consumul de rețea al unui program (SRUM)"),
+            ("WindowsSearch", "o intrare din indexul căutării Windows"), ("Artifact", "o urmă din jurnalul sau fișierul unui program"), ("PCAP", "trafic dintr-o captură de rețea"),
+            ("Zeek", "trafic din jurnalele Zeek"), ("Memory", "o urmă din analiza memoriei"), ("BitLocker", "starea criptării unui disc"), ("auditpol", "o setare a politicii de audit"),
+        ];
+
+        private static string TimelineSource(string source) =>
+            TimelineSources.FirstOrDefault(s => source.StartsWith(s.Source, StringComparison.OrdinalIgnoreCase)).Sentence
+            ?? $"o urmă din sursa „{source}”";
 
         private static string Label(string prop) => prop switch
         {
@@ -133,11 +185,11 @@ namespace LogAnalyzer.Core.Services.Details
         /// <summary>Severity words (English or Romanian, as the engines write them) in plain Romanian.</summary>
         public static string Severity(string s) => s.Trim().ToLowerInvariant() switch
         {
-            "critical" or "critic" or "critică" => "CRITIC — se tratează imediat",
-            "high" or "ridicat" or "ridicată" or "mare" => "RIDICAT — se verifică în aceeași zi",
-            "medium" or "moderate" or "mediu" or "medie" or "moderat" => "MEDIU — se verifică",
-            "low" or "scăzut" or "scăzută" or "redus" => "SCĂZUT — de obicei nu este o problemă",
-            "info" or "informational" or "informativ" => "INFORMATIV — nu indică o problemă, doar descrie",
+            "critical" or "critic" or "critică" => "Critic — se tratează imediat",
+            "high" or "ridicat" or "ridicată" or "mare" => "Ridicat — se verifică în aceeași zi",
+            "medium" or "moderate" or "mediu" or "medie" or "moderat" => "Mediu — se verifică",
+            "low" or "scăzut" or "scăzută" or "redus" => "Scăzut — de obicei nu este o problemă",
+            "info" or "informational" or "informativ" => "Informativ — nu indică o problemă, doar descrie",
             _ => s,
         };
 
@@ -150,6 +202,8 @@ namespace LogAnalyzer.Core.Services.Details
             ["T1003.002"] = "copierea bazei SAM, care conține parolele conturilor locale",
             ["T1003.006"] = "imitarea unui controler de domeniu pentru a primi parolele tuturor conturilor (DCSync)",
             ["T1005"] = "colectarea de date de pe stație",
+            ["T1016.002"] = "aflarea rețelelor Wi-Fi cunoscute de stație și a parolelor lor (Wi-Fi Discovery)",
+            ["T1016"] = "aflarea setărilor de rețea ale calculatorului (adrese, rute, servere DNS)",
             ["T1018"] = "căutarea altor calculatoare în rețea",
             ["T1021"] = "conectarea la alte calculatoare cu conturi valide (mișcare laterală)",
             ["T1021.001"] = "conectare la alt calculator prin Remote Desktop",
@@ -162,6 +216,7 @@ namespace LogAnalyzer.Core.Services.Details
             ["T1036"] = "deghizarea unui program rău-intenționat ca program legitim",
             ["T1036.003"] = "redenumirea sau copierea unui program de sistem pentru a induce în eroare",
             ["T1036.005"] = "folosirea unui nume sau a unui loc care seamănă cu al programelor legitime",
+            ["T1036.007"] = "un nume cu terminație dublă, ca un program să pară document",
             ["T1039"] = "copierea de date din foldere partajate în rețea",
             ["T1040"] = "interceptarea traficului de rețea",
             ["T1041"] = "trimiterea datelor furate pe canalul de comandă al atacatorului",
@@ -172,12 +227,14 @@ namespace LogAnalyzer.Core.Services.Details
             ["T1053"] = "pornirea automată a unui program prin activitate planificată",
             ["T1053.002"] = "pornirea unui program la o oră fixă prin comanda „at”",
             ["T1053.005"] = "pornirea automată a unui program prin Task Scheduler",
-            ["T1055"] = "ascunderea codului în alt proces care rulează",
+            ["T1055"] = "ascunderea codului în alt proces care rulează", ["T1046"] = "căutarea serviciilor deschise în rețea (scanare de porturi sau de stații)", ["T1014"] = "ascunderea unui program față de sistem (rootkit): procesul nu mai apare în lista obișnuită",
             ["T1055.001"] = "injectarea unei biblioteci (DLL) în alt proces",
             ["T1055.002"] = "injectarea unui program portabil în alt proces",
             ["T1055.003"] = "deturnarea unui fir de execuție al altui proces",
             ["T1055.004"] = "injectare prin apeluri asincrone (APC)",
             ["T1055.012"] = "golirea unui proces legitim și înlocuirea codului lui (process hollowing)",
+            ["T1056"] = "capturarea datelor pe care le introduce utilizatorul",
+            ["T1056.001"] = "înregistrarea tastelor apăsate (keylogger)",
             ["T1057"] = "listarea programelor care rulează",
             ["T1059"] = "rularea de comenzi sau scripturi",
             ["T1059.001"] = "rularea de comenzi PowerShell",
@@ -202,6 +259,7 @@ namespace LogAnalyzer.Core.Services.Details
             ["T1082"] = "aflarea informațiilor despre sistem",
             ["T1083"] = "căutarea fișierelor și folderelor",
             ["T1087"] = "listarea conturilor",
+            ["T1135"] = "căutarea partajărilor de rețea ale altor calculatoare",
             ["T1091"] = "răspândire prin suporturi amovibile (stick-uri)",
             ["T1095"] = "comunicare printr-un protocol de rețea nestandard",
             ["T1098"] = "modificarea unui cont pentru a păstra accesul",
@@ -253,6 +311,10 @@ namespace LogAnalyzer.Core.Services.Details
             ["T1542.001"] = "modificarea firmware-ului de sistem",
             ["T1543"] = "crearea sau modificarea unui proces de sistem pentru persistență",
             ["T1543.003"] = "crearea sau modificarea unui serviciu Windows pentru persistență",
+            ["T1552"] = "căutarea de parole și chei păstrate necriptat",
+            ["T1552.001"] = "căutarea de parole în fișiere",
+            ["T1552.006"] = "extragerea parolelor lăsate în politicile de grup (cpassword)",
+            ["T1574.009"] = "preluarea unui program prin calea unui serviciu scrisă fără ghilimele și cu spații",
             ["T1546.003"] = "persistență prin abonamente WMI care rulează o comandă la un eveniment",
             ["T1546.008"] = "înlocuirea funcțiilor de accesibilitate (de exemplu Sticky Keys) pentru acces fără parolă",
             ["T1546.012"] = "persistență prin opțiunile de depanare ale programelor (IFEO)",
@@ -273,6 +335,7 @@ namespace LogAnalyzer.Core.Services.Details
             ["T1558.003"] = "cererea de bilete Kerberos pentru a sparge offline parolele conturilor de serviciu (Kerberoasting)",
             ["T1558.004"] = "obținerea datelor de spart pentru conturi fără pre-autentificare (AS-REP roasting)",
             ["T1560"] = "arhivarea datelor înainte de a fi scoase",
+            ["T1649"] = "obținerea sau falsificarea certificatelor de autentificare (de exemplu un certificat emis pe numele altui cont)",
             ["T1562"] = "slăbirea apărării",
             ["T1562.001"] = "dezactivarea sau modificarea antivirusului ori a altor protecții",
             ["T1562.002"] = "dezactivarea jurnalelor de evenimente Windows",

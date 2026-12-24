@@ -1,4 +1,6 @@
 using System.Text.Json;
+using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.IO;
 
 namespace LogAnalyzer.Dfir.Windows.Containment;
 
@@ -29,26 +31,38 @@ public sealed class TrustedProgramStore
 
     public IReadOnlyCollection<TrustedProgram> All => _bySha.Values;
 
-    public TrustedProgram Trust(string programPath, string note, string addedBy)
+    /// <summary>
+    /// Trusting a program takes it off the automatic isolation, so it needs the right of the actions on the host; <paramref name="audit"/> (event, detail) is
+    /// written before the list is changed.
+    /// </summary>
+    /// <exception cref="HostChangeNotAuthorizedException">No signed-in administrator.</exception>
+    public TrustedProgram Trust(string programPath, string note, string addedBy, Action<string, string>? audit = null)
     {
+        OperatorIdentity.RequireHostChange();
         var sha = Sha256Of(programPath) ?? throw new IOException($"Nu se poate calcula SHA-256 pentru {programPath}.");
         var t = new TrustedProgram(sha, programPath, note, DateTimeOffset.UtcNow, addedBy);
+        audit?.Invoke("trusted.add", $"{t.Sha256} {t.Path}");
         _bySha[sha] = t;
         Save();
         return t;
     }
 
-    public bool Remove(string sha256)
+    /// <exception cref="HostChangeNotAuthorizedException">No signed-in administrator.</exception>
+    public bool Remove(string sha256, Action<string, string>? audit = null)
     {
-        bool removed = _bySha.Remove(sha256);
-        if (removed) Save();
-        return removed;
+        OperatorIdentity.RequireHostChange();
+        if (!_bySha.TryGetValue(sha256, out var t)) return false;
+        audit?.Invoke("trusted.remove", $"{t.Sha256} {t.Path}");
+        _bySha.Remove(sha256);
+        Save();
+        return true;
     }
 
     public bool IsTrusted(string programPath) => Sha256Of(programPath) is { } sha && _bySha.ContainsKey(sha);
 
     private string? Sha256Of(string path)
     {
+        if (StationPath.OffStation(path).Length > 0) return null;   // a program on another computer is not opened from here
         try
         {
             var fi = new FileInfo(path);

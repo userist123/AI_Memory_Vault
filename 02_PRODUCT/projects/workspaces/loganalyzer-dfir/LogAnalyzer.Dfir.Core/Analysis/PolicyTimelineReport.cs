@@ -21,7 +21,7 @@ public static class PolicyTimelineReport
         foreach (var c in r.Chains.Take(maxChains))
         {
             var ch = c.Change;
-            l.Add(new($"[{ch.ChangeId}] {ch.TimeUtc:yyyy-MM-dd HH:mm:ss} UTC · {ch.EventId} {ch.Kind} · {ch.Who} · {ch.TargetKind} {(ch.TargetName.Length > 0 ? ch.TargetName : ch.TargetId)}{(ch.Attribute.Length > 0 ? " · " + ch.Attribute : "")}", PolicyLineStyle.Normal));
+            l.Add(new($"[{ch.ChangeId}] {LogAnalyzer.Dfir.Language.CaseClock.At(ch.TimeUtc)} · {ch.EventId} {ch.Kind} · {ch.Who} · {ch.TargetKind} {(ch.TargetName.Length > 0 ? ch.TargetName : ch.TargetId)}{(ch.Attribute.Length > 0 ? " · " + ch.Attribute : "")}", PolicyLineStyle.Normal));
             l.Add(new($"    înainte: {(ch.OldValue.Length > 0 ? ch.OldValue : "(nu e în eveniment)")} · după: {(ch.NewValue.Length > 0 ? ch.NewValue : "(nu e în eveniment)")}" +
                       (ch.Lifecycle.Length > 0 ? $" · {ch.Lifecycle}" : ""), PolicyLineStyle.Muted));
             l.Add(new($"    Aplicare: {AppText(c.ApplicationState)} — {c.ApplicationReason}", PolicyLineStyle.Muted));
@@ -46,9 +46,9 @@ public static class PolicyTimelineReport
         var jumps = r.Time.Jumps.Where(j => !j.Benign).ToList();
         if (jumps.Count > 0 || r.Time.ZoneChanges.Count > 0 || r.Time.Inversions.Count > 0) l.Add(new("Ora sistemului", PolicyLineStyle.Heading));
         foreach (var j in jumps.Take(maxOther))
-            l.Add(new($"Ceas mutat {(j.Magnitude.Length > 0 ? j.Magnitude : "(magnitudine necunoscută)")} la {j.TimeUtc:yyyy-MM-dd HH:mm:ss} UTC ({j.Source["EventLog:".Length..]} {j.EventId}) de {(j.Actor.Length > 0 ? j.Actor : "cont necunoscut")} / {j.Process}", PolicyLineStyle.Bad));
+            l.Add(new($"Ceas mutat {(j.Magnitude.Length > 0 ? j.Magnitude : "(magnitudine necunoscută)")} la {LogAnalyzer.Dfir.Language.CaseClock.At(j.TimeUtc)} ({j.Source["EventLog:".Length..]} {j.EventId}) de {(j.Actor.Length > 0 ? j.Actor : "cont necunoscut")} / {j.Process}", PolicyLineStyle.Bad));
         foreach (var z in r.Time.ZoneChanges.Take(maxOther))
-            l.Add(new($"Schimbare de fus orar la {z.TimeUtc:yyyy-MM-dd HH:mm} UTC ({z.Detail}); nu e, singură, manipulare.", PolicyLineStyle.Warn));
+            l.Add(new($"Schimbare de fus orar la {LogAnalyzer.Dfir.Language.CaseClock.At(z.TimeUtc)} ({z.Detail}); nu e, singură, manipulare.", PolicyLineStyle.Warn));
         foreach (var v in r.Time.Inversions.Take(maxOther))
             l.Add(new($"Ordine contrazisă de oră: {v.Source["EventLog:".Length..]} RecordID {v.PreviousRecordId} → {v.RecordId}, ora a coborât cu {TimeManipulation.Human(v.Back)}", PolicyLineStyle.Bad));
         if (r.Time.Windows.Count > 0)

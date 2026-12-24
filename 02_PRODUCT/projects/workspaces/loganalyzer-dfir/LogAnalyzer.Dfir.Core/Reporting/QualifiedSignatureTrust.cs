@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using LogAnalyzer.Dfir.Auth;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Reporting;
 
@@ -36,6 +37,7 @@ public sealed class QualifiedSignatureTrust(IReadOnlyList<X509Certificate2> anch
     /// </summary>
     public static string Import(string file, string? dir = null)
     {
+        OperatorIdentity.RequireAdministration();   // a trust anchor or a revocation list decides which signatures count
         dir ??= DefaultDir;
         var data = File.ReadAllBytes(file);
         try
@@ -48,7 +50,7 @@ public sealed class QualifiedSignatureTrust(IReadOnlyList<X509Certificate2> anch
         catch (FormatException) { }
         X509Certificate2 cert;
         try { cert = CertificateTrust.LoadCertificate(data); }
-        catch (CryptographicException ex) { throw new FormatException("fișierul nu este nici certificat, nici listă de revocare (CRL): " + ex.Message, ex); }
+        catch (CryptographicException ex) { throw new FormatException("fișierul nu este nici certificat, nici listă de revocare (CRL): " + ErrorText.Of(ex), ex); }
         using (cert)
         {
             var bc = cert.Extensions.OfType<X509BasicConstraintsExtension>().FirstOrDefault();

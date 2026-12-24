@@ -56,7 +56,7 @@ namespace LogAnalyzer.UI.Tests
         {
             var ids = EngineEventIds();
             Assert.True(ids.Count > 50, $"only {ids.Count} event ids parsed: the scan pattern no longer matches the engines");
-            foreach (var id in new[] { 7, 8, 10, 15, 4656, 4662, 4663, 4742, 4756, 4800, 4801, 5136, 5137, 5141, 20001, 20003, 50053, 50074, 50125, 53003 })
+            foreach (var id in new[] { 4656, 4662, 4663, 4742, 4756, 4800, 4801, 5136, 5137, 5141, 20001, 20003 })
                 Assert.True(ids.ContainsKey(id), $"{id} is no longer found by the scan");
             var missing = ids.Where(kv => !NotWindowsEventIds.Contains(kv.Key) && !EventMeaning.HasMeaning(kv.Key))
                              .Select(kv => $"{kv.Key} ({string.Join(", ", kv.Value)})").ToList();

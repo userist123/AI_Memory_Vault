@@ -13,11 +13,12 @@ Universal persistent continuity layer for all agents.
 
 Read in this order:
 
-1. `UNIVERSAL_AGENT_MEMORY_PROTOCOL_V1.md`
-2. `agents/<YOUR_AGENT>/CURRENT.md`
-3. `projects/<PROJECT_ID>/CURRENT.md`
-4. latest referenced task/session record
-5. verify branch and SHA against Git
+1. `00_GOVERNANCE/VAULT_STATE.md`
+2. `AGENTS.md`
+3. `00_GOVERNANCE/coordination/tasks/README.md`, then the checkpoint of your task in that folder
+4. verify branch and SHA against Git
+
+The `CURRENT.md` files below are older records; read one only when a checkpoint names it.
 
 ## Agents
 

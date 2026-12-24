@@ -22,7 +22,8 @@ public sealed class AntiForensicsTests : IDisposable
     private static TimelineEvent E(string source, string id = "", string provider = "", string path = "", Dictionary<string, string>? f = null, long? record = null) => new()
     {
         Time = Timestamp.FromUtc(new DateTime(2026, 9, 19, 12, 0, 0, DateTimeKind.Utc), "t", "test"), Source = source, EventId = id, Provider = provider,
-        EvidenceId = "EV-1", Path = path, Summary = "s", Locator = record is { } r ? $"EventRecordID={r}" : $"L{Interlocked.Increment(ref _n)}",
+        EvidenceId = "EV-1", Path = path, Summary = "s", // a record of an event log has a number, as in every real one: without it nobody knows whether records are missing (LogCoverTests)
+        Locator = record is { } r ? $"EventRecordID={r}" : (source.StartsWith("EventLog:", StringComparison.Ordinal) ? "EventRecordID=" : "L") + Interlocked.Increment(ref _n),
         Fields = f is null ? new(StringComparer.OrdinalIgnoreCase) : new(f, StringComparer.OrdinalIgnoreCase),
     };
 

@@ -27,7 +27,11 @@ public static class CaseLifecycleNames
 }
 
 /// <summary>One remembered case. <see cref="State"/> is the last known lifecycle (spec name), not a live reading.</summary>
-public sealed record RecentCase(string Path, string Title, DateTimeOffset LastOpenedUtc, string State);
+public sealed record RecentCase(string Path, string Title, DateTimeOffset LastOpenedUtc, string State)
+{
+    /// <summary>The station the evidence names, as last seen when the case was shown; "" when it names none or the case was not shown since the list keeps it.</summary>
+    public string Station { get; init; } = "";
+}
 
 /// <summary>A remembered case with what the folder looks like now. A folder that no longer exists is shown as missing, never dropped silently.</summary>
 public sealed record RecentCaseView(RecentCase Entry, bool Exists)
@@ -37,8 +41,40 @@ public sealed record RecentCaseView(RecentCase Entry, bool Exists)
     /// <summary>Display only: the state in Romanian words (the stored spec name is unchanged).</summary>
     public string DisplayState => Exists ? CaseLifecycleNames.LabelFromSpec(Entry.State) : StateText;
 
-    /// <summary>Display only: the last-opened time in the operator's local time, dd.MM.yyyy HH:mm.</summary>
-    public string LastOpenedLocalText => "deschis ultima dată " + Entry.LastOpenedUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>Display only: the last-opened time on the clock of the tables, dd.MM.yyyy HH:mm.</summary>
+    public string LastOpenedLocalText => "deschis ultima dată " + Language.StationClock.Shown(Entry.LastOpenedUtc, "dd.MM.yyyy HH:mm");
+
+    /// <summary>
+    /// Display only: „stația X”, and „(analizată pe Y)” when the evidence was brought to another computer: the case file holds only that computer (T10-15). Empty when the case file is missing or
+    /// cannot be read. Two cases with the same default name are told apart by it (T8-18).
+    /// </summary>
+    public string StationText
+    {
+        get
+        {
+            try
+            {
+                var file = System.IO.Path.Combine(Entry.Path, "case.json");
+                if (!System.IO.File.Exists(file) || IO.Json.Read<Model.CaseInfo>(file) is not { Host.Length: > 0 } info) return "";
+                if (string.IsNullOrEmpty(Entry.Station)) return "analizat pe " + info.Host;
+                return "stația " + Entry.Station + (Entry.Station.Equals(info.Host, StringComparison.OrdinalIgnoreCase) ? "" : $" (analizată pe {info.Host})");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException) { return ""; }
+        }
+    }
+
+    /// <summary>Display only: the end of the path, where two folders differ (the beginning is the same profile folder).</summary>
+    public string PathTail
+    {
+        get
+        {
+            var parts = Entry.Path.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length <= 2 ? Entry.Path : "…\\" + parts[^2] + "\\" + parts[^1];
+        }
+    }
+
+    /// <summary>Name announced by a screen reader for the list row (evaluation 2026-11-05: the record text with the full profile path was announced).</summary>
+    public override string ToString() => $"{Entry.Title}, {DisplayState}, {LastOpenedLocalText}";
 }
 
 /// <summary>
@@ -62,14 +98,30 @@ public sealed class RecentCases(string file)
     }
 
     /// <summary>Remembers (or moves to the top) a case that was just opened. A list that cannot be written is not an error for the operator: the case is open anyway.</summary>
-    public void Record(string path, string title, CaseLifecycle state, DateTimeOffset? at = null)
+    /// <param name="station">The station of the evidence, "" when it names none; null = not known here: what the list already holds stays.</param>
+    public void Record(string path, string title, CaseLifecycle state, DateTimeOffset? at = null, string? station = null)
     {
         var full = System.IO.Path.GetFullPath(path);
         lock (_gate)
         {
-            var list = ReadEntries().Where(e => !SamePath(e.Path, full)).ToList();
-            list.Insert(0, new RecentCase(full, title, at ?? DateTimeOffset.UtcNow, CaseLifecycleNames.Spec(state)));
+            var all = ReadEntries();
+            var list = all.Where(e => !SamePath(e.Path, full)).ToList();
+            list.Insert(0, new RecentCase(full, title, at ?? DateTimeOffset.UtcNow, CaseLifecycleNames.Spec(state)) { Station = station ?? all.FirstOrDefault(e => SamePath(e.Path, full))?.Station ?? "" });
             Write(list.Take(MaxEntries).ToList());
+        }
+    }
+
+    /// <summary>The station of a case already in the list, told once its evidence is shown; its place, its time and its state stay.</summary>
+    public void NoteStation(string path, string station)
+    {
+        var full = System.IO.Path.GetFullPath(path);
+        lock (_gate)
+        {
+            var list = ReadEntries();
+            var at = list.FindIndex(e => SamePath(e.Path, full));
+            if (at < 0 || list[at].Station == station) return;
+            list[at] = list[at] with { Station = station };
+            Write(list);
         }
     }
 

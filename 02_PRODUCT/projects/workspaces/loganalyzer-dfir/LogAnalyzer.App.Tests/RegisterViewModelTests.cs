@@ -13,6 +13,21 @@ public sealed class RegisterViewModelTests : IDisposable
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
 
     [Fact]
+    public void An_import_over_unsaved_rows_asks_and_Nu_keeps_them()
+    {
+        var vm = new MediaRegisterViewModel(Path.Combine(_dir, "media.json"));
+        vm.Data.Rows.Add("M-9", "S9", "", "USB", "", "", "", "", "", "active", "");
+        var asked = 0;
+        vm.Confirm = _ => { asked++; return false; };
+        vm.ReplaceOnImport = true;
+        vm.ImportText("M-1\tS1\t\tUSB\t\t\t\t\t\tactive\t", "test");
+        vm.ImportJsonText(System.Text.Json.JsonSerializer.Serialize(new MediaRegister()), "test.json");
+        vm.ReloadCommand.Execute(null);
+        Assert.True(asked >= 2);
+        Assert.Equal("M-9", Assert.Single(vm.Rows())[0]);
+    }
+
+    [Fact]
     public void Without_a_saved_register_the_register_is_nedefinit_and_never_conform()
     {
         var vm = new MediaRegisterViewModel(Path.Combine(_dir, "media.json"));
@@ -28,7 +43,7 @@ public sealed class RegisterViewModelTests : IDisposable
         vm.ImportText("M-1\tS1\t\tUSB\t\t\t\t\t\tactive\t\nM-2\tS2\t\tTAPE\t\t\t\t\t\tactive\t", "test");
         Assert.Single(vm.Rows());
         Assert.Contains(vm.Issues, i => i.Contains("linia 2") && i.Contains("TAPE"));
-        Assert.Contains("1 rânduri adăugate, 1 respinse", vm.Status);
+        Assert.Contains("1 rând adăugat, 1 respins", vm.Status);
     }
 
     [Fact]
@@ -45,7 +60,7 @@ public sealed class RegisterViewModelTests : IDisposable
         Assert.True(File.Exists(path));
         Assert.Equal(64, vm.Sha256.Length);
         Assert.True(File.Exists(RegisterStore.AuditPathFor(path)));
-        Assert.Contains("definit (1 rânduri)", vm.Definition);
+        Assert.Contains("definit (1 rând)", vm.Definition);
     }
 
     [Fact]
@@ -66,4 +81,10 @@ public sealed class RegisterViewModelTests : IDisposable
         Assert.Contains("a eșuat", vm.Status);
         Assert.Empty(vm.Rows());
     }
+
+    [Theory]
+    [InlineData("media", "suporturi"), InlineData("users", "utilizatori"), InlineData("updates", "actualizari"), InlineData("interventions", "interventii")]
+    [InlineData("backups", "copii_de_siguranta"), InlineData("transfers", "transferuri")]
+    public void The_file_name_proposed_for_a_printed_register_is_in_romanian(string kind, string name) =>
+        Assert.Equal(name, RegisterViewModel<LogAnalyzer.Dfir.Registers.UsersRegister>.KindInFileName(kind));
 }

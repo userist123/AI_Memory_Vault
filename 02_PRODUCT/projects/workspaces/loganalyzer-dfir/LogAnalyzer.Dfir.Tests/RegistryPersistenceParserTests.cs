@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using DiscUtils.Registry;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Tests.Synthetic;
 using LogAnalyzer.Dfir.Windows.Parsers;
 using Xunit;
 
@@ -105,6 +106,40 @@ public sealed class RegistryPersistenceParserTests : IDisposable
         var f = Assert.Single(Correlation.Run(sink.Events), x => x.RuleId == "PERSIST-RUNKEY-USERPATH");
         Assert.Equal(@"C:\Users\u\AppData\Roaming\upd\upd.exe", f.File);
         Assert.Equal("T1547.001", f.MitreTechniqueId);
+    }
+
+    /// <summary>P3-25: „Program rulat de pe un suport amovibil” said that the account was unknown, while the finding about who used the medium named it from the profile of the same hive.</summary>
+    [Theory]
+    [InlineData(@"C:\Users\operator.demo\NTUSER.DAT", "operator.demo")]
+    [InlineData(@"E:\copii\NTUSER.DAT", "")]
+    public void UserAssist_and_run_entries_carry_the_account_of_the_profile_when_the_path_says_it(string original, string account)
+    {
+        var own = ParseUserHive(original).Where(e => e.Source is "UserAssist" or "RunKey").ToList();
+        Assert.Equal(["RunKey", "UserAssist"], own.Select(e => e.Source).Order());
+        Assert.All(own, e => Assert.Equal(account, e.User));
+    }
+
+    /// <summary>A user hive with one program opened from E: and one Run entry, stored under a neutral name; written by the portable builder, so these tests run on any system.</summary>
+    private List<TimelineEvent> ParseUserHive(string original)
+    {
+        var root = new RegfBuilder.Key("ROOT", Last);
+        root.Sub(@"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count").Value(Rot13(@"E:\unealta.exe"), RegfBuilder.Binary, UserAssistData(1, 1, 1000, Last));
+        root.Sub(@"Software\Microsoft\Windows\CurrentVersion\Run").Value("Updater", RegfBuilder.String, @"C:\ProgramData\upd.exe");
+        var p = Path.Combine(_dir, "NTUSER.DAT");
+        File.WriteAllBytes(p, RegfBuilder.Build(root, "NTUSER.DAT"));
+        var sink = new ListSink();
+        new UserHiveParser().Parse(new EvidenceItem { EvidenceId = "EV-R", CaseId = "C", Source = "ntuser_hive", SourceType = "ntuser_hive", StoredPath = p, OriginalPath = original }, p, sink, default);
+        return sink.Events;
+    }
+
+    [Fact]
+    public void The_finding_about_a_program_opened_from_a_medium_names_the_account_of_the_hive()
+    {
+        int n = 0;
+        var input = new Wp14Input { Facts = new AirGapFacts { EvidenceId = "EV-FACTS", RemovableLetters = ["E:"] } };
+        var f = Assert.Single(Wp14Rules.Run(ParseUserHive(@"C:\Users\operator.demo\NTUSER.DAT"), () => $"F-{++n:D4}", input), x => x.RuleId == "EXEC-FROM-REMOVABLE");
+        Assert.Equal("operator.demo", f.User);
+        Assert.Equal("operator.demo", f.AirGap!.Who);
     }
 
     [Fact]

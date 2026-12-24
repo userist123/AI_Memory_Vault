@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services.Connectivity
 {
@@ -28,7 +29,7 @@ namespace LogAnalyzer.Core.Services.Connectivity
             {
                 int flags = QueryNetworkListManager();
                 details.Add($"NLM_CONNECTIVITY=0x{flags:X}");
-                details.AddRange(DescribeInterfaces());
+                details.AddRange(OrReason(DescribeInterfaces));
                 return new ConnectivitySnapshot(MapNlmConnectivity(flags), "Windows Network List Manager", details, DateTime.UtcNow);
             }
             catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException or TypeLoadException)
@@ -44,7 +45,7 @@ namespace LogAnalyzer.Core.Services.Connectivity
             }
             catch (NetworkInformationException ex)
             {
-                details.Add($"NetworkInterface indisponibil: {ex.Message}");
+                details.Add($"NetworkInterface indisponibil: {ErrorText.Of(ex)}");
                 return new ConnectivitySnapshot(ConnectivityState.Unknown, "none", details, DateTime.UtcNow);
             }
         }
@@ -65,6 +66,13 @@ namespace LogAnalyzer.Core.Services.Connectivity
             details = DescribeInterfaces().ToList();
             bool anyUp = NetworkInterface.GetAllNetworkInterfaces().Any(IsRealConnectedInterface);
             return anyUp ? ConnectivityState.LocalNetworkOnly : ConnectivityState.NoNetwork;
+        }
+
+        /// <summary>The adapter list is only detail next to the answer of Windows: an adapter list that cannot be read never stops the start-up.</summary>
+        public static IReadOnlyList<string> OrReason(Func<IEnumerable<string>> describe)
+        {
+            try { return describe().ToList(); }
+            catch (NetworkInformationException ex) { return [$"NetworkInterface indisponibil: {ErrorText.Of(ex)}"]; }
         }
 
         private static IEnumerable<string> DescribeInterfaces()

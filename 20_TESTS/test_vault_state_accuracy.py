@@ -13,6 +13,8 @@ Tolerance is deliberate: exact equality would make the file fail on every note
 added, and a file that fails constantly gets deleted. The bands are wide enough
 to absorb ordinary drift and narrow enough to catch a structural change.
 """
+import ast
+import json
 import re
 from pathlib import Path
 
@@ -187,6 +189,21 @@ def test_runtime_authority_layer_has_no_production_consumer(module, state_text, 
     assert "NOT wired into production" in state_text
 
 
+def test_closed_loop_learning_direct_write_path_stays_unwired(state_text, production_python_sources):
+    """`ClosedLoopLearner.record_outcome()` withdraws a note with `storage.set(...)` as AI_AGENT,
+    bypassing MemoryController and lifecycle/policy.py (AKE Milestone 0 audit, section 3.1). The
+    r001 "7/7 mutation paths gated" count holds only while nothing calls it. The day a production
+    module imports it, this fails: the write must go through the controller before it is wired."""
+    module = "closed_loop_learning"
+    importer = re.compile(rf"^\s*(from|import)[^#\n]*\b{module}\b", re.M)
+    hits = [rel for rel, stem, text in production_python_sources
+            if stem != module and not rel.startswith(".agents/") and importer.search(text)]
+    assert not hits, f"{module} gained production consumers {hits}: route its mutation through MemoryController first"
+    source = (REPO / "03_IMPLEMENTATION" / "packages" / "learning" / "closed_loop_learning.py").read_text(encoding="utf-8")
+    assert "self.storage.set(" in source, "direct write removed: update this guard and VAULT_STATE.md"
+    assert "closed_loop_learning.py" in state_text and "direct" in state_text
+
+
 def test_the_shim_warning_still_applies(state_text):
     """If memory_controller ever becomes a real package, the warning is wrong."""
     shim = REPO / "03_IMPLEMENTATION" / "packages" / "memory_controller" / "__init__.py"
@@ -235,7 +252,8 @@ def test_homonym_in_the_wrong_directory_does_not_satisfy_a_citation(tmp_path):
 
 
 def _production_importers(package: str, allowed_dirs: tuple[str, ...]) -> list[str]:
-    """Non-test .py files outside `allowed_dirs` that import `package` (the CLAUDE.md rule)."""
+    """Non-test .py files outside `allowed_dirs` that import `package` (the CLAUDE.md rule), sorted: the order in
+    which a disk lists its folders differs from machine to machine."""
     skip = ("20_TESTS", "07_EVALUATION", "benchmarks", ".git", ".claude", "node_modules", ".venv")
     pat = re.compile(rf"^\s*(from|import)\s+{package}\b", re.M)
     hits = []
@@ -247,17 +265,117 @@ def _production_importers(package: str, allowed_dirs: tuple[str, ...]) -> list[s
             continue
         if pat.search(path.read_text(encoding="utf-8", errors="ignore")):
             hits.append(rel)
-    return hits
+    return sorted(hits)
 
 
-def test_routing_and_agent_bridge_are_still_unwired_as_the_card_says(state_text):
-    """The card says routing is manual-CLI only and agent_bridge has no consumer.
-    If a production module starts importing either, the card must change in the same commit."""
+def _row(text: str, first_cell: str) -> str:
+    """The one table row of the card whose first cell contains `first_cell`."""
+    rows = [l for l in text.splitlines() if l.startswith("|") and first_cell in l.split("|")[1]]
+    assert len(rows) == 1, f"expected one row about {first_cell}, found {len(rows)}"
+    return rows[0]
+
+
+_MCP_SERVER = "03_IMPLEMENTATION/packages/interfaces/memory_mcp_server.py"
+_ROUTE_LAUNCHER = "cognitive_core/route_cli.py"  # the same command from the repository root; asks nothing by itself
+_ADAPTER = ".agents/hooks/vault_hook.py"  # the hook of Codex, Gemini CLI and Antigravity
+_SPAWN_HOOK, _RUNNER = ".claude/skills/cost-router/hook_agent_model.py", ".claude/skills/cost-router/lib/vault_router.py"
+_ROUTE_CONSUMERS = {  # source file -> what in it consults the router
+    _SPAWN_HOOK: "from vault_router import run_router",
+    _RUNNER: "run_module('routing.route_cli'",
+    _MCP_SERVER: "from routing.unified_route import",
+    _ADAPTER: "from routing.unified_route import",
+}
+
+
+# The other files of the skill that name the router, and what for: none of them starts it.
+_NAME_THE_ROUTER = {
+    ".claude/skills/cost-router/hook_enforce_route.py": "reads whether a command of the session starts it",
+    ".claude/skills/cost-router/install.py": "checks that a pinned root holds it",
+    ".claude/skills/cost-router/lib/route_state.py": "checks that a pinned root holds it",
+}
+_STARTS = re.compile(r"(?:^|\.)(?:run|call|check_call|check_output|Popen|popen|system|exec[lv]\w*|spawn[lv]\w*|posix_spawnp?|startfile|run_module|run_path"
+                     r"|import_module|__import__|exec|eval|create_subprocess_\w+)$")
+
+
+def _router_use(source: str) -> dict:
+    """What a module has to do with the router, read from its syntax tree, comments and docstrings aside: does it import the
+    helper, does a text in it name the router, and which texts stand in a call that starts a program or a module."""
+    tree = ast.parse(source)
+    docs = {id(n.body[0].value) for n in ast.walk(tree)
+            if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body and isinstance(n.body[0], ast.Expr)}
+
+    def texts(node):
+        return [n.value for n in ast.walk(node) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs]
+    imported = {part for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
+                for name in [getattr(n, "module", None) or "", *(a.name for a in n.names)] for part in name.split(".")}
+    return {"imports": "vault_router" in imported, "names": any(re.search(r"vault_router|route_cli", t) for t in texts(tree)),
+            "starts": [t for n in ast.walk(tree) if isinstance(n, ast.Call) and _STARTS.search(ast.unparse(n.func)) for t in texts(n)]}
+
+
+def test_every_way_of_starting_the_router_is_recognised():
+    for source in ("import json, vault_router", "from lib import vault_router", "from lib.vault_router import run_router as ask"):
+        assert _router_use(source)["imports"], source
+    for source in ("importlib.import_module('vault_router')", "__import__('vault_router')", "subprocess.run([sys.executable, str(LIB / 'vault_router.py'), 'route'])",
+                   "subprocess.Popen(['python', '-m', 'routing.route_cli', 'dispatch', '--execute'])", "os.system(f'python -m cognitive_core.route_cli {x}')"):
+        use = _router_use(source)
+        assert use["names"] and any(re.search("vault_router|route_cli", t) for t in use["starts"]), source
+    assert _router_use('"""Uses vault_router."""\nx = 1  # routing.route_cli') == {"imports": False, "names": False, "starts": []}
+
+
+def test_the_routing_row_names_exactly_the_consumers_the_code_has(state_text):
+    """`route` is consulted by the cost-router spawn hook and helper (as a child process, so no import
+    shows it), by the MCP server and by the hook of the other programs. If one appears or disappears, the row
+    must change in the same commit."""
+    row = _row(state_text, "packages/routing/")
+    assert _production_importers("routing", ("routing", "agent_bridge")) == sorted([_ROUTE_LAUNCHER, _MCP_SERVER, _ADAPTER]), "update VAULT_STATE.md section 3"
+    assert "`python -m cognitive_core.route_cli`" in row
+    skill = REPO / ".claude" / "skills" / "cost-router"
+    sources = {p.relative_to(REPO).as_posix(): p.read_text(encoding="utf-8") for p in skill.rglob("*.py")}
+    assert [path for path, text in sources.items() if "routing.route_cli'" in text and "run_module(" in text] == [_RUNNER]
+    uses = {path: _router_use(text) for path, text in sources.items()}
+    callers = {path for path, use in uses.items() if use["imports"]}
+    assert callers | {_RUNNER, _MCP_SERVER, _ADAPTER} == set(_ROUTE_CONSUMERS), "a consumer changed; update VAULT_STATE.md section 3"
+    assert {path for path, use in uses.items() if use["names"]} == {_SPAWN_HOOK, _RUNNER, *_NAME_THE_ROUTER}, "another file names the router"
+    for path, use in uses.items():
+        assert not [t for t in use["starts"] if re.search(r"vault_router|route_cli|^dispatch$|^--execute$", t)], f"{path} starts the router itself"
+    for path, call in _ROUTE_CONSUMERS.items():
+        assert call in (REPO / path).read_text(encoding="utf-8")
+        assert path.rsplit("/", 1)[-1] in row, f"the routing row does not name {path}"
+    assert "`vault_route`" in row and "NOT wired" not in row
+
+
+def test_dispatch_and_feedback_are_still_manual_as_the_card_says(state_text):
+    """Giving advice is wired, acting on it is not: neither the server, the hook of the other programs nor
+    the module they call may reach the dispatcher or the feedback store, and the hooks only ever ask for `route`."""
+    row = _row(state_text, "packages/routing/")
+    assert "`dispatch` and feedback are manual only" in row and "python -m routing.route_cli" in row
+    acting = re.compile(r"\.(?:dispatcher|feedback|adapters)\b|\b\w*Dispatcher\b|\bFeedbackStore\b")
+    for path in (_MCP_SERVER, _ADAPTER, "03_IMPLEMENTATION/packages/routing/unified_route.py"):
+        assert not acting.search((REPO / path).read_text(encoding="utf-8")), f"{path} reaches dispatch or feedback"
+    assert acting.search("from .dispatcher import x") and acting.search("from routing.feedback import FeedbackStore")
+    runner = (REPO / _RUNNER).read_text(encoding="utf-8")
+    assert '_ROUTER_RUNNER, pkgs, "route"' in runner and "dispatch" not in runner
+
+
+def test_agent_bridge_is_still_unwired_as_the_card_says(state_text):
     assert _production_importers("agent_bridge", ("agent_bridge",)) == [], "agent_bridge gained a consumer; update VAULT_STATE.md section 3"
-    assert _production_importers("routing", ("routing", "agent_bridge")) == [], "routing gained a consumer; update VAULT_STATE.md section 3"
-    assert "NOT wired into production" in state_text
-    assert "no transport" in state_text
-    assert "python -m routing.route_cli" in state_text
+    row = _row(state_text, "packages/agent_bridge/")
+    assert "NOT wired" in row and "no transport" in row
+
+
+def test_the_card_names_every_tool_of_the_mcp_server(state_text):
+    row = _row(state_text, "MCP server `vault-memory`")
+    source = (REPO / _MCP_SERVER).read_text(encoding="utf-8")
+    tools = set(re.findall(r"^@mcp\.tool\([^\n]*\)\ndef (\w+)\(", source, re.M))
+    assert len(tools) >= 10 and set(re.findall(r"`((?:memory|vault)_\w+)`", row)) == tools
+
+
+def test_the_card_gives_the_remedy_when_the_fetch_server_cannot_start(state_text):
+    row = _row(state_text, "MCP server `fetch`")
+    args = json.loads((REPO / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["fetch"]["args"]
+    assert args[args.index("--exclude-newer") + 1] in row and args[-1] in row, "the pins in .mcp.json changed"
+    remedy = re.search(r"`python -m pip install -r (\S+)`", row)
+    assert remedy and re.search(r"^uv==[\d.]+$", (REPO / remedy.group(1)).read_text(encoding="utf-8"), re.M)
 
 
 # ── Direct routes (`vault://`): the route count the card states ──────────────────────────

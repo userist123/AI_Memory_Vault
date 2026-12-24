@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.IO;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Profile;
 
@@ -17,10 +18,15 @@ public static class ProfileStore
     public static ProfileImportResult Load(string? path = null)
     {
         path ??= DefaultPath;
-        if (!File.Exists(path)) return new ProfileImportResult();
-        try { return ProfileImport.FromJson(File.ReadAllText(path)); }
+        // no File.Exists first: it answers "no" also for a file that may not be looked at, which is not "no profile"
+        try
+        {
+            var r = ProfileImport.FromJson(File.ReadAllText(path));
+            return r.Profile is not null ? r : new ProfileImportResult { Issues = r.Issues, Unreadable = ReadFailure.Damaged };
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return new ProfileImportResult(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { return new ProfileImportResult { Issues = [new ProfileIssue(null, 0, $"profilul nu poate fi citit: {ex.Message}")] }; }
+        { return new ProfileImportResult { Issues = [new ProfileIssue(null, 0, $"profilul nu poate fi citit: {ErrorText.Of(ex).TrimEnd('.')}")], Unreadable = ReadFailure.Reason(ex) }; }
     }
 
     /// <summary>

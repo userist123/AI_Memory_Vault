@@ -16,6 +16,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "03_IMPLEMENTATION" / "packages"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cost_router_isolation as iso  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 from routing.agent_router import AgentRouter  # noqa: E402
 from routing.claude_model_router import ClaudeModelPolicy, route  # noqa: E402
@@ -41,8 +44,8 @@ def _run(script, payload, home: Path, **env_extra):
         env.pop(k, None)
     env["COST_ROUTER_OLLAMA_ENDPOINT"] = "http://127.0.0.1:9"  # never a real local model
     env.update(env_extra)
-    r = subprocess.run([sys.executable, str(script)], input=json.dumps(payload), capture_output=True,
-                       text=True, timeout=60, env=env)
+    r = run_program([sys.executable, str(script)], input=json.dumps(payload), capture_output=True,
+                    text=True, timeout=60, env=env)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else None
 
@@ -193,7 +196,7 @@ def _router_calls(home):
 
 
 def test_unavailable_router_denies_until_a_bash_receipt_for_the_same_task_class(home, tmp_path):
-    vault = _fake_vault(tmp_path)  # environment-independent: the real router is never consulted
+    vault = iso.pin_vault(home, _fake_vault(tmp_path))  # environment-independent; pinned like install.py does
     _prompt(home, "implement the bounded parser change and add tests")
     deny = _agent_in(home, vault, "CRASH", "implement the bounded parser change and add tests")
     assert deny and deny["permissionDecision"] == "deny"
@@ -211,7 +214,7 @@ def test_unavailable_router_denies_until_a_bash_receipt_for_the_same_task_class(
 
 
 def test_routed_decision_records_a_receipt_reused_for_the_same_task_class(home, tmp_path):
-    vault = _fake_vault(tmp_path)
+    vault = iso.pin_vault(home, _fake_vault(tmp_path))
     _prompt(home, "implement the bounded parser change and add tests")
     out = _agent_in(home, vault, "ROUTED", "implement the bounded parser change and add tests")
     assert out["permissionDecision"] == "allow" and "vault-router: ROUTED -> vault-worker" in out["permissionDecisionReason"] and "additionalContext" not in out
@@ -353,11 +356,12 @@ def test_exemption_keeps_the_read_only_forms(home, command):
 def test_installed_global_rules_carry_the_agent_hard_rules(tmp_path):
     """The rules reach every project: the installer writes them into ~/.claude/CLAUDE.md."""
     home = tmp_path / "home"
-    r = subprocess.run([sys.executable, str(SKILL / "install.py"), "--home", str(home)], capture_output=True,
-                       text=True, timeout=120)
+    r = run_program([sys.executable, str(SKILL / "install.py"), "--home", str(home)], capture_output=True,
+                    text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     md = (home / ".claude" / "CLAUDE.md").read_text(encoding="utf-8")
     block = md.split("cost-router:context-rules:start", 1)[1].split("cost-router:context-rules:end", 1)[0]
     for needle in ("Resume a subagent at most once", "threat model", "At most 2 review rounds",
-                   "One implementation agent at a time", "never poll CI", "run on Sonnet"):
+                   "Parallel implementers only with disjoint file ownership",
+                   "otherwise one implementation agent at a time", "never poll CI", "run on Sonnet"):
         assert needle in block, needle

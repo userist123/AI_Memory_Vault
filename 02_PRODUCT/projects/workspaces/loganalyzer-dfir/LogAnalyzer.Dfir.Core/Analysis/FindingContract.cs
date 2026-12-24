@@ -8,6 +8,12 @@ public sealed class FindingContractContext
     public Func<string, IEnumerable<string>> ParsersOf { get; init; } = _ => [];
     public DateTimeOffset? NowUtc { get; init; }
     public string ApplicationVersion { get; init; } = DfirInfo.ApplicationVersion;
+    /// <summary>The person an account belongs to (the users register), for the plain sentence; null = accounts only.</summary>
+    public Func<string, string?>? PersonOf { get; init; }
+    /// <summary>The account name the case's events give a SID (<see cref="LogAnalyzer.Dfir.Language.AccountResolver"/>); null = SIDs stay unresolved and are never printed.</summary>
+    public Func<string, string?>? AccountOfSid { get; init; }
+    /// <summary>The time zone the plain sentence is told in (the station's); null = the local one.</summary>
+    public TimeZoneInfo? Zone { get; init; }
 }
 
 /// <summary>
@@ -36,26 +42,45 @@ public static class FindingContract
     public static string ParserLabel(string parserId) => parserId switch
     {
         "EvtxParser" => "Jurnalele de evenimente (EVTX)",
+        "PsReadLineHistoryParser" => "Istoricul PowerShell PSReadLine (ConsoleHost_history.txt)",
+        "PcaLaunchParser" => "Asistentul de compatibilitate Windows (PcaAppLaunchDic.txt, PcaGeneralDb0/1.txt)",
+        "HostsFileParser" => "Fișierul hosts",
+        "PowerShellTranscriptParser" => "Transcrierile PowerShell (PowerShell_transcript*.txt)",
         "ServicesParser" => "Instantaneul serviciilor",
+        "AuditPolicyCsvParser" => "Politica de audit (auditpol)",
+        "LocalAccountsParser" => "Conturile locale și administratorii locali",
+        "BitLockerVolumesParser" => "Starea criptării discului (BitLocker)",
         "ScheduledTaskParser" => "Definițiile activităților planificate",
-        "UsbDevicesParser" => "Dispozitivele USB din registry",
-        "SystemHiveExecutionParser" => "Registry-ul sistemului (SYSTEM)",
-        "UserHiveParser" => "Registry-ul utilizatorului",
+        "UsbDevicesParser" => "Dispozitivele USB din Registrul Windows",
+        "SystemHiveExecutionParser" => "Registrul Windows al sistemului (SYSTEM)",
+        "UserHiveParser" => "Registrul Windows al utilizatorului",
         "ShellBagsParser" => "ShellBags (foldere răsfoite în Explorer)",
         "RecycleBinInfoParser" => "Metadatele Coșului de reciclare",
-        "SoftwareHiveParser" => "Registry-ul SOFTWARE",
+        "SoftwareHiveParser" => "Registrul Windows, partea SOFTWARE",
         "UsnJournalParser" => "Jurnalul USN",
+        "BrowserHistoryParser" => "Istoricul browserului (Chrome sau Edge)",
+        "FirefoxHistoryParser" => "Istoricul Firefox",
+        "JumpListParser" => "Lista de acces rapid (Jump List)",
+        "LnkParser" => "Scurtătura LNK",
         "SrumNetworkParser" => "SRUM (rețea)",
+        "DefenderDetectionHistoryParser" => "Istoricul detecțiilor Defender (DetectionHistory)",
+        "AnyDeskConnectionTraceParser" => "Jurnalul de sesiuni AnyDesk (connection_trace.txt)",
+        "AnyDeskTraceParser" => "Jurnalul AnyDesk (ad.trace / ad_svc.trace)",
+        "TeamViewerConnectionsParser" => "Jurnalul de sesiuni TeamViewer (Connections*.txt)",
+        "TeamViewerLogfileParser" => "Jurnalul principal TeamViewer (TeamViewer<NN>_Logfile.log)",
+        "RustDeskLogParser" => "Jurnalul RustDesk (rustdesk_rCURRENT.log, rustdesk_r*.log)",
+        "NotepadTabStateParser" => "Filele Notepad din Windows 11 (TabState)",
+        "WindowsSearchIndexParser" => "Indexul Windows Search (Windows.db)",
+        "WindowsSearchGatherParser" => "Baza gatherer Windows Search (Windows-gather.db)",
         "PcapngParser" => "Captura de rețea (PCAPNG)",
         "FirewallLogParser" => "Jurnalul firewall-ului (pfirewall.log)",
         var p when p.EndsWith("Parser", StringComparison.Ordinal) => p[..^6],
         _ => parserId,
     };
 
-    /// <summary>"nu poate" for a singular label, "nu pot" for the plural ones ("Jurnalele …", "Definițiile …", "Dispozitivele …").</summary>
-    public static string CannotProveVerb(string label) =>
-        label.StartsWith("Jurnalele ", StringComparison.Ordinal) || label.StartsWith("Definițiile ", StringComparison.Ordinal) || label.StartsWith("Dispozitivele ", StringComparison.Ordinal)
-            ? "nu pot" : "nu poate";
+    /// <summary>"nu poate" for a singular label, "nu pot" for the plural ones ("Jurnalele …", "Transcrierile …").</summary>
+    public static string CannotProveVerb(string label) => PluralLabels.Any(p => label.StartsWith(p, StringComparison.Ordinal)) ? "nu pot" : "nu poate";
+    private static readonly string[] PluralLabels = ["Jurnalele ", "Definițiile ", "Dispozitivele ", "Transcrierile ", "Conturile ", "Metadatele ", "Filele "];
 
     public static string KeyBase(string ruleId) => "finding." + ruleId.ToLowerInvariant().Replace('-', '_');
 
@@ -101,9 +126,12 @@ public static class FindingContract
         lim.Add(SemanticLimitation(f.SemanticType));
         var refs = f.SupportingEvidence;
         var parsers = refs.SelectMany(r => ctx.ParsersOf(r.EvidenceId)).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList();
-        foreach (var p in parsers)
+        // one hive is read by several parsers: the limits are those of the parser that produced each piece of evidence, not of all that read the file
+        var producing = refs.SelectMany(r => ProducedBy(r.Channel, ctx.ParsersOf(r.EvidenceId).ToList())).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal);
+        foreach (var p in producing)
             if (ParserCapabilities.For(p) is { } cap)
-                foreach (var c in cap.CannotProve) lim.Add($"{ParserLabel(p)} {CannotProveVerb(ParserLabel(p))} dovedi {(c.Length > 0 ? char.ToLowerInvariant(c[0]) + c[1..] : c)}");
+                // only the limits about the artifacts this finding's evidence comes from: one hive parser reads several, and a UserAssist trace is not limited by ShellBags
+                foreach (var c in cap.CannotProveFor(refs.Select(r => (r.Channel, r.Locator)).ToList())) lim.Add($"{ParserLabel(p)} {CannotProveVerb(ParserLabel(p))} dovedi {LowerStart(c)}");
         if (rule is not null && rule.ContradictionCheck is null)
             lim.Add("Probe contradictorii: regula nu le evaluează; lipsa lor în listă nu înseamnă că nu există.");
         lim.Add("Verificare independentă: neefectuată.");
@@ -130,10 +158,31 @@ public static class FindingContract
         var rule = RuleContracts.For(f.RuleId);
         var viol = AntiOverclaim.Violations(f);
         f.AuditTrail.Add(new("anti_overclaim.check", Actor, viol.Count == 0 ? "fără încălcări" : string.Join("; ", viol)));
+        f.Plain = LogAnalyzer.Dfir.Language.PlainStory.Tell(f, ctx.PersonOf, ctx.Zone ?? LogAnalyzer.Dfir.Language.CaseClock.Zone, ctx.AccountOfSid);
         f.HumanSummary = $"{f.Title}. {rule?.Meaning ?? "Regulă fără descriere în catalog."} Stare: {StateLabels.Romanian(f.Status)}.";
         f.TechnicalSummary = $"{f.RuleId} v{RuleContract.RuleVersion} · severitate {f.Severity.ToSpec()} · încredere {f.Confidence.ToSpec()} · " +
                              $"{f.Classification.ToSpec()} → {f.Status.ToSpec()} · {f.SemanticType.ToSpec()} · {f.SupportingEvidence.Count} referințe de probă" +
                              (f.MitreTechniqueId.Length > 0 ? $" · {f.MitreTechniqueId}" : "");
+    }
+
+    /// <summary>The parser behind a row of this source among those that read the file; all of them when the source does not say.</summary>
+    private static IEnumerable<string> ProducedBy(string channel, List<string> parsers)
+    {
+        var one = channel switch
+        {
+            "USB" or "MountedVolume" => "UsbDevicesParser",
+            "Service" or "SystemConfig" => "ServicesParser",
+            "BAM" or "ShimCache" => "SystemHiveExecutionParser",
+            _ => null,
+        };
+        return one is not null && parsers.Contains(one) ? [one] : parsers;
+    }
+
+    /// <summary>A capital opens the limit's text; a name such as „ShimCache” or „BAM” keeps it.</summary>
+    private static string LowerStart(string c)
+    {
+        var word = c.Split(' ', 2)[0];
+        return word.Length == 0 || word.Skip(1).Any(char.IsUpper) ? c : char.ToLowerInvariant(c[0]) + c[1..];
     }
 
     public static string SemanticLimitation(SemanticType t) => t switch
@@ -155,7 +204,7 @@ public static class StateLabels
     {
         [StandardState.Observed] = "Observată direct",
         [StandardState.Correlated] = "Asociată (în timp sau cale)",
-        [StandardState.Supported] = "Susținută de o singură sursă",
+        [StandardState.Supported] = "Susținută",
         [StandardState.Verified] = "Coroborată",
         [StandardState.Inferred] = "Dedusă",
         [StandardState.Unproven] = "Nedemonstrată",
@@ -170,7 +219,7 @@ public static class StateLabels
     {
         [StandardState.Observed] = "observate direct",
         [StandardState.Correlated] = "asociate (în timp sau cale)",
-        [StandardState.Supported] = "susținute de o singură sursă",
+        [StandardState.Supported] = "susținute",
         [StandardState.Verified] = "coroborate",
         [StandardState.Inferred] = "deduse",
         [StandardState.Unproven] = "nedemonstrate",
@@ -204,7 +253,7 @@ public static class StateLabels
     {
         [StandardState.Observed] = "Faptul apare direct într-o probă din caz.",
         [StandardState.Correlated] = "Mai multe fapte observate se potrivesc (în timp, în cale sau în sursă); corelația nu dovedește cauzalitate.",
-        [StandardState.Supported] = "Verificarea a găsit în caz dovezi care susțin constatarea.",
+        [StandardState.Supported] = "Verificarea a găsit în caz dovezi care susțin constatarea, dar nu două surse independente care să arate același fapt.",
         [StandardState.Verified] = "Verificarea automată a confirmat constatarea față de probele din caz (nu este o verificare externă sau umană).",
         [StandardState.Inferred] = "Este o deducție din fapte observate, nu o observație directă.",
         [StandardState.Unproven] = "Probele din caz nu sunt suficiente pentru a o demonstra.",

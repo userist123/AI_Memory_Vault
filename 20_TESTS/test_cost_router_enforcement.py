@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -15,6 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_isolation as iso  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
@@ -49,8 +49,8 @@ def _run(script, payload, home: Path, project: Path = ROOT, **env_extra):
     env.pop("COST_ROUTER_OLLAMA_ENDPOINT", None)
     env.update(env_extra)
     stdin = payload if isinstance(payload, str) else json.dumps(payload)
-    r = subprocess.run([sys.executable, str(script)], input=stdin, capture_output=True, text=True,
-                       timeout=60, env=env)
+    r = run_program([sys.executable, str(script)], input=stdin, capture_output=True, text=True,
+                    timeout=60, env=env)
     assert r.returncode == 0, r.stderr
     return r
 
@@ -70,10 +70,10 @@ def _prompt(home, prompt, sid=SID):
     return _run(PROMPT_HOOK, {"session_id": sid, "prompt": prompt}, home)
 
 
-def _tool(home, tool="Edit", tool_input=None, sid=SID, extra=None, **env):
-    # default tool is Edit: read-only tools (Read/Grep/Glob) are never denied by default (see the DENY_READS tests)
-    payload = {"session_id": sid, "tool_name": tool,
-               "tool_input": tool_input or {"file_path": "/x", "old_string": "a", "new_string": "b"}, **(extra or {})}
+def _tool(home, tool="Bash", tool_input=None, sid=SID, extra=None, **env):
+    # default tool is Bash: read-only tools (Read/Grep/Glob) are never denied by default (see the DENY_READS tests), and
+    # the first edit has more to hear than the route (test_cost_router_questions.py)
+    payload = {"session_id": sid, "tool_name": tool, "tool_input": tool_input or {"command": "ls"}, **(extra or {})}
     r = _run(ENFORCE_HOOK, payload, home, **env)
     return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else None
 
@@ -98,7 +98,11 @@ def test_trivial_prompt_keeps_the_existing_route(home, short):
     _prompt(home, IMPLEMENT)
     before = _state(home)
     _prompt(home, short)
-    assert _state(home) == before
+    after = _state(home)
+    assert after["epoch"] != before["epoch"]  # M12: a short prompt is a new prompt epoch (no old failure ladder)
+    assert after.get("followup") is True  # gate (i) marker
+    assert ({k: v for k, v in after.items() if k not in ("epoch", "followup")}
+            == {k: v for k, v in before.items() if k != "epoch"})
     for _ in range(3):
         _tool(home)
     assert _tool(home)["permissionDecision"] == "deny"
@@ -170,6 +174,7 @@ def test_agent_hook_requires_the_vault_router_for_implement_in_the_vault(home, t
     # and would win over a namespace-only fake, so the real router would run instead of this crashing one
     (cli.parent / "__init__.py").write_text("", encoding="utf-8")
     cli.write_text("import sys; sys.exit(1)", encoding="utf-8")
+    iso.pin_vault(home, proj)  # only a pinned vault root runs the in-hook router
     _prompt(home, IMPLEMENT)
     out = _agent(home, project=proj)
     assert out["permissionDecision"] == "deny"
@@ -198,9 +203,18 @@ def test_no_state_allows(home):
 
 @pytest.mark.parametrize("script", [ENFORCE_HOOK, AGENT_HOOK, PROMPT_HOOK])
 @pytest.mark.parametrize("stdin", ["", "not json", "[1, 2]", '{"session_id": 5}'])
-def test_malformed_stdin_exits_zero_silently(home, script, stdin):
-    r = _run(script, stdin, home)
+def test_malformed_stdin_is_silent_or_blocks_agent_spawns(home, script, stdin):
+    env = dict(os.environ)
+    env.update({"HOME": str(home), "USERPROFILE": str(home), "CLAUDE_PROJECT_DIR": str(ROOT)})
+    env.pop("COST_ROUTER_ENFORCE", None)
+    env.pop("COST_ROUTER_OLLAMA_ENDPOINT", None)
+    r = run_program([sys.executable, str(script)], input=stdin, capture_output=True, text=True,
+                    timeout=60, env=env)
     assert r.stdout == ""
+    if script == AGENT_HOOK and stdin in ("", "not json", "[1, 2]"):
+        assert r.returncode == 2 and "blocking spawn" in r.stderr
+    else:
+        assert r.returncode == 0 and r.stderr == ""
 
 
 def test_corrupt_state_file_allows(home):
@@ -217,13 +231,14 @@ def test_session_id_cannot_escape_the_cache_dir(home):
 
 # -- review fixes ------------------------------------------------------------------
 
-@pytest.mark.parametrize("field", ["agent_id", "agent_type"])
-def test_subagent_tool_calls_are_never_counted_or_blocked(home, field):
+@pytest.mark.parametrize("extra", [{"agent_id": "vault-worker-1"},
+                                   {"agent_type": "vault-worker", "transcript_path": "/p/s1/subagents/agent-a1.jsonl"}])
+def test_subagent_tool_calls_are_never_counted_or_blocked(home, extra):
     _prompt(home, IMPLEMENT)
     for _ in range(3):
         _tool(home)
     before = _state(home)
-    assert all(_tool(home, extra={field: "vault-worker-1"}) is None for _ in range(5))
+    assert all(_tool(home, extra=extra) is None for _ in range(5))
     assert _state(home) == before
     assert _tool(home)["permissionDecision"] == "deny"  # the main session is still bound
 
@@ -265,12 +280,14 @@ def test_settings_and_installer_match_agent_and_task(tmp_path):
     s = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
     assert s["hooks"]["PreToolUse"][0]["matcher"] == "Agent|Task"
     h = tmp_path / "h"
-    r = subprocess.run([sys.executable, str(SKILL / "install.py"), "--home", str(h)], capture_output=True, text=True,
-                       timeout=120)
+    r = run_program([sys.executable, str(SKILL / "install.py"), "--home", str(h)], capture_output=True, text=True,
+                    timeout=120)
     assert r.returncode == 0, r.stderr
     hooks = json.loads((h / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
     agent = [e for e in hooks if "hook_agent_model.py" in json.dumps(e)]
     assert len(agent) == 1 and agent[0]["matcher"] == "Agent|Task"
+    assert agent[0]["hooks"][0]["onFailure"] == "block"
+    assert "exit $?" in agent[0]["hooks"][0]["command"] and "exit 2" in agent[0]["hooks"][0]["command"]
 
 
 @pytest.mark.parametrize("subagent_type", ["vault-reviewer", "code-review", "verifier"])
@@ -288,6 +305,25 @@ def test_worker_with_the_same_brief_stays_cheap(home):
     "echo routing.route_cli route",
     "grep -r 'python -m routing.route_cli route' .",
     "cat notes.txt # routing.route_cli dispatch",
+    # review round 1: a router call that is not the whole command is no receipt
+    "cd /repo && /usr/bin/python3 -m routing.route_cli route --goal x",
+    "export PYTHONPATH=p; python -m routing.route_cli route --goal x",
+    "true; python -m routing.route_cli route --goal x; sed -i s/a/b/ src/*.py",
+    "python -m routing.route_cli route --goal x && rm -rf build",
+    "python -m routing.route_cli route --goal x | sh",
+    "python -c \"import os; os.system('rm -rf build') #routing.route_cli\" -m routing.route_cli route",
+    'python -c "pass #-m routing.route_cli route"',
+    "# python -m routing.route_cli route",
+    "echo python -m routing.route_cli route",
+    'echo "a; python -m routing.route_cli route"',
+    "python -m routing.route_cli route\nsed -i s/a/b/ src/*.py",
+    "python -m routing.route_cli route $(touch x)",
+    "python -m routing.route_cli route `touch x`",
+    "python -m routing.route_cli route > out.txt",
+    "python -m routing.other route",
+    "python -m cognitive_core.recall_cli route",
+    "python -m cognitive_core.route_cli probe",
+    "python -m routing.route_cli status",
 ])
 def test_mentioning_the_router_does_not_mark_vault_routed(home, command):
     _prompt(home, IMPLEMENT)
@@ -298,8 +334,9 @@ def test_mentioning_the_router_does_not_mark_vault_routed(home, command):
 @pytest.mark.parametrize("command", [
     "python -m routing.route_cli route --goal x",
     "PYTHONPATH=03_IMPLEMENTATION/packages python3 -m routing.route_cli dispatch --goal x --execute",
-    "cd /repo && /usr/bin/python3 -m routing.route_cli route --goal x",
-    "export PYTHONPATH=p; python -m routing.route_cli route --goal x",
+    "/usr/bin/python3 -m routing.route_cli route --goal x",
+    'python -m routing.route_cli route --goal "a; b & c | d"',  # separators inside quotes are data
+    "python -m cognitive_core.route_cli route --goal x",  # the launcher that needs no PYTHONPATH
 ])
 def test_invoking_the_router_marks_vault_routed(home, command):
     _prompt(home, IMPLEMENT)
@@ -309,7 +346,7 @@ def test_invoking_the_router_marks_vault_routed(home, command):
 
 def test_policy_doc_states_the_opus_ceiling():
     text = (ROOT / "00_GOVERNANCE" / "protocols" / "Claude_Model_Routing_Policy_V1.md").read_text(encoding="utf-8")
-    assert "Fable is reachable only for the `frontier` class" in text
+    assert "Fable 5.2 is not a route tier" in text
 
 
 # -- re-review fixes ---------------------------------------------------------------
@@ -372,3 +409,42 @@ def test_reset_prunes_cache_files_older_than_seven_days(home):
     _prompt(home, IMPLEMENT)
     assert not any(p.exists() for p in old)
     assert fresh.exists() and _state(home) is not None
+
+
+# -- calls that are silent before anything is imported ---------------------------------------------------------------
+
+def _files(home):
+    return {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in (home / ".claude" / "cache" / "cost-router").iterdir()}
+
+
+@pytest.fixture
+def five_minute_cache(monkeypatch):
+    for name in list(os.environ):
+        if name.startswith("CLAUDE_CODE_") or "PROMPT_CACHING" in name:
+            monkeypatch.delenv(name)
+
+
+def test_two_long_commands_at_once_bring_one_note_and_later_ones_change_no_file(home, five_minute_cache):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def long_command(agent):
+        return _tool(home, "Bash", {"command": "make", "timeout": 600_000}, extra={"agent_id": agent})
+
+    for agent in ("a1", "a2", "a3"):
+        with ThreadPoolExecutor(2) as pool:
+            assert sum(out is not None for out in pool.map(long_command, (agent, agent))) == 1
+    before = _files(home)
+    assert [long_command(agent) for agent in ("a1", "a2", "a3")] == [None] * 3
+    assert _files(home) == before
+
+
+def test_a_router_call_in_a_chain_is_no_receipt_and_a_single_one_still_is(home):
+    _prompt(home, IMPLEMENT)
+    _tool(home, "Bash", {"command": "cd /w && python -m routing.route_cli route --goal x"})
+    assert _state(home)["vault_routed"] is False and _state(home)["main_calls"] == 1, "counted like every other call"
+    _prompt(home, "#direct do it")
+    before = _files(home)
+    assert _tool(home, "Bash", {"command": "cd /w && python -m routing.route_cli route --goal x"}) is None
+    assert _files(home) == before
+    assert _tool(home, "Bash", {"command": "python -m routing.route_cli route --goal x"}) is None
+    assert _state(home)["vault_routed"] is True

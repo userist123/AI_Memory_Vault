@@ -1,0 +1,145 @@
+{
+ "schema_version": 1,
+ "id": "analist-juridic",
+ "kind": "skill",
+ "domain": [
+  "legal",
+  "research"
+ ],
+ "task_classes": [
+  "implement",
+  "design",
+  "review",
+  "explore",
+  "summarize",
+  "frontier"
+ ],
+ "triggers": {
+  "ro": [
+   "ce spune legea",
+   "ce prevede legea",
+   "ce zice legea",
+   "analizeaza legea",
+   "analizeaza oug",
+   "ordonanta de urgenta",
+   "e ilegal",
+   "cod civil",
+   "cod penal",
+   "codul muncii",
+   "gdpr",
+   "dosar penal",
+   "in judecata",
+   "sa contest",
+   "contract de munca",
+   "contract de inchiriere"
+  ],
+  "en": [
+   "what does the law say",
+   "legal analysis",
+   "legal memo",
+   "compliance with the law",
+   "is it legal",
+   "gdpr policy",
+   "labor law",
+   "labour code",
+   "romanian law",
+   "eur-lex",
+   "am i entitled",
+   "child support",
+   "lawsuit"
+  ]
+ },
+ "summary": "Romanian and EU law from official texts, with citations.",
+ "run_in": "main",
+ "tier": {
+  "min": "sonnet",
+  "default": "opus",
+  "max": "opus"
+ },
+ "tools": [
+  "WebFetch",
+  "Read"
+ ],
+ "authority": {
+  "write": "scratch",
+  "execute": false,
+  "network": "fetch",
+  "spawn": false
+ },
+ "acceptance": "Legal Memo with citation register; unverified leads apart.",
+ "risk_ceiling": "high",
+ "privacy": "standard",
+ "priority": 80,
+ "uses": [
+  "surse-web"
+ ],
+ "not_for": [
+  "legal advice to third parties"
+ ],
+ "except": [
+  "analizeaza contractul de interfata",
+  "analizeaza contractul api",
+  "mostenirea claselor",
+  "mostenirea in",
+  "am dreptul de scriere",
+  "are dreptul de scriere",
+  "in instanta ec2",
+  "in instanta docker",
+  "amendament",
+  "amendamentul",
+  "datoria tehnica",
+  "datorie tehnica"
+ ],
+ "stems": [
+  "legislati",
+  "juridic",
+  "e legal",
+  "concedi",
+  "chirias",
+  "angajator",
+  "mosten",
+  "prescripti",
+  "s-a prescri",
+  "se prescri",
+  "amenda",
+  "demisi",
+  "impozit",
+  "infractiun",
+  "contraventi",
+  "contestatie la",
+  "contestarea amenz",
+  "pot contesta",
+  "despagub",
+  "testament",
+  "penalitat",
+  "pensie",
+  "pensia",
+  "contractul de munc",
+  "contractul de inchir",
+  "clauzele contractul",
+  "plangere",
+  "autorizatie de constru",
+  "imprumut",
+  "datorie",
+  "datoria",
+  "am voie",
+  "are voie",
+  "am dreptul",
+  "are dreptul",
+  "sunt obligat",
+  "in instanta",
+  "ce pot cere",
+  "my landlord",
+  "my employer",
+  "any rights",
+  "am i allowed",
+  "income tax",
+  "este legal",
+  "gdpr clause",
+  "succesiun",
+  "analizeaza contractul"
+ ],
+ "weak": [
+  "gdpr"
+ ]
+}

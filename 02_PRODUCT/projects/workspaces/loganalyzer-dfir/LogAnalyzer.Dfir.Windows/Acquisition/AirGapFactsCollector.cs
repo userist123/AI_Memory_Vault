@@ -2,9 +2,11 @@ using System.Diagnostics.Eventing.Reader;
 using System.Management;
 using System.Text;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Devices;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -45,26 +47,26 @@ public sealed class AirGapFactsCollector : ICollector
             var sw = System.Diagnostics.Stopwatch.StartNew();
             try { a(); }
             catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or System.Security.SecurityException or IOException or System.Runtime.InteropServices.COMException or InvalidOperationException or EventLogException)
-            { f.Errors.Add($"{what}: {ex.Message}"); }
+            { f.Errors.Add($"{what}: {ErrorText.Of(ex)}"); }
             f.StepMs[what] = sw.ElapsedMilliseconds;
         }
         Try("adaptoare de rețea", () => f.Adapters.AddRange(ReadAdapters()));
-        Try("unități optice și folderul de inscripționare", () => ReadBurn(f.Burn));
+        Try("unități optice și folderul de inscripționare", () => ReadBurn(f.Burn, f.Errors));
         Try("imprimante", () => ReadPrint(f.Print));
-        Try("capturi de ecran și istorice", () => ReadScreen(f.Screen));
+        Try("capturi de ecran și istorice", () => ReadScreen(f.Screen, f.Errors));
         Try("Hyper-V", () => ReadHyperV(f.Virtual));
         Try("WSL", () => ReadWsl(f.Virtual));
         Try("produse de virtualizare", () => ReadHypervisors(f.Virtual));
-        Try("containere", () => ReadContainers(f.Virtual));
+        Try("containere", () => ReadContainers(f.Virtual, f.Errors));
         Try("rețele virtuale", () => ReadVirtualNetworks(f.Virtual));
-        Try("imagini de disc virtual", () => ReadDiskImages(f.Virtual, ct));
+        Try("imagini de disc virtual", () => ReadDiskImages(f.Virtual, f.Errors, ct));
         Try("configurația de pornire (BCD, cere drepturi de administrator)", () => ReadBcd(f.Virtual, elevated, workDir, ct));
         Try("istoricul arhivatoarelor", () => f.Archivers.AddRange(ReadArchivers()));
         Try("litere de unități amovibile", () => f.RemovableLetters.AddRange(ReadRemovableLetters()));
         Try("cameră, microfon, difuzoare", () => f.Hardware.AddRange(ReadHardware()));
         Try("listarea suporturilor amovibile conectate", () => f.MediaListings.AddRange(ReadMediaListings(ct)));
-        Try("folderele Startup", () => f.StartupEntries.AddRange(ReadStartupEntries(ct)));
-        Try("fișierele din Downloads și Desktop", () => f.ProfileFiles.AddRange(ReadProfileFiles(ct)));
+        Try("folderele Startup", () => f.StartupEntries.AddRange(ReadStartupEntries(f.Errors, ct)));
+        Try("fișierele din Downloads și Desktop", () => f.ProfileFiles.AddRange(ReadProfileFiles(f.Errors, ct)));
         Try("profilurile și semnăturile de rețea (NetworkList)", () => ReadNetworkList(f.Network));
         Try("setarea de sondare NCSI", () => ReadNcsi(f.Network));
         Try("jurnalizarea firewall-ului (pfirewall.log)", () => ReadFirewallLogging(f.Network));
@@ -79,6 +81,19 @@ public sealed class AirGapFactsCollector : ICollector
     }
 
     // ---- helpers ----
+
+    /// <summary>
+    /// True when the folder exists on this station. A folder that a profile, a policy or a link takes to another computer is not looked at: Windows would sign in there with the
+    /// account of the collector (R18C-2); it is named in the errors, so it does not read as an empty one.
+    /// </summary>
+    private static bool FolderHere(string dir, List<string> notRead)
+    {
+        if (!Path.IsPathRooted(dir)) return false;   // the account has no such folder
+        var off = StationPath.OffStation(dir);
+        if (off.Length == 0) return Directory.Exists(dir);
+        notRead.Add($"{dir}: {off}: folderul nu a fost deschis");
+        return false;
+    }
 
     internal static string Reg(RegistryKey hive, string key, string name)
     {
@@ -119,12 +134,25 @@ public sealed class AirGapFactsCollector : ICollector
     /// <summary>Deny_Write = 1 is "blocked", any other number is "not blocked", and a value that is missing or unreadable is undetermined (null), never false.</summary>
     public static bool? DenyWriteFromRegistry(int? raw) => raw is { } v ? v == 1 : null;
 
-    private static void ReadBurn(BurnFacts b)
+    /// <summary>A deny policy: true = set, false = the key was read and it is not set, null = it could not be read.</summary>
+    private static bool? DenyPolicy(RegistryKey hive, string key, string name)
+    {
+        try
+        {
+            using var k = hive.OpenSubKey(key);
+            return k?.GetValue(name) is not { } raw ? false : DenyWriteFromRegistry(int.TryParse(Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture), out var v) ? v : null);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { return null; }
+    }
+
+    private static void ReadBurn(BurnFacts b, List<string> notRead)
     {
         const string Pol = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
         b.NoCdBurningMachine = RegInt(Registry.LocalMachine, Pol, "NoCDBurning");
         b.NoCdBurningUser = RegInt(Registry.CurrentUser, Pol, "NoCDBurning");
-        b.CdDvdDenyWrite = DenyWriteFromRegistry(RegInt(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices\{53f56308-b6bf-11d0-94f2-00a0c91efb8b}", "Deny_Write"));
+        const string Storage = @"SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices";
+        b.CdDvdDenyWrite = DenyPolicy(Registry.LocalMachine, Storage + @"\{53f56308-b6bf-11d0-94f2-00a0c91efb8b}", "Deny_Write");
+        b.AllStorageDenied = DenyPolicy(Registry.LocalMachine, Storage, "Deny_All");
         using (var s = new ManagementObjectSearcher("SELECT Name, Drive, Capabilities, CapabilityDescriptions FROM Win32_CDROMDrive"))
             foreach (ManagementObject mo in s.Get())
             {
@@ -148,9 +176,9 @@ public sealed class AirGapFactsCollector : ICollector
         }
         var staging = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Burn", "Burn");
         b.StagingPath = staging;
-        b.StagingFolderExists = Directory.Exists(staging);
+        b.StagingFolderExists = FolderHere(staging, notRead);
         if (b.StagingFolderExists)
-            foreach (var p in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories).Take(MaxFiles))
+            foreach (var p in Directory.EnumerateFiles(staging, "*", StationPath.WithoutLinks).Take(MaxFiles))
             {
                 var fi = new FileInfo(p);
                 b.StagingFiles.Add(new BurnStagingFile { Name = Path.GetRelativePath(staging, p), Size = fi.Length, LastWriteUtc = fi.LastWriteTimeUtc });
@@ -162,7 +190,7 @@ public sealed class AirGapFactsCollector : ICollector
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "ImgBurn", "Log Files"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "ImgBurn", "Log Files"),
         };
-        foreach (var dir in roots.Where(Directory.Exists))
+        foreach (var dir in roots.Where(r => FolderHere(r, notRead)))
             foreach (var p in Directory.EnumerateFiles(dir, "*.log").Concat(Directory.EnumerateFiles(dir, "*.txt")).OrderByDescending(File.GetLastWriteTimeUtc).Take(10))
                 b.ToolLogs.Add(new BurnToolLog { Path = p, LastWriteUtc = File.GetLastWriteTimeUtc(p), Excerpt = LogExcerpt(p) });
     }
@@ -203,26 +231,26 @@ public sealed class AirGapFactsCollector : ICollector
 
     // ---- D9 ----
 
-    private static void ReadScreen(ScreenFacts s)
+    private static void ReadScreen(ScreenFacts s, List<string> notRead)
     {
         var shots = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
-        if (Directory.Exists(shots))
+        if (FolderHere(shots, notRead))
             foreach (var p in Directory.EnumerateFiles(shots).Take(MaxFiles))
                 s.Screenshots.Add(new ScreenFile { Path = p, CreatedUtc = File.GetCreationTimeUtc(p) });
         var pk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages");
-        if (Directory.Exists(pk))
+        if (FolderHere(pk, notRead))
             foreach (var pkg in Directory.EnumerateDirectories(pk).Where(d => Path.GetFileName(d).StartsWith("Microsoft.ScreenSketch", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(d).StartsWith("Microsoft.Windows.SnippingTool", StringComparison.OrdinalIgnoreCase)))
             {
                 var temp = Path.Combine(pkg, "TempState");
-                if (!Directory.Exists(temp)) continue;
-                foreach (var p in Directory.EnumerateFiles(temp, "*", SearchOption.AllDirectories).Take(50))
+                if (!FolderHere(temp, notRead)) continue;
+                foreach (var p in Directory.EnumerateFiles(temp, "*", StationPath.WithoutLinks).Take(50))
                     s.SnippingTraces.Add(new ScreenFile { Path = p, CreatedUtc = File.GetCreationTimeUtc(p) });
             }
         s.ClipboardHistoryUser = RegInt(Registry.CurrentUser, @"Software\Microsoft\Clipboard", "EnableClipboardHistory");
         s.ClipboardHistoryPolicy = RegInt(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "AllowClipboardHistory");
         s.ActivityFeedPolicy = RegInt(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "EnableActivityFeed");
         var cdp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ConnectedDevicesPlatform");
-        s.ActivitiesCachePresent = Directory.Exists(cdp) && Directory.EnumerateFiles(cdp, "ActivitiesCache.db", SearchOption.AllDirectories).Any();
+        s.ActivitiesCachePresent = FolderHere(cdp, notRead) && Directory.EnumerateFiles(cdp, "ActivitiesCache.db", StationPath.WithoutLinks).Any();
     }
 
     // ---- D12 ----
@@ -270,7 +298,7 @@ public sealed class AirGapFactsCollector : ICollector
         [("VBoxNetLwf", "VirtualBox NDIS6 Bridged Networking Driver"), ("VBoxNetFlt", "VirtualBox Bridged Networking Driver"), ("VMnetBridge", "VMware Bridge Protocol")];
     private static readonly string[] VirtualAdapterMarks = ["Hyper-V Virtual Ethernet", "VirtualBox Host-Only", "VMware Virtual Ethernet", "vEthernet"];
 
-    private static void ReadContainers(VirtualFacts v)
+    private static void ReadContainers(VirtualFacts v, List<string> notRead)
     {
         foreach (var path in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
         {
@@ -288,14 +316,14 @@ public sealed class AirGapFactsCollector : ICollector
             if (Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + svc) is { } sk) { sk.Dispose(); v.BridgeDrivers.Add(name); }
         // Windows containers (process or Hyper-V isolation) keep one folder per container with its configuration; the name is in config.v2.json
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Docker", "containers");
-        if (Directory.Exists(root))
+        if (FolderHere(root, notRead))
             foreach (var dir in Directory.EnumerateDirectories(root).Take(50))
             {
                 var name = Path.GetFileName(dir);
                 var cfg = Path.Combine(dir, "config.v2.json");
                 try
                 {
-                    if (File.Exists(cfg) && new FileInfo(cfg).Length < 1_000_000
+                    if (StationPath.OffStation(cfg).Length == 0 && File.Exists(cfg) && new FileInfo(cfg).Length < 1_000_000
                         && System.Text.Json.JsonDocument.Parse(File.ReadAllText(cfg)).RootElement.TryGetProperty("Name", out var nm) && nm.GetString() is { Length: > 0 } s)
                         name = s.TrimStart('/');
                 }
@@ -319,7 +347,7 @@ public sealed class AirGapFactsCollector : ICollector
         foreach (ManagementObject mo in s.Get()) v.VirtualNetworks.Add($"comutator virtual Hyper-V: {mo["ElementName"] as string ?? "(fără nume)"}");
     }
 
-    private static void ReadDiskImages(VirtualFacts v, CancellationToken ct)
+    private static void ReadDiskImages(VirtualFacts v, List<string> notRead, CancellationToken ct)
     {
         var data = ImageExtensions();
         var roots = new List<string>();
@@ -327,12 +355,12 @@ public sealed class AirGapFactsCollector : ICollector
         {
             var r = d.RootDirectory.FullName;
             foreach (var sub in new[] { "VMs", "VM", "Virtual Machines", "Hyper-V", @"ProgramData\Microsoft\Windows\Virtual Hard Disks", @"ProgramData\Microsoft\Windows\Hyper-V", @"Users\Public\Documents\Hyper-V", "VirtualBox VMs" })
-                if (Directory.Exists(Path.Combine(r, sub))) roots.Add(Path.Combine(r, sub));
+                if (FolderHere(Path.Combine(r, sub), notRead)) roots.Add(Path.Combine(r, sub));
             var users = Path.Combine(r, "Users");
             if (Directory.Exists(users))
                 foreach (var u in SafeDirs(users))
                     foreach (var sub in new[] { "Documents", "Desktop", "Downloads", "VirtualBox VMs", "Virtual Machines", ".VirtualBox", "Documents\\Virtual Machines" })
-                        if (Directory.Exists(Path.Combine(u, sub))) roots.Add(Path.Combine(u, sub));
+                        if (FolderHere(Path.Combine(u, sub), notRead)) roots.Add(Path.Combine(u, sub));
             roots.Add(r);   // the root itself, one level only (handled by depth below)
         }
         int scanned = 0;
@@ -362,9 +390,16 @@ public sealed class AirGapFactsCollector : ICollector
             {
                 var name = Path.GetFileName(sub);
                 if (name.Equals("Windows", StringComparison.OrdinalIgnoreCase) || name.Equals("Program Files", StringComparison.OrdinalIgnoreCase) || name.Equals("Program Files (x86)", StringComparison.OrdinalIgnoreCase) || name.Equals("AppData", StringComparison.OrdinalIgnoreCase)) continue;
+                if (IsLink(sub) && !FolderHere(sub, notRead)) continue;
                 Walk(sub, depthLeft - 1);
             }
         }
+    }
+
+    private static bool IsLink(string dir)
+    {
+        try { return (File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }   // cannot be told: looked at part by part
     }
 
     private static IEnumerable<string> ImageExtensions() => new Wp14Data().Channels.DiskImageExtensions;
@@ -472,7 +507,7 @@ public sealed class AirGapFactsCollector : ICollector
     }
 
     /// <summary>The per-user Startup folder of every profile and the common one; shortcuts decoded from their bytes (never resolved by the shell), targets checked with Authenticode.</summary>
-    private static List<StartupEntryFact> ReadStartupEntries(CancellationToken ct)
+    private static List<StartupEntryFact> ReadStartupEntries(List<string> notRead, CancellationToken ct)
     {
         var list = new List<StartupEntryFact>();
         var folders = ProfileDirs().Select(p => (Scope: "utilizator", Profile: Path.GetFileName(p), Dir: Path.Combine(p, @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup"))).ToList();
@@ -480,7 +515,7 @@ public sealed class AirGapFactsCollector : ICollector
         foreach (var (scope, profile, dir) in folders)
         {
             ct.ThrowIfCancellationRequested();
-            if (dir.Length == 0 || !Directory.Exists(dir)) continue;
+            if (dir.Length == 0 || !FolderHere(dir, notRead)) continue;
             IEnumerable<FileInfo> files;
             try { files = new DirectoryInfo(dir).EnumerateFiles().Take(MaxStartupPerFolder).ToList(); }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { continue; }
@@ -491,15 +526,24 @@ public sealed class AirGapFactsCollector : ICollector
                     Scope = scope, Profile = profile, Path = fi.FullName, Size = fi.Length,
                     CreatedUtc = new DateTimeOffset(fi.CreationTimeUtc, TimeSpan.Zero), LastWriteUtc = new DateTimeOffset(fi.LastWriteTimeUtc, TimeSpan.Zero),
                 };
-                if (fi.Extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase) && fi.Length is > 0 and <= 1024 * 1024)
+                // what is opened for the signature: the target of the shortcut (a text any user can write), or the entry itself
+                var signTarget = fi.FullName;
+                if (fi.Extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase) && fi.Length is > 0 and <= 1024 * 1024 && StationPath.OffStation(fi.FullName).Length == 0)
                     try
                     {
                         var link = LogAnalyzer.Dfir.FileSystem.LnkParser.Decode(File.ReadAllBytes(fi.FullName));
                         e.LnkTarget = link.Target; e.LnkArguments = link.Arguments;
+                        if (e.LnkTarget.Length > 0) signTarget = Environment.ExpandEnvironmentVariables(e.LnkTarget);
+                        if (link.TargetSource == "RelativePath") signTarget = Path.GetFullPath(signTarget, dir);   // written from the shortcut's own folder
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or IndexOutOfRangeException) { }
-                var signTarget = e.LnkTarget.Length > 0 ? Environment.ExpandEnvironmentVariables(e.LnkTarget) : fi.FullName;
-                if (!fi.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase) && File.Exists(signTarget))
+                // on a share it is not even looked for: Windows would sign in there with the administrator's account (R18C-2); TargetSigned stays null (not checked)
+                var notOpened = StationPath.WhyNotOpened(signTarget);
+                if (notOpened.Length > 0)
+                {
+                    if (StartupRules.IsExecutable(signTarget) || StartupRules.IsScript(signTarget)) notRead.Add($"Startup {fi.FullName}: {signTarget}: {notOpened}");
+                }
+                else if (!fi.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase) && File.Exists(signTarget))
                     try { var s = Native.Authenticode.Verify(signTarget); e.TargetSigned = s.IsSigned && s.IsValid; }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
                 list.Add(e);
@@ -509,7 +553,7 @@ public sealed class AirGapFactsCollector : ICollector
     }
 
     /// <summary>Top-level files of every profile's Downloads and Desktop (names, sizes, times; SHA-256 up to <see cref="ProfileHashMaxBytes"/>), at most <see cref="MaxProfileFiles"/> files in total.</summary>
-    private static List<ProfileFileFact> ReadProfileFiles(CancellationToken ct)
+    private static List<ProfileFileFact> ReadProfileFiles(List<string> notRead, CancellationToken ct)
     {
         var list = new List<ProfileFileFact>();
         long hashedBytes = 0;
@@ -518,7 +562,7 @@ public sealed class AirGapFactsCollector : ICollector
             {
                 ct.ThrowIfCancellationRequested();
                 var dir = Path.Combine(p, folder);
-                if (!Directory.Exists(dir)) continue;
+                if (!FolderHere(dir, notRead)) continue;
                 List<FileInfo> files;
                 try { files = new DirectoryInfo(dir).EnumerateFiles().Where(f => !f.Attributes.HasFlag(FileAttributes.ReparsePoint)).Take(MaxProfileFiles - list.Count).ToList(); }
                 catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { continue; }
@@ -595,14 +639,18 @@ public sealed class AirGapFactsCollector : ICollector
         n.NcsiPolicyNoActiveProbe = RegInt(Registry.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\NetworkConnectivityStatusIndicator", "NoActiveProbe");
     }
 
-    /// <summary>Firewall logging per profile: the policy value wins over the local one; the default log is %SystemRoot%\System32\LogFiles\Firewall\pfirewall.log.</summary>
+    /// <summary>
+    /// Firewall logging per profile: the policy value wins over the local one (for a private network the policy is in PrivateProfile, or in StandardProfile, the key of the old
+    /// administrative template); the default log is %SystemRoot%\System32\LogFiles\Firewall\pfirewall.log.
+    /// </summary>
     public static void ReadFirewallLogging(NetworkEvidenceFacts n)
     {
         n.FirewallRead = true;
-        foreach (var (profile, local, policy) in new[] { ("Domain", "DomainProfile", "DomainProfile"), ("Private", "StandardProfile", "PrivateProfile"), ("Public", "PublicProfile", "PublicProfile") })
+        foreach (var (profile, local, policies) in new (string, string, string[])[]
+                 { ("Domain", "DomainProfile", ["DomainProfile"]), ("Private", "StandardProfile", ["PrivateProfile", "StandardProfile"]), ("Public", "PublicProfile", ["PublicProfile"]) })
         {
             string L(string name) => Reg(Registry.LocalMachine, $@"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\{local}\Logging", name);
-            string P(string name) => Reg(Registry.LocalMachine, $@"SOFTWARE\Policies\Microsoft\WindowsFirewall\{policy}\Logging", name);
+            string P(string name) => policies.Select(key => Reg(Registry.LocalMachine, $@"SOFTWARE\Policies\Microsoft\WindowsFirewall\{key}\Logging", name)).FirstOrDefault(v => v.Length > 0) ?? "";
             string V(string name) => P(name) is { Length: > 0 } pv ? pv : L(name);
             var path = V("LogFilePath") is { Length: > 0 } lp ? lp : @"%systemroot%\system32\LogFiles\Firewall\pfirewall.log";
             path = Environment.ExpandEnvironmentVariables(path);
@@ -660,7 +708,7 @@ public sealed class AirGapFactsCollector : ICollector
                 using var oldest = reader.ReadEvent();
                 e.OldestRecordNumber = oldest?.RecordId;
             }
-            catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or InvalidOperationException) { e.Error = ex.Message; }
+            catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or InvalidOperationException) { e.Error = ErrorText.Of(ex); }
             yield return e;
         }
     }

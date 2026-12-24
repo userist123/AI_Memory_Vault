@@ -17,6 +17,21 @@ public static class CheckIds
     public const string Contradictions = "CONTRADICTIONS";
     public const string MissingEvidence = "MISSING_EVIDENCE";
     public const string AiClaims = "AI_CLAIMS";
+
+    /// <summary>The name a reader sees; the id stays in verification.json and in the tests.</summary>
+    public static string Romanian(string id) => id switch
+    {
+        Unsupported => "Probe lipsă",
+        Provenance => "Proveniență",
+        Dependencies => "Dependențe",
+        Sufficiency => "Suficiența probelor",
+        Temporal => "Ordinea în timp",
+        Graph => "Graful probelor",
+        Contradictions => "Contradicții",
+        MissingEvidence => "Probe așteptate",
+        AiClaims => "Afirmații AI",
+        _ => id,
+    };
 }
 
 /// <summary>What one check found. <see cref="Info"/> never changes a verdict; <see cref="Unknown"/> means the check could not be completed.</summary>
@@ -54,7 +69,7 @@ public sealed class FindingVerdict
     public List<string> EvidenceKinds { get; set; } = [];
 
     /// <summary>One line per check for the finding card („Verifică”): the stable check id, the outcome in Romanian, and the check's own reason.</summary>
-    public IReadOnlyList<string> CheckLines() => Checks.Select(c => $"{c.CheckId}: {OutcomeText(c.Outcome)} — {c.Reason}").ToList();
+    public IReadOnlyList<string> CheckLines() => Checks.Select(c => $"{CheckIds.Romanian(c.CheckId)}: {OutcomeText(c.Outcome)} — {c.Reason}").ToList();
 
     public static string OutcomeText(CheckOutcome o) => o switch
     {
@@ -81,7 +96,7 @@ public sealed class AiStatementVerdict
 /// <summary>Analysis/verification.json.</summary>
 public sealed class VerificationReport
 {
-    public const string VerifierId = "LogAnalyzer.Verification/1.0";
+    public const string VerifierId = "LogAnalyzer.Verification/1.1";
     public const string FileName = "verification.json";
     public const string RelativePath = "Analysis/verification.json";
 
@@ -108,7 +123,7 @@ public sealed class VerificationReport
 
     public const string LimitsText =
         "Verificare automată deterministă, rulată de aceeași aplicație (modul separat, fără apeluri către cod producător). " +
-        "Nu este o verificare externă sau umană. VERIFIED înseamnă doar: dovezi suficiente, intacte și consecvente, din cel puțin două tipuri de artefact; " +
+        "Nu este o verificare externă sau umană. VERIFIED înseamnă doar: dovezi suficiente, intacte și consecvente, din cel puțin două surse independente care arată același fapt despre același obiect, de pe aceeași stație; " +
         "nu înseamnă că activitatea descrisă este dovedită în sens juridic. Lipsa unei contradicții nu dovedește că nu există.";
 
     public static string Name(StandardState s) => s.ToSpec();

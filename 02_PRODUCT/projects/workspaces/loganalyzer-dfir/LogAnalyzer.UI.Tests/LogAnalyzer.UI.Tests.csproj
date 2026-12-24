@@ -11,8 +11,8 @@
     <PackageReference Include="xunit" Version="[2.9.3]" />
     <PackageReference Include="xunit.runner.visualstudio" Version="[2.8.2]" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.0" />
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.10" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
+    <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.8.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.10" />
   </ItemGroup>
   <ItemGroup>
@@ -20,6 +20,10 @@
     <ProjectReference Include="..\LogAnalyzer.Infrastructure\LogAnalyzer.Infrastructure.csproj" />
     <ProjectReference Include="..\LogAnalyzer.Connectors\LogAnalyzer.Connectors.csproj" />
     <ProjectReference Include="..\LogAnalyzer.Response\LogAnalyzer.Response.csproj" />
-    <Compile Include="..\Services\*.cs" Link="Services\%(Filename)%(Extension)" />
+    <!-- The application project needs Windows to run, so its plain services are compiled here from the files the application ships. -->
+    <Compile Include="..\LogAnalyzer.App\Services\ChainOfCustodyService.cs;..\LogAnalyzer.App\Services\EvidenceIntakeService.cs;..\LogAnalyzer.App\Services\SecurePathService.cs"
+             Link="Services\%(Filename)%(Extension)" />
+    <!-- The clock that counts the work of a test, not its waiting. -->
+    <Compile Include="..\LogAnalyzer.Dfir.Tests\WorkClock.cs" Link="WorkClock.cs" />
   </ItemGroup>
 </Project>

@@ -53,6 +53,8 @@ public static partial class Wp14Rules
         Media(c, found);
         MediaUsageFindings(c, found);
         DeletedTraceFindings(c, found);
+        UsnJournalDeletedFindings(c, found);   // fsutil usn deletejournal / createjournal in 4688, Sysmon 1, PowerShell 4104
+        TimestompFindings(c, found);      // NTFS-TIMESTOMP: $MFT + USN (calibrated on a real volume)
         HistoryFindings(c, found);        // E1: every source, earliest evidence first
         AfterConnectFindings(c, found);   // E5: what followed each connection (linked to the medium's findings above)
         Optical(c, found);
@@ -61,8 +63,9 @@ public static partial class Wp14Rules
         Channels(c, found);
         PayloadFindings(c, found);        // P1: shortcuts and hidden folders on media, execution from media, Startup folder, Run-dialog commands
         ClassifiedFindings(c, found);     // classified folders: accesses and exits against the transfer register
+        DisguisedNameFindings(c, found);   // EXEC-DISGUISED-NAME: a program named as a document or picture
         UserActivityFindings(c, found);   // E7: ShellBags / RecentDocs / Office MRU / Recycle Bin against the classified folders and removable volumes
-        return found;
+        return c.Stations.Place(found, events);
     }
 
     internal sealed class Ctx(IReadOnlyList<TimelineEvent> events, Func<string> nextId, Wp14Input input, Wp14Data data)
@@ -73,6 +76,11 @@ public static partial class Wp14Rules
         public CaseScope Scope => Input.Scope;
         public Wp14Data Data { get; } = data;
         public AirGapFacts? Facts => Input.Facts;
+        private RecordStations? _stations;
+        /// <summary>The computers of the records: a medium is named for a program, a command or a file only when both are of the same one.</summary>
+        public RecordStations Stations => _stations ??= new(Events);
+        private StationMedia? _sticks;
+        public StationMedia Sticks => _sticks ??= new(Events, Stations);
         /// <summary>True when the time is inside the case period (an open end is open); an unknown time is not inside.</summary>
         public bool InPeriod(DateTimeOffset? t) => t is { } x && (Scope.PeriodFromUtc is not { } a || x >= a) && (Scope.PeriodToUtc is not { } b || x <= b);
         public bool Classified => Scope.Classification == ClassificationLevel.Classified;

@@ -140,7 +140,7 @@ public sealed class ClassifiedStationTests
         var f = Station();
         f.Logs.Add(File4663(Now.AddHours(-2), @"D:\Clasificat\plan.docx", "0x1", "0x1"));
         f.Logs.Add(File4663(Now.AddHours(-2).AddMinutes(1), @"E:\plan.docx", "0x2", "0x2"));
-        var when = TimeZoneInfo.ConvertTime(Now.AddHours(-2), TimeZoneInfo.Local).ToString("yyyy-MM-dd HH:mm");
+        var when = TimeZoneInfo.ConvertTime(Now.AddHours(-2), LogAnalyzer.Dfir.Language.StationClock.Romania).ToString("yyyy-MM-dd HH:mm");
         f.Transfers = new TransferRegister { Rows = [new TransferRow { RegistrationNumber = "TR-2026-0001", DateTime = when, Direction = "ieșire", Content = "plan.docx", Person = "ion", MediumSerial = "AA11", Approver = "sef" }] };
         f.Logs.Add(new LogFact("Microsoft-Windows-Partition/Diagnostic", 1006, Now.AddHours(-2).AddMinutes(-5), 1, "",
             new Dictionary<string, string> { ["SerialNumber"] = "AA11", ["Capacity"] = "16000000000", ["BusType"] = "7" }));

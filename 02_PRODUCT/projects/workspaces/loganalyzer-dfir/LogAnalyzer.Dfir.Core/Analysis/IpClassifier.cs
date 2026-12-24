@@ -36,5 +36,9 @@ public static class IpClassifier
         return IpScope.External;
     }
 
-    public static bool IsExternal(string text) => Classify(text) == IpScope.External;
+    /// <summary>
+    /// An address outside the networks of a building. The ranges kept for documentation (203.0.113.0/24, 2001:db8::/32 …) count too: no network uses them inside, so a rule about an
+    /// outside address works on the demonstration case as on a real one. <see cref="Classify"/> still tells them apart.
+    /// </summary>
+    public static bool IsExternal(string text) => Classify(text) is IpScope.External or IpScope.Documentation;
 }

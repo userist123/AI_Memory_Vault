@@ -11,23 +11,28 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
-            <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="Izolare procese suspecte" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                <TextBlock Text="Taie accesul la rețea doar programului suspect (nu întregului PC), îl scanează și păstrează totul în incident, cu export PDF."
-                           FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+        <!-- lab VM 2026-11-07 (1024 px): in a DockPanel the long subtitle did not wrap and pushed „Caută procese suspecte” out of the window -->
+        <StackPanel Grid.Row="0">
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                <TextBlock Style="{StaticResource PageTitleStyle}" Text="Izolare procese suspecte"/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Taie accesul la rețea doar programului suspect (nu întregului PC), îl scanează și păstrează totul în incident, cu export PDF."
+/>
             </StackPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
                 <CheckBox Content="Izolare automată (încredere mare)" IsChecked="{Binding AutoContainEnabled}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,16,0"
-                          ToolTip="La fiecare minut: programele nesemnate, din locații în care orice utilizator poate scrie și cu conexiuni în Internet sunt izolate de rețea automat (nu sunt suspendate)."/>
+                          ToolTip="La fiecare minut: programele nesemnate, din locații în care se poate scrie fără drepturi de administrator și cu conexiuni în Internet sunt izolate de rețea automat (nu sunt suspendate)."/>
                 <Button Content="Caută procese suspecte" Command="{Binding ScanSuspectsCommand}" Style="{StaticResource AccentButtonStyle}"/>
             </StackPanel>
-        </DockPanel>
+        </Grid>
+            <Border Style="{StaticResource PageRuleStyle}"/>
+        </StackPanel>
 
         <!-- Warnings: admin rights, audit of blocked connections -->
         <StackPanel Grid.Row="1" Margin="0,0,0,12">
@@ -41,11 +46,21 @@
             </DockPanel>
         </StackPanel>
 
-        <Grid Grid.Row="2" ctrl:PageFill.MinHeight="440">
+        <!-- the answer of the last button, a refusal too: above the tables, where it is seen (T11-26) -->
+        <StackPanel Grid.Row="2" Margin="0,0,0,12">
+            <DockPanel>
+                <ProgressBar DockPanel.Dock="Left" Width="120" Height="6" IsIndeterminate="True" Margin="0,0,10,0" VerticalAlignment="Center"
+                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+                <TextBlock Text="{Binding Status}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
+            <TextBlock Text="{Binding CaseRoot, StringFormat='Caz: {0}'}" Foreground="{StaticResource TextMutedBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Grid Grid.Row="3" ctrl:PageFill.MinHeight="440">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.05*"/>
-                <ColumnDefinition Width="12"/>
                 <ColumnDefinition Width="1.3*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="1.15*"/>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="1*"/>
@@ -60,23 +75,27 @@
                         <TextBlock Text="Procese de verificat" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <TextBlock Text="{Binding Suspects.Count, StringFormat='  ({0})'}" Foreground="{StaticResource TextSecondaryBrush}"/>
                     </DockPanel>
-                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" LastChildFill="False">
-                        <CheckBox DockPanel.Dock="Left" Content="Suspendă și procesul" IsChecked="{Binding SuspendOnContain}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                        <Button DockPanel.Dock="Right" Content="Izolează și scanează" Command="{Binding ContainSelectedCommand}" Style="{StaticResource DangerButtonStyle}"/>
-                        <Button DockPanel.Dock="Right" Content="E de încredere" Command="{Binding TrustSelectedCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"
+                    <!-- wraps, so no button is cut at the smallest window size -->
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <CheckBox Content="Suspendă și procesul" IsChecked="{Binding SuspendOnContain}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Button Content="E de încredere" Command="{Binding TrustSelectedCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"
                                 ToolTip="Programul (după SHA-256) nu va mai fi izolat automat"/>
-                    </DockPanel>
-                    <DataGrid ItemsSource="{Binding Suspects}" SelectedItem="{Binding SelectedSuspect}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                        <Button Content="Izolează și scanează" Command="{Binding ContainSelectedCommand}" Style="{StaticResource DangerButtonStyle}"/>
+                    </WrapPanel>
+                    <Grid>
+                    <DataGrid AutomationProperties.Name="Procese de verificat" ItemsSource="{Binding Suspects}" SelectedItem="{Binding SelectedSuspect}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Header="Încredere mare" Binding="{Binding HighConfidence}" Width="Auto"/>
-                            <DataGridCheckBoxColumn Header="Aprobat" Binding="{Binding Trusted}" Width="Auto"/>
-                            <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="Auto"/>
-                            <DataGridTextColumn Header="Proces" Binding="{Binding Name}" Width="Auto"/>
-                            <DataGridTextColumn Header="Motive" Binding="{Binding Reasons, Converter={x:Static local:JoinConverter.Instance}}" Width="2*"/>
-                            <DataGridTextColumn Header="Conexiuni Internet" Binding="{Binding RemoteEndpoints, Converter={x:Static local:JoinConverter.Instance}}" Width="1.5*"/>
-                            <DataGridTextColumn Header="Cale" Binding="{Binding Path}" Width="2*"/>
+                            <DataGridCheckBoxColumn Header="Încredere mare" Binding="{Binding HighConfidence}" Width="Auto" MinWidth="105"/>
+                            <DataGridCheckBoxColumn Header="Aprobat" Binding="{Binding Trusted}" Width="Auto" MinWidth="70"/>
+                            <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="Auto" MinWidth="50" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Proces" Binding="{Binding Name}" Width="90" MinWidth="80" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Motive" Binding="{Binding Reasons, Converter={x:Static local:JoinConverter.Instance}}" Width="2*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Conexiuni externe" Binding="{Binding RemoteEndpoints, Converter={x:Static local:JoinConverter.Instance}}" Width="1.5*" MinWidth="130" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Cale" Binding="{Binding Path}" Width="2*" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                        <TextBlock Tag="{Binding Suspects.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="{Binding SuspectsHint}"/>
+                    </Grid>
                 </DockPanel>
             </Border>
 
@@ -89,42 +108,42 @@
                     </DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Button DockPanel.Dock="Right" Content="Izolează program…" Command="{Binding ContainManualCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="8,0,0,0"/>
-                        <TextBox Text="{Binding ManualProgramPath, UpdateSourceTrigger=PropertyChanged}" ToolTip="Calea unui program de izolat (sau lăsați gol și alegeți fișierul)"/>
+                        <Grid>
+                            <TextBox x:Name="ManualProgramBox" Text="{Binding ManualProgramPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Calea programului de izolat" ToolTip="Calea unui program de izolat (sau lăsați gol și alegeți fișierul)"/>
+                            <TextBlock Text="Calea programului (gol = alegeți fișierul)" Tag="{Binding Text, ElementName=ManualProgramBox}" Style="{StaticResource InputHintStyle}"/>
+                        </Grid>
                     </DockPanel>
-                    <DataGrid ItemsSource="{Binding Incidents}" SelectedItem="{Binding SelectedIncident}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                    <Grid>
+                    <DataGrid AutomationProperties.Name="Incidente" ItemsSource="{Binding Incidents}" SelectedItem="{Binding SelectedIncident}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Incident" Binding="{Binding IncidentId}" Width="Auto"/>
-                            <DataGridTextColumn Header="Stare" Binding="{Binding StateText}" Width="Auto"/>
-                            <DataGridTextColumn Header="Creat (UTC)" Binding="{Binding CreatedUtc, StringFormat='yyyy-MM-dd HH:mm'}" Width="Auto"/>
-                            <DataGridTextColumn Header="Program" Binding="{Binding ProgramPath}" Width="*"/>
+                            <DataGridTextColumn Header="Incident" Binding="{Binding IncidentId}" Width="Auto" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Stare" Binding="{Binding StateDisplay}" Width="110" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="{local:ClockHeader Creat}" Binding="{local:TableTime CreatedUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="CreatedUtc" Width="Auto" MinWidth="120" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Program" Binding="{Binding ProgramPath}" Width="*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                        <TextBlock Tag="{Binding Incidents.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                                   Text="Niciun incident în caz. Un incident apare aici după ce izolați un program: alegeți-l în „Procese de verificat” și apăsați „Izolează și scanează” sau apăsați „Izolează program…”."/>
+                    </Grid>
                 </DockPanel>
             </Border>
 
             <!-- Incident detail -->
             <Border Grid.Row="0" Grid.RowSpan="3" Grid.Column="2" Style="{StaticResource ObsidianCardStyle}">
                 <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" LastChildFill="False">
-                        <TextBlock DockPanel.Dock="Left" Text="Detalii incident" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                        <Button DockPanel.Dock="Right" Content="Export PDF" Command="{Binding ExportPdfCommand}" Style="{StaticResource AccentButtonStyle}" Margin="6,0,0,0"/>
-                        <Button DockPanel.Dock="Right" Content="Ridică izolarea" Command="{Binding ReleaseCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="6,0,0,0"/>
-                        <Button DockPanel.Dock="Right" Content="Reîmprospătează încercările blocate" Command="{Binding RefreshBlockedCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="6,0,0,0"/>
-                        <Button DockPanel.Dock="Right" Content="Folder" Command="{Binding OpenIncidentFolderCommand}" Style="{StaticResource OutlineButtonStyle}"/>
-                    </DockPanel>
-                    <TextBox Text="{Binding IncidentDetail, Mode=OneWay}" IsReadOnly="True" TextWrapping="NoWrap" FontFamily="Consolas" FontSize="11.5"
+                    <!-- lab 2026-11-07: at 1024 px „Reîmprospătează încercările blocate” was cut to „Reîmp”; the buttons now wrap under the title -->
+                    <TextBlock DockPanel.Dock="Top" Text="Detalii incident" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6"/>
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button Content="Folder" Command="{Binding OpenIncidentFolderCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,6"/>
+                        <Button Content="Reîmprospătează încercările blocate" Command="{Binding RefreshBlockedCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,6"/>
+                        <Button Content="Ridică izolarea" Command="{Binding ReleaseCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,6"/>
+                        <Button Content="Export PDF" Command="{Binding ExportPdfCommand}" Margin="0,0,0,6"/>
+                    </WrapPanel>
+                    <TextBox AutomationProperties.Name="Detaliile incidentului" Text="{Binding IncidentDetail, Mode=OneWay}" IsReadOnly="True" TextWrapping="NoWrap" FontFamily="Consolas" FontSize="{StaticResource FontSizeMetadata}"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" AcceptsReturn="True"
                              Background="{StaticResource Surface2Brush}" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0"/>
                 </DockPanel>
             </Border>
         </Grid>
-
-        <!-- Status -->
-        <DockPanel Grid.Row="3" Margin="0,10,0,0">
-            <ProgressBar DockPanel.Dock="Left" Width="120" Height="6" IsIndeterminate="True" Margin="0,0,10,0" VerticalAlignment="Center"
-                         Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
-            <TextBlock DockPanel.Dock="Right" Text="{Binding CaseRoot, StringFormat='Caz: {0}'}" Foreground="{StaticResource TextMutedBrush}" FontSize="10.5"/>
-            <TextBlock Text="{Binding Status}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-        </DockPanel>
     </Grid>
 </UserControl>

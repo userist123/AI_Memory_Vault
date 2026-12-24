@@ -1,0 +1,90 @@
+{
+  "skill": "skill:analist-juridic",
+  "should": [
+    "Este legal să filmez angajații la birou? Verifică ce spune legea",
+    "ce prevede legea despre concedierea în perioada de probă",
+    "analizeaza legea 190/2018 si spune-mi daca ma obliga GDPR la camere video",
+    "Codul muncii: are dreptul angajatorul sa-mi retina din salariu fara acordul meu?",
+    "vreau o analiza juridica a contractului de inchiriere conform legii in vigoare",
+    "Is it legal in Romania to record a phone call with a client? legal analysis please",
+    "Can a Romanian employer fire me during my probation period without giving a reason? I need the legal basis.",
+    "check compliance with the law for our newsletter consent, GDPR and ePrivacy",
+    "gaseste decizia CCR privind pensiile speciale si forma in vigoare a legii",
+    "ce zice legea despre taxa pe lux la masini",
+    "Chiriasul nu a platit trei luni. Pot sa-l evacuez direct sau trebuie sa merg in instanta? Vreau o analiza bazata pe textul legii.",
+    "Am primit o somatie de la ANAF. Ce drepturi am si in cat timp pot contesta, conform legislatiei in vigoare?",
+    "Analizeaza juridic acest document Word si spune-mi daca clauza de neconcurenta e legala",
+    "Analizeaza juridic contractul din documentul Word atasat: e legal sa-mi taie salariul?",
+    "cât timp am să contest o decizie de concediere",
+    "fă-mi un memo juridic despre clauza penală",
+    "ce prescripție are o datorie la bancă",
+    "Am primit azi decizia de concediere. Până când o pot contesta și unde?",
+    "Am primit acum două săptămâni o amendă de circulație. O mai pot contesta?",
+    "Proprietarul îmi cere să plec în 5 zile, contractul e pe un an. Are voie?",
+    "Pot să înregistrez o discuție cu șeful meu și s-o folosesc în instanță?",
+    "O firmă îmi păstrează CV-ul de 3 ani. Ce pot cere?",
+    "Un recuperator îmi cere o datorie din 2021. S-a prescris?"
+  ],
+  "should_not": [
+    "fa-mi un raport despre vanzarile din noiembrie in Excel",
+    "cauta pe internet cel mai bun laptop de gaming sub 5000 lei",
+    "scrie o cerere catre primarie pentru un certificat de urbanism",
+    "make me a landing page for my law firm",
+    "testeaza aplicatia dupa ultima versiune si da-mi PASS/FAIL",
+    "legal pad style notebook design for the app, make the UI nicer",
+    "ask Codex for a second opinion on this function",
+    "Am dreptul de scriere în folderul proiect? verifică",
+    "repară testul de login",
+    "explică-mi moștenirea claselor în Python",
+    "contractul API-ului s-a schimbat, actualizează clientul",
+    "procesul blochează portul 8080, oprește-l",
+    "fă un tabel cu amenzile din joc și punctajul echipei",
+    "verifică dacă userul are dreptul de scriere în folder"
+  ],
+  "ambiguous": [
+    {
+      "prompt": "Ce spune legea despre garantia la produse si cauta pe internet articolul exact din OUG 140/2021",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Cerceteaza pe net ce prevede legea despre munca la negru",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Ce spune legea despre garanția la produse? Caută pe internet articolul exact",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Cercetează pe net ce prevede legea despre munca la negru",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Ce prevede Codul muncii despre preaviz? caută pe net textul",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Caută pe internet dacă e legal să subînchiriez apartamentul",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Am dreptul la concediu medical plătit? verifică pe net legislația",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Caută pe internet ce scrie legea privind protecția consumatorului la retur",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Am voie să filmez angajații la birou? Caută pe net ce zice legislația despre asta",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "Poate proprietarul să-mi mărească chiria oricând? Verifică pe internet ce prevede legea.",
+      "winner": "skill:analist-juridic"
+    },
+    {
+      "prompt": "what the law says about drones in Romania, search the web",
+      "winner": "skill:analist-juridic"
+    }
+  ]
+}

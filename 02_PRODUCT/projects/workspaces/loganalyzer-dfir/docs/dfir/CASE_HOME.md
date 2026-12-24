@@ -16,7 +16,8 @@
   `MarkDisposed`, `SetLegalHold`, `SetRetention` să refuze; auditul și reverificarea rămân posibile. Motivele sunt în `LoadedCase.ReadOnlyReasons` și în auditul `case.opened_readonly`.
   Un caz „Legacy” sau „Unverified” NU devine doar pentru citire, dar pagina Acasă îl arată ca încredere limitată.
 - **Ce nu se reconstruiește (spus în `LoadedCase.Notes`, niciodată ascuns).** Cronologia vine din `timeline.csv`, care nu poartă câmpurile specifice parserelor (`Fields`, `Hash`, `Task`...).
-  Golurile adăugate de pipeline după scrierea `findings.json` (reguli neîncărcate, fișiere nescanate de YARA), detecțiile, regulile, graful și verificările anti-forensics nu sunt reîncărcate.
+  Fișierele opționale din `Analysis/` (detecții, reguli, graf, identități, verificările de ascundere a urmelor, cronologia politicilor) se citesc numai dacă lanțul de custodie le are, neschimbate;
+  celelalte sunt numite într-o notă, cu motivul. O analiză întreruptă apare ca eșuată, nu ca „în lucru”. Un caz închis apare redeschis numai dacă ambele jurnale (flux de lucru și audit), întregi, arată redeschiderea.
   Un caz fără `findings.json` se încarcă ca „analiza nu a fost rulată” (stare NOT_STARTED), nu ca „fără constatări”.
 - **Cazuri recente.** `RecentCases` (implicit `%LOCALAPPDATA%\LogAnalyzer\recent_cases.json`, per utilizator) ține calea, titlul, ultima deschidere și starea. Un folder care nu mai există apare
   „LIPSĂ (folderul nu mai există)” și rămâne în listă până îl elimină operatorul. Un caz refuzat nu se memorează.
@@ -24,7 +25,7 @@
 ## 2. Matricea de acoperire (U21)
 
 Un rând pe familie de artefacte: jurnale EVTX, Prefetch, Amcache, ShimCache, BAM, SRUM, hive-uri (NTUSER, SOFTWARE), servicii, USN, LNK/Jump Lists, USB, profiluri de rețea, captură de rețea,
-browser, sarcini programate, starea live. Fiecare rând: stare, motiv, starea parserului (VALIDATED / TESTED / EXPERIMENTAL din descriptor, sau „fără parser”).
+browser, activități planificate, starea live. Fiecare rând: stare, motiv, starea parserului (VALIDATED / TESTED / EXPERIMENTAL din descriptor, sau „fără parser”).
 
 | Stare | Regula |
 |---|---|

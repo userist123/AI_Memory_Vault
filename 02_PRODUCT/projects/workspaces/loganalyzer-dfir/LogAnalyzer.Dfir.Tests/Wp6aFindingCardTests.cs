@@ -167,7 +167,8 @@ public class Wp6aFindingCardTests
         var (f, ctx) = Fixture();
         f.Verification = new FindingVerification(StandardState.Supported, "Două tipuri de artefact concordă.", "LogAnalyzer.Verification/1.0", T0);
         var w = WhyExplainer.Build(f, ctx, verificationChecks: ["PROVENANCE: trecut — hash-uri intacte"]);
-        Assert.Contains("Susținută de o singură sursă", w.Verification);
+        Assert.Contains("Susținută", w.Verification);
+        Assert.DoesNotContain("o singură sursă", w.Verification);   // the state is also given to a finding with two sources that show two facts
         Assert.Contains("Două tipuri de artefact concordă.", w.Verification);
         Assert.Contains(w.VerificationChecks, c => c.Contains("PROVENANCE"));
     }
@@ -252,6 +253,19 @@ public class Wp6aFindingCardTests
         foreach (var heading in new[] { "CE ȘTIM", "CE SUSPECTĂM", "CE NU PUTEM DEMONSTRA" }) Assert.Contains(heading, src);
     }
 
+    /// <summary>T13-7: the card sent the reader to „Probe lipsă”, a section that does not exist, at every limitation.</summary>
+    [Fact]
+    public void The_finding_card_sends_to_a_section_that_exists_and_says_it_once()
+    {
+        var f = new Finding { FindingId = "F-1", RuleId = "X", Title = "constatare", Description = "d", Limitations = ["Nu arată cine a folosit programul.", "sursă lipsă: SRUM, nu a fost colectat", "Nu arată ce fișiere au fost copiate."] };
+        var limits = KnowThinkDontKnow.Build(f, EvidenceContext.Empty).DontKnow.Where(s => s.Basis.StartsWith("limita metodei", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, limits.Count);
+        Assert.DoesNotContain(limits, s => s.Basis.Contains("Probe lipsă", StringComparison.Ordinal));
+        Assert.Contains("„Surse lipsă sau incomplete”", Assert.Single(limits, s => s.Basis.Contains('„')).Basis);
+        // the name is the one the application shows
+        Assert.Contains("Surse lipsă sau incomplete", File.ReadAllText(Path.Combine(Wp6aXamlTests.AppDir(), "Views", "InvestigationView.xaml")));
+    }
+
     // ---- U4 finding card -------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -317,8 +331,8 @@ public class Wp6aFindingCardTests
             ],
         };
         Assert.Equal(
-            ["PROVENANCE: trecut — hash-uri intacte", "CONTRADICTIONS: eșuat — o probă contrazice", "TEMPORAL: necunoscut — ora nu este cunoscută",
-             "GRAPH: nu se aplică — fără graf", "SUFFICIENCY: informativ — două tipuri de artefact"],
+            ["Proveniență: trecut — hash-uri intacte", "Contradicții: eșuat — o probă contrazice", "Ordinea în timp: necunoscut — ora nu este cunoscută",
+             "Graful probelor: nu se aplică — fără graf", "Suficiența probelor: informativ — două tipuri de artefact"],
             v.CheckLines());
     }
 }

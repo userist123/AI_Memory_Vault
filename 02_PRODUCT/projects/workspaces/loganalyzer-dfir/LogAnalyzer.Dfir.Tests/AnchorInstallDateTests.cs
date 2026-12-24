@@ -44,6 +44,30 @@ public sealed class AnchorInstallDateTests : IDisposable
 
     private ControlCheck A16(StationFacts f) => Assert.Single(ControlEvaluator.Evaluate(f).Checks, c => c.Id == "A16");
 
+    /// <summary>V12: an earlier audit that vanished is said by A16, and it never hides the reinitialised chain.</summary>
+    [Fact]
+    public void A16_says_a_vanished_earlier_audit_and_never_hides_a_neconform()
+    {
+        var paper = Anchor(Installed);
+        var at = AnchoredInstallDate.At(_audit.AuditPath, paper);
+        var normal = A16(Facts(Installed, at));
+        Assert.Equal(ControlStatus.Conform, normal.Status);
+
+        const string gone = "Pe această stație a existat un jurnal de audit cu cel puțin 53 de intrări, care lipsește din jurnalul de acum în întregime sau în parte";
+        StationFacts Vanished(AnchoredInstall? anchor, ChainIdentity? chain = null) { var f = Facts(Installed, anchor, chainNow: chain); f.EarlierAudits.Add(gone); return f; }
+
+        foreach (var anchor in new[] { at, null, AnchoredInstallDate.At(_audit.AuditPath, null) })
+        {
+            var a16 = A16(Vanished(anchor));
+            Assert.Equal(ControlStatus.DeVerificat, a16.Status);
+            Assert.Equal("Un jurnal de audit anterior lipsește, cel puțin în parte.", a16.Detail);
+            Assert.Contains(gone, a16.Evidence);
+            Assert.Contains("Întrebați administratorii", a16.Recommendation);
+        }
+        var other = new ChainIdentity(new string('d', 64), "2026-09-20T08:30:00Z", "app.first_start");
+        Assert.Equal(ControlStatus.Neconform, A16(Vanished(at, other)).Status);
+    }
+
     [Fact]
     public void The_anchor_event_carries_the_install_date_and_it_is_read_back_at_the_paper_anchor()
     {
@@ -187,7 +211,7 @@ public sealed class AnchorInstallDateTests : IDisposable
         r.AnchoredState = new AnchoredInstall(true, true, Installed, "primul start al aplicației", "", new ChainIdentity(new string('c', 64), "2026-09-01T08:30:00Z", "app.first_start"));
         var lines = ControlReportPdf.OfficerSectionLines(r);
         Assert.Contains(lines, l => l.Contains(r.Anchor.Code));
-        Assert.Contains(lines, l => l.Contains("Data instalării aplicației") && l.Contains("2026-09-01 08:30 UTC") && l.Contains("primul start") && l.Contains("cccccccccccccccc"));
-        Assert.DoesNotContain(lines, l => l.Contains("2026-09-06"));
+        Assert.Contains(lines, l => l.Contains("Data instalării aplicației") && l.Contains(ReportClock.Stamp(Installed)) && l.Contains("primul start") && l.Contains("cccccccccccccccc"));
+        Assert.DoesNotContain(lines, l => l.Contains(ReportClock.Day(Installed.AddDays(5))));
     }
 }

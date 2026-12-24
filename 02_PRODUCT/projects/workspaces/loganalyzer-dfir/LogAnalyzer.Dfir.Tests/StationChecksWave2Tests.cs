@@ -16,6 +16,7 @@ public class StationChecksWave2Tests
     private static StationFacts Station(bool isolated, params (string K, string V)[] settings)
     {
         var f = new StationFacts { Posture = isolated ? LogAnalyzer.Core.Services.Edition.StationPosture.Standalone : LogAnalyzer.Core.Services.Edition.StationPosture.Internet, IsAdministrator = true };
+        StationFactCollector.ReadPolicyOverrides(f.Settings, (_, _) => StationFactCollector.Absent);   // the policy keys were read and hold nothing
         foreach (var (k, v) in settings) f.Settings[k] = v;
         return f;
     }
@@ -66,7 +67,9 @@ public class StationChecksWave2Tests
         Assert.Equal(ControlStatus.Neconform, on.Status);
         Assert.Contains("fișiere fără cablu", on.Detail);
         Assert.Equal(ControlStatus.DeVerificat, Check(Station(true, ("Bluetooth.ComponentCount", "2"), ("Bluetooth.ServiceStart", "4")), "N04").Status);
-        Assert.Equal(ControlStatus.Conform, Check(Station(true, ("Bluetooth.ComponentCount", "0"), ("Bluetooth.ServiceStart", Absent)), "N04").Status);
+        Assert.Equal(ControlStatus.Conform, Check(Station(true, ("Bluetooth.ComponentCount", "0"), ("Bluetooth.ServiceStart", Absent), ("Bluetooth.PairedCount", "0")), "N04").Status);
+        // review 2026-11-08: with the pairing list unread, "no radio now" is not enough for CONFORM
+        Assert.Equal(ControlStatus.Nedeterminat, Check(Station(true, ("Bluetooth.ComponentCount", "0"), ("Bluetooth.ServiceStart", Absent)), "N04").Status);
     }
 
     [Fact]
@@ -110,8 +113,8 @@ public class StationChecksWave2Tests
         Assert.Equal(ControlStatus.DeVerificat, c.Status);
         Assert.Contains("Windows 11", c.Detail);
         Assert.Contains("26100.4349", c.Detail);
-        Assert.Contains("2026-09-09", c.Detail);
-        Assert.Contains("tabelul oficial", c.Detail);
+        Assert.Contains("09.09.2026", c.Detail);
+        Assert.Contains("tabelul aplicației", c.Detail);
     }
 
     [Fact]
@@ -184,7 +187,7 @@ public class StationChecksWave2Tests
     public void Logon_banner_shows_the_caption_and_missing_banner_is_Neconform()
     {
         var shown = Check(Station(true, ("LegalNotice.Caption", "ATENȚIE: SECRET DE SERVICIU"), ("LegalNotice.Text", "Acces permis doar personalului autorizat.")), "P26");
-        Assert.Equal(ControlStatus.DeVerificat, shown.Status);
+        Assert.Equal(ControlStatus.Conform, shown.Status);   // the station has what the measure asks; a person judges the text (T7-3)
         Assert.Contains("ATENȚIE: SECRET DE SERVICIU", shown.Detail);
         Assert.Equal(ControlStatus.Neconform, Check(Station(true, ("LegalNotice.Caption", Absent), ("LegalNotice.Text", StationFactCollector.EmptyValue)), "P26").Status);
     }

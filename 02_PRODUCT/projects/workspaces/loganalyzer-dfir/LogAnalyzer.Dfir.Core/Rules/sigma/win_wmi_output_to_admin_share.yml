@@ -1,0 +1,41 @@
+title: Comandă care cere scrierea rezultatului pe partajarea ADMIN$ a aceleiași stații (Security 4688)
+id: 51f290c6-d8cf-5ab1-922c-a1a456584423
+status: experimental
+description: 'Ce s-a văzut: o comandă care își trimite ieșirea într-un fișier din ADMIN$ prin adresa locală, cu nume ce începe cu două liniuțe de subliniere. Este forma folosită de unelte care rulează comenzi de la distanță prin WMI. Nu dovedește de unde a venit comanda; căutați autentificările de rețea din același moment. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  redir:
+    CommandLine|contains: '127.0.0.1\ADMIN$\__'
+  condition: event and (redir)
+falsepositives:
+  - 'Nu se cunoaște o folosire obișnuită a acestei forme.'
+level: high
+tags:
+  - attack.t1047
+  - attack.t1021.002
+---
+title: Comandă care cere scrierea rezultatului pe partajarea ADMIN$ a aceleiași stații (Sysmon 1)
+id: f25f7d42-1586-59f4-9813-13e0a22b3b89
+status: experimental
+description: 'Ce s-a văzut: o comandă care își trimite ieșirea într-un fișier din ADMIN$ prin adresa locală, cu nume ce începe cu două liniuțe de subliniere. Este forma folosită de unelte care rulează comenzi de la distanță prin WMI. Nu dovedește de unde a venit comanda; căutați autentificările de rețea din același moment. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  redir:
+    CommandLine|contains: '127.0.0.1\ADMIN$\__'
+  condition: event and (redir)
+falsepositives:
+  - 'Nu se cunoaște o folosire obișnuită a acestei forme.'
+level: high
+tags:
+  - attack.t1047
+  - attack.t1021.002

@@ -25,7 +25,7 @@ public static class OfficerExport
     public static string Readme(string host, DateTimeOffset nowUtc, IEnumerable<string> files, string anchorLine) => string.Join(Environment.NewLine,
         new[]
         {
-            $"LogAnalyzer — export pentru ofițerul de securitate · stația {host} · {nowUtc:yyyy-MM-dd HH:mm} UTC",
+            $"LogAnalyzer — export pentru ofițerul de securitate · stația {host} · {ReportClock.Stamp(nowUtc)} ({ReportClock.Offset(nowUtc)})",
             "",
             "Ce conține acest folder:",
         }

@@ -11,6 +11,7 @@ D3  tokenizer experiment: the baseline arm is a frozen copy of the pre-2026-10-2
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import site
 import subprocess
@@ -278,18 +279,27 @@ def test_optin_default_hook_modes_write_nothing(tmp_path, mode):
     assert list(home.rglob("*")) == [], "default must not write under the user's home"
 
 
-def test_optin_by_environment_installs(tmp_path):
+# Opted in, a session start installs only a release whose signature this home trusts; that both ways of opting in then
+# install is tested in test_cost_router_install_robustness.py. A scratch home trusts no key: the refusal it records
+# shows that the opt-in was heard.
+def _refused_for_lack_of_trust(home: Path) -> bool:
+    status = json.loads((home / ".claude" / "cost-router.status.json").read_text(encoding="utf-8"))
+    return (status["outcome"], status["reason"]) == ("refused", "sig-no-trust")
+
+
+def test_optin_by_environment_asks_for_a_trusted_signature(tmp_path):
     home = tmp_path / "home"
     r = _session_start(home, COST_ROUTER_SELF_INSTALL="1")
-    assert r.returncode == 0 and (home / ".claude" / "skills" / "cost-router" / "VERSION").exists()
+    assert r.returncode == 1 and _refused_for_lack_of_trust(home)
+    assert not (home / ".claude" / "skills").exists() and not (home / ".claude" / "agents").exists()
 
 
-def test_optin_by_marker_installs_and_uninstall_removes_the_marker(tmp_path):
+def test_optin_by_marker_asks_for_a_trusted_signature_and_uninstall_removes_the_marker(tmp_path):
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / OPT_IN_MARKER).write_text("owner opted in\n", encoding="utf-8")
-    assert _session_start(home).returncode == 0
-    assert (home / ".claude" / "skills" / "cost-router" / "VERSION").exists()
+    assert _session_start(home).returncode == 1 and _refused_for_lack_of_trust(home)
+    assert not (home / ".claude" / "skills").exists()
     r = subprocess.run([sys.executable, str(SKILL / "install.py"), "--home", str(home), "--uninstall"],
                        env=_installer_env(home), capture_output=True, text=True, timeout=120)
     assert r.returncode == 0 and not (home / ".claude" / OPT_IN_MARKER).exists()

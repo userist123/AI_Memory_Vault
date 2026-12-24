@@ -59,7 +59,11 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Equal(RoleProfiles.MaxPrimary, vm.Intents.Length);
         Assert.Contains("Verifică această stație", vm.Intents);
         Assert.Contains("Deschide un control anterior", vm.Intents);
-        Assert.Contains("Raport pentru proces-verbal", vm.Intents);
+        // T8-15: before a control there is no report to open, so on this edition (Continent) its card gives the first line to the evidence brought from another station and waits under „Alte acțiuni”;
+        // after a control the button stands in the panel of its result (HomeOffersTests)
+        Assert.Contains("Analizează probe aduse de pe altă stație", vm.Intents);
+        Assert.DoesNotContain("Raportul controlului (PDF)", vm.Intents);
+        Assert.Contains("Raportul controlului (PDF)", vm.MoreIntents.Select(i => i.Title));
         Assert.NotEmpty(vm.CoverageRows);
         Assert.All(vm.CoverageRows, r => Assert.NotEqual(CoverageState.Collected, r.State));
         foreach (var t in new[] { vm.AttentionLabel, vm.Problem, vm.Trust, vm.Found, string.Join(" ", vm.NextSteps) })
@@ -68,16 +72,22 @@ public sealed class HomeViewModelTests : IDisposable
         }
     }
 
+    /// <summary>T5-13: „Caz deschis: …” leaves with the case it is about. No window and no Dispatcher: only the rule.</summary>
     [Fact]
-    public void The_intents_lead_to_the_investigation_page_with_the_right_source_selected()
+    public void The_line_of_an_opened_case_goes_when_another_case_is_shown()
     {
-        var nav = new List<int>();
-        var vm = New(out var inv, nav);
-        vm.AnalyzeEvidenceCommand.Execute(null);
-        Assert.False(inv.CollectFromThisStation);
-        vm.CheckThisComputerCommand.Execute(null);
-        Assert.True(inv.CollectFromThisStation);
-        Assert.Equal([HomeViewModel.InvestigationTabIndex, HomeViewModel.InvestigationTabIndex], nav);
+        var vm = (HomeViewModel)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(HomeViewModel));
+        var forget = typeof(HomeViewModel).GetMethod("ForgetStatusOfAnotherCase", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        void Show(string root) => forget.Invoke(vm, [root]);
+        Show("a");                     // the first case shown
+        vm.OpenStatus = "Caz deschis: A.";
+        Show("a");
+        Assert.Equal("Caz deschis: A.", vm.OpenStatus);
+        Show("b");
+        Assert.Equal("", vm.OpenStatus);
+        vm.OpenStatus = "Caz deschis: B.";
+        Show("");                      // no case shown any more
+        Assert.Equal("", vm.OpenStatus);
     }
 
     [Fact]
@@ -107,7 +117,7 @@ public sealed class HomeViewModelTests : IDisposable
         await vm.RunIntentCommand.ExecuteAsync(domain);
         Assert.Equal(2, nav.Count);                                    // nothing navigated
         Assert.Contains("nu este disponibil pe această stație", vm.OpenStatus);
-        Assert.Contains("izolată", vm.OpenStatus);
+        Assert.Contains("semnată de furnizor", vm.OpenStatus);
 
         // "open cases" asks for a folder; cancelled here, so nothing opens and the status says so
         await vm.RunIntentCommand.ExecuteAsync(vm.PrimaryIntents.Single(i => i.Key == "open_cases"));
@@ -131,7 +141,7 @@ public sealed class HomeViewModelTests : IDisposable
     {
         var root = MakeCase();
         var vm = New(out var inv, pick: () => root);
-        await vm.OpenExistingCaseCommand.ExecuteAsync(null);
+        await vm.OpenExistingCase();
         Assert.True(vm.HasCase);
         Assert.Contains("CASE-", vm.CaseTitle);
         Assert.NotNull(inv.Loaded);
@@ -147,7 +157,7 @@ public sealed class HomeViewModelTests : IDisposable
     {
         var empty = Path.Combine(_dir, "empty"); Directory.CreateDirectory(empty);
         var vm = New(out var inv, pick: () => empty);
-        await vm.OpenExistingCaseCommand.ExecuteAsync(null);
+        await vm.OpenExistingCase();
         Assert.False(vm.HasCase);
         Assert.Null(inv.Loaded);
         Assert.Contains("nu a fost deschis", vm.OpenStatus);
@@ -163,7 +173,7 @@ public sealed class HomeViewModelTests : IDisposable
         File.SetAttributes(raw, FileAttributes.Normal);
         File.AppendAllText(raw, "TAMPERED");
         var vm = New(out var inv, pick: () => root);
-        await vm.OpenExistingCaseCommand.ExecuteAsync(null);
+        await vm.OpenExistingCase();
         Assert.True(vm.HasCase);
         Assert.True(vm.IsReadOnly);
         Assert.True(inv.IsReadOnlyCase);
@@ -174,11 +184,27 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task The_register_prints_button_leaves_the_case_open()
+    {
+        var root = MakeCase();
+        var vm = New(out var inv, pick: () => root);
+        await vm.OpenExistingCase();
+        var copy = LogAnalyzer.UI.Services.ExportAudit.ClipboardSetter;
+        LogAnalyzer.UI.Services.ExportAudit.ClipboardSetter = _ => { };   // the real clipboard needs an STA thread
+        try { inv.CloseCaseCommand.Execute(null); }
+        finally { LogAnalyzer.UI.Services.ExportAudit.ClipboardSetter = copy; }
+        Assert.Contains("NU închide cazul", inv.ClosureText);
+        var audit = string.Concat(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => f.Contains("audit", StringComparison.OrdinalIgnoreCase)).Select(File.ReadAllText));
+        Assert.Contains("case.register_prints", audit);
+        Assert.DoesNotContain("case.closed", audit);
+    }
+
+    [Fact]
     public async Task A_recent_entry_whose_folder_is_gone_is_shown_as_missing_and_stays_until_the_operator_removes_it()
     {
         var root = MakeCase();
         var vm = New(out _, pick: () => root);
-        await vm.OpenExistingCaseCommand.ExecuteAsync(null);
+        await vm.OpenExistingCase();
         foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
         Directory.Delete(root, true);
         vm.ReloadRecent();

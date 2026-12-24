@@ -1,0 +1,42 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$(git rev-parse --show-toplevel)\"; python3 -I .agents/hooks/vault_hook.py --runtime codex --event SessionStart || python -I .agents/hooks/vault_hook.py --runtime codex --event SessionStart",
+            "commandWindows": "python3 -I .agents/hooks/vault_hook.py --runtime codex --event SessionStart || python -I .agents/hooks/vault_hook.py --runtime codex --event SessionStart",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$(git rev-parse --show-toplevel)\"; python3 -I .agents/hooks/vault_hook.py --runtime codex --event UserPromptSubmit || python -I .agents/hooks/vault_hook.py --runtime codex --event UserPromptSubmit",
+            "commandWindows": "python3 -I .agents/hooks/vault_hook.py --runtime codex --event UserPromptSubmit || python -I .agents/hooks/vault_hook.py --runtime codex --event UserPromptSubmit",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$(git rev-parse --show-toplevel)\"; python3 -I .agents/hooks/vault_hook.py --runtime codex --event PreToolUse || python -I .agents/hooks/vault_hook.py --runtime codex --event PreToolUse || exit 2",
+            "commandWindows": "python3 -I .agents/hooks/vault_hook.py --runtime codex --event PreToolUse || python -I .agents/hooks/vault_hook.py --runtime codex --event PreToolUse || exit 2",
+            "timeout": 20,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

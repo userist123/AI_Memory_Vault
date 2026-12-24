@@ -2,10 +2,12 @@ using System.Diagnostics;
 using System.Management;
 using System.Text;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Native;
 using LogAnalyzer.Dfir.Windows.Parsers;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Containment;
 
@@ -60,15 +62,26 @@ public sealed class ProcessScanner
     public bool RunDefenderScan { get; init; } = true;
 
     internal static string Reason(Exception ex) =>
-        ex is UnauthorizedAccessException ? "acces refuzat (necesită drepturi de administrator)" : ex.Message;
+        ex is UnauthorizedAccessException ? "acces refuzat (necesită drepturi de administrator)" : ErrorText.Of(ex);
     public TimeSpan DefenderTimeout { get; init; } = TimeSpan.FromMinutes(3);
+
+    /// <summary>One sentence with the whole answer of <see cref="StationPath.WhyNotOpened"/> in it, as the gap says it; „nu se vede”, because a link that cannot be read may lead to an ordinary file.</summary>
+    internal static string NotOpenedReason(string offStation) => $"Programul nu se vede ca un fișier obișnuit de pe această stație: {offStation}: {StationPath.NotOpened}.";
 
     public ProcessScanReport Scan(string programPath, int? pid = null, CancellationToken ct = default)
     {
         var report = new ProcessScanReport { Process = DescribeProcess(programPath, pid) };
         var path = report.Process.Path.Length > 0 ? report.Process.Path : programPath;
 
-        if (File.Exists(path))
+        // a program on a share is not opened: Windows would sign in there with the administrator's account (R18C-2). That is said, not read as a missing file.
+        var offStation = StationPath.OffStation(path);
+        if (offStation.Length > 0)
+        {
+            report.Gaps.Add(new EvidenceGap("Fișierul programului", EvidenceStatus.NotAvailable, $"{path}: {offStation}: {StationPath.NotOpened}",
+                "Hash-ul și conținutul programului nu sunt cunoscute; nu se poate spune dacă este sau nu periculos", "O copie a fișierului, adusă în dosar de administratorul calculatorului pe care se află", "Posibil din alte surse"));
+            report.SuspicionReasons.Add(NotOpenedReason(offStation));
+        }
+        else if (File.Exists(path))
         {
             report.File = DescribeFile(path, report.Gaps);
             report.Pe = PeReader.Read(path);
@@ -85,7 +98,7 @@ public sealed class ProcessScanner
         if (pid is int p) AddLiveConnections(p, report);
         report.Persistence.AddRange(PersistenceSearch.Find(path, report.Gaps));
         report.Prefetch.AddRange(FindPrefetch(path, report.Gaps));
-        if (RunDefenderScan && File.Exists(path)) report.Defender = DefenderScan(path, ct);
+        if (RunDefenderScan && offStation.Length == 0 && File.Exists(path)) report.Defender = DefenderScan(path, ct);
 
         Assess(report);
         return report;
@@ -98,7 +111,8 @@ public sealed class ProcessScanner
         if (pid is not int p) return new ProcessIdentity(null, System.IO.Path.GetFileName(programPath), programPath, "", null, "", "", null, "");
         try
         {
-            using var searcher = new ManagementObjectSearcher($"SELECT Name, ExecutablePath, CommandLine, ParentProcessId, CreationDate FROM Win32_Process WHERE ProcessId = {p}");
+            // the whole object: a subset of columns has no __PATH and GetOwner on it throws InvalidOperationException (lab VM 2026-11-07, containment lost its incident)
+            using var searcher = new ManagementObjectSearcher($"SELECT * FROM Win32_Process WHERE ProcessId = {p}");
             foreach (ManagementObject mo in searcher.Get())
             {
                 string name = mo["Name"] as string ?? "";
@@ -121,7 +135,7 @@ public sealed class ProcessScanner
             var outParams = mo.InvokeMethod("GetOwner", null, null);
             return outParams?["User"] is string u ? $"{outParams["Domain"]}\\{u}" : "";
         }
-        catch (ManagementException) { return ""; }
+        catch (Exception ex) when (ex is ManagementException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return ""; }
     }
 
     private static (string, string) ParentOf(int ppid)
@@ -145,7 +159,7 @@ public sealed class ProcessScanner
         catch (IOException ex)
         {
             sha = "";
-            gaps.Add(new EvidenceGap("SHA-256", EvidenceStatus.Failed, ex.Message, "Fișierul nu poate fi identificat prin hash", "Copie după oprirea procesului", "Da"));
+            gaps.Add(new EvidenceGap("SHA-256", EvidenceStatus.Failed, ErrorText.Of(ex), "Fișierul nu poate fi identificat prin hash", "Copie după oprirea procesului", "Da"));
         }
         var vi = FileVersionInfo.GetVersionInfo(path);
         return new FileIdentity(path, fi.Length, sha, fi.CreationTimeUtc, fi.LastWriteTimeUtc, Authenticode.Verify(path),
@@ -168,7 +182,7 @@ public sealed class ProcessScanner
         }
         catch (IOException ex)
         {
-            report.Gaps.Add(new EvidenceGap("Șiruri de caractere", EvidenceStatus.Failed, ex.Message, "IOC-urile din fișier nu au fost extrase", "Copie a fișierului", "Da"));
+            report.Gaps.Add(new EvidenceGap("Șiruri de caractere", EvidenceStatus.Failed, ErrorText.Of(ex), "IOC-urile din fișier nu au fost extrase", "Copie a fișierului", "Da"));
             return;
         }
 
@@ -261,7 +275,7 @@ public sealed class ProcessScanner
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                gaps.Add(new EvidenceGap($"Prefetch {System.IO.Path.GetFileName(pf)}", EvidenceStatus.Failed, ex.Message, "Rulările din acest fișier nu sunt cunoscute", "Amcache, BAM", "Posibil"));
+                gaps.Add(new EvidenceGap($"Prefetch {System.IO.Path.GetFileName(pf)}", EvidenceStatus.Failed, ErrorText.Of(ex), "Rulările din acest fișier nu sunt cunoscute", "Amcache, BAM", "Posibil"));
             }
         }
         return hits;
@@ -298,7 +312,7 @@ public sealed class ProcessScanner
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return new DefenderVerdict(EvidenceStatus.Failed, null, ex.Message, null);
+            return new DefenderVerdict(EvidenceStatus.Failed, null, ErrorText.Of(ex), null);
         }
     }
 
@@ -314,7 +328,7 @@ public sealed class ProcessScanner
             else if (!f.Signature.IsValid) r.SuspicionReasons.Add($"Semnătura nu este validă: {f.Signature.Status}.");
         }
         if (SuspiciousProcessDetector.IsUserWritableLocation(path))
-            r.SuspicionReasons.Add("Rulează dintr-o locație în care orice utilizator poate scrie (AppData, Temp, ProgramData, Public, Downloads).");
+            r.SuspicionReasons.Add("Rulează dintr-o locație în care se poate scrie fără drepturi de administrator (AppData, Temp, ProgramData, Public, Downloads).");
         if (r.NetworkIntents.Any(n => n.Kind != "ascultă (inbound)" && !SuspiciousProcessDetector.IsPrivateOrLocal(n.Destination)))
             r.SuspicionReasons.Add("Are conexiuni către adrese din Internet.");
         if (r.Persistence.Count > 0)
@@ -388,7 +402,7 @@ public static class PersistenceSearch
         var tasksDir = System.IO.Path.Combine(Environment.SystemDirectory, "Tasks");
         try
         {
-            foreach (var task in Directory.EnumerateFiles(tasksDir, "*", SearchOption.AllDirectories))
+            foreach (var task in Directory.EnumerateFiles(tasksDir, "*", StationPath.WithoutLinks))   // users may create folders there: links are not followed
             {
                 string xml;
                 try { xml = File.ReadAllText(task); }
@@ -403,9 +417,16 @@ public static class PersistenceSearch
 
         foreach (var startup in new[] { Environment.GetFolderPath(Environment.SpecialFolder.Startup), Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup) })
         {
+            if (startup.Length == 0) continue;
+            if (StationPath.OffStation(startup) is { Length: > 0 } off)
+            {
+                gaps.Add(new EvidenceGap("Folder Startup", EvidenceStatus.Partial, $"{startup}: {off}: folderul nu a fost deschis", "Intrările din acest folder care pornesc programul pot lipsi din rezultat", "Verificarea folderului de pe calculatorul pe care se află", "Da"));
+                continue;
+            }
             if (!Directory.Exists(startup)) continue;
             foreach (var f in Directory.EnumerateFiles(startup))
             {
+                if (StationPath.OffStation(f).Length > 0) continue;
                 string content;
                 try { content = Encoding.Unicode.GetString(File.ReadAllBytes(f)) + Encoding.ASCII.GetString(File.ReadAllBytes(f)); }
                 catch (IOException) { continue; }
@@ -501,7 +522,7 @@ public static class PeReader
         }
         catch (Exception ex) when (ex is IOException or ArgumentOutOfRangeException or UnauthorizedAccessException)
         {
-            return Empty(ex is UnauthorizedAccessException ? "acces refuzat la fișier" : ex.Message);
+            return Empty(ex is UnauthorizedAccessException ? "acces refuzat la fișier" : ErrorText.Of(ex));
         }
     }
 

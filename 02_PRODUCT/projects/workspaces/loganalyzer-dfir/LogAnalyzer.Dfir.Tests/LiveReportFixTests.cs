@@ -86,15 +86,21 @@ public class LiveReportFixTests
     }
 
     [Fact]
-    public void A_shared_folder_correlation_within_a_day_covers_the_partner_evidence_in_its_window()
+    public void A_shared_folder_correlation_within_a_day_has_the_time_of_the_run_and_names_the_partner_with_its_own()
     {
         var events = new[] { Prefetch("POWERSHELL.EXE", TempScripts, 180), TempPrefetch("SETUP.EXE", 0) };
         var found = Correlation.Run(events);
         var c = Assert.Single(found, f => f.RuleId == "EXEC-USERPATH-CORRELATED");
+        // every cited record lies inside the window the finding claims, and the window is that of the run (wave 19, tester P3-2)
         var times = c.SupportingEvidence.Select(r => events.Single(e => e.Locator == r.Locator).Time.Utc!.Value).ToList();
-        Assert.Equal(2, times.Count);
+        Assert.Equal([events[1].Time.Utc!.Value], times);
         Assert.NotNull(c.FirstSeenUtc);
         Assert.All(times, t => Assert.InRange(t, c.FirstSeenUtc!.Value, c.LastSeenUtc!.Value));
+        Assert.Equal(events[1].Time.Utc, c.LastSeenUtc);
+        // the partner, three hours later, is named by its number and its own time
+        var partner = Assert.Single(found, f => f.RuleId == "EXEC-SCRIPT-VIA-LOLBIN");
+        Assert.Equal([partner.FindingId], c.RelatedFindingIds);
+        Assert.Contains($"{partner.FindingId}, {LogAnalyzer.Dfir.Language.CaseClock.At(events[0].Time.Utc)}: {partner.Title}", c.Description);
     }
 
     [Fact]

@@ -78,7 +78,7 @@ public class EvtxRepairTests : IDisposable
         var res = new EvtxParser().Parse(item, corrupt, sink, CancellationToken.None);
         Assert.Equal(EvidenceStatus.Partial, res.Status);
         Assert.True(res.Records > 0);
-        var gap = Assert.Single(res.Gaps);
+        var gap = Assert.Single(res.Gaps, g => !g.IsNote);   // the fast engine is not beside the tests: that is said too, as a note
         Assert.Contains("RecordID", gap.Reason);
         Assert.Contains("nu a fost modificat", gap.Notes);
     }

@@ -1,25 +1,52 @@
 <UserControl x:Class="LogAnalyzer.UI.Views.EventExplorerView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="clr-namespace:LogAnalyzer.UI.ViewModels">
-    <Grid Margin="20">
+             xmlns:vm="clr-namespace:LogAnalyzer.UI.ViewModels" xmlns:controls="clr-namespace:LogAnalyzer.UI.Views.Controls"
+             xmlns:conv="clr-namespace:LogAnalyzer.UI.Views">
+    <UserControl.Resources>
+        <Style x:Key="OnlyWithSelectedEventStyle" TargetType="StackPanel">
+            <Style.Triggers><DataTrigger Binding="{Binding SelectedEvent}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+        </Style>
+        <!-- the short text of a row; the pointer shows the event's own text too -->
+        <Style x:Key="EventTextStyle" TargetType="TextBlock" BasedOn="{StaticResource TwoLineCellTextStyle}">
+            <Setter Property="ToolTip" Value="{Binding Converter={x:Static conv:EventSummaryConverter.Whole}}"/>
+        </Style>
+        <Style x:Key="EventTextOneLineStyle" TargetType="TextBlock" BasedOn="{StaticResource OneLineCellTextStyle}">
+            <Setter Property="ToolTip" Value="{Binding Converter={x:Static conv:EventSummaryConverter.Whole}}"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel x:Name="PageRoot" Margin="20">
+        <!-- standard page header: title, one-line explanation, register rule -->
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Style="{StaticResource PageTitleStyle}" Text="Jurnale Windows (EVTX)"/>
+            <TextBlock x:Name="Lead" Style="{StaticResource PageLeadStyle}" Text="Evenimentele din jurnalele Windows încărcate, cu filtrare și detaliile fiecărui eveniment."/>
+            <Border x:Name="Rule" Style="{StaticResource PageRuleStyle}"/>
+        </StackPanel>
+    <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="2*"/>
-            <ColumnDefinition Width="4"/>
-            <ColumnDefinition Width="1*"/>
+            <ColumnDefinition x:Name="SplitterColumn" Width="4"/>
+            <ColumnDefinition x:Name="DetailsColumn" Width="1*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Left 2 Panes: Filter/Query Bar, Main Virtualized DataGrid, Process Tree -->
-        <Grid Grid.Column="0">
+        <!-- Left 2 Panes: Filter/Query Bar, Main Virtualized DataGrid, Process Tree. On a low window (1366x768 with a case open) the pane scrolls: the last rows of the table lay under the page buttons. -->
+        <ScrollViewer x:Name="LeftPane" Grid.Column="0" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <Grid Height="{Binding ViewportHeight, ElementName=LeftPane}" Margin="0,0,12,0">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="MinHeight" Value="540"/>
+                    <Style.Triggers><DataTrigger Binding="{Binding IsExpanded, ElementName=ProcessTreeExpander}" Value="True"><Setter Property="MinHeight" Value="790"/></DataTrigger></Style.Triggers>
+                </Style>
+            </Grid.Style>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
+                <RowDefinition x:Name="TableRow" Height="*"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="180"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <!-- Top Filter / Search Query Console -->
-            <Border Grid.Row="0" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12" Padding="14">
+            <Border x:Name="FilterCard" Grid.Row="0" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12" Padding="14">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -27,117 +54,140 @@
                     </Grid.RowDefinitions>
                     
                     <!-- Search Input & Quick Action Row -->
-                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                    <Grid Grid.Row="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox Text="{Binding SearchEventsText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0"/>
-                        <Button Grid.Column="1" Content="Clear Filters" Command="{Binding ClearFiltersCommand}" Width="100"/>
+                        <Grid Margin="0,0,10,0">
+                            <TextBox x:Name="EventFilterBox" Text="{Binding SearchEventsText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Filtrează evenimentele" ToolTip="Filtrează evenimentele (Ctrl+F)"/>
+                            <TextBlock Text="Filtrează după ID de eveniment, mesaj, sursă sau stație" Tag="{Binding Text, ElementName=EventFilterBox}" Style="{StaticResource InputHintStyle}"/>
+                        </Grid>
+                        <Button Grid.Column="1" Content="Șterge filtrele" Command="{Binding ClearFiltersCommand}" Width="100"/>
+                        <!-- only on a low screen, where the filters and the details are folded so that the rows are seen -->
+                        <ToggleButton x:Name="FiltersToggle" Grid.Column="2" Content="Filtre" Margin="8,0,0,0" Padding="10,5" Visibility="Collapsed" ToolTip="Arată sau ascunde filtrele după nivel și filtrele rapide. Un filtru care ascunde rânduri rămâne la vedere."/>
+                        <ToggleButton x:Name="DetailsToggle" Grid.Column="3" Content="Detalii" Margin="8,0,0,0" Padding="10,5" Visibility="Collapsed" ToolTip="Arată sau ascunde, în dreapta, ce înseamnă evenimentul ales."/>
                     </Grid>
                     
                     <!-- Filter Toggles: Severity & Quick Forensics -->
-                    <Grid Grid.Row="1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        
-                        <!-- Severity Toggles -->
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Severity:" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
-                            <CheckBox IsChecked="{Binding FilterCritical}" Content="Critical" Foreground="{StaticResource CriticalBrush}" Margin="0,0,10,0"/>
-                            <CheckBox IsChecked="{Binding FilterHigh}" Content="High" Foreground="{StaticResource HighBrush}" Margin="0,0,10,0"/>
-                            <CheckBox IsChecked="{Binding FilterMedium}" Content="Medium" Foreground="{StaticResource MediumBrush}" Margin="0,0,10,0"/>
-                            <CheckBox IsChecked="{Binding FilterInfo}" Content="Info" Foreground="{StaticResource SuccessBrush}" Margin="0,0,10,0"/>
-                        </StackPanel>
+                    <!-- the two groups wrap, so no filter is cut off at the usual or the smallest window size -->
+                    <WrapPanel x:Name="MoreFilters" Grid.Row="1" Margin="0,10,0,0">
+                        <!-- the filter of the column „Nivel”, with the words of that column (T11-28); severity is what an alert has -->
+                        <WrapPanel VerticalAlignment="Center" Margin="0,0,16,4">
+                            <TextBlock Text="Nivel:" FontSize="{StaticResource FontSizeMetadata}" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
+                            <CheckBox IsChecked="{Binding FilterCritical}" Content="Critic" Foreground="{StaticResource CriticalBrush}" Margin="0,0,10,0"/>
+                            <CheckBox IsChecked="{Binding FilterHigh}" Content="Eroare" Foreground="{StaticResource HighBrush}" Margin="0,0,10,0"/>
+                            <CheckBox IsChecked="{Binding FilterMedium}" Content="Avertisment" Foreground="{StaticResource MediumBrush}" Margin="0,0,10,0"/>
+                            <CheckBox IsChecked="{Binding FilterInfo}" Content="Informativ" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,10,0"/>
+                        </WrapPanel>
                         
                         <!-- Quick Threat Use Cases -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="SOC Presets:" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
-                            <CheckBox IsChecked="{Binding FilterFailedLogins}" Content="Failed Logins (4625)" Margin="0,0,10,0"/>
-                            <CheckBox IsChecked="{Binding FilterPrivEsc}" Content="Account Changes (4720/4732)"/>
-                        </StackPanel>
-                    </Grid>
+                        <WrapPanel VerticalAlignment="Center">
+                            <TextBlock Text="Filtre rapide:" FontSize="{StaticResource FontSizeMetadata}" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
+                            <CheckBox IsChecked="{Binding FilterFailedLogins}" Content="Autentificări eșuate (4625)" Margin="0,0,10,0"/>
+                            <CheckBox IsChecked="{Binding FilterPrivEsc}" Content="Modificări de conturi (4720/4732)"/>
+                        </WrapPanel>
+                    </WrapPanel>
                 </Grid>
             </Border>
             
             <!-- Center Forensic DataGrid -->
-            <DataGrid Grid.Row="1" ItemsSource="{Binding Events}" SelectedItem="{Binding SelectedEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
+            <DataGrid Grid.Row="1" MinHeight="260" ItemsSource="{Binding Events}" x:Name="EventsGrid" AutomationProperties.Name="Evenimentele încărcate" controls:TableMenu.SearchText="{Binding SearchEventsText}" controls:TableMenu.SearchColumns="EventId,ProviderName,MachineName" SelectedItem="{Binding SelectedEvent}" AutoGenerateColumns="False" IsReadOnly="True" EnableRowVirtualization="True"
                       VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
                 <DataGrid.ContextMenu>
                     <ContextMenu Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
-                        <MenuItem Header="Inspect Event Properties" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedEvent}"/>
+                        <MenuItem Header="Vezi proprietățile evenimentului" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedEvent}"/>
                         <Separator Background="{StaticResource BorderBrush}"/>
-                        <MenuItem Header="Filter by Event ID" Command="{Binding PivotByEventIdCommand}" CommandParameter="{Binding SelectedEvent}"/>
-                        <MenuItem Header="Filter by Provider Source" Command="{Binding PivotByProviderCommand}" CommandParameter="{Binding SelectedEvent}"/>
-                        <MenuItem Header="Filter by Host Machine" Command="{Binding PivotByMachineCommand}" CommandParameter="{Binding SelectedEvent}"/>
+                        <MenuItem Header="Filtrează după ID eveniment" Command="{Binding PivotByEventIdCommand}" CommandParameter="{Binding SelectedEvent}"/>
+                        <MenuItem Header="Filtrează după sursă" Command="{Binding PivotByProviderCommand}" CommandParameter="{Binding SelectedEvent}"/>
+                        <MenuItem Header="Filtrează după stație" Command="{Binding PivotByMachineCommand}" CommandParameter="{Binding SelectedEvent}"/>
                         <Separator Background="{StaticResource BorderBrush}"/>
-                        <MenuItem Header="Copy Row as JSON" Command="{Binding CopyRowAsJsonCommand}" CommandParameter="{Binding SelectedEvent}"/>
-                        <MenuItem Header="Copy Timestamp (UTC)" Command="{Binding CopyUtcTimestampCommand}" CommandParameter="{Binding SelectedEvent}"/>
+                        <MenuItem Header="Copiază rândul ca JSON" Command="{Binding CopyRowAsJsonCommand}" CommandParameter="{Binding SelectedEvent}"/>
+                        <MenuItem Header="Copiază marcajul de timp (UTC)" Command="{Binding CopyUtcTimestampCommand}" CommandParameter="{Binding SelectedEvent}"/>
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Timestamp (UTC)" Binding="{Binding TimeCreated, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Width="145"/>
-                    <DataGridTextColumn Header="EID" Binding="{Binding EventId}" Width="60"/>
-                    <DataGridTextColumn Header="Level" Binding="{Binding Level}" Width="80"/>
-                    <DataGridTextColumn Header="Provider Source" Binding="{Binding ProviderName}" Width="140"/>
-                    <DataGridTextColumn Header="Host Machine" Binding="{Binding MachineName}" Width="110"/>
-                    <DataGridTextColumn Header="Event Message / Summary" Binding="{Binding Message}" Width="*"/>
+                    <DataGridTextColumn Header="{conv:ClockHeader 'Marcaj de timp'}" Binding="{conv:TableTime TimeCreated}" SortMemberPath="TimeCreated" Width="180" MinWidth="180" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                    <DataGridTextColumn Header="EID" Binding="{Binding EventId}" Width="60" MinWidth="60" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                    <DataGridTextColumn Header="Nivel" Binding="{Binding Level, Converter={x:Static conv:LiveLevelLabelConverter.Instance}}" Width="100" MinWidth="100">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource OneLineCellTextStyle}">
+                                <Style.Triggers>
+                                    <!-- a row of a case timeline (no .evtx in the case) has no level: said in the cell, explained here -->
+                                    <DataTrigger Binding="{Binding Level, Converter={x:Static conv:LiveLevelLabelConverter.Instance}}" Value="{x:Static conv:LiveLevelLabelConverter.Unknown}">
+                                        <Setter Property="ToolTip" Value="Nivelul nu este în datele din care s-a citit evenimentul. Cronologia unui caz păstrează ora, sursa, ID-ul și textul evenimentului, nu și nivelul lui; nivelul se citește numai din fișierele de jurnal Windows (.evtx). Un astfel de rând apare numai când toate nivelurile sunt bifate."/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Sursă" Binding="{Binding ProviderName}" Width="140" MinWidth="140" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                    <DataGridTextColumn Header="Stație" Binding="{Binding MachineName}" Width="110" MinWidth="110" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                    <DataGridTextColumn x:Name="MessageColumn" Header="Mesaj / rezumat" Binding="{Binding Converter={x:Static conv:EventSummaryConverter.Line}}" Width="*" MinWidth="200" CanUserSort="False" ElementStyle="{StaticResource EventTextStyle}">
+                        <DataGridTextColumn.HeaderStyle>
+                            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                <Setter Property="ToolTip" Value="Coloana aceasta nu se sortează: s-ar ordona numai cele 100 de rânduri ale paginii, nu tot jurnalul. Pentru un anume text folosiți câmpul de filtrare de sus."/>
+                            </Style>
+                        </DataGridTextColumn.HeaderStyle>
+                    </DataGridTextColumn>
                 </DataGrid.Columns>
                 <DataGrid.InputBindings>
                     <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                    <KeyBinding Key="Enter" Command="{Binding OpenGenericDetailCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
                 </DataGrid.InputBindings>
             </DataGrid>
+            <TextBlock Grid.Row="1" Tag="{Binding Events.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                       Text="Niciun eveniment în tabel. Aici apar evenimentele din jurnalele Windows încărcate în caz și care trec de filtrele de sus; încărcați jurnale („Încarcă jurnale Windows”, în stânga) sau schimbați filtrele."/>
             
             <!-- Paging Bar -->
-            <Grid Grid.Row="2" Margin="0,8,0,8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="Pagination: 100 records / page" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11"/>
-                <StackPanel Grid.Column="2" Orientation="Horizontal">
-                    <Button Content="◀ Prev" Command="{Binding PrevEvtxPageCommand}" Width="80" Margin="2,0"/>
+            <DockPanel Grid.Row="2" Margin="0,8,0,8" LastChildFill="True">
+                <WrapPanel DockPanel.Dock="Right">
+                    <Button Content="Prima" AutomationProperties.Name="Prima pagină" ToolTip="Prima pagină" Command="{Binding FirstEvtxPageCommand}" MinWidth="70" Margin="2,0"/>
+                    <Button Content="◀ Înapoi" AutomationProperties.Name="Pagina anterioară" ToolTip="Pagina anterioară" Command="{Binding PrevEvtxPageCommand}" MinWidth="80" Margin="2,0"/>
                     <TextBlock Text="{Binding EvtxCurrentPage}" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" Margin="8,0" FontWeight="Bold"/>
                     <TextBlock Text=" / " VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"/>
                     <TextBlock Text="{Binding EvtxTotalPages}" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,8,0"/>
-                    <Button Content="Next ▶" Command="{Binding NextEvtxPageCommand}" Width="80" Margin="2,0"/>
+                    <Button Content="Înainte ▶" AutomationProperties.Name="Pagina următoare" ToolTip="Pagina următoare" Command="{Binding NextEvtxPageCommand}" MinWidth="80" Margin="2,0"/>
+                    <Button Content="Ultima" AutomationProperties.Name="Ultima pagină" ToolTip="Ultima pagină" Command="{Binding LastEvtxPageCommand}" MinWidth="70" Margin="2,0"/>
+                </WrapPanel>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding EvtxRowsText}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding EvtxOrderText, StringFormat='{}{0} Dublu clic sau Enter deschide evenimentul.'}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="HiddenColumns" Foreground="{StaticResource TextSecondaryBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap" Visibility="Collapsed"/>
                 </StackPanel>
-            </Grid>
+            </DockPanel>
 
             <!-- Bottom Dockable Process Tree Visualizer -->
+            <!-- The process tree is closed by default so the event table keeps the room; its own scroll is capped at 240 -->
             <Border Grid.Row="3" Style="{StaticResource ObsidianCardStyle}" Padding="12">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="Process Execution Lineage (Triage Tree)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,6"/>
-                    <TreeView Grid.Row="1" ItemsSource="{Binding ProcessTreeNodes}" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextPrimaryBrush}">
+                <Expander x:Name="ProcessTreeExpander" IsExpanded="False" Foreground="{StaticResource TextPrimaryBrush}">
+                    <Expander.Header>
+                        <TextBlock Text="Arborele proceselor" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                    </Expander.Header>
+                    <TreeView MaxHeight="240" Margin="0,6,0,0" ItemsSource="{Binding ProcessTreeNodes}" AutomationProperties.Name="Arborele proceselor" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextPrimaryBrush}">
                         <TreeView.Resources>
                             <HierarchicalDataTemplate DataType="{x:Type vm:ProcessNode}" ItemsSource="{Binding Children}">
                                 <StackPanel Orientation="Horizontal" Margin="2">
-                                    <TextBlock Text="{Binding ProcessIcon}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding ProcessName}" FontWeight="SemiBold" Foreground="{Binding RiskColor}" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding PID, StringFormat=' [PID: {0}]'}" Foreground="{StaticResource TextMutedBrush}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding PID, StringFormat=' [PID: {0}]'}" Foreground="{StaticResource TextMutedBrush}" FontSize="{StaticResource FontSizeMetadata}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </HierarchicalDataTemplate>
                         </TreeView.Resources>
                     </TreeView>
-                </Grid>
+                </Expander>
             </Border>
         </Grid>
+        </ScrollViewer>
 
-        <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="{StaticResource BorderBrush}" Margin="6,0"/>
+        <GridSplitter x:Name="Splitter" Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="{StaticResource BorderBrush}" Margin="6,0"/>
 
         <!-- Right Side: Context Inspector -->
-        <Grid Grid.Column="2">
+        <Grid x:Name="Details" Grid.Column="2">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*"/>
-                <RowDefinition Height="140"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             
             <TabControl Grid.Row="0" Margin="0,0,0,8" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
@@ -146,11 +196,14 @@
                     <ScrollViewer Margin="10" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
                             <TextBlock Text="{Binding SelectedEventMeaning}" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Ce ar putea însemna" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,12,0,0"/>
+                            <!-- the headings only with a selected row: without one the sentence above is the whole panel -->
+                            <StackPanel Style="{StaticResource OnlyWithSelectedEventStyle}">
+                            <TextBlock Text="Ce ar putea însemna" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,12,0,0"/>
                             <TextBlock Text="{Binding SelectedEventThreatScenario, TargetNullValue='—'}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Tehnica de atac asociată (MITRE ATT&amp;CK)" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
+                            <TextBlock Text="Tehnica de atac asociată (MITRE ATT&amp;CK)" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
                             <TextBlock Text="{Binding SelectedEventMitreMapping, TargetNullValue='—'}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Asocierea nu înseamnă că a avut loc un atac; arată doar la ce să fiți atenți." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0"/>
+                            <TextBlock Text="Asocierea nu înseamnă că a avut loc un atac; arată doar la ce să fiți atenți." TextWrapping="Wrap" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0"/>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>
@@ -162,11 +215,12 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="PARSED EVENT FIELDS" FontSize="11" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,6"/>
-                        <DataGrid Grid.Row="1" ItemsSource="{Binding SelectedEventProperties}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Background="Transparent" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Disabled">
+                        <TextBlock Text="Câmpurile evenimentului" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,6"/>
+                        <TextBlock Grid.Row="1" Tag="{Binding SelectedEventProperties.Count}" Style="{StaticResource EmptyTableHintStyle}" Text="Dați clic pe un eveniment din listă: aici apar câmpurile lui."/>
+                        <DataGrid Grid.Row="1" AutomationProperties.Name="Câmpurile evenimentului" ItemsSource="{Binding SelectedEventProperties}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" Background="Transparent" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalScrollBarVisibility="Disabled">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Property" Binding="{Binding Key}" Width="120" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <DataGridTextColumn Header="Proprietate" Binding="{Binding Key}" Width="120" MinWidth="120" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Valoare" Binding="{Binding Value}" Width="*" MinWidth="80" Foreground="{StaticResource TextPrimaryBrush}" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>
@@ -179,25 +233,31 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="RAW PAYLOAD &amp; SCRIPTBLOCK" FontSize="11" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,6"/>
-                        <TextBox Grid.Row="1" Text="{Binding InspectorMessage}" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" FontFamily="{StaticResource CodeFontFamily}" FontSize="11.5" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
+                        <TextBlock Text="Conținut brut și ScriptBlock" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,6"/>
+                        <TextBox AutomationProperties.Name="Conținut brut și ScriptBlock" Grid.Row="1" Text="{Binding SelectedEvent.Message, Mode=OneWay, FallbackValue='Dați clic pe un eveniment din listă: aici apare mesajul lui complet.', TargetNullValue='Evenimentul nu are un mesaj.'}" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}" BorderThickness="0" FontFamily="{StaticResource CodeFontFamily}" FontSize="{StaticResource FontSizeMetadata}" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"/>
                     </Grid>
                 </TabItem>
             </TabControl>
 
             <!-- Bottom Context Card: Security Mitigation -->
-            <Border Grid.Row="1" Style="{StaticResource ObsidianCardStyle}" Padding="12">
+            <Border Grid.Row="1" Height="140" Padding="12">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource ObsidianCardStyle}">
+                        <Style.Triggers><DataTrigger Binding="{Binding SelectedEvent}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Text="Ce faceți" FontSize="11" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="Ce faceți" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <TextBlock Text="{Binding SelectedEventMitigation, FallbackValue='Dați clic pe un eveniment ca să vedeți ce este de făcut.'}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding SelectedEventMitigation, FallbackValue='Dați clic pe un eveniment ca să vedeți ce este de făcut.'}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap"/>
                     </ScrollViewer>
                 </Grid>
             </Border>
         </Grid>
     </Grid>
+    </DockPanel>
 </UserControl>

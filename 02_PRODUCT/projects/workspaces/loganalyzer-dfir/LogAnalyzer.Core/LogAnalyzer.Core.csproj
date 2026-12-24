@@ -12,7 +12,8 @@
 
   <ItemGroup>
     <!-- Licence public key(s), one base64 SubjectPublicKeyInfo per line, printed by `LogAnalyzer.KeyGen license-keygen`.
-         Absent = no licence is accepted (fail closed). Security audit #3. -->
+         The committed file holds the seller's key; the CI can replace it with a repository variable. Absent = no licence is accepted
+         (fail closed). Security audit #3. -->
     <EmbeddedResource Include="Licensing\license-public-keys.txt" LogicalName="license-public-keys.txt"
                       Condition="Exists('Licensing\license-public-keys.txt')" />
   </ItemGroup>

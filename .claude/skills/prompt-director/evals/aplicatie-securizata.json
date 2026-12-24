@@ -1,0 +1,33 @@
+{
+ "skill": "skill:aplicatie-securizata",
+ "should": [
+  "Fă-mi o aplicație pentru gestiunea abonamentelor, să fie protejată",
+  "construiește un agent care răspunde la emailuri, cu echipă de agenți și threat model",
+  "Fa un joc de sah in browser, securizat",
+  "analizeaza aplicatia asta straina: cu ce e facuta si ce functii are",
+  "vreau functia asta la noi, fa inginerie inversa pe ea in camera curata",
+  "build an app for tracking invoices and harden the app against injection",
+  "I need a threat model and a secure app for the clinic booking system",
+  "fa un server MCP pentru agenda mea, pune orchestratorul sa conduca lucrarea",
+  "fa un bot de telegram care sa fie securizat"
+ ],
+ "should_not": [
+  "testeaza aplicatia pe telefon si da-mi raport PASS/FAIL",
+  "verifica aplicatia si fiecare meniu ca un utilizator",
+  "fa-mi un document Word cu oferta pentru client",
+  "ce spune legea despre datele personale in aplicatii",
+  "taie in clipuri streamul de aseara",
+  "polish la ecran, interfata arata a AI",
+  "make a 3d logo reveal animation"
+ ],
+ "ambiguous": [
+  {
+   "prompt": "Fa un site pentru cabinetul meu stomatologic, sa arate premium",
+   "winner": "skill:designer-ui"
+  },
+  {
+   "prompt": "Fa mi o aplicatie cu dashboard modern si design premium pentru vanzari",
+   "winner": "skill:aplicatie-securizata"
+  }
+ ]
+}

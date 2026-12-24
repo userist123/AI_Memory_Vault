@@ -377,6 +377,68 @@ public sealed class VerificationTests : IDisposable
         Assert.Contains("oră necunoscută", c.Reason);
     }
 
+    // ---- a source that never writes a time (review 2026-12-23) ----
+
+    /// <summary>The same command in the PowerShell transcript (with an hour) and in one more source; the finding tells the hour of the transcript.</summary>
+    private CheckResult WithTheTranscript(string source, DateTimeOffset? time, string semantics, string raw = "", string uncertainty = "", bool transcript = true, bool claimed = true)
+    {
+        _lab.Evidence("tr", "powershell_transcript"); _lab.Evidence("other", "file");
+        var refs = new List<EvidenceRef>();
+        if (transcript) { _lab.Event("PowerShellTranscript", "tr", "line=20", T0); refs.Add(_lab.Ref("tr", "line=20")); }
+        _lab.Events.Add(new TimelineEvent
+        {
+            Time = time is { } t ? Timestamp.FromUtc(t.UtcDateTime, raw, "test") : Timestamp.Unknown(raw), TimeSemantics = semantics, TimeUncertainty = uncertainty, Source = source,
+            EvidenceId = _lab.Ev["other"].EvidenceId, Locator = "line=3", Summary = "x",
+        });
+        refs.Add(_lab.Ref("other", "line=3"));
+        _lab.Add("F-1", "X-RULE", SemanticType.Observation, claimed ? T0 : null, claimed ? T0 : null, [.. refs]);
+        _lab.WriteAll();
+        return Check(Only(_lab.Verify()), CheckIds.Temporal);
+    }
+
+    private const string HistoryTime = "PSReadLine nu scrie ora comenzii: fișierul nu are ore";
+
+    [Theory]
+    [InlineData("PsReadLineHistory", HistoryTime, "istoricul comenzilor PowerShell")]
+    [InlineData("HostsFile", "Fișierul hosts nu are ore", "fișierul hosts")]
+    [InlineData("MountedVolume", "no time recorded (MountedDevices keeps the identity, not when)", "registrul MountedDevices")]
+    [InlineData("RecentDocs", "no time of its own (only the newest entry of the key has the key's time)", "lista documentelor recente")]
+    public void Temporal_a_source_that_never_writes_a_time_is_named_and_leaves_the_claimed_time_to_the_others(string source, string semantics, string named)
+    {
+        var c = WithTheTranscript(source, null, semantics);
+        Assert.True(c.Outcome == CheckOutcome.Pass, c.Outcome + " " + c.Reason);
+        Assert.Contains(named, c.Reason);
+        Assert.Contains("nu scrie ora", c.Reason);
+        Assert.Equal(StandardState.Supported, Only(_lab.Verify()).Verdict);
+    }
+
+    [Theory]
+    [InlineData("EventLog:Security", "recorded", "", "")]                       // the log writes a time: here it is missing
+    [InlineData("PsReadLineHistory", HistoryTime, "99:99", "")]                 // a time was written and cannot be used
+    [InlineData("RecentDocs", "RecentDocs key last written (time of the newest entry only)", "", "")]
+    [InlineData("USN", "recorded", "raw", "Oră ambiguă la schimbarea orei de vară/iarnă.")]
+    public void Temporal_a_missing_or_doubtful_time_of_a_source_that_writes_it_still_makes_the_time_UNKNOWN(string source, string semantics, string raw, string uncertainty)
+    {
+        var c = WithTheTranscript(source, uncertainty.Length > 0 ? T0 : null, semantics, raw, uncertainty);
+        Assert.True(c.Effect == StandardState.Unknown, c.Outcome + " " + c.Reason);
+        Assert.Contains("nu poate fi confirmată din toate probele", c.Reason);
+    }
+
+    [Fact]
+    public void Temporal_a_claimed_time_that_no_row_writes_is_UNKNOWN()
+    {
+        var c = WithTheTranscript("PsReadLineHistory", null, HistoryTime, transcript: false);
+        Assert.Equal(StandardState.Unknown, c.Effect);
+        Assert.Contains("istoricul comenzilor PowerShell", c.Reason);
+    }
+
+    [Fact]
+    public void Temporal_nothing_is_claimed_and_no_row_writes_a_time_so_there_is_nothing_to_judge()
+    {
+        var c = WithTheTranscript("PsReadLineHistory", null, HistoryTime, transcript: false, claimed: false);
+        Assert.Equal(CheckOutcome.NotApplicable, c.Outcome);
+    }
+
     [Fact]
     public void Temporal_an_execution_claim_without_any_time_is_UNKNOWN()
     {

@@ -1,5 +1,6 @@
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
 
 namespace LogAnalyzer.Dfir.Integrity;
 
@@ -26,21 +27,30 @@ public static class ProvenanceBinder
     }
 
     public static (List<Finding> Kept, List<RejectedFinding> Rejected) BindFindings(
-        IEnumerable<Finding> findings, IReadOnlyDictionary<string, EvidenceItem> evidence)
+        IEnumerable<Finding> findings, IReadOnlyDictionary<string, EvidenceItem> evidence, IEnumerable<TimelineEvent>? timeline = null)
     {
+        var rows = timeline is null ? null : EvidenceQuote.Index(timeline);   // planner #11 A1: the quote, its time source and channel come from the row the reference points to
+        // where an imported file lay on the machine that did the import is not a fact of the case: a quote names the file only (station paths are untouched)
+        var imported = evidence.Values.Where(e => e.AcquisitionMethod == "imported" && e.OriginalPath.Length > e.OriginalName.Length)
+            .OrderByDescending(e => e.OriginalPath.Length).ToList();
+        string Hide(string value)
+        {
+            foreach (var e in imported) value = value.Replace(e.OriginalPath, e.OriginalName, StringComparison.OrdinalIgnoreCase);
+            return value;
+        }
         var kept = new List<Finding>();
         var rejected = new List<RejectedFinding>();
         foreach (var f in findings)
         {
             if (f.SupportingEvidence.Count == 0)
             {
-                rejected.Add(new(f, "constatare fără probă de susținere"));
+                rejected.Add(new(SecretMask.Of(f), "constatare fără probă de susținere"));
                 continue;
             }
             var unknown = f.SupportingEvidence.Select(r => r.EvidenceId).Where(id => !evidence.ContainsKey(id)).Distinct().ToList();
             if (unknown.Count > 0)
             {
-                rejected.Add(new(f, $"trimite la probe care nu există în caz: {string.Join(", ", unknown)}"));
+                rejected.Add(new(SecretMask.Of(f), $"trimite la probe care nu există în caz: {string.Join(", ", unknown)}"));
                 continue;
             }
             for (int i = 0; i < f.SupportingEvidence.Count; i++)
@@ -48,7 +58,8 @@ public static class ProvenanceBinder
                 var r = f.SupportingEvidence[i];
                 f.SupportingEvidence[i] = r with { Sha256 = evidence[r.EvidenceId].Sha256 };
             }
-            kept.Add(f);
+            if (rows is not null) EvidenceQuote.Bind(f.SupportingEvidence, rows, Hide);
+            kept.Add(SecretMask.Of(f));   // the rules have finished: from here on a finding is shown and written
         }
         return (kept, rejected);
     }

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using LogAnalyzer.Core.Services.Connectivity;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services.Edition
 {
@@ -116,7 +117,7 @@ namespace LogAnalyzer.Core.Services.Edition
             }
             catch (Exception ex) when (ex is JsonException or FormatException or CryptographicException or ArgumentException or InvalidOperationException)
             {
-                return Fail("Politica nu a putut fi verificată: " + ex.Message);
+                return Fail("Politica nu a putut fi verificată: " + ErrorText.Of(ex));
             }
         }
 

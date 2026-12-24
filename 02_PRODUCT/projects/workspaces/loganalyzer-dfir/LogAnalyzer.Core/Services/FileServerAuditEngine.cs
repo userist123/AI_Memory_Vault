@@ -1,84 +1,93 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using System.Text.RegularExpressions;
 using LogAnalyzer.Core.Models;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services
 {
+    /// <summary>
+    /// The files and shares named by Security 4663 (a right was used), 4656 (a handle was asked for) and 5145 (a client asked for a file of a share). Judged are the path, the
+    /// access mask and the account of the event; letters elsewhere in its message mean nothing.
+    /// </summary>
     public class FileServerAuditEngine
     {
+        private static readonly string[] RansomwareExtensions = [".locked", ".crypto"];
+        private const int LeastFiles = 5;
+        private static readonly TimeSpan ShortTime = TimeSpan.FromMinutes(10);
+
+        // the Romanian spelling with diacritics is found too
+        private static readonly string[] SensitiveNames = ["Confidential", "salarii"];
+
         public List<FileServerAuditFinding> Analyze(IEnumerable<ParsedEvent> events)
         {
             var findings = new List<FileServerAuditFinding>();
             if (events == null) return findings;
 
-            var list = events.ToList();
+            var uses = events.Where(e => e.EventId is 4663 or 5145 or 4656)
+                .Select(e => (Event: e, File: EventFacts.FileUsed(e))).Where(u => u.File is not null)
+                .Select(u => new Use(u.Event.TimeCreated, u.Event.EventId, u.File!, EventFacts.Actor(u.Event) ?? EventFields.Unknown, string.IsNullOrWhiteSpace(u.Event.MachineName) ? EventFields.Unknown : u.Event.MachineName))
+                .ToList();
 
-            var fileEvents = list.Where(e => (e.EventId == 4663 || e.EventId == 5145 || e.EventId == 4656) && e.Message != null && 
-                (e.Message.Contains(".locked", StringComparison.OrdinalIgnoreCase) ||
-                 e.Message.Contains(".crypto", StringComparison.OrdinalIgnoreCase) ||
-                 e.Message.Contains("Share Name:", StringComparison.OrdinalIgnoreCase) ||
-                 e.Message.Contains("Object Name:", StringComparison.OrdinalIgnoreCase))).ToList();
-
-            // 1. Detecție Ransomware
-            var lockedEvents = fileEvents.Where(e => e.Message != null && (e.Message.Contains(".locked", StringComparison.OrdinalIgnoreCase) || e.Message.Contains(".crypto", StringComparison.OrdinalIgnoreCase))).ToList();
-            if (lockedEvents.Count >= 5)
+            // 1. Multe fișiere diferite cu o extensie folosită de ransomware, scrise sau redenumite într-un timp scurt de același cont
+            foreach (var g in uses.Where(u => u.EventId != 4656 && u.File.Changes && Extension(u.File.Path) is not null).GroupBy(u => (u.Server, u.Account)))
             {
-                var first = lockedEvents.Min(e => e.TimeCreated);
-                var last = lockedEvents.Max(e => e.TimeCreated);
+                var busiest = EventSeries.Busiest(g.Select(u => (u.Time, u.File.Path)), ShortTime);
+                if (busiest.Names < LeastFiles) continue;
+                var extensions = string.Join(" / ", g.Select(u => Extension(u.File.Path)!).Distinct().Order());
+                var files = g.Select(u => u.File.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 findings.Add(new FileServerAuditFinding
                 {
-                    ActivityType = "Ransomware Mass Encryption Attack",
-                    Severity = "Critical",
-                    SharePathOrFileName = ExtractShareOrFile(lockedEvents.FirstOrDefault()?.Message) ?? @"\\FileServer\DataShare\",
-                    AccessedBy = ExtractUserOrIp(lockedEvents.FirstOrDefault()?.Message),
-                    ServerHost = lockedEvents.FirstOrDefault()?.MachineName ?? "FileServer",
+                    ActivityType = $"Indiciu de Ransomware: scriere sau redenumire cerută pe multe fișiere {extensions}",
+                    Severity = "High",
+                    SharePathOrFileName = FirstOf(files),
+                    AccessedBy = g.Key.Account,
+                    ServerHost = g.Key.Server,
                     MitreTechniqueId = "T1486",
-                    Description = $"Identificate {lockedEvents.Count} fișiere redenumite/criptate (.locked). Risc iminent de atac ransomware.",
-                    RemediationActionRo = "Deconectați imediat sesiunea SMB a utilizatorului și opriți serviciul Server pe gazdă.",
-                    Timestamp = last
+                    Description = $"Contul {g.Key.Account} a cerut scriere, redenumire sau ștergere pe {RoText.Count(busiest.Names, "fișier diferit", "fișiere diferite")} cu extensia {extensions} în cel mult {RoText.Minutes((int)ShortTime.TotalMinutes)} "
+                        + $"({EventSeries.Period([busiest.From, busiest.To])}); în toate evenimentele analizate: {RoText.Count(files.Count, "fișier", "fișiere")}. "
+                        + "Calea și dreptul cerut sunt citite din evenimentele 4663 / 5145 (câmpul AccessMask). Evenimentele nu arată dacă fișierele sunt criptate.",
+                    RemediationActionRo = "Verificați dacă fișierele se mai deschid și ce program le-a scris (câmpul ProcessName din evenimentul 4663). Dacă sunt criptate, întrerupeți conexiunea contului la server și păstrați jurnalele.",
+                    Timestamp = g.Max(u => u.Time)
                 });
             }
 
-            // 2. Detecție Acces Folder Confidențial
-            var sensitiveEvents = fileEvents.Where(e => e.Message != null && (e.Message.Contains("Confidential", StringComparison.OrdinalIgnoreCase) || e.Message.Contains("salarii", StringComparison.OrdinalIgnoreCase))).ToList();
-            foreach (var se in sensitiveEvents)
+            // 2. Acces pe o cale cu nume sensibil: un rând pentru fiecare cont, fără acuzație
+            foreach (var g in uses.Where(u => IsSensitive(u.File.Path)).GroupBy(u => (u.Server, u.Account)))
             {
+                var paths = g.OrderBy(u => u.Time).Select(u => u.File.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var ids = string.Join(" / ", g.Select(u => u.EventId).Distinct().Order());
                 findings.Add(new FileServerAuditFinding
                 {
-                    ActivityType = "Acces Neautorizat Director Confidențial",
-                    Severity = "High",
-                    SharePathOrFileName = ExtractShareOrFile(se.Message) ?? @"\\FileServer\Confidential\",
-                    AccessedBy = ExtractUserOrIp(se.Message),
-                    ServerHost = se.MachineName ?? "FileServer",
-                    MitreTechniqueId = "T1039",
-                    Description = $"Acces înregistrat pe director sensibil ({ExtractShareOrFile(se.Message)}).",
-                    RemediationActionRo = "Verificați permisiunile NTFS și calitatea de membru în grupul de acces.",
-                    Timestamp = se.TimeCreated
+                    ActivityType = "Acces pe o cale cu nume sensibil",
+                    Severity = "Info",
+                    SharePathOrFileName = FirstOf(paths),
+                    AccessedBy = g.Key.Account,
+                    ServerHost = g.Key.Server,
+                    Description = $"{RoText.Count(g.Count(), "eveniment", "evenimente")} de acces (EID {ids}) de la contul {g.Key.Account} pe {RoText.CountFem(paths.Count, "cale", "căi diferite")} cu „Confidential” sau „salarii” în nume, "
+                        + $"{EventSeries.Period(g.Select(u => u.Time))}. "
+                        + (g.Any(u => u.EventId != 4663) ? "Evenimentele 4656 și 5145 arată accesul cerut, nu neapărat acordat. " : "") + "Aplicația nu știe dacă accesul era permis.",
+                    RemediationActionRo = "Dacă accesul nu ține de atribuțiile titularului, verificați permisiunile folderului și grupurile care dau accesul.",
+                    Timestamp = g.Max(u => u.Time)
                 });
             }
 
             return findings;
         }
 
-        private static string ExtractUserOrIp(string? msg)
+        private sealed record Use(DateTime Time, int EventId, EventFacts.FileUse File, string Account, string Server);
+
+        /// <summary>The end of the file's name, when it is one of the extensions looked for.</summary>
+        private static string? Extension(string path)
         {
-            if (string.IsNullOrEmpty(msg)) return "Utilizator";
-            var match = Regex.Match(msg, @"(?:TargetUserName|Account Name|Source IP|Caller):\s*([^\r\n\t,;]+)", RegexOptions.IgnoreCase);
-            if (match.Success)
-            {
-                var val = match.Groups[1].Value.Trim();
-                if (!string.IsNullOrEmpty(val) && !val.Equals("-")) return val;
-            }
-            return "Sesiune Rețea";
+            var name = EventFacts.FileName(path);
+            return RansomwareExtensions.FirstOrDefault(x => name.Length > x.Length && name.EndsWith(x, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static string? ExtractShareOrFile(string? msg)
-        {
-            if (string.IsNullOrEmpty(msg)) return null;
-            var match = Regex.Match(msg, @"(?:Share Name|Object Name|File Name):\s*([^\r\n\t,;]+)", RegexOptions.IgnoreCase);
-            return match.Success ? match.Groups[1].Value.Trim() : null;
-        }
+        private static bool IsSensitive(string path) =>
+            SensitiveNames.Any(n => CultureInfo.InvariantCulture.CompareInfo.IndexOf(path, n, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
+
+        private static string FirstOf(List<string> paths) => EventFacts.Shown(paths[0]) + (paths.Count > 1 ? $" (și încă {RoText.Number(paths.Count - 1)})" : "");
     }
 }

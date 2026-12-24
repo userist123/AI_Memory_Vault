@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LogAnalyzer.Dfir.Auth;
 using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Profile;
 using LogAnalyzer.Dfir.Registers;
@@ -34,7 +35,8 @@ public sealed class AuthTests : IDisposable
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
-    private AuthService Svc(bool classified = false) => new(_dir, classified, () => _now);
+    // inactivity is counted by a monotonic counter; here it advances with the test clock unless a test moves it apart
+    private AuthService Svc(bool classified = false) => new(_dir, classified, () => _now, monotonicMs: () => _now.ToUnixTimeMilliseconds());
 
     /// <summary>First run done, CA imported, an operator "ion" with an enrolled card; returns the admin (password) session.</summary>
     private (AuthService Svc, AuthSession Admin, X509Certificate2Holder Ion) Setup(bool classified = false, bool importCrl = true)
@@ -57,11 +59,43 @@ public sealed class AuthTests : IDisposable
         return (svc, admin, ion);
     }
 
+    [Fact]
+    public void Wrong_current_passwords_at_a_password_change_are_counted_and_lock_like_at_sign_in()
+    {
+        var svc = Svc(); svc.CreatePrimaryAdmin(Admin, "Admin", Pw);
+        var s = svc.SignInWithPassword(Admin, Pw).Session!;
+        for (int i = 0; i < 4; i++) Assert.Equal("wrong_current_password", svc.ChangePassword(s, "gresita-" + i + "-gresita-gresita", Pw + "-nou").Reason);
+        Assert.Equal("locked_out", svc.ChangePassword(s, "gresita-5-gresita-gresita", Pw + "-nou").Reason);
+        Assert.Equal("locked_out", svc.ChangePassword(s, Pw, Pw + "-nou").Reason);
+        Assert.Equal("locked_out", svc.SignInWithPassword(Admin, Pw).Reason);
+        _now = _now.AddSeconds(31);
+        Assert.True(svc.ChangePassword(s, Pw, Pw + "-nou").Ok);
+    }
+
     public sealed record X509Certificate2Holder(System.Security.Cryptography.X509Certificates.X509Certificate2 Cert);
 
     private string AuditText => File.ReadAllText(Path.Combine(_dir, AuthService.AuditFileName));
 
     // ───────────── primary administrator: password ─────────────
+
+    [Theory]
+    [InlineData("")]            // the empty output of any password would match it
+    [InlineData("AA==")]        // one byte: one password in 256 would match it
+    [InlineData(null)]
+    [InlineData("nu este base64!")]
+    public void A_password_record_with_a_shortened_hash_or_salt_accepts_no_password(string? value)
+    {
+        Assert.True(Svc().CreatePrimaryAdmin(Admin, "Administrator Principal", Pw).Ok);
+        var path = Path.Combine(_dir, AuthService.PasswordFileName);
+        var good = Json.Read<PasswordRecord>(path);
+        Assert.True(PasswordRules.Verify(good, Pw));
+        foreach (var edited in new[] { "Hash", "Salt" })
+        {
+            var record = Json.Read<PasswordRecord>(path);
+            if (edited == "Hash") record.Hash = value!; else record.Salt = value!;
+            foreach (var typed in new[] { "", Pw, "orice altceva" }) Assert.False(PasswordRules.Verify(record, typed));
+        }
+    }
 
     [Theory]
     [InlineData("scurta123")]
@@ -222,6 +256,51 @@ public sealed class AuthTests : IDisposable
         Assert.True(svc.SignInWithPassword(Admin, "Parola-Noua-Foarte-Lunga-9").Ok);
         Assert.Contains("auth.password_recovered", AuditText);
         Assert.Equal(ChainStatus.Valid, svc.VerifyAudit().Status);
+    }
+
+    [Theory]
+    [InlineData(AuthService.PasswordFileName)]
+    [InlineData(AuthService.AccountsFileName)]
+    public void A_first_start_interrupted_while_writing_a_file_is_a_first_start_again_never_a_password_recovery(string refused)
+    {
+        var svc = Svc();
+        Directory.CreateDirectory(Path.Combine(_dir, refused));                                // the write of this file fails
+        Assert.ThrowsAny<Exception>(() => svc.CreatePrimaryAdmin(Admin, "Admin", Pw));
+        Directory.Delete(Path.Combine(_dir, refused));
+
+        var again = Svc();
+        Assert.Equal(AuthSetupState.FirstRun, again.SetupState);
+        Assert.True(again.CreatePrimaryAdmin(Admin, "Admin", Pw).Ok);
+        Assert.True(again.SignInWithPassword(Admin, Pw).Ok);
+        Assert.DoesNotContain("auth.store_reinitialised", AuditText);                         // nothing had been set up, so nothing was reinitialised
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{ \"accounts\": [ {")]
+    [InlineData("\0\0\0\0\0\0\0\0")]                                                          // what a power cut leaves of a file that was not flushed
+    [InlineData("{ \"accounts\": null }")]
+    [InlineData("{ \"accounts\": [] }")]
+    [InlineData("{ \"accounts\": [ { \"account\": \"maria\" } ] }")]
+    public void An_accounts_file_that_cannot_be_used_is_never_a_first_run_that_writes_over_it(string content)
+    {
+        Setup();
+        var path = Path.Combine(_dir, AuthService.AccountsFileName);
+        File.WriteAllText(path, content);
+        var again = Svc();
+        Assert.Equal(AuthSetupState.AccountsUnreadable, again.SetupState);
+        Assert.False(string.IsNullOrWhiteSpace(again.AccountsProblem));
+        Assert.Equal("already_initialised", again.CreatePrimaryAdmin("altcineva", "Altcineva", Pw).Reason);
+        Assert.Equal("not_in_recovery", again.RecoverPrimaryPassword("Parola-Noua-Foarte-Lunga-9").Reason);
+        Assert.Equal(content, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void An_accounts_file_held_by_another_program_is_never_a_first_run()
+    {
+        Setup();
+        using var held = new FileStream(Path.Combine(_dir, AuthService.AccountsFileName), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.Equal(AuthSetupState.AccountsUnreadable, Svc().SetupState);
     }
 
     [Fact]
@@ -524,6 +603,36 @@ public sealed class AuthTests : IDisposable
     }
 
     [Fact]
+    public void A_failed_operation_is_not_written_as_ok()
+    {
+        var (svc, admin, _) = Setup();
+        svc.AuditOperation(admin, OperationAudit.ControlFailed, "error=IOException");
+        svc.AuditOperation(admin, OperationAudit.ExportUnmasked, OperationAudit.ExportFailedDetail("C-1", "pdf", 1, "IOException"));
+        foreach (var line in AuditText.Split('\n').Where(l => l.Contains(OperationAudit.ControlFailed) || l.Contains("phase=failed")))
+        {
+            Assert.Contains("failed", line);
+            Assert.DoesNotContain("\"ok\"", line);
+        }
+    }
+
+    [Fact]
+    public void A_misspelt_name_is_corrected_by_the_administrator_only_and_the_audit_keeps_both()
+    {
+        var (svc, admin, _) = Setup();
+        var op = svc.SignInWithCard(_card).Session!;
+        Assert.Equal("not_authorized", svc.SetPerson(op, @"CORP\ion", "Altul").Reason);
+        var old = svc.Find(@"CORP\ion")!.Person;
+        Assert.True(svc.SetPerson(admin, @"CORP\ion", " Ion Corectat ").Ok);
+        Assert.Equal("Ion Corectat", svc.Find(@"CORP\ion")!.Person);
+        Assert.Equal(@"CORP\ion", svc.Find(@"CORP\ion")!.Account);
+        Assert.Contains("auth.person_renamed", AuditText);
+        Assert.Contains("Ion Corectat", AuditText);
+        Assert.Contains(old, AuditText);
+        Assert.Equal("bad_person", svc.SetPerson(admin, @"CORP\ion", "  ").Reason);
+        Assert.True(svc.AccountsIntegrityOk);
+    }
+
+    [Fact]
     public void The_primary_admin_cannot_be_disabled_or_demoted_from_the_application()
     {
         var (svc, admin, _) = Setup();
@@ -583,11 +692,113 @@ public sealed class AuthTests : IDisposable
         var (svc, _, _) = Setup();
         var s = svc.SignInWithCard(_card).Session!;
         var idle = svc.Policy.IdleLockMinutes;
-        _now = _now.AddMinutes(idle - 1); s.Touch(_now);
+        _now = _now.AddMinutes(idle - 1); s.Touch();
         _now = _now.AddMinutes(idle - 1);
         Assert.Equal(SessionStatus.Active, svc.CheckSession(s, _card));
         _now = _now.AddMinutes(2);
         Assert.Equal(SessionStatus.Locked, svc.CheckSession(s, _card));
+    }
+
+    [Fact]
+    public void A_clock_corrected_backwards_does_not_stop_the_idle_lock_and_a_late_key_does_not_revive_an_idle_session()
+    {
+        long ticks = 0;
+        var svc = new AuthService(_dir, false, () => _now, monotonicMs: () => ticks);
+        Assert.True(svc.CreatePrimaryAdmin(Admin, "Administrator Principal", Pw).Ok);
+        var s = svc.SignInWithPassword(Admin, Pw).Session!;
+        var idle = (long)TimeSpan.FromMinutes(svc.Policy.IdleLockMinutes).TotalMilliseconds;
+
+        _now = _now.AddYears(-14);                                  // the wall clock is corrected backwards
+        ticks += idle - 1;
+        Assert.Equal(SessionStatus.Active, svc.CheckSession(s, null));
+        s.Touch();
+        ticks += idle - 1;
+        Assert.Equal(SessionStatus.Active, svc.CheckSession(s, null));
+        ticks += 1;
+        s.Touch();                                                  // the key that wakes a sleeping station, before the check
+        Assert.Equal(SessionStatus.Locked, svc.CheckSession(s, null));
+        Assert.True(svc.Unlock(s, password: Pw).Ok);
+        Assert.Equal(SessionStatus.Active, svc.CheckSession(s, null));
+    }
+
+    [Fact]
+    public void A_session_signed_in_on_an_unprotected_store_with_the_warning_accepted_can_be_unlocked_and_the_acceptance_stays_with_it()
+    {
+        long ticks = 0;
+        var open = false;
+        var security = new AuthStoreSecurity { CheckAcl = _ => new StoreAclResult(!open, open ? ["scriere pentru utilizatori"] : []), ChainKey = _ => (new byte[32], false) };
+        var svc = new AuthService(_dir, false, () => _now, security, monotonicMs: () => ticks);
+        Assert.True(svc.CreatePrimaryAdmin(Admin, "Administrator Principal", Pw).Ok);
+        var protectedSession = svc.SignInWithPassword(Admin, Pw).Session!;
+        open = true;
+        Assert.False(svc.SignInWithPassword(Admin, Pw).Ok);         // never without the acknowledgement
+        var acknowledged = svc.SignInWithPassword(Admin, Pw, acknowledgeUnprotectedStore: true).Session!;
+
+        ticks += (long)TimeSpan.FromHours(9).TotalMilliseconds;
+        Assert.Equal(SessionStatus.Locked, svc.CheckSession(acknowledged, null));
+        Assert.Equal(SessionStatus.Locked, svc.CheckSession(protectedSession, null));
+        Assert.True(svc.Unlock(acknowledged, password: Pw).Ok);
+        Assert.Equal("store_unprotected", svc.Unlock(protectedSession, password: Pw).Reason);   // another session's acceptance is not its own
+        Assert.False(svc.SignInWithPassword(Admin, Pw).Ok);
+    }
+
+    /// <summary>A card whose PIN window stays open while the application does something else.</summary>
+    private sealed class SlowPin(ICardProvider card, Action duringPin) : ICardProvider
+    {
+        public IReadOnlyList<CardCertificate> Enumerate() => card.Enumerate();
+        public byte[] Sign(CardCertificate c, byte[] data) { duringPin(); return card.Sign(c, data); }
+        public bool IsPresent(string sha256Thumbprint) => card.IsPresent(sha256Thumbprint);
+    }
+
+    [Fact]
+    public void The_session_locks_while_the_enrolment_PIN_window_is_open_and_then_nothing_is_enrolled()
+    {
+        var (svc, admin, _) = Setup();
+        var second = new SoftwareCardProvider();
+        second.Insert(_ca.Issue("Admin", T0.AddYears(-1), T0.AddYears(2)));
+        var checkedInTime = false;
+        var status = SessionStatus.Active;
+        var slow = new SlowPin(second, () =>
+        {
+            _now = _now.AddMinutes(svc.Policy.IdleLockMinutes + 1);
+            var check = System.Threading.Tasks.Task.Run(() => status = svc.CheckSession(admin, null));
+            checkedInTime = check.Wait(TimeSpan.FromSeconds(10));
+        });
+
+        var r = svc.EnrollCard(admin, Admin, second.Enumerate()[0], slow);
+
+        Assert.True(checkedInTime, "the check of the session waited for the PIN window");
+        Assert.Equal(SessionStatus.Locked, status);
+        Assert.False(r.Ok);
+        Assert.Equal("not_signed_in", r.Reason);
+        Assert.Contains("nu a fost înrolat", r.Message);
+        Assert.Empty(svc.Accounts().Single(a => a.Account == Admin).Cards);
+    }
+
+    [Fact]
+    public void A_session_outlives_a_moment_without_the_accounts_file_and_is_locked_never_ended_when_it_lasts()
+    {
+        var (svc, admin, _) = Setup();
+        var path = Path.Combine(_dir, AuthService.AccountsFileName);
+        var good = File.ReadAllBytes(path);
+
+        File.WriteAllText(path, "{");
+        for (int i = 1; i < AuthService.MaxUnreadableChecks; i++) Assert.Equal(SessionStatus.Active, svc.CheckSession(admin, null));
+        File.WriteAllBytes(path, good);
+        Assert.Equal(SessionStatus.Active, svc.CheckSession(admin, null));                     // readable again: the count starts over
+
+        File.WriteAllText(path, "{");
+        for (int i = 1; i < AuthService.MaxUnreadableChecks; i++) Assert.Equal(SessionStatus.Active, svc.CheckSession(admin, null));
+        Assert.Equal(SessionStatus.Locked, svc.CheckSession(admin, null));
+        Assert.Equal(AuthService.AccountsUnreadableReason, admin.LockReason);
+        Assert.Equal(AuthService.AccountsUnreadableReason, svc.Unlock(admin, password: Pw).Reason);
+        Assert.True(admin.Locked);
+        Assert.DoesNotContain("account_disabled", AuditText);
+
+        File.WriteAllBytes(path, good);
+        Assert.Equal(SessionStatus.Locked, svc.CheckSession(admin, null));                     // it does not open by itself
+        Assert.True(svc.Unlock(admin, password: Pw).Ok);
+        Assert.Equal(SessionStatus.Active, svc.CheckSession(admin, null));
     }
 
     [Fact]
@@ -642,7 +853,7 @@ public sealed class AuthTests : IDisposable
         Assert.Equal("integrity", svc.SignInWithCard(_card).Reason);
         var pw = svc.SignInWithPassword(Admin, Pw);
         Assert.True(pw.Ok); Assert.NotEmpty(pw.AllWarnings);                                    // the primary admin can always get in, with a warning
-        Assert.True(svc.AcceptCurrentAccountsState(pw.Session!).Ok);
+        Assert.True(svc.AcceptCurrentAccountsState(pw.Session!, Pw, svc.CheckAccounts().CurrentSha256).Ok);
         Assert.True(svc.AccountsIntegrityOk);
         Assert.Contains("auth.integrity_accepted", AuditText);
         Assert.True(svc.SignInWithCard(_card).Ok);

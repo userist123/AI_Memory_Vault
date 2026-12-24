@@ -56,7 +56,7 @@ def module_sources(dotted: str) -> str | None:
             if candidate.exists():
                 text = candidate.read_text(encoding="utf-8")
                 texts.append(text)
-                for pkg, mod in re.findall(r"from\s+(\w+)\.(\w+)\s+import\s+\*", text):
+                for pkg, mod in re.findall(r"from\s+(\w+)\.(\w+)\s+import\s+(?:\*|main)", text):
                     delegate = PACKAGES / pkg / f"{mod}.py"
                     if delegate.exists():
                         texts.append(delegate.read_text(encoding="utf-8"))

@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Tot documentul este istorie (2026-10-04). Clasele de parsere și servicii numite aici care nu mai sunt în surse (lista în `UNWIRED_COMPONENTS.md`; au fost eliminate) sunt istorie.
+
 > HISTORICAL DOCUMENT (banner added 2026-10-08, WP0). Last written 2026-10-04. Superseded by `CONTRACT_AUDIT_STAGE1.md` (stage-1 contract audit, 2026-10-08). Do not rely on this file for the current state of the code; it is kept unchanged below for history.
 
 # DFIR — Current Architecture Audit (Phase 0/1)

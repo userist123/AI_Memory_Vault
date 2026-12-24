@@ -16,8 +16,22 @@ public static class OperationAudit
                         ReportOfficerSigned = "report.officer_signed", OfficerRegistered = "profile.officer_registered", AnchorExported = "audit.anchor_exported",
                         AnchorRecorded = "audit.anchor", OfficerRemoved = "profile.officer_removed",
                         OfficerImportIgnored = "profile.officer_import_ignored", OfficerTrustImported = "officer_trust.imported",
-                        ReportGenerated = "report.generated", OfficerRequested = "profile.officer_requested";
+                        ReportGenerated = "report.generated", OfficerRequested = "profile.officer_requested",
+                        WorkspaceEmpty = "workspace.empty", WorkspaceEmptyFailed = "workspace.empty_failed";
 
+    /// <summary>
+    /// The one place where a text that a person chose (a folder, a file, the name of a signer) becomes a value of a detail. It loses „;”, which separates the fields,
+    /// line breaks and „=”, so no name can add a field to the sealed record or be read back as one (review R14C-1).
+    /// </summary>
+    public static string Value(string text) => text.ReplaceLineEndings(" ").Replace(';', ',').Replace('=', '-').Trim();
+
+    private static string CaseValue(string caseId) => caseId.Length > 0 ? Value(caseId) : "(fără caz)";
+
+    /// <summary>
+    /// The field „phase” of an export record: „intent”, „written” or „failed”; "" when the record has none. The details of this class write it after every text of a
+    /// person, and the last field with a name is the one that counts.
+    /// </summary>
+    internal static string PhaseOf(string detail) => Fields(detail).GetValueOrDefault("phase", "").Trim();
 
     /// <summary>Signed media register (owner decision 2026-10-16): a version signed on the transfer station, a version installed or refused on a station.</summary>
     public const string MediaRegisterSigned = "media_register.signed", MediaRegisterImported = "media_register.imported", MediaRegisterRefused = "media_register.refused";
@@ -223,7 +237,7 @@ public static class OperationAudit
                 }
                 else if (ev == DeviceMonitorGap)
                 {
-                    if (TryTime(f, "from", out var gf) && TryTime(f, "to", out var gt)) gaps.Add(new(gf, gt, f.GetValueOrDefault("reason", "")));
+                    if (TryTime(f, "from", out var gf) && TryTime(f, "to", out var gt)) gaps.Add(new(gf, gt, f.GetValueOrDefault("reason", "")) { RunId = runId });
                     else unreadable++;
                 }
                 else if (ev == DeviceObservedOnResume)
@@ -303,7 +317,7 @@ public static class OperationAudit
     private static bool TryTime(Dictionary<string, string> f, string key, out DateTimeOffset t) =>
         DateTimeOffset.TryParse(f.GetValueOrDefault(key, ""), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out t);
 
-    private static Dictionary<string, string> Fields(string detail)
+    internal static Dictionary<string, string> Fields(string detail)
     {
         var d = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var kv in detail.Split("; "))
@@ -324,16 +338,16 @@ public static class OperationAudit
         (chain is null ? "" : $"; chain_first_hash={chain.FirstHash}; chain_first_utc={chain.FirstWhenUtc.Replace(';', ',')}; chain_first_kind={chain.FirstKind.Replace(';', ',')}");
 
     public static string OfficerSignedDetail(string reportFile, string originalSha256, string signedSha256, string certFingerprint, string signerCn, string verdict) =>
-        $"report={reportFile}; original_sha256={originalSha256}; signed_sha256={signedSha256}; cert_fingerprint={certFingerprint}; signer={signerCn}; verdict={verdict}";
+        $"report={Value(reportFile)}; original_sha256={originalSha256}; signed_sha256={signedSha256}; cert_fingerprint={certFingerprint}; signer={Value(signerCn)}; verdict={verdict}";
 
     /// <summary>The SHA-256 of a generated report, kept in the sealed audit: a signed report is accepted only if its original part has one of these hashes.</summary>
-    public static string ReportGeneratedDetail(string reportFile, string sha256) => $"report={reportFile}; sha256={sha256}";
+    public static string ReportGeneratedDetail(string reportFile, string sha256) => $"report={Value(reportFile)}; sha256={sha256}";
 
     public static string OfficerRegisteredDetail(string fingerprint, string name, string basis, string approvedBy) =>
-        $"cert_fingerprint={fingerprint}; name={name}; basis={basis}; approved_by={(approvedBy.Length > 0 ? approvedBy : "(niciunul: primul ofițer, amprenta pe procesul-verbal)")}";
+        $"cert_fingerprint={fingerprint}; name={Value(name)}; basis={basis}; approved_by={(approvedBy.Length > 0 ? Value(approvedBy) : "(niciunul: primul ofițer, amprenta pe procesul-verbal)")}";
 
     public static string AnchorExportedDetail(long seq, string code, string logSha256, string folder) =>
-        $"seq={seq}; anchor={code}; log_sha256={logSha256}; folder={folder}";
+        $"seq={seq}; anchor={code}; log_sha256={logSha256}; folder={Value(folder)}";
 
     public const string ControlHashing = "control.hashing", ControlFailed = "control.failed";
 
@@ -468,6 +482,7 @@ public static class OperationAudit
         var anchorBefore = scan.Anchors.Where(a => a.Index < s0.Index).Select(a => (DateTimeOffset?)a.When).LastOrDefault();
         return !chainValid ? "jurnalul de audit nu se verifică (lanț rupt sau sigiliu nevalid)"
             : at > scan.FirstRegression || s0.Index > scan.FirstRegression ? "este după o înregistrare cu oră în urmă în jurnal"
+            : at < scan.ResealedAt || s0.Index > 0 && s0.Index < scan.ResealedAt ? "este dinaintea resigilării jurnalului de audit: ce s-a scris până atunci nu se poate deosebi de o intrare falsă"
             : runId.Length == 0 ? "nu numește controlul căruia îi aparține"
             : s0.Index == 0 || !scan.Finished.ContainsKey(runId) ? "controlul ei nu are început și sfârșit înregistrate"
             : appSha256.Length != 64 || !appSha256.Equals(scan.StartedSha.GetValueOrDefault(runId, ""), StringComparison.OrdinalIgnoreCase) ? otherVersion
@@ -493,6 +508,8 @@ public static class OperationAudit
         public int UnreadableHashing { get; set; }
         public int UnreadableExec { get; set; }
         public int FirstRegression { get; set; } = int.MaxValue;
+        /// <summary>The last reseal of the audit: the key does not vouch for the lines before it one by one, they were taken over as they were found. 0 = never.</summary>
+        public int ResealedAt { get; set; }
     }
 
     private static AuditScan Scan(string auditPath)
@@ -515,13 +532,14 @@ public static class OperationAudit
             {
                 using var doc = JsonDocument.Parse(line);
                 if (doc.RootElement.ValueKind != JsonValueKind.Object) continue;
-                string ev = "", detail = "", who = ""; DateTimeOffset? when = null;
+                string ev = "", detail = "", who = "", outcome = ""; DateTimeOffset? when = null;
                 foreach (var pr in doc.RootElement.EnumerateObject())
                 {
                     if (pr.Value.ValueKind != JsonValueKind.String) continue;
                     if (pr.Name.Equals("event", StringComparison.OrdinalIgnoreCase)) ev = pr.Value.GetString() ?? "";
                     else if (pr.Name.Equals("detail", StringComparison.OrdinalIgnoreCase)) detail = pr.Value.GetString() ?? "";
                     else if (pr.Name.Equals("who", StringComparison.OrdinalIgnoreCase)) who = pr.Value.GetString() ?? "";
+                    else if (pr.Name.Equals("result", StringComparison.OrdinalIgnoreCase)) outcome = pr.Value.GetString() ?? "";
                     else if (pr.Name.Equals("whenUtc", StringComparison.OrdinalIgnoreCase) && pr.Value.TryGetDateTimeOffset(out var t)) when = t;
                 }
                 // the chain's times never go back: a record earlier than its predecessor (beyond the tolerance) is backdated or forged
@@ -534,6 +552,7 @@ public static class OperationAudit
                     }
                     previous = previous is { } pm && pm > w0 ? pm : w0;
                 }
+                if (ev == AuthService.AuditResealedEvent && outcome == "ok") scan.ResealedAt = index;
                 if (ev.StartsWith("device.", StringComparison.Ordinal)) scan.DeviceRaw.Add((ev, detail, when, who, index));
                 var run = RunOf(detail);
                 if (ev == AnchorEvent && when is { } wa) scan.Anchors.Add((index, wa));
@@ -598,20 +617,47 @@ public static class OperationAudit
         string sha = "";
         try { if (File.Exists(outputPath)) using (var fs = File.OpenRead(outputPath)) sha = Convert.ToHexStringLower(SHA256.HashData(fs)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        return $"case={(caseId.Length > 0 ? caseId : "(fără caz)")}; format={format}; items={items}; sha256={sha}";
+        return $"case={CaseValue(caseId)}; format={format}; items={items}; sha256={sha}; {DestinationDetail(outputPath)}";
+    }
+
+    /// <summary>Where an export went (HG585 EXP-01 / MED-01, planner #11 item 3): the drive type, the volume serial and the medium of the signed media register.</summary>
+    /// <param name="DriveType">"amovibil", "fix", "rețea", "optic", "RAM", "necunoscut".</param>
+    /// <param name="VolumeSerial">Upper-case hex as Windows reports it (GetVolumeInformation), "" when not readable (network path, no medium).</param>
+    /// <param name="Medium">The inventory number of the ACTIVE entry of the verified signed media register with that volume serial; <see cref="MediumUnregistered"/>
+    /// when the register is usable and has no such entry; <see cref="MediumRegisterUnavailable"/> when no verified register is installed (never "neînregistrat"
+    /// then: absence from an unverified list proves nothing); <see cref="MediumUnknown"/> when the destination could not be read.</param>
+    public sealed record ExportMedium(string DriveType, string VolumeSerial, string Medium);
+
+    public const string MediumUnregistered = "neînregistrat", MediumRegisterUnavailable = "registru indisponibil", MediumUnknown = "necunoscut";
+
+    /// <summary>Set by the application (Windows: drive type, volume serial, signed media register). Null or failing = <see cref="MediumUnknown"/>; an export is never refused for it.</summary>
+    public static Func<string, ExportMedium>? MediumOf { get; set; }
+
+    /// <summary>"path=…; drive=…; volume=…; medium=…" for the written file. The path is the full path (separators of the detail format neutralised).</summary>
+    public static string DestinationDetail(string outputPath)
+    {
+        string full;
+        try { full = Path.GetFullPath(outputPath); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException) { full = outputPath; }
+        ExportMedium m;
+        try { m = MediumOf?.Invoke(full) ?? new ExportMedium(MediumUnknown, "", MediumUnknown); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Security.SecurityException)
+        { m = new ExportMedium(MediumUnknown, "", MediumUnknown); }
+        static string Clean(string s) => s.ReplaceLineEndings(" ").Replace("; ", ", ").Replace("=", "-");
+        return $"path={full.ReplaceLineEndings(" ").Replace("; ", ", ")}; drive={Clean(m.DriveType)}; volume={Clean(m.VolumeSerial)}; medium={Clean(m.Medium)}";
     }
 
     /// <summary>
     /// A single case item copied unmasked to the clipboard (finding B1): kind, length in characters and SHA-256 of the text; NEVER the text itself.
     /// </summary>
     public static string ClipboardCopyDetail(string caseId, string kind, string text) =>
-        $"case={(caseId.Length > 0 ? caseId : "(fără caz)")}; kind={SafeToken(kind)}; length={text.Length}; sha256={Sha256Hex(text)}";
+        $"case={CaseValue(caseId)}; kind={SafeToken(kind)}; length={text.Length}; sha256={Sha256Hex(text)}";
 
     private static string SafeToken(string s) => new string(s.Where(c => char.IsLetterOrDigit(c) || c is '_' or '.' or '-').ToArray());
 
     /// <summary>Audit-first export: the intent, written before the file (the export is refused when this cannot be written).</summary>
     public static string ExportIntentDetail(string caseId, string format, int items) =>
-        $"case={(caseId.Length > 0 ? caseId : "(fără caz)")}; format={format}; items={items}; phase=intent";
+        $"case={CaseValue(caseId)}; format={format}; items={items}; phase=intent";
 
     /// <summary>Audit-first export: the outcome after the file was written, with the SHA-256 of the written file.</summary>
     public static string ExportWrittenDetail(string caseId, string format, int items, string outputPath) =>
@@ -619,18 +665,18 @@ public static class OperationAudit
 
     /// <summary>Audit-first export of several files into one folder: the intent lists every file that will be written (review of PR #298).</summary>
     public static string ExportBundleIntentDetail(string caseId, string format, string folder, IReadOnlyList<string> files) =>
-        $"case={(caseId.Length > 0 ? caseId : "(fără caz)")}; format={format}; items={files.Count}; folder={folder}; files={string.Join(" | ", files)}; phase=intent";
+        $"case={CaseValue(caseId)}; format={format}; items={files.Count}; folder={Value(folder)}; files={string.Join(" | ", files.Select(Value))}; phase=intent";
 
     /// <summary>Audit-first export of several files: one record per written file, with its SHA-256.</summary>
     public static string ExportBundleFileDetail(string caseId, string format, string folder, string file) =>
-        ExportUnmaskedDetail(caseId, format, 1, file) + $"; folder={folder}; file={Path.GetRelativePath(folder, file)}; phase=written";
+        ExportUnmaskedDetail(caseId, format, 1, file) + $"; folder={Value(folder)}; file={Value(Path.GetRelativePath(folder, file))}; phase=written";
 
     /// <summary>Audit-first export: the write failed after the intent was recorded.</summary>
     public static string ExportFailedDetail(string caseId, string format, int items, string error) =>
-        $"case={(caseId.Length > 0 ? caseId : "(fără caz)")}; format={format}; items={items}; phase=failed; error={error}";
+        $"case={CaseValue(caseId)}; format={format}; items={items}; phase=failed; error={Value(error)}";
 
     /// <summary>A case taken off the recent-cases list; the case folder is not touched (nothing is deleted).</summary>
-    public static string CaseRemovedFromRecentDetail(string caseId, string mode) => $"case={caseId}; mode={mode}";
+    public static string CaseRemovedFromRecentDetail(string caseId, string mode) => $"case={Value(caseId)}; mode={mode}";
 
     public static string ProfileHash(ProcedureProfile p)
     {
@@ -638,7 +684,7 @@ public static class OperationAudit
         return Sha256Hex(json);
     }
 
-    public static string ProfileEditedDetail(string beforeSha, string afterSha, string target) => $"before_sha256={beforeSha}; after_sha256={afterSha}; target={target}";
+    public static string ProfileEditedDetail(string beforeSha, string afterSha, string target) => $"before_sha256={beforeSha}; after_sha256={afterSha}; target={Value(target)}";
 
     public static string FoldersHash(IEnumerable<string> paths) =>
         Sha256Hex(string.Join("\n", paths.Select(x => x.Trim()).Where(x => x.Length > 0).OrderBy(x => x, StringComparer.OrdinalIgnoreCase)));

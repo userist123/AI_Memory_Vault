@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Registers;
+using LogAnalyzer.Core.Services;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -15,12 +16,12 @@ namespace LogAnalyzer.Dfir.Windows.Audit;
 /// </summary>
 public static class CrossStationReportPdf
 {
+    private const string Title = "Confruntarea istoricului mediilor de stocare între stații";
     public const string SignHere = "Se semnează doar în acest câmp, cu certificatul calificat de pe card: în LogAnalyzer („Exportă raportul semnat”) sau în Adobe, alegând câmpul existent „Semnatura ofiterului de securitate”.";
 
     /// <summary>Tests: every text printed, in order.</summary>
     public static readonly AsyncLocal<Action<string>?> TextObserver = new();
 
-    private static string U(DateTimeOffset t) => t.ToUniversalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC";
 
     private static string Color(CrossSeverity s) => s switch
     {
@@ -28,8 +29,9 @@ public static class CrossStationReportPdf
     };
 
     /// <summary>The PDF bytes (with the reserved, empty signature field).</summary>
-    public static byte[] Generate(CrossStationResult r, CrossStationSettings s, string officerStation, string registerLine, DateTimeOffset generatedUtc)
+    public static byte[] Generate(CrossStationResult r, CrossStationSettings s, string officerStation, string registerLine, DateTimeOffset generatedUtc, string? marking = null)
     {
+        var markingLine = LogAnalyzer.Dfir.Reporting.MarkingText.Line(marking);
         QuestPDF.Settings.License = LicenseType.Community;
         void Say(string t) => TextObserver.Value?.Invoke(t);
         var generated = Document.Create(doc =>
@@ -41,9 +43,11 @@ public static class CrossStationReportPdf
                 page.DefaultTextStyle(x => x.FontSize(8.5f).FontFamily("Segoe UI").FontColor("#1e293b"));
                 page.Header().Column(h =>
                 {
+                    h.Item().AlignCenter().Text(markingLine).Bold().FontSize(8).FontColor("#b91c1c");
                     h.Item().AlignCenter().Text(ControlReportPdf.OfficialLabel).Bold().FontSize(9).FontColor("#b91c1c");
-                    h.Item().Text("Confruntarea istoricului mediilor de stocare între stații").Bold().FontSize(14);
-                    h.Item().Text($"Perioada: {U(s.FromUtc)} – {U(s.ToUtc)} · generat {U(generatedUtc)} pe stația ofițerului {officerStation}").FontSize(7.5f).FontColor("#64748b");
+                    h.Item().Text(Title).Bold().FontSize(14);
+                    h.Item().Text($"Perioada: {ReportClock.Stamp(s.FromUtc)} – {ReportClock.Stamp(s.ToUtc)} · generat {ReportClock.Stamp(generatedUtc)} pe stația ofițerului {officerStation}. " +
+                                  $"Orele sunt cele ale stației ofițerului ({ReportClock.Offset(generatedUtc)} la data generării).").FontSize(7.5f).FontColor("#64748b");
                     h.Item().PaddingTop(4).LineHorizontal(1);
                 });
                 page.Content().PaddingVertical(8).Column(col =>
@@ -81,17 +85,22 @@ public static class CrossStationReportPdf
                     Line("3. Limitări (ce această confruntare nu poate arăta)", 11, true);
                     foreach (var l in r.Limits) Line("• " + l, 7.5f);
                 });
-                ReportFooter.Compose(page.Footer(), "confruntare", $"LogAnalyzer {DfirInfo.ApplicationVersion} · confruntare între stații", null);
+                ReportFooter.Compose(page.Footer(), "confruntare", $"LogAnalyzer {DfirInfo.ApplicationVersion} · confruntare între stații", null, markingLine);
             });
             SignatureBoxPage.Add(doc, null, SignHere);
-        }).GeneratePdf();
+        }).Named(Title).GeneratePdf();
         return LogAnalyzer.Dfir.Reporting.SignatureField.Reserve(generated);
     }
 
     /// <summary>The same table as CSV (UTF-8 with BOM so Excel reads the diacritics; ';' separated).</summary>
     public static string Csv(CrossStationResult r)
     {
-        static string Q(string v) => "\"" + (v ?? "").Replace("\"", "\"\"").ReplaceLineEndings(" ") + "\"";
+        // the shared escaping (formula injection, hidden characters); every cell stays quoted because ';' is the separator here
+        static string Q(string v)
+        {
+            var cell = LogAnalyzer.Dfir.IO.CsvWriter.Escape((v ?? "").ReplaceLineEndings(" "));
+            return cell.StartsWith('"') ? cell : "\"" + cell + "\"";
+        }
         var sb = new StringBuilder();
         sb.AppendLine("Gravitate;Tip;Stația;Mediul;Transferul;Constatarea");
         foreach (var f in r.Ordered) sb.AppendLine(string.Join(";", new[] { f.SeverityText, f.Kind, f.Station, f.Medium, f.Transfer, f.Text }.Select(Q)));

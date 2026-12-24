@@ -412,6 +412,27 @@ def test_hook_fails_closed_when_guard_module_is_missing(tmp_path):
     tamper = _run_hook(json.dumps({"tool_name": "Bash",
                                    "tool_input": {"command": "echo x > ~/.claude/settings.json"}}), guard_dir=d)
     assert _decision(tamper) == "deny", tamper
+    # a shield that is broken asks in auto mode too
+    auto = _run_hook(json.dumps({"tool_name": "Bash", "tool_input": {"command": "git status"},
+                                 "permission_mode": "auto"}), guard_dir=d)
+    assert _decision(auto) == "ask", auto
+
+
+@pytest.mark.parametrize("mode", [None, "default", "plan", "acceptEdits", "auto"])
+def test_only_auto_mode_leaves_a_question_to_its_own_check(mode):
+    """The owner wants no prompts in auto mode (2026-12-22): a question is left to the check that mode makes itself.
+    What the shield refuses stays refused in every mode."""
+    def hook(tool_name, **tool_input):
+        call = {"tool_name": tool_name, "tool_input": tool_input}
+        return _run_hook(json.dumps(call if mode is None else {**call, "permission_mode": mode}))
+
+    asked = hook("WebFetch", url="https://example.org/page")  # not one of the approved addresses
+    if mode == "auto":
+        assert asked == {}
+    else:
+        assert _decision(asked) == "ask"
+    assert _decision(hook("Bash", command="npm publish")) == "deny"
+    assert hook("Bash", command="git status") == {}
 
 
 # ── round-2 adversarial: quote-split settings filename + more persistence ──

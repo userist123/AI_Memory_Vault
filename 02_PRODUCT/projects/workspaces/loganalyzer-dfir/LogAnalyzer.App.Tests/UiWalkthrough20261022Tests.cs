@@ -60,7 +60,7 @@ public sealed class UiWalkthrough20261022Tests
     public void The_no_data_banner_title_and_subtitle_differ_and_the_subtitle_says_what_collect_does()
     {
         Assert.NotEqual(CollectAllState.EmptyTitle, CollectAllState.EmptySubtitle);
-        Assert.Contains("Colectează acum", CollectAllState.EmptySubtitle);
+        Assert.Contains("Colectează tot", CollectAllState.EmptySubtitle);
         Assert.Contains("doar citire", CollectAllState.EmptySubtitle);
         var panel = File.ReadAllText(Path.Combine(AppDir(), "Views", "Controls", "NoDataPanel.xaml"));
         Assert.Contains("CollectAllState.EmptyTitle", panel);
@@ -68,19 +68,19 @@ public sealed class UiWalkthrough20261022Tests
     }
 
     [Fact]
-    public void The_status_bar_shows_an_ai_label_only_where_the_edition_has_ai_and_no_summary_without_data()
+    public void The_status_bar_never_calls_the_rule_based_score_ai_and_gives_no_summary_without_data()
     {
         var vm = File.ReadAllText(Path.Combine(AppDir(), "ViewModels", "MainViewModel.cs"));
         Assert.Contains("eventsForAnalysis.Count == 0", vm);
         Assert.Contains("\"Nicio analiză încă.\"", vm);
-        Assert.Contains("Edition.Has(LogAnalyzer.Core.Services.Edition.EditionFeature.AiAnalysis)", vm);
-        Assert.DoesNotContain("\"✅ Analiză AI finalizată: Risc", vm);
+        Assert.DoesNotContain("Analiză AI finalizată", vm);
+        Assert.DoesNotContain("AI_ANALYSIS_COMPLETED", vm);
     }
 
     [Fact]
     public void The_standalone_edition_has_no_ai_tab_and_is_named_standalone()
     {
-        Assert.Equal("Standalone", StationPostures.EditionLabel(StationPosture.Standalone));
+        Assert.Equal("Insula", StationPostures.EditionLabel(StationPosture.Standalone));   // the name on the box (tester T5, point 27)
         var inv = new InvestigationViewModel();
         Assert.Null(inv.AiAnalysis);
         Assert.False(inv.HasAiAnalysis);
@@ -90,13 +90,14 @@ public sealed class UiWalkthrough20261022Tests
     }
 
     [Fact]
-    public void The_window_title_is_short_romanian_with_the_edition_suffix()
+    public void The_window_title_is_short_romanian_with_the_module_name()
     {
         var main = File.ReadAllText(Path.Combine(AppDir(), "MainWindow.xaml"));
         Assert.Contains("Title=\"LogAnalyzer\"", main);
         Assert.DoesNotContain("Threat Triage", main);
         var code = File.ReadAllText(Path.Combine(AppDir(), "MainWindow.xaml.cs"));
-        Assert.Contains("Title += \" — Ediția: \" + LogAnalyzer.Core.Services.Edition.StationPostures.EditionLabel(", code);
+        // plan 2026-11-04: product · module — descriptor ("LogAnalyzer DFIR · Insula — Stație izolată"), computed for the compiled module
+        Assert.Contains("Title = LogAnalyzer.Core.Services.Edition.ModuleCatalog.ProductName + \" · \" + LogAnalyzer.Core.Services.Edition.ModuleCatalog.DisplayName(", code);
     }
 
     [Fact]

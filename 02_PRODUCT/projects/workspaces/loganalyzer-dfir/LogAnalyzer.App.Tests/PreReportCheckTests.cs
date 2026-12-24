@@ -70,7 +70,8 @@ public sealed class PreReportCheckTests : IDisposable
         Assert.True(new FileInfo(pdf).Length > 1000);
         var lines = text.Split('\n');
         var idx = Array.FindIndex(lines, l => l.StartsWith("Reverificarea probelor înainte de raport", StringComparison.Ordinal));
-        Assert.InRange(idx, 0, 4);                                     // right after the title lines, before the summary box
+        Assert.InRange(idx, 1, 5);                                     // right after the title lines, before the summary box
+        Assert.Equal(InvestigationReportText.RegisterLine, lines[idx - 1]);   // the last of them is the one for the register (P3-20)
         Assert.Contains("1 OK · 1 modificate · 0 lipsă", lines[idx]);
         Assert.False(PreReportCheck.HasConfirmedWording(text), "a report over changed evidence must not say 'confirmat'");
         Assert.Contains("case.recheck", File.ReadAllText(ws.AppAuditLogPath));
@@ -128,7 +129,7 @@ public sealed class PreReportCheckTests : IDisposable
         TransferReportPdf.PrintedLines.Value = l => printed.Add(l);
         TransferReportPdf.Write(Path.Combine(_k.Dir, "t.pdf"), new TransferRegister { Rows = [row] }, [], new LogAnalyzer.Dfir.Reporting.ReportHeaderProfile(), "", true, verification: v);
         var line = Assert.Single(printed);
-        Assert.Contains("1 OK · 1 modificate · 0 lipsă", line);   // doc2 is still there under its name, with another SHA-256
+        Assert.Contains("identice 1; cu conținut diferit 1; negăsite 0", line);   // doc2 is still there under its name, with another SHA-256
     }
 
     [Fact]

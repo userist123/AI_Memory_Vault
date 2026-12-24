@@ -1,11 +1,27 @@
 {
   "schema_version": 1,
-  "description": "Approved egress for agent-integrity-guard (owner decision 2026-10-24). A host not listed here is asked; paths constrain hosts that serve many owners. Edit only by hand: the guard denies tool writes to this file.",
+  "description": "Approved egress for agent-integrity-guard (owner decision 2026-10-24, documentation sites added 2026-12-22). A host not listed here is asked; paths constrain hosts that serve many owners. Edit only by hand: the guard denies tool writes to this file.",
   "owner_namespaces": ["userist123"],
   "egress": [
     {"host": "github.com", "owner_paths": true},
     {"host": "api.github.com", "owner_paths": true},
     {"host": "api.anthropic.com"},
+    {"host": "claude.ai"},
+    {"host": "claude.com"},
+    {"host": "code.claude.com"},
+    {"host": "platform.claude.com"},
+    {"host": "support.claude.com"},
+    {"host": "developers.openai.com"},
+    {"host": "help.openai.com"},
+    {"host": "learn.chatgpt.com"},
+    {"host": "openai.com"},
+    {"host": "antigravity.google"},
+    {"host": "geminicli.com"},
+    {"host": "ai.google.dev"},
+    {"host": "support.google.com"},
+    {"host": "www.perplexity.ai"},
+    {"host": "arxiv.org"},
+    {"host": "raw.githubusercontent.com", "owner_paths": true},
     {"host": "localhost"},
     {"host": "127.0.0.1"},
     {"host": "::1"}
@@ -13,6 +29,7 @@
   "mcp_allow_prefixes": [
     "mcp__vault-memory__",
     "mcp__claude-code-remote__",
-    "mcp__plugin_pdf-viewer_pdf__"
+    "mcp__plugin_pdf-viewer_pdf__",
+    "mcp__memory__"
   ]
 }

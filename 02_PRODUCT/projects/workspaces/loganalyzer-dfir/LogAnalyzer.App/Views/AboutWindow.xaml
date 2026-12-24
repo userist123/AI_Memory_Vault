@@ -1,0 +1,88 @@
+<Window x:Class="LogAnalyzer.UI.Views.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:fit="clr-namespace:LogAnalyzer.UI.Views.Controls"
+        Title="LogAnalyzer DFIR - despre și licență" fit:WindowFit.ToWorkArea="True" Height="680" Width="720" MinHeight="420" MinWidth="520"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        Background="{StaticResource Surface1Brush}" Foreground="{StaticResource TextPrimaryBrush}">
+    <DockPanel Margin="32,28">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+            <TextBlock Text="Despre și licență" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+            <TextBlock Text="{Binding ProductName}" FontSize="14" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource PrimaryAccentBrush}"/>
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <TextBlock x:Name="TxtStatus" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" Foreground="{StaticResource TextSecondaryBrush}"/>
+            <WrapPanel>
+                <Button Content="Licență nouă / reînnoire" Click="Renew_Click" Style="{StaticResource AccentButtonStyle}" Padding="16,6" Margin="0,0,8,4"
+                        AutomationProperties.Name="Licență nouă sau reînnoire"/>
+                <Button Content="Ghid de utilizare" Click="Guide_Click" Style="{StaticResource OutlineButtonStyle}" Padding="12,6" Margin="0,0,8,4"
+                        AutomationProperties.Name="Ghid de utilizare" Visibility="{Binding HasGuide, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                <Button Content="Componente terțe și licențele lor" Click="Notices_Click" Style="{StaticResource OutlineButtonStyle}" Padding="12,6" Margin="0,0,8,4"
+                        AutomationProperties.Name="Componente terțe și licențele lor" Visibility="{Binding HasNotices, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                <Button Content="Închide" Click="Close_Click" IsCancel="True" Style="{StaticResource OutlineButtonStyle}" Padding="16,6" Margin="0,0,0,4" AutomationProperties.Name="Închide"/>
+            </WrapPanel>
+        </StackPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <Border BorderThickness="1" BorderBrush="{StaticResource WarningBrush}" CornerRadius="4" Padding="12" Margin="0,0,0,12"
+                        Visibility="{Binding HasWarning, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" AutomationProperties.Name="{Binding Warning}"/>
+                </Border>
+
+                <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Program" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock Text="Versiunea" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource TextMutedBrush}"/>
+                        <TextBlock Text="{Binding Version}" FontSize="13" AutomationProperties.Name="{Binding Version}"/>
+                        <TextBlock Text="Semnătura fișierului programului" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource TextMutedBrush}"/>
+                        <TextBlock Text="{Binding SignatureState}" FontSize="13" TextWrapping="Wrap" AutomationProperties.Name="{Binding SignatureState}"/>
+                        <StackPanel Visibility="{Binding HasSupportContact, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock Text="Contact de suport" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource TextMutedBrush}"/>
+                            <TextBox Text="{Binding SupportContact, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
+                                     Foreground="{StaticResource TextPrimaryBrush}" FontSize="13" AutomationProperties.Name="Contact de suport"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Licența" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{Binding LicenseState}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        <TextBlock Text="Titular" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource TextMutedBrush}"/>
+                        <TextBlock Text="{Binding Holder}" FontSize="13" TextWrapping="Wrap" AutomationProperties.Name="{Binding Holder}"/>
+                        <TextBlock Text="Modulul licenței" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource TextMutedBrush}"/>
+                        <TextBlock Text="{Binding Module}" FontSize="13" TextWrapping="Wrap" AutomationProperties.Name="{Binding Module}"/>
+                        <TextBlock Text="Expiră la" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource TextMutedBrush}"/>
+                        <TextBlock Text="{Binding Expiry}" FontSize="13" AutomationProperties.Name="{Binding Expiry}"/>
+                        <TextBlock Text="Zile rămase" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource TextMutedBrush}"/>
+                        <TextBlock Text="{Binding DaysLeft}" FontSize="13" AutomationProperties.Name="{Binding DaysLeft}"/>
+                        <TextBlock Text="Drepturi din licență" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource TextMutedBrush}"/>
+                        <ItemsControl ItemsSource="{Binding Rights}" AutomationProperties.Name="Drepturi din licență">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"/></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Identificatorul acestei stații (Hardware ID)" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <DockPanel Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Right" Content="Copiază" Click="CopyHwid_Click" IsEnabled="{Binding CanCopyHardwareId}" Style="{StaticResource OutlineButtonStyle}"
+                                    Padding="12,6" Margin="8,0,0,0" AutomationProperties.Name="Copiază Hardware ID"/>
+                            <TextBox Text="{Binding HardwareId, Mode=OneWay}" IsReadOnly="True" Padding="8,6" FontFamily="{StaticResource CodeFontFamily}" FontSize="13" AutomationProperties.Name="Hardware ID"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding HardwareIdNotice}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{StaticResource WarningBrush}"
+                                   Visibility="{Binding HasHardwareIdNotice, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                    </StackPanel>
+                </Border>
+
+                <TextBox x:Name="TxtNotices" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" Height="260" VerticalScrollBarVisibility="Auto"
+                         FontSize="12" Padding="8,6" AutomationProperties.Name="Textul licențelor componentelor terțe"/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

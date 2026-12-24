@@ -143,14 +143,17 @@ public sealed class ReportSignatureTests : IDisposable
     }
 
     [Fact]
-    public void App_verify_function_uses_the_trusted_keys_configured_on_the_page()
+    public void App_verify_function_uses_the_trusted_keys_saved_on_the_page_not_the_ones_typed()
     {
         var (priv, pub) = ReportSignature.GenerateKey();
         var pdf = Pdf();
         using (var key = ReportSignature.LoadPrivateKey(priv)) ReportSignature.Sign(pdf, key, "Operator Test");
+        LogAnalyzer.UI.ViewModels.InvestigationViewModel.SigningSettingsPathOverride = Path.Combine(_k.Dir, "report_signing.json");
         var vm = new LogAnalyzer.UI.ViewModels.InvestigationViewModel { TrustedKeysText = "" };
-        Assert.StartsWith("UNKNOWN KEY", vm.VerifyReportFile(pdf));
+        Assert.StartsWith("CHEIE NECUNOSCUTĂ: ", vm.VerifyReportFile(pdf));
         vm.TrustedKeysText = pub;
+        Assert.StartsWith("CHEIE NECUNOSCUTĂ: ", vm.VerifyReportFile(pdf));   // review R12C, F7: typed and not saved
+        vm.SaveSigningSettingsCommand.Execute(null);
         Assert.StartsWith("VALID", vm.VerifyReportFile(pdf));
     }
 }

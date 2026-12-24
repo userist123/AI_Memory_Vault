@@ -1,0 +1,59 @@
+{
+ "schema_version": 1,
+ "id": "creative-web-director",
+ "kind": "skill",
+ "domain": [
+  "design",
+  "media-3d"
+ ],
+ "task_classes": [
+  "implement",
+  "design",
+  "review",
+  "frontier"
+ ],
+ "triggers": {
+  "ro": [
+   "scrollytelling",
+   "site imersiv",
+   "experienta imersiva",
+   "site cinematic",
+   "site 3d",
+   "landing page 3d",
+   "poveste la scroll",
+   "site cu webgl"
+  ],
+  "en": [
+   "immersive site",
+   "immersive website",
+   "immersive landing",
+   "awwwards",
+   "webgl site",
+   "3d website",
+   "scroll-driven story"
+  ]
+ },
+ "summary": "Immersive and scrollytelling web builds: PRODUCT/DESIGN/PLAN files, test first, real browser check.",
+ "run_in": "main",
+ "tier": {
+  "min": "sonnet",
+  "default": "opus",
+  "max": "opus"
+ },
+ "tools": [
+  "Read",
+  "Edit",
+  "Write",
+  "Bash"
+ ],
+ "authority": {
+  "write": "workspace",
+  "execute": true,
+  "network": "none",
+  "spawn": true
+ },
+ "acceptance": "Checked in a real browser; PLAN.md increments have passing tests.",
+ "risk_ceiling": "medium",
+ "privacy": "standard",
+ "priority": 66
+}

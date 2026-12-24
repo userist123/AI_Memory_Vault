@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Ce spune despre `Nis2NotificationService` este istorie: clasa a fost eliminată, produsul nu produce notificări NIS2.
+
 # Cercetare 2026-10-11: ce îi trebuie unui CSIRT de la LogAnalyzer (raportare, taxonomie, cazuri, IOC, playbook-uri)
 
 Stare: cercetare web și o verificare a codului existent, doar pentru citire. Nu s-a modificat cod.

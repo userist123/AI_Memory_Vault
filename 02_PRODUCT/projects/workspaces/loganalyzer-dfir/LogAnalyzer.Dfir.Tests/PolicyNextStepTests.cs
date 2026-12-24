@@ -29,16 +29,20 @@ public class PolicyNextStepTests
         var n = PolicyNextStep.For(true, Rec(PolicyStatus.Tested), "pc\\ION", true, false, 0, true);
         Assert.Equal(PolicyStepKind.WaitForApprover, n.Kind);
         Assert.False(n.CanAct);
-        Assert.Contains("alt cont Windows", n.Text);
+        Assert.DoesNotContain("alt cont Windows", n.Text);
+        Assert.Contains("în același cont Windows", n.Text);
+        Assert.Contains("alt administrator al aplicației", n.Text);
+        Assert.Contains("numai cu card", n.Text);
+        Assert.Contains("nu mai poate aplica", n.Text);
     }
 
     [Fact]
     public void The_approver_is_told_to_write_the_reason_before_the_button_appears()
     {
-        var noReason = PolicyNextStep.For(true, Rec(PolicyStatus.Tested), "PC\\maria", false, false, 0, true);
+        var noReason = PolicyNextStep.For(true, Rec(PolicyStatus.Tested), "PC\\maria", false, true, 0, true);
         Assert.False(noReason.CanAct);
         Assert.Contains("Justificare aprobare", noReason.Text);
-        Assert.True(PolicyNextStep.For(true, Rec(PolicyStatus.Tested), "PC\\maria", true, false, 0, true).CanAct);
+        Assert.True(PolicyNextStep.For(true, Rec(PolicyStatus.Tested), "PC\\maria", true, true, 0, true).CanAct);
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Policy;
 using YamlDotNet.RepresentationModel;
 
@@ -25,9 +26,7 @@ public static class BenchmarkLoader
     /// </summary>
     public static Benchmark Parse(string yaml, PolicyDocument policy)
     {
-        var ys = new YamlStream();
-        ys.Load(new StringReader(yaml));
-        if (ys.Documents.Count == 0 || ys.Documents[0].RootNode is not YamlMappingNode root) throw new FormatException("Maparea nu este un document YAML.");
+        if (SafeYaml.Load(yaml, SafeYamlLimits.Benchmark, What) is not YamlMappingNode root) throw new FormatException("Maparea nu este un document YAML.");
         var head = Child(root, "benchmark") as YamlMappingNode ?? throw new FormatException("Lipsește secțiunea „benchmark”.");
         Reject(head, HeadKeys, "benchmark");
         var list = Child(root, "controls") as YamlSequenceNode ?? throw new FormatException("Lipsește lista „controls”.");
@@ -39,9 +38,10 @@ public static class BenchmarkLoader
             Reject(m, ControlKeys, $"controls[{i}]");
             var ids = Child(m, "policy_controls") switch
             {
-                YamlSequenceNode s => s.Children.Select(x => ((YamlScalarNode)x).Value ?? "").ToList(),
+                YamlSequenceNode s => s.Children.Select(x => SafeYaml.Item(x, "policy_controls", What)).ToList(),
                 YamlScalarNode s when (s.Value ?? "").Length > 0 => [s.Value!],
-                _ => [],
+                null or YamlScalarNode => [],
+                _ => throw new FormatException($"controls[{i}]: policy_controls trebuie să fie o listă de identificatori."),
             };
             var id = Text(m, "id");
             if (id.Length == 0) throw new FormatException($"controls[{i}]: lipsește id.");
@@ -61,7 +61,11 @@ public static class BenchmarkLoader
             p.Controls.Select(c => new BenchmarkControl(c.Id, c.Title, $"{c.Setting.Display} = {c.Desired.Display}", [c.Id])).ToList(), p.Sha256, true);
 
     private static YamlNode? Child(YamlMappingNode m, string key) => m.Children.TryGetValue(new YamlScalarNode(key), out var v) ? v : null;
-    private static string Text(YamlMappingNode m, string key) => Child(m, key) is YamlScalarNode s ? s.Value ?? "" : "";
+    private const string What = "Maparea de conformitate";
+    private static string Text(YamlMappingNode m, string key) => SafeYaml.Text(m, key, What) ?? "";
+
+    /// <summary>Reads a mapping file with the loader's size cap and strict decoding.</summary>
+    public static Benchmark LoadFile(string path, PolicyDocument policy) => Parse(SafeYaml.ReadFile(path, SafeYamlLimits.Benchmark), policy);
     private static void Reject(YamlMappingNode m, string[] allowed, string where)
     {
         var unknown = m.Children.Keys.Select(k => ((YamlScalarNode)k).Value ?? "").Where(k => !allowed.Contains(k)).ToList();

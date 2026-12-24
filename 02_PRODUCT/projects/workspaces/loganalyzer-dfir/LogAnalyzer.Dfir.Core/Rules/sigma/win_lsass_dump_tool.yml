@@ -1,0 +1,60 @@
+title: Cerere de copiere a memoriei procesului LSASS cu un instrument de tip procdump (Security 4688)
+id: 84d6f003-dfe9-5cf2-ae77-882193278232
+status: experimental
+description: 'Ce s-a văzut: un instrument de copiere a memoriei proceselor (procdump sau unul cu aceiași parametri) pornit cu LSASS ca țintă. Poate însemna o încercare de a obține parolele din memorie. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\procdump.exe'
+      - '\procdump64.exe'
+      - '\procdump64a.exe'
+  target:
+    CommandLine|contains: 'lsass'
+  full:
+    CommandLine|re: '(?i)(^|\s)[-/]m[am]\s'
+  named:
+    CommandLine|re: '(?i)lsass'
+  condition: event and ((tool and target) or (full and named))
+falsepositives:
+  - 'Analiza unei defecțiuni a procesului LSASS cerută de suportul producătorului.'
+level: high
+tags:
+  - attack.t1003.001
+---
+title: Cerere de copiere a memoriei procesului LSASS cu un instrument de tip procdump (Sysmon 1)
+id: 254d7e97-e467-558f-ab85-6842cd0161a8
+status: experimental
+description: 'Ce s-a văzut: un instrument de copiere a memoriei proceselor (procdump sau unul cu aceiași parametri) pornit cu LSASS ca țintă. Poate însemna o încercare de a obține parolele din memorie. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\procdump.exe'
+        - '\procdump64.exe'
+        - '\procdump64a.exe'
+    - OriginalFileName:
+        - 'procdump'
+        - 'procdump64'
+  target:
+    CommandLine|contains: 'lsass'
+  full:
+    CommandLine|re: '(?i)(^|\s)[-/]m[am]\s'
+  named:
+    CommandLine|re: '(?i)lsass'
+  condition: event and ((tool and target) or (full and named))
+falsepositives:
+  - 'Analiza unei defecțiuni a procesului LSASS cerută de suportul producătorului.'
+level: high
+tags:
+  - attack.t1003.001

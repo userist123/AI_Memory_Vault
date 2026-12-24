@@ -20,7 +20,7 @@ namespace LogAnalyzer.Core.Services
     {
         public int TotalScore { get; set; } // 0 - 100
         public string Level { get; set; } = "Scăzut";
-        public string LevelColor { get; set; } = "#22c55e";
+        public string LevelColor { get; set; } = "#2E6638" /* Registru theme token Success */;
         public List<ExplainableRiskFactor> Factors { get; set; } = new();
         public string MathematicalFormula { get; set; } = string.Empty;
         public string ExecutiveSummaryRo { get; set; } = string.Empty;
@@ -38,7 +38,17 @@ namespace LogAnalyzer.Core.Services
         {
             var assessment = new ExplainableRiskAssessment();
             var factorList = new List<ExplainableRiskFactor>();
-            int rawScore = 5; // Baseline de siguranță
+            const int start = 5;
+            int rawScore = start;
+            // the rows of the table add up to the score, whoever counts them again
+            factorList.Add(new ExplainableRiskFactor
+            {
+                Category = "Punct de pornire",
+                Description = $"Punct de pornire: {start}. Se adaugă la orice evaluare, și când nu s-a găsit nimic.",
+                WeightPoints = start,
+                EvidenceSource = "regula scorului",
+                LegalJustification = "Lipsa alertelor nu dovedește că sistemul este curat, de aceea scorul nu pornește de la 0."
+            });
 
             // 1. Evaluare Euristică: Entropie Shannon mare
             if (highEntropyCount > 0)
@@ -47,12 +57,12 @@ namespace LogAnalyzer.Core.Services
                 rawScore += points;
                 factorList.Add(new ExplainableRiskFactor
                 {
-                    Category = "Execuție Obfuscată (Entropie Shannon)",
-                    Description = $"Identificate {highEntropyCount} comenzi/scripturi cu entropie H > 4.8 (Base64 / payload-uri comprimate).",
+                    Category = "Text încâlcit în comenzi sau scripturi",
+                    Description = $"{LogAnalyzer.Dfir.Language.RoText.Count(highEntropyCount, "comandă sau script", "comenzi sau scripturi")} cu entropie H > 4,8 (poate fi conținut codificat sau comprimat).",
                     WeightPoints = points,
-                    EvidenceSource = "Jurnale EVTX (EID 4688 / EID 4104)",
+                    EvidenceSource = "comenzi și scripturi din evenimente",
                     MitreTechniqueId = "T1027",
-                    LegalJustification = "Prezența codului cifrat/obfuscat executat fără certificare administrativă indică intenție de eludare a controalelor EDR."
+                    LegalJustification = "Indiciu de verificat: și scripturile legitime pot avea entropie mare."
                 });
             }
 
@@ -63,12 +73,12 @@ namespace LogAnalyzer.Core.Services
                 rawScore += points;
                 factorList.Add(new ExplainableRiskFactor
                 {
-                    Category = "Camuflare Procese (Process Masquerading)",
-                    Description = $"Detectate {masqueradingCount} instanțe de binare de sistem executate din directoare neautorizate (ex: %TEMP%).",
+                    Category = "Program cu nume de proces Windows",
+                    Description = $"{masqueradingCount} alerte de proces cu nume de binar de sistem într-un loc neobișnuit.",
                     WeightPoints = points,
-                    EvidenceSource = "Process Tree & EVTX",
+                    EvidenceSource = "evenimentele 4688 și Sysmon 1, lista programelor pornite",
                     MitreTechniqueId = "T1036.003",
-                    LegalJustification = "Execuția proceselor critice de sistem din căi neobișnuite probează activitate de tip troian sau imitator de proces legitim."
+                    LegalJustification = "Indiciu de verificat: calea și semnătura fișierului spun dacă programul este cel legitim."
                 });
             }
 
@@ -83,7 +93,7 @@ namespace LogAnalyzer.Core.Services
                         ? $"{offHoursCount} autentificări interactive/RDP în intervalul nocturn 01:00 - 05:00; neevaluat: programul de lucru nu este definit."
                         : $"{offHoursCount} autentificări interactive/RDP în afara programului de lucru al profilului ({workingHours.Describe()}); comparație cu profilul, nu adaugă puncte.",
                     WeightPoints = 0,
-                    EvidenceSource = "EVTX Security (EID 4624 / EID 4625)",
+                    EvidenceSource = "evenimentul 4624",
                     MitreTechniqueId = "T1078",
                     LegalJustification = "Ora unei autentificări nu dovedește o abatere (ture, gardă, mentenanță); se interpretează doar față de profilul de procedură al organizației."
                 });
@@ -96,58 +106,85 @@ namespace LogAnalyzer.Core.Services
                 rawScore += points;
                 factorList.Add(new ExplainableRiskFactor
                 {
-                    Category = "Semnături Malițioase (YARA Matches)",
-                    Description = $"{yaraMatchesCount} potriviri cu reguli de detectare Cobalt Strike, WebShell sau Mimikatz.",
+                    Category = "Potriviri de reguli YARA",
+                    Description = $"{yaraMatchesCount} potriviri cu reguli de tip YARA; numele regulii este în alertă.",
                     WeightPoints = points,
-                    EvidenceSource = "Memorie / Scripturi / Evenimente",
+                    EvidenceSource = "comenzi și scripturi din evenimente",
                     MitreTechniqueId = "T1003 / T1505.003",
-                    LegalJustification = "Potrivire deterministă a tiparelor binare/regex asociate cu instrumente ofensive cunoscute."
+                    LegalJustification = "O regulă s-a potrivit; aceasta nu dovedește că instrumentul a rulat."
                 });
             }
 
             // 5. Alerte Sigma & Probleme Detectate
             if (issues != null)
             {
-                foreach (var issue in issues.Take(5))
+                var real = issues.Where(i => !i.IsTestAlert).OrderByDescending(i => i.Severity == "Critical" ? 2 : i.Severity == "High" ? 1 : 0).ToList();
+                foreach (var issue in real.Take(5))
                 {
                     int p = issue.Severity == "Critical" ? 15 : issue.Severity == "High" ? 10 : 5;
                     rawScore += p;
                     factorList.Add(new ExplainableRiskFactor
                     {
-                        Category = "Regulă Sigma / Detecție Corelată",
+                        Category = "Alertă",
                         Description = issue.Title,
                         WeightPoints = p,
-                        EvidenceSource = !string.IsNullOrWhiteSpace(issue.MitreTacticName) ? issue.MitreTacticName : "EVTX Security Log",
-                        MitreTechniqueId = issue.MitreTechniqueId ?? "T1059",
+                        EvidenceSource = SourceOf(issue),
+                        MitreTechniqueId = issue.MitreTechniqueId ?? "",
                         LegalJustification = issue.Explanation
                     });
                 }
+                if (real.Count > 5)
+                    factorList.Add(new ExplainableRiskFactor
+                    {
+                        Category = "Alerte neincluse",
+                        Description = $"Încă {LogAnalyzer.Dfir.Language.RoText.Count(real.Count - 5, "alertă nu intră", "alerte nu intră")} în scor: se numără cele mai grave 5.",
+                        WeightPoints = 0,
+                        EvidenceSource = "lista alertelor",
+                    });
             }
 
             assessment.TotalScore = Math.Min(99, rawScore);
+            if (rawScore > assessment.TotalScore)
+                factorList.Add(new ExplainableRiskFactor
+                {
+                    Category = "Limita scorului",
+                    Description = $"Rândurile de mai sus adună {LogAnalyzer.Dfir.Language.RoText.Count(rawScore, "punct", "puncte")}; scorul se oprește la {assessment.TotalScore}.",
+                    WeightPoints = assessment.TotalScore - rawScore,
+                    EvidenceSource = "regula scorului",
+                    LegalJustification = "Scorul nu este o certitudine, de aceea nu ajunge la 100."
+                });
             assessment.Factors = factorList;
-            assessment.MathematicalFormula = $"Scor Risc = Min(99, Baseline(5) + ∑ Factori Ponderați ({rawScore - 5})) = {assessment.TotalScore}/100";
+            assessment.MathematicalFormula = $"Scor Risc = Min(99, Baseline({start}) + ∑ Factori Ponderați ({rawScore - start})) = {assessment.TotalScore}/100";
 
             if (assessment.TotalScore >= 75)
             {
-                assessment.Level = "CRITIC (Amenințare Iminentă)";
-                assessment.LevelColor = "#ef4444";
-                assessment.ExecutiveSummaryRo = $"Sistemul a identificat un scor cumulativ de risc critic ({assessment.TotalScore}/100) susținut de {factorList.Count} probe forenzice independente.";
+                assessment.Level = "CRITIC (scor euristic)";
+                assessment.LevelColor = "#A3201C" /* Registru theme token Critical */;
+                assessment.ExecutiveSummaryRo = $"Scor euristic {assessment.TotalScore}/100 din puncte fixe. Nu este o probabilitate și nu dovedește un incident: verificați factorii din tabel.";
             }
             else if (assessment.TotalScore >= 40)
             {
-                assessment.Level = "MODERAT / RIDICAT";
-                assessment.LevelColor = "#f97316";
-                assessment.ExecutiveSummaryRo = $"Analiza a identificat anomalii și indicatori parțiali ({assessment.TotalScore}/100) ce justifică o investigație aprofundată.";
+                assessment.Level = "RIDICAT (scor euristic)";
+                assessment.LevelColor = "#A84B0C" /* Registru theme token High */;
+                assessment.ExecutiveSummaryRo = $"Scor euristic {assessment.TotalScore}/100: există indicii de verificat. Nu este o probabilitate.";
             }
             else
             {
-                assessment.Level = "SCĂZUT (Normal / Fără incidente critice)";
-                assessment.LevelColor = "#22c55e";
-                assessment.ExecutiveSummaryRo = "Parametrii analizați se încadrează în limitele normale de operare a sistemului.";
+                assessment.Level = "SCĂZUT (scor euristic)";
+                assessment.LevelColor = "#2E6638" /* Registru theme token Success */;
+                assessment.ExecutiveSummaryRo = $"Scor euristic {assessment.TotalScore}/100: regulile aplicației au găsit puține indicii. Aceasta nu dovedește că sistemul este curat.";
             }
 
             return assessment;
+        }
+
+        /// <summary>The events an alert was made from, by their ids; a tactic of MITRE is no source. The rows of the collected tables have ids of this program (20101 to 20109), which say nothing to the reader.</summary>
+        private static string SourceOf(DetectedIssue issue)
+        {
+            var ids = issue.RelatedEvents.Select(e => e.EventId).Distinct().Order().ToList();
+            var windows = ids.Where(id => id is < 20101 or > 20109).ToList();
+            return ids.Count == 0 ? "alertă fără evenimente atașate" : windows.Count == 0 ? "tabelele aduse de colectare"
+                : windows.Count == 1 ? $"evenimentul {windows[0]}" : $"evenimentele {string.Join(", ", windows.Take(4))}{(windows.Count > 4 ? " și altele" : "")}";
         }
     }
 }

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Reporting;
 
@@ -17,10 +18,10 @@ public static class ReportKeyProtection
     /// <summary>True for the legacy bare PKCS#8 key file (no LAPK1 envelope): usable, but readable by anyone who can read the file (security audit #20).</summary>
     public static bool IsLegacyBareKey(string fileText) => !IsProtected(fileText);
 
-    /// <summary>Shown every time a legacy bare key is used; names the command that re-protects it in place.</summary>
+    /// <summary>Shown every time a legacy bare key is used, with what to do in the application; KeyGen adds its own command, which the customer does not have.</summary>
     public const string LegacyBareKeyWarning =
         "ATENȚIE: cheia de semnare este stocată NECRIPTAT (format vechi PKCS#8): oricine poate citi fișierul poate semna în numele dumneavoastră. " +
-        "Protejați-o acum cu: LogAnalyzer.KeyGen report-key-protect <fișier-cheie> [--passphrase].";
+        "Creați o cheie nouă, protejată cu parolă, în „Setări”, secțiunea „Rapoarte”.";
 
     public static bool NeedsPassphrase(string fileText) => fileText.TrimStart().StartsWith(PassphrasePrefix, StringComparison.Ordinal);
 
@@ -67,7 +68,7 @@ public static class ReportKeyProtection
                 return Convert.ToBase64String(plain);
             }
         }
-        catch (FormatException ex) { throw new CryptographicException("Fișierul cheii este deteriorat: " + ex.Message); }
+        catch (FormatException ex) { throw new CryptographicException("Fișierul cheii este deteriorat: " + ErrorText.Of(ex)); }
         throw new CryptographicException("Format de cheie necunoscut.");
     }
 

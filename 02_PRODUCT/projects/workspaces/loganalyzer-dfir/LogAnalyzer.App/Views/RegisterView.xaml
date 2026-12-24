@@ -5,6 +5,8 @@
              xmlns:ctrl="clr-namespace:LogAnalyzer.UI.Views.Controls"
              xmlns:vmx="clr-namespace:LogAnalyzer.UI.ViewModels"
              xmlns:views="clr-namespace:LogAnalyzer.UI.Views">
+    <!-- lab VM 2026-11-07 (1024x720): the cards above took all the height and the rows table got none, so no person could be written in: the page scrolls and the table keeps a minimum height -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -14,33 +16,34 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
-            <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-            <TextBlock Text="{Binding Notice}" Margin="0,4,0,0" TextWrapping="Wrap">
+            <StackPanel x:Name="Heading">
+            <TextBlock Style="{StaticResource PageTitleStyle}" Text="{Binding Title}"/>
+            <TextBlock Text="{Binding Notice}">
                 <!-- 2026-10-23: in Simplu the permissions line is a small secondary line under the one explanation -->
-                <TextBlock.Style><Style TargetType="TextBlock">
+                <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource PageLeadStyle}">
                     <Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
                     <Style.Triggers><DataTrigger Binding="{Binding IsSimple, Source={x:Static services:LanguageLevelState.Instance}}" Value="True">
                         <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
                     </DataTrigger></Style.Triggers>
                 </Style></TextBlock.Style>
             </TextBlock>
-            <TextBlock Text="{Binding AccessNotice}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-            <TextBlock FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
-                       Text="Lista persoanelor care lucrează pe stație. Apăsați „Preia de pe stație”; o completați apoi cu autorizările.">
-                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+            <TextBlock
+                       Text="{Binding SimpleLead}">
+                <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource PageLeadStyle}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
                     <MultiDataTrigger><MultiDataTrigger.Conditions>
                         <Condition Binding="{Binding IsSimple, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"/>
                         <Condition Binding="{Binding IsEmpty}" Value="False"/>
                     </MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible"/></MultiDataTrigger>
                 </Style.Triggers></Style></TextBlock.Style>
             </TextBlock>
-            <TextBlock FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
-                       Text="Rândurile se preiau de pe stație („Preia de pe stație”); persoana completează doar ce stația nu poate ști. Se pot și lipi din tabel sau importa (JSON / CSV). Analiza le compară cu ce s-a observat; nimic nu se aplică pe Windows. Un registru fără rânduri este „registru nedefinit”, niciodată „conform”. Fiecare modificare salvată intră într-un jurnal de audit înlănțuit prin hash.">
-                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+            <TextBlock
+                       Text="Se pot completa în tabel; unde există „Preia de pe stație”, rândurile vin de pe stație. Se pot și lipi din tabel sau importa (JSON / CSV). Analiza le compară cu ce s-a observat; nimic nu se aplică pe Windows. Un registru fără rânduri este „registru nedefinit”, niciodată „conform”. Fiecare modificare salvată intră într-un jurnal de audit înlănțuit prin hash.">
+                <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource PageLeadStyle}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
             </TextBlock>
-            <StackPanel Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <ctrl:EmptyStateCard What="{x:Static vmx:EmptyStates.UsersWhat}" Why="{x:Static vmx:EmptyStates.UsersWhy}" Step="{x:Static vmx:EmptyStates.UsersStep}"/>
+            <Border Style="{StaticResource PageRuleStyle}"/>
             </StackPanel>
+            <TextBlock Text="{Binding AccessNotice}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            <TextBlock x:Name="EmbeddedLead" Text="{Binding EmptyWhat}" TextWrapping="Wrap" Visibility="Collapsed" Foreground="{StaticResource TextPrimaryBrush}"/>
         </StackPanel>
 
         <Border Grid.Row="1" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,8">
@@ -48,28 +51,40 @@
                 
                 <WrapPanel VerticalAlignment="Center">
                     <Button Content="Preia de pe stație" Command="{Binding DiscoverCommand}" Style="{StaticResource AccentButtonStyle}" Margin="0,0,6,0"
+                            Visibility="{Binding HasDiscovery, Converter={StaticResource BooleanToVisibilityConverter}}"
                             AutomationProperties.HelpText="Citește de pe această stație conturile sau mediile existente și adaugă rândurile care lipsesc. Nu modifică nimic pe Windows și nu schimbă rândurile deja existente."/>
                     <!-- 2026-10-23: one accent button in Simplu ("Preia de pe stație"); "Salvează" is the accent one in Expert as before -->
-                    <Button Content="Salvează" views:SimpleLevel.HideInSimple="True" Command="{Binding SaveCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource AccentButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="Tipărește" Command="{Binding PrintCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"
+                            Visibility="{Binding CanPrint, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            AutomationProperties.HelpText="Tipărește registrul ca PDF: titlul, coloanele, toate rândurile, amprenta fișierului, marcajul și liniile de semnătură."/>
+                    <Button Content="Șterge rândul" Command="{Binding DeleteRowCommand}" CommandParameter="{Binding CurrentItem, ElementName=RowsGrid}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="Salvează" views:SimpleLevel.HideInSimple="True" Command="{Binding SaveCommand}" IsEnabled="{Binding CanEdit}" Margin="0,0,6,0"/>
                     <Button Content="Salvează" views:SimpleLevel.OnlyInSimple="True" Command="{Binding SaveCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                    <Button Content="Reîncarcă" views:SimpleLevel.HideInSimple="True" Command="{Binding ReloadCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="Reîncarcă" views:SimpleLevel.HideInSimple="True" Command="{Binding ReloadCommand}" ToolTip="Citește din nou registrul: tasta F5" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                     <Button Content="Deschide…" views:SimpleLevel.HideInSimple="True" Command="{Binding OpenFileCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                     <Button Content="Validează" views:SimpleLevel.HideInSimple="True" Command="{Binding ValidateCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
                     <Button Content="Importă JSON…" views:SimpleLevel.HideInSimple="True" Command="{Binding ImportJsonCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                     <Button Content="Importă CSV…" views:SimpleLevel.HideInSimple="True" Command="{Binding ImportCsvCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="CSV gol, cu antet" views:SimpleLevel.HideInSimple="True" Command="{Binding EmptyCsvCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0" AutomationProperties.HelpText="Scrie fișierul de completat, cu numele exacte ale coloanelor și o linie de exemplu care nu se importă."/>
                     <Button Content="Lipește în tabel" views:SimpleLevel.HideInSimple="True" Command="{Binding PasteCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,0"/>
                     <CheckBox Content="înlocuiește conținutul la import/lipire" views:SimpleLevel.HideInSimple="True" IsChecked="{Binding ReplaceOnImport}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                 </WrapPanel>
+                <WrapPanel Margin="0,8,0,0" Visibility="{Binding CanPrint, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Text="Marcaj pe tipăritură:" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox AutomationProperties.Name="Marcaj pe tipăritură" Text="{Binding Marking, UpdateSourceTrigger=PropertyChanged}" Width="260"/>
+                </WrapPanel>
+                <TextBlock Text="{Binding UnsavedNotice}" Foreground="{StaticResource CriticalBrush}" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding Definition, StringFormat='Registru: {0}'}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,8,0,0"/>
                 <TextBlock Text="{Binding Status}" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>
                 <Expander Header="Avansat" IsExpanded="False" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0" AutomationProperties.Name="Avansat: fișierul registrului">
                     <StackPanel>
                     <WrapPanel Margin="0,6,0,0" views:SimpleLevel.OnlyInSimple="True">
-                        <Button Content="Reîncarcă" Command="{Binding ReloadCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4"/>
+                        <Button Content="Reîncarcă" Command="{Binding ReloadCommand}" ToolTip="Citește din nou registrul: tasta F5" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4"/>
                         <Button Content="Deschide…" Command="{Binding OpenFileCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4"/>
                         <Button Content="Validează" Command="{Binding ValidateCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,4"/>
                         <Button Content="Importă JSON…" Command="{Binding ImportJsonCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4"/>
                         <Button Content="Importă CSV…" Command="{Binding ImportCsvCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4"/>
+                        <Button Content="CSV gol, cu antet" Command="{Binding EmptyCsvCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,4" AutomationProperties.HelpText="Scrie fișierul de completat, cu numele exacte ale coloanelor și o linie de exemplu care nu se importă."/>
                         <Button Content="Lipește în tabel" Command="{Binding PasteCommand}" IsEnabled="{Binding CanEdit}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,4"/>
                         <CheckBox Content="înlocuiește conținutul la import/lipire" IsChecked="{Binding ReplaceOnImport}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                     </WrapPanel>
@@ -84,18 +99,26 @@
 
         <Border Grid.Row="2" Style="{StaticResource ObsidianCardStyle}">
             <DockPanel Margin="8">
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Columns}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Hint}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,8"/>
-                <DataGrid ItemsSource="{Binding View}" AutoGenerateColumns="True" AutoGeneratingColumn="Grid_AutoGeneratingColumn" CanUserAddRows="True" CanUserDeleteRows="True"
+                <Expander x:Name="ColumnsHelp" DockPanel.Dock="Top" Header="Avansat: cum se completează și numele coloanelor la import" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Hint}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                </Expander>
+                <DataGrid AutomationProperties.Name="Rândurile registrului" x:Name="RowsGrid" ItemsSource="{Binding View}" PreviewKeyDown="Grid_PreviewKeyDown" MinHeight="220" AutoGenerateColumns="True" AutoGeneratingColumn="Grid_AutoGeneratingColumn" CanUserAddRows="True" CanUserDeleteRows="True"
                           HeadersVisibility="Column" SelectionUnit="CellOrRowHeader" ClipboardCopyMode="IncludeHeader"/>
             </DockPanel>
         </Border>
 
-        <Border Grid.Row="3" Style="{StaticResource ObsidianCardStyle}" Margin="0,8,0,0" MaxHeight="150">
+        <StackPanel Grid.Row="3">
+        <Border x:Name="IssuesCard" Style="{StaticResource ObsidianCardStyle}" Margin="0,8,0,0" MaxHeight="150">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="Erori și avertismente (pe linii)" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4"/>
-                <ListBox ItemsSource="{Binding Issues}" Background="Transparent" BorderThickness="0"/>
+                <ListBox AutomationProperties.Name="Erori și avertismente" ItemsSource="{Binding Issues}" Background="Transparent" BorderThickness="0"/>
             </DockPanel>
         </Border>
+        <!-- T9-34: under the table, so the table does not jump at the first letter typed -->
+        <StackPanel Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <ctrl:EmptyStateCard What="{Binding EmptyWhat}" Why="{Binding EmptyWhy}" Step="{Binding EmptyStep}"/>
+        </StackPanel>
+        </StackPanel>
     </Grid>
+    </ScrollViewer>
 </UserControl>

@@ -1,0 +1,107 @@
+title: SQL Server a pornit o comandă de recunoaștere sau o conectare la o partajare administrativă (Security 4688)
+id: 8806d481-b822-59b7-8cef-ecbd84f40276
+status: experimental
+description: 'Ce s-a văzut: procesul SQL Server a pornit (direct sau prin cmd ori PowerShell) o comandă care află contul, sistemul sau rețeaua, ori o conectare la o partajare administrativă (C$, ADMIN$, IPC$), de obicei prin xp_cmdshell. Poate însemna comenzi rulate printr-o injecție SQL sau cu un cont de bază de date compromis. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Security 4688; programul și părintele lui se văd și fără auditul liniei de comandă (părintele de la Windows 10), dar condițiile pe textul comenzii cer acest audit.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  srv:
+    ParentProcessName|endswith:
+      - '\sqlservr.exe'
+  disc:
+    NewProcessName|endswith:
+      - '\whoami.exe'
+      - '\systeminfo.exe'
+      - '\ipconfig.exe'
+      - '\nltest.exe'
+      - '\tasklist.exe'
+      - '\quser.exe'
+      - '\qwinsta.exe'
+      - '\netstat.exe'
+      - '\arp.exe'
+  cmd:
+    NewProcessName|endswith:
+      - '\cmd.exe'
+  net:
+    NewProcessName|endswith:
+      - '\net.exe'
+      - '\net1.exe'
+  ps:
+    NewProcessName|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
+  words:
+    CommandLine|re: '(?i)((^|[\s"''&|(;,=@<>\\/^]|/[ckr])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat)(\.exe)?([\s"''&|<>();,=^]|/(\?|[a-z]+)(?![a-z0-9_.\\-])|\.(?![^\s"''&|<>)])|$)|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?[\s,;=]+"?(users?|groups?|localgroups?|view|accounts|sessions?)\b|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?\s+use\s+[^&|<>]*\\\\[^\\\s"]+\\([a-z]|admin|ipc)\$)'
+  condition: event and (srv and (disc or ((cmd or net or ps) and words)))
+falsepositives:
+  - 'Sarcini de întreținere ale bazei de date care rulează asemenea comenzi.'
+level: high
+tags:
+  - attack.t1505
+---
+title: SQL Server a pornit o comandă de recunoaștere sau o conectare la o partajare administrativă (Sysmon 1)
+id: 38d1e840-174c-53e2-b32f-34836e52894d
+status: experimental
+description: 'Ce s-a văzut: procesul SQL Server a pornit (direct sau prin cmd ori PowerShell) o comandă care află contul, sistemul sau rețeaua, ori o conectare la o partajare administrativă (C$, ADMIN$, IPC$), de obicei prin xp_cmdshell. Poate însemna comenzi rulate printr-o injecție SQL sau cu un cont de bază de date compromis. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  srv:
+    ParentImage|endswith:
+      - '\sqlservr.exe'
+  disc:
+    - Image|endswith:
+        - '\whoami.exe'
+        - '\systeminfo.exe'
+        - '\ipconfig.exe'
+        - '\nltest.exe'
+        - '\tasklist.exe'
+        - '\quser.exe'
+        - '\qwinsta.exe'
+        - '\netstat.exe'
+        - '\arp.exe'
+    - OriginalFileName:
+        - 'whoami.exe'
+        - 'sysinfo.exe'
+        - 'ipconfig.exe'
+        - 'nltestrk.exe'
+        - 'tasklist.exe'
+        - 'quser.exe'
+        - 'qwinsta.exe'
+        - 'netstat.exe'
+        - 'arp.exe'
+  cmd:
+    - Image|endswith:
+        - '\cmd.exe'
+    - OriginalFileName:
+        - 'Cmd.Exe'
+  net:
+    - Image|endswith:
+        - '\net.exe'
+        - '\net1.exe'
+    - OriginalFileName:
+        - 'net.exe'
+        - 'net1.exe'
+  ps:
+    - Image|endswith:
+        - '\powershell.exe'
+        - '\pwsh.exe'
+    - OriginalFileName:
+        - 'PowerShell.EXE'
+        - 'pwsh.dll'
+  words:
+    CommandLine|re: '(?i)((^|[\s"''&|(;,=@<>\\/^]|/[ckr])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat)(\.exe)?([\s"''&|<>();,=^]|/(\?|[a-z]+)(?![a-z0-9_.\\-])|\.(?![^\s"''&|<>)])|$)|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?[\s,;=]+"?(users?|groups?|localgroups?|view|accounts|sessions?)\b|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?\s+use\s+[^&|<>]*\\\\[^\\\s"]+\\([a-z]|admin|ipc)\$)'
+  condition: event and (srv and (disc or ((cmd or net or ps) and words)))
+falsepositives:
+  - 'Sarcini de întreținere ale bazei de date care rulează asemenea comenzi.'
+level: high
+tags:
+  - attack.t1505

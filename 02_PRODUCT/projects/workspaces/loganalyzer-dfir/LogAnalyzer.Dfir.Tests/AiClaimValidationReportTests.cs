@@ -285,9 +285,11 @@ public sealed class AiClaimValidationReportTests : IDisposable
         ["LogAnalyzer.Dfir.Memory.VaultExport"] = false,
         ["LogAnalyzer.Dfir.Case.AnchorExport"] = false,
         ["LogAnalyzer.Dfir.Language.ReportText"] = false,
+        ["LogAnalyzer.Core.Services.SessionReportText"] = false,            // fixed wording and file hashes of the session report, never AI text
         ["LogAnalyzer.Dfir.Registers.MediaHistoryExport"] = false,
         ["LogAnalyzer.Dfir.Windows.Native.EventLogExport"] = false,
         ["LogAnalyzer.Dfir.Windows.Registers.TransferReportPdf"] = false,
+        ["LogAnalyzer.Dfir.Windows.Registers.RegisterReportPdf"] = false,   // planner #10 item 2: prints register rows typed by people, never AI text
     };
 
     private static List<Assembly> Load()

@@ -95,9 +95,12 @@ public sealed class UsnJournalTests : IDisposable
         var af = AntiForensics.Evaluate([U("A.pf", "File delete | Close", 27), U("B.pf", "File delete | Close", 27), U("A.pf", "File create | Close", 40)], []).ToDictionary(c => c.Id);
         Assert.Equal(AntiForensicResult.Detected, af["AF06"].Result);
         Assert.Contains("2 fișiere .pf șterse", af["AF06"].Reason);
-        Assert.Contains("1 recreate ulterior", af["AF06"].Reason);
-        Assert.Contains("2 în aceeași secundă, 2026-10-03T13:54:27Z", af["AF06"].Reason);
-        Assert.Equal(AntiForensicResult.NotDetected, AntiForensics.Evaluate([U("x.txt", "Close", 1)], []).Single(c => c.Id == "AF06").Result);
+        Assert.Contains("1 recreat ulterior", af["AF06"].Reason);
+        Assert.Contains($"2 în aceeași secundă, {LogAnalyzer.Dfir.Language.CaseClock.AtSeconds(new DateTimeOffset(2026, 10, 3, 13, 54, 27, TimeSpan.Zero))}", af["AF06"].Reason);
+        // no deletion in the journal is a result only when the registry says that Windows still makes these files
+        var on = new TimelineEvent { Time = Timestamp.Unknown(), Source = "SystemConfig", EvidenceId = "EV-S", Summary = "s", Locator = "PrefetchParameters", Fields = { ["EnablePrefetcher"] = "3" } };
+        Assert.Equal(AntiForensicResult.NotDetected, AntiForensics.Evaluate([on, U("x.txt", "Close", 1)], []).Single(c => c.Id == "AF06").Result);
+        Assert.Equal(AntiForensicResult.Undetermined, AntiForensics.Evaluate([U("x.txt", "Close", 1)], []).Single(c => c.Id == "AF06").Result);
 
         Assert.Equal(AntiForensicResult.Detected,
             AntiForensics.Evaluate([U("x", "Close", 1), U("y", "Close", 2, "0x01dc84b0d77fa448")], []).Single(c => c.Id == "AF07").Result);
@@ -156,7 +159,7 @@ public sealed class UsnJournalTests : IDisposable
             var af = AntiForensics.Evaluate(ev, []).ToDictionary(c => c.Id);
             Assert.Equal(AntiForensicResult.Detected, af["AF06"].Result);
             Assert.Contains($"{Corpus.L("usn", "prefetchBulkDeleteCount")} în aceeași secundă, {Corpus.S("usn", "prefetchBulkDeleteUtc")}Z", af["AF06"].Reason);
-            Assert.Equal(AntiForensicResult.NotDetected, af["AF07"].Result);
+            Assert.Equal(AntiForensicResult.Undetermined, af["AF07"].Result);   // one journal, but no event log to compare its creation with
         }
     }
 }

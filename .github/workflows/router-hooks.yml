@@ -1,0 +1,192 @@
+name: Router and Hook Tests
+
+# The routers and hooks run on the owner's computers, many of them on Windows; the full suite runs on Linux only.
+
+on:
+  push:
+    paths:
+      - '.claude/skills/**'
+      - '.claude/agents/**'
+      - '.claude/settings.json'
+      - '.agents/hooks.json'
+      - '.agents/hooks/**'
+      - '.agents/skills/cost-router/**'
+      - '.codex/**'
+      - '.gemini/**'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - '00_GOVERNANCE/protocols/Claude_Model_Routing_Policy_V1.md'
+      - '03_IMPLEMENTATION/packages/routing/**'
+      - 'cognitive_core/route_cli.py'
+      - '30_SCRIPTS/evaluation/claude_cost_router_benchmark.py'
+      - '30_SCRIPTS/routing/antigravity_usage_report.py'
+      - '30_SCRIPTS/skills/**'
+      - '04_CONFIG/access_policy.yaml'
+      - '04_CONFIG/agent_bridge.json'
+      - '04_CONFIG/agent_router.json'
+      - '04_CONFIG/claude_model_routing.json'
+      - '04_CONFIG/local_llm.json'
+      - '04_CONFIG/provider_native_catalogues.json'
+      - '20_TESTS/conftest.py'
+      - '20_TESTS/cost_router_*.py'
+      - '20_TESTS/fixtures/**'
+      - '20_TESTS/test_cost_router_*.py'
+      - '20_TESTS/test_*antigravity*.py'
+      - '20_TESTS/test_agent_dispatcher*.py'
+      - '20_TESTS/test_agent_integrity_guard.py'
+      - '20_TESTS/test_agent_router*.py'
+      - '20_TESTS/test_claude_model_router.py'
+      - '20_TESTS/test_fable_consultant_routing.py'
+      - '20_TESTS/test_native_agents.py'
+      - '20_TESTS/test_owner_marks.py'
+      - '20_TESTS/test_privacy_signals.py'
+      - '20_TESTS/test_project_hooks_wiring.py'
+      - '20_TESTS/test_provider_packages.py'
+      - '20_TESTS/test_route_cli_exit_codes.py'
+      - '20_TESTS/test_router_intent.py'
+      - '20_TESTS/test_router_language_corpus.py'
+      - '20_TESTS/test_runtime_adapters.py'
+      - '20_TESTS/test_skills_on_every_runtime.py'
+      - '20_TESTS/test_unified_route.py'
+      - '20_TESTS/test_user_skill_suites.py'
+      - '.gitattributes'
+      - 'pytest.ini'
+      - 'requirements.txt'
+      - '.github/workflows/router-hooks.yml'
+  pull_request:
+    paths:
+      - '.claude/skills/**'
+      - '.claude/agents/**'
+      - '.claude/settings.json'
+      - '.agents/hooks.json'
+      - '.agents/hooks/**'
+      - '.agents/skills/cost-router/**'
+      - '.codex/**'
+      - '.gemini/**'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - '00_GOVERNANCE/protocols/Claude_Model_Routing_Policy_V1.md'
+      - '03_IMPLEMENTATION/packages/routing/**'
+      - 'cognitive_core/route_cli.py'
+      - '30_SCRIPTS/evaluation/claude_cost_router_benchmark.py'
+      - '30_SCRIPTS/routing/antigravity_usage_report.py'
+      - '30_SCRIPTS/skills/**'
+      - '04_CONFIG/access_policy.yaml'
+      - '04_CONFIG/agent_bridge.json'
+      - '04_CONFIG/agent_router.json'
+      - '04_CONFIG/claude_model_routing.json'
+      - '04_CONFIG/local_llm.json'
+      - '04_CONFIG/provider_native_catalogues.json'
+      - '20_TESTS/conftest.py'
+      - '20_TESTS/cost_router_*.py'
+      - '20_TESTS/fixtures/**'
+      - '20_TESTS/test_cost_router_*.py'
+      - '20_TESTS/test_*antigravity*.py'
+      - '20_TESTS/test_agent_dispatcher*.py'
+      - '20_TESTS/test_agent_integrity_guard.py'
+      - '20_TESTS/test_agent_router*.py'
+      - '20_TESTS/test_claude_model_router.py'
+      - '20_TESTS/test_fable_consultant_routing.py'
+      - '20_TESTS/test_native_agents.py'
+      - '20_TESTS/test_owner_marks.py'
+      - '20_TESTS/test_privacy_signals.py'
+      - '20_TESTS/test_project_hooks_wiring.py'
+      - '20_TESTS/test_provider_packages.py'
+      - '20_TESTS/test_route_cli_exit_codes.py'
+      - '20_TESTS/test_router_intent.py'
+      - '20_TESTS/test_router_language_corpus.py'
+      - '20_TESTS/test_runtime_adapters.py'
+      - '20_TESTS/test_skills_on_every_runtime.py'
+      - '20_TESTS/test_unified_route.py'
+      - '20_TESTS/test_user_skill_suites.py'
+      - '.gitattributes'
+      - 'pytest.ini'
+      - 'requirements.txt'
+      - '.github/workflows/router-hooks.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Every hook and every install is started as a program of its own here; elsewhere the tests start them quicker.
+  COST_ROUTER_TESTS_START: program
+
+jobs:
+  router-hooks:
+    strategy:
+      # A failure on one system must not cancel the run that shows the other one.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # Three parts: on Windows the whole takes more than an hour.
+        part: [installer, subagents, hooks]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check -r requirements.txt pytest==9.1.1 pyyaml==6.0.3
+      # bash on both systems: it expands the patterns, so a new test file of these families is never forgotten. The two
+      # native files run in the job below.
+      - name: Router, hook and adapter tests
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          shopt -s extglob
+          installer='@(follow_main|global_boundary|install_robustness|pinned_update|self_update|signed_release|skill|skill_sync_status)'
+          subagents='@(agent_effort|agent_gate|brief_kind|escalation_matrix|fable_executor|fable_executor_guard)'
+          if [ "$PART" = installer ]; then
+            set -- 20_TESTS/test_cost_router_$installer.py
+          elif [ "$PART" = subagents ]; then
+            set -- 20_TESTS/test_cost_router_$subagents.py
+          else
+            set -- 20_TESTS/test_cost_router_!($installer|$subagents|native_gate|native_install).py \
+              20_TESTS/test_*antigravity*.py \
+              20_TESTS/test_agent_dispatcher*.py \
+              20_TESTS/test_agent_integrity_guard.py \
+              20_TESTS/test_agent_router*.py \
+              20_TESTS/test_claude_model_router.py \
+              20_TESTS/test_fable_consultant_routing.py \
+              20_TESTS/test_native_agents.py \
+              20_TESTS/test_owner_marks.py \
+              20_TESTS/test_privacy_signals.py \
+              20_TESTS/test_project_hooks_wiring.py \
+              20_TESTS/test_provider_packages.py \
+              20_TESTS/test_route_cli_exit_codes.py \
+              20_TESTS/test_router_intent.py \
+              20_TESTS/test_router_language_corpus.py \
+              20_TESTS/test_runtime_adapters.py \
+              20_TESTS/test_skills_on_every_runtime.py \
+              20_TESTS/test_unified_route.py \
+              20_TESTS/test_user_skill_suites.py
+          fi
+          python -m pytest -q -rfEs --durations=15 "$@"
+
+  # The compiled gate and its installer, built and run with each system's own Rust compiler. Of the Python packages only
+  # pytest and what 20_TESTS/conftest.py imports (PyYAML) are installed, so a hidden need for any other one shows here.
+  native-gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check pytest==9.1.1 pyyaml==6.0.3
+      - run: rustc --version
+      - run: python -m pytest -q -rfEs 20_TESTS/test_cost_router_native_gate.py 20_TESTS/test_cost_router_native_install.py

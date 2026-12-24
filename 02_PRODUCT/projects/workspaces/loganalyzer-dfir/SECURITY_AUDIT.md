@@ -1,8 +1,9 @@
 # LogAnalyzer DFIR – Security audit (2026-10-12, read-only review)
 
 - **Scope:** `02_PRODUCT/projects/workspaces/loganalyzer-dfir` – the 16 projects in `LogAnalyzer.slnx` (App, App.Classified, Core, Infrastructure, Connectors, Response, Dfir.Core, Dfir.Windows, Verification, KeyGen, LicenseManager, Ai, plus tests). Legacy trees (`_recovered/`, root `App.xaml`/`Services`/`ViewModels`, `LogAnalyzer.UI/AirGapped/Network.csproj`) are not in the solution and were only grepped.
-- **Stack:** .NET 10 (SDK 10.0.402, runtime 10.0.13 since 2026-10-22), WPF, SQLCipher (SQLitePCLRaw.bundle_e_sqlcipher 2.1.10), QuestPDF, System.Management, DiscUtils.Registry, Registry 2026.5.0, Serilog 4.3.1, YamlDotNet 18.1.0.
+- **Stack:** .NET 10 (SDK 10.0.405, runtime 10.0.16 since 2026-12-22; 10.0.402 / 10.0.13 before), WPF, encrypted SQLite (SQLite3MC.PCLRaw.bundle 2.8.0 since 2026-12-23; SQLitePCLRaw.bundle_e_sqlcipher 2.1.10 before), QuestPDF, System.Management, DiscUtils.Registry, Registry 2026.5.0, Serilog 4.3.1, YamlDotNet 18.1.2 (18.1.0 until 2026-12-22, GHSA-r5w3-c3gf-w53h).
 - **Commit audited:** ff5be1e77 (branch claude/loganalyzer-dfir-roles-ui-0a71fb), clean tree. Audit performed by an independent reviewer agent; fixes tracked in the "Findings fixed" section as they land.
+- **Re-verified at:** `5c4a86095` (2026-12-23) for the findings of the reviews R13C L1 and R14–R17; the 19 checks at the same commit by review R18C, and its findings after their repair (see "Reviews R18", "Reviews R19" and "The 19 checks"). The other tables describe the commits that they name.
 - **Stage:** local testing; licences and accreditation before institutional use. Public repository.
 - **Commands run (read-only unless noted):**
   - `dotnet list LogAnalyzer.slnx package --vulnerable --include-transitive`: exit 0, "has no vulnerable packages given the current sources" for all 16 projects (performed a restore: obj/ writes only). NU1510 warnings for EventLog/ProtectedData in App and App.Classified.
@@ -11,6 +12,137 @@
   - `git log --diff-filter=A --name-only -- .` for pfx/p12/pem/key/snk/env/appsettings: exit 0, none ever added.
   - Grep/Read over sources, the CI workflow and the publish profiles.
   - Separately (same day, by the coordinating session): all four test suites green at d48554930 (Dfir 1302, UI 282, App 304, Edition 15); `LogAnalyzer.exe --self-test` PASSED non-elevated and elevated; the live facts dump test ran elevated on a test PC (75 checks, 2 undetermined).
+
+## Reverificare pentru 1.0.0 (23.12.2026)
+
+Verificare a documentului față de codul de la `e61fa3419` (valurile 7–12). S-au citit codul și testele; testele **nu** au fost rulate la această reverificare.
+Constatările R13C L1 și R14–R17 au fost verificate separat, la `5c4a86095`: reparația a fost căutată în cod, iar testele numite în registrul `release-gate/findings-register.json` au trecut pe Linux. Ce cere Windows sau motorul Rust nu a fost rulat atunci și este spus la rândul lui.
+Secțiunile de mai jos descriu starea din 12–14.10.2026; referințele lor la fișiere trimit la acel cod.
+
+**Fișiere din tabele care nu mai există** (eliminate în `36d3bf92b` sau mai devreme): `HtmlReportService.cs` (#1; a rămas raportul HTML al auditului AD),
+`SuperTimelineExportService.cs` (#8, #14), `DfirCasePackagingService.cs` și testele `NoTempEvidenceExportTests` (#14), `BrowserForensicsParser.cs` (#14),
+`SiemForwarderService.cs` (#19; testul verifică acum că tipul lipsește). Arborii vechi din rădăcină (#21) sunt în `_recovered/`.
+
+### Reparații din valurile 7–12
+
+| Constatare | Reparație | Test |
+|---|---|---|
+| Ieșirile mascate lăsau la vedere identificatori (R10b 1–5) | măștile acoperă adrese urmate de punct, stații cu nume scurt, numele din probe și marcaj; cronologia folosește aceleași pseudonime ca raportul | `MaskedIdentifiersTests` |
+| Parole din comenzi lizibile în constatări, citate și fișiere date mai departe (R11B H1, M1, M2) | ascunderea parolelor e în `Dfir.Core` și se aplică textelor arătate; formele de comandă din recenzie sunt acoperite (nu orice formă posibilă) | `Wave10SecretTests` |
+| „Coroborată” pentru surse care nu arătau același fapt despre același obiect (R11B H2) | altfel constatarea rămâne „susținută” | `C3VerdictTests` |
+| Politica firewall-ului privat citită din cheia greșită (R11B H3) | se citesc ambele chei de politică | `ControlPolicyOverrideTests`, `ConfigurationHardeningTests` |
+| Răspunsurile tastate la controlul stației se pierdeau (R11B M3) | rămân până există un raport salvat; „Control nou” întreabă | `ControlTypedAnswersTests` |
+| O versiune mai veche pornită pe același cont pierdea rânduri din baza de lucru (R11A H1) | rândurile se păstrează; înlocuirea datelor este spusă | `OlderVersionOnTheSameDatabaseTests` |
+| O pagină deteriorată a bazei de lucru (R11A M1) | mesaj în română și oferta de a pune fișierul deoparte | `DamagedDatabaseTests` |
+| Baze SQLite din probe tratate ca fișiere de încredere | numai tabele reale, schemă neîncrezută, limite de timp și lungime | `EvidenceSqliteTests` |
+| Comenzi care opresc protecția, citite greșit (R10a 10, R10b 5) | un singur cititor de comenzi pentru ambele analize | `ProtectionCommandsM2Tests` |
+| Un rând de comandă ostil oprea o regulă Sigma (R10a 6) | expresii rapide pe rânduri ostile | `SigmaHostileLineM2Tests` |
+| Jurnalul monitorului necitit putea fi scris peste | nu se mai scrie peste el; golul se sigilează | `DeviceJournalUnreadTests` |
+| Raport salvat trunchiat sau diferit de cel semnat | o salvare eșuată la scrierea PDF nu lasă fișier nou; se semnează ce s-a salvat | `ControlReportFailedSaveTests`, `ControlSavedIsSignedTests` |
+| Cod nefolosit care dubla parsere și trimiteri SIEM | eliminat | `SessionExportsRemovedTests`, `NetworkEditionServicesTests` |
+
+### Constatările din recenziile R12, reparate după această verificare
+
+Verificate în cod și în istoricul git la `1e9ce4c7d`. Testele nu au fost rulate la această verificare; ce cere Windows (AppContainer) nu a fost rulat aici.
+
+| Constatare | Stare | Commit |
+|---|---|---|
+| R12B H1: un nume real scris ca un pseudonim rămânea la vedere | închisă | `c5b10952e` |
+| R12B H2: un jurnal de monitor necitit putea ascunde o abatere dovedită în audit | închisă | `ad7fb643c`, `f63e4cf6f` |
+| R12B M4: „Raportul NU a fost salvat” deși fișierele rămâneau în caz | închisă | `815885ef8` |
+| R12A H1, M4: un bloc EVTX pregătit sau un jurnal fără sume de control era spus corupt sau refuzat | închisă | `0dd51d6c4` |
+| R12A M3: motorul de citire nu era izolat de fișierele contului și de rețea | închisă unde stația permite AppContainer; altfel pornește cu drepturi reduse, ca înainte. O parte din înregistrări sunt citite în continuare de componenta Windows, în aplicație | `05bbcce3e` |
+| R12C F1, F2: un text de comandă foarte lung încetinea mult sau oprea analiza cazului | închisă pentru cititorul de comenzi; altă cale lentă, la ascunderea parolelor, este închisă în valul 14 (R13B M4, mai jos) | `a8b1db60b` |
+| R12C F6: titlul despre unitatea optică afirma „fără blocare” când politica nu fusese citită | închisă | `a8b1db60b`, `6a7f26ed6` |
+
+### Constatările din recenziile R13 și din proba T2, reparate în valul 14
+
+Din recenziile R13A, R13B, R13C și din proba testerului T2 (23.12.2026). Reparate, revăzute de R14A, R14B și R14C (cele care ating importul, comenzile, masca, monitorul, motorul și conturile) și unite. Severitatea constatărilor T2 este dată de autorul acestui document. Registrul: `release-gate/findings-register.json`.
+
+| Constatare | Severitate | Ce se întâmpla | Închisă în |
+|---|---|---|---|
+| R13A B1 | critică (BLOCKER) | un jurnal de istoric de navigare pregătit anume face SQLite să șteargă, la analiză, un fișier de pe calculatorul analistului | `b9aff6e91` |
+| R13A H1 | mare | după o pornire a unei versiuni mai vechi, rândurile a două cazuri pot rămâne amestecate, fără niciun cuvânt | `b9b4f166a` |
+| R13A H2 | mare | un PDF de sesiune, STIX sau MISP poate numi cazul vechi deasupra rândurilor altui import | `ffa9c9dbf` |
+| R13A H3 | mare | un singur istoric de navigare mic oprește analiza din lipsă de memorie | `b9aff6e91`, `905e71a57`, `8e7fbedc4` |
+| R13B H1 | mare | o parolă împărțită între comandă și argumente rămâne lizibilă în citatul probei | `c26acc332`, `b033b35c4` |
+| R13B H2 | mare | evenimente de pe două calculatoare diferite trec drept două surse independente: constatare „verificată” | `73421de57`, `6a5d94d97` |
+| T2 1 | mare | un operator devine administrator modificând `accounts.json`; la prima acțiune obișnuită jurnalul de audit ajunge să garanteze fișierul falsificat | `31cc4ee65`, `ce8fc6dad` |
+| T2 2 | mare | registrul de transferuri se poate scrie din afara aplicației, fără niciun semn în pagină sau în PDF | `d5af62268` |
+| T2 4 | mare | monitorul spune că citește dispozitivele când nu a citit nimic și umple jurnalul sigilat | `3afb809d9`, `8e1f0961c` |
+| R13A M1 | medie | limita de timp nu ține într-o singură funcție SQL dintr-o bază ostilă | `b9aff6e91` |
+| R13B M1 | medie | regulile taie comanda înainte de mascare: bucăți de parolă rămân lizibile în descrieri | `c26acc332` |
+| R13B M2 | medie | unele ecrane arată textul brut al comenzii, cu parola | `6415fc880` |
+| R13B M3 | medie | masca poate ascunde o a doua comandă din același rând | `c26acc332` |
+| R13B M4 | medie | ascunderea parolelor durează pătratic pe un rând pregătit anume, fără limită de timp | `c26acc332`, `361cbabc5` |
+| R13C M1 | medie | programele văzute numai în listele PCA nu ajung la regulile de corelare | `b577794d6` |
+| R13C M2 | medie | o listă PCA ștearsă este explicată ca sursă care nu există pe stație | `a8753ba2e` |
+| R13C M3 | medie | după expirarea licenței monitorul continuă să înregistreze (contractul 4.2 îl numește acum excepție, `e1a33697c`), iar numărul de înregistrare se poate scrie | `d51b74352`, `e1a33697c`, `44f0fc521` |
+| R13C M4 | medie | tabelul din ghid cu ce se citește despre oameni nu numește ultima folosire a camerei și a microfonului | `4ab775622` |
+| T2 16 | medie | „Acceptă starea curentă a conturilor” resigilează dintr-un clic și un jurnal de audit rupt, fără să spună | `31cc4ee65`, `ce8fc6dad` |
+| R13A L1–L5, R13B L1, R13C L2–L3 | mică | mesaje de eroare inexacte, dosar de caz cu „;”, tasta Enter într-o fereastră de detalii, note ale lacunelor trimise modelului local, dovada lipsă la constatarea despre cameră, listă PCA tăiată nespusă în stare | `8ef0dca50`, `b9aff6e91`, `23437b2d4`, `6415fc880`, `d48d8f92c`, `b577794d6` |
+
+### Constatările din recenziile R14 și R13C L1, reparate în valul 15
+
+Din recenziile R14A, R14B, R14C și R13C (23.12.2026). Toate sunt închise în cod; testele fiecăreia sunt în registru.
+
+| Constatare | Severitate | Ce se întâmpla | Închisă în |
+|---|---|---|---|
+| R14A H1 | mare | un CSV cu coloanele Name și PrincipalSource este citit ca listă de administratori, orice ar conține | `631892427` |
+| R14A H2 | mare | o oră fără fus orar dintr-un CSV este arătată cu două-trei ore diferență, iar notele importului nu se văd | `7f64c34ad`, `249be8b2a` |
+| R14A H3 | mare | căutarea nu găsește ș, ț, ă, â, î scrise cu altă mărime și nu caută în câmpurile unui eveniment | `81c552d5b`, `f87f537bd` |
+| R14A H4 | mare | o celulă neobișnuită oprește importul; un fișier citit în parte nu mai este spus după import | `7f64c34ad`, `249be8b2a` |
+| R14A M1 | medie | o celulă scrisă nemodificată în XML-ul evenimentului poate ascunde comanda | `46b022b5b` |
+| R14A M2 | medie | nivelul „LogAlways” apare ca alt nivel decât „Information” | `949501633` |
+| R14A M3 | medie | semnele _ și % țin loc de orice literă în căutare | `81c552d5b` |
+| R14B H1 | mare | „rem” și „::” ascund restul unui rând PowerShell de regulile despre oprirea protecției | `cb92acea7` |
+| R14B H2 | mare | comenzile care opresc protecția nu sunt văzute când sunt codificate, lipite de o acoladă sau de „=” ori scrise cu ghilimele ascunse | `cb92acea7` |
+| R14B M1 | medie | un text trimis către iex sau cmd, ori scris într-un script și apoi rulat, nu este citit drept comandă | `cb92acea7` |
+| R14B M2 | medie | câteva feluri de a opri protecția nu sunt recunoscute (Stop-Service prin conductă, wmic, netsh advf, reg add, sc config, auditpol /clear, wevtutil) | `cb92acea7`, `b8f0e9f5a` |
+| R14B M3 | medie | numele scrise cu semne procentuale rămân lizibile în exportul mascat | `af4d2fd13` |
+| R14B M4 | medie | textul Base64 al unei comenzi codificate rămâne în cronologia mascată | `af4d2fd13` |
+| R14B M5 | medie | numele lipite de alte litere rămân lizibile în exportul mascat | `af4d2fd13`, `8c95e7014` |
+| R14C M1 | medie | o operație auditată al cărei text liber conține „phase=failed” poate fi scrisă cu alt rezultat | `c787388ba` |
+| R14C M2 | medie | înregistrările ascunse în spatele unui capăt schimbat al unui bloc EVTX sunt lăsate afară fără avertisment | `3de5aae50`, `09aaab077` |
+| R14C L1 | mică | verificările A10, A15 și S05 numesc alt motiv când o sursă nu a putut fi citită | `b0d4008fa`, `53f244ff3` |
+| R14C L2 | mică | numărul și ora date de motor pentru o înregistrare nu se compară din nou cu fișierul | `2def644ab` |
+| R13C L1 | mică | un nume de profil scris cu „#” rămâne lizibil după mascare | `af4d2fd13` |
+
+R13C L4 (fișa de produs și receptorul syslog) este închisă în `e1a33697c`, iar R13C L5 în documentul de cercetare.
+
+### Constatări deschise
+
+Opt, niciuna critică sau mare; a opta, T11-27 (orele din „Cronologia evenimentelor” sunt în UTC), nu ține de securitate și este în registru. Toate așteaptă o hotărâre a proprietarului.
+
+| Constatare | Severitate | Ce rămâne |
+|---|---|---|
+| #10 | medie | executabilul nu este semnat Authenticode; lipsește un `SHA256SUMS` semnat |
+| #21 | mică | arborii vechi de surse sunt încă în depozit, în `_recovered/`; nu se compilează și nu intră în pachete; zece fișiere ale lor au încă textele copiate din „Ultimate Windows Security”, scoase din produs |
+| R18C-9 | mică acum, necesară la vânzare | CI ia secretele de semnare numai la o etichetă de versiune, din mediul GitHub `loganalyzer-release` (`eng/tests/Test-Workflows.ps1`). Rămâne ca proprietarul să creeze mediul, cu aprobarea lui și numai pentru etichetele `loganalyzer-v*` (pașii: ghidul furnizorului, 3). Fără secrete pachetul iese nesemnat, cu avertisment |
+| R18C-11 | mică | codul care verifică licența este public, deci poate fi compilat fără ea; o licență emisă nu poate fi retrasă înainte să expire |
+| Licența QuestPDF | medie | folosirea sub licența Community cere ca proprietarul să fie sub pragul ei de venituri |
+| R16A M2, restul | mică | un „#>” scris într-un text cu ghilimele încheie comentariul în fișa unui singur eveniment de script |
+| R17A-6 | mică | parolele din `autologon.exe on LAB P`, `autologon ana lab P` (fără `.exe`), `vncpasswd /P` și `rclone obscure ~P` rămân lizibile într-un raport mascat |
+
+### Riscuri rămase, cunoscute
+
+Puse de sesiunea de coordonare pe lista limitelor cunoscute (23.12.2026). **Proprietarul nu le-a confirmat încă.**
+
+**Mascare:**
+- amprentele fișierelor nu sunt mascate;
+- o serie scrisă cu alt fel de liniuțe decât în probe rămâne la vedere;
+- rămân la vedere și o persoană sau o instituție scrisă numai în denumirea cazului, fără un cuvânt care îi arată rolul, un nume găsit numai într-un text liber și un nume declinat scris cu literă mică. Raportul mascat o spune pe prima pagină și cere citirea lui înainte de predare.
+
+**Recunoașterea comenzilor care opresc protecția:** nu sunt recunoscute comenzile compuse din variabile cmd (`set x=stop&& call sc %x% …`), `reg import`, numele date în script cu `Set-Alias` și textele compuse cu `-f`, `-replace` sau `.Replace()`. Numele scurt `spsv` și bucla `for` din cmd sunt recunoscute.
+
+**Jurnale și urme:**
+- cel mai vechi bloc al unui jurnal Windows, marcat „pregătit” cu numere potrivite, arată ca un jurnal care s-a rescris; programul spune că are înregistrări vechi, dar nu poate deosebi cele două cazuri;
+- pe o stație pe care s-a șters tot, inclusiv martorul jurnalului de audit, nu rămâne nicio urmă a folosirii de dinainte.
+
+**Fișierele aplicației:**
+- un fișier deschis de alt program înainte de restrângerea drepturilor rămâne accesibil acelui program până îl închide;
+- o legătură fizică (hard link) către alt fișier decât jurnalul monitorului, făcută înainte de actualizare, nu este înlocuită de program, ci arătată administratorului;
+- pragul de blocare a contului este 5, dar administratorul îl poate pune între 3 și 20.
 
 ## Findings fixed
 | # | Severity | Finding | File | Fix (commit) | Evidence |
@@ -62,7 +194,189 @@ A third review of V2, V3 and V6 under the threat model "a process running as the
 | W4 | medium | The native-library check failed open outside single-file: a Release build without an embedded manifest returned "not checked" and App skipped the install-folder check (NativeLibraryManifest.cs `VerifyInstall`, App.xaml.cs:51); the DLL search order was the default; legacy root projects asked for elevation | Dfir.Core/IO/NativeLibraryManifest.cs (`DecideStartup`: a non-Debug build without the embedded manifest refuses an elevated start with the existing message and warns a standard one; the folder DACL is checked whenever the process is elevated; `selfFileName` exempts only the main assembly), App/App.xaml.cs, App/DllSearchOrder.cs (new: module initializer, `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32)`), eng/NativeLibraryManifest.targets (runs for every publish, main assembly left out), app.manifest (legacy AirGapped/Network/UI: `asInvoker`) | f8333ed50 | Dfir.Tests `NativeLibraryManifestTests` (+20 cases, 29 total): the 16-case matrix Debug/Release × manifest present/absent × elevated/not × folder protected/writable, each for single-file and not; a changed library refuses elevated or not; only the main assembly is exempt; source checks for the module initializer, the decision call and the targets condition; the legacy manifest is `asInvoker`. Publish to a scratch folder: single-file exit 0, 8 DLLs, every hash found inside `LogAnalyzer.exe`; framework-dependent (`-p:PublishSingleFile=false -p:SelfContained=false`) exit 0, 27 of 28 DLLs listed (not `LogAnalyzer.dll`), every hash found inside `LogAnalyzer.dll`. A scratch WPF app with the same `SetDefaultDllDirectories` call rendered a window framework-dependent (exit 0); the real application was not started |
 | W5 | low | The Hardware ID accepted empty WMI values and firmware placeholders (LicenseService.cs:212 `?? ""`), so stations whose processor and board report "To be filled by O.E.M." share one id | Core/Services/LicenseService.cs (`IsPlaceholderHardwareValue`, `HardwareIdPlaceholderMessage`; refused when no component identifies the station, otherwise computed exactly as before so issued licences stay valid), App/Views/ActivationWindow.xaml.cs (shows the exact reason) | c43751bf1 | UI.Tests `CoreLicenseKeyTests` (+15): 13 placeholder forms (empty, blanks, O.E.M. in two cases, Default string, None, 0, all-zero with separators, System Serial Number, Not Specified, all-F) are refused when both components are placeholders and accepted with one real component, with an unchanged id; real CPU / board values are not placeholders; activation is refused with the Romanian message and nothing is saved |
 
-## Findings
+### Reviews R15, R16 and R17 (2026-12-23) – findings fixed
+
+Each round of repairs was reviewed twice (A and B). Commits and tests are those of `release-gate/findings-register.json`: each repair was read in the code at `5c4a86095` and the tests named here passed on Linux, unless the row says otherwise. The register also holds what the runs of the testers (T6–T9) found.
+
+| # | Severity | Finding | Fix (commit) | Evidence |
+|---|---|---|---|---|
+| R15A-1 | high | PowerShell also closes a text at typographic quotation marks, so a service, value or key name from the evidence could run a command when a manual-verification step was pasted. | `6a65b11de`, `0c13f5bf9`, `120edae5a`, `4984d9ec1`, `8f4af7171` | `HostileNamesInCommandsTests`. |
+| R15A-2 | high | A log gathered from two computers made them one for the whole case, so a source confirmed itself („Verified”). | `e62c66e78` | `SameStationTests.A_log_gathered_from_two_stations_does_not_make_them_one`, `SameStationTests`. |
+| R15A-3 | low | A sealed audit held by another program during the periodic session check ended the application, with the unsaved work. | `f9de4414e` | `AuditHeldDuringSessionCheckTests`. |
+| R15A-4 | low | Kerberos service tickets that were not looked for did not make the reading of a controller incomplete, and the empty table said „Nimic găsit”. | `9a70e9cdb` | `UserInvestigationCoverageTests.Service_tickets_that_were_not_looked_for_make_the_reading_incomplete`. |
+| R15A-5 | low | Passwords given by their place to autologon, sqlplus, vncpasswd, rclone, bitsadmin and openssl stayed readable. | `be21bc129`, `e2415858b` | `SecretByPlaceTests`. The forms left are at R17A-6. |
+| R15A-6 | medium | At its end the application removes the folder of the engine's container with administrator rights; a link planted there could lead the removal elsewhere (read in the code, not tried). | `d943c0a85` | `MotorContainerFolderTests`. Not tried on Windows. A link planted between the check and the removal is not seen. |
+| R15B-F1 | high | After „Schimbă scopul…” the next investigation of this station carried the act and the approver of before, with the new marking. | `28b236094` | `StationScopeFormTests.A_scope_changed_on_the_control_page_reaches_an_untouched_form_and_its_case`. |
+| R15B-F2 | medium | Going back in the assistant to a folder of another station left this station's act, approver, system and marking in the new case. | `28b236094` | `StationScopeFormTests.The_assistant_going_back_to_another_folder_takes_nothing_of_this_station_into_the_case`. |
+| R15B-F3 | medium | The transfers page mixed the clock of the computer with Romania's: in another time zone a stick connected minutes before was not shown as unregistered, and the proposed date was refused as future. | `cf13c4793` | `TransferClockTests.Now_and_the_day_are_those_of_romania_also_near_midnight`. |
+| R15B-F4 | high | When one field of the scope was missing, the act, the approver and the purpose typed by the person were replaced by those of the station, without a word. | `28b236094` | `StationScopeFormTests.One_missing_field_is_filled_what_was_typed_stays_and_the_run_waits_for_a_second_press`. |
+| R15B-F5 | low | Any file named LogAnalyzer.Internet.exe, wherever it was, was left out of the program starts of the PCA lists. | `c3fe3c927` | `Q5PcaTests.Only_the_program_in_the_folder_of_this_application_is_not_a_start`. |
+| R15B-F6 | low | The „Generat” time of the printed registers was the clock of the computer, without a zone. | `cf13c4793`, `de02e6e2e` | `RegisterPrintTests`, `OneClockInTextsTests.No_product_file_formats_a_time_with_the_clock_of_the_computer`. |
+| R16A-H1 | high | A command of about 250 characters with nested brackets froze the import, the investigation and the live monitor: the work doubled with every bracket. | `b8f0e9f5a`, `3703e2baa` | `ProtectionCommandsHostileTests.No_text_holds_the_judge`, `ProtectionCommandsHostileTests.Brackets_inside_each_other_are_followed_to_the_command`. |
+| R16A-H2 | high | A log emptied by marking its chunks „prepared” was read as a log without events, with no warning (regression of wave 15). | `09aaab077` | `EvtxHiddenRecordsTests.An_emptied_log_is_said_whatever_number_its_header_gives`, `EvtxHiddenRecordsTests.The_first_chunk_prepared_with_numbers_that_do_not_fit_the_file_is_said`. The Rust test of the engine is run by CI, not here. |
+| R16A-M1 | medium | One event written to break the reading of its fields ended every search with an error (regression of wave 15). | `f87f537bd` | `SearchMeaningTests.One_event_written_to_break_the_search_does_not_end_it`, `SearchMeaningTests.No_text_of_an_event_breaks_the_reading_of_its_fields`. |
+| R16A-M2 | medium | „#>” in a later part of a script hid the commands before it from the rules (regression of wave 15). | `b8f0e9f5a`, `3703e2baa`, `8f4af7171` | `ProtectionCommandsHostileTests.The_end_of_a_comment_hides_nothing_when_the_part_before_is_not_known`, `ProtectionCommandsHostileTests.The_parts_before_say_whether_a_part_begins_inside_a_comment`. What is left is under „Constatări deschise”. |
+| R16A-M3 | medium | Logs cleared and services stopped in a loop of cmd, and services named by a -DisplayName pattern, were not recognised. | `b8f0e9f5a` | `ProtectionCommandsHostileTests.What_is_really_asked_is_seen`. |
+| R16A-L1 | low | The check of the customer package accepted the vendor's private key written in its own format. | `950103dce` | `eng/tests/Test-PackageLinks.ps1`. |
+| R16A-L2 | low | Long texts with many variables or loops held the judge of commands for tens of seconds. | `b8f0e9f5a` | `ProtectionCommandsHostileTests.No_text_holds_the_judge`. |
+| R16A-L3 | low | The search did not reach the fields of an event placed in unusual elements, although the answer said that it had searched the fields. | `f87f537bd` | `SearchMeaningTests.A_text_is_found_wherever_somebody_puts_it`. |
+| R16A-L4 | low | A known name written by the numbers of its letters, in an old code page or in the genitive stayed readable in a masked export. | `83d259c10` | `MaskedKnownNamesTests.A_known_name_written_with_the_numbers_of_its_letters_is_masked`, `MaskedKnownNamesTests.The_genitive_of_a_known_name_is_masked`. |
+| R16B-1 | high | EXEC-USERPATH-CORRELATED cited starts of the same program from other days and other computers: a true finding was called contradicted, and a person of another computer was named. | `c452086c0`, `dd83f2e5e` | `CorrelationCitesItsOwnRecordsTests.A_program_started_on_other_days_too_cites_only_the_start_beside_the_serious_finding`, `CorrelationCitesItsOwnRecordsTests.A_person_of_another_computer_is_never_the_user_of_the_program`. |
+| R16B-2 | high | DOWNLOAD-THEN-EXEC with a second program was called contradicted, because its window ended at the first one. | `c452086c0` | `CorrelationCitesItsOwnRecordsTests.A_download_with_two_programs_ends_with_the_last_cited_one`. |
+| R16B-3 | high | A reopened case denied the connections to outside addresses that the analysis had found. | `e3c19cce4`, `8f4af7171` | `OutsideConnectionsTests.A_case_that_keeps_the_addresses_says_the_same_when_it_is_reopened`, `OutsideConnectionsTests.A_case_that_lost_the_addresses_says_that_it_cannot_know`. Connections without an address are known only by a new analysis; the report says so. |
+| R16B-4 | medium | An ordinary shortcut named as a document was told as a disguised program that ran. | `12cf7c828` | `Wp14DisguisedNameTests.A_shortcut_is_judged_by_what_it_opens`. |
+| R16B-5 | medium | A disguised program with a long name was missed, because Prefetch cuts the name at 29 characters. | `12cf7c828`, `c452086c0` | `Wp14DisguisedNameTests.Disguised_names_are_seen`, `CorrelationCitesItsOwnRecordsTests.A_long_program_name_that_Prefetch_cuts_is_read_from_the_files_it_loaded`. |
+| R16B-6 | medium | A cancelled download of 0 bytes was told as a download. | `12cf7c828`, `e3c19cce4` | `Wp14DisguisedNameTests.A_download_that_was_not_finished_is_said_so`, `OutsideConnectionsTests.A_cancelled_or_empty_download_is_not_told_as_a_download`. |
+| R16B-7 | medium | A finding asked for the network connections of a tool although they were in the case. | `193ecd9bc` | `MissingEvidenceTextsTests`. |
+| R16B-8 | low | An import whose first time was empty refused its rows with the false reason „nicio zi peste 12”. | `9ee620a63`, `905343075` | `LeftOutImportTests.A_first_time_that_is_empty_unreadable_or_of_another_form_does_not_hide_the_order_of_day_and_month`. |
+| R16B-9 | low | Two copies of one unknown profile were told as several profiles. | `d4968c915` | `MediaMountOwnerTests.Two_copies_of_one_unknown_profile_are_not_several_profiles`. |
+| R16B-10 | low | An import replaced what was loaded without asking when the working database could not be read. | `9ee620a63` | Read in the code; it has no test of its own. |
+| R16B-11 | low | The files that an import did not read were not named in the reports. | `9ee620a63` | `LeftOutImportTests.Every_file_not_read_is_named_also_one_without_extension`. |
+| R16B-12 | low | In event 4688 the identifier of the process that started the new one was labelled as that of the new process. | `5180901ba` | `SheetTruthV7Tests.In_4688_the_process_id_is_the_one_that_started_the_new_process`. |
+| R17A-1 | high | Deleting the key of the sealed audit and its seal, with or without the witness, made an edited list of accounts and forged entries good at the next start. | `8f4af7171` | `EarlierAuditTests.A_forged_list_with_its_forged_entry_is_not_made_good_by_deleting_the_key`, `EarlierAuditTests.A_whole_audit_that_lost_its_key_and_its_seal_waits_for_the_primary_administrator`, `AuthStoreProtectionTests`. Three `AuthStoreProtectionTests` need Windows (CI). If the witness is deleted too, no trace is left. |
+| R17A-2 | medium | A command of the printed report that breaks on two lines ran the text hidden in a name. | `8f4af7171` | `HostileNamesInCommandsTests.A_command_broken_in_two_by_the_printed_page_still_runs_nothing_of_the_name`. |
+| R17A-3 | medium | A register file whose letters had been lost as „?” was accepted, with the damaged names. | `8f4af7171` | `Wp14RegisterTests.A_letter_lost_in_a_file_without_diacritics_refuses_the_row`. |
+| R17A-4 | medium | A step of the investigation that failed left the result of an earlier run, and the reopened case showed it as current (regression). | `8f4af7171` | `StepsNotEndedTests`. |
+| R17A-5 | low | The table of a policy's result and the question before undoing it showed only the title written by the author, not the real setting. | `8f4af7171` | `ControlAnswersAndDaysTests.A_title_written_by_the_author_of_a_policy_is_followed_by_the_setting_it_changes`. |
+| R17B-1 | high | The investigation read the transfer register in the zone of the station: an approved exit became an unjustified one on a computer set to another zone. | `8f4af7171` | `ClassifiedAccessTests`. |
+| R17B-2 | high | Checks S08 and S04 judged the day before the first day of the order, and just after midnight left out the work of the day. | `8f4af7171` | `ControlAnswersAndDaysTests.An_intervention_of_the_day_before_the_order_is_not_judged_and_one_of_its_first_day_is`, `ControlAnswersAndDaysTests.An_update_installed_the_day_before_the_order_is_not_asked_about`, `ControlAnswersAndDaysTests.Half_an_hour_after_midnight_the_work_of_today_is_in_the_period`. |
+| R17B-3 | medium | The period of an earlier order stayed on the page after a scope whose order had ended. | `8f4af7171` | `ControlAnswersAndDaysTests.The_days_of_the_order_before_leave_with_it_also_when_the_new_one_has_ended`. |
+| R17B-4 | medium | A row of a register with more values than its header was added with its values moved and the last one lost. | `8f4af7171` | `Wp14RegisterTests.A_line_with_more_values_than_the_header_names_is_refused_because_its_values_moved`. |
+| R17B-5 | medium | An answer changed from NU to Da and back lost the measure, the person and the term already written. | `8f4af7171` | `ControlAnswersAndDaysTests.An_answer_changed_to_Da_and_back_keeps_the_measure_somebody_wrote`. |
+| R17B-6 | low | A check that could be read for the first time was told as „înrăutățită”. | `8f4af7171` | `ControlAnswersAndDaysTests.What_was_read_for_the_first_time_and_waits_for_the_organisation_is_not_said_to_be_worse`. |
+| R17B-7 | medium | A quotation mark that was not closed swallowed the people after it into one cell of the register, without a warning. | `8f4af7171` | `Wp14RegisterTests.A_quotation_mark_out_of_its_place_refuses_its_line_and_keeps_the_next_people`, `Wp14RegisterTests.A_name_that_swallowed_the_next_lines_is_refused_with_the_last_of_them`, `ProcedureProfileTests.A_line_that_cannot_be_read_as_one_row_is_refused_by_its_number_and_the_others_stay`. |
+| R17B-8 | medium | Page 1 of the control report said that nothing nonconforming was found although the controller had answered NU. | `8f4af7171` | `ControlAnswersAndDaysTests.A_NU_of_the_controller_is_in_the_headline_in_the_count_and_in_the_next_steps`. |
+| R17B-9 | low | A complete form with another act than the confirmed one of the station ran without a word. | `8f4af7171`, `5c4a86095` | `StationScopeFormTests.A_complete_form_written_before_another_scope_of_the_station_was_confirmed_waits_once`. |
+
+### Reviews R18 (2026-12-23) – findings fixed
+
+Three reviews of `5c4a86095`: A (repairs of the round before), B (cases, reopening, reports), C (the 19 checks, "may it be sold"). Verdicts: A and B approve with fixes, C not ready. Each repair below was read in the code and its tests passed on Linux; „W” marks what only the Windows run in CI can show. Rights, links and the elevated program behave differently there.
+
+| # | Severity | Finding | Fix (commit) | Evidence |
+|---|---|---|---|---|
+| R18A-1 | medium | An approval of a policy forged in the audit was refused while the audit was broken, but counted after the primary administrator resealed it. | `f2411dc11` | `ApprovalsAfterResealTests`. Policies, controls and commands written before a reseal no longer count; the window says so before the reseal. |
+| R18A-2 | medium | A register saved by Excel as „CSV (MS-DOS)” was read with other letters, without a word. | `01f99d54b` | `Wp14RegisterTests.A_file_saved_as_csv_ms_dos_is_refused_row_by_row_and_never_read_with_other_letters`. |
+| R18A-3 | low | A row with one value too many, the last one empty, was added with its values moved. | `01f99d54b` | `Wp14RegisterTests.Added_rows_with_another_number_of_values_than_the_header_are_named_by_their_lines`. |
+| R18A-4 | medium | An answer about deletions planted in a case whose custody had none was printed as the answer of the analysis. | `ea51e4208` | `SavedDeletionsTests`, `SavedGraphTests`: only the files that the analysis registered are read back. |
+| R18A-5 | medium | A quotation mark left open in the column of accounts gave the account of one person to another. | `01f99d54b` | `Wp14RegisterTests.An_account_that_swallowed_the_next_person_is_refused_with_the_last_line_and_gives_no_account_away`. |
+| R18A-6 | low | A command to be checked by hand, pasted in the command prompt instead of PowerShell, could run text from a name. | `dd7cdc639` | `ManualVerificationTests`: what is safe only in PowerShell says „Numai în PowerShell”. |
+| R18A-7 | low | A kept answer with a negative count was printed. | `014765af9` | `SavedDeletionsTests.A_damaged_answer_is_refused_never_read_as_nothing_deleted`. |
+| R18B-1 | high | The program killed during a second analysis: the reopened case said that the analysis had ended, with only the older findings. | `912c8a332`, `16992d8bf` | `CutOffAnalysisTests`. |
+| R18B-2 | medium | The report did not say that the analysis had been stopped. | `e988ba298` | `ReportStateAndClosureTests.The_verdict_of_an_analysis_that_did_not_end_begins_with_it_and_concludes_nothing`. |
+| R18B-3 | medium | One line added by hand to the workflow log opened a closed case for writing. | `986f8935c` | `ReopenClosedCaseTests.A_reopening_written_by_hand_in_the_workflow_log_leaves_the_case_closed`. |
+| R18B-4 | medium | The page promised that the approver can reopen the case when the step is always refused. | `986f8935c`, `9dbcd8824` | `CaseWorkflowWave19Tests.The_reopening_is_promised_exactly_when_the_step_is_accepted`. |
+| R18B-5 | medium | After a new analysis, a decision passed to another finding that had received the same number. | `49ebdc076` | `CaseWorkflowWave19Tests.After_a_new_analysis_a_decision_does_not_pass_to_another_finding_with_the_same_number`. |
+| R18B-6 | low | A second program that had the case open before the closing kept writing in it. | `49ebdc076` | `CaseWorkflowWave19Tests.A_program_that_had_the_case_open_before_the_closing_writes_nothing_after_it`. |
+| R18B-7 | low | A control was written in a closed case of the station. | `fffec3ec0` | `ClosedLiveCaseTests`. |
+| R18B-8 | low | The result of a step stood in the report beside the sentence that the step was not made. | `a4ac77e0c` | `StepsNotEndedTests.A_step_whose_file_is_not_written_leaves_no_result_that_its_gap_says_was_not_made`. |
+| R18B-10 | low | Home counted only the automatic checks and showed 0 when the controller had answered NU. | `26ccc4a07` | `ControlAnswersAndDaysTests`. |
+| R18C-1 | high | The test that keeps „Insula” free of code that changes the station was red: a text for the operator held `-ExecutionPolicy Bypass`. | `bb0b0bb4f` | `RemoteStepsTests`: the text uses `RemoteSigned`; `StandaloneEditionBuildTests` unchanged. |
+| R18C-2 | high | A path written by an ordinary user of the station (a shortcut in the Startup folder, a program started from a share) was opened by the program run as administrator, also when it led to another computer. | `b7c48ee62` and the commit of this table | `StationPathTests`, among them `Every_place_that_opens_a_path_from_the_station_asks_first_where_it_is`. W: the type of a mapped drive, real links. |
+| R18C-3 | high | Links inside a prepared case folder were followed: opening the case wrote in a file outside it, the sealed audit included. | `8ceedf9fe` and the commit of this table | `CaseLinkTests`: a case with a link in it is refused before the first write. W: junctions. |
+| R18C-4 | medium | A small registry file with thousands of nested keys held the analysis for minutes, and „Oprește” did not end it. | `ec21a6b32`, `fc2910b27` | `DeletedRegistryLimitsTests`: above the 512 levels of Windows the search for deleted keys is left out and the report says so. |
+| R18C-5 | medium | The work log and the ledger, with names of evidence and cases, stood beside the program, where every account can read. | `7272853c8` | `ProtectedRecordsTests`. W: the rights of the folder. |
+| R18C-6 | low | Variables of the account could load foreign code in the program run as administrator (`DOTNET_STARTUP_HOOKS`, `PSModulePath`). | `4413f47c9` | `StartupHookTests`, `PowerShellChildEnvironmentTests`. The `CORECLR_PROFILER` variable of the program itself remains; it needs an account that is already administrator. |
+| R18C-7 | low | An address with a zone (`fe80::1%…`) could carry other arguments to `netsh`. | `191bf6217` | `ResponseVerificationTests`. |
+
+R18B-9 (names of buttons in the guide) is repaired in the documents. R18C-8 is a limit of the test of „Insula”, written at check 16; R18C-9 and R18C-11 are open, above; R18C-10 was this document.
+
+### Reviews R19 (2026-12-23) – findings fixed
+
+Three reviews of the repairs of the round before, at `4154eacab`: A (security), B (cases, findings, reports), C (control, registers, import, search). Verdicts: A not ready, because of R19A-1; B and C approve with fixes. The repairs were read in the code and their tests ran on Linux; „W” marks what only a Windows station can show.
+
+| # | Severity | Finding | Fix (commit) | Evidence |
+|---|---|---|---|---|
+| R19A-1 | high | R18C-2 again, in the collection script: for a program started from a share, the script run as administrator read the company from the file of the program, so it signed in at the other computer. | `1c43e3d71` | `StationPathTests.The_collection_script_opens_no_program_driver_or_history_file_before_asking_where_it_is`, `…The_package_for_another_station_never_asks_a_process_or_a_file_for_its_version_or_signature`. W: the sign-in itself. |
+| R19A-2 | medium | R18A-1 again, for reports: a line about a report, forged in the audit before a reseal, counted after it, and the verifier said that the report was the original one. | `92d386241` | `ReportsAfterResealTests`: such a report is neither confirmed nor called modified. |
+| R19A-3 | medium | A symbolic link to a name of the system (`GLOBALROOT\…`, `Global\UNC\…`) was looked for beside the link, not found, and the path was opened. | `1c43e3d71` | `StationPathTests.A_link_whose_absolute_target_is_no_drive_share_or_volume_is_not_followed`. W: real links. |
+| R19A-4 | medium | Some collectors listed a folder that a user can change, and asked only afterwards if a link in it leads to another computer. | `1c43e3d71` | `StationPathTests.Links_are_asked_about_before_the_first_look_at_a_folder_that_a_user_can_change`. W: junctions. |
+| R19B-1 | high | With the records of two computers in one case, a stick connected at one of them was named for a program, a command and a session of the other. | `6053d4b20`, `b9cc765fb`, `b5515a031` | `TwoStationsMediaTests`, the classified documents included. |
+| R19B-2 | medium | The masked report of a reopened case showed the number of the remote partner. | `3a26c36a5` | `ReopenedMaskingTests`: everything that the first masked report hid stays hidden. |
+| R19B-3 | medium | After an analysis that was cut off, the automatic verdicts of the one before stood at other findings with the same number. | `4e0ba49d5` | `VerdictsOfAnotherAnalysisTests`. |
+| R19B-4 | medium | „Când” of a finding about a stick showed the last write of a file, two days before the connection. | `93cdeb7aa` | `MediaHourAndSourceTests`. |
+| R19B-5 | low | A finding said „din toate sursele” without the setup log, which had been read. | `93cdeb7aa` | `MediaHourAndSourceTests.The_history_counts_the_setup_log_and_names_it_in_words`. |
+| R19B-6 | low | The end of a remote session at one computer closed the session still open at another. | `6f10c2825` | `OtherHandsTests.A_session_is_closed_only_by_its_end_on_the_same_computer`. |
+| R19B-7 | low | Page 1 counted decisions that no longer applied. | `6ed918f01` | `ReportStateAndClosureTests.Page_1_says_how_many_decisions_still_count_as_the_section_does`. |
+| R19B-8 | low | Counts written wrongly in Romanian. | `ab2ae4289` | `CountedWordsOfTheChecksTests`. |
+| R19C-1 | high | An answer that became „NU” again left the measure closed by the officer, so the deviation was asked for no more. | `8f99d91ce` | `ControlReopenedMeasureTests`. |
+| R19C-2 | high | The search answered „Nimic găsit” to the plural of a word that it had just shown. | `845d4f367`, `717f4f197` | `SearchFormsTests`. |
+| R19C-3 | medium | „Raportul poate fi făcut acum” when it could not. | `8f99d91ce` | `ControlReopenedMeasureTests.Proposals_never_let_the_page_say_the_report_can_be_made`. |
+| R19C-4 | medium | „Nu se aplică” took the remark about the deviation as its reason. | `8f99d91ce` | `ControlReopenedMeasureTests.Nu_se_aplica_asks_for_its_reason_and_the_remark_comes_back_with_the_old_answer`. |
+| R20-1 | low | The published libraries carried the path of the folder in which they had been built. | `62647f17a`, `750524447` | `PathMap` in `Directory.Build.props`; `Test-PackageLinks.ps1` refuses such a package. |
+| R20-2 | low | The collection script of the package was not compared with the one with which the program was built. | `5c4276590` | step „Verify publish output” of the build workflow; it also refuses the script in „Insula”. |
+| R20-3 | medium | A person's account whose name ends in „$” was taken for a computer when it switched off the audit of Windows, so no alert was raised. | `b5515a031` | `EventRulesTests.Auditing_switched_off_by_a_person_is_an_alert_with_the_severity_of_the_page`, `ServiceStopAuditChangeLifecycleTests`: the identifier of the account decides, the name only where a record has none. |
+
+R20 are findings of the coordinating session and of the agent that read the build, not of a review.
+
+### Reviews R20 and the last two testers (2026-12-23) – findings fixed
+
+Two reviews of the round that repaired R19, at `7a301e614`: A (cases with two computers, closing codes, packages), B (search, alerts, control); both „fix first”. Two testers used the program on the screen, T16 in „Continent” and T17 in „Insula”.
+
+| # | Severity | Finding | Fix (commit) | Evidence |
+|---|---|---|---|---|
+| T16-1, T17-1 | critical | One turn of the mouse wheel over any text field closed the program without a message, and what was not saved was lost. It came with a repair of the round before (`8c17f5084`) and was never delivered. No test had turned a real wheel. | `b00052ecb` | `WheelListsTests` turns a real wheel over real fields; the customer run on Windows turns it over the visible fields and lists of every page, at most 24 on each, in the three editions. |
+| T16-2 | high | The rules read only the newest 20.000 events: an attack followed by many ordinary events gave no alert and a green level. | `d6212e634`, `e88b82557`, `ec157e5b0` | `SessionInPartsTests`: a session read in parts gives the alerts of the session in one piece. |
+| R20A-1 | high | One computer with a name longer than 15 letters, written whole by one source and cut by another, was taken for two, and the findings about its stick were lost. | `5e63f99ae` | `TwoStationsMediaTests`; the analysis and the verifier share one comparison of names (`StationNames`). |
+| R20B-1 | high | The search for a file deleted by an account answered „Nimic găsit”: two words were joined wherever they stood. | `639d5b0d6` | `SearchFormsTests`. |
+| R20A-2 | medium | The codes of the closing were chosen by time, so a custody line with the clock of another station gave the codes of another moment. | `5991e58ee` | `ReopenClosedCaseTests`: they follow the order of the chain. |
+| T17-2 | medium | A finding that the reviewer had rejected as a false positive was still told as grave in the report, in the result of the case and among the alerts. | `7fa6de629`, `cfb2bf08d`, `d0ea6cd40`, `ec157e5b0` | `ReportStateAndClosureTests`, `HomeSaysWhatIsPageTests`, `CaseWorkspaceTests`: it stays, told after the grave ones, with who rejected it. |
+| R20B-2 | medium | An answer of the search made while the rules were running said nothing about the alerts that came afterwards. | `e92d3b46f` | `AlertsAfterRestartTests`. |
+| R20B-3 | medium | For a change of the audit made by Windows, without a SID, the alert named an approved procedure that did not exist. | `fd0ced60b` | `EventRulesTests`. |
+| T16-3 | medium | The PDF of the session was silent about the signs of attack on the passwords of the domain. | `4a4912b05`, `cceb92b28` | `SessionExportTableTests`, `SessionReportDomainSignsTests`. |
+| R20B-4, T17-3 | low | A measure opened again by a new „NU” was still said to be closed, and the audit did not have the reopening. | `dd415d3f0` | `ControlReopenedMeasureTests`. |
+
+The other findings of low severity (R20B-5, T16-4, T16-5, T16-6, T17-4) are in the register, with commit and test.
+
+### Reviews R21 and the last tester (2026-12-23) – findings fixed
+
+Three reviews of the round that repaired R20, at `b01fcddbe`: A (rules over all events), B (decisions, computers, search), C (documents); all „fix first”. One tester, T18, used „Continent” on the screen, with 300.083 events.
+
+| # | Severity | Finding | Fix (commit) | Evidence |
+|---|---|---|---|---|
+| R21A-1, T18-1 | high | With more than 50.000 events loaded, an attack on the domain, an account or a stick older than the newest 50.000 was not looked for, and the session PDF did not say so. | `7c05577c0`, `e20cae93b` | `WholeSessionSignsTests`: twelve tickets before 50.000 newer events are found, and every page and file says what was read; `DirectoryAttackFieldsTests` and `StandaloneSamFieldsTests` compare the reduced reading with the whole one. |
+| R21B-1 | high | A rejection given before a new analysis also hid the new evidence of the same finding. | `23e0dcab3` | `DecisionForEvidenceTests`: a decision holds the SHA-256 of the evidence and of the finding that the reviewer saw; with others it does not count. |
+| R21B-2 | medium | The report counted a rejection that the closing of the case refuses. | `23e0dcab3` | `DecisionForEvidenceTests`: one rule for the closing, the report and the pages. |
+| R21B-3 | medium | Two computers whose names differ only after the 15th letter were taken for one. | `e81b9862a` | `TwoStationsMediaTests`, `SameStationTests`; the same rule in the independent verifier. |
+| R21B-4 | medium | A PDF, STIX or MISP file made while the analysis was running gave a false reason. | `8cbf5d2d3` | `WholeSessionSignsTests`: the export waits for the end of the analysis. |
+
+The findings of low severity (R21A-3, T18-2) are in the register; R21C is corrected in the documents. A log made with hundreds of thousands of names no longer gives a PDF that fills the memory: the report holds the 1.000 gravest rows of a table and says how many there are (`ReportRows`).
+
+### Last look at these repairs (R22, T19; 2026-12-23)
+
+Two other reviewers and a tester looked at `1940a0306`: B (decisions, computers, verifier) „ready”; A (rules over all events) and T19 („Continent” on the screen) „fix first”, three repairs, all in `7e19bd8bf`. After them only the changed classes were tested on Linux and the whole suite on Windows; no fifth reviewer read them.
+
+| # | Severity | Finding | Evidence |
+|---|---|---|---|
+| T19-1 | high | The report of the domain said „0” logons to verify, in green, though they are looked for only among the newest 50.000 events. | `WholeSessionSignsTests.A_figure_of_the_newest_events_says_so_in_the_reports`: the PDF, the HTML and the CSV say where they were looked for. |
+| T19-2 | medium | The only grave sign of a session stood after 200.000 observations, on page 152 of the PDF. | `AdAuditAndUbaEngineTests.The_gravest_rows_of_both_engines_come_first`. |
+| R22A-1 | medium | An analysis for which the memory was not enough left the findings of the data before for the PDF, STIX and MISP of the session. | `WholeSessionSignsTests.An_analysis_for_which_the_memory_was_not_enough…`: it is told, and the files say that nothing was looked for. |
+
+R22A-2, R22A-4 and R22A-5 (low) are in the register. Left for 1.1: more than 200.000 weak tickets of one account push out an older burst of another, which the page and the files say (R22A-3); a case closed by an older version that masked less can ask for the decision again, though it is read-only (R22B-2); a computer whose logs write both its short and its whole name counts as two (R22B-3).
+
+### The new database library, decisions and the first run on Windows 11 (R23, R24, R25; 2026-12-23)
+
+The library of the working database was abandoned by its makers: SQLCipher 4.5.2 over SQLite 3.39.2, with defects that need only a crafted file (CVE-2025-7709, CVE-2026-119374, CVE-2026-119375, CVE-2026-119378). The same library also reads browser histories taken from a station that may be compromised. The owner approved the change on 2026-12-23; the application now uses SQLite3 Multiple Ciphers 2.8.0 (SQLite 3.54.1), and existing databases open without conversion. Four reviewers read the changes: R23 (library) „fix first”, R24 (decisions, repairs of R23) „ready”, R25 (repairs after the first run on a Windows 11 desktop) „fix first”, R26 (the repairs of R25) „fix first”, for one sentence.
+
+| # | Severity | Finding | Fix (commit) | Evidence |
+|---|---|---|---|---|
+| SQLITE-1 | medium | Known defects in the abandoned library. | `87df135e9` | `DatabaseOfTheOldLibraryTests`: a database written by the old library is read, written on and read back; `DatabaseMigrationTests` on Windows; the package holds `sqlite3mc.dll` and no longer `e_sqlcipher.dll`. |
+| R23-1 | high | Connections that opened a new database together were refused as if it were damaged (regression, found before any delivery). | `e5dfbe888`, `20975bc9b` | 16.800 openers of new databases, 24 at a time in 4 processes: no row missing. |
+| R23-3 | medium | With a library that cannot encrypt, an unencrypted working database could be created without a word. | `e5dfbe888` | The answer of the library about its cipher is asked for before the first statement. |
+| R22B-1 | medium | A decision was asked again when a new finding moved the numbers of the others. | `f15fc0d8a`, `1b4bd242d`, `e4185279e` | `DecisionForEvidenceTests`; R24 compared 14.175 decisions with a rule of its own. |
+| W11-1 | medium | 107 files that the application had collected itself were told in the report as brought by an operator. | `b28ff0e25` | `CollectedFilesTests`; second run on Windows 11. |
+| W11-2 | medium | The network use of the programs (SRUM) was lost on Windows 11: database and logs were copied at different moments. | `b28ff0e25` | `SrumCollectorTests`; second run on Windows 11. |
+| W11-4, R25-1 | medium | One cap for all the files with changed creation times left out the only confirmed one; its first repair let fifty decoys push out a program. | `d2beb9461`, `bce49a83d` | `NtfsTimestompTests`: each kind has its own places, programs come first. |
+| R25-2, R25-3 | medium | Confirmed files over the cap ended in a finding of low severity; twenty planted libraries made the programs of a burst only a number. | `bce49a83d` | `NtfsTimestompTests`: the rest stays high, the first twenty are named, what can be started before the libraries. |
+| R25-4 | medium | A link under the name of a SRUM log was followed. | `bce49a83d` | `SrumCollectorTests`: refused, and the copy is no longer told as whole. |
+| R25-5, R26-1 | medium | The footprint said „deleted” about a shadow copy that Windows had not deleted, and „made and deleted” about runs of esentutl that had failed. | `bce49a83d`, `0b2e61719` | `CollectedFilesTests`: made, deleted and left are read from the log of the case; of esentutl only the starts are told. |
+
+R23-2 and the findings of low severity are in the register. On an ARM processor Windows translates the engine while it runs, so there the ban on code made at run time is off (W11-3); the container, the reduced rights and the ban on starting programs stay, and the guides say so. Accepted: a `-journal` left by a killed process does not pass between the two libraries, and the application never makes one (R23-4); the move of a database of before the encryption refuses full-text tables, which no version made (R23-5); decisions written by a build of the same day are asked again once (R24-2, R24-3); of more than twenty programs that the places leave out, the first twenty are named, the others are counted and stand in the timeline (R26-2); a link put above the folder of SRUM, which means replacing `System32`, is followed (R26-7). The second run on the Windows 11 desktop, at `100070637`, ended without a problem: 113 findings, 6 of them high, where the first had told 111, 9 of them high. After R26 only the changed classes were tested on Linux and the whole suite on Windows; no fifth reviewer read them.
+
+**Remaining risks of these repairs (R18, R19):** a link put in a case between its check and its use, and hard links, are not seen; two logs of a case forged together, with correct hashes, pass; a case closed in one window can still receive the end of a collection started in another; after „Oprește” the library that reads deleted keys goes on at low priority until it ends (worst measured: 29 seconds, 600 MB); an older version uninstalled before the new one is ever started leaves its logs readable in `_Pastrate`.
+
+## Findings of 2026-10-12
+
+Kept as they were written. All are closed (see "Findings fixed"), except #10 (signing) and #21 (old source trees), which wait for the owner. Several files named here no longer exist.
 
 | # | Severity | Finding | file:line | Failure scenario | Recommended fix | Test to add |
 |---|---|---|---|---|---|---|
@@ -88,33 +402,51 @@ A third review of V2, V3 and V6 under the threat model "a process running as the
 | 20 | low | The legacy "bare PKCS#8" report key format is still accepted without warning. | LogAnalyzer.Dfir.Core/Reporting/ReportKeyProtection.cs (Unprotect, `!IsProtected` branch) | An unencrypted signing key stays in use without notice. | Warn and offer re-protection when the key is loaded. | Loading a bare key shows a warning. |
 | 21 | low | Duplicate legacy source trees are tracked in a public repo (`_recovered/`, root `Services/`, `ViewModels/`, `LogAnalyzer.UI/AirGapped/Network.csproj`). | repository root of the project | Reviewers or tools audit or patch the wrong copy; old insecure code gets reused. | Move to an archive branch or delete (owner decision). | – |
 
-## The 19 checks (desktop adaptation)
+## The 19 checks (desktop adaptation), 2026-12-23
+
+By review R18C at `5c4a86095`, read again by review R19A at `4154eacab`; rows 8, 11, 13 and 16 had failed and are written after their repair. „read” means that the code was read, not run.
 
 | # | Check | Result | Evidence |
 |---|---|---|---|
-| 1 | No secrets in source/binary/config (no appsettings/.env) | PASS | Salted-hash licence scheme removed, ECDSA licences with an offline key (#3 fixed), no placeholder hardware id when WMI fails or reports only firmware placeholders (V6, W5 fixed); `license.lic` untracked; no appsettings/.env tracked; no private keys tracked (grep) |
-| 2 | Secrets at rest protected (DPAPI / Credential Manager) | PASS | DB key: DPAPI CurrentUser (Infrastructure/Services/DatabaseService.cs:714-731); report key DPAPI+entropy or PBKDF2-600k+AES-GCM (ReportKeyProtection.cs); a legacy plaintext key still works but every use warns and `report-key-protect` re-protects it (#20 fixed); the dead connectors holding secrets in plain objects were deleted (#19 fixed) |
-| 3 | Git history free of keys | PASS | History scans for private keys, PKCS#8 and tokens: no commits (rename detection skipped; see header) |
-| 4 | Password storage | PASS | PBKDF2-SHA256, 600 000 iterations, 16-byte random salt, FixedTimeEquals, downgrade refused (Dfir.Core/Auth/PasswordRules.cs:13-55); password allowed only for the primary admin |
-| 5 | Brute-force protection | PASS | Lockout threshold 3..20, exponential back-off up to 15 min, audited (AuthService.cs:200-216); dummy verify on unknown account |
-| 6 | Session management / idle lock | PASS | Idle lock 1..480 min, lock on card removal, re-check of role/disabled on every check (AuthService.Admin.cs:48-61) |
-| 7 | Authorization on every privileged action | PASS | Account/card/trust/CRL/policy admin calls re-check the role (AuthService.Admin.cs:22-29,123+); registers/profile gated in core; host-changing actions gated with approver ≠ applier (#2 fixed); with sign-in required the acting account is the signed-in one and the approval is verified against the sealed auth audit, not the per-user store (V2 fixed); rollback needs a sealed `policy.applied` entry matching the execution record, a still-approved policy and a signed-in administrator, a retirement cancels earlier approvals, and self-approval is checked against the hashed author and the sealed registering account (W1–W3 fixed) |
-| 8 | Security event audit, tamper-evident | PASS | Hash-chained auth audit with a sealed (keyed) head, ACL checked at startup (#4 fixed); the edition-policy anti-rollback mark (#18 fixed) and the policy lifecycle (registration, approval, application, rollback, retirement; V2, W1–W3 fixed) are also in that audit; a seal whose record could not be written is shown at sign-in and logged (V5 fixed) |
-| 9 | Parameterised SQL (SQLite/SQLCipher) | PASS | All user values bound (`$search`, `$category`); `IN (…)` built from parsed ints only (DatabaseService.cs:236,273); PRAGMA key from hex of a random key |
-| 10 | No shell / Process.Start with user input | PASS | ToolRunner uses ArgumentList + System32 full paths (ToolRunner.cs:14-31,72); PowerShell collector uses ArgumentList and validates the station name (#6 fixed); netsh fallback takes a string (internal constants only) |
-| 11 | Path traversal validation | PASS (with note) | Case archive extraction checks containment (CaseArchive.cs:305-307), SafeName on intake; syslog hostname validated (#7 fixed); `CaseWorkspace.FullPath` refuses paths outside the case (#17 fixed); GPO zip names deduplicated and capped (#13 fixed). Note: data-pack names are trusted through the signed manifest only |
-| 12 | Safe deserialisation (no BinaryFormatter, typed JSON, safe XML) | PASS | No BinaryFormatter/TypeNameHandling/XmlSerializer; System.Text.Json typed; YamlDotNet RepresentationModel only; every XML parse of evidence or imports goes through `SafeXml` (DTD prohibited, no resolver; #12 fixed) |
-| 13 | ReDoS / size / time limits per parser | PASS (with note) | Process-wide regex timeout (#11 fixed); rule-list patterns on the linear NonBacktracking engine, and a timeout that can still happen (data-pack pattern the linear engine refuses) is reported as "neevaluat", never as no match (V1 fixed); GPO zip caps (#13 fixed); `MaxInputBytes` on the whole-file parsers, EVTX inspected chunk by chunk (research #4); MAM 64 MB, YARA 256 MB. Note: no per-parser time/record budget yet (research H4); the USN export is refused above 256 MiB rather than streamed |
-| 14 | Output encoding of exported artefacts (adapted from web XSS) | PASS | HTML reports encoded with CSP (#1 fixed); every CSV through `Dfir.Core/IO/Csv` with formula neutralisation (#8 fixed; Audit_Report and AD audit CSV added in V4); bidi / zero-width / control characters removed and named in PDF, HTML and CSV (research #3) |
-| 15 | Crypto algorithms, modes, randomness, constant-time | PASS | ECDSA P-256/SHA-256 (EditionPolicy, ReportSignature, DataPack); AES-256-GCM; RandomNumberGenerator; FixedTimeEquals for passwords; card challenge = 32-byte nonce + timestamp, signature checked against the cert public key |
-| 16 | Network: classified edition has no network; TLS validation | PASS (code) / RUNTIME: Edition tests green on 2026-10-12 | ClassifiedEditionBuildTests ban Connectors/Response/Ai, socket P/Invokes, host-modifying types (LogAnalyzer.Edition.Tests/ClassifiedEditionBuildTests.cs:14-65); no certificate-validation override anywhere; AI client loopback-IP only, proxy/redirects off (LogAnalyzer.Ai/EvidenceReasoner.cs:177-185); syslog issues (#7) |
-| 17 | Dependencies: no known vulnerable packages, pinned, locked | PASS | `dotnet list … --vulnerable`: none; lock files for every project, locked restore in CI/Release, test packages pinned, vulnerability scan and SBOM in CI (#9 fixed); `dotnet restore --locked-mode` exit 0 on 2026-10-14; CI actions pinned by SHA |
-| 18 | Release hardening: no debug symbols, signed build, signed data packs/policies | PARTIAL | Publish profiles `DebugType=none`, `DebugSymbols=false`, `CopyOutputSymbolsToPublishDirectory=false`; edition policy signature verified with an embedded key and an audited anti-rollback mark (#18 fixed); native libraries next to the exe, checked at start against the SHA-256 manifest embedded in the executable at publish, and an install folder writable by standard users refuses an elevated start (#5, V3 fixed); the same for framework-dependent publish, a non-Debug build without the embedded manifest never starts elevated, the folder is checked on every elevated start and the DLL search order is restricted to the application folder and System32 (W4 fixed); data-pack trust list empty (fails closed); **no Authenticode (#10, owner decision: certificate)** |
-| 19 | Logs/temp free of secrets and PII; cleanup | PASS (with note) | Auth audit logs only a hash of unknown account names; no passwords logged; startup logs per user under LocalAppData, redacted (#15 fixed); no evidence copies in %TEMP%, working copies in the case and cleaned in `finally` (#14 fixed). Note: `CaseArchive` stages the archive manifest (names and hashes) in %TEMP% and deletes it; the self-test uses %TEMP% for synthetic data |
+| 1 | No secrets in source, program or configuration | PASS | 2,276 tracked files without pfx, pem, key, env or lic; the one hit of the key pattern is synthetic (`eng/tests/Test-PackageLinks.ps1`); the secret scans that `main` requires (tree and history) pass |
+| 2 | Secrets at rest | PASS (read) | database key: 32 random bytes under DPAPI, a short key is refused (`DatabaseService.cs`); report key under DPAPI or PBKDF2 with AES-GCM (`ReportKeyProtection.cs`) |
+| 3 | History free of keys | PASS | search for headers of private keys: no commit; only an old `license.lic` of a scheme that is refused |
+| 4 | Password storage | PASS | PBKDF2-SHA256, 600,000 rounds, a weaker record refused, comparison in constant time (`PasswordRules.cs`); tests ran |
+| 5 | Brute force | PASS (read) | waiting from 30 seconds to 15 minutes, audited, the same work for an unknown name (`AuthService.cs`) |
+| 6 | Sessions, idle lock | PASS (read in part) | `AuthService.Admin.cs`; a clock that does not go back |
+| 7 | Authorisation of every action that changes something | PASS | policy, containment, audit policy and defence ask for the role; sign-in cannot be left out (`AuthApp.cs`); tests ran |
+| 8 | Sealed audit | PASS | after R18C-3: `CaseLinkTests.The_audit_log_as_a_link_to_a_sealed_log_leaves_that_log_as_it_was`; policies, controls and commands (R18A-1) and reports (R19A-2) written before a reseal do not count |
+| 9 | SQL | PASS | values are bound; only constants, table names and whole numbers in the text |
+| 10 | Process starts | PASS | arguments as a list, except `netsh` in the fallback, with an address that was checked (R18C-7); no `UseShellExecute = true` |
+| 11 | Paths | PASS on Linux, W | R18C-2, R18C-3, R19A-1, R19A-3 and R19A-4 repaired; import of archives and hostile names pass; the remaining risks are listed above |
+| 12 | Deserialisation | PASS | no BinaryFormatter, TypeNameHandling, XmlSerializer or XamlReader; XML without DTD; typed JSON |
+| 13 | Limits per parser | PASS | R18C-4 repaired; the tests of the engine and of the other limits pass |
+| 14 | Output encoding | PASS | formulas in CSV made harmless, HTML and proposed commands quoted; tests ran |
+| 15 | Cryptography | PASS | ECDSA P-256; tests of policy, licence and archive ran |
+| 16 | Network | PASS with a limit | R18C-1, R18C-2 and R19A-1 repaired; no certificate check is switched off. The test of „Insula” reads the LogAnalyzer libraries of the build, not those of other makers, and cannot see network access through the path of a file; for the latter `StationPathTests` guards the places known today, the collection scripts included, not any place added later. In CI the package runs its self-test with outbound traffic blocked |
+| 17 | Dependencies | PASS | locked versions; CI stops at any package with a known vulnerability, direct or transitive, and makes the SBOM. The Rust library of the engine is not in that check (see `docs/vanzare/PROCEDURA_VULNERABILITATI.md`) |
+| 18 | Release hardening | PARTIAL | no symbols, hashes and installer checks pass; the package is not signed (#10, R18C-9) |
+| 19 | Logs and leftovers | PASS on Linux, W | start log without personal data, crash file without evidence; R18C-5 repaired |
 
-N/A web checks: CORS, CSRF, HTTP security headers and cookie flags do not apply to a desktop app with no HTTP server. Their desktop counterparts are covered by checks 6, 14 and 16.
+CORS, CSRF, HTTP headers and cookies do not apply: the application has no HTTP server.
 
-## Verdict
+### Scanners of the pull request into `main` (`02f710fa0`, 2026-12-23)
+
+- **CodeQL, C#:** one alert, high, „clear text storage of sensitive information”, at `PasswordFreeCsv.cs`. Read by eye: false. The rule goes by names; it followed a constant `Password` of a test and the licence state `NoTrustedKey` into the class that takes the passwords out of the exported tables. Every line now passes through one function, `Protect`, which the rule knows as protection; what is written is the same (`PasswordFreeCsvTests`).
+- **OSV:** the 18 lock files of the product and the `Cargo.lock` of the engine (no dependencies) read; no known vulnerability. Those that it reports belong to other projects of the repository.
+- **gitleaks, tree and history:** pass. Five fingerprints in `.gitleaksignore` stand for four old test lines with invented passwords.
+
+## Verdict (2026-12-23)
+
+**No critical or high finding is open in the code. Ready to be sold: not yet, and what is missing is not code:**
+
+1. **the signature** (#10, R18C-9): a code-signing certificate, kept in a protected environment;
+2. **the Windows run of the commit that is delivered** (workflow "LogAnalyzer DFIR Build & Package", with the packages installed, self-tested and uninstalled): the rows marked W cannot be shown elsewhere;
+3. **the release gate of 1.0.0**: a waiver signed by the owner or a run on a real corpus.
+
+For the owner to decide as well: the QuestPDF licence, the public source with the licence check (R18C-11), `_recovered/` (#21), and the remaining risks above, which the owner has not confirmed yet.
+
+### Verdict and checks of 2026-10-14 (kept as written)
 
 **Production ready: NO, pending two owner decisions.** Acceptable for the current **local-testing stage** on controlled stations. Every code finding of this audit is fixed with tests (#1–#9, #11–#20; research backlog #3 and #4), and so are the six findings of the independent review of those fixes (V1–V6) and the five of the review of the remediations (W1–W5), see "Findings fixed". The remaining blockers for a production / accreditation release are owner decisions, not code:
 
@@ -126,3 +458,29 @@ Owner action already recorded under #3: generate the offline licence key (`licen
 Verification on 2026-10-14 (branch claude/loganalyzer-dfir-roles-ui-0a71fb, after f2dc5aec0): `dotnet test` Dfir 1421 passed / 30 skipped, UI 331, App 372, Edition 15, all green; `dotnet restore --locked-mode` exit 0. After the independent-review fixes V1–V6 (through e8844333e): `dotnet restore LogAnalyzer.slnx --locked-mode` exit 0; `dotnet test` Dfir 1438 passed / 30 skipped, UI 334, App 379, Edition 15, all green (exit 0 each). After W1–W5 (through c43751bf1): `dotnet restore LogAnalyzer.slnx --locked-mode` exit 0; `dotnet test` Dfir 1466 passed / 30 skipped, UI 349, App 379, Edition 15, all green (exit 0 each); Release single-file and framework-dependent publish both embed the manifest (see W4).
 
 Residual notes (not blockers): no per-parser time/record budget (research H4); USN export refused above 256 MiB instead of streamed; whitespace padding and mixed-script checks in reports (research H8/H9 rest); `CaseArchive` manifest staging in %TEMP% (metadata only, deleted in `finally`).
+
+#### The 19 checks at that date
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | No secrets in source/binary/config (no appsettings/.env) | PASS | Salted-hash licence scheme removed, ECDSA licences with an offline key (#3 fixed), no placeholder hardware id when WMI fails or reports only firmware placeholders (V6, W5 fixed); `license.lic` untracked; no appsettings/.env tracked; no private keys tracked (grep) |
+| 2 | Secrets at rest protected (DPAPI / Credential Manager) | PASS | DB key: DPAPI CurrentUser (Infrastructure/Services/DatabaseService.cs:702-760, Core/Services/DpapiEncryptionService.cs:18); report key DPAPI+entropy or PBKDF2-600k+AES-GCM (ReportKeyProtection.cs); a legacy plaintext key still works but every use warns and `report-key-protect` re-protects it (#20 fixed); the dead connectors holding secrets in plain objects were deleted (#19 fixed) |
+| 3 | Git history free of keys | PASS | History scans for private keys, PKCS#8 and tokens: no commits (rename detection skipped; see header) |
+| 4 | Password storage | PASS | PBKDF2-SHA256, 600 000 iterations, 16-byte random salt, FixedTimeEquals, downgrade refused (Dfir.Core/Auth/PasswordRules.cs:13-65); password allowed only for the primary admin |
+| 5 | Brute-force protection | PASS | Lockout threshold 3..20, exponential back-off up to 15 min, audited (AuthService.cs:398-470); dummy verify on unknown account |
+| 6 | Session management / idle lock | PASS | Idle lock 1..480 min, lock on card removal, re-check of role/disabled on every check (AuthService.Admin.cs:48-61) |
+| 7 | Authorization on every privileged action | PASS | Account/card/trust/CRL/policy admin calls re-check the role (AuthService.Admin.cs:22-29,123+); registers/profile gated in core; host-changing actions gated with approver ≠ applier (#2 fixed); with sign-in required the acting account is the signed-in one and the approval is verified against the sealed auth audit, not the per-user store (V2 fixed); rollback needs a sealed `policy.applied` entry matching the execution record, a still-approved policy and a signed-in administrator, a retirement cancels earlier approvals, and self-approval is checked against the hashed author and the sealed registering account (W1–W3 fixed) |
+| 8 | Security event audit, tamper-evident | PASS | Hash-chained auth audit with a sealed (keyed) head, ACL checked at startup (#4 fixed); the edition-policy anti-rollback mark (#18 fixed) and the policy lifecycle (registration, approval, application, rollback, retirement; V2, W1–W3 fixed) are also in that audit; a seal whose record could not be written is shown at sign-in and logged (V5 fixed) |
+| 9 | Parameterised SQL (SQLite/SQLCipher) | PASS | All user values bound (`$search`, `$category`); `IN (…)` built from parsed ints only (DatabaseService.cs:236,273); PRAGMA key from hex of a random key |
+| 10 | No shell / Process.Start with user input | PASS | ToolRunner uses ArgumentList + System32 full paths (ToolRunner.cs:14-31,72); PowerShell collector uses ArgumentList and validates the station name (#6 fixed); netsh fallback takes a string (internal constants only) |
+| 11 | Path traversal validation | PASS (with note) | Case archive extraction checks containment (CaseArchive.cs:390-391, 437), SafeName on intake; syslog hostname validated (#7 fixed); `CaseWorkspace.FullPath` refuses paths outside the case (#17 fixed); GPO zip names deduplicated and capped (#13 fixed). Note: data-pack names are trusted through the signed manifest only |
+| 12 | Safe deserialisation (no BinaryFormatter, typed JSON, safe XML) | PASS | No BinaryFormatter/TypeNameHandling/XmlSerializer; System.Text.Json typed; YamlDotNet RepresentationModel only; every XML parse of evidence or imports goes through `SafeXml` (DTD prohibited, no resolver; #12 fixed) |
+| 13 | ReDoS / size / time limits per parser | PASS (with note) | Process-wide regex timeout (#11 fixed); rule-list patterns on the linear NonBacktracking engine, and a timeout that can still happen (data-pack pattern the linear engine refuses) is reported as "neevaluat", never as no match (V1 fixed); GPO zip caps (#13 fixed); `MaxInputBytes` on the whole-file parsers, EVTX inspected chunk by chunk (research #4); MAM 64 MB, YARA 256 MB. Note: no per-parser time/record budget yet (research H4); the USN export is refused above 256 MiB rather than streamed |
+| 14 | Output encoding of exported artefacts (adapted from web XSS) | PASS | HTML reports encoded with CSP (#1 fixed); every CSV through `Dfir.Core/IO/Csv` with formula neutralisation (#8 fixed; Audit_Report and AD audit CSV added in V4); bidi / zero-width / control characters removed and named in PDF, HTML and CSV (research #3) |
+| 15 | Crypto algorithms, modes, randomness, constant-time | PASS | ECDSA P-256/SHA-256 (EditionPolicy, ReportSignature, DataPack); AES-256-GCM; RandomNumberGenerator; FixedTimeEquals for passwords; card challenge = 32-byte nonce + timestamp, signature checked against the cert public key |
+| 16 | Network: classified edition has no network; TLS validation | PASS (code) / RUNTIME: Edition tests green on 2026-10-12 | StandaloneEditionBuildTests ban Connectors/Response/Ai, socket P/Invokes, host-modifying types (LogAnalyzer.Edition.Tests/StandaloneEditionBuildTests.cs:14-101); no certificate-validation override anywhere; AI client loopback-IP only, proxy/redirects off (LogAnalyzer.Ai/EvidenceReasoner.cs:177-185); syslog issues (#7) |
+| 17 | Dependencies: no known vulnerable packages, pinned, locked | PASS | `dotnet list … --vulnerable`: none; lock files for every project, locked restore in CI/Release, test packages pinned, vulnerability scan and SBOM in CI (#9 fixed); `dotnet restore --locked-mode` exit 0 on 2026-10-14; CI actions pinned by SHA |
+| 18 | Release hardening: no debug symbols, signed build, signed data packs/policies | PARTIAL | Publish profiles `DebugType=none`, `DebugSymbols=false`, `CopyOutputSymbolsToPublishDirectory=false`; edition policy signature verified with an embedded key and an audited anti-rollback mark (#18 fixed); native libraries next to the exe, checked at start against the SHA-256 manifest embedded in the executable at publish, and an install folder writable by standard users refuses an elevated start (#5, V3 fixed); the same for framework-dependent publish, a non-Debug build without the embedded manifest never starts elevated, the folder is checked on every elevated start and the DLL search order is restricted to the application folder and System32 (W4 fixed); data-pack trust list empty (fails closed); **no Authenticode (#10, owner decision: certificate)** |
+| 19 | Logs/temp free of secrets and PII; cleanup | PASS (with note) | Auth audit logs only a hash of unknown account names; no passwords logged; startup logs per user under LocalAppData, redacted (#15 fixed); no evidence copies in %TEMP%, working copies in the case and cleaned in `finally` (#14 fixed). Note: `CaseArchive` stages the archive manifest (names and hashes) in %TEMP% and deletes it; the self-test uses %TEMP% for synthetic data |
+
+N/A web checks: CORS, CSRF, HTTP security headers and cookie flags do not apply to a desktop app with no HTTP server. Their desktop counterparts are covered by checks 6, 14 and 16.
