@@ -14,6 +14,9 @@ jobs:
     environment:
       name: owner-approval
     steps:
-      - name: Verify that the protected owner-approval environment was reached
+      # Someone approved only if the environment has required reviewers. Without them GitHub lets the job
+      # through at once, and the job cannot read that setting, so it must not say that the owner approved.
+      - name: The owner-approval environment let this job run
         run: |
-          echo "Owner approval was granted by the protected GitHub environment."
+          echo "The owner-approval environment let this job run."
+          echo "This is an approval only if required reviewers are set in Settings > Environments > owner-approval."
