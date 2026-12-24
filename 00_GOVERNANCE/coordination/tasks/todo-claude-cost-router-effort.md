@@ -1,5 +1,20 @@
+---
+id: "39184697-9759-57a2-b1a0-5273456d7dae"
+title: "Checkpoint: Claude Code - default effort of agents, shorter GitHub checks"
+type: "project"
+lifecycle: "REVIEW"
+created: "2026-12-24T08:10:00Z"
+updated: "2026-12-24T09:42:00Z"
+verification: "unverified"
+provenance:
+  source_type: "execution"
+  source_ref: "00_GOVERNANCE/coordination/tasks/todo-claude-cost-router-effort.md"
+  created_by: "claude-code"
+tags:
+  - "checkpoint"
+---
 # todo-claude-cost-router-effort
-STATUS: DONE with the merge of the PR that brings this file (open until then)        UPDATED: 2026-12-24T08:10:00Z
+STATUS: DONE with the merge of the PR that brings this file (open until then)        UPDATED: 2026-12-24T09:42:00Z
 TASK: two follow-ups of `todo-claude-router-all-ai.md` (that work is in main: PR #447, #449, #450, #451), approved by the owner on 2026-12-24: shorter GitHub checks, and a default effort for agents that name none.
 BRANCH / PR: claude/eloquent-gates-b1qyd0 / PR #453 (tests, merged 2026-12-24), then a PR of its own for the installer, which brings this file.    BASE: 41383a09e
 DONE:

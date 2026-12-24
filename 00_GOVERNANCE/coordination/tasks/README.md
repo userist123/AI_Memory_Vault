@@ -33,7 +33,25 @@ context instead.
 - Final reports: short, facts and numbers only.
 
 ## Template
+The header between the two `---` lines belongs to the file: `20_TESTS/test_notes_strict_yaml.py`
+refuses a note without it, and the GitHub checks get to that test only after half an hour. Before
+the push, run `python -m pytest -q 20_TESTS/test_notes_strict_yaml.py` (seconds).
 ```
+---
+id: "<a new UUID>"
+title: "Checkpoint: <agent> - <work>"
+type: "project"
+lifecycle: "REVIEW"
+created: "<ISO timestamp>"
+updated: "<ISO timestamp>"
+verification: "unverified"
+provenance:
+  source_type: "execution"
+  source_ref: "00_GOVERNANCE/coordination/tasks/todo-<agent-name>.md"
+  created_by: "<agent>"
+tags:
+  - "checkpoint"
+---
 # todo-<agent-name>
 STATUS: IN_PROGRESS | BLOCKED | DONE        UPDATED: <ISO timestamp>
 TASK: <one line>

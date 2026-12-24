@@ -51,6 +51,10 @@ class TestVaultNotesAreReadable(unittest.TestCase):
         unlisted, _, _ = unlisted_and_stale(self.found, self.allowlist)
         self.assertEqual(unlisted, [], "files the storage engine cannot read, not on the allowlist")
 
+    def test_the_template_of_a_checkpoint_is_readable(self):
+        readme = (REPO_ROOT / "00_GOVERNANCE" / "coordination" / "tasks" / "README.md").read_text(encoding="utf-8")
+        self.assertIsNone(un.classify(readme.split("```\n")[1]), "an agent who fills it in would fail the test above")
+
     def test_no_stale_allowlist_entry(self):
         _, stale, _ = unlisted_and_stale(self.found, self.allowlist)
         self.assertEqual(stale, [], "allowlisted files that are readable now: remove the entry")
