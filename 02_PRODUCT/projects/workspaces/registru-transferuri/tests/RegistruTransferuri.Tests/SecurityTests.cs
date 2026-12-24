@@ -467,4 +467,58 @@ public class SecurityTests
             if (File.Exists(tempZip)) File.Delete(tempZip);
         }
     }
+
+    [Fact]
+    public void YaraDfirScanner_AFileThatCannotBeRead_IsNotClean()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"blocat_{Guid.NewGuid():N}.txt");
+        try
+        {
+            File.WriteAllText(path, "text obisnuit");
+            Assert.True(YaraDfirScanner.ScanFile(path).IsClean);
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None)) // ca un antivirus care il tine
+            {
+                var result = YaraDfirScanner.ScanFile(path);
+                Assert.False(result.IsClean);
+                Assert.Contains("NU a fost verificat", string.Join(" ", result.Detections));
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Backup_OfAnOpenDatabase_ContainsTheLastCommit()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"backup_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using var db = new DatabaseContext(Path.Combine(dir, "transferuri.db"));
+            db.AppendAudit("PROBA", "Operator", "ultima inregistrare");
+            var (_, live, _) = db.VerifyAuditChain();
+
+            var service = new BackupService();
+            var path = service.CreateBackup(db, Path.Combine(dir, "copii"));
+
+            Assert.True(service.VerifyBackup(path));
+            Assert.Equal(2, Directory.GetFiles(Path.Combine(dir, "copii")).Length); // copia si manifestul
+            var restored = Path.Combine(dir, "restaurat.db");
+            File.Copy(path, restored);
+            using var copy = new DatabaseContext(restored);
+            var (valid, count, error) = copy.VerifyAuditChain();
+            Assert.True(valid, error);
+            Assert.Equal(live, count);
+
+            File.AppendAllText(path, "x");
+            Assert.False(service.VerifyBackup(path));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }
