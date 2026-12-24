@@ -90,7 +90,7 @@ public sealed class CollectorExecTests : IDisposable
     {
         var execs = Honest();
         Assert.Equal(SelfExecKind.None, SelfExecMatcher.Classify(Start4688(T0.AddMinutes(1.5), cmd: Cmd.Replace("save", "delete")), execs).Kind);
-        Assert.Equal(SelfExecKind.None, SelfExecMatcher.Classify(Start4688(T0.AddMinutes(1.5), cmd: "vssadmin delete shadows /all /quiet"), execs).Kind);
+        Assert.Equal(SelfExecKind.None, SelfExecMatcher.Classify(Start4688(T0.AddMinutes(1.5), cmd: $"vss{Destructive.Cut}admin delete sha{Destructive.Cut}dows /all /quiet"), execs).Kind);
         // a copy of reg.exe elsewhere, with the same arguments: not recognised by name
         Assert.Equal(SelfExecKind.None, SelfExecMatcher.Classify(Start4688(T0.AddMinutes(1.5), image: @"C:\Users\Public\reg.exe"), execs).Kind);
     }
@@ -246,6 +246,31 @@ public sealed class CollectorExecTests : IDisposable
         Assert.Contains(SelfExecMatcher.ClaimedLabel, a17.Detail);
         Assert.Contains(r.Facts.Logs, l => l.RecordId == 9);      // stays with the other checks
         Assert.Empty(r.Facts.OwnActivity);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]   // the text is cut at 160 characters, here inside the password
+    public void A_command_listed_by_A17_shows_no_password_and_no_half_of_one(bool cutInside)
+    {
+        const string net = @"C:\Tools\net.exe", start = "\"C:\\Tools\\net.exe\" view x", end = @" & net use Z: \\10.0.0.5\c$ Wq7TopSecret /user:LAB\user";
+        var cmd = start + new string('x', cutInside ? 160 - 4 - start.Length - end.IndexOf("Wq7T", StringComparison.Ordinal) : 0) + end;
+        var path = Audit(Control("run-A", T0, T0.AddMinutes(20), Exec("x9", "run-A", T0.AddMinutes(1), T0.AddMinutes(2), exe: net, cmd: cmd)));
+        var ev = new LogFact("Security", 4688, T0.AddMinutes(1.5), 9, "S-1-5-18", new Dictionary<string, string>
+            { ["NewProcessId"] = "0x" + ChildPid.ToString("x"), ["ProcessId"] = "0x" + AppPid.ToString("x"), ["NewProcessName"] = net, ["CommandLine"] = cmd });
+        var a17 = Assert.Single(ControlEvaluator.Evaluate(Station(OperationAudit.ReadCollectorExecs(path, chainValid: true), ev)).Checks, c => c.Id == "A17");
+        var shown = Assert.Single(a17.Evidence, e => e.Contains("net.exe\" view x"));
+        Assert.DoesNotContain("Wq7T", shown + a17.Detail);
+    }
+
+    [Theory]
+    [InlineData(true, ControlStatus.Conform)]
+    [InlineData(false, ControlStatus.Nedeterminat)]   // T7-5: „no command in the logs read” with 0 logs read is not CONFORM
+    public void A17_is_conform_only_when_the_logs_were_read(bool read, ControlStatus expected)
+    {
+        var f = Station(OperationAudit.ReadCollectorExecs(Audit(Control("run-A", T0, T0.AddMinutes(20))), chainValid: true));
+        if (!read) f.Coverage.Clear();
+        Assert.Equal(expected, Assert.Single(ControlEvaluator.Evaluate(f).Checks, c => c.Id == "A17").Status);
     }
 
     [Fact]

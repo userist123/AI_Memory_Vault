@@ -80,7 +80,7 @@ public static partial class SequenceRules
         return name.Length > 0 && name != "-" && !IsMachineAccount(name) ? Account(name, F(e, "SubjectDomainName")) : "";
     }
 
-    private static string SizeText(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024.0):0.#} MB" : $"{bytes} B";
+    private static string SizeText(long bytes) => bytes >= 1024 * 1024 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(bytes / (1024.0 * 1024.0), "0.#")} MB" : $"{bytes} B";
 
     /// <summary>The serial a MEDIA-* finding or a MEDIA-FILE-ACTIVITY finding is about ("mediu SERIAL …"); "" when the medium has none.</summary>
     private static string SerialOf(Finding f)

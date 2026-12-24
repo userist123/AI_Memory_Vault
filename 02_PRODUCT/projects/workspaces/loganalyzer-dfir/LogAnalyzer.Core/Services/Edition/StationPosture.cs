@@ -37,13 +37,8 @@ namespace LogAnalyzer.Core.Services.Edition
 
     public static class StationPostures
     {
-        /// <summary>Romanian label shown in the window title, the UI and the reports.</summary>
-        public static string EditionLabel(StationPosture p) => p switch
-        {
-            StationPosture.Standalone => "Standalone",
-            StationPosture.IsolatedNetwork => "Rețea air-gap",
-            _ => "Internet",
-        };
+        /// <summary>The name of the edition a person reads, the one it is sold under: Insula, Arhipelag, Continent.</summary>
+        public static string EditionLabel(StationPosture p) => ModuleCatalog.ModuleName(p);
 
         /// <summary>
         /// Interaction with the signed edition policy: the compile-time posture ALWAYS wins and is never changed by a policy. A policy

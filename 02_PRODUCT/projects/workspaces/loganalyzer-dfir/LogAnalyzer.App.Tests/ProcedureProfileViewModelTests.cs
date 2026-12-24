@@ -35,7 +35,7 @@ public sealed class ProcedureProfileViewModelTests : IDisposable
         vm.ImportText("Mon\t08:00\t16:00\nFunday\t08:00\t16:00", "test");
         Assert.Single(vm.SelectedTable.Rows());
         Assert.Contains(vm.Issues, i => i.Contains("linia 2") && i.Contains("Funday"));
-        Assert.Contains("1 rânduri adăugate, 1 respinse", vm.Status);
+        Assert.Contains("1 rând adăugat, 1 rând respins", vm.Status);
     }
 
     [Fact]
@@ -53,6 +53,40 @@ public sealed class ProcedureProfileViewModelTests : IDisposable
         Assert.Equal(64, vm.Sha256.Length);
         Assert.Equal(["ROSU"], provider.Current!.Zones.Select(z => z.Name));
         Assert.Contains(vm.SectionLines, l => l.StartsWith("Zone și transferuri: definit"));
+    }
+
+    /// <summary>V12: a CSV saved by Excel in Windows-1250 is read with its letters, and the status says how.</summary>
+    [Fact]
+    public void A_csv_in_windows_1250_keeps_its_letters_and_the_encoding_is_said()
+    {
+        var vm = New(out _);
+        vm.SelectedTable = vm.Tables.Single(t => t.Table == ProfileTable.Zones);
+        var f = Path.Combine(_dir, "zone.csv");
+        File.WriteAllBytes(f, [0x52, 0x4F, 0x53, 0x55, 0x09, 0xEE, 0x6E]);   // ROSU <tab> în
+        vm.ImportCsvFile(f);
+        Assert.Equal("în", Assert.Single(vm.SelectedTable.Rows())[1]);
+        Assert.Contains("citit ca Windows-1250", vm.Status);
+    }
+
+    /// <summary>V12 (T9-29): the introduction keeps its place while a person types; the tab says what is in it.</summary>
+    [Fact]
+    public void Typing_does_not_announce_the_introduction_and_the_tab_state_follows_the_rows()
+    {
+        var vm = New(out _);
+        var zones = vm.Tables.Single(t => t.Table == ProfileTable.Zones);
+        var told = new List<string?>();
+        vm.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+        Assert.Equal("nedefinit", zones.State);
+        zones.Data.Rows.Add("ROSU", "");
+        Assert.DoesNotContain(nameof(vm.IsEmptyAtLoad), told);
+        Assert.Equal("1 rând", zones.State);
+    }
+
+    [Fact]
+    public void The_simple_help_texts_carry_no_check_codes()
+    {
+        foreach (var t in new[] { ProcedureProfileViewModel.StationLevelHelpSimple, ProcedureProfileViewModel.BackupLimitsHelpSimple, ProcedureProfileViewModel.TrainingLimitHelpSimple })
+            Assert.DoesNotMatch("\\b[ANSU][0-9]{2}\\b", t);
     }
 
     [Fact]

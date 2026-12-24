@@ -19,15 +19,16 @@ namespace LogAnalyzer.Core.Services.Details
                 page.DefaultTextStyle(x => x.FontSize(9).FontFamily("Segoe UI").FontColor("#1e293b"));
                 page.Header().Column(h =>
                 {
-                    h.Item().Text(s.Title).Bold().FontSize(13).FontColor("#0f172a");
+                    h.Item().Text(PdfInfo.Short(s.Title)).Bold().FontSize(13).FontColor("#0f172a");
                     h.Item().Text($"{s.Kind} · {s.TimeText}").FontSize(8).FontColor("#64748b");
-                    h.Item().Text($"Generat de LogAnalyzer pe {Environment.MachineName}, {DateTime.Now:yyyy-MM-dd HH:mm:ss} (ora locală)").FontSize(7.5f).FontColor("#64748b");
+                    h.Item().Text($"Generat de LogAnalyzer pe {Environment.MachineName}, {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC").FontSize(7.5f).FontColor("#64748b");
                     h.Item().PaddingTop(4).LineHorizontal(1).LineColor("#0f172a");
                 });
                 page.Content().PaddingVertical(8).Column(col =>
                 {
                     col.Spacing(8);
-                    foreach (var g in s.Fields.GroupBy(f => f.Section))
+                    if (PdfInfo.Short(s.Title) != s.Title) col.Item().Text(s.Title);   // whole, once: a header taller than the page cannot be printed
+                    foreach (var g in s.Shown.GroupBy(f => f.Group))
                     {
                         col.Item().Text(g.Key).Bold().FontSize(10.5f);
                         col.Item().Table(t =>
@@ -35,7 +36,7 @@ namespace LogAnalyzer.Core.Services.Details
                             t.ColumnsDefinition(c => { c.ConstantColumn(150); c.RelativeColumn(); });
                             foreach (var f in g)
                             {
-                                t.Cell().BorderBottom(0.4f).BorderColor("#cbd5e1").Padding(2).Text(f.Name).Bold().FontSize(8);
+                                t.Cell().BorderBottom(0.4f).BorderColor("#cbd5e1").Padding(2).Text(f.Label).Bold().FontSize(8);
                                 t.Cell().BorderBottom(0.4f).BorderColor("#cbd5e1").Padding(2).Text(f.Value).FontSize(8);
                             }
                         });
@@ -45,15 +46,19 @@ namespace LogAnalyzer.Core.Services.Details
                         col.Item().Text("Ce înseamnă").Bold().FontSize(10.5f);
                         foreach (var m in s.Meaning) col.Item().Text("• " + m);
                     }
-                    if (s.Related.Count > 0)
+                    if (s.Related.Count > 0 || s.RelatedScope.Length > 0)
                     {
                         col.Item().Text($"Corelate ({s.Related.Count})").Bold().FontSize(10.5f);
+                        if (s.RelatedScope.Length > 0) col.Item().Text(s.RelatedScope);
+                    }
+                    if (s.Related.Count > 0)
+                    {
                         col.Item().Table(t =>
                         {
-                            t.ColumnsDefinition(c => { c.ConstantColumn(95); c.ConstantColumn(55); c.ConstantColumn(120); c.RelativeColumn(); });
-                            foreach (var r in s.Related.Take(300))
+                            t.ColumnsDefinition(c => { c.ConstantColumn(105); c.ConstantColumn(55); c.ConstantColumn(120); c.RelativeColumn(); });
+                            foreach (var r in s.Related)
                             {
-                                t.Cell().Padding(2).Text(r.TimeUtc.ToString("yyyy-MM-dd HH:mm:ss")).FontSize(7.5f);
+                                t.Cell().Padding(2).Text(LogAnalyzer.Core.Models.EventTimeText.Utc(r.TimeUtc)).FontSize(7.5f);
                                 t.Cell().Padding(2).Text(r.Kind).FontSize(7.5f);
                                 t.Cell().Padding(2).Text(r.Link).FontSize(7.5f);
                                 t.Cell().Padding(2).Text(r.Summary).FontSize(7.5f);
@@ -74,7 +79,7 @@ namespace LogAnalyzer.Core.Services.Details
                     t.Span(" / ").FontSize(7.5f).FontColor("#64748b");
                     t.TotalPages().FontSize(7.5f).FontColor("#64748b");
                 });
-            })).GeneratePdf(path);
+            })).Named(s.Title).GeneratePdf(path);
         }
     }
 }

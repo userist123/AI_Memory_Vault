@@ -37,6 +37,12 @@ public static class OperatorIdentity
 
     public static string WhoDomainQualified => Active?.Account ?? (_required ? "(neautentificat)" : $"{Environment.UserDomainName}\\{Environment.UserName}");
 
+    /// <summary>
+    /// The person behind the work, for a page, a form or a report that people read and sign: „Ion Popescu (cont: CORP\ion)” (T7-14). Where the application does not know the name, the account
+    /// alone. The audit chains and the custody records keep the account (<see cref="Who"/>, <see cref="WhoDomainQualified"/>): a name can be corrected, the account stays.
+    /// </summary>
+    public static string WhoNamed => Active is { } s && !string.IsNullOrWhiteSpace(s.Person) ? $"{s.Person.Trim()} (cont: {s.Account})" : WhoDomainQualified;
+
     public static string WhoSource => Active is { } s
         ? $"autentificat în aplicație ({s.Method}), rol {(s.Role == AuthRole.Administrator ? "administrator" : "operator")}"
         : _required ? "nimeni nu este autentificat" : "cont de sistem de operare; autentificarea în aplicație nu este activă în acest context";
@@ -45,6 +51,12 @@ public static class OperatorIdentity
     public static bool MayEditAdministration => !_required || Active is { IsAdministrator: true };
 
     public const string AdministratorOnlyMessage = "numai administratorul global autentificat poate modifica această resursă";
+
+    /// <summary>Throws <see cref="HostChangeNotAuthorizedException"/> unless <see cref="MayEditAdministration"/>. For core methods that change trust; call before anything is read or written.</summary>
+    public static void RequireAdministration()
+    {
+        if (!MayEditAdministration) throw new HostChangeNotAuthorizedException(AdministratorOnlyMessage);
+    }
 
     /// <summary>
     /// Actions that change the station itself (apply / roll back / approve a policy, contain or release a program, isolate the

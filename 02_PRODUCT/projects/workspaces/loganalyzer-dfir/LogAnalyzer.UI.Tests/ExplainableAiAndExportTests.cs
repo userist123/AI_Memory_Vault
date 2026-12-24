@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using LogAnalyzer.Core.Models;
 using LogAnalyzer.Core.Services;
 using Xunit;
@@ -34,93 +35,39 @@ namespace LogAnalyzer.UI.Tests
             Assert.False(string.IsNullOrWhiteSpace(assessment.ExecutiveSummaryRo));
         }
 
+        /// <summary>T11-24: one level and not „MODERAT / RIDICAT”; the source of an alert is what it was made from and not its MITRE tactic; the row without points says what it is about.</summary>
         [Fact]
-        public void CaseUcoExportService_GeneratesValidJsonLdOntology()
+        public void The_level_is_one_word_and_the_source_of_an_alert_is_its_events()
         {
-            var exportService = new CaseUcoExportService();
-            var artifacts = new List<ForensicArtifact>
+            DetectedIssue Alert(string severity, params int[] events) => new()
             {
-                new ForensicArtifact
-                {
-                    Id = Guid.NewGuid().ToString(),
-                    Name = "PassTheHash.exe",
-                    ArtifactType = "Prefetch Execution",
-                    SourceFilePath = "C:\\Windows\\Prefetch\\PASSTHEHASH.EXE-12345.pf",
-                    SourceSha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                    Timestamp = DateTime.UtcNow,
-                    Strength = EvidenceStrength.ExecutionProven
-                }
+                Title = "Alertă", Severity = severity, MitreTacticName = "Defense Evasion", RelatedEvents = events.Select(id => new ParsedEvent { EventId = id }).ToList(),
             };
-
-            string jsonLd = exportService.ExportCaseJsonLd("CASE-2026-001", "Operator SOC", "CERT-RO", artifacts, new List<ProvenanceLedgerEntry>());
-
-            Assert.NotNull(jsonLd);
-            Assert.Contains("@context", jsonLd);
-            Assert.Contains("uco-core", jsonLd);
-            Assert.Contains("CASE-2026-001", jsonLd);
+            var issues = new List<DetectedIssue> { Alert("Critical", 4688, 4688), Alert("Critical", 4625, 4624, 4625), Alert("High", 20109), Alert("High"), Alert("Low", 1, 2, 3, 4, 5), Alert("Low") };
+            var assessment = new ExplainableAiRiskEngine().Evaluate(issues, 0, 0, 0, 0);
+            Assert.InRange(assessment.TotalScore, 40, 74);
+            Assert.Equal("RIDICAT (scor euristic)", assessment.Level);
+            Assert.Equal(["regula scorului", "evenimentul 4688", "evenimentele 4624, 4625", "tabelele aduse de colectare", "alertă fără evenimente atașate", "evenimentele 1, 2, 3, 4 și altele", "lista alertelor"],
+                assessment.Factors.Select(f => f.EvidenceSource));
+            var left = assessment.Factors[^1];
+            Assert.Equal((0, "Încă 1 alertă nu intră în scor: se numără cele mai grave 5."), (left.WeightPoints, left.Description));
         }
 
-        [Fact]
-        public void SuperTimelineExportService_GeneratesValidPlasoCsv()
+        /// <summary>T16-5: the table showed 50 points under a score of 55, because the starting points were in no row. Also when nothing was found, and when the score stops at its limit.</summary>
+        [Theory]
+        [InlineData(0, 0, 0, 0, 0, 5)]
+        [InlineData(0, 0, 3, 0, 5, 55)]
+        [InlineData(1, 1, 1, 1, 7, 99)]
+        [InlineData(9, 9, 9, 9, 9, 99)]
+        public void The_points_in_the_table_add_up_to_the_score(int entropy, int masquerading, int night, int yara, int alerts, int score)
         {
-            var exportService = new SuperTimelineExportService();
-            var events = new List<ParsedEvent>
-            {
-                new ParsedEvent
-                {
-                    TimeCreated = DateTime.UtcNow,
-                    ProviderName = "Microsoft-Windows-Security-Auditing",
-                    EventId = 4624,
-                    Level = "Information",
-                    MachineName = "ADMIN-PC",
-                    Message = "Successful Logon Event ID 4624"
-                }
-            };
-
-            string tempCsv = Path.Combine(Path.GetTempPath(), $"timeline_test_{Guid.NewGuid():N}.csv");
-            try
-            {
-                exportService.ExportPlasoCsv(tempCsv, events, new List<ForensicArtifact>(), new List<RegistryArtifact>());
-                Assert.True(File.Exists(tempCsv));
-                string content = File.ReadAllText(tempCsv);
-                Assert.StartsWith("message,datetime,timestamp_desc,", content);
-                Assert.Contains("Successful Logon Event ID 4624", content);
-            }
-            finally
-            {
-                if (File.Exists(tempCsv)) File.Delete(tempCsv);
-            }
-        }
-
-        [Fact]
-        public void SuperTimelineExport_TimesketchRow_HasIsoUtcAndEscapesCommasQuotesNewlines()
-        {
-            var events = new List<ParsedEvent>
-            {
-                new ParsedEvent
-                {
-                    TimeCreated = new DateTime(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc),
-                    ProviderName = "P", EventId = 1, MachineName = "H",
-                    Message = "a, \"b\"\nline2"
-                }
-            };
-            string tempCsv = Path.Combine(Path.GetTempPath(), $"ts_{Guid.NewGuid():N}.csv");
-            try
-            {
-                new SuperTimelineExportService().ExportPlasoCsv(tempCsv, events, new List<ForensicArtifact>(), new List<RegistryArtifact>());
-                string content = File.ReadAllText(tempCsv);
-                Assert.StartsWith(SuperTimelineExportService.Header + "\r\n", content);
-                Assert.Contains("\"a, \"\"b\"\"\nline2\",2026-03-04T05:06:07.000000+00:00,Event Recorded,", content);
-            }
-            finally { if (File.Exists(tempCsv)) File.Delete(tempCsv); }
-        }
-
-        [Fact]
-        public void SuperTimelineExport_LocalTimeIsConvertedToUtc()
-        {
-            var local = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Local);
-            Assert.Equal(local.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'+00:00'"),
-                SuperTimelineExportService.ToIsoUtc(local));
+            var issues = Enumerable.Range(0, alerts).Select(i => new DetectedIssue { Title = "Alertă " + i, Severity = score == 55 ? "High" : "Critical" });
+            var assessment = new ExplainableAiRiskEngine().Evaluate(issues, entropy, masquerading, night, yara);
+            Assert.Equal(score, assessment.TotalScore);
+            Assert.Equal(score, assessment.Factors.Sum(f => f.WeightPoints));
+            Assert.StartsWith("Punct de pornire: 5.", assessment.Factors[0].Description);
+            Assert.All(assessment.Factors, f => Assert.False(string.IsNullOrWhiteSpace(f.Category) || string.IsNullOrWhiteSpace(f.EvidenceSource)));
+            Assert.Equal(score == 99, assessment.Factors[^1].Category == "Limita scorului");
         }
     }
 }

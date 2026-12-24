@@ -27,13 +27,14 @@ public sealed class DatabaseMigrationTests : IDisposable
                     Level TEXT, MachineName TEXT, Message TEXT, XmlData TEXT, OfficialDescription TEXT,
                     TacticalExample TEXT, ReferenceUrl TEXT, PotentialCriticality TEXT
                 );
-                INSERT INTO Events (EventId, TimeCreated, Message) VALUES (4625, '2026-08-11T10:00:00.0000000Z', 'legacy event');";
+                INSERT INTO Events (EventId, TimeCreated, Message) VALUES (4625, '2026-08-11T10:00:00.0000000Z', 'legacy event ș');";
             command.ExecuteNonQuery();
         }
 
         var database = new DatabaseService(encryptedDirectory, legacyPath);
 
         Assert.Equal(1, database.GetEventsCount(null!, null!, null!));
+        Assert.Equal("legacy event ș", Assert.Single(database.GetEvents(10, 0, null!, null!, null!)).Message);
         Assert.True(File.Exists(Path.Combine(encryptedDirectory, "LogAnalyzer.key")));
         Assert.ThrowsAny<Exception>(() =>
         {

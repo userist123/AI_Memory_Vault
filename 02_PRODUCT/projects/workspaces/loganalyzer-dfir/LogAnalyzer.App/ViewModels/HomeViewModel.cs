@@ -39,6 +39,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             _investigation = investigation;
             QuickControl = quickControl;
+            if (quickControl is not null) quickControl.PropertyChanged += OnQuickControlChanged;
             // Owner decision: the Internet edition on an isolated-looking station says so (passive facts only; never changes a result).
             try { EditionWarning = (editionWarning ?? (() => LogAnalyzer.Dfir.Windows.Audit.EditionFit.WarningForThisStation(StationPostureContext.Current)))() ?? ""; }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or InvalidOperationException) { EditionWarning = ""; }
@@ -51,6 +52,19 @@ namespace LogAnalyzer.UI.ViewModels
             RefreshShownIntents();
             System.ComponentModel.PropertyChangedEventManager.AddHandler(LogAnalyzer.UI.Services.LanguageLevelState.Instance, OnLanguageLevelChanged, nameof(LogAnalyzer.UI.Services.LanguageLevelState.IsSimple));
             _investigation.StateChanged += (_, _) => { Refresh(); RecordSessionCase(); };
+            _investigation.LifecycleChanged += (_, state) => OnLifecycleChanged(state);
+            // a decision written in „Flux de lucru” changes what is left to do: that page answers each of them here
+            _investigation.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(InvestigationViewModel.WorkflowStatus) && _investigation.WorkflowStatus.Length > 0) Refresh(); };
+            // weak: the state is a process-wide singleton and must not keep a closed page's view model alive
+            var weak = new WeakReference<HomeViewModel>(this);
+            Action? onControl = null;
+            onControl = () =>
+            {
+                if (weak.TryGetTarget(out var home)) home.OnControlRecorded();
+                else LogAnalyzer.UI.Services.CollectAllState.Instance.ControlRecorded -= onControl;
+            };
+            LogAnalyzer.UI.Services.CollectAllState.Instance.ControlRecorded += onControl;
+
             ClockMemory.WarningChanged += () =>
             {
                 var d = System.Windows.Application.Current?.Dispatcher;
@@ -76,6 +90,13 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _caseTitle = "";
         [ObservableProperty] private bool _hasCase;
         [ObservableProperty] private bool _isReadOnly;
+        /// <summary>„închis la … de …” when the case shown was closed and not reopened; empty for an open one (T10-6).</summary>
+        [ObservableProperty] private string _closedText = "";
+        /// <summary>The top of the page says that a case is open: its answers start below the fold (tester T1, 22.12.2026). A closed one is shown, not open.</summary>
+        public string OpenCaseLine => !HasCase ? "" : (ClosedText.Length == 0 ? $"Caz deschis: {CaseTitle}." : $"Cazul arătat: {CaseTitle}, {ClosedText}.") + " Rezultatul lui este mai jos, în această pagină.";
+        partial void OnHasCaseChanged(bool value) => OnPropertyChanged(nameof(OpenCaseLine));
+        partial void OnCaseTitleChanged(string value) => OnPropertyChanged(nameof(OpenCaseLine));
+        partial void OnClosedTextChanged(string value) => OnPropertyChanged(nameof(OpenCaseLine));
         [ObservableProperty] private string _readOnlyNotice = "";
         [ObservableProperty] private string _openStatus = "";
         /// <summary>Non-blocking warning from the application's time memory (clock behind its own record or before the Windows install); empty when fine.</summary>
@@ -98,6 +119,10 @@ namespace LogAnalyzer.UI.ViewModels
         public ObservableCollection<string> NextSteps { get; } = new();
         /// <summary>The coverage matrix (U21): one row per artifact family.</summary>
         public ObservableCollection<CoverageRow> CoverageRows { get; } = new();
+        /// <summary>„Simplu”: the same matrix as a few sentences (what was read, what is missing, what that means).</summary>
+        public ObservableCollection<string> CoverageSentences { get; } = new();
+        public bool ShowCoverageTable => LogAnalyzer.Dfir.Language.LanguageLevelContext.IsExpert;
+        public bool ShowCoverageSentences => !ShowCoverageTable;
         /// <summary>Cases opened before; a folder that no longer exists is listed as missing.</summary>
         public ObservableCollection<RecentCaseView> RecentList { get; } = new();
 
@@ -121,7 +146,7 @@ namespace LogAnalyzer.UI.ViewModels
             ExpertOnlyMoreIntents.Contains(i.Key) || (i.Intent.Source == IntentSource.None && mainMenu.Any(n => n.Tab == i.TargetTab));
 
         /// <summary>
-        /// What Home shows as the big actions. Owner decision 2026-10-22: in „Simplu” the big „Fă controlul stației” button is the one main action, so the card
+        /// What Home shows as the big actions. Owner decision 2026-10-22: in „Simplu” the big „Pornește controlul” button is the one main action, so the card
         /// „Verifică această stație” (the same action) is left out while that button exists; Expert shows both, as before. Without the quick control the card is the only way
         /// to the control and stays. <see cref="PrimaryIntents"/> keeps the role's full data.
         /// </summary>
@@ -131,21 +156,28 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var simple = !LogAnalyzer.Dfir.Language.LanguageLevelContext.IsExpert;
             var moreWanted = MoreIntents.Where(i => !(simple && HiddenInSimple(i.Availability, Profile.Navigation))).ToList();
-            if (!moreWanted.SequenceEqual(ShownMoreIntents))
-            {
-                ShownMoreIntents.Clear();
-                foreach (var i in moreWanted) ShownMoreIntents.Add(i);
-                OnPropertyChanged(nameof(HasShownMoreIntents));
-            }
+            if (ShowRows(ShownMoreIntents, moreWanted)) OnPropertyChanged(nameof(HasShownMoreIntents));
+            OnPropertyChanged(nameof(ShowCoverageTable)); OnPropertyChanged(nameof(ShowCoverageSentences));
             bool dropControlCard = simple && ShowQuickControl;
             var wanted = PrimaryIntents.Where(i => !(dropControlCard && i.Key == "check_station")).ToList();
-            if (wanted.SequenceEqual(ShownPrimaryIntents)) return;
-            ShownPrimaryIntents.Clear();
-            foreach (var i in wanted) ShownPrimaryIntents.Add(i);
+            ShowRows(ShownPrimaryIntents, wanted);
+        }
+
+        /// <summary>
+        /// Adds and removes only the rows that differ. A row rebuilt although it did not change is a new control for UI Automation, and the old one stays in
+        /// the tree (customer run 2026-12-22: after Expert and back, a screen reader no longer found „Deschide un control anterior”). Both lists keep the profile's order.
+        /// </summary>
+        private static bool ShowRows(ObservableCollection<HomeIntentView> shown, IReadOnlyList<HomeIntentView> wanted)
+        {
+            if (wanted.SequenceEqual(shown)) return false;
+            for (int i = shown.Count - 1; i >= 0; i--) if (!wanted.Contains(shown[i])) shown.RemoveAt(i);
+            for (int i = 0; i < wanted.Count; i++) if (i >= shown.Count || !ReferenceEquals(shown[i], wanted[i])) shown.Insert(i, wanted[i]);
+            return true;
         }
 
         /// <summary>The one line under the big button: what happens when it is pressed.</summary>
-        public const string WhatHappensQuickControlText = "Ce se întâmplă: verifică stația pe perioada afișată mai sus și arată rezultatul aici. Aplicația doar citește; nu modifică nimic pe stație.";
+        // the period is written above only until a control was made, „Schimbă perioada” always: the line holds before and after it (T10-16)
+        public const string WhatHappensQuickControlText = "Ce se întâmplă: face chiar aici controlul pentru procesul-verbal, pe perioada controlului (o puteți schimba din „Schimbă perioada”); nu face și investigația unui incident. Aplicația doar citește; nu modifică nimic pe stație.";
         public string WhatHappensQuickControl => WhatHappensQuickControlText;
 
         /// <summary>„Ghidul de început” (3 ecrane): reopened from Home at any time.</summary>
@@ -165,9 +197,15 @@ namespace LogAnalyzer.UI.ViewModels
             if (!intent.Enabled) { OpenStatus = $"„{intent.Title}” nu este disponibil pe această stație: {intent.Reason}."; return; }
             switch (intent.Source)
             {
-                case IntentSource.CollectFromThisStation: _investigation.CollectFromThisStation = true; _navigate(intent.TargetTab); break;
-                case IntentSource.ImportEvidence: _investigation.CollectFromThisStation = false; _navigate(intent.TargetTab); break;
-                case IntentSource.OpenExistingCase: await OpenExistingCase(); return;
+                case IntentSource.CollectFromThisStation: _investigation.StartFrom(thisStation: true); _navigate(intent.TargetTab); break;
+                case IntentSource.ImportEvidence: _investigation.StartFrom(thisStation: false); _navigate(intent.TargetTab); break;
+                case IntentSource.OpenExistingCase:
+                    intent.Note = "";
+                    var before = _investigation.CurrentResult;
+                    await OpenExistingCase();
+                    // nothing opened: the reason is said on the button that was pressed, not only further down
+                    if (ReferenceEquals(before, _investigation.CurrentResult) && OpenStatus != OpenCancelled) intent.Note = OpenStatus;   // T6-30: a cancellation is said once
+                    return;
                 default: _navigate(intent.TargetTab); break;
             }
             OpenStatus = $"{intent.Title}: {intent.Description}";
@@ -191,19 +229,19 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>The one-click panel shows when this PC offers „Verifică această stație” and the control is wired.</summary>
         public bool ShowQuickControl => QuickControl is not null && Profile.PrimaryIntents.Concat(Profile.MoreIntents).Any(i => i.Key == "check_station" && i.Enabled);
 
-        /// <summary>„Fă controlul stației” (Ctrl+Enter): the control with its defaults; the result and the follow-ups appear in the same panel.</summary>
+        /// <summary>„Pornește controlul” (Ctrl+Enter): the control with its defaults; the result and the follow-ups appear in the same panel.</summary>
         [RelayCommand]
         private async Task RunStationControl()
         {
             if (QuickGate() is not { } q || q.IsBusy) return;
-            OpenStatus = "";
+            OpenStatus = LogAnalyzer.UI.Services.LiveCase.ClosedNotice;   // said before the work: the report of this control cannot go into a closed case (R18B-7)
             await q.RunQuickAsync();
             RecordLiveCase();
         }
 
-        /// <summary>„Deschide raportul” (Ctrl+O).</summary>
+        /// <summary>„Raportul controlului (PDF)” (Ctrl+O).</summary>
         [RelayCommand] private void OpenControlReport() { if (QuickGate() is { } q) { q.OpenReport(); RecordLiveCase(); } }
-        /// <summary>„Semnează ca ofițer” (Ctrl+Shift+S): an authority action; Windows asks the card PIN.</summary>
+        /// <summary>„Semnează ca ofițer de securitate” (Ctrl+Shift+S): an authority action; Windows asks the card PIN.</summary>
         [RelayCommand] private void SignControlReport() { if (QuickGate() is { } q) q.SignAsOfficer(); }
         /// <summary>„Exportă pentru ofițer” (Ctrl+E).</summary>
         [RelayCommand] private void ExportForOfficer() { if (QuickGate() is { } q) q.ExportForOfficer(); }
@@ -220,61 +258,167 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>„Vezi toate detaliile”: the full control page (checks, users, timeline).</summary>
         [RelayCommand] private void ShowControlDetails() => _navigate(RoleProfiles.TabStationControl);
 
+        /// <summary>„Completează măsurile”: the control page, at the table of measures.</summary>
+        [RelayCommand]
+        private void CompleteMeasures()
+        {
+            if (QuickGate() is not { } q) return;
+            _navigate(RoleProfiles.TabStationControl);
+            q.ShowMissingMeasures();
+        }
+
         /// <summary>WP7 hook: maps a question to an existing workflow. Intentionally empty in WP5.</summary>
         public void ChooseQuestion(string question) { }
 
         /// <summary>Recomputes the answers from the case shown on the Investigation page, or says that no case is open.</summary>
         public void Refresh()
         {
+            (QuickControl as StationControlViewModel)?.RefreshMarkingProposal();   // the level of the station may have been written since (T7-24)
             HomeSummary h;
             if (_investigation.CurrentResult is { } r)
             {
-                var readOnlyReasons = _investigation.Loaded?.ReadOnlyReasons;
+                // closed on this page: the opened case does not hold the reason; reopened on this page: it holds one that is no longer true
+                var readOnlyReasons = !_investigation.IsReadOnlyCase ? null : _investigation.Loaded?.ReadOnlyReasons is { Count: > 0 } why ? why : [r.Case.ReadOnlyReason ?? ""];
+                var closing = _investigation.IsReadOnlyCase ? CaseClosing.Of(r.Case.Root) : null;
                 h = HomeBuilder.Build(r, r.Case, null, readOnlyReasons);
+                h = HomeAggregator.Build(AsTheCaseSays(h.Inputs, r, closing is not null));
+                ForgetStatusOfAnotherCase(r.Case.Root);
                 HasCase = true;
                 CaseTitle = $"{r.Case.Info.Name} ({r.Case.Info.CaseId})";
+                ClosedText = closing?.Words ?? "";
                 IsReadOnly = _investigation.IsReadOnlyCase;
                 ReadOnlyNotice = _investigation.ReadOnlyNotice;
             }
             else
             {
                 h = HomeBuilder.NoCase();
-                HasCase = false; CaseTitle = ""; IsReadOnly = false; ReadOnlyNotice = "";
+                ForgetStatusOfAnotherCase("");
+                HasCase = false; CaseTitle = ""; ClosedText = ""; IsReadOnly = false; ReadOnlyNotice = "";
             }
             Attention = h.Attention; AttentionLabel = h.AttentionLabel; Problem = h.Problem; Seriousness = h.Seriousness; Trust = h.Trust; Found = h.Found;
             CoverageLine = h.CoverageLine;
             NextSteps.Clear(); foreach (var s in h.NextSteps) NextSteps.Add(s);
             CoverageRows.Clear(); foreach (var row in h.Coverage.Rows) CoverageRows.Add(row);
+            CoverageSentences.Clear(); foreach (var line in CoverageStory.Lines(h.Coverage)) CoverageSentences.Add(line);
+        }
+
+        /// <summary>
+        /// What „Acasă” tells about the case is what the case says of itself: closed or not, the decisions of the reviewer (what he rejected as „fals pozitiv” is not told as a problem here either, T17-2)
+        /// and the sources that „Surse lipsă sau incomplete” lists, by the same names, each once (T16-6).
+        /// </summary>
+        internal static HomeInputs AsTheCaseSays(HomeInputs inputs, InvestigationResult r, bool closed)
+        {
+            var rejected = ClosureSection.Rejected(r.Case, r.Findings);
+            return inputs with
+            {
+                Closed = closed, DecidedBySeverity = Decided(r),
+                RejectedBySeverity = r.Findings.Where(f => rejected.ContainsKey(f.FindingId)).GroupBy(f => f.Severity).ToDictionary(g => g.Key, g => g.Count()),
+                TopFindings = rejected.Count == 0 ? inputs.TopFindings : r.Findings.Where(f => !rejected.ContainsKey(f.FindingId))   // in the order and the words of HomeBuilder
+                    .OrderByDescending(f => f.Severity).ThenBy(f => f.FindingId, StringComparer.Ordinal).Take(3).Select(f => $"{f.Title} (severitate {LogAnalyzer.Dfir.Language.RoLabels.Severity(f.Severity).ToLowerInvariant()})").ToList(),
+                MissingSources = ReadingNotes.Missing(r.Gaps).Select(g => LogAnalyzer.Dfir.Language.SourceNames.Of(g.Artifact)).Distinct(StringComparer.Ordinal).ToList(),
+            };
+        }
+
+        /// <summary>
+        /// The findings that already have a decision in „Flux de lucru”, so „Ce urmează?” does not ask for them again (T10-6). Null when the case has no such log or it cannot be trusted: then all of
+        /// them are still to be reviewed. A decision that asks for more evidence leaves the finding open, as in the closing list.
+        /// </summary>
+        private static Dictionary<LogAnalyzer.Dfir.Model.Severity, int>? Decided(InvestigationResult r)
+        {
+            try
+            {
+                var flow = new CaseWorkflow(r.Case);
+                if (r.Findings.Count == 0 || !System.IO.File.Exists(flow.LogPath) || flow.Load() is not { Chain.Status: not ChainStatus.Broken } state) return null;
+                return r.Findings.Where(f => state.ReviewOf(f) is { } review && review.Decision != FindingDecision.NeedsMoreEvidence)
+                    .GroupBy(f => f.Severity).ToDictionary(g => g.Key, g => g.Count());
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        }
+
+        /// <summary>T13-1: a closing or a reopening is also said where the state before it was still written: the line under the actions and the status bar.</summary>
+        private void OnLifecycleChanged(CaseLifecycle state)
+        {
+            Refresh();
+            if (_investigation.CurrentResult is not { } r) return;
+            RecordCase(r, state);
+            var closed = state == CaseLifecycle.Sealed;
+            OpenStatus = closed ? "Cazul a fost închis: acum este arătat doar pentru citire." : "Cazul a fost redeschis: se poate lucra din nou în el.";
+            LogAnalyzer.UI.Services.CollectAllState.Instance.RecordLifecycle(r, closed);
+        }
+
+        /// <summary>T13-5: the page is shown again; the level of the station may have been saved on another page meanwhile.</summary>
+        public void OnShown() => (QuickControl as StationControlViewModel)?.RefreshMarkingProposal();
+
+        /// <summary>T13 row 27: a case was opened from here; the view brings its result into sight.</summary>
+        public event Action? CaseShown;
+
+        private string? _casePlace;
+
+        /// <summary>„Caz deschis: X.” is about X: once another case (or none) is shown it goes, so two cases never stand as open.</summary>
+        private void ForgetStatusOfAnotherCase(string root)
+        {
+            if (!string.IsNullOrEmpty(_casePlace) && !string.Equals(_casePlace, root, StringComparison.OrdinalIgnoreCase)) OpenStatus = "";
+            _casePlace = root;
         }
 
         /// <summary>
         /// 2026-10-22 PC walkthrough: a case created in this session (by an investigation) is listed under „Cazuri recente” like one opened from disk.
-        /// A case opened from disk is already recorded by <see cref="CaseLoader"/>; this only handles the freshly created one.
+        /// A case opened from disk is already recorded by <see cref="CaseLoader"/>, without the station its evidence names: only that is added.
         /// </summary>
         private void RecordSessionCase()
         {
-            if (_investigation.CurrentResult is { } r && _investigation.Loaded is null) RecordCase(r.Case);
+            if (_investigation.CurrentResult is not { } r) return;
+            if (_investigation.Loaded is null) { RecordCase(r); return; }
+            _recent.NoteStation(r.Case.Root, StationOf(r));
+            ReloadRecent();
         }
 
-        /// <summary>The station's LIVE case (where a control saves its report and anchor) is listed once it exists on disk.</summary>
+        /// <summary>The station the evidence names, as in the report; "" when it names none: the computer of the analysis is not said to be the station (T10-15).</summary>
+        private static string StationOf(InvestigationResult r) =>
+            LogAnalyzer.Dfir.Analysis.StationIdentity.FromEvidence(r.Timeline, r.Case.Info.Host, "").Station is var s && s == LogAnalyzer.Dfir.Analysis.StationIdentity.Unknown ? "" : s;
+
+        /// <summary>Folder of the station's LIVE case; settable so tests do not touch the real profile.</summary>
+        public string LiveCaseRoot { get; set; } = LogAnalyzer.UI.Services.LiveCase.Root;
+
+        /// <summary>A control finished or a live collection was exported: the station's LIVE case is listed under „Cazuri recente”.</summary>
+        public void NoteLiveCaseUsed() => RecordLiveCase();
+
+        private void OnControlRecorded()
+        {
+            // the control ends on the UI thread; a view model bound to another thread's collection gets the work on its own thread
+            if (_ownerDispatcher is { } d && !d.CheckAccess()) d.BeginInvoke(new Action(RecordLiveCase));
+            else RecordLiveCase();
+        }
+
+        /// <summary>
+        /// The station's LIVE case (where a control saves its report and anchor) is listed as soon as a control finished or a live collection was exported,
+        /// also when case.json does not exist yet (2026-10-23 PC walkthrough: it exists only after a report or a confirmed scope).
+        /// </summary>
         private void RecordLiveCase()
         {
             // the LIVE case is not opened here: opening it would open the case, may confirm a scope (case.json + audit) and start a background re-check
             try
             {
-                var root = LogAnalyzer.UI.Services.LiveCase.Root;
+                var root = LiveCaseRoot;
                 var file = System.IO.Path.Combine(root, "case.json");
-                if (!System.IO.File.Exists(file)) return;
-                var info = LogAnalyzer.Dfir.IO.Json.Read<LogAnalyzer.Dfir.Model.CaseInfo>(file);
-                _recent.Record(root, string.IsNullOrWhiteSpace(info.Name) ? info.CaseId : info.Name, CaseLifecycle.Active);
+                var title = $"Stația {Environment.MachineName} (caz LIVE)";
+                try
+                {
+                    if (System.IO.File.Exists(file) && LogAnalyzer.Dfir.IO.Json.Read<LogAnalyzer.Dfir.Model.CaseInfo>(file) is { } info)
+                        title = string.IsNullOrWhiteSpace(info.Name) ? info.CaseId : info.Name;
+                }
+                catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException) { /* a corrupt case file still lists the folder */ }
+                System.IO.Directory.CreateDirectory(root);
+                _recent.Record(root, title, CaseClosing.Of(root) is null ? CaseLifecycle.Active : CaseLifecycle.Sealed, station: Environment.MachineName);
                 ReloadRecent();
             }
-            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException) { /* the list is a convenience */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { /* the list is a convenience */ }
         }
 
-        private void RecordCase(CaseWorkspace ws)
+        private void RecordCase(InvestigationResult r, CaseLifecycle state = CaseLifecycle.Active)
         {
-            _recent.Record(ws.Root, string.IsNullOrWhiteSpace(ws.Info.Name) ? ws.Info.CaseId : ws.Info.Name, CaseLifecycle.Active);
+            var ws = r.Case;
+            _recent.Record(ws.Root, string.IsNullOrWhiteSpace(ws.Info.Name) ? ws.Info.CaseId : ws.Info.Name, state, station: StationOf(r));
             ReloadRecent();
         }
 
@@ -282,32 +426,17 @@ namespace LogAnalyzer.UI.ViewModels
         {
             RecentList.Clear();
             foreach (var c in _recent.Load()) RecentList.Add(c);
+            LogAnalyzer.UI.Services.CollectAllState.Instance.HasSavedCases = RecentList.Count > 0;
         }
 
-        // ---- the three intents ----
-
-        [RelayCommand]
-        private void CheckThisComputer()
-        {
-            _investigation.CollectFromThisStation = true;
-            _navigate(InvestigationTabIndex);
-            OpenStatus = "Verificare calculator: completați scopul cazului și porniți investigația (colectare de pe această stație și analiză).";
-        }
-
-        [RelayCommand]
-        private void AnalyzeEvidence()
-        {
-            _investigation.CollectFromThisStation = false;
-            _navigate(InvestigationTabIndex);
-            OpenStatus = "Analiză probe: adăugați fișierele sau folderul de probe, completați scopul cazului și porniți investigația.";
-        }
+        private const string OpenCancelled = "Deschiderea cazului a fost anulată.";
 
         /// <summary>Asks for a case folder and opens it (R9.1).</summary>
-        [RelayCommand]
-        private async Task OpenExistingCase()
+        internal async Task OpenExistingCase()
         {
+            if (_investigation.CaseOpenRefusal is { } busy) { OpenStatus = busy; return; }
             var folder = _pickFolder();
-            if (string.IsNullOrWhiteSpace(folder)) { OpenStatus = "Deschiderea cazului a fost anulată."; return; }
+            if (string.IsNullOrWhiteSpace(folder)) { OpenStatus = OpenCancelled; return; }
             await OpenFolder(folder);
         }
 
@@ -316,8 +445,16 @@ namespace LogAnalyzer.UI.ViewModels
         {
             if (entry is null) return;
             if (!entry.Exists) { OpenStatus = $"Folderul cazului nu mai există: {entry.Entry.Path}. Intrarea rămâne în listă până o eliminați."; return; }
+            if (!System.IO.File.Exists(System.IO.Path.Combine(entry.Entry.Path, "case.json")) && SamePlace(entry.Entry.Path, LiveCaseRoot))
+            {
+                OpenStatus = "Cazul LIVE al stației nu are încă un raport sau un scop confirmat, deci nu poate fi deschis ca investigație. Se completează la primul raport de control („Acasă”: „Pornește controlul”, apoi „Raportul controlului (PDF)”).";
+                return;
+            }
             await OpenFolder(entry.Entry.Path);
         }
+
+        private static bool SamePlace(string a, string b) =>
+            string.Equals(System.IO.Path.GetFullPath(a).TrimEnd('\\', '/'), System.IO.Path.GetFullPath(b).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Removes an entry from the recent list; only the operator's explicit action does this.</summary>
         [RelayCommand]
@@ -334,22 +471,13 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>Opens a case folder on a background task (the integrity re-check can be long) and shows it; a refused folder says why.</summary>
         public async Task OpenFolder(string folder)
         {
+            if (_investigation.CaseOpenRefusal is { } busy) { OpenStatus = busy; return; }
             IsBusy = true;
             OpenStatus = "Se deschide cazul și se rulează reverificarea de integritate…";
-            try
-            {
-                var res = await CaseLoader.OpenAsync(folder, _recent);
-                if (!res.Opened) { OpenStatus = "Cazul nu a fost deschis: " + res.RefusedReason; return; }
-                _investigation.ShowLoaded(res.Case!);   // raises StateChanged: Home refreshes
-                OpenStatus = res.Case!.ReadOnly
-                    ? "Caz deschis doar pentru citire: " + string.Join("; ", res.Case.ReadOnlyReasons)
-                    : $"Caz deschis: {res.Case.Workspace.Info.CaseId}.";
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
-            {
-                OpenStatus = "Cazul nu a putut fi deschis: " + ex.Message;
-            }
+            var before = _investigation.CurrentResult;
+            try { OpenStatus = await _investigation.OpenCaseFolderAsync(folder, _recent); }
             finally { IsBusy = false; ReloadRecent(); }
+            if (!ReferenceEquals(before, _investigation.CurrentResult)) CaseShown?.Invoke();
         }
 
         private static string? PickFolderWithDialog()
@@ -360,8 +488,12 @@ namespace LogAnalyzer.UI.ViewModels
     }
 
     /// <summary>A Home button as the view shows it: title, one-sentence description, and, when disabled, the reason next to it.</summary>
-    public sealed class HomeIntentView
+    public sealed class HomeIntentView : ObservableObject
     {
+        private string _note = "";
+        /// <summary>What happened when this button was pressed and nothing opened.</summary>
+        public string Note { get => _note; set => SetProperty(ref _note, value); }
+
         public HomeIntentView(IntentAvailability a) { Availability = a; }
         public IntentAvailability Availability { get; }
         public string Key => Availability.Key;
@@ -374,5 +506,7 @@ namespace LogAnalyzer.UI.ViewModels
         /// <summary>What the screen reader and the tooltip say: the description, or the reason when the button is disabled.</summary>
         public string Tooltip => Enabled ? Description : $"Nu este disponibil: {Reason}";
         public string ReasonLine => Enabled ? "" : $"Nu este disponibil: {Reason}";
+        /// <summary>The list item's name for UI Automation (lab VM 2026-11-06 read „LogAnalyzer.UI.ViewModels.HomeIntentView”).</summary>
+        public override string ToString() => Enabled ? Title : $"{Title}: {ReasonLine}";
     }
 }

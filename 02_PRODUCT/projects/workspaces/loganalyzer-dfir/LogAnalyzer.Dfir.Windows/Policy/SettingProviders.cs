@@ -54,7 +54,7 @@ public sealed class RegistrySettingProvider(IRegistryValueWriter? writer = null)
     }
 
     public string? CannotWrite(SettingRef s) =>
-        writer is null ? "scrierea în registru nu este disponibilă în ediția Standalone"
+        writer is null ? "scrierea în registru nu este disponibilă în ediția Insula"
         : s.ValueType is not ("dword" or "qword" or "string" or "expand_string") ? $"tipul {s.ValueType} nu este scris de motor"
         : s.Hive == "HKLM" && !WindowsSettingProviders.IsElevated() ? "HKLM cere un proces rulat ca administrator"
         : null;
@@ -122,7 +122,7 @@ public sealed class AccountPolicyProvider : ISettingProvider
 
     public SettingValue Read(SettingRef s)
     {
-        var p = LocalPasswordPolicy.Query() ?? throw new InvalidOperationException("NetUserModalsGet a eșuat");
+        var p = LocalPasswordPolicy.Query() ?? throw new InvalidOperationException("politica de cont a stației nu a putut fi citită (NetUserModalsGet)");
         long v = s.Name.ToLowerInvariant() switch
         {
             "minimumpasswordlength" => p.MinLength,

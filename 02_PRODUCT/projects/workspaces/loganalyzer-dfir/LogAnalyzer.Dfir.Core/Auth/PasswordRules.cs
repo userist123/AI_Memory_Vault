@@ -13,6 +13,7 @@ public static class PasswordRules
     public const int Iterations = 600_000;
     public const int MinStoredIterations = 600_000;
     public const string Algorithm = "PBKDF2-SHA256";
+    private const int HashBytes = 32, SaltBytes = 16;
 
     private static readonly HashSet<string> DenyList = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -40,8 +41,8 @@ public static class PasswordRules
 
     public static PasswordRecord Create(string account, string password, DateTimeOffset now)
     {
-        var salt = RandomNumberGenerator.GetBytes(16);
-        var hash = Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password), salt, Iterations, HashAlgorithmName.SHA256, 32);
+        var salt = RandomNumberGenerator.GetBytes(SaltBytes);
+        var hash = Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password), salt, Iterations, HashAlgorithmName.SHA256, HashBytes);
         return new PasswordRecord { Account = account, Algorithm = Algorithm, Iterations = Iterations, Salt = Convert.ToBase64String(salt), Hash = Convert.ToBase64String(hash), ChangedUtc = now };
     }
 
@@ -50,8 +51,9 @@ public static class PasswordRules
         try
         {
             if (r.Algorithm != Algorithm || r.Iterations < MinStoredIterations) return false;     // a weakened record never verifies
-            var expected = Convert.FromBase64String(r.Hash);
-            var actual = Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password ?? ""), Convert.FromBase64String(r.Salt), r.Iterations, HashAlgorithmName.SHA256, expected.Length);
+            byte[] expected = Convert.FromBase64String(r.Hash ?? ""), salt = Convert.FromBase64String(r.Salt ?? "");
+            if (expected.Length != HashBytes || salt.Length < SaltBytes) return false;            // an emptied hash would equal the empty output of any password
+            var actual = Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password ?? ""), salt, r.Iterations, HashAlgorithmName.SHA256, HashBytes);
             return CryptographicOperations.FixedTimeEquals(expected, actual);
         }
         catch (FormatException) { return false; }

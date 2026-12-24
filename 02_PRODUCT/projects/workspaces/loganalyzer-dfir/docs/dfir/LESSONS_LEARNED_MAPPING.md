@@ -1,3 +1,5 @@
+> **Istoric (notă din 2026-12-23):** Rândurile despre clasificatorul de tunelare DNS sunt istorie. Clasele de parsere și servicii numite aici care nu mai sunt în surse (lista în `UNWIRED_COMPONENTS.md`; au fost eliminate) sunt istorie.
+
 # LogAnalyzer - Maparea documentului "Lessons Learned" (107 secțiuni) pe cerințe, WP și cod
 
 > Stare: DOAR MAPARE. Nu s-a modificat cod, nimic commit/push. Regula proprietarului respectată: nu s-a refăcut nicio cercetare/audit existent; ce e ACOPERIT trimite la rândul/WP existent fără re-verificare în cod. Cod verificat doar pentru NOU/EXTINDE.

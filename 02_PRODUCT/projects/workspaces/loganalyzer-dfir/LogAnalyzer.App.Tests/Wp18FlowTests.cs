@@ -97,7 +97,7 @@ public sealed class Wp18FlowTests : IDisposable
         Assert.Equal("A04", Assert.Single(cmp.New).Id);
         Assert.Empty(cmp.Removed);
         Assert.Equal(1, cmp.Unchanged);
-        Assert.Contains("1 înrăutățite, 1 îmbunătățite, 1 noi", cmp.Summary);
+        Assert.Contains("1 înrăutățită, 1 remediată, 1 nouă", cmp.Summary);
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class Wp18FlowTests : IDisposable
         Assert.Contains("2 verificări sunt NECONFORME", r.Problem);
         Assert.Contains("Conturi", r.Seriousness); Assert.Contains("Politici", r.Seriousness);
         Assert.Contains("FĂRĂ drepturi de administrator", r.Trust);
-        Assert.Contains("2 probleme · 1 de lămurit cu organizația · 1 nu s-au putut verifica · 1 în regulă", r.Found);   // plain counts, no score (UX research R9)
+        Assert.Contains("2 probleme · 1 de lămurit cu organizația · 1 nu s-a putut verifica · 1 în regulă", r.Found);   // plain counts, no score (UX research R9)
         Assert.InRange(r.NextSteps.Count, 1, ControlResultScreen.MaxNextSteps);
         Assert.Contains(r.NextSteps, s => s.Contains("administrator"));
         Assert.Contains(r.NextSteps, s => s.Contains("profilul de proceduri"));

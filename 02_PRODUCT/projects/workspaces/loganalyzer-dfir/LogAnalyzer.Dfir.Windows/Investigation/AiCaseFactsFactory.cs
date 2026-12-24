@@ -6,5 +6,5 @@ namespace LogAnalyzer.Dfir.Windows.Investigation;
 public static class AiCaseFactsFactory
 {
     public static AiCaseFacts ForResult(InvestigationResult r) =>
-        AiCaseFacts.Build(r.Case.Info.CaseId, r.Case.LoadEvidence(), r.Findings, r.Timeline, r.AntiForensics, r.Gaps);
+        AiCaseFacts.Build(r.Case.Info.CaseId, r.Case.LoadEvidence(), r.Findings, r.Timeline, r.AntiForensics, [.. r.Gaps.Where(g => !g.IsNote)]);
 }

@@ -5,12 +5,11 @@ Source of the rules: `CONTRACT_AUDIT_STAGE1.md` section 7 (WP12) and section 8, 
 
 ## 1. What a release needs today
 
-**A release is currently impossible.** In enforce mode the gate fails unless every item is `PASS` or `WAIVED`. Blocking items
-without a capability behind them when this was written: the findings register (response verification got its test classes with WP9
-and AI claim validation with WP4, both on 2026-10-22; audit integrity see the table). It becomes checkable only when the owner
-creates the findings register. Until then
-the gate reports them `NOT_IMPLEMENTED` and an enforce run fails. The gate never turns a missing capability into a pass, and no
-waiver can cover a blocking item.
+In enforce mode the gate fails unless every item is `PASS` or `WAIVED`. `real_corpus` and `differential` do not run in CI, and there is no
+waiver for 1.0.0 in `release-gate/waivers/`. So a `loganalyzer-v1.0.0` tag fails the gate until the owner signs and commits
+`release-gate/waivers/1.0.0.json`; the package job depends on that job, so no package is built from the tag. The waiver public key
+(`release-gate/waiver-signer-public-key.b64`) and the findings register (`release-gate/findings-register.json`) are in the repository.
+The gate never turns a missing capability into a pass, and no waiver can cover a blocking item.
 
 ## 2. The gate
 
@@ -25,7 +24,7 @@ It reads the `.trx` files of a `dotnet test` run, a findings register and a waiv
 | `audit_integrity` | R22.7 | blocking | a test class `AuditIntegrity*Tests`, `AuditChain*Tests` or `CustodyChain*Tests` must exist and pass | `AuditChainCustodyTests` exists (Dfir.Tests); the gate judges it from the CI test results (PASS only when CI says so) |
 | `ai_claim_validation` | R22.5 | blocking | a test class `AiClaimValidation*Tests` must exist and pass | real check since WP4 (2026-10-22): `AiClaimValidationTests`, `AiClaimValidationReportTests` (Dfir.Tests), `AiClaimValidationUiTests` (App.Tests); fakes only, see limits |
 | `response_verification` | R22.6 | blocking | a test class `ResponseVerification*Tests` must exist and pass | real check since WP9 (2026-10-22): `ResponseVerificationTests`, `ResponseVerificationProcessTests`, `ResponseVerificationRegistryTests` (fakes only, see limits) |
-| `critical_findings` | R22.8 | blocking | `release-gate/findings-register.json` must exist, be valid, and hold no `critical` + `open` entry | NOT_IMPLEMENTED (no register) |
+| `critical_findings` | R22.8 | blocking | `release-gate/findings-register.json` must exist, be valid, and hold no `critical` + `open` entry | register present; fails only on a `critical` + `open` entry |
 | `real_corpus` | R22.2 | waivable | `forensic_validation.txt` says `AVAILABLE` and every corpus test ran and passed | NOT_RUN in CI |
 | `differential` | R22.3 | waivable | the `ForensicLab` tests (`LADFIR_LAB=1`) executed and passed | NOT_RUN in CI |
 
@@ -104,12 +103,16 @@ empty or always-green class with that name. The `minExecuted` guard in `gate-ite
 | Where | Mode | Trigger |
 |---|---|---|
 | CI, job `Build and test` of `loganalyzer-dfir-build.yml` (Windows) | Report | every pull request and push to `main` touching `loganalyzer-dfir/**` |
-| same job | Enforce | a tag `loganalyzer-v<version>`, or manual dispatch with `enforce_gate: true` (optional `gate_version`) |
+| same job | Enforce | a tag `loganalyzer-v<version>`, or manual dispatch with `enforce_gate: true` (optional `gate_version`, which must equal the product version) |
 | Owner, Windows, real corpus | Enforce | by hand, see below |
 
+**Enforce mode evaluates only the version that would be published** (`DfirInfo.ApplicationVersion`, read from the sources, exact match). A tag
+or a `gate_version` naming another version is an error before the matrix is built: a waiver signed for an older version can therefore never
+release newer code. Report mode may still evaluate another version, for inspection.
+
 The report is uploaded as the artifact `loganalyzer-release-gate`. The gate itself is tested by `release-gate/tests/Test-ReleaseGate.ps1`
-(33 assertions: PASS only with evidence, NOT_IMPLEMENTED without it, every invalid waiver refused, a fully evidenced run does reach READY,
-exit codes), which CI runs on every build.
+(PASS only with evidence, NOT_IMPLEMENTED without it, every invalid waiver refused, a fully evidenced run does reach READY,
+exit codes, the enforce-mode version check, and the two gate steps of the workflow run as written there, on a tag and on a branch), which CI runs on every build.
 
 The production consumers of what the gate checks are the CI job above and the owner's local run; both call `Invoke-ReleaseGate.ps1`.
 
@@ -118,7 +121,7 @@ The production consumers of what the gate checks are the CI job above and the ow
 ```powershell
 # PowerShell 7, .NET 10 SDK, from the repository root
 cd 02_PRODUCT/projects/workspaces/loganalyzer-dfir
-pwsh release-gate/Invoke-ReleaseGate.ps1 -Mode Enforce -Version 0.1.0-dfir `
+pwsh release-gate/Invoke-ReleaseGate.ps1 -Mode Enforce `
      -RunTests -CorpusRoot D:\corpus\VendorAgentCase -RunDifferential
 ```
 
@@ -147,23 +150,37 @@ non-empty and only waivable ids (a list containing any blocking item invalidates
 
 Signature: ECDSA P-256 / SHA-256, verified with .NET only (no external tool). It signs a canonical text built from the fields
 (schema, version, date, signer, sorted `waives`, SHA-256 of the reason), so JSON formatting and line endings cannot invalidate it, and
-changing any signed field does. The public key is `release-gate/waiver-signer-public-key.b64` (base64 SubjectPublicKeyInfo). **It does not exist
-in the repository: the owner must create it. Without it every waiver fails closed** (also when the key file is missing or is not a P-256 key).
+changing any signed field does. The public key is `release-gate/waiver-signer-public-key.b64` (base64 SubjectPublicKeyInfo). It is committed in the repository;
+whoever signs a waiver needs the matching private key, which is not in the repository. **Without the public key every waiver fails closed** (also when the key file is missing or is not a P-256 key).
 Changing that file changes who may waive; review it as such.
 
 A waiver covers only a waivable item that did not run (`NOT_RUN`). An item that ran and failed must be fixed, not waived.
 
 ```powershell
-# once: create the key pair; keep the private key OUT of the repository
+# only if you do not hold the private key that matches the committed public key; keep it OUT of the repository
 pwsh release-gate/Sign-ReleaseWaiver.ps1 -NewKeyPair -KeyDir $HOME\.loganalyzer-waiver
 copy $HOME\.loganalyzer-waiver\waiver-signer-public-key.b64 release-gate\      # commit this one
-# per release
-pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 0.1.0-dfir -Waives real_corpus,differential -Signer owner `
+# per release: the version of the release (DfirInfo.ApplicationVersion)
+pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 1.0.0 -Waives real_corpus,differential -Signer owner `
      -Reason "Real corpus not available on the release machine; differential run postponed" `
      -PrivateKeyPath $HOME\.loganalyzer-waiver\waiver-signer-private-key.pkcs8.b64
 ```
 
 Limit: the private key is an unencrypted file; its protection is the owner's. A leaked key allows forged waivers (only of the two waivable items).
+
+### Version 1.0.0
+
+The product version is 1.0.0 (`DfirInfo.ApplicationVersion` and `Directory.Build.props`; a test keeps them equal). There is **no waiver
+for 1.0.0**: `waivers/0.1.0-dfir.json` belongs to the demonstration version and stays as history; it does not cover 1.0.0. Until the
+evidence exists or the owner signs, the gate reports `real_corpus` and `differential` as `NOT_RUN` and an enforce run fails. To waive
+them, the owner runs (private key kept outside the repository; `-Reason` in the owner's own words), then commits
+`release-gate/waivers/1.0.0.json`:
+
+```powershell
+pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 1.0.0 -Waives real_corpus,differential -Signer owner `
+     -Reason "<real explanation, at least 20 characters>" `
+     -PrivateKeyPath $HOME\.loganalyzer-waiver\waiver-signer-private-key.pkcs8.b64
+```
 
 ## 4. Findings register (`critical_findings`)
 
@@ -182,6 +199,12 @@ the QuestPDF Community eligibility as `open` / `owner-decision`) and saved under
 2026-10-22, for the **demonstration** version (`"prepared_by"` says so). Before use in a public institution the owner reviews it again;
 an owner item may become `accepted` once decided. A file named `findings-register.draft.json` is never read by the gate
 (`release-gate/tests/Test-ReleaseGate.ps1` checks this).
+
+**Extended (2026-12-23).** The register now also has the findings of the later reviews (up to R26) and what the runs of the testers
+(T6-T19, P3), the first run on Windows 11 and the writing of version 1.1 found: 424 rows, 8 open, none critical or high, all `owner-decision`. Open are #10 Authenticode, #21 legacy trees, the
+QuestPDF eligibility, `R18C-9` (the environment of the signing secrets, `loganalyzer-release`, is asked for by the workflow and must still be made and protected by the owner), `R18C-11` (the licence check is public and a licence
+cannot be withdrawn) and three known limits (`R16A-M2-R`, `R17A-6`, `T11-27`) that wait for the owner to accept them. The offline
+licence key is resolved.
 
 ## 5. Synthetic corpus (decision 7)
 

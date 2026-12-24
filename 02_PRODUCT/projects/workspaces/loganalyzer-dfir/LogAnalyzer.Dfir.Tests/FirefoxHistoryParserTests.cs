@@ -69,6 +69,9 @@ public sealed class FirefoxHistoryParserTests : IDisposable
         c.close(); shutil.rmtree(d)
         """;
 
+    /// <summary>What the parser keeps of a text: the whole of it up to 2,048 characters, then the mark of a cut.</summary>
+    private static string Kept(string s) => s.Length <= 2048 ? s : s[..2048] + "… (tăiat)";
+
     [DifferentialFact("firefoxPlaces")]
     public void Real_places_match_python_sqlite3()
     {
@@ -85,14 +88,14 @@ public sealed class FirefoxHistoryParserTests : IDisposable
         {
             var e = Assert.Single(sink.Events, x => x.Locator == $"moz_historyvisits.id={v[1]}");
             Assert.Equal(v[2], e.Time.Raw);
-            Assert.Equal(v[3], e.Fields["Url"]);
+            Assert.Equal(Kept(v[3]), e.Fields["Url"]);
         }
         Assert.Equal(refDownloads.Count, sink.Events.Count(e => e.Source == "BrowserDownload"));
         foreach (var d in refDownloads)
         {
             var e = Assert.Single(sink.Events, x => x.Locator == $"moz_annos.id={d[1]}");
             Assert.Equal(d[2], e.Time.Raw);
-            Assert.Equal(d[3], e.Fields["DestinationUri"]);
+            Assert.Equal(Kept(d[3]), e.Fields["DestinationUri"]);
         }
     }
 }

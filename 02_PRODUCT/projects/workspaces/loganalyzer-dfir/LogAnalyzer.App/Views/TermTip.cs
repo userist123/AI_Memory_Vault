@@ -72,8 +72,7 @@ namespace LogAnalyzer.UI.Views
         public HelpButton()
         {
             Content = "?";
-            MinWidth = 22; Padding = new Thickness(6, 0, 6, 0); Margin = new Thickness(6, 0, 0, 0);
-            VerticalAlignment = VerticalAlignment.Center;
+            SetResourceReference(StyleProperty, "HelpButtonStyle");   // round, 26 px (Themes/Components/Buttons.xaml)
             Focusable = true;
             Click += (_, _) => OpenGlossary(Term);
         }

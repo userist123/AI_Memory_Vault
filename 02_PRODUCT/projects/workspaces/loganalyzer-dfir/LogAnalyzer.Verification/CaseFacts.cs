@@ -9,7 +9,13 @@ namespace LogAnalyzer.Verification;
 
 /// <summary>One row of Analysis/timeline.csv, read back from disk (never produced by calling a parser).</summary>
 public sealed record TimelineRow(DateTimeOffset? Time, string TimeSemantics, string Source, string EventId, string Path, string Process,
-                                 string Summary, string EvidenceId, string Locator, string TimeRaw);
+                                 string Summary, string EvidenceId, string Locator, string TimeRaw)
+{
+    /// <summary>The computer and the account the row names, and the doubt about its time; empty when the source writes none.</summary>
+    public string Host { get; init; } = "";
+    public string User { get; init; } = "";
+    public string TimeUncertainty { get; init; } = "";
+}
 
 /// <summary>The graph's entities and relationships as read from Analysis/graph.json.</summary>
 public sealed class GraphFacts
@@ -32,6 +38,9 @@ public sealed class CaseFacts
     public List<TimelineRow>? Timeline { get; set; }
     public Dictionary<(string, string), List<TimelineRow>> RowsByRef { get; } = [];
     public ILookup<string, TimelineRow> RowsByEvidence { get; set; } = Array.Empty<TimelineRow>().ToLookup(r => r.EvidenceId);
+    private CaseStations? _stations;
+    /// <summary>The computer each cited record is from (<see cref="CaseStations"/>); read when a finding with two sources asks for it.</summary>
+    public CaseStations Stations => _stations ??= new CaseStations(Case.Info, Evidence, Timeline ?? []);
     public GraphFacts? Graph { get; set; }
     public DependencyIndex? Dependencies { get; set; }
     /// <summary>Evidence id → parser ids that produced rows (from Analysis/parsing.json); null when the file is absent.</summary>
@@ -65,7 +74,7 @@ public sealed class CaseFacts
         if (File.Exists(fp))
             try { f.FindingsFile = FindingsFile.Read(fp); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
-            { f.Notes.Add("findings.json nu a putut fi citit: " + ex.Message); }
+            { f.Notes.Add("findings.json nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
 
         // timeline.csv
         var tp = f.AnalysisPath("timeline.csv");
@@ -73,7 +82,7 @@ public sealed class CaseFacts
         if (File.Exists(tp))
             try { f.Timeline = ReadTimeline(tp); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-            { f.Notes.Add("timeline.csv nu a putut fi citit: " + ex.Message); }
+            { f.Notes.Add("timeline.csv nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
         if (f.Timeline is not null)
         {
             foreach (var r in f.Timeline)
@@ -90,7 +99,7 @@ public sealed class CaseFacts
         if (File.Exists(gp))
             try { f.Graph = ReadGraph(gp); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
-            { f.Notes.Add("graph.json nu a putut fi citit: " + ex.Message); }
+            { f.Notes.Add("graph.json nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
 
         // dependencies.json
         var dp = f.AnalysisPath("dependencies.json");
@@ -98,7 +107,7 @@ public sealed class CaseFacts
         if (File.Exists(dp))
             try { f.Dependencies = DependencyIndex.Read(dp); }
             catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
-            { f.Notes.Add("dependencies.json nu a putut fi citit: " + ex.Message); }
+            { f.Notes.Add("dependencies.json nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
 
         // parsing.json: which parser produced rows for which evidence
         var pp = f.AnalysisPath("parsing.json");
@@ -106,7 +115,7 @@ public sealed class CaseFacts
         if (File.Exists(pp))
             try { f.ParsersByEvidence = ReadParsers(pp); }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-            { f.Notes.Add("parsing.json nu a putut fi citit: " + ex.Message); }
+            { f.Notes.Add("parsing.json nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
 
         // invalidations.json (written by the re-check) and integrity_recheck.json
         var ip = f.AnalysisPath("invalidations.json");
@@ -122,7 +131,7 @@ public sealed class CaseFacts
             }
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
-        { f.Notes.Add("invalidations.json nu a putut fi citit: " + ex.Message); }
+        { f.Notes.Add("invalidations.json nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
         var rp = f.AnalysisPath("integrity_recheck.json");
         Input("Analysis/integrity_recheck.json", File.Exists(rp));
         if (File.Exists(rp))
@@ -137,7 +146,7 @@ public sealed class CaseFacts
                     }
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-            { f.Notes.Add("integrity_recheck.json nu a putut fi citit: " + ex.Message); }
+            { f.Notes.Add("integrity_recheck.json nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
 
         // This run's own hash check of the evidence the findings rest on (independent of whether a re-check ran).
         if (o.RehashEvidence)
@@ -154,7 +163,7 @@ public sealed class CaseFacts
                     if (!string.Equals(actual, e.Sha256, StringComparison.OrdinalIgnoreCase)) f.BrokenEvidence.TryAdd(id, "proba este MODIFICATĂ (SHA-256 diferit de cel de la achiziție)");
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                { f.Notes.Add($"proba {id} nu a putut fi recitită pentru verificarea hash-ului: {ex.Message}"); }
+                { f.Notes.Add($"proba {id} nu a putut fi recitită pentru verificarea hash-ului: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}"); }
             }
 
         // policy_timeline.json (WP15b): only its manipulated-time windows are used here
@@ -171,7 +180,7 @@ public sealed class CaseFacts
                             f.ManipulatedWindows.Add(new ManipulatedWindowFact(a, b, Str(w, "Kind"), Str(w, "Description")));
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-            { f.Notes.Add("policy_timeline.json nu a putut fi citit: " + ex.Message); }
+            { f.Notes.Add("policy_timeline.json nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
 
         // AI analysis, when one was run
         var ap = f.AnalysisPath("ai_reasoning.json");
@@ -179,7 +188,7 @@ public sealed class CaseFacts
         if (File.Exists(ap))
             try { f.AiReasoning = JsonDocument.Parse(File.ReadAllText(ap)); }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-            { f.Notes.Add("ai_reasoning.json nu a putut fi citit: " + ex.Message); }
+            { f.Notes.Add("ai_reasoning.json nu a putut fi citit: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex)); }
         return f;
     }
 
@@ -197,7 +206,8 @@ public sealed class CaseFacts
         {
             string G(string k) => d.TryGetValue(k, out var v) ? v : "";
             DateTimeOffset? t = DateTimeOffset.TryParse(G("TimeUtc"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed) ? parsed : null;
-            rows.Add(new TimelineRow(t, G("TimeSemantics"), G("Source"), G("EventId"), G("Path"), G("Process"), G("Summary"), G("EvidenceId"), G("Locator"), G("TimeRaw")));
+            rows.Add(new TimelineRow(t, G("TimeSemantics"), G("Source"), G("EventId"), G("Path"), G("Process"), G("Summary"), G("EvidenceId"), G("Locator"), G("TimeRaw"))
+                { Host = G("Host"), User = G("User"), TimeUncertainty = G("TimeUncertainty") });
         }
         return rows;
     }

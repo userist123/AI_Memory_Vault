@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Analysis;
 
@@ -55,7 +56,7 @@ public static class DataPack
         if (!signed) return new(false, "Semnătura pachetului NU corespunde cheii aplicației: pachetul poate fi modificat sau provine din altă sursă. Nu se instalează.");
         DataPackManifest? m;
         try { m = JsonSerializer.Deserialize<DataPackManifest>(manifestBytes, Json); }
-        catch (JsonException ex) { return new(false, "Manifestul pachetului nu poate fi citit: " + ex.Message); }
+        catch (JsonException ex) { return new(false, "Manifestul pachetului nu poate fi citit: " + ErrorText.Of(ex)); }
         if (m is null || m.Files is null || m.Files.Count == 0) return new(false, "Manifestul pachetului este gol.");
         var bad = m.Files.FirstOrDefault(f => !AllowedFiles.Contains(f.Name, StringComparer.OrdinalIgnoreCase));
         if (bad is not null) return new(false, $"Pachetul conține un fișier neașteptat („{bad.Name}”); se acceptă doar listele de detecție. Nu se instalează.");
@@ -77,12 +78,14 @@ public static class DataPack
                 if (!HashMatches(Path.Combine(InstallDir, f.Name), f.Sha256)) { problem = $"Fișierul instalat „{f.Name}” a fost modificat după instalare; se folosesc listele livrate cu aplicația."; return null; }
             return v.Manifest;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problem = "Pachetul instalat nu poate fi citit: " + ex.Message; return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problem = "Pachetul instalat nu poate fi citit: " + ErrorText.Of(ex); return null; }
     }
 
     /// <summary>Imports a pack ZIP. Nothing is changed unless every check passes.</summary>
     public static DataPackResult Import(string zipPath)
     {
+        // the pack replaces the lists the detections use: an administrator's right, checked here and not only on the button
+        if (!LogAnalyzer.Dfir.Auth.OperatorIdentity.MayEditAdministration) return new(false, LogAnalyzer.Dfir.Auth.OperatorIdentity.AdministratorOnlyMessage);
         try
         {
             using var zip = ZipFile.OpenRead(zipPath);
@@ -120,7 +123,7 @@ public static class DataPack
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            return new(false, "Pachetul nu a putut fi citit: " + ex.Message);
+            return new(false, "Pachetul nu a putut fi citit: " + ErrorText.Of(ex));
         }
     }
 

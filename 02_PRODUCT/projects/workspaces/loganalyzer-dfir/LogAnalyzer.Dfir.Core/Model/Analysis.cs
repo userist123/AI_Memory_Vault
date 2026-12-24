@@ -45,8 +45,13 @@ public sealed class TimelineEvent
 }
 
 /// <summary>A pointer from a finding to the exact evidence behind it.</summary>
-/// <remarks><see cref="Sha256"/> is the source hash at acquisition, bound by <c>ProvenanceBinder</c>.</remarks>
-public sealed record EvidenceRef(string EvidenceId, string Locator, string Description, string Sha256 = "");
+/// <remarks>
+/// <see cref="Sha256"/> is the source hash at acquisition, bound by <c>ProvenanceBinder</c>. The three trailing members (planner #11 A1) let the owner compare the report with the
+/// original on paper: <see cref="Quote"/> is the quoted raw content (at most 400 characters), <see cref="TimeSource"/> says where the time of that row comes from, and
+/// <see cref="Channel"/> is the event channel or the source kind. They are bound from the timeline row the reference points to (never invented): without that row
+/// the quote stays empty and the time source is <see cref="LogAnalyzer.Dfir.Integrity.EvidenceQuote.UnknownTimeSource"/>. A findings.json written before they existed reads back with exactly those defaults.
+/// </remarks>
+public sealed record EvidenceRef(string EvidenceId, string Locator, string Description, string Sha256 = "", string Quote = "", string TimeSource = "Necunoscut", string Channel = "");
 
 /// <summary>Finding (spec §52). Severity and confidence are deliberately separate.</summary>
 public sealed class Finding
@@ -54,13 +59,37 @@ public sealed class Finding
     public required string FindingId { get; init; }
     public required string RuleId { get; init; }
     public required string Title { get; init; }
-    public Severity Severity { get; init; }
+    private Severity _severity;
+    public Severity Severity { get => _severity; init => _severity = value; }
+
+    /// <summary>
+    /// A copy with another severity and the reason written into its limitations, so a recalibration is visible in the finding itself
+    /// (evaluation 2026-11-05: programs signed by their publisher and installed in the profile were raised as high).
+    /// </summary>
+    public Finding WithSeverity(Severity severity, string reason)
+    {
+        var copy = (Finding)MemberwiseClone();
+        copy._severity = severity;
+        copy.Limitations = [.. Limitations, reason];   // new lists: the shallow copy shares the others with the original, which the caller replaces
+        copy.AuditTrail = [.. AuditTrail, new FindingAuditEntry("severity.calibrated", "LogAnalyzer", $"{_severity} -> {severity}: {reason}", DateTimeOffset.UtcNow)];
+        return copy;
+    }
     public string Category { get; init; } = "";
     public Classification Classification { get; init; }
     public Confidence Confidence { get; set; }
     public DateTimeOffset? FirstSeenUtc { get; init; }
     public DateTimeOffset? LastSeenUtc { get; init; }
-    public string Host { get; init; } = "";
+    private string _host = "";
+    public string Host { get => _host; init => _host = value; }
+
+    /// <summary>A copy on the station its evidence is from (tester T7-1: a hive copied from another computer was reported on the one the analysis ran on).</summary>
+    public Finding WithHost(string host, string limitation = "")
+    {
+        var copy = (Finding)MemberwiseClone();
+        copy._host = host;
+        if (limitation.Length > 0) copy.Limitations = [.. Limitations, limitation];
+        return copy;
+    }
     public string User { get; init; } = "";
     public string Process { get; init; } = "";
     public int? Pid { get; init; }
@@ -98,6 +127,14 @@ public sealed class Finding
     public string SummaryKey { get; set; } = "";
     public string HumanSummary { get; set; } = "";
     public string TechnicalSummary { get; set; } = "";
+    /// <summary>
+    /// What was done, in plain words, without the subject and the time (owner 2026-11-06: no event codes, no technical terms): „a introdus stick-ul
+    /// «SanDisk Cruzer Blade» și a scris pe el «Plan.docx»”. A text that starts with a capital letter is a whole clause with its own subject („Windows a…”).
+    /// "" = the rule does not tell its own story yet; <see cref="Plain"/> then says the title without technical words.
+    /// </summary>
+    public string PlainWhat { get; init; } = "";
+    /// <summary>The whole sentence a non-specialist reads first: when, on which computer, who (the person from the users register, else the account), what. Set by the finding contract.</summary>
+    public string Plain { get; set; } = "";
     /// <summary>Air-gap integrity detail (WP14a): channel, authorised?, observed, when, who, object, classification, transfer direction, destination, evidence. Null for every other finding.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public AirGapDetail? AirGap { get; set; }
     /// <summary>Combined-sequence detail (WP14b): the ordered steps, observed or not, with time, account, object, source and the findings each step comes from. Null for every other finding.</summary>
@@ -128,7 +165,14 @@ public sealed record SequenceStepInfo(int Order, string Name, bool Observed, Dat
 public sealed record SequenceDetail(string Window, string Link, IReadOnlyList<SequenceStepInfo> Steps);
 
 /// <summary>Evidence gap (spec §48, §67). "Not available" never means "did not happen".</summary>
-public sealed record EvidenceGap(string Artifact, EvidenceStatus Status, string Reason, string Impact, string AlternativeSource, string Recoverability, string Notes = "");
+public sealed record EvidenceGap(string Artifact, EvidenceStatus Status, string Reason, string Impact, string AlternativeSource, string Recoverability, string Notes = "")
+{
+    /// <summary>
+    /// A note about how a source was read, when nothing is missing because of it (the fast engine stopped and Windows read the rest of the log): it is said once
+    /// and never counted among the missing sources.
+    /// </summary>
+    [JsonIgnore] public bool IsNote => Status == EvidenceStatus.Success;
+}
 
 /// <summary>Outcome of one parser over one evidence item (spec §75). Exceptions become FAILED, never EMPTY.</summary>
 public sealed class ParseResult
@@ -139,7 +183,10 @@ public sealed class ParseResult
     /// <summary>Parser maturity at the time of the run (VALIDATED / TESTED / EXPERIMENTAL), from its descriptor.</summary>
     public string ParserStatus { get; set; } = "";
     public EvidenceStatus Status { get; set; }
+    /// <summary>What went wrong, in words for a person.</summary>
     public string Error { get; set; } = "";
+    /// <summary>The type of the error that ended the reading (InvalidDataException = the file is damaged), for support and for the tests; empty when no error ended it.</summary>
+    public string ErrorType { get; set; } = "";
     public int Records { get; set; }
     public int MalformedRecords { get; set; }
     public List<EvidenceGap> Gaps { get; } = [];
@@ -152,11 +199,14 @@ public sealed class ParseResult
     public string SourceSha256After { get; set; } = "";
     /// <summary>Format recognised from content (<c>EvidenceFingerprint</c>), e.g. "evtx", "regf", "ese".</summary>
     public string SourceFingerprint { get; set; } = "";
+    /// <summary>Which reader read the file, in words for a person, when the parser has more than one (event logs: the engine of the package or Windows); empty = one reader only.</summary>
+    public string Reader { get; set; } = "";
 
     public ParseResult Finish()
     {
         if (Status is EvidenceStatus.Failed or EvidenceStatus.NotAvailable or EvidenceStatus.SkippedByDesign) return this;
-        Status = Records == 0 ? EvidenceStatus.Empty : MalformedRecords > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
+        // records that could not be read are not „no records”: a file where none could be read is partial, never empty
+        Status = MalformedRecords > 0 ? EvidenceStatus.Partial : Records == 0 ? EvidenceStatus.Empty : EvidenceStatus.Success;
         return this;
     }
 }

@@ -1,0 +1,83 @@
+title: SQL Server a pornit linia de comandă, PowerShell sau comanda „net” (Security 4688)
+id: 7f9418a7-4a92-51f4-b73a-8c8118409da0
+status: experimental
+description: 'Ce s-a văzut: procesul SQL Server a pornit cmd, PowerShell sau comanda „net” (maparea unui folder partajat de pe un server numit nu se socotește), de obicei prin xp_cmdshell, fără o comandă de recunoaștere cunoscută în textul comenzii. Joburile și întreținerea fac adesea același lucru. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Security 4688; programul și părintele lui se văd și fără auditul liniei de comandă (părintele de la Windows 10), dar condițiile pe textul comenzii cer acest audit.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  srv:
+    ParentProcessName|endswith:
+      - '\sqlservr.exe'
+  cmd:
+    NewProcessName|endswith:
+      - '\cmd.exe'
+  ps:
+    NewProcessName|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
+  net:
+    NewProcessName|endswith:
+      - '\net.exe'
+      - '\net1.exe'
+  mapping:
+    CommandLine|re: '(?i)(^|[\s"\\/])net1?(\.exe)?"?\s+use\s+(([a-z]:|\*)\s+)?"?\\\\(?![0-9.]+\\)[^\\\s"]+(\\[^\\\s"$]+)+"?(\s+/persistent:(yes|no))?\s*$'
+  words:
+    CommandLine|re: '(?i)((^|[\s"''&|(;,=@<>\\/^]|/[ckr])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat)(\.exe)?([\s"''&|<>();,=^]|/(\?|[a-z]+)(?![a-z0-9_.\\-])|\.(?![^\s"''&|<>)])|$)|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?[\s,;=]+"?(users?|groups?|localgroups?|view|accounts|sessions?)\b|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?\s+use\s+[^&|<>]*\\\\[^\\\s"]+\\([a-z]|admin|ipc)\$)'
+  condition: event and (srv and (cmd or ps or (net and not mapping)) and not words)
+falsepositives:
+  - 'Sarcini de întreținere care mută sau șterg fișiere de backup.'
+  - 'Joburi ale bazei de date care rulează scripturi PowerShell.'
+level: medium
+tags:
+  - attack.t1059.003
+  - attack.t1059.001
+---
+title: SQL Server a pornit linia de comandă, PowerShell sau comanda „net” (Sysmon 1)
+id: c24d2929-5214-574d-bd3e-baee1a236ef6
+status: experimental
+description: 'Ce s-a văzut: procesul SQL Server a pornit cmd, PowerShell sau comanda „net” (maparea unui folder partajat de pe un server numit nu se socotește), de obicei prin xp_cmdshell, fără o comandă de recunoaștere cunoscută în textul comenzii. Joburile și întreținerea fac adesea același lucru. Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  srv:
+    ParentImage|endswith:
+      - '\sqlservr.exe'
+  cmd:
+    - Image|endswith:
+        - '\cmd.exe'
+    - OriginalFileName:
+        - 'Cmd.Exe'
+  ps:
+    - Image|endswith:
+        - '\powershell.exe'
+        - '\pwsh.exe'
+    - OriginalFileName:
+        - 'PowerShell.EXE'
+        - 'pwsh.dll'
+  net:
+    - Image|endswith:
+        - '\net.exe'
+        - '\net1.exe'
+    - OriginalFileName:
+        - 'net.exe'
+        - 'net1.exe'
+  mapping:
+    CommandLine|re: '(?i)(^|[\s"\\/])net1?(\.exe)?"?\s+use\s+(([a-z]:|\*)\s+)?"?\\\\(?![0-9.]+\\)[^\\\s"]+(\\[^\\\s"$]+)+"?(\s+/persistent:(yes|no))?\s*$'
+  words:
+    CommandLine|re: '(?i)((^|[\s"''&|(;,=@<>\\/^]|/[ckr])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat)(\.exe)?([\s"''&|<>();,=^]|/(\?|[a-z]+)(?![a-z0-9_.\\-])|\.(?![^\s"''&|<>)])|$)|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?[\s,;=]+"?(users?|groups?|localgroups?|view|accounts|sessions?)\b|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?\s+use\s+[^&|<>]*\\\\[^\\\s"]+\\([a-z]|admin|ipc)\$)'
+  condition: event and (srv and (cmd or ps or (net and not mapping)) and not words)
+falsepositives:
+  - 'Sarcini de întreținere care mută sau șterg fișiere de backup.'
+  - 'Joburi ale bazei de date care rulează scripturi PowerShell.'
+level: medium
+tags:
+  - attack.t1059.003
+  - attack.t1059.001

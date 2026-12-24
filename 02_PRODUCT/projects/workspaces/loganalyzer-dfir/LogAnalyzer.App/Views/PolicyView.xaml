@@ -9,7 +9,10 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis"/>
         <local:PolicySettingOneLineConverter x:Key="SettingOneLine"/>
-        <!-- the operator and the two file/folder buttons: one definition, shown in the toolbar (Expert) or under "Avansat" (Simplu); each use gets its own copy -->
+        <local:PolicyPlanTitleConverter x:Key="PlanTitle"/>
+        <local:PolicyAssessedConverter x:Key="Assessed"/>
+        <ctrl:WidthThresholdConverter x:Key="WidthAt"/>
+        <!-- the operator and the two file/folder buttons, under "Avansat": the one button to open is the next step -->
         <WrapPanel x:Key="PolicyOpenTools" x:Shared="False" VerticalAlignment="Center">
             <TextBlock Text="Operator:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <TextBlock Text="{Binding Operator}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,16,0"/>
@@ -24,29 +27,83 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
-            <TextBlock Text="Politici" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-            <TextBlock FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
+            <TextBlock Style="{StaticResource PageTitleStyle}" Text="Politici"/>
+            <TextBlock Style="{StaticResource PageLeadStyle}"
                        Text="Importați, aprobați și aplicați politici de securitate Windows, cu verificare după aplicare."/>
-            <TextBlock FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"
-                       Text="Stări: CIORNĂ (DRAFT) → VALIDATĂ (VALIDATED) → TESTATĂ (TESTED) → APROBATĂ (APPROVED) → APLICATĂ (DEPLOYED) → VERIFICATĂ (VERIFIED). Aprobarea se face din alt cont Windows (fără auto-aprobare); aplicarea doar după confirmarea planului exact; fiecare modificare este re-citită și jurnalizată.">
-                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+            <TextBlock
+                       Text="Stări: Ciornă → Validată → Testată → Aprobată → Aplicată → Verificată. Aprobarea o face alt administrator al aplicației, în același cont Windows (fără auto-aprobare); cine aprobă nu aplică; aplicarea doar după confirmarea planului exact; fiecare modificare este re-citită și jurnalizată.">
+                <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource PageLeadStyle}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
             </TextBlock>
-            <StackPanel Visibility="{Binding NothingOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Border Style="{StaticResource PageRuleStyle}"/>
+            <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,8,0,0">
+                <StackPanel>
+                <!-- the next step, in words, with one button (owner 2026-10-11) -->
+                <DockPanel Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Content="{Binding NextStep.Button}" Command="{Binding DoNextStepCommand}" Style="{StaticResource AccentButtonStyle}" Margin="12,0,0,0" VerticalAlignment="Center"
+                            Visibility="{Binding NextStep.CanAct, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Fă pasul următor"/>
+                    <TextBlock Text="{Binding NextStep.Text}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Expander Header="Toți pașii, manual (pentru cine cunoaște ciclul politicii)" local:SimpleLevel.HideInSimple="True" Foreground="{StaticResource TextSecondaryBrush}">
+                <WrapPanel VerticalAlignment="Center" Margin="0,6,0,0">
+                    <Button Content="1. Înregistrează" Command="{Binding RegisterCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="2. Validează" Command="{Binding ValidateCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="3. Rulare de probă" Command="{Binding DryRunCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
+                    <Button Content="4. Aprobă" Command="{Binding ApproveCommand}" IsEnabled="{Binding PlanIsForOpened}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
+                    <Button Content="Calculează planul" Command="{Binding ComputePlanCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="Aplică planul…" Command="{Binding ApplyPlanCommand}" IsEnabled="{Binding CanApply}" Margin="0,0,6,0"/>
+                    <TextBlock Text="{Binding ApplyBlockedReason}" TextWrapping="Wrap" MaxWidth="420" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0" AutomationProperties.HelpText="De ce nu se poate aplica planul"/>
+                    <Button Content="Anulează ultima aplicare…" Command="{Binding RollbackLastCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="Folder probe" Command="{Binding OpenEvidenceFolderCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
+                    <Button Content="Conformitate față de politică" Command="{Binding AssessAgainstPolicyCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                    <Button Content="Conformitate față de benchmark…" Command="{Binding AssessAgainstBenchmarkCommand}" Style="{StaticResource OutlineButtonStyle}"/>
+                </WrapPanel>
+                </Expander>
+                <TextBlock Text="{Binding ApprovalLine}" Visibility="{Binding HasApprovalLine, Converter={StaticResource BoolToVis}}" TextWrapping="Wrap"
+                           Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" AutomationProperties.HelpText="Cine a aprobat politica"/>
+                <TextBlock Text="{Binding ConformityLine}" Visibility="{Binding HasConformity, Converter={StaticResource BoolToVis}}" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0" AutomationProperties.HelpText="Rezultatul verificării stației" AutomationProperties.LiveSetting="Polite"/>
+                <Button Content="Anulează ultima aplicare…" Command="{Binding RollbackLastCommand}" Visibility="{Binding CanUndo, Converter={StaticResource BoolToVis}}"
+                        Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                <DockPanel Margin="0,6,0,0" Visibility="{Binding ShowApprovalReason, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="Justificare aprobare:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding ApprovalReason, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Justificare aprobare"/>
+                </DockPanel>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="{Binding WaitingLine}" Visibility="{Binding HasWaiting, Converter={StaticResource BooleanToVisibilityConverter}}" TextWrapping="Wrap"
+                       FontWeight="SemiBold" Foreground="{StaticResource EvidenceAccentBrush}" Margin="0,4,0,0" AutomationProperties.HelpText="Politici care așteaptă aprobare"/>
+            <StackPanel Visibility="{Binding NothingOpenAndLibraryEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <ctrl:EmptyStateCard What="{x:Static vmx:EmptyStates.PolicyWhat}" Why="{x:Static vmx:EmptyStates.PolicyWhy}" Step="{x:Static vmx:EmptyStates.PolicyStep}"/>
+            </StackPanel>
+            <!-- 2026-10-23: policies registered earlier (an import before a restart) are listed, so a beginner sees the import was kept -->
+            <StackPanel Margin="0,8,0,0" Visibility="{Binding HasLibrary, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.Name="Politici din bibliotecă">
+                <TextBlock Text="Politici din bibliotecă" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                <TextBlock Text="{Binding LibraryNote}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,4"/>
+                <ItemsControl ItemsSource="{Binding Library}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,2,0,2">
+                                <Button DockPanel.Dock="Right" Content="Deschide" Command="{Binding DataContext.OpenLibraryEntryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" Style="{StaticResource OutlineButtonStyle}" Margin="12,0,0,0" AutomationProperties.Name="Deschide politica din bibliotecă"/>
+                                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </StackPanel>
 
         <Border Grid.Row="1" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,8">
             <StackPanel>
                 
-                <ContentControl Content="{StaticResource PolicyOpenTools}" local:SimpleLevel.HideInSimple="True" IsTabStop="False"/>
                 <TextBlock Text="{Binding PolicyInfo}" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold" Margin="0,8,0,0" TextWrapping="Wrap"/>
                 <Expander Header="Avansat" IsExpanded="False" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0" AutomationProperties.Name="Avansat: depozitul de politici">
                     <StackPanel>
-                    <ContentControl Content="{StaticResource PolicyOpenTools}" local:SimpleLevel.OnlyInSimple="True" IsTabStop="False" Margin="0,6,0,0"/>
+                    <ContentControl Content="{StaticResource PolicyOpenTools}" IsTabStop="False" Margin="0,6,0,0"/>
                     <WrapPanel Margin="0,6,0,0">
                         <TextBlock Text="Depozit politici:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox AutomationProperties.Name="Depozit politici" Text="{Binding StoreRoot, UpdateSourceTrigger=LostFocus}" Width="360"/>
@@ -56,41 +113,36 @@
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="2" Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,12">
-            <StackPanel>
-            <!-- the next step, in words, with one button (owner 2026-10-11) -->
-            <DockPanel Margin="0,0,0,8">
-                <Button DockPanel.Dock="Right" Content="{Binding NextStep.Button}" Command="{Binding DoNextStepCommand}" Style="{StaticResource AccentButtonStyle}" Margin="12,0,0,0" VerticalAlignment="Center"
-                        Visibility="{Binding NextStep.CanAct, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Fă pasul următor"/>
-                <TextBlock Text="{Binding NextStep.Text}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-            </DockPanel>
-            <Expander Header="Toți pașii, manual (pentru cine cunoaște ciclul politicii)" local:SimpleLevel.HideInSimple="True" Foreground="{StaticResource TextSecondaryBrush}">
-            <WrapPanel VerticalAlignment="Center" Margin="0,6,0,0">
-                <Button Content="1. Înregistrează" Command="{Binding RegisterCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                <Button Content="2. Validează" Command="{Binding ValidateCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                <Button Content="3. Rulare de probă" Command="{Binding DryRunCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
-                <Button Content="4. Aprobă" Command="{Binding ApproveCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
-                <Button Content="Calculează planul" Command="{Binding ComputePlanCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                <Button Content="Aplică planul…" Command="{Binding ApplyPlanCommand}" Style="{StaticResource AccentButtonStyle}" Margin="0,0,6,0"/>
-                <Button Content="Rollback ultima execuție…" Command="{Binding RollbackLastCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                <Button Content="Folder probe" Command="{Binding OpenEvidenceFolderCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,16,0"/>
-                <Button Content="Conformitate față de politică" Command="{Binding AssessAgainstPolicyCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                <Button Content="Conformitate față de benchmark…" Command="{Binding AssessAgainstBenchmarkCommand}" Style="{StaticResource OutlineButtonStyle}"/>
-            </WrapPanel>
-            </Expander>
-            <DockPanel Margin="0,6,0,0">
-                <TextBlock Text="Justificare aprobare:" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBox Text="{Binding ApprovalReason, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Justificare aprobare"/>
-            </DockPanel>
-            </StackPanel>
-        </Border>
-
-        <TabControl x:Name="PolicyTabs" Grid.Row="3" ctrl:PageFill.MinHeight="360" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
+        <TabControl x:Name="PolicyTabs" Grid.Row="3" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}">
+            <!-- T12-15: on a narrow page (1366 px at 125 %) the explanation stands under the plan, so that the plan has its columns; the tabs then ask for more height and the page scrolls -->
+            <TabControl.Style>
+                <Style TargetType="TabControl" BasedOn="{StaticResource {x:Type TabControl}}">
+                    <Setter Property="ctrl:PageFill.MinHeight" Value="360"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1100}" Value="Visible"><Setter Property="ctrl:PageFill.MinHeight" Value="560"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TabControl.Style>
             <TabItem Header="Plan (curent / dorit / diferență)" Style="{StaticResource InspectorTabItemStyle}">
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" Text="{Binding PlanSummary}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8"/>
                     <!-- owner 2026-10-12: „ce face fiecare politică în parte": list + explanation panel, as on Control stație -->
-                    <Border DockPanel.Dock="Right" Width="420" Margin="8,0,0,0" Padding="12" Background="{StaticResource CanvasBrush}" CornerRadius="6">
+                    <Border Padding="12" Background="{StaticResource CanvasBrush}" CornerRadius="6">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="DockPanel.Dock" Value="Right"/>
+                                <Setter Property="Width" Value="420"/>
+                                <Setter Property="Margin" Value="8,0,0,0"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource WidthAt}, ConverterParameter=&lt;1100}" Value="Visible">
+                                        <Setter Property="DockPanel.Dock" Value="Bottom"/>
+                                        <Setter Property="Width" Value="Auto"/>
+                                        <Setter Property="MaxHeight" Value="200"/>
+                                        <Setter Property="Margin" Value="8,0,8,8"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
                                 <TextBlock Text="Dați clic pe un rând ca să vedeți, pe înțeles, ce face setarea." Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
@@ -106,6 +158,19 @@
                                     <TextBlock Text="Valoarea recomandată" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
                                     <TextBlock Text="{Binding Recommended}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
                                     <TextBlock Text="{Binding Required}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="Ce ar putea să nu mai meargă (din politică)" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
+                                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="{Binding DataContext.SelectedPlanRow.Impact, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DataContext.SelectedPlanRow.Impact, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="">
+                                                        <Setter Property="Text" Value="Politica nu spune."/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <TextBlock Text="Ce înseamnă valoarea de acum" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
                                     <TextBlock Text="{Binding CurrentMeaning}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
                                     <TextBlock Text="Unde se setează" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"/>
@@ -118,70 +183,95 @@
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
-                    <DataGrid ItemsSource="{Binding PlanRows}" SelectedItem="{Binding SelectedPlanRow}" SelectionMode="Single" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                    <Grid Margin="8">
+                        <DataGrid AutomationProperties.Name="Planul: setările politicii" ItemsSource="{Binding PlanRows}" SelectedItem="{Binding SelectedPlanRow}" SelectionMode="Single" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
                         <DataGrid.RowStyle>
                             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                                 <Setter Property="ToolTip" Value="{Binding Setting, Converter={StaticResource SettingOneLine}}"/>
                             </Style>
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Control" Binding="{Binding ControlId}" Width="90"/>
-                            <DataGridTextColumn Header="Titlu" Binding="{Binding Title}" Width="2*">
+                            <DataGridTemplateColumn Header="Titlu" SortMemberPath="Title" Width="3*" MinWidth="140">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel ToolTip="{Binding Setting.Display}">
+                                            <TextBlock Text="{Binding Converter={StaticResource PlanTitle}}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Setting.Display}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Curent" Binding="{Binding Current.Display}" Width="1.3*" MinWidth="90">
                                 <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="Setare" Binding="{Binding Setting.Display}" Width="2*"/>
-                            <DataGridTextColumn Header="Curent" Binding="{Binding Current.Display}" Width="1.3*"/>
-                            <DataGridTextColumn Header="Dorit" Binding="{Binding Desired}" Width="1.3*"/>
-                            <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="105"/>
-                            <DataGridTextColumn Header="Acțiune" Binding="{Binding Action}" Width="75"/>
-                            <DataGridTextColumn Header="Motiv / impact" Binding="{Binding Reason}" Width="3*">
+                            <DataGridTextColumn Header="Dorit" Binding="{Binding Desired}" Width="1.3*" MinWidth="70" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Stare" Binding="{Binding StateText}" Width="105" MinWidth="105" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Acțiune" Binding="{Binding ActionText}" Width="80" MinWidth="80" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Motiv / impact" Binding="{Binding Reason}" Width="3*" MinWidth="130">
                                 <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
                         </DataGrid.Columns>
                     </DataGrid>
+                        <TextBlock Style="{StaticResource EmptyTableHintStyle}" Tag="{Binding PlanRows.Count}" TextWrapping="Wrap" Text="Nu există încă un plan. Deschideți o politică; aici apare, pe rând, ce este acum pe stație și ce cere politica."/>
+                    </Grid>
                 </DockPanel>
             </TabItem>
             <TabItem Header="Rezultatul execuției" Style="{StaticResource InspectorTabItemStyle}">
-                <DataGrid Margin="8" ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                <Grid Margin="8">
+                    <DataGrid AutomationProperties.Name="Rezultatul execuției" ItemsSource="{Binding Results}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Control" Binding="{Binding ControlId}" Width="90"/>
-                        <DataGridTextColumn Header="Setare" Binding="{Binding Setting}" Width="3*"/>
-                        <DataGridTextColumn Header="Rezultat" Binding="{Binding Outcome}" Width="110"/>
-                        <DataGridTextColumn Header="Înainte" Binding="{Binding Before.Display}" Width="1.3*"/>
-                        <DataGridTextColumn Header="Acțiune" Binding="{Binding Action}" Width="1.2*"/>
-                        <DataGridTextColumn Header="După" Binding="{Binding After.Display}" Width="1.3*"/>
-                        <DataGridTextColumn Header="Detalii" Binding="{Binding Detail}" Width="3*">
+                        <DataGridTextColumn Header="Setare" Binding="{Binding Setting}" Width="3*" MinWidth="140">
+                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Rezultat" Binding="{Binding OutcomeText}" Width="150" MinWidth="150">
+                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="Înainte" Binding="{Binding Before.Display}" Width="1.3*" MinWidth="80" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Acțiune" Binding="{Binding ActionText}" Width="1.2*" MinWidth="80" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="După" Binding="{Binding After.Display}" Width="1.3*" MinWidth="60" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Detalii" Binding="{Binding Detail}" Width="3*" MinWidth="80">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
                     </DataGrid.Columns>
                 </DataGrid>
+                    <TextBlock Style="{StaticResource EmptyTableHintStyle}" Tag="{Binding Results.Count}" TextWrapping="Wrap" Text="Niciun rezultat de arătat. Aici apare, pe setări, ce s-a schimbat după ce aplicați un plan sau anulați o aplicare."/>
+                </Grid>
             </TabItem>
             <TabItem Header="Conformitate" local:SimpleLevel.HideInSimple="True" Style="{StaticResource InspectorTabItemStyle}">
-                <DataGrid Margin="8" ItemsSource="{Binding Compliance}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                <Grid Margin="8">
+                    <DataGrid AutomationProperties.Name="Conformitatea stației cu politica" ItemsSource="{Binding Compliance}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Control benchmark" Binding="{Binding BenchmarkControl}" Width="130"/>
-                        <DataGridTextColumn Header="Titlu" Binding="{Binding Title}" Width="2*"/>
-                        <DataGridTextColumn Header="Rezultat" Binding="{Binding Result}" Width="110"/>
-                        <DataGridTextColumn Header="Controale de politică" Binding="{Binding Observations.Count}" Width="80"/>
-                        <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="4*">
+                        <DataGridTextColumn Header="Control benchmark" Binding="{Binding BenchmarkControl}" Width="160" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Titlu" Binding="{Binding Title}" Width="2*" MinWidth="70" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Rezultat" Binding="{Binding Result, Converter={StaticResource Assessed}}" Width="110" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Controale de politică" Binding="{Binding Observations.Count}" Width="190" MinWidth="190" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="4*" MinWidth="70">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
                     </DataGrid.Columns>
                 </DataGrid>
+                    <TextBlock Style="{StaticResource EmptyTableHintStyle}" Tag="{Binding Compliance.Count}" TextWrapping="Wrap" Text="Nicio comparație făcută. Alegeți „Conformitate față de politică” sau „Conformitate față de benchmark…” din „Toți pașii, manual”."/>
+                </Grid>
             </TabItem>
             <TabItem Header="Neacceptate la import" local:SimpleLevel.HideInSimple="True" Style="{StaticResource InspectorTabItemStyle}">
-                <ListBox Margin="8" ItemsSource="{Binding Unsupported}" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}"/>
+                <Grid Margin="8">
+                    <ListBox AutomationProperties.Name="Elemente neacceptate la import" ItemsSource="{Binding Unsupported}" Background="Transparent" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    <TextBlock Style="{StaticResource EmptyTableHintStyle}" Tag="{Binding Unsupported.Count}" TextWrapping="Wrap" Text="Nimic în această listă. Aici apar, după deschiderea unei politici, elementele din ea pe care aplicația nu le poate prelua."/>
+                </Grid>
             </TabItem>
             <TabItem Header="Istoric ciclu de viață" local:SimpleLevel.HideInSimple="True" Style="{StaticResource InspectorTabItemStyle}">
-                <DataGrid Margin="8" ItemsSource="{Binding History}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+                <Grid Margin="8">
+                    <DataGrid AutomationProperties.Name="Istoricul politicii" ItemsSource="{Binding History}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Ora (UTC)" Binding="{Binding AtUtc, StringFormat='yyyy-MM-dd HH:mm:ss'}" Width="140"/>
-                        <DataGridTextColumn Header="Din" Binding="{Binding From}" Width="90"/>
-                        <DataGridTextColumn Header="În" Binding="{Binding To}" Width="90"/>
-                        <DataGridTextColumn Header="Cine" Binding="{Binding Operator}" Width="1.5*"/>
-                        <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="3*"/>
+                        <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime AtUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="AtUtc" Width="140" MinWidth="140" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Din" Binding="{Binding FromText}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="În" Binding="{Binding ToText}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Cine" Binding="{Binding Operator}" Width="1.5*" MinWidth="60" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="3*" MinWidth="70" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                     </DataGrid.Columns>
                 </DataGrid>
+                    <TextBlock Style="{StaticResource EmptyTableHintStyle}" Tag="{Binding History.Count}" TextWrapping="Wrap" Text="Niciun istoric de arătat. Aici apare cine a schimbat starea politicii deschise și când, după ce este înregistrată."/>
+                </Grid>
             </TabItem>
         </TabControl>
 
@@ -190,5 +280,57 @@
                          Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
             <TextBlock Text="{Binding Status}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
         </DockPanel>
+
+        <!-- master plan 6.12: offline, signed threat-intelligence packages: stage (verified on the copy) -> approve with a reason (administrator) -> rollback -->
+        <Expander Grid.Row="5" Header="Pachete de informații despre amenințări (offline, semnate)" DataContext="{Binding ThreatIntel}" Margin="0,10,0,0" Foreground="{StaticResource TextPrimaryBrush}"
+                  AutomationProperties.Name="Pachete de informații despre amenințări" Expanded="ThreatIntelExpanded">
+            <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,6,0,0">
+                <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"
+                           Text="Un pachet CERT (liste IOC, reguli YARA și Sigma) ajunge pe un mediu aprobat și este semnat pentru stație de ofițerul de securitate. Îl puneți în așteptare (se verifică semnătura, semnatarul și fiecare fișier, pe copie); un administrator îl aprobă cu un motiv și abia apoi analizele îl folosesc. Se poate reveni la o versiune aprobată anterior; o versiune veche nu se poate importa din nou."/>
+                <TextBlock Text="{Binding ActiveLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,6" AutomationProperties.HelpText="Pachetul activ"/>
+                <DockPanel Margin="0,0,0,4">
+                    <Button DockPanel.Dock="Right" Content="Pune în așteptare" Command="{Binding StageCommand}" Margin="6,0,0,0" Padding="12,4"
+                            AutomationProperties.Name="Pune pachetul în așteptare"/>
+                    <TextBox Text="{Binding SourceFolder, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Folderul pachetului"/>
+                </DockPanel>
+                <!-- lab 2026-11-08: the answer right under the button; the text itself is what a screen reader announces -->
+                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource EvidenceAccentBrush}" Margin="0,0,0,4" AutomationProperties.LiveSetting="Polite"/>
+                <ItemsControl Focusable="False" ItemsSource="{Binding CheckLines}" AutomationProperties.Name="Verificarea pachetului" Margin="0,0,0,6">
+                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" FontSize="12"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Motiv (cerut la aprobare, renunțare și revenire)" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
+                <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,6" AutomationProperties.Name="Motivul deciziei asupra pachetului"/>
+                <Grid>
+                    <DataGrid ItemsSource="{Binding StagedRows}" SelectedItem="{Binding SelectedStaged}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once" SelectionMode="Single"
+                              MaxHeight="140" AutomationProperties.Name="Pachete în așteptare">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name" Value="{Binding Id}"/></Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="În așteptare" Binding="{Binding Id}" Width="170" MinWidth="170" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Pachet" Binding="{Binding PackageId}" Width="*" MinWidth="70" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Versiune" Binding="{Binding Version}" Width="90" MinWidth="90" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Pus de" Binding="{Binding StagedBy}" Width="110" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Tag="{Binding StagedRows.Count}" Style="{StaticResource EmptyTableHintStyle}" Margin="12,36,12,6"
+                               Text="Niciun pachet în așteptare. Scrieți folderul pachetului și apăsați „Pune în așteptare”."/>
+                </Grid>
+                <WrapPanel Margin="0,6,0,6">
+                    <Button Content="Aprobă și activează" Command="{Binding ApproveCommand}" Padding="12,4" Margin="0,0,6,0" AutomationProperties.Name="Aprobă și activează pachetul ales"/>
+                    <Button Content="Renunță" Command="{Binding DiscardCommand}" Style="{StaticResource OutlineButtonStyle}" Padding="12,4" Margin="0,0,16,0" AutomationProperties.Name="Renunță la pachetul ales"/>
+                    <TextBox Text="{Binding RollbackVersion, UpdateSourceTrigger=PropertyChanged}" Width="150" Margin="0,0,6,0" AutomationProperties.Name="Pachetul și versiunea pentru revenire, de exemplu CERT-RO v3"/>
+                    <Button Content="Revino la versiunea" Command="{Binding RollbackCommand}" Style="{StaticResource OutlineButtonStyle}" Padding="12,4" AutomationProperties.Name="Revino la versiunea scrisă"/>
+                </WrapPanel>
+                <TextBlock Text="Istoricul pachetelor (înlănțuit, cel mai nou primul)" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,8,0,2"/>
+                <Grid>
+                    <ListBox ItemsSource="{Binding HistoryLines}" MaxHeight="140" AutomationProperties.Name="Istoricul pachetelor"/>
+                    <TextBlock Tag="{Binding HistoryLines.Count}" Style="{StaticResource EmptyTableHintStyle}" Margin="12,6"
+                               Text="Nicio intrare de arătat. Aici apare cine a pus, a aprobat sau a scos un pachet și când; dacă istoricul nu a putut fi citit, motivul este scris mai sus."/>
+                </Grid>
+            </StackPanel>
+            </ScrollViewer>
+        </Expander>
     </Grid>
 </UserControl>

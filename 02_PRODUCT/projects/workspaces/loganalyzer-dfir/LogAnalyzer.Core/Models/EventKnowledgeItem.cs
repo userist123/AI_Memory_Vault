@@ -14,10 +14,6 @@ namespace LogAnalyzer.Core.Models
         public List<string> Tags { get; set; } = new List<string>();
         public string MitreTTP { get; set; } = string.Empty;
 
-        // Câmpuri noi extrase din CSV
-        public string ExtendedDescription { get; set; } = string.Empty;
-        public string EventExample { get; set; } = string.Empty;
-        public string ReferenceUrl { get; set; } = string.Empty;
         public string PotentialCriticality { get; set; } = string.Empty;
     }
 }

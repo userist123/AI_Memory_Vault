@@ -41,12 +41,12 @@ public sealed class PrefetchParser : EvidenceParserBase
     public static PrefetchInfo Read(string path)
     {
         if (new FileInfo(path).Length > MaxPrefetchBytes)
-            throw new InvalidDataException($"{LogAnalyzer.Dfir.Parsing.EvidenceParserBase.TooLargeReason} (peste {MaxPrefetchBytes:N0} octeți).");
+            throw new InvalidDataException($"{LogAnalyzer.Dfir.Parsing.EvidenceParserBase.TooLargeReason} (peste {LogAnalyzer.Dfir.Language.RoText.Count(MaxPrefetchBytes, "octet", "octeți")}).");
         var raw = File.ReadAllBytes(path);
         var d = raw.Length >= 3 && raw[0] == 'M' && raw[1] == 'A' && raw[2] == 'M' ? NtCompression.DecompressMam(raw) : raw;
         if (d.Length < 0x100 || Encoding.ASCII.GetString(d, 4, 4) != "SCCA") throw new InvalidDataException("Not an SCCA prefetch file.");
         int version = BitConverter.ToInt32(d, 0);
-        if (version < 30) throw new NotSupportedException($"Prefetch version {version} is not supported (Win10+ v30/v31 only).");
+        if (version < 30) throw new NotSupportedException($"Versiunea {version} a fișierului Prefetch nu este cunoscută aplicației (se citesc versiunile 30 și 31, din Windows 10 și 11).");
 
         string exe = Encoding.Unicode.GetString(d, 16, 60).Split('\0')[0];
         uint hash = BitConverter.ToUInt32(d, 76);
@@ -95,7 +95,7 @@ public sealed class PrefetchParser : EvidenceParserBase
                 Provider = "Prefetch v" + pf.Version,
                 Process = pf.ExeName,
                 Path = exePath,
-                Summary = $"{pf.ExeName} execution recorded by Prefetch (run {(i == 0 ? "latest" : "previous #" + i)}; total run count {pf.RunCount})",
+                Summary = $"{pf.ExeName}: rulare înregistrată de Prefetch ({(i == 0 ? "ultima" : $"a {i + 1}-a de la sfârșit")}; rulări în total: {pf.RunCount})",
                 TimeSemantics = i == 0 ? "last run (prefetch)" : "previous run (prefetch)",
                 TemporalType = TemporalType.Historical,
                 Classification = Classification.Direct,

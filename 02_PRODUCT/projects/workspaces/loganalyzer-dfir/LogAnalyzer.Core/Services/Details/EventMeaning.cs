@@ -69,6 +69,7 @@ namespace LogAnalyzer.Core.Services.Details
             [4740] = "Cont blocat după prea multe parole greșite.",
             [4768] = "Tichet Kerberos TGT cerut (autentificare în domeniu).",
             [4769] = "Tichet de serviciu Kerberos cerut. Cereri RC4 (0x17) către multe servicii pot indica Kerberoasting.",
+            [4887] = "Autoritatea de certificare a emis un certificat. Un nume alternativ (SAN) cerut de solicitant poate permite autentificarea ca alt cont.",
             [4771] = "Pre-autentificare Kerberos eșuată (parolă greșită în domeniu).",
             [4776] = "Validare de credențiale NTLM.",
             [4778] = "Sesiune (RDP) reconectată.",
@@ -85,7 +86,8 @@ namespace LogAnalyzer.Core.Services.Details
             // Senior review E1: events the engines analyse (Kerberos/AD, file server, employee activity, credentials) and that had no meaning.
             [4656] = "S-a cerut acces la un obiect (fișier, folder sau cheie de registru). Arată cine a încercat să-l deschidă și cu ce drepturi; apare doar dacă auditul accesului la obiecte este pornit.",
             [4662] = "S-a făcut o operație asupra unui obiect din Active Directory. Dacă operația folosește drepturile de replicare a parolelor și contul NU este un controler de domeniu, poate fi un furt al parolelor tuturor conturilor (DCSync).",
-            [4663] = "S-a accesat un obiect (fișier, folder sau cheie de registru). AccessMask arată ce s-a făcut: citire, scriere sau ștergere. Multe ștergeri sau scrieri în scurt timp pot indica criptare (ransomware) sau distrugere de date.",
+            [4663] = "S-a folosit un drept asupra unui obiect (fișier, folder sau cheie de registru). AccessMask arată dreptul folosit: citire, scriere sau ștergere. Dreptul de ștergere (DELETE) este folosit și la redenumire sau mutare: singur, evenimentul nu dovedește că obiectul a fost șters; ștergerea o confirmă evenimentul 4660 cu același HandleId. Multe ștergeri sau scrieri în scurt timp pot indica criptare (ransomware) sau distrugere de date.",
+            [4659] = "S-a cerut deschiderea unui obiect pentru a fi șters. Este o cerere: singur, evenimentul nu dovedește că obiectul a fost șters.",
             [4739] = "Politica domeniului (parole, blocarea conturilor) a fost modificată.",
             [4742] = "Contul unui calculator din domeniu a fost modificat. O schimbare neașteptată (de exemplu nume de serviciu sau delegare) poate pregăti un atac asupra domeniului.",
             [4756] = "Membru adăugat într-un grup universal de securitate (grup valabil în toată pădurea de domenii).",
@@ -103,6 +105,63 @@ namespace LogAnalyzer.Core.Services.Details
             [5379] = "Au fost citite credențiale salvate în Windows Credential Manager. Apare și la funcționarea normală a programelor; multe citiri la rând, făcute de un program neobișnuit, pot indica furtul parolelor salvate.",
         };
 
+        // Events of the Security log only: unlike the table above, never read for another source (the same number can mean something else there).
+        private static readonly Dictionary<int, string> SecurityOnly = new()
+        {
+            [4608] = "Windows pornește (subsistemul de securitate s-a încărcat).",
+            [4610] = "Autoritatea locală de securitate (LSA) a încărcat un pachet de autentificare. Apare la pornire.",
+            [4611] = "Un proces de autentificare de încredere s-a înregistrat la autoritatea locală de securitate (LSA). Apare la pornire.",
+            [4614] = "Managerul conturilor (SAM) a încărcat un pachet de notificare, care este anunțat la schimbarea parolelor. Unul necunoscut poate fura parole.",
+            [4622] = "Autoritatea locală de securitate (LSA) a încărcat un pachet de securitate. Unul necunoscut poate fura parole.",
+            [4627] = "Lista grupurilor din care face parte contul care s-a autentificat (însoțește 4624).",
+            [4661] = "S-a cerut acces la un obiect din Active Directory sau din baza conturilor (SAM).",
+            [4673] = "A fost apelat un serviciu care cere un privilegiu. Apare des și la funcționarea normală.",
+            [4674] = "S-a încercat o operație asupra unui obiect protejat, cu un privilegiu. Apare des și la funcționarea normală.",
+            [4690] = "Un program a încercat să copieze un identificator (handle) al unui obiect deschis.",
+            [4696] = "Unui proces i s-a atribuit un jeton de securitate (identitatea cu care rulează).",
+            [4701] = "Activitate planificată dezactivată.",
+            [4703] = "Drepturile unui cont au fost activate sau dezactivate într-un proces. Apare des și la funcționarea normală.",
+            [4704] = "Unui cont i s-a dat un drept de utilizator.",
+            [4705] = "Unui cont i s-a retras un drept de utilizator.",
+            [4717] = "Unui cont i s-a dat un drept de conectare la sistem.",
+            [4718] = "Unui cont i s-a retras un drept de conectare la sistem.",
+            [4727] = "Grup global de securitate creat.",
+            [4729] = "Membru eliminat dintr-un grup global de securitate.",
+            [4731] = "Grup local de securitate creat.",
+            [4734] = "Grup local de securitate șters.",
+            [4735] = "Grup local de securitate modificat.",
+            [4737] = "Grup global de securitate modificat.",
+            [4741] = "Contul unui calculator a fost creat în domeniu.",
+            [4743] = "Contul unui calculator a fost șters din domeniu.",
+            [4757] = "Membru eliminat dintr-un grup universal de securitate.",
+            [4767] = "Cont de utilizator deblocat.",
+            [4781] = "Numele unui cont a fost schimbat.",
+            [4902] = "Windows a creat tabela politicii de audit pe utilizatori. Apare la pornire.",
+            [4904] = "S-a încercat înregistrarea unei surse de evenimente în jurnalul Security.",
+            [4905] = "S-a încercat anularea înregistrării unei surse de evenimente din jurnalul Security.",
+            [4945] = "La pornirea firewall-ului Windows a fost listată o regulă existentă.",
+            [4946] = "O regulă a fost adăugată în lista de excepții a firewall-ului Windows.",
+            [4947] = "O regulă din lista de excepții a firewall-ului Windows a fost modificată.",
+            [4948] = "O regulă din lista de excepții a firewall-ului Windows a fost ștearsă.",
+            [4957] = "Firewall-ul Windows nu a aplicat o regulă.",
+            [4985] = "S-a schimbat starea unei tranzacții (o operație pe fișiere sau pe registru).",
+            [5024] = "Serviciul firewall Windows a pornit.",
+            [5025] = "Serviciul firewall Windows a fost oprit.",
+            [5033] = "Driverul firewall-ului Windows a pornit.",
+            [5038] = "Verificarea integrității codului a găsit că amprenta unui fișier nu este cea așteptată: fișierul poate fi modificat sau discul poate avea erori.",
+            [5058] = "Operație cu un fișier care păstrează o cheie criptografică.",
+            [5059] = "Operație de mutare (export sau import) a unei chei criptografice.",
+            [5061] = "Operație criptografică.",
+            [5142] = "Un share de rețea a fost adăugat.",
+            [5143] = "Un share de rețea a fost modificat.",
+            [5144] = "Un share de rețea a fost șters.",
+            [5152] = "Windows Filtering Platform a blocat un pachet de rețea.",
+            [5154] = "Windows Filtering Platform a permis unui program sau serviciu să asculte pe un port.",
+            [5158] = "Windows Filtering Platform a permis legarea la un port local.",
+            [5159] = "Windows Filtering Platform a blocat legarea la un port local.",
+            [5447] = "Un filtru al Windows Filtering Platform (firewall) a fost schimbat.",
+        };
+
         private static readonly Dictionary<int, string> System_ = new()
         {
             [104] = "Un jurnal de evenimente a fost șters.",
@@ -112,6 +171,7 @@ namespace LogAnalyzer.Core.Services.Details
             [6005] = "Serviciul Event Log a pornit (pornire sistem).",
             [6006] = "Serviciul Event Log s-a oprit (oprire sistem).",
             [6008] = "Oprirea anterioară a sistemului a fost neașteptată.",
+            [6011] = "Numele calculatorului s-a schimbat (evenimentul arată numele vechi și pe cel nou).",
             [1074] = "Oprire/repornire inițiată de un proces sau utilizator.",
             [1100] = "Serviciul de jurnalizare a evenimentelor s-a oprit. La o oprire normală a stației este firesc; altfel, cât timp serviciul este oprit nu se înregistrează nimic.",
             [1102] = "Jurnalul Security a fost ȘTERS. Pe o stație auditată aproape întotdeauna necesită explicație.",
@@ -122,7 +182,15 @@ namespace LogAnalyzer.Core.Services.Details
         // Senior review E1: providers the engines read that none of the dictionaries above covers. Provider is matched by a fragment of its name.
         private static readonly (string Provider, int Id, string Text)[] ByProvider =
         [
-            ("Kernel-Power", 41, "Stația a repornit fără o oprire corectă (pană de curent, blocare, buton de pornire ținut apăsat). Ce rula atunci s-a întrerupt brusc."),
+            ("DNSServer", 513, "O zonă DNS a fost ștearsă."),
+            ("DNSServer", 515, "O înregistrare DNS a fost creată."),
+            ("DNSServer", 516, "O înregistrare DNS a fost ștearsă."),
+            ("DNSServer", 519, "O înregistrare DNS a fost creată prin actualizare dinamică."),
+            ("DNSServer", 520, "O înregistrare DNS a fost ștearsă prin actualizare dinamică."),
+            // the ScreenConnect (ConnectWise Control) client writes its sessions to the Application log with ID 0 and source "ScreenConnect Client (<thumbprint>)"
+            ("ScreenConnect Client", 0, "ScreenConnect (aplicație de acces de la distanță): un rând din jurnalul sesiunilor clientului, de exemplu o conectare, o deconectare, un transfer de fișiere sau o comandă executată de la distanță. Textul arată ce s-a întâmplat; cine s-a conectat nu reiese întotdeauna din el."),
+            ("Kernel-Power", 41,"Stația a repornit fără o oprire corectă (pană de curent, blocare, buton de pornire ținut apăsat). Ce rula atunci s-a întrerupt brusc."),
+            ("WindowsUpdateClient", 19, "Windows Update: o actualizare a fost instalată cu succes; titlul ei (updateTitle) arată ce a fost instalat. Ultima instalare reușită dă vârsta actualizărilor stației."),
             ("WLAN-AutoConfig", 8001, "Wi-Fi: stația s-a conectat la o rețea fără fir; evenimentul are numele rețelei (SSID), adaptorul folosit și tipul de autentificare."),
             ("WLAN-AutoConfig", 8003, "Wi-Fi: stația s-a deconectat de la o rețea fără fir (marchează sfârșitul conectării)."),
             ("WLAN-AutoConfig", 11001, "Wi-Fi: asocierea cu rețeaua fără fir a reușit; evenimentul are adaptorul, adresa fizică locală (LocalMac) și numele rețelei (SSID)."),
@@ -155,7 +223,7 @@ namespace LogAnalyzer.Core.Services.Details
 
         /// <summary>True when any of the tables above has a plain-language meaning for this event ID (for whatever provider).</summary>
         public static bool HasMeaning(int eventId) =>
-            Security.ContainsKey(eventId) || System_.ContainsKey(eventId) || Other.ContainsKey(eventId) ||
+            Security.ContainsKey(eventId) || SecurityOnly.ContainsKey(eventId) || System_.ContainsKey(eventId) || Other.ContainsKey(eventId) ||
             ByProvider.Any(p => p.Id == eventId) || EntraSignInCodes.ContainsKey(eventId);
 
         private static readonly Dictionary<int, string> Other = new()
@@ -165,6 +233,8 @@ namespace LogAnalyzer.Core.Services.Details
             [1116] = "Microsoft Defender a detectat malware.",
             [1117] = "Microsoft Defender a acționat împotriva malware-ului.",
             [5001] = "Protecția în timp real a Microsoft Defender a fost DEZACTIVATĂ.",
+            [5010] = "Căutarea programelor spion și a programelor nedorite de către Microsoft Defender a fost DEZACTIVATĂ.",
+            [5012] = "Căutarea virușilor de către Microsoft Defender a fost DEZACTIVATĂ.",
             [5007] = "Configurația Microsoft Defender a fost modificată (verificați excluderile).",
             [1] = "Sysmon: proces creat (cu hash și linie de comandă).",
             [3] = "Sysmon: conexiune de rețea inițiată de un proces.",
@@ -185,7 +255,9 @@ namespace LogAnalyzer.Core.Services.Details
         {
             string? text = null;
             if (provider.Contains("Security-Auditing", StringComparison.OrdinalIgnoreCase) || provider.Equals("Security", StringComparison.OrdinalIgnoreCase))
-                Security.TryGetValue(eventId, out text);
+            {
+                if (!Security.TryGetValue(eventId, out text)) SecurityOnly.TryGetValue(eventId, out text);
+            }
             else if (provider.Contains("Eventlog", StringComparison.OrdinalIgnoreCase) || provider.Contains("Service Control Manager", StringComparison.OrdinalIgnoreCase) ||
                      provider.Contains("Kernel-General", StringComparison.OrdinalIgnoreCase) || provider.Equals("User32", StringComparison.OrdinalIgnoreCase))
                 System_.TryGetValue(eventId, out text);
@@ -228,7 +300,7 @@ namespace LogAnalyzer.Core.Services.Details
                     break;
                 case 4688:
                     if (D("NewProcessName").Length > 0) into.Add($"A rulat: {D("NewProcessName")}");
-                    if (D("CommandLine").Length > 0) into.Add($"Linie de comandă: {D("CommandLine")}");
+                    if (D("CommandLine").Length > 0) into.Add($"Linie de comandă: {SecretMask.Apply(D("CommandLine"))}");
                     if (D("ParentProcessName").Length > 0) into.Add($"Pornit de: {D("ParentProcessName")}");
                     if (ElevationTypes.TryGetValue(D("TokenElevationType"), out var el)) into.Add($"Elevare: {el}.");
                     break;
@@ -243,7 +315,7 @@ namespace LogAnalyzer.Core.Services.Details
                     into.Add($"Aplicație: {D("Application")}; destinație {D("DestAddress")}:{D("DestPort")}; protocol {D("Protocol")}.");
                     break;
                 case 7045:
-                    into.Add($"Serviciu: {D("ServiceName")}; executabil: {D("ImagePath")}; cont: {D("AccountName")}; pornire: {D("StartType")}.");
+                    into.Add($"Serviciu: {D("ServiceName")}; executabil: {SecretMask.Apply(D("ImagePath"))}; cont: {D("AccountName")}; pornire: {D("StartType")}.");
                     break;
             }
         }

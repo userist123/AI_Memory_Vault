@@ -72,8 +72,8 @@ public sealed class Wp5CaseHomeTests : IDisposable
             if (withVerification)
             {
                 var report = new VerificationReport { CaseId = ws.Info.CaseId, GeneratedUtc = DateTimeOffset.UtcNow, Counts = VerificationReport.CountVerdicts([StandardState.Supported, StandardState.Unproven]) };
-                report.Findings.Add(new FindingVerdict { FindingId = "F-0001", RuleId = "R-F-0001", Title = "t", Verdict = StandardState.Supported, Reason = "ok" });
-                report.Findings.Add(new FindingVerdict { FindingId = "F-0002", RuleId = "R-F-0002", Title = "t", Verdict = StandardState.Unproven, Reason = "slab" });
+                report.Findings.Add(new FindingVerdict { FindingId = "F-0001", RuleId = "R-F-0001", Title = "titlu F-0001", Verdict = StandardState.Supported, Reason = "ok" });
+                report.Findings.Add(new FindingVerdict { FindingId = "F-0002", RuleId = "R-F-0002", Title = "titlu F-0002", Verdict = StandardState.Unproven, Reason = "slab" });
                 File.WriteAllText(Path.Combine(analysis, "verification.json"), report.ToJson());
                 ws.RecordOutput("Analysis/verification.json", "test", "1");
             }
@@ -220,7 +220,7 @@ public sealed class Wp5CaseHomeTests : IDisposable
     {
         var b = BuildCase();
         var fp = Path.Combine(b.Ws.Root, "Analysis", "findings.json");
-        File.WriteAllText(fp, File.ReadAllText(fp).Replace("\"schema_version\": \"2.0\"", "\"schema_version\": \"9.0\""));
+        File.WriteAllText(fp, File.ReadAllText(fp).Replace("\"schema_version\": \"2.1\"", "\"schema_version\": \"9.0\""));
         var before = File.ReadAllText(b.Ws.AppAuditLogPath);
         var res = Open(b);
         Assert.False(res.Opened);
@@ -394,6 +394,21 @@ public sealed class Wp5CaseHomeTests : IDisposable
     }
 
     [Fact]
+    public void The_execution_collector_does_not_answer_for_the_user_and_software_hives()
+    {
+        // Lab WS02 2026-11-17, profile Standard: ExecutionArtifactsCollector saved SYSTEM + Amcache, and the registry row said the collector
+        // "ran but produced no source" for NTUSER / SOFTWARE, hives it never collects. The row is NOT_COLLECTED; the families it does read keep its run.
+        var ok = Cov(runs: [new CollectorRun("ExecutionArtifactsCollector", EvidenceStatus.Success, 2, "")]);
+        Assert.Equal(CoverageState.NotCollected, Row(ok, "registry").State);
+        Assert.Equal(CoverageState.Unavailable, Row(ok, "shimcache").State);          // its own family without a SYSTEM item: still answered by its run
+        var failed = Cov(runs: [new CollectorRun("ExecutionArtifactsCollector", EvidenceStatus.NotAvailable, 0, "necesită drepturi de administrator")]);
+        Assert.Equal(CoverageState.NotCollected, Row(failed, "registry").State);
+        Assert.Equal(CoverageState.Unavailable, Row(failed, "amcache").State);
+        var users = Cov(runs: [new CollectorRun("UserArtifactsCollector", EvidenceStatus.Failed, 0, "ProfileList")]);
+        Assert.Equal(CoverageState.Unavailable, Row(users, "registry").State);         // the collector that does take NTUSER still answers for it
+    }
+
+    [Fact]
     public void A_collector_that_failed_makes_its_family_unavailable_and_one_that_never_ran_leaves_it_not_collected()
     {
         var m = Cov(runs: [new CollectorRun("SrumCollector", EvidenceStatus.NotAvailable, 0, "SRUDB.dat blocat")]);
@@ -440,7 +455,7 @@ public sealed class Wp5CaseHomeTests : IDisposable
             foreach (var d in Parsers.Where(d => d.Accepts(e))) pr.Add(Pr(e.EvidenceId, d.ParserId, EvidenceStatus.Success, 3));
         var m = Cov(ev, pr);
         Assert.Equal(OverallCoverage.Full, m.Overall);
-        Assert.Contains("nesuportate", m.OverallReason);
+        Assert.Contains("aplicația nu", m.OverallReason);
         Assert.NotEmpty(m.NotSupported);
         Assert.Empty(m.Gaps);
     }
@@ -567,8 +582,20 @@ public sealed class Wp5CaseHomeTests : IDisposable
         Assert.Contains("nedeterminat", HomeAggregator.Build(Inputs(new() { [Severity.High] = 1 })).Found);
         var counts = VerificationReport.CountVerdicts([StandardState.Supported, StandardState.Unproven, StandardState.Contradicted]);
         var h = HomeAggregator.Build(Inputs(new() { [Severity.High] = 3 }, verification: counts));
-        Assert.Contains("1 susținute, 1 nedovedite sau neevaluate, 1 contrazise sau respinse", h.Found);
-        Assert.Contains(h.NextSteps, s => s.Contains("contrazise"));
+        Assert.Contains("1 susținută, 1 nedemonstrată, 1 contrazisă", h.Found);
+        Assert.Contains(h.NextSteps, s => s.Contains("O constatare este contrazisă sau respinsă"));
+    }
+
+    /// <summary>T5-14: Home counts with the words of the report and of the page of the case (<c>VerificationReport.BannerRomanian</c>).</summary>
+    [Fact]
+    public void Home_counts_the_findings_with_the_four_words_of_the_report()
+    {
+        var counts = VerificationReport.CountVerdicts([.. Enumerable.Repeat(StandardState.Verified, 4), .. Enumerable.Repeat(StandardState.Supported, 10),
+            StandardState.Unproven, .. Enumerable.Repeat(StandardState.Unknown, 4)]);
+        var h = HomeAggregator.Build(Inputs(new() { [Severity.High] = 19 }, verification: counts));
+        Assert.Contains(VerificationReport.LineRomanian(counts)["Verificare: ".Length..], h.Found);
+        Assert.Contains("4 coroborate, 10 susținute, 1 nedemonstrată, 4 nedeterminate", h.Found);
+        Assert.Contains(h.NextSteps, s => s.StartsWith("O constatare este nedemonstrată", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -602,7 +629,7 @@ public sealed class Wp5CaseHomeTests : IDisposable
         Assert.Equal(TrustState.Intact, h.TrustState);
         Assert.Contains("2 constatări", h.Found);
         Assert.Contains("titlu F-0001", h.Found);
-        Assert.Contains("1 susținute, 1 nedovedite", h.Found);
+        Assert.Contains("1 susținută, 1 nedemonstrată", h.Found);
         Assert.Contains("Acoperire: Minimă", h.CoverageLine);
     }
 }

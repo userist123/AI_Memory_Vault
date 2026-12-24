@@ -32,12 +32,9 @@ namespace LogAnalyzer.UI.Views.Controls
 
         private void UpdateBadge(string? severity)
         {
-            var s = (severity ?? "INFO").ToUpperInvariant();
-            // The badge always says the severity in words and with an icon shape, so it is readable without colour (U18).
-            if (System.Enum.TryParse<LogAnalyzer.Dfir.Model.Severity>(s, true, out var level))
-                BadgeText.Text = LogAnalyzer.Dfir.Presentation.SeverityLabels.Icon(level) + " " + LogAnalyzer.Dfir.Presentation.SeverityLabels.Romanian(level);
-            else
-                BadgeText.Text = s;
+            var (text, known) = SeverityTextConverter.Said(severity);   // in words and with an icon shape, so it is readable without colour (U18)
+            var s = (severity ?? "").ToUpperInvariant();
+            BadgeText.Text = text;
             System.Windows.Automation.AutomationProperties.SetName(this, "Severitate: " + BadgeText.Text);
             if (s.Contains("CRIT"))
             {
@@ -56,6 +53,12 @@ namespace LogAnalyzer.UI.Views.Controls
                 BadgeBorder.Background = (Brush)FindResource("BadgeMediumBgBrush");
                 BadgeBorder.BorderBrush = Application.Current.TryFindResource("MediumBrush") as Brush;
                 BadgeText.Foreground = Application.Current.TryFindResource("MediumBrush") as Brush;
+            }
+            else if (!known)   // no colour of a severity for one that is not known
+            {
+                BadgeBorder.Background = (Brush)FindResource("Surface3Brush");
+                BadgeBorder.BorderBrush = Application.Current.TryFindResource("BorderBrush") as Brush;
+                BadgeText.Foreground = Application.Current.TryFindResource("TextSecondaryBrush") as Brush;
             }
             else
             {

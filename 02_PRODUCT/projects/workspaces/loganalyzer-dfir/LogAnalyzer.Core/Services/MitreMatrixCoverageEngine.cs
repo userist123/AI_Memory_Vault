@@ -14,7 +14,9 @@ namespace LogAnalyzer.Core.Services
                 ("T1190", "Exploit Public-Facing App"),
                 ("T1566", "Phishing"),
                 ("T1078", "Valid Accounts"),
-                ("T1133", "External Remote Services")
+                ("T1133", "External Remote Services"),
+                ("T1091", "Replication Through Removable Media"),
+                ("T1200", "Hardware Additions")
             }),
             ("TA0002", "Execution", new List<(string, string)>
             {
@@ -77,13 +79,15 @@ namespace LogAnalyzer.Core.Services
                 ("T1071", "Application Layer Protocol"),
                 ("T1573", "Encrypted Channel"),
                 ("T1105", "Ingress Tool Transfer"),
-                ("T1095", "Non-Application Layer Protocol")
+                ("T1095", "Non-Application Layer Protocol"),
+                ("T1219", "Remote Access Tools")
             }),
             ("TA0010", "Exfiltration", new List<(string, string)>
             {
                 ("T1041", "Exfiltration Over C2"),
                 ("T1048", "Exfiltration Over Alternative Protocol"),
-                ("T1567", "Exfiltration Over Web Service")
+                ("T1567", "Exfiltration Over Web Service"),
+                ("T1052", "Exfiltration Over Physical Medium")
             }),
             ("TA0040", "Impact", new List<(string, string)>
             {
@@ -93,74 +97,73 @@ namespace LogAnalyzer.Core.Services
             })
         };
 
-        public MitreMatrixHeatmap GenerateHeatmap(IEnumerable<DetectedIssue> detectedIssues)
+        /// <param name="ruleTechniques">The technique ids of the rules really loaded (tags attack.tXXXX); null = the catalog is not available, so no coverage is stated.</param>
+        public MitreMatrixHeatmap GenerateHeatmap(IEnumerable<DetectedIssue> detectedIssues, IReadOnlyCollection<string>? ruleTechniques = null)
         {
             var heatmap = new MitreMatrixHeatmap();
-            var issueList = detectedIssues?.ToList() ?? new List<DetectedIssue>();
+            var observed = (detectedIssues ?? Enumerable.Empty<DetectedIssue>())
+                .Where(i => !i.IsTestAlert && !string.IsNullOrWhiteSpace(i.MitreTechniqueId))
+                // a correlated alert carries more than one technique („T1110.001 / T1078”): it counts for each of them
+                .SelectMany(i => i.MitreTechniqueId.Split(['/', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(id => (Id: id.ToUpperInvariant(), Issue: i)))
+                .GroupBy(x => x.Id, x => x.Issue)
+                .ToDictionary(g => g.Key, g => g.Distinct().ToList());
+            var placed = new HashSet<string>();
 
-            // Colectăm tehnicile observate
-            var observedCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (var issue in issueList)
+            // a cell counts its own id and its sub-techniques; an alert for the parent is not evidence for one sub-technique
+            static bool Under(string id, string cell) => id.Equals(cell, StringComparison.OrdinalIgnoreCase) || id.StartsWith(cell + ".", StringComparison.OrdinalIgnoreCase);
+
+            MitreTechniqueCell Cell(string tacticId, string tacticName, string id, string name, List<DetectedIssue> alerts) => new()
             {
-                if (!string.IsNullOrWhiteSpace(issue.MitreTechniqueId))
-                {
-                    string tid = issue.MitreTechniqueId.Trim();
-                    if (!observedCounts.ContainsKey(tid)) observedCounts[tid] = 0;
-                    observedCounts[tid]++;
-                }
-            }
-
-            int totalObserved = 0;
+                TacticId = tacticId, TacticName = tacticName, TechniqueId = id, TechniqueName = WithNumbers(name, id, alerts), Issues = alerts, DetectedCount = alerts.Count,
+                IsCoveredByRules = ruleTechniques is null ? null : ruleTechniques.Any(r => Under(r, id)),
+            };
 
             foreach (var colDef in _matrixDef)
             {
-                var col = new MitreTacticColumn
-                {
-                    TacticId = colDef.TacticId,
-                    TacticName = colDef.TacticName,
-                    TotalTechniques = colDef.Techs.Count
-                };
-
-                int detectedInCol = 0;
-
+                var col = new MitreTacticColumn { TacticId = colDef.TacticId, TacticName = RomanianTactic(colDef.TacticName), TotalTechniques = colDef.Techs.Count };
                 foreach (var tech in colDef.Techs)
                 {
-                    int count = 0;
-                    // Potrivire exactă sau prefix (ex: T1059 vs T1059.001)
-                    foreach (var kvp in observedCounts)
-                    {
-                        if (kvp.Key.StartsWith(tech.Id, StringComparison.OrdinalIgnoreCase) || tech.Id.StartsWith(kvp.Key, StringComparison.OrdinalIgnoreCase))
-                        {
-                            count += kvp.Value;
-                        }
-                    }
-
-                    if (count > 0)
-                    {
-                        detectedInCol++;
-                        totalObserved++;
-                    }
-
-                    col.Techniques.Add(new MitreTechniqueCell
-                    {
-                        TacticId = colDef.TacticId,
-                        TacticName = colDef.TacticName,
-                        TechniqueId = tech.Id,
-                        TechniqueName = tech.Name,
-                        DetectedCount = count,
-                        IsCoveredByRules = true
-                    });
+                    var keys = observed.Keys.Where(k => Under(k, tech.Id)).ToList();
+                    placed.UnionWith(keys);
+                    col.Techniques.Add(Cell(colDef.TacticId, col.TacticName, tech.Id, tech.Name, keys.SelectMany(k => observed[k]).Distinct().ToList()));
                 }
-
-                col.DetectedTechniquesCount = detectedInCol;
-                col.CoveragePercentage = Math.Round((double)col.Techniques.Count(t => t.IsCoveredByRules) / col.Techniques.Count * 100, 1);
+                col.DetectedTechniquesCount = col.Techniques.Count(t => t.IsDetected);
+                col.CoveragePercentage = ruleTechniques is null ? null : Math.Round(100.0 * col.Techniques.Count(t => t.IsCoveredByRules == true) / col.Techniques.Count, 1);
                 heatmap.Columns.Add(col);
             }
 
-            heatmap.TotalObservedTechniques = totalObserved;
-            heatmap.OverallVisibilityCoverage = 82.5; // Valoare evaluată conform matricei DeTT&CT
+            int cells = heatmap.Columns.Sum(c => c.Techniques.Count);
+            heatmap.MatrixTechniques = cells;
+            heatmap.CoveredTechniques = ruleTechniques is null ? null : heatmap.Columns.Sum(c => c.Techniques.Count(t => t.IsCoveredByRules == true));
+            heatmap.OverallVisibilityCoverage = heatmap.CoveredTechniques is { } covered ? Math.Round(100.0 * covered / cells, 1) : null;
 
+            // detections outside the listed techniques are shown, never dropped
+            var others = observed.Keys.Where(k => !placed.Contains(k)).OrderBy(k => k, StringComparer.Ordinal).ToList();
+            if (others.Count > 0)
+            {
+                var col = new MitreTacticColumn { TacticId = "", TacticName = "Alte tehnici detectate", TotalTechniques = others.Count, DetectedTechniquesCount = others.Count };
+                foreach (var id in others) col.Techniques.Add(Cell("", col.TacticName, id, "Tehnică din afara listei matricei", observed[id]));
+                heatmap.Columns.Add(col);
+            }
+
+            heatmap.TotalObservedTechniques = heatmap.Columns.Sum(c => c.DetectedTechniquesCount);
             return heatmap;
         }
+
+        // a revoked number, of the cell or of an alert counted in it, is said with the number used today
+        private static string WithNumbers(string name, string id, List<DetectedIssue> alerts)
+        {
+            var note = Dfir.Analysis.AttackNumbers.Note(alerts.SelectMany(a => a.MitreTechniqueId.Split(['/', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Prepend(id)
+                .Where(t => t.Equals(id, StringComparison.OrdinalIgnoreCase) || t.StartsWith(id + ".", StringComparison.OrdinalIgnoreCase)));
+            return note.Length == 0 ? name : $"{name}\n{note}";
+        }
+
+        private static string RomanianTactic(string tactic) => tactic switch
+        {
+            "Initial Access" => "Acces inițial", "Execution" => "Execuție", "Persistence" => "Persistență",
+            "Privilege Escalation" => "Escaladarea privilegiilor", "Defense Evasion" => "Evitarea apărării",
+            "Credential Access" => "Accesul la credențiale", "Discovery" => "Descoperire", "Lateral Movement" => "Mișcare laterală",
+            "Collection" => "Colectarea datelor", "Command and Control" => "Comandă și control", "Exfiltration" => "Exfiltrare", _ => tactic,
+        };
     }
 }

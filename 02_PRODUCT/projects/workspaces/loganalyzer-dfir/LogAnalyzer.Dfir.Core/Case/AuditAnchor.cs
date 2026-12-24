@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Case;
 
@@ -78,7 +79,7 @@ public static class AuditAnchor
         ChainVerification plain;
         try { entries = Entries(logPath); plain = new HashChain(logPath).VerifyPlainChain(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { return new(AnchorContinuityStatus.Unreadable, "Jurnalul aplicației nu a putut fi citit: " + ex.Message, code, null); }
+        { return new(AnchorContinuityStatus.Unreadable, "Jurnalul aplicației nu a putut fi citit: " + ErrorText.Of(ex), code, null); }
         if (plain.Status == ChainStatus.Broken)
             return new(AnchorContinuityStatus.Rewritten, $"Jurnalul aplicației are o verigă ruptă ({plain.Reason}), deci a fost modificat după scriere.", code, null);
         if (entries.Count > 0)
@@ -109,6 +110,9 @@ public static class AuditAnchor
         File.Copy(logPath, copy, overwrite: false);
         var head = HashChain.HeadPath(logPath);
         if (File.Exists(head)) File.Copy(head, Path.Combine(folder, Path.GetFileName(head)), overwrite: false);
+        // the intent of a sealed append whose head move is pending (a crash): without it the copy would verify as broken
+        var intent = HashChain.IntentPath(logPath);
+        if (File.Exists(intent)) { try { File.Copy(intent, Path.Combine(folder, Path.GetFileName(intent)), overwrite: false); } catch (FileNotFoundException) { } }
         string sha;
         using (var fs = File.OpenRead(copy)) sha = Convert.ToHexStringLower(SHA256.HashData(fs));
         var anchorFile = Path.Combine(folder, "ancorare.txt");
@@ -138,10 +142,14 @@ public static class AuditAnchor
     }
 
     /// <summary>One entry of the audit log: seq, event, detail, who, when (as written).</summary>
-    public sealed record AuditEvent(long Seq, string Event, string Detail, string Who, string WhenUtc, string Hash = "");
+    public sealed record AuditEvent(long Seq, string Event, string Detail, string Who, string WhenUtc, string Hash = "", string Result = "");
 
     public static List<AuditEvent> Events(string logPath) =>
-        Objects(logPath).Select(o => new AuditEvent(o["seq"] is { } s ? s.GetValue<long>() : 0, Str(o, "event"), Str(o, "detail"), Str(o, "who"), Str(o, "whenUtc"), Str(o, "hash"))).ToList();
+        Objects(logPath).Select(o => new AuditEvent(o["seq"] is { } s ? s.GetValue<long>() : 0, Str(o, "event"), Str(o, "detail"), Str(o, "who"), Str(o, "whenUtc"), Str(o, "hash"), Str(o, "result"))).ToList();
+
+    /// <summary>What was written after the last reseal of the audit: the earlier lines were taken over as they were found, so none of them alone proves anything. All of them when it was never resealed.</summary>
+    public static IEnumerable<AuditEvent> SinceTheLastReseal(List<AuditEvent> events) =>
+        events.Skip(events.FindLastIndex(e => e is { Event: LogAnalyzer.Dfir.Auth.AuthService.AuditResealedEvent, Result: "ok" }) + 1);
 
     /// <summary>The identity of the chain: its first record (seq 1) — hash, time, kind; null when the log has no chained record.</summary>
     public static ChainIdentity? ChainIdentityOf(string logPath) =>
@@ -171,8 +179,9 @@ public static class AuditAnchor
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
             JsonObject? o = null;
-            try { o = JsonNode.Parse(line) as JsonObject; }
-            catch (JsonException) { }
+            // Count builds the property map: a duplicate key throws here (ArgumentException), not later in a caller (review 2026-11-18)
+            try { o = JsonNode.Parse(line) as JsonObject; _ = o?.Count; }
+            catch (Exception ex) when (ex is JsonException or ArgumentException) { o = null; }
             if (o is not null) yield return o;
         }
     }
@@ -191,7 +200,7 @@ public static class AuditAnchor
                 var o = JsonNode.Parse(line)?.AsObject();
                 if (o?["seq"] is { } s && o["hash"] is { } h) list.Add((s.GetValue<long>(), h.GetValue<string>()));
             }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException) { }
         }
         return list;
     }

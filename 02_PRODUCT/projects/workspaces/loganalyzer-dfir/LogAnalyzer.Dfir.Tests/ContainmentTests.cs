@@ -106,7 +106,7 @@ public class ContainmentTests : IDisposable
         Assert.Contains(report.Iocs, i => i.Value == "185.220.101.47");
         Assert.Contains("WinHttpOpen", report.NetworkApiReferences);
         Assert.Contains(report.SuspicionReasons, r => r.Contains("semnătură"));
-        Assert.Contains(report.SuspicionReasons, r => r.Contains("orice utilizator poate scrie"));
+        Assert.Contains(report.SuspicionReasons, r => r.Contains("se poate scrie fără drepturi de administrator"));
         Assert.Equal(before, File.GetLastWriteTimeUtc(path));
     }
 

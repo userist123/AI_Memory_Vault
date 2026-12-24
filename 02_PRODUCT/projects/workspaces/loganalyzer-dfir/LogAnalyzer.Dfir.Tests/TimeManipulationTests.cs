@@ -109,19 +109,49 @@ public sealed class TimeManipulationTests
         var jump = AntiForensics.Evaluate([Clock4616(T0, T0, T0.AddHours(-3)), E("EventLog:System", "7036")], []);
         var af = Assert.Single(jump, c => c.Id == "AF05");
         Assert.Equal(AntiForensicResult.Detected, af.Result);
-        Assert.Contains("înapoi", af.Reason); Assert.Contains("3h", af.Reason.Replace(" ", ""));
+        Assert.Contains("înapoi", af.Reason); Assert.Contains("3 ore", af.Reason);
 
         var inv = AntiForensics.Evaluate([E("EventLog:System", "7036", T0, record: 1), E("EventLog:System", "7036", T0.AddHours(-2), record: 2)], []);
         var afInv = Assert.Single(inv, c => c.Id == "AF05");
         Assert.Equal(AntiForensicResult.Detected, afInv.Result);
         Assert.Contains("ordine", afInv.Reason, StringComparison.OrdinalIgnoreCase);
 
-        var sync = AntiForensics.Evaluate([Clock4616(T0, T0, T0.AddMinutes(-3), @"C:\Windows\System32\svchost.exe"), E("EventLog:System", "7036")], []);
+        var sync = AntiForensics.Evaluate([Clock4616(T0, T0, T0.AddMinutes(-3), @"C:\Windows\System32\svchost.exe"), E("EventLog:System", "7036", T0, record: 1)], []);
         Assert.Equal(AntiForensicResult.NotDetected, Assert.Single(sync, c => c.Id == "AF05").Result);
 
-        var tz = AntiForensics.Evaluate([E("EventLog:System", "22", T0, "Microsoft-Windows-Kernel-General")], []);
+        var tz = AntiForensics.Evaluate([E("EventLog:System", "22", T0, "Microsoft-Windows-Kernel-General", record: 1)], []);
         var afTz = Assert.Single(tz, c => c.Id == "AF05");
         Assert.Equal(AntiForensicResult.NotDetected, afTz.Result);
         Assert.Contains("fus orar", afTz.Reason);
+    }
+
+    [Fact]
+    public void AF05_tells_who_moved_the_clock_which_way_by_how_much_and_with_what_in_plain_words()
+    {
+        // lab 2026-11-07: AF05 was the one check still shown only as „4616 … → … [3h 12m înapoi] de admin (cmd.exe)”
+        var bucharest = TimeZoneInfo.FindSystemTimeZoneById("GTB Standard Time");
+        var security = Clock4616(T0, T0, T0.AddHours(-3).AddMinutes(-12));
+        var kernel = E("EventLog:System", "1", T0, "Microsoft-Windows-Kernel-General",
+            new() { ["Reason"] = "1", ["OldTime"] = T0.ToString("o"), ["NewTime"] = T0.AddHours(-3).AddMinutes(-12).ToString("o"), ["ProcessName"] = @"C:\Windows\System32\cmd.exe" });
+        var jumps = TimeManipulation.Analyze([security, kernel]).Jumps;
+        Assert.Equal("Pe 19 septembrie 2026, la ora 15:00, cineva, folosind contul „admin”, a mutat ceasul calculatorului înapoi cu 3 ore și 12 minute, cu programul „cmd.exe”. " +
+                     "Orele evenimentelor din jurul acestui moment nu sunt sigure.", AntiForensics.ClockPlain(jumps, 0, bucharest));
+        Assert.EndsWith("În jurnale, o înregistrare are o oră mai veche decât cele scrise înaintea lor: ceasul a fost dat înapoi. Orele evenimentelor din jurul acestui moment nu sunt sigure.",
+            AntiForensics.ClockPlain([], 1, bucharest));
+        // review residuals: a 4616 without its new time is still the same change as its Kernel-General record; a jump under a second has no „0 secunde”
+        var noNewTime = E("EventLog:Security", "4616", T0, "Microsoft-Windows-Security-Auditing", new() { ["ProcessName"] = @"C:\Windows\System32\cmd.exe", ["SubjectUserName"] = "admin" });
+        var both = AntiForensics.ClockPlain(TimeManipulation.Analyze([noNewTime, kernel]).Jumps, 0, bucharest);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(both, "ceas|ora calculatorului"));
+        Assert.Contains("contul „admin”, a mutat ceasul calculatorului înapoi cu 3 ore și 12 minute", both);   // account from Security, size from Kernel-General
+        var tiny = Clock4616(T0, T0, T0.AddMilliseconds(-400));
+        Assert.DoesNotContain("0 secunde", AntiForensics.ClockPlain(TimeManipulation.Analyze([tiny]).Jumps, 0, bucharest));
+        Assert.EndsWith("acestor momente nu sunt sigure.", AntiForensics.ClockPlain(jumps, 2, bucharest));
+
+        var af = Assert.Single(AntiForensics.Evaluate([security, kernel], []), c => c.Id == "AF05");
+        Assert.DoesNotMatch(@"\b(?:4616|Kernel-General|AF05|UTC)\b", af.Plain);
+        Assert.Contains("a mutat ceasul calculatorului înapoi cu 3 ore și 12 minute", af.Plain);
+        Assert.Equal("o oră", PlainPhrases.Duration(TimeSpan.FromHours(1)));
+        Assert.Equal("2 zile și 5 ore", PlainPhrases.Duration(TimeSpan.FromDays(2) + TimeSpan.FromHours(5) + TimeSpan.FromMinutes(7)));
+        Assert.Equal("40 de secunde", PlainPhrases.Duration(TimeSpan.FromSeconds(-40)));
     }
 }

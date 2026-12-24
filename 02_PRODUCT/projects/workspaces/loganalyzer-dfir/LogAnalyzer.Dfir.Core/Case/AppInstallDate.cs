@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Case;
 
@@ -55,7 +56,7 @@ public static class AppInstallDate
     /// Records the first start of the application in its audit chain, at the very beginning of the start and BEFORE licence activation, when the chain does
     /// not exist yet (review of PR #290, round 2): a normal deployment (start, read the Hardware ID, wait for the licence, configure) keeps its first run
     /// inside the chain, so Prefetch / 4688 runs of that first start are not "before the chain". The chain is created unsealed; the authentication service
-    /// seals an intact existing chain when it creates its key (trusted on first use, audited as auth.chain_sealed). Returns true when it wrote the record.
+    /// seals it when it creates its key, as long as only the start has written in it (audited as auth.chain_sealed). Returns true when it wrote the record.
     /// </summary>
     public static bool RecordFirstStart(string? auditPath = null, DateTimeOffset? nowUtc = null)
     {
@@ -63,7 +64,7 @@ public static class AppInstallDate
         if (File.Exists(auditPath) && new FileInfo(auditPath).Length > 0) return false;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(auditPath))!);
         new HashChain(auditPath).Append(new LogAnalyzer.Dfir.Auth.AuthAuditEntry(FirstStartEvent, "aplicație", "", "", "", "ok",
-            "prima pornire a aplicației pe stație, înainte de activarea licenței și de crearea administratorului", nowUtc ?? DateTimeOffset.UtcNow, "", ""));
+            "primul rând al acestui jurnal, scris la pornire, înainte de activarea licenței și de crearea administratorului", nowUtc ?? DateTimeOffset.UtcNow, "", ""));
         return true;
     }
     /// <summary>Records that are written at the very start of a new store, before or with the primary administrator.</summary>
@@ -146,7 +147,7 @@ public static class AppInstallDate
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return AppInstall.Unknown($"sursă lipsă: {SourceName}, de ce lipsește: fișierul nu a putut fi citit ({ex.Message}), cum se pornește: rulați aplicația ca administrator pe stația pe care este instalată.");
+            return AppInstall.Unknown($"sursă lipsă: {SourceName}, de ce lipsește: fișierul nu a putut fi citit ({ErrorText.Of(ex).TrimEnd('.')}), cum se pornește: rulați aplicația ca administrator pe stația pe care este instalată.");
         }
 
         // Reinitialisations are reported whatever else is found.
@@ -183,7 +184,7 @@ public static class AppInstallDate
         var valid = traces.Where(t => t.Utc <= now + FutureTolerance).ToList();
         var toVerify = new List<string>();
         if (!valid.Any(t => t.Kind != AppTraceKind.AppFile))
-            toVerify.Add("urmele Windows ale aplicației lipsesc (Prefetch oprit sau necitit, Amcache necitit, nicio pornire în Security 4688): data instalării se sprijină doar pe jurnalul " +
+            toVerify.Add("urmele Windows ale aplicației lipsesc (nicio urmă găsită sau citită în Prefetch, în Amcache și între pornirile din Security 4688): data instalării se sprijină doar pe jurnalul " +
                          "aplicației și pe orele fișierelor ei, pe care un administrator le poate rescrie; verificarea este mai slabă");
         var earliestRun = valid.Where(t => t.Kind == AppTraceKind.WindowsRun).OrderBy(t => t.Utc).FirstOrDefault();
         if (earliestRun is not null && earliestRun.Utc < chainDate - MismatchTolerance)

@@ -23,7 +23,7 @@ public sealed record DeclaredFileResult(string RegistrationNumber, string Name, 
     public string StatusText => Status switch
     {
         DeclaredFileStatus.Identical => "IDENTIC",
-        DeclaredFileStatus.SameName => "ACELAȘI NUME",
+        DeclaredFileStatus.SameName => "NECOMPARAT",
         DeclaredFileStatus.DifferentContent => "CONȚINUT DIFERIT",
         DeclaredFileStatus.NotFound => "NEGĂSIT",
         _ => "NECITIBIL",
@@ -40,7 +40,7 @@ public sealed record DeclaredFileResult(string RegistrationNumber, string Name, 
             return Status switch
             {
                 DeclaredFileStatus.Identical => $"{RegistrationNumber}: {n} — IDENTIC, aceeași amprentă SHA-256 se află pe suport la: {string.Join(", ", Where)}.",
-                DeclaredFileStatus.SameName => $"{RegistrationNumber}: {n} — ACELAȘI NUME la {string.Join(", ", Where)}, dar fișierul depășește limita de mărime și conținutul nu a fost comparat.",
+                DeclaredFileStatus.SameName => $"{RegistrationNumber}: {n} — NECOMPARAT: pe suport există un fișier cu același nume ({string.Join(", ", Where)}), dar depășește limita de mărime și conținutul lui nu a fost comparat.",
                 DeclaredFileStatus.DifferentContent => $"{RegistrationNumber}: {n} — CONȚINUT DIFERIT: pe suport există un fișier cu același nume ({string.Join(", ", Where)}), dar amprenta SHA-256 nu este cea înregistrată.",
                 DeclaredFileStatus.NotFound => $"{RegistrationNumber}: {n} — NEGĂSIT pe suport (nici amprenta, nici numele).",
                 _ => $"{RegistrationNumber}: {n} — NECITIBIL: există la {string.Join(", ", Where)}, dar nu a putut fi citit (blocat sau acces refuzat).",
@@ -78,13 +78,31 @@ public sealed class TransferVerification
             var sb = new StringBuilder();
             sb.Append(Cancelled ? "Verificare ÎNTRERUPTĂ (rezultat parțial). " : "Verificare încheiată. ");
             sb.Append($"Suport: {Root}. Transferuri comparate: {TransferNumbers.Count}; fișiere declarate: {Declared.Count}; fișiere citite de pe suport: {FilesScanned}. ");
-            sb.Append($"IDENTIC {Count(DeclaredFileStatus.Identical)} · ACELAȘI NUME {Count(DeclaredFileStatus.SameName)} · CONȚINUT DIFERIT {Count(DeclaredFileStatus.DifferentContent)} · NEGĂSIT {Count(DeclaredFileStatus.NotFound)} · NECITIBIL {Count(DeclaredFileStatus.Unreadable)}.");
+            sb.Append($"Din fișierele declarate, identice pe suport: {Count(DeclaredFileStatus.Identical)}; cu conținut diferit: {Count(DeclaredFileStatus.DifferentContent)}; negăsite: {Count(DeclaredFileStatus.NotFound)}");
+            if (Count(DeclaredFileStatus.SameName) is > 0 and var large) sb.Append($"; necomparate (prea mari): {large}");
+            if (Count(DeclaredFileStatus.Unreadable) is > 0 and var locked) sb.Append($"; care nu au putut fi citite: {locked}");
+            sb.Append('.');
             if (UnlistedChecked) sb.Append($" Fișiere de pe suport care nu apar în niciun transfer declarat: {Unlisted.Count}.");
             if (SkippedTooLarge.Count > 0) sb.Append($" {SkippedTooLarge.Count} fișiere au fost sărite (prea mari).");
             if (UnreadableOnMedium.Count > 0) sb.Append($" {UnreadableOnMedium.Count} fișiere de pe suport nu au putut fi citite.");
             if (Truncated) sb.Append(" Numărul maxim de fișiere a fost atins: suportul nu a fost parcurs complet.");
             return sb.ToString();
         }
+    }
+}
+
+/// <summary>The line about the fresh comparison made just before a transfer report, in words about transferred files, not about evidence (T6-25).</summary>
+public static class TransferReportLine
+{
+    public static string Of(LogAnalyzer.Dfir.Case.PreReportCheck pre, TransferVerification? last)
+    {
+        static string At(DateTimeOffset t) => LogAnalyzer.Dfir.Language.StationClock.Romanian(t, "yyyy-MM-dd HH:mm") + ", ora României";
+        var head = $"Compararea fișierelor transferate înainte de raport, la {At(pre.AtUtc)}";
+        if (!pre.Applicable)
+            return head + ": nu s-a făcut — " + (last is null ? "nu a fost rulată „Verifică transferul după conținut”"
+                : $"suportul verificat la {At(last.StartedUtc)} nu mai este disponibil; conectați-l și refaceți raportul") + ".";
+        return $"{head}, {pre.Scope}: identice {pre.Ok}; cu conținut diferit {pre.Changed}; negăsite {pre.Missing}" +
+               (pre.Unverified > 0 ? $"; necomparate {pre.Unverified}" : "") + ".";
     }
 }
 

@@ -1,0 +1,120 @@
+title: Un proces de server web a pornit o comandă de recunoaștere, PowerShell sau o conectare la o partajare administrativă (Security 4688)
+id: d6b3e26b-6269-5cf0-9f01-f590837dc2dd
+status: experimental
+description: 'Ce s-a văzut: procesul unui server web (IIS, Apache, nginx, PHP, Tomcat) a pornit PowerShell ori o comandă care află contul, sistemul sau rețeaua, sau o conectare la o partajare administrativă (C$, ADMIN$, IPC$). Este comportamentul obișnuit al unei pagini de control plantate pe server (web shell). Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Security 4688; programul și părintele lui se văd și fără auditul liniei de comandă (părintele de la Windows 10), dar condițiile pe textul comenzii cer acest audit.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  srv:
+    ParentProcessName|endswith:
+      - '\w3wp.exe'
+      - '\httpd.exe'
+      - '\nginx.exe'
+      - '\php-cgi.exe'
+      - '\tomcat.exe'
+      - '\tomcat7.exe'
+      - '\tomcat8.exe'
+      - '\tomcat9.exe'
+      - '\tomcat10.exe'
+      - '\tomcat11.exe'
+  disc:
+    NewProcessName|endswith:
+      - '\whoami.exe'
+      - '\systeminfo.exe'
+      - '\ipconfig.exe'
+      - '\nltest.exe'
+      - '\tasklist.exe'
+      - '\quser.exe'
+      - '\qwinsta.exe'
+      - '\netstat.exe'
+      - '\arp.exe'
+      - '\powershell.exe'
+      - '\pwsh.exe'
+  cmd:
+    NewProcessName|endswith:
+      - '\cmd.exe'
+  net:
+    NewProcessName|endswith:
+      - '\net.exe'
+      - '\net1.exe'
+  words:
+    CommandLine|re: '(?i)((^|[\s"''&|(;,=@<>\\/^]|/[ckr])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat|powershell|pwsh)(\.exe)?([\s"''&|<>();,=^]|/(\?|[a-z]+)(?![a-z0-9_.\\-])|\.(?![^\s"''&|<>)])|$)|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?[\s,;=]+"?(users?|groups?|localgroups?|view|accounts|sessions?)\b|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?\s+use\s+[^&|<>]*\\\\[^\\\s"]+\\([a-z]|admin|ipc)\$)'
+  condition: event and (srv and (disc or ((cmd or net) and words)))
+falsepositives:
+  - 'Aplicații web de administrare care rulează intenționat asemenea comenzi.'
+level: high
+tags:
+  - attack.t1505.003
+---
+title: Un proces de server web a pornit o comandă de recunoaștere, PowerShell sau o conectare la o partajare administrativă (Sysmon 1)
+id: 9d37f258-20a0-5518-854e-84b1ad3f149b
+status: experimental
+description: 'Ce s-a văzut: procesul unui server web (IIS, Apache, nginx, PHP, Tomcat) a pornit PowerShell ori o comandă care află contul, sistemul sau rețeaua, sau o conectare la o partajare administrativă (C$, ADMIN$, IPC$). Este comportamentul obișnuit al unei pagini de control plantate pe server (web shell). Nu dovedește ce a făcut procesul pornit, cine a cerut pornirea sau că serverul a fost compromis. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  srv:
+    ParentImage|endswith:
+      - '\w3wp.exe'
+      - '\httpd.exe'
+      - '\nginx.exe'
+      - '\php-cgi.exe'
+      - '\tomcat.exe'
+      - '\tomcat7.exe'
+      - '\tomcat8.exe'
+      - '\tomcat9.exe'
+      - '\tomcat10.exe'
+      - '\tomcat11.exe'
+  disc:
+    - Image|endswith:
+        - '\whoami.exe'
+        - '\systeminfo.exe'
+        - '\ipconfig.exe'
+        - '\nltest.exe'
+        - '\tasklist.exe'
+        - '\quser.exe'
+        - '\qwinsta.exe'
+        - '\netstat.exe'
+        - '\arp.exe'
+        - '\powershell.exe'
+        - '\pwsh.exe'
+    - OriginalFileName:
+        - 'whoami.exe'
+        - 'sysinfo.exe'
+        - 'ipconfig.exe'
+        - 'nltestrk.exe'
+        - 'tasklist.exe'
+        - 'quser.exe'
+        - 'qwinsta.exe'
+        - 'netstat.exe'
+        - 'arp.exe'
+        - 'PowerShell.EXE'
+        - 'pwsh.dll'
+  cmd:
+    - Image|endswith:
+        - '\cmd.exe'
+    - OriginalFileName:
+        - 'Cmd.Exe'
+  net:
+    - Image|endswith:
+        - '\net.exe'
+        - '\net1.exe'
+    - OriginalFileName:
+        - 'net.exe'
+        - 'net1.exe'
+  words:
+    CommandLine|re: '(?i)((^|[\s"''&|(;,=@<>\\/^]|/[ckr])(whoami|systeminfo|ipconfig|nltest|tasklist|quser|qwinsta|netstat|powershell|pwsh)(\.exe)?([\s"''&|<>();,=^]|/(\?|[a-z]+)(?![a-z0-9_.\\-])|\.(?![^\s"''&|<>)])|$)|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?[\s,;=]+"?(users?|groups?|localgroups?|view|accounts|sessions?)\b|(^|[\s"''&|(;,=@<>\\/^]|/[ckr])net1?(\.exe)?"?\s+use\s+[^&|<>]*\\\\[^\\\s"]+\\([a-z]|admin|ipc)\$)'
+  condition: event and (srv and (disc or ((cmd or net) and words)))
+falsepositives:
+  - 'Aplicații web de administrare care rulează intenționat asemenea comenzi.'
+level: high
+tags:
+  - attack.t1505.003

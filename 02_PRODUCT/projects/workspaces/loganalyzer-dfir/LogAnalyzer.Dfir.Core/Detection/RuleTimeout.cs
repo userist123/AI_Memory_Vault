@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Detection;
 
@@ -24,6 +25,6 @@ internal static class RuleRegex
     public static Regex Create(string rule, string what, string pattern, RegexOptions options, TimeSpan timeout)
     {
         try { return new Regex(pattern, options, timeout); }
-        catch (ArgumentException ex) { throw new FormatException($"{rule}: expresie regulată invalidă în {what}: {ex.Message}", ex); }
+        catch (ArgumentException ex) { throw new FormatException($"{rule}: expresie regulată invalidă în {what}: {ErrorText.Of(ex)}", ex); }
     }
 }

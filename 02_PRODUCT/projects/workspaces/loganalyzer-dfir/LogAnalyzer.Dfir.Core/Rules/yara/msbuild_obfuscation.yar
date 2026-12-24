@@ -6,10 +6,13 @@
 rule MSBuild_PropertyFunction_EntityObfuscation : msbuild obfuscation
 {
     meta:
-        description = "MSBuild project whose $([System.…]::…) property function hides the .NET type name with XML numeric character references"
+        description = "Proiect MSBuild care ascunde numele tipului .NET apelat prin referințe numerice XML"
+        about = "Fișier de proiect MSBuild în care o funcție de proprietate System are numele tipului scris cu referințe de caractere XML. Potrivirea arată conținutul fișierului; nu dovedește că proiectul a fost rulat."
+        falsepositives = "Nu se cunoaște o folosire obișnuită; un generator de proiecte care codifică inutil caracterele ar fi singura cauză cinstită."
         mitre = "T1127.001"
         severity = "high"
-        version = "1"
+        status = "test"
+        version = "3"
     strings:
         $project = "<Project" nocase
         $pf_entity = /\$\(\[System\.[A-Za-z.]{0,30}&#[0-9]{2,3};/

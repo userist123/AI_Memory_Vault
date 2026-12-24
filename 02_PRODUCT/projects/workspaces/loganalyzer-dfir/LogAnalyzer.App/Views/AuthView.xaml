@@ -17,32 +17,64 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <!-- the answer of a button, beside it: it takes no room while it says nothing (the page is longer than the screen, an answer under the title was not seen) -->
+        <Style x:Key="AnswerStyle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,0,8"/>
+            <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+            <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+        </Style>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="24,24,24,48">
-            <TextBlock Text="Autentificare și conturi" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+            <TextBlock Style="{StaticResource PageTitleStyle}" Text="Autentificare și conturi"/>
             <TextBlock Text="{Binding CurrentUser, StringFormat='Sesiune: {0}'}" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
-            <TextBlock FontSize="12" Margin="0,4,0,8" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}"
-                       Text="Utilizatorii se autentifică cu cardul (smart card cu contacte, în slotul tastaturii) și PIN-ul, gestionate de SafeNet Authentication Client. Aplicația nu vede PIN-ul. Administratorul principal se poate autentifica oricând și cu cont + parolă. Fiecare acțiune de aici intră în auditul înlănțuit prin hash al autentificării."/>
-            <TextBlock Text="{Binding Status}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock>
+                <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource PageLeadStyle}">
+                    <Setter Property="Text" Value="Utilizatorii se autentifică cu cardul (smart card cu contacte, în slotul tastaturii) și PIN-ul, gestionate de SafeNet Authentication Client. Aplicația nu vede PIN-ul. Administratorul principal se poate autentifica oricând și cu cont + parolă. Fiecare acțiune de aici intră în jurnalul sigilat al autentificării."/>
+                    <Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Text" Value="Utilizatorii se autentifică cu cardul (smart card cu contacte, în slotul tastaturii) și PIN-ul, gestionate de SafeNet Authentication Client. Aplicația nu vede PIN-ul. Administratorul principal se poate autentifica oricând și cu cont + parolă. Fiecare acțiune de aici intră în auditul înlănțuit prin hash al autentificării."/></DataTrigger></Style.Triggers>
+                </Style></TextBlock.Style>
+            </TextBlock>
+            <Border Style="{StaticResource PageRuleStyle}"/>
+            <!-- A broken accounts integrity is said first, in both levels: at the bottom of the page the person who opened it did not see that the list had been changed (T6-19) -->
+            <Border Visibility="{Binding IntegrityBroken, Converter={StaticResource BooleanToVisibilityConverter}}" BorderBrush="{StaticResource CriticalBrush}" BorderThickness="1"
+                    CornerRadius="4" Padding="10,8" Margin="0,0,0,10" AutomationProperties.Name="Avertisment: integritatea conturilor">
+                <StackPanel>
+                    <TextBlock Text="Atenție: integritatea conturilor nu se verifică" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}"/>
+                    <TextBlock Text="{Binding Integrity}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"/>
+                    <TextBlock Text="{Binding IntegrityDetails}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0"/>
+                    <TextBlock Text="Administratorul principal hotărăște în „Setări avansate”, secțiunea „Audit și integritate”." TextWrapping="Wrap"
+                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
 
             <!-- Own card -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
                 <StackPanel>
                     <TextBlock Text="Cardurile mele" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                    <TextBlock Text="Detectați cardul din slot, alegeți certificatul și înrolați-l (card de rezervă sau de înlocuire). Cardul semnează o provocare; PIN-ul se introduce în fereastra Windows / SafeNet."
-                               FontSize="11" TextWrapping="Wrap" Margin="0,2,0,6" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,2,0,6" Foreground="{StaticResource TextSecondaryBrush}">
+                        <TextBlock.Style><Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="Detectați cardul din slot, alegeți certificatul și înrolați-l (card de rezervă sau de înlocuire). Cardul confirmă că este al dumneavoastră; PIN-ul se introduce în fereastra Windows / SafeNet."/>
+                            <Style.Triggers><DataTrigger Binding="{Binding IsExpert, Source={x:Static services:LanguageLevelState.Instance}}" Value="True"><Setter Property="Text" Value="Detectați cardul din slot, alegeți certificatul și înrolați-l (card de rezervă sau de înlocuire). Cardul semnează o provocare; PIN-ul se introduce în fereastra Windows / SafeNet."/></DataTrigger></Style.Triggers>
+                        </Style></TextBlock.Style>
+                    </TextBlock>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                        <Button Content="Detectează cardul" Command="{Binding DetectCardsCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                        <Button Content="Înregistrează cardul ales pentru contul meu" Command="{Binding EnrollForMeCommand}" Style="{StaticResource AccentButtonStyle}"/>
+                        <Button Content="Detectează cardul" Command="{Binding DetectCardsCommand}" Style="{StaticResource AccentButtonStyle}" Margin="0,0,6,0"/>
+                        <Button Content="Înregistrează cardul ales pentru contul meu" Command="{Binding EnrollForMeCommand}" Style="{StaticResource OutlineButtonStyle}"/>
                     </StackPanel>
-                    <DataGrid AutomationProperties.Name="Cardurile detectate" ItemsSource="{Binding Detected}" SelectedItem="{Binding SelectedDetected}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="120">
+                    <TextBlock Text="{Binding OwnCardsAnswer}" Style="{StaticResource AnswerStyle}"/>
+                    <Grid MinHeight="72">
+                        <DataGrid AutomationProperties.Name="Cardurile detectate" ItemsSource="{Binding Detected}" SelectedItem="{Binding SelectedDetected}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once" MaxHeight="120">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Certificat" Binding="{Binding Subject}" Width="2*"/>
-                            <DataGridTextColumn Header="Cititor" Binding="{Binding Reader}" Width="*"/>
-                            <DataGridTextColumn Header="Serie" Binding="{Binding Serial}" Width="*"/>
+                            <DataGridTextColumn Header="Certificat" Binding="{Binding Subject}" Width="2*" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Cititor" Binding="{Binding Reader}" Width="*" MinWidth="80" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Serie" Binding="{Binding Serial}" Width="*" MinWidth="70" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                         </DataGrid.Columns>
                     </DataGrid>
+                        <TextBlock Style="{StaticResource EmptyTableHintStyle}" Tag="{Binding Detected.Count}" Margin="12,28,12,4" TextWrapping="Wrap" Text="Niciun card în listă. Puneți cardul în slot și apăsați „Detectează cardul”."/>
+                    </Grid>
                 </StackPanel>
             </Border>
 
@@ -51,13 +83,14 @@
                 <StackPanel>
                     <TextBlock Text="Parola administratorului principal" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                     <TextBlock Text="Schimbarea cere parola curentă. Cel puțin 14 caractere, diferită de nume, nu o parolă obișnuită. Parola rămâne valabilă chiar dacă aveți card înrolat."
-                               FontSize="11" TextWrapping="Wrap" Margin="0,2,0,6" Foreground="{StaticResource TextSecondaryBrush}"/>
+                               FontSize="12" TextWrapping="Wrap" Margin="0,2,0,6" Foreground="{StaticResource TextSecondaryBrush}"/>
                     <WrapPanel>
                         <StackPanel Margin="0,0,6,0"><TextBlock Text="Parola curentă" Margin="0,0,0,2" Foreground="{StaticResource TextSecondaryBrush}"/><PasswordBox AutomationProperties.Name="Parola curentă" x:Name="CurrentPw" Width="200"/></StackPanel>
                         <StackPanel Margin="0,0,6,0"><TextBlock Text="Parola nouă" Margin="0,0,0,2" Foreground="{StaticResource TextSecondaryBrush}"/><PasswordBox AutomationProperties.Name="Parola nouă" x:Name="NewPw" Width="200"/></StackPanel>
                         <StackPanel Margin="0,0,6,0"><TextBlock Text="Repetați parola nouă" Margin="0,0,0,2" Foreground="{StaticResource TextSecondaryBrush}"/><PasswordBox AutomationProperties.Name="Repetați parola nouă" x:Name="ConfirmPw" Width="200"/></StackPanel>
                         <Button Content="Schimbă parola" Click="ChangePassword_Click" Style="{StaticResource OutlineButtonStyle}"/>
                     </WrapPanel>
+                    <TextBlock Text="{Binding PasswordAnswer}" Style="{StaticResource AnswerStyle}"/>
                 </StackPanel>
             </Border>
 
@@ -66,95 +99,88 @@
                 <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
                     <StackPanel>
                         <TextBlock Text="Utilizatori și carduri (administrator global)" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <TextBlock Text="{Binding RegisterGap}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,4" Foreground="{StaticResource TextSecondaryBrush}"/>
-                        <DataGrid AutomationProperties.Name="Conturile aplicației" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="170">
+                        <TextBlock Text="{Binding RegisterGap}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,4" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBlock Text="{Binding PersonGap}" TextWrapping="Wrap" Margin="0,0,0,4" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <DataGrid AutomationProperties.Name="Conturile aplicației" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once" MaxHeight="170">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Cont" Binding="{Binding Account}" Width="*"/>
-                                <DataGridTextColumn Header="Persoană" Binding="{Binding Person}" Width="*"/>
-                                <DataGridTextColumn Header="Rol" Binding="{Binding Role}" Width="Auto"/>
-                                <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="Auto"/>
-                                <DataGridTextColumn Header="Carduri" Binding="{Binding Cards}" Width="Auto"/>
-                                <DataGridTextColumn Header="Autentificare" Binding="{Binding Mode}" Width="*"/>
+                                <DataGridTextColumn Header="Cont" Binding="{Binding Account}" Width="*" MinWidth="60" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Persoană" Binding="{Binding Person}" Width="*" MinWidth="90" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Rol" Binding="{Binding Role}" Width="Auto" MinWidth="120" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="Auto" MinWidth="70" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Carduri" Binding="{Binding Cards}" Width="Auto" MinWidth="80" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Autentificare" Binding="{Binding Mode}" Width="1.5*" MinWidth="160" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
+                        <!-- the buttons under the table say whose account they change, and are off without a chosen row (tester T2, finding 11) -->
+                        <TextBlock Text="{Binding SelectedAccountLine}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6,0,0" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <WrapPanel Margin="0,6,0,6">
-                            <Button Content="Schimbă rolul" Command="{Binding ToggleRoleCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                            <Button Content="Dezactivează / reactivează contul" Command="{Binding ToggleAccountDisabledCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
-                            <Button Content="Înregistrează cardul ales (secțiunea de sus) pentru persoana selectată" Command="{Binding EnrollForSelectedCommand}" Style="{StaticResource AccentButtonStyle}"/>
+                            <Button Content="Schimbă rolul" Command="{Binding ToggleRoleCommand}" IsEnabled="{Binding HasSelectedAccount}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                            <Button Content="Dezactivează / reactivează contul" Command="{Binding ToggleAccountDisabledCommand}" IsEnabled="{Binding HasSelectedAccount}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
+                            <Button Content="Înregistrează cardul ales (secțiunea de sus) pentru persoana selectată" Command="{Binding EnrollForSelectedCommand}" IsEnabled="{Binding HasSelectedAccount}"/>
                         </WrapPanel>
-                        <DataGrid AutomationProperties.Name="Cardurile contului selectat" ItemsSource="{Binding Cards}" SelectedItem="{Binding SelectedCard}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="130">
+                        <TextBlock Text="{Binding AccountsAnswer}" Style="{StaticResource AnswerStyle}"/>
+                        <WrapPanel Margin="0,0,0,6">
+                            <TextBlock Text="Numele corect al persoanei din contul ales:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0"/>
+                            <TextBox Text="{Binding CorrectedPerson, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,0,6,0" AutomationProperties.Name="Numele corect al persoanei"/>
+                            <Button Content="Corectează numele" Command="{Binding CorrectPersonCommand}" IsEnabled="{Binding HasSelectedAccount}" Style="{StaticResource OutlineButtonStyle}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding PersonNameAnswer}" Style="{StaticResource AnswerStyle}"/>
+                        <Grid MinHeight="72">
+                            <DataGrid AutomationProperties.Name="Cardurile contului selectat" ItemsSource="{Binding Cards}" SelectedItem="{Binding SelectedCard}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" KeyboardNavigation.TabNavigation="Once" MaxHeight="130">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Amprenta cardului (SHA-256)" Binding="{Binding ShortThumbprint}" Width="Auto"/>
-                                <DataGridTextColumn Header="Subiect" Binding="{Binding Subject}" Width="2*"/>
-                                <DataGridTextColumn Header="Serie" Binding="{Binding Serial}" Width="Auto"/>
-                                <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="Auto"/>
-                                <DataGridTextColumn Header="Înrolat de" Binding="{Binding EnrolledBy}" Width="*"/>
+                                <DataGridTextColumn Header="Amprenta cardului (SHA-256)" Binding="{Binding ShortThumbprint}" Width="Auto" MinWidth="230" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Subiect" Binding="{Binding Subject}" Width="2*" MinWidth="80" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Serie" Binding="{Binding Serial}" Width="Auto" MinWidth="70" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Stare" Binding="{Binding State}" Width="Auto" MinWidth="70" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Înrolat de" Binding="{Binding EnrolledBy}" Width="*" MinWidth="100" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <Button Content="Dezactivează / reactivează cardul ales" Command="{Binding ToggleCardDisabledCommand}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,6,0,8"/>
+                            <TextBlock Style="{StaticResource EmptyTableHintStyle}" Tag="{Binding Cards.Count}" Margin="12,28,12,4" TextWrapping="Wrap" Text="Niciun card de arătat. Alegeți un cont din tabelul de sus; aici apar cardurile înregistrate pentru el."/>
+                        </Grid>
+                        <Button Content="Dezactivează / reactivează cardul ales" Command="{Binding ToggleCardDisabledCommand}" IsEnabled="{Binding HasSelectedCard}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left" Margin="0,6,0,8"/>
+                        <TextBlock Text="{Binding CardAnswer}" Style="{StaticResource AnswerStyle}"/>
                         <TextBlock Text="Cont nou (se autentifică numai cu card + PIN)" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <WrapPanel Margin="0,4,0,0">
-                            <StackPanel Margin="0,0,6,0"><TextBlock Text="Contul (ex. DOMENIU\utilizator)" Margin="0,0,0,2" Foreground="{StaticResource TextSecondaryBrush}"/><TextBox AutomationProperties.Name="Contul persoanei noi" Text="{Binding NewAccount, UpdateSourceTrigger=PropertyChanged}" Width="220" ToolTip="DOMENIU\utilizator sau utilizator"/></StackPanel>
+                            <StackPanel Margin="0,0,6,0"><TextBlock Text="Contul (ex. ion.popescu)" Margin="0,0,0,2" Foreground="{StaticResource TextSecondaryBrush}"/><TextBox AutomationProperties.Name="Contul persoanei noi" Text="{Binding NewAccount, UpdateSourceTrigger=PropertyChanged}" Width="220" ToolTip="utilizator sau, într-un domeniu, DOMENIU\utilizator"/></StackPanel>
                             <StackPanel Margin="0,0,6,0"><TextBlock Text="Numele persoanei" Margin="0,0,0,2" Foreground="{StaticResource TextSecondaryBrush}"/><TextBox AutomationProperties.Name="Numele persoanei noi" Text="{Binding NewPerson, UpdateSourceTrigger=PropertyChanged}" Width="220" ToolTip="Nume și prenume"/></StackPanel>
                             <CheckBox Content="administrator global" IsChecked="{Binding NewIsAdministrator}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Bottom" Margin="0,0,6,6"/>
-                            <Button Content="Adaugă persoana (creează contul)" Command="{Binding CreateAccountCommand}" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
+                            <Button Content="Adaugă persoana (creează contul)" Command="{Binding CreateAccountCommand}" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
                         </WrapPanel>
+                        <TextBlock Text="{Binding NewAccountAnswer}" Style="{StaticResource AnswerStyle}"/>
                     </StackPanel>
                 </Border>
 
             </StackPanel>
 
-            <!-- A broken accounts integrity is never hidden behind "Setări avansate": the warning shows here in both levels -->
-            <Border Visibility="{Binding IntegrityBroken, Converter={StaticResource BooleanToVisibilityConverter}}" BorderBrush="{StaticResource CriticalBrush}" BorderThickness="1"
-                    CornerRadius="4" Padding="10,8" Margin="0,0,0,10" AutomationProperties.Name="Avertisment: integritatea conturilor">
-                <StackPanel>
-                    <TextBlock Text="Atenție: integritatea conturilor nu se verifică" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}"/>
-                    <TextBlock Text="{Binding Integrity}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"/>
-                    <TextBlock Text="Detaliile și acceptarea stării curente: „Setări avansate”, secțiunea „Audit și integritate”." TextWrapping="Wrap"
-                               Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
-                </StackPanel>
-            </Border>
-
             <!-- 2026-10-23: Simplu keeps the password, users and own cards; the rest is behind one collapsed expander (open and header-less in Expert) -->
             <Expander Header="Setări avansate" Style="{StaticResource MoreDetailsExpanderStyle}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,10" AutomationProperties.Name="Setări avansate">
                 <StackPanel>
-            <!-- offline update of the detection lists -->
+            <!-- the parameters of the authentication and the update of the detection lists are on „Setări” since 2026-12-22 (same rights, same audit) -->
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
                 <StackPanel>
-                    <TextBlock Text="Actualizarea listelor de detecție" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                    <TextBlock Text="{Binding DataPackLine}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,6"/>
-                    <TextBlock Text="Pachetul (.zip) vine semnat de la administratorul aplicației, pe un mediu înregistrat. Aplicația verifică semnătura, versiunea și amprenta fiecărui fișier; nu rulează nimic din pachet."
-                               TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
-                    <Button Content="Importă pachetul de date…" Command="{Binding ImportDataPackCommand}" HorizontalAlignment="Left"/>
-                    <TextBlock Text="{Binding DataPackStatus}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0"/>
+                    <TextBlock Text="Parametrii autentificării și listele de detecție" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                    <TextBlock Text="Blocarea după inactivitate, încercările greșite de parolă, refuzul fără o listă la zi a cardurilor retrase și actualizarea listelor de detecție se văd și se schimbă din „Setări”."
+                               TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,6"/>
+                    <Button Content="Deschide „Setări”" Command="{Binding DataContext.OpenSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource OutlineButtonStyle}" HorizontalAlignment="Left"/>
                 </StackPanel>
             </Border>
                     <StackPanel Visibility="{Binding IsAdministrator, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
                     <StackPanel>
                         <TextBlock Text="Încredere (offline): autoritatea de certificare (CA) și lista certificatelor revocate (CRL)" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,2,0,6" Foreground="{StaticResource TextSecondaryBrush}"
+                        <TextBlock FontSize="12" TextWrapping="Wrap" Margin="0,2,0,6" Foreground="{StaticResource TextSecondaryBrush}"
                                    Text="Un card este acceptat numai dacă certificatul lui vine de la o autoritate de certificare (CA) adusă aici. Cardurile retrase se cunosc numai din listele certificatelor revocate (CRL) aduse pe suport; aplicația nu descarcă nimic."/>
                         <WrapPanel Margin="0,0,0,4">
                             <Button Content="Adu certificatul autorității de certificare (CA)…" Command="{Binding ImportCaCommand}" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,6,0"/>
                             <Button Content="Adu lista certificatelor revocate (CRL)…" Command="{Binding ImportCrlCommand}" Style="{StaticResource OutlineButtonStyle}"/>
                         </WrapPanel>
+                        <TextBlock Text="{Binding TrustAnswer}" Style="{StaticResource AnswerStyle}"/>
                         <ListBox AutomationProperties.Name="Autoritățile de certificare aduse" ItemsSource="{Binding TrustAnchors}" MaxHeight="90" Background="Transparent" BorderThickness="0"/>
+                        <TextBlock Tag="{Binding TrustAnchors.Count}" Style="{StaticResource EmptyTableHintStyle}" HorizontalAlignment="Left" TextAlignment="Left" Margin="0,0,0,6"
+                                   Text="Nicio autoritate de certificare în listă: niciun card nu este acceptat până nu aduceți certificatul ei."/>
                         <ListBox AutomationProperties.Name="Listele certificatelor revocate aduse" ItemsSource="{Binding Crls}" MaxHeight="90" Background="Transparent" BorderThickness="0"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,0,10">
-                    <StackPanel>
-                        <TextBlock Text="Parametri" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <CheckBox Content="Refuză autentificarea dacă lista cardurilor retrase (CRL) nu este la zi. Lăsat nebifat, aplicația doar avertizează (nu și în ediția Standalone, unde se refuză mereu)." IsChecked="{Binding MissingCrlRefuse}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,4"/>
-                        <WrapPanel>
-                            <TextBlock Text="Blocare după inactivitate (min):" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox AutomationProperties.Name="Blocare după inactivitate, minute" Text="{Binding IdleLockMinutes}" Width="50" Margin="0,0,16,0"/>
-                            <TextBlock Text="Încercări greșite de parolă până la blocare temporară:" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBox AutomationProperties.Name="Încercări greșite până la blocare" Text="{Binding LockoutThreshold}" Width="50" Margin="0,0,16,0"/>
-                            <Button Content="Salvează parametrii" Command="{Binding SavePolicyCommand}" Style="{StaticResource AccentButtonStyle}"/>
-                        </WrapPanel>
+                        <TextBlock Tag="{Binding Crls.Count}" Style="{StaticResource EmptyTableHintStyle}" HorizontalAlignment="Left" TextAlignment="Left" Margin="0,0,0,6"
+                                   Text="Nicio listă de certificate revocate: cardurile retrase nu se cunosc."/>
                     </StackPanel>
                 </Border>
 
@@ -164,8 +190,11 @@
                         <TextBlock Text="{Binding AuditSummary}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
                         <TextBlock Text="{Binding Integrity}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,0"/>
                         <Button Content="Acceptă starea curentă a conturilor (administrator principal)" Command="{Binding AcceptIntegrityCommand}" Style="{StaticResource OutlineButtonStyle}"
-                                HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding IntegrityBroken, Converter={StaticResource BooleanToVisibilityConverter}}"/>
-                        <TextBlock Text="{Binding AuthDirectory, StringFormat='Director: {0}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,0"/>
+                                HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding MayAccept, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                        <Button Content="Resigilează jurnalul de audit (administrator principal)" Command="{Binding ResealAuditCommand}" Style="{StaticResource OutlineButtonStyle}"
+                                HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding MayReseal, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                        <TextBlock Text="{Binding AuditAnswer}" Style="{StaticResource AnswerStyle}" Margin="0,8,0,0"/>
+                        <TextBlock Text="{Binding AuthDirectory, StringFormat='Director: {0}'}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,0"/>
                     </StackPanel>
                 </Border>
                     </StackPanel>

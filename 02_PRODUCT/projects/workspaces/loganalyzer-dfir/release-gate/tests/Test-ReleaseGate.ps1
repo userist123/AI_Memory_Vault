@@ -165,8 +165,69 @@ try {
     Assert-That (Test-Path (Join-Path $r6 'out1/gate-report.json')) 'report mode writes gate-report.json'
     $rep = Get-Content -Raw (Join-Path $r6 'out1/gate-report.json') | ConvertFrom-Json
     Assert-That ($rep.ready -eq $false -and @($rep.items).Count -eq 9) 'report lists the 9 gate items and ready=false'
-    & $pwsh -NoProfile -File (Join-Path $r6 'release-gate/Invoke-ReleaseGate.ps1') -Mode Enforce -ProjectRoot $r6 -TestResultsDir (Join-Path $r6 'trx') -Version 9.9.9-test -OutDir (Join-Path $r6 'out2') *> $null
-    Assert-That ($LASTEXITCODE -eq 1) 'enforce mode exits 1 while any item is not PASS/WAIVED'
+    New-Item -ItemType Directory -Force -Path (Join-Path $r6 'LogAnalyzer.Dfir.Core/Model') | Out-Null
+    Set-Content -LiteralPath (Join-Path $r6 'LogAnalyzer.Dfir.Core/Model/CaseInfo.cs') -Value 'public const string ApplicationVersion = "9.9.9-test";'
+    function Enforce([string[]]$more, [string]$out) {
+        & $pwsh -NoProfile -File (Join-Path $r6 'release-gate/Invoke-ReleaseGate.ps1') -Mode Enforce -ProjectRoot $r6 -TestResultsDir (Join-Path $r6 'trx') -OutDir (Join-Path $r6 $out) @more *> (Join-Path $r6 "$out.log")
+        $LASTEXITCODE
+    }
+    Assert-That ((Enforce @('-Version', '9.9.9-test') 'out2') -eq 1) 'enforce mode exits 1 while any item is not PASS/WAIVED'
+    Assert-That (Test-Path (Join-Path $r6 'out2/gate-report.json')) 'enforce mode with the published version evaluates the matrix'
+
+    Write-Host '== enforce mode evaluates only the published version (an old waiver cannot release new code)'
+    Assert-That ((Enforce @('-Version', '0.1.0-dfir') 'out3') -eq 1) 'enforce with another version fails'
+    Assert-That (-not (Test-Path (Join-Path $r6 'out3/gate-report.json'))) 'no matrix is produced for another version'
+    Assert-That ((Get-Content -Raw (Join-Path $r6 'out3.log')) -match "0\.1\.0-dfir.*9\.9\.9-test") 'the message names both versions'
+    Assert-That ((Enforce @('-Version', '9.9.9-TEST') 'out4') -eq 1 -and -not (Test-Path (Join-Path $r6 'out4/gate-report.json'))) 'the version must match exactly'
+    Assert-That ((Enforce @() 'out5') -eq 1 -and (Test-Path (Join-Path $r6 'out5/gate-report.json'))) 'without -Version enforce takes the published one'
+    Remove-Item -LiteralPath (Join-Path $r6 'LogAnalyzer.Dfir.Core/Model/CaseInfo.cs')
+    Assert-That ((Enforce @('-Version', '9.9.9-test') 'out6') -eq 1 -and -not (Test-Path (Join-Path $r6 'out6/gate-report.json'))) 'an unreadable published version refuses enforce mode'
+
+    Write-Host '== the workflow steps themselves: the report and enforce scripts, on a tag and on a branch'
+    # The text of the step is taken from the workflow, so a wrong call there (an array splatted onto a script binds by position) fails here.
+    $workflow = Join-Path $release '../../../../../.github/workflows/loganalyzer-dfir-build.yml'
+    function Get-StepScript([string]$step) {
+        $lines = [IO.File]::ReadAllLines($workflow)
+        $i = [Array]::FindIndex($lines, [Predicate[string]] { param($l) $l.Trim() -ceq "- name: $step" })
+        if ($i -lt 0) { throw "step not found in the workflow: $step" }
+        for ($i++; $i -lt $lines.Count -and $lines[$i] -notmatch '^      - '; $i++) {
+            if ($lines[$i] -cmatch '^        run: \|\s*$') {
+                $body = for ($i++; $i -lt $lines.Count -and ($lines[$i] -match '^          ' -or -not $lines[$i].Trim()); $i++) { $lines[$i] -replace '^          ', '' }
+                return $body -join "`n"
+            }
+            if ($lines[$i] -cmatch '^        run: (.+)$') { return $Matches[1] }
+        }
+        throw "step without run: $step"
+    }
+    $r7 = New-Root 'workflow'; New-Trx $r7 $base
+    Copy-Item (Join-Path $release '*.ps1') (Join-Path $r7 'release-gate')
+    New-Item -ItemType Directory -Force -Path (Join-Path $r7 'LogAnalyzer.Dfir.Core/Model') | Out-Null
+    Set-Content -LiteralPath (Join-Path $r7 'LogAnalyzer.Dfir.Core/Model/CaseInfo.cs') -Value 'public const string ApplicationVersion = "9.9.9-test";'
+    function Invoke-Step([string]$step, [string]$tag, [string]$inputVersion) {
+        $file = Join-Path $r7 'step.ps1'
+        # As the runner does it: stop on errors, then the exit code of the last command.
+        Set-Content -Encoding utf8 -LiteralPath $file -Value ("`$ErrorActionPreference = 'stop'`n" + (Get-StepScript $step).Replace('${{ github.sha }}', 'abc123') + "`nexit `$LASTEXITCODE")
+        $saved = $env:GATE_TAG_VERSION, $env:GATE_INPUT_VERSION, $env:GITHUB_STEP_SUMMARY
+        $env:GATE_TAG_VERSION = $tag; $env:GATE_INPUT_VERSION = $inputVersion; $env:GITHUB_STEP_SUMMARY = $null
+        Remove-Item -Recurse -Force (Join-Path $r7 'release-gate/out') -ErrorAction SilentlyContinue
+        Push-Location $r7
+        try { & $pwsh -NoProfile -File $file *> (Join-Path $r7 'step.log'); $code = $LASTEXITCODE }
+        finally { Pop-Location; $env:GATE_TAG_VERSION, $env:GATE_INPUT_VERSION, $env:GITHUB_STEP_SUMMARY = $saved }
+        $report = Join-Path $r7 'release-gate/out/gate-report.json'
+        [pscustomobject]@{ Code = $code; Log = (Get-Content -Raw (Join-Path $r7 'step.log'))
+            Report = $(if (Test-Path $report) { Get-Content -Raw $report | ConvertFrom-Json }) }
+    }
+    $s = Invoke-Step 'Release gate (report)' '' ''
+    Assert-That ($s.Code -eq 0 -and $s.Report.mode -eq 'Report' -and $s.Report.commit -eq 'abc123') 'workflow, report step: matrix for the commit, exit 0'
+    foreach ($case in @(
+            @{ Name = 'tag'; Tag = 'loganalyzer-v9.9.9-test'; Input = '' }
+            @{ Name = 'branch, dispatch without a version'; Tag = ''; Input = '' }
+            @{ Name = 'branch, dispatch with a version'; Tag = ''; Input = '9.9.9-test' })) {
+        $s = Invoke-Step 'Release gate (enforce)' $case.Tag $case.Input
+        Assert-That ($s.Code -eq 1 -and $s.Report.mode -eq 'Enforce' -and $s.Report.commit -eq 'abc123' -and $s.Report.version -eq '9.9.9-test') "workflow, enforce step on a $($case.Name): the matrix is evaluated, exit 1 while items are missing"
+    }
+    $s = Invoke-Step 'Release gate (enforce)' 'loganalyzer-v1.0.0' ''
+    Assert-That ($s.Code -eq 1 -and $null -eq $s.Report -and $s.Log -match '1\.0\.0.*9\.9\.9-test') 'workflow, enforce step on a tag of another version: refused, naming both'
 }
 finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 

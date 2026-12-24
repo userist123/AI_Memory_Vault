@@ -9,6 +9,8 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LogAnalyzer.Core.Services.Connectivity;
+using LogAnalyzer.Core.Services.Edition;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Windows.Audit;
 using LogAnalyzer.Dfir.Windows.Domain;
 using Microsoft.Win32;
@@ -20,7 +22,11 @@ namespace LogAnalyzer.UI.ViewModels
     {
         private DomainSnapshot? _snapshot;
         private UserInvestigationResult? _user;
+        /// <summary>What the last user investigation read; the report describes that run, not what the fields say now.</summary>
+        private UserInvestigationCoverage? _coverage;
         private MailInvestigationResult? _mail;
+
+        private const int MaxMailShown = 5000, MaxMailPrinted = 2000;
 
         public ObservableCollection<ControlCheck> DomainChecks { get; } = new();
         public ObservableCollection<ActionEntry> UserTimeline { get; } = new();
@@ -33,6 +39,9 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _domainControllers = "";
         [ObservableProperty] private int _days = 30;
         [ObservableProperty] private string _userSummary = "";
+        /// <summary>Why the table of one user is empty: nothing was searched yet, nothing could be read, or nothing was found in what was read (T11-26).</summary>
+        [ObservableProperty] private string _userTimelineHint = NoUserYetHint;
+        internal const string NoUserYetHint = "Nicio acțiune în tabel. Scrieți numele contului la „Utilizator” și apăsați „Investighează utilizatorul”.";
         [ObservableProperty] private string _mailbox = "";
         [ObservableProperty] private string _internalDomains = "";
         [ObservableProperty] private string _mailSummary = "";
@@ -40,9 +49,21 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private bool _isBusy;
 
         public bool NetworkAllowed => !AppModeContext.IsAirGapped;
+        /// <summary>Exchange Online is on the internet: only the Internet edition offers its script.</summary>
+        public bool OnlineScriptAllowed => StationPostureContext.Current == StationPosture.Internet;
+        public string OnPremScriptLabel => OnlineScriptAllowed ? "1b. Script Exchange local" : "1. Script Exchange local";
+        [ObservableProperty] private int _selectedSection;
+        // T6-24: the message of one tab (an Active Directory that could not be read) does not stay under another
+        partial void OnSelectedSectionChanged(int value) { if (!IsBusy) Status = ""; }
+
+        /// <summary>A station in no domain and no controller written: said first, with what can be done instead; null otherwise.</summary>
+        internal static string? NoDomainLine(bool joined, string server) => joined || !string.IsNullOrWhiteSpace(server) ? null
+            : "Stația nu face parte dintr-un domeniu, deci nu există un Active Directory de citit. Dacă rețeaua are un controler de domeniu, scrieți numele lui în câmpul „Controler de domeniu”. " +
+              "Altfel, conturile acestei stații se verifică din „Control stație” și din „Conturi locale și USB”.";
+        public string OnlineScriptNote => OnlineScriptAllowed ? "" : "Scriptul pentru Exchange Online există numai în ediția Continent: această ediție nu lucrează cu servicii din internet.";
         public string ModeNote => NetworkAllowed
-            ? "Modul Network: interogările către controlerele de domeniu sunt permise (citire, cu contul Windows curent)."
-            : "Modul AirGapped: interogările de rețea (LDAP, jurnale de pe controlere) sunt BLOCATE. Pe o rețea izolată cu domeniu, porniți aplicația cu --mode=network. Analiza e-mailului din fișiere exportate funcționează.";
+            ? "Modul rețea: interogările către controlerele de domeniu sunt permise (citire, cu contul Windows curent)."
+            : "Modul izolat de rețea: interogările de rețea (LDAP, jurnale de pe controlere) sunt blocate. Modul rețea vine doar din politica semnată a stației (o emite administratorul); argumentele de pornire nu îl schimbă. Analiza e-mailului din fișiere exportate funcționează.";
 
         public DomainInvestigationViewModel()
         {
@@ -53,6 +74,8 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task InventoryDomain()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CollectLan, out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (NetworkAllowed && NoDomainLine(DirectoryCollector.IsDomainJoined(out _), DomainServer) is { } noDomain) { Status = noDomain; return; }
             if (LogAnalyzer.UI.Services.LiveCase.GetConfirmed() is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
             IsBusy = true;
             Status = "Se citește Active Directory…";
@@ -74,9 +97,15 @@ namespace LogAnalyzer.UI.ViewModels
                          $"Graf: {graph.Entities.Count} entități, {graph.Relationships.Count} relații.";
             }
             catch (NetworkBlockedException ex) { Status = ex.Message + " " + ModeNote; }
-            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+            // any failure of the collector is a message on the page, never a closed application (lab VM 2026-11-07: an unbindable COM call closed it)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Status = "Active Directory nu a putut fi citit: " + ex.Message;
+                // lab VM 2026-11-07: the English Windows message alone did not say what to do; the usual cause is the app running under a local account
+                bool local = Environment.UserDomainName.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+                Status = "Active Directory nu a putut fi citit. " +
+                         (local ? $"Aplicația citește domeniul cu contul Windows cu care rulează, iar „{Environment.UserName}” este un cont local al acestui calculator, nu al domeniului: porniți aplicația cu un cont al domeniului (clic dreapta pe aplicație, „Executare ca alt utilizator”). "
+                                : "Verificați că stația vede controlerul de domeniu (rețea, DNS) sau scrieți numele lui în câmpul „Controler de domeniu”. ") +
+                         $"Detaliu tehnic: {LogAnalyzer.Dfir.Language.ErrorText.Of(ex)}";
             }
             finally { IsBusy = false; }
         }
@@ -84,22 +113,37 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task InvestigateUser()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CollectLan, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (string.IsNullOrWhiteSpace(UserName)) { Status = "Introduceți numele de utilizator (sAMAccountName)."; return; }
             if (LogAnalyzer.UI.Services.LiveCase.GetConfirmed() is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
             IsBusy = true;
             Status = $"Se investighează {UserName}…";
+            // a run that fails leaves nothing of the previous person on the page or in the report
+            _user = null;
+            _coverage = null;
+            UserTimeline.Clear();
+            UserSummary = "";
+            UserTimelineHint = NoUserYetHint;
             try
             {
                 var dcs = DomainControllers.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                var since = DateTimeOffset.UtcNow.AddDays(-Math.Max(1, Days));
-                _user = await Task.Run(() => UserInvestigation.Investigate(UserName.Trim(), _snapshot, dcs, since));
-                UserTimeline.Clear();
+                var until = DateTimeOffset.UtcNow;
+                var since = until.AddDays(-Math.Max(1, Days));
+                var name = UserName.Trim();
+                _user = await Task.Run(() => UserInvestigation.Investigate(name, _snapshot, dcs, since));
+                _coverage = UserInvestigationCoverage.From(_user, dcs, since, until);
+                UserTimelineHint = _coverage.EmptyTimelineText() ?? _coverage.Status();
                 foreach (var t in _user.Timeline.OrderByDescending(t => t.TimeUtc)) UserTimeline.Add(t);
-                UserSummary = (_user.Account is null ? "Contul nu este în inventarul încărcat (rulați întâi inventarul domeniului).\n" : "") +
+                UserSummary = (_coverage.AnythingRead ? "" : _coverage.Status() + "\n") +
+                              (_user.Account is null ? "Contul nu este în inventarul încărcat (rulați întâi inventarul domeniului).\n" : "") +
                               string.Join("\n", _user.Observations) +
                               (_user.Gaps.Count > 0 ? "\nGoluri: " + string.Join("; ", _user.Gaps.Select(g => $"{g.Artifact}: {g.Reason}")) : "");
-                Save($"user_{UserName.Trim()}", _user);
-                Status = $"{_user.Timeline.Count} evenimente pentru {UserName}.";
+                Save($"user_{name}", _user);
+                Status = _coverage.Status();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Status = "Investigația utilizatorului nu s-a încheiat: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex);
             }
             finally { IsBusy = false; }
         }
@@ -112,6 +156,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         private void SaveScript(bool online)
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CollectLan, out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (online && !OnlineScriptAllowed) { Status = OnlineScriptNote; return; }
             if (!Mailbox.Contains('@')) { Status = "Introduceți adresa cutiei poștale."; return; }
             var liveCase = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
             if (liveCase is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
@@ -128,6 +174,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task ImportMail()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CollectLan, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (LogAnalyzer.UI.Services.LiveCase.GetConfirmed() is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
             var dlg = new OpenFolderDialog { Title = "Folderul cu message_trace.csv / inbox_rules.csv / mailbox_forwarding.csv" };
             if (dlg.ShowDialog() != true) return;
@@ -140,8 +187,9 @@ namespace LogAnalyzer.UI.ViewModels
                 MailChecks.Clear();
                 foreach (var c in _mail.Checks) MailChecks.Add(c);
                 MailMessages.Clear();
-                foreach (var m in _mail.Messages.OrderByDescending(m => m.TimeUtc).Take(5000)) MailMessages.Add(m);
-                MailSummary = $"{_mail.Messages.Count} mesaje, {_mail.Rules.Count} reguli, {_mail.Forwarding.Count} setări de redirecționare.";
+                foreach (var m in _mail.Messages.OrderByDescending(m => m.TimeUtc).Take(MaxMailShown)) MailMessages.Add(m);
+                MailSummary = $"{RoText.Count(_mail.Messages.Count, "mesaj", "mesaje")}, {RoText.Count(_mail.Rules.Count, "regulă", "reguli")}, {RoText.Count(_mail.Forwarding.Count, "setare de redirecționare", "setări de redirecționare")}." +
+                              (_mail.Messages.Count > MaxMailShown ? $" În tabel sunt numai cele mai recente {RoText.Count(MaxMailShown, "mesaj", "mesaje")}." : "");
                 Save($"mail_{Mailbox.Replace('@', '_')}", _mail);
                 Status = "Export importat și analizat.";
             }
@@ -151,22 +199,25 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void ExportPdf()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.CollectLan, out var licenseRefusal)) { Status = licenseRefusal; return; }
             var liveCase = LogAnalyzer.UI.Services.LiveCase.GetConfirmed();
             if (liveCase is null) { Status = LogAnalyzer.UI.Services.LiveCase.ScopeRequiredMessage; return; }
             var dlg = new SaveFileDialog { FileName = $"Investigatie_{DateTime.Now:yyyyMMdd_HHmm}.pdf", Filter = "PDF (*.pdf)|*.pdf" };
             if (dlg.ShowDialog() != true) return;
             var checks = DomainChecks.Concat(MailChecks).ToList();
-            var notes = new[] { DomainStatus, UserSummary, MailSummary }.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
-            var userTable = new ChecksReportPdf.Table($"Cronologia utilizatorului {UserName}", new[] { "Ora (UTC)", "Ce", "Detalii", "Probă" },
-                UserTimeline.Select(t => new[] { t.TimeUtc.ToString("yyyy-MM-dd HH:mm:ss"), t.Action, t.Detail, t.Source }).ToList());
-            var mailTable = new ChecksReportPdf.Table($"Mesaje {Mailbox}", new[] { "Ora (UTC)", "Expeditor", "Destinatari", "Subiect", "IP", "Status" },
-                MailMessages.Take(2000).Select(m => new[] { m.TimeUtc.ToString("yyyy-MM-dd HH:mm:ss"), m.Sender, m.Recipients, m.Subject, m.ClientIp, m.Status }).ToList());
+            var notes = new[] { DomainStatus }.Concat(_coverage?.ReportLines() ?? []).Concat(new[] { UserSummary, MailSummary }).Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+            var header = LogAnalyzer.Dfir.Reporting.ReportHeaderProfile.Load(null, out var headerProblem);
+            if (headerProblem is not null) notes.Add("Antetul unității nu a putut fi citit din configurare; raportul nu îl conține.");
+            var userTable = new ChecksReportPdf.Table($"Cronologia utilizatorului {_coverage?.User}", new[] { "Ora (UTC)", "Ce", "Detalii", "Probă" },
+                UserTimeline.Select(t => new[] { t.TimeUtc.ToString("yyyy-MM-dd HH:mm:ss"), t.Action, t.Detail, t.Source }).ToList(), _coverage?.EmptyTimelineText());
+            var mailTable = new ChecksReportPdf.Table($"Mesaje {Mailbox} (cele mai recente întâi)", new[] { "Ora (UTC)", "Expeditor", "Destinatari", "Subiect", "IP", "Status" },
+                MailMessages.Take(MaxMailPrinted).Select(m => new[] { m.TimeUtc.ToString("yyyy-MM-dd HH:mm:ss"), m.Sender, m.Recipients, m.Subject, m.ClientIp, m.Status }).ToList(), Total: _mail?.Messages.Count);
             var modeNote = ModeNote;
             if (LogAnalyzer.UI.Services.ExportAudit.Run(Path.GetFileName(liveCase.Root.TrimEnd('\\', '/')), "pdf-domain", checks.Count + userTable.Rows.Count + mailTable.Rows.Count, dlg.FileName,
-                    () => ChecksReportPdf.Write(dlg.FileName, "Investigație domeniu și e-mail", modeNote, LogAnalyzer.Dfir.Case.ReportSeal.For(liveCase), checks, notes, userTable, mailTable)) is { } refused)
+                    () => ChecksReportPdf.Write(dlg.FileName, "Investigație domeniu și e-mail", modeNote, LogAnalyzer.Dfir.Case.ReportSeal.For(liveCase), liveCase.Info.Scope.Marking, header, checks, notes, userTable, mailTable)) is { } refused)
             { Status = refused; return; }
             Status = "Raport salvat: " + dlg.FileName;
-            Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true });
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(dlg.FileName, /* UNC: just chosen in the dialog */ allowUnc: true) is { } notOpened) Status += " " + notOpened;
         }
 
         /// <summary>Results are kept in the station's case as evidence (JSON with SHA-256 and custody).</summary>

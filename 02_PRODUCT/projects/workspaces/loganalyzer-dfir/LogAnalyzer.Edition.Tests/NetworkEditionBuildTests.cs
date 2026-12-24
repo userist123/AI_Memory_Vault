@@ -46,8 +46,6 @@ public sealed class NetworkEditionBuildTests
     internal static readonly string[] NamespaceHosts =
     [
         "schemas.microsoft.com", "www.w3.org", "schemas.openxmlformats.org", "purl.org",
-        // JSON-LD context IRIs of the CASE / UCO ontology written by the CASE export (LogAnalyzer.Core CaseUcoExportService): identifiers, not addresses.
-        "ontology.caseontology.org", "ontology.unifiedcyberontology.org",
     ];
 
     // A URL ends at white space, a quote or an angle bracket.
@@ -153,6 +151,7 @@ public sealed class NetworkEditionBuildTests
     [InlineData("http://schemas.microsoft.com:8080/xaml")]               // a port turns an identifier into an address
     [InlineData("http://www.w3.org/2000/svg https://evil.example/")]     // second URL in the same literal
     [InlineData("HTTPS://EVIL.EXAMPLE/")]
+    [InlineData("https://ontology.unifiedcyberontology.org/uco/core#")]   // the CASE export that wrote it was removed
     [InlineData("(vezi http://evil.example)")]
     public void Scanner_finds_urls_anywhere_and_does_not_accept_an_allowed_host_out_of_place(string literal) =>
         Assert.True(IsExternalUrlLiteral(literal), literal);
@@ -160,8 +159,6 @@ public sealed class NetworkEditionBuildTests
     [Theory]
     [InlineData("http://schemas.microsoft.com/winfx/2006/xaml")]
     [InlineData("xmlns=\"http://www.w3.org/2000/svg\"")]
-    [InlineData("https://ontology.unifiedcyberontology.org/uco/core#")]
-    [InlineData("https://ontology.caseontology.org/case/investigation/")]
     [InlineData("http://purl.org/dc/elements/1.1/")]
     [InlineData("http://schemas.openxmlformats.org/officeDocument/2006/relationships")]
     [InlineData("^https?://")]
@@ -179,7 +176,7 @@ public sealed class NetworkEditionBuildTests
         Assert.False(IsExternalUrlLiteral("http://schemas.microsoft.com/winfx/2006/xaml"));
         Assert.False(IsExternalUrlLiteral("http-like text"));
         Assert.False(IsExternalUrlLiteral("https://"));
-        Assert.False(IsExternalUrlLiteral("https://ontology.unifiedcyberontology.org/uco/core#"));
+        Assert.False(IsExternalUrlLiteral("http://purl.org/dc/elements/1.1/"));
         Assert.Contains("System.Net.Http.HttpClient", WebClientTypes);
         Assert.Equal("LogAnalyzer.Connectors.dll", WebClientHome);
     }

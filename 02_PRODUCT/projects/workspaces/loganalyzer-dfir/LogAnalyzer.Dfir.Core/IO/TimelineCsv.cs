@@ -14,14 +14,19 @@ public static class TimelineCsv
     [
         "TimeUtc", "TimeSemantics", "Source", "EventId", "Provider", "Host", "User", "Process", "Pid", "Path", "RemoteIp", "RemotePort", "Dns", "Summary", "Classification",
         "EvidenceId", "Locator", "SourceSha256", "Parser", "ParserVersion", "TimeRaw", "TimeConversion", "TimeZoneBasis", "TimeUncertainty", "SemanticType",
+        "SemnificatieOra",   // what TimeSemantics means, in Romanian, for the person reading the file; TimeSemantics keeps the stored value and is the one read back
     ];
 
     public static void Write(string path, IEnumerable<TimelineEvent> events)
     {
         using var w = new CsvWriter(path, Header);
         foreach (var e in events)
-            w.WriteRow(new object?[] { e.Time.Utc?.ToString("o") ?? "", e.TimeSemantics, e.Source, e.EventId, e.Provider, e.Host, e.User, e.Process, e.Pid, e.Path, e.RemoteIp, e.RemotePort, e.Dns, e.Summary, e.Classification.ToSpec(), e.EvidenceId, e.Locator, e.SourceSha256, e.ParserId, e.ParserVersion,
-                                       e.Time.Raw, e.Time.ConversionMethod, e.TimeZoneBasis, e.TimeUncertainty, e.SemanticType.ToSpec() });
+        {
+            var (ip, port) = LogAnalyzer.Dfir.Analysis.OutsideConnections.Kept(e);
+            w.WriteRow(new object?[] { e.Time.Utc?.ToString("o") ?? "", e.TimeSemantics, e.Source, e.EventId, e.Provider, e.Host, e.User, e.Process, e.Pid, e.Path, ip, port, e.Dns, e.Summary, e.Classification.ToSpec(), e.EvidenceId, e.Locator, e.SourceSha256, e.ParserId, e.ParserVersion,
+                                       e.Time.Raw, e.Time.ConversionMethod, e.TimeZoneBasis, e.TimeUncertainty, e.SemanticType.ToSpec(),
+                                       LogAnalyzer.Dfir.Language.TimeSources.Ro(e.TimeSemantics) });
+        }
     }
 
     /// <summary>Reads a timeline.csv. A file without the mandatory columns (TimeUtc, Source, EvidenceId, Summary) is refused with the reason.</summary>

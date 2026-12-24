@@ -19,7 +19,7 @@ namespace LogAnalyzer.UI.ViewModels
     /// <summary>One line of the live feed: when, what happened, which device, and its verdict against the media register.</summary>
     public sealed record LiveDeviceEntry(DateTimeOffset TimeUtc, string What, string Device, string Serial, string Verdict, bool NeedsAttention)
     {
-        public string TimeText => TimeUtc.ToLocalTime().ToString("HH:mm:ss");
+        public string TimeText => LogAnalyzer.Dfir.Language.StationClock.Shown(TimeUtc, "HH:mm:ss");
     }
 
     /// <summary>Result line of the quick check of one inserted removable volume, shown on the medium card.</summary>
@@ -71,8 +71,9 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 if (_monitor is null)
                 {
-                    _monitor = DeviceMonitorViewModel.CreateForStation();
+                    _monitor = DeviceMonitorViewModel.CreateOrNotStarted(DeviceMonitorViewModel.CreateForStation, LogAnalyzer.UI.Services.AuthApp.TryRecordTyped);
                     _monitor.Alert += OnMonitorAlert;
+                    _monitor.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DeviceMonitorViewModel.RecordingText)) ShowLive(); };
                 }
                 return _monitor;
             }
@@ -91,7 +92,7 @@ namespace LogAnalyzer.UI.ViewModels
         {
             bool critical = a.Severity == DeviceAlertSeverity.Critical;
             if (!critical && HasAlert && AlertIsCritical) return;
-            var when = a.TimeUtc.ToLocalTime().ToString("HH:mm:ss");
+            var when = ClockNow(a.TimeUtc);
             var cls = DeviceMonitorRules.ClassText(a.Class);
             AlertIsCritical = critical;
             AlertText = critical
@@ -101,6 +102,9 @@ namespace LogAnalyzer.UI.ViewModels
             if (critical) System.Media.SystemSounds.Exclamation.Play();
             Log(new LiveDeviceEntry(a.TimeUtc, critical ? "alertă critică (monitor)" : "conectare (monitor)", a.Device, "", a.Text, critical));
         }
+
+        /// <summary>The hour of an alert in the clock of the tables, which it names.</summary>
+        private static string ClockNow(DateTimeOffset t) => DeviceMonitorViewModel.ClockText(t, DateTimeOffset.UtcNow);
 
         private SignedMediaRegisterViewModel? _signed;
         /// <summary>"Registrul semnat": enrolment on the transfer station, officer signature, import on every station (created when its tab is first shown).</summary>
@@ -163,7 +167,7 @@ namespace LogAnalyzer.UI.ViewModels
                     history.Count == 0 ? "Nicio urmă datată în cronologia analizată." : $"Cea mai veche dovadă: {history[0].Text}" + Environment.NewLine + string.Join(Environment.NewLine, history.Take(30).Select(h => "• " + h.Text)),
                     "Cea mai veche urmă nu este neapărat prima conectare: sursele mai vechi (jurnale suprascrise) pot lipsi."),
                 new DeviceDetail("Ce a urmat după conectare (−10 min … +2 h)", string.Join(Environment.NewLine, after),
-                    "Execuții (Prefetch, 4688, Sysmon), fișiere deschise (LNK, Jump Lists) și descărcări, cu scor; activitatea altor utilizatori este exclusă când utilizatorul sesiunii este cunoscut. Apropierea în timp nu dovedește legătura."),
+                    "Execuții (Prefetch, 4688, Sysmon), urme despre fișiere (LNK, Jump Lists) și descărcări, cu scor; activitatea altor utilizatori este exclusă când utilizatorul sesiunii este cunoscut. Apropierea în timp nu dovedește legătura."),
             ];
         }
 
@@ -177,6 +181,7 @@ namespace LogAnalyzer.UI.ViewModels
             _ = RefreshThenInspectAsync();
             StartLive();
             _ = Monitor.StartAsync(_watcher?.PnpEventsActive == true);
+            ShowLive();   // also when the monitor does not run here, and so has nothing more to announce
         }
 
         // ---- inspection of an inserted stick (research 2026-10-12, item 4): read-only, root + one level --------------------------------
@@ -216,7 +221,7 @@ namespace LogAnalyzer.UI.ViewModels
                 if (result.IsSuspicious)
                 {
                     AlertIsCritical = true;
-                    AlertText = $"ATENȚIE {DateTime.Now:HH:mm:ss}: pe „{a.Device.DisplayName}” ({letter}) s-au găsit semne suspecte: {string.Join("; ", result.Findings.Take(5).Select(f => f.Message))}. Nu deschideți nimic de pe suport; anunțați responsabilul de securitate.";
+                    AlertText = $"ATENȚIE {ClockNow(DateTimeOffset.UtcNow)}: pe „{a.Device.DisplayName}” ({letter}) s-au găsit semne suspecte: {string.Join("; ", result.Findings.Take(5).Select(f => f.Message))}. Nu deschideți nimic de pe suport; anunțați responsabilul de securitate.";
                     System.Media.SystemSounds.Exclamation.Play();
                 }
                 var arrival = await Task.Run(() =>
@@ -228,6 +233,13 @@ namespace LogAnalyzer.UI.ViewModels
                 });
                 Publish(result.Text + " " + arrival);
             }
+        }
+
+        /// <summary>A medium that was taken out is checked again when it comes back: what is on it may have changed elsewhere.</summary>
+        internal static void ForgetRemoved(HashSet<string> inspected, IEnumerable<string> connectedNow)
+        {
+            var here = connectedNow.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            inspected.RemoveWhere(key => !here.Contains(key[..key.LastIndexOf('|')]));
         }
 
         [RelayCommand] private Task InspectMedia() => InspectConnectedAsync(force: true);
@@ -265,9 +277,10 @@ namespace LogAnalyzer.UI.ViewModels
                 Summary = $"Inventarul Windows (fila „Toate dispozitivele”): conectate acum {_all.Count(a => a.Device.ConnectedNow && a.Device.Kind != DeviceKind.Bluetooth)} · cunoscute de stație: {_all.Count}" +
                           (!MediaRegisterFeature.Enabled ? "." : attention == 0 ? " · toate mediile urmărite sunt în registru." : $" · {attention} cer atenție (nu sunt în registru, sunt retrase sau au expirat).");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            // every error ends the reading with a sentence: a missing WMI (COMException, ManagementException…) must not leave „Se citesc…” for good
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Summary = "Dispozitivele nu au putut fi citite: " + ex.Message + " Încercați să porniți aplicația ca administrator.";
+                Summary = "Dispozitivele nu au putut fi citite: " + LogAnalyzer.Dfir.Language.ErrorText.Of(ex) + " Încercați să porniți aplicația ca administrator.";
             }
             finally { IsBusy = false; }
         }
@@ -307,22 +320,35 @@ namespace LogAnalyzer.UI.ViewModels
             if (_watcher is not null) return;
             _watcher = new DeviceWatcher();
             _watcher.Changed += c => Application.Current?.Dispatcher.BeginInvoke(() => OnChange(c));
-            _watcher.Failed += m => Application.Current?.Dispatcher.BeginInvoke(() => { LiveStatus = m; _monitor?.ReportLoss(m); });   // a lost event source is a sealed gap + a rescan
+            _watcher.Failed += m => Application.Current?.Dispatcher.BeginInvoke(() => { _liveFailed = m; ShowLive(); _monitor?.ReportLoss(m); });   // a lost event source is a sealed gap + a rescan
             // the device monitor reads the device list again on every Plug and Play event, whatever the class of the device
             _watcher.PnpChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => _monitor?.OnPnpEvent());
             _watcher.Start();
-            _monitor?.SetEventsAvailable(_watcher.PnpEventsActive);
+            _liveFailed = "";
             IsLive = true;
-            LiveStatus = "Supraveghere în timp real PORNITĂ: orice dispozitiv conectat sau scos apare mai jos în câteva secunde.";
+            _monitor?.SetEventsAvailable(_watcher.PnpEventsActive);
+            ShowLive();
         }
+
+        /// <summary>What the watcher said when it failed ("" = it works or is off).</summary>
+        private string _liveFailed = "";
+
+        private void ShowLive() => LiveStatus = LiveLine(IsLive, _liveFailed, _monitor?.RecordingText ?? "");
+
+        /// <summary>The line under the title of the page: what „Oprește supravegherea” stops, and in one sentence whether a device connected now is recorded (<see cref="DeviceMonitorViewModel.RecordingText"/>).</summary>
+        internal static string LiveLine(bool live, string failed, string recording) =>
+            ((!live ? "Supravegherea pe loc este oprită: fila „Acum” nu se mai completează și un stick introdus nu se mai verifică singur."
+              : failed.Length > 0 ? failed.TrimEnd('.') + "."
+              : "Supravegherea pe loc este pornită: conectările apar în câteva secunde, iar un stick introdus se verifică singur.") + " " + recording).TrimEnd();
 
         private void StopLive()
         {
             _watcher?.Dispose();
             _watcher = null;
-            _monitor?.SetEventsAvailable(false);   // without the events the monitor reads the device list every 2 seconds
+            _liveFailed = "";
             IsLive = false;
-            LiveStatus = "Supravegherea în timp real este oprită. Apăsați „Pornește supravegherea” ca să vedeți conectările pe loc.";
+            _monitor?.SetEventsAvailable(false, turnedOff: true);   // without the events the monitor reads the device list every 2 seconds
+            ShowLive();
         }
 
         private readonly List<DeviceChange> _pending = new();
@@ -339,6 +365,7 @@ namespace LogAnalyzer.UI.ViewModels
             _pending.Clear();
             if (_running is { IsCompleted: false } r) await r;                                    // an inventory already running predates these changes
             await RefreshAsync();
+            ForgetRemoved(_inspected, ConnectedNow.Select(a => a.Device.InstanceId));
             var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in batch)
             {
@@ -365,7 +392,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (entry.NeedsAttention)
             {
                 AlertIsCritical = true;
-                AlertText = $"ATENȚIE {entry.TimeText}: s-a conectat „{entry.Device}” (serie {(entry.Serial.Length > 0 ? entry.Serial : "necunoscută")}), care {a!.MatchText}. {a.WhatToDo}";
+                AlertText = $"ATENȚIE {ClockNow(entry.TimeUtc)}: s-a conectat „{entry.Device}” (serie {(entry.Serial.Length > 0 ? entry.Serial : "necunoscută")}), care {a!.MatchText}. {a.WhatToDo}";
                 System.Media.SystemSounds.Exclamation.Play();
             }
             Log(entry);
@@ -386,7 +413,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 var dir = LogAnalyzer.UI.Services.LiveCase.Root;
                 Directory.CreateDirectory(dir);
-                File.AppendAllText(Path.Combine(dir, "media_live.jsonl"), JsonSerializer.Serialize(e) + Environment.NewLine);
+                LogAnalyzer.Dfir.IO.SharedAppend.WriteText(Path.Combine(dir, "media_live.jsonl"), JsonSerializer.Serialize(e) + Environment.NewLine);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
@@ -407,6 +434,7 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private async Task AddToRegister()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ControlStation, out var licenseRefusal)) { Summary = licenseRefusal; return; }
             if (!_register.CanEdit) { Summary = _register.AccessNotice; return; }
             await _register.DiscoverCommand.ExecuteAsync(null);
             Summary = _register.Status + " Deschideți fila „Registrul de medii” ca să completați nivelul, zona și utilizatorul, apoi salvați.";

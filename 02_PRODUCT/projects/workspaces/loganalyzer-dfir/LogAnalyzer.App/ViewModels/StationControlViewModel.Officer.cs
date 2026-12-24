@@ -13,6 +13,7 @@ using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.Dfir.Windows.Audit;
 using LogAnalyzer.UI.Services;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -31,6 +32,15 @@ namespace LogAnalyzer.UI.ViewModels
         [ObservableProperty] private string _officerInfo = "";
         [ObservableProperty] private string _verifyFingerprint = "";
         [ObservableProperty] private string _verifyResult = "";
+
+        private const string UnsignedOfficerStatus = ControlReportPdf.OfficialLabel + ". Ofițerul de securitate semnează cu cardul: „Semnează ca ofițer de securitate”.";
+
+        /// <summary>Trust anchors, revocation lists and the officer list are changed only by an administrator (checked again in the core methods).</summary>
+        public bool MayChangeTrust => OperatorIdentity.MayEditAdministration;
+        public string TrustRightNotice => MayChangeTrust ? ""
+            : "Ofițerii de securitate, certificatele autorității de certificare și listele de revocare pot fi schimbate doar de un administrator autentificat în aplicație.";
+
+        internal void RefreshTrustRight() { OnPropertyChanged(nameof(MayChangeTrust)); OnPropertyChanged(nameof(TrustRightNotice)); }
 
         /// <summary>The report generated last in this session (the one "Semnează ca ofițer de securitate" signs).</summary>
         private string? _lastReportPdf;
@@ -60,7 +70,8 @@ namespace LogAnalyzer.UI.ViewModels
 
         partial void OnPreviousAnchorCodeChanged(string value)
         {
-            if (!_applyingStationCode) _codeFromStation = false;
+            // what was said about the station's proposal is not true of a code written by hand
+            if (!_applyingStationCode) { _codeFromStation = false; StationAnchorHint = ""; }
             OnPropertyChanged(nameof(PlannedPeriod));   // the paper code moves the start of the one-click control's period
         }
 
@@ -77,10 +88,14 @@ namespace LogAnalyzer.UI.ViewModels
         {
             var log = AuditLogPath();
             var code = log is null ? "" : AuditAnchor.LastRecorded(log);
-            if (code.Length == 0) { StationAnchorHint = "Stația nu are un cod propus (niciun control anterior înregistrat)."; return; }
+            if (code.Length == 0) { StationAnchorHint = NoStationCode(PreviousControls.Count); return; }
             ApplyStationCode(code);
             StationAnchorHint = $"S-a completat codul propus de stație (nesigur): {code}. Rezultatul A11 va spune că nu a fost tastat de pe procesul-verbal, iar A13 nu se poate stabili. Ca să fie sigur, scrieți codul de pe hârtie.";
         }
+
+        internal static string NoStationCode(int savedControls) => savedControls == 0
+            ? "Stația nu are un cod propus (niciun control anterior înregistrat)."
+            : "Jurnalul aplicației nu are un cod de ancorare de propus. Scrieți codul de pe procesul-verbal anterior.";
 
         /// <summary>True when the code to check came from the station's suggestion (explicit button), false when the officer typed it.</summary>
         private bool PreviousCodeIsStationHint() => _codeFromStation;
@@ -100,17 +115,20 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { facts.InstallAtPaperAnchor = null; }
         }
 
-        /// <summary>After the control: the anchor of the head of the audit log, recorded in the log itself ("audit.anchor"), and the trusted officers to print.</summary>
-        private void AfterControlAnchor()
+        /// <summary>After the control: the anchor of the head of the audit log, recorded in the log itself ("audit.anchor"), and the trusted officers to print. Returns why no code was issued.</summary>
+        private string? AfterControlAnchor()
         {
-            if (_report is null) return;
+            if (_report is null) return null;
             var w = RecordAnchor("control");
             _report.Anchor = w?.Anchor;
+            if (w?.Anchor is not null && !_codeFromStation) StationAnchorHint = "";   // „stația nu are un cod” stopped being true
             _report.AnchoredState = w?.Stored;
-            if (w?.Error is { } err) Status = err;
-            _report.RegisteredOfficers = OfficerFlows.Trusted(OfficerStore.Shared.Load());
-            OfficerStatus = ControlReportPdf.OfficialLabel + ". Ofițerul de securitate semnează cu cardul: „Semnează ca ofițer de securitate”.";
+            var officers = OfficerStore.Shared.TryLoad(out var officersProblem);
+            if (officersProblem is not null) UnreadControlInputs.Record(_report.Facts, [new UnreadInput(UnreadControlInputs.Officers, officersProblem)]);
+            _report.RegisteredOfficers = OfficerFlows.Trusted(officers);
+            OfficerStatus = UnsignedOfficerStatus;
             OnPropertyChanged(nameof(AnchorLine)); OnPropertyChanged(nameof(HasAnchor));
+            return w?.Error;
         }
 
         /// <summary>Takes the anchor of the log head now and records it as "audit.anchor" (the event comes after the anchored entry, so the code stays valid).</summary>
@@ -125,20 +143,24 @@ namespace LogAnalyzer.UI.ViewModels
                 var install = LogAnalyzer.Dfir.Windows.Acquisition.AppInstallTraces.ReadInstall();
                 return AnchorWriter.Write(log, AuthApp.Record, install.Utc, install.Basis, OfficerState.Current().Detail, reason);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new AnchorWriteResult(null, null, "Codul de ancorare nu a fost emis: " + ex.Message); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new AnchorWriteResult(null, null, "Codul de ancorare nu a fost emis: " + ErrorText.Of(ex)); }
         }
 
         [RelayCommand]
         private void CopyAnchorCode()
         {
             if (_report?.Anchor is not { } a) { Status = "Rulați întâi controlul: codul de ancorare apare la sfârșitul lui."; return; }
-            try { Clipboard.SetText(a.Code); Status = $"Codul de ancorare {a.Code} a fost copiat; treceți-l pe procesul-verbal."; }
+            try { PutOnClipboard(a.Code); Status = $"Codul de ancorare {a.Code} a fost copiat; treceți-l pe procesul-verbal."; }
             catch (System.Runtime.InteropServices.COMException) { Status = "Clipboard-ul este ocupat de alt program; încercați din nou."; }
         }
+
+        // apart: the refusal above must not need the clipboard's assembly (not loadable in the Linux tests)
+        private static void PutOnClipboard(string text) => Clipboard.SetText(text);
 
         [RelayCommand]
         private void ExportAnchor()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             var log = AuditLogPath();
             if (log is null) { Status = "Jurnalul aplicației nu este disponibil (autentificarea nu este pornită)."; return; }
             // usability 2026-10-16: the dialog starts in the folder used last time
@@ -150,7 +172,7 @@ namespace LogAnalyzer.UI.ViewModels
                 var now = DateTimeOffset.UtcNow;
                 AnchorExport? exported = null;
                 var dest = Path.Combine(folder, AuditAnchor.ExportFolderName(now));
-                if (ExportAudit.RunBundle(ExportAudit.LiveCaseId, "jurnal-cd-r", dest, [Path.GetFileName(log), Path.GetFileName(HashChain.HeadPath(log)) + " (dacă există)", "ancorare.txt"],
+                if (ExportAudit.RunBundle(ExportAudit.LiveCaseId, "jurnal-cd-r", dest, [Path.GetFileName(log), Path.GetFileName(HashChain.HeadPath(log)) + " (dacă există)", Path.GetFileName(HashChain.IntentPath(log)) + " (dacă există)", "ancorare.txt"],
                         () => { exported = AuditAnchor.Export(log, folder, Environment.MachineName, now); return Directory.GetFiles(exported.Folder); }) is { } refused)
                 { Status = "Copierea jurnalului nu s-a făcut: " + refused; return; }
                 var x = exported!;
@@ -159,60 +181,110 @@ namespace LogAnalyzer.UI.ViewModels
                               "Ardeți folderul pe un CD-R (se scrie o singură dată), notați pe disc data și stația și predați-l ofițerului de securitate.";
                 Status = "Jurnalul aplicației a fost copiat pentru CD-R.";
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Copierea jurnalului nu s-a putut face: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Copierea jurnalului nu s-a putut face: " + ErrorText.Of(ex); }
         }
+
+        internal const string NoCard = "Nu am găsit niciun card. Introduceți cardul în cititor și apăsați din nou.";
 
         /// <summary>The qualified signing certificate on the inserted card, picked when there are several; null with the reason in Status.</summary>
         private X509Certificate2? PickCardCertificate(string heading)
         {
             System.Collections.Generic.List<X509Certificate2> certs;
             try { certs = OfficerFlows.CardSigningCertificates(AuthApp.Cards, DateTimeOffset.UtcNow); }
-            catch (CardException ex) { Status = "Cardul nu poate fi citit: " + ex.Message; return null; }
+            catch (CardException ex) { Status = $"{NoCard} (Cauza tehnică: {ErrorText.Of(ex).TrimEnd('.')}.)"; return null; }
             if (certs.Count == 0)
             {
-                Status = "Pe cardul introdus nu s-a găsit un certificat de semnătură calificată (cu utilizarea „nerepudiere”). Introduceți cardul în cititorul tastaturii și încercați din nou.";
+                Status = NoCard + " (Dacă este introdus, pe el nu s-a găsit un certificat de semnătură calificată, cu utilizarea „nerepudiere”.)";
                 return null;
             }
             return LogAnalyzer.UI.Views.CertificatePickerWindow.Pick(heading, certs);
         }
 
         [RelayCommand]
-        private void SignAsOfficer()
+        private void SignAsOfficer() => AnswerBeside(officer: true, SignAsOfficerNow);
+
+        private void SignAsOfficerNow()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (_report is null) { Status = "Rulați întâi controlul."; return; }
-            var pdf = _lastReportPdf ?? GenerateReport();
+            var pdf = SavedReport();
             if (pdf is null) return;
-            var cert = PickCardCertificate("Semnează ca ofițer de securitate");
-            if (cert is null) return;
-            var trusted = OfficerFlows.Trusted(OfficerStore.Shared.Load());
+            string signedPath;
+            OfficialVerification? v = null;
+            var notDone = new System.Collections.Generic.List<string>();
             try
             {
-                var (signedPath, v) = OfficerFlows.SignReport(pdf, cert, trusted, OfficerFlows.GeneratedReportHashes(AuditLogPath()), Trust(), Environment.MachineName, DateTimeOffset.UtcNow);
-                AfterVerification(Path.GetFileName(signedPath), v);
-                OfficerStatus = $"Raport semnat de ofițerul de securitate {v.SignerName}. Verificare: {v.VerdictWord} — {v.Headline}.";
-                OfficerInfo = $"Raportul semnat: {signedPath}{Environment.NewLine}{v.ToPlainText()}{Environment.NewLine}{AnchorAfterSigningText()}";
-                Status = "Raportul a fost semnat cu certificatul calificat de pe card.";
-                Process.Start(new ProcessStartInfo(signedPath) { UseShellExecute = true });
+                if ((SignReportFile ?? SignWithCard)(pdf) is not var (path, verdict)) return;
+                (signedPath, v) = (path, verdict);
             }
-            catch (Exception ex) when (ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
+            catch (SignedButNotVerifiedException ex)
             {
-                Status = "Raportul NU a fost semnat: " + ex.Message;
+                signedPath = ex.SignedPath;
+                notDone.Add("verificarea semnăturii nu s-a putut face: " + ErrorText.Of(ex));
+                notDone.Add("semnarea nu a fost trecută în jurnalul de audit (se trece după verificare: „Verifică raport semnat…”)");
             }
+            catch (Exception ex) when (SigningFailure(ex)) { Status = "Raportul NU a fost semnat: " + ErrorText.Of(ex); return; }
+
+            // the signed file is on disk: what fails from here on is named apart and never takes the signature back
+            _anchorAfterSigning = "";
+            if (v is not null) notDone.AddRange(AfterVerification(Path.GetFileName(signedPath), v));
+            OfficerStatus = v is null ? "Raport semnat de ofițerul de securitate; semnătura NU a fost încă verificată."
+                : $"Raport semnat de ofițerul de securitate {v.SignerName}. Verificare: {v.VerdictWord} — {v.Headline}.";
+            OfficerInfo = string.Join(Environment.NewLine, new[]
+            {
+                $"Raportul semnat: {signedPath}", v?.ToPlainText() ?? "", AnchorAfterSigningText(),
+                notDone.Count == 0 ? "" : "Semnătura rămâne pe raport, dar după semnare nu s-au putut face: " + string.Join("; ", notDone) + ".",
+            }.Where(l => l.Length > 0));
+            Status = (v?.Verdict == OfficialVerdict.Invalid ? $"Raportul a fost semnat, dar verificarea spune că semnătura NU este valabilă: {v.Headline}." : "Raportul a fost semnat cu certificatul calificat de pe card.")
+                + (notDone.Count == 0 ? "" : $" ATENȚIE, după semnare nu s-au putut face: {string.Join("; ", notDone)}. Raportul semnat este în {signedPath}.");
+            if (LogAnalyzer.UI.Services.ShellOpen.OpenDocument(signedPath) is { } notOpened) Status += " " + notOpened;
+        }
+
+        private static bool SigningFailure(Exception ex) =>
+            ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException;
+
+        /// <summary>Replaces the card in tests: signs the given PDF, or returns null with the reason in Status.</summary>
+        internal Func<string, (string SignedPath, OfficialVerification Verdict)?>? SignReportFile { get; set; }
+
+        private (string SignedPath, OfficialVerification Verdict)? SignWithCard(string pdf)
+        {
+            var cert = PickCardCertificate("Semnează ca ofițer de securitate");
+            if (cert is null) return null;
+            var officers = OfficerList.TryLoad(out var officersProblem);
+            if (officersProblem is not null) { Status = "Raportul NU a fost semnat. " + UnreadControlInputs.Sentence(UnreadControlInputs.Officers, officersProblem); return null; }
+            return OfficerFlows.SignReport(pdf, cert, OfficerFlows.Trusted(officers), OfficerFlows.GeneratedReportHashes(AuditLogPath()), Trust(), Environment.MachineName, DateTimeOffset.UtcNow);
         }
 
         private string _anchorAfterSigning = "";
         private string AnchorAfterSigningText() => _anchorAfterSigning.Length == 0 ? "" : "Cod de ancorare după semnare (treceți-l pe procesul-verbal): " + _anchorAfterSigning;
 
-        /// <summary>A signed report that is not INVALID is recorded in the sealed audit, then the log is anchored again so the code covers the signature event.</summary>
-        private void AfterVerification(string file, OfficialVerification v)
+        /// <summary>
+        /// A signed report that is not INVALID is recorded in the sealed audit, then the log is anchored again so the code covers the signature event. Returns what of
+        /// this could not be done, in words: never thrown over the signature, never written where the anchor code is expected.
+        /// </summary>
+        private System.Collections.Generic.List<string> AfterVerification(string file, OfficialVerification v)
         {
-            if (v.Verdict == OfficialVerdict.Invalid) return;
-            AuthApp.Record(OperationAudit.ReportOfficerSigned, OperationAudit.OfficerSignedDetail(file, v.OriginalSha256, v.SignedSha256, v.SignerFingerprint, v.SignerName, v.VerdictWord));
-            var w = RecordAnchor("report.officer_signed");
-            var a = w?.Anchor;
-            _anchorAfterSigning = a?.Line ?? (w?.Error ?? "");
-            if (a is not null && _report is not null) { _report.Anchor = a; _report.AnchoredState = w!.Stored; OnPropertyChanged(nameof(AnchorLine)); OnPropertyChanged(nameof(HasAnchor)); }
+            var notDone = new System.Collections.Generic.List<string>();
+            _anchorAfterSigning = "";
+            if (v.Verdict == OfficialVerdict.Invalid) return notDone;
+            const string NotAudited = "semnarea nu a putut fi trecută în jurnalul de audit al aplicației";
+            try
+            {
+                if (!RecordSigned(OperationAudit.ReportOfficerSigned, OperationAudit.OfficerSignedDetail(file, v.OriginalSha256, v.SignedSha256, v.SignerFingerprint, v.SignerName, v.VerdictWord)))
+                    notDone.Add(NotAudited);
+            }
+            catch (Exception ex) when (SigningFailure(ex)) { notDone.Add($"{NotAudited} ({ErrorText.Of(ex).TrimEnd('.')})"); }
+            AnchorWriteResult? w;
+            try { w = RecordAnchor("report.officer_signed"); }
+            catch (Exception ex) when (SigningFailure(ex)) { w = new AnchorWriteResult(null, null, ErrorText.Of(ex)); }
+            if (w?.Anchor is not { } a) { notDone.Add("codul de ancorare de după semnare nu a fost emis" + (w?.Error is { } why ? $" ({why.TrimEnd('.')})" : " (jurnalul aplicației nu este disponibil)")); return notDone; }
+            _anchorAfterSigning = a.Line;
+            if (_report is not null) { _report.Anchor = a; _report.AnchoredState = w.Stored; OnPropertyChanged(nameof(AnchorLine)); OnPropertyChanged(nameof(HasAnchor)); }
+            return notDone;
         }
+
+        /// <summary>Writes the signing in the sealed audit; replaceable by tests (false = not written, an exception = the audit itself failed).</summary>
+        internal Func<string, string, bool> RecordSigned { get; set; } = AuthApp.Record;
 
         [RelayCommand]
         private void VerifySignedReport()
@@ -223,20 +295,25 @@ namespace LogAnalyzer.UI.ViewModels
             LogAnalyzer.Dfir.Language.FolderMemory.Shared.Remember(LogAnalyzer.Dfir.Language.FolderMemory.SignedReport, dlg.FileName);
             if (VerifyFingerprint.Trim().Length > 0 && OfficerFingerprint.Normalize(VerifyFingerprint).Length == 0)
             { VerifyResult = "Amprenta scrisă nu are forma corectă: 64 de caractere 0-9 și A-F (de regulă 16 grupe de 4), exact ca pe procesul-verbal."; return; }
+            var officers = OfficerStore.Shared.TryLoad(out var officersProblem);
+            if (officersProblem is not null) { VerifyResult = UnreadControlInputs.Sentence(UnreadControlInputs.Officers, officersProblem) + " Verificarea nu s-a făcut."; return; }
             try
             {
                 var v = OfficialReportVerifier.Verify(File.ReadAllBytes(dlg.FileName), SignedCmsVerifier.Instance, OfficerFlows.GeneratedReportHashes(AuditLogPath()),
-                                                      OfficerFlows.Trusted(OfficerStore.Shared.Load()), VerifyFingerprint, Trust());
-                _anchorAfterSigning = "";
-                AfterVerification(Path.GetFileName(dlg.FileName), v);
-                VerifyResult = v.ToPlainText() + (AnchorAfterSigningText() is { Length: > 0 } t ? Environment.NewLine + t : "");
+                                                      OfficerFlows.Trusted(officers), VerifyFingerprint, Trust());
+                var notDone = AfterVerification(Path.GetFileName(dlg.FileName), v);
+                VerifyResult = v.ToPlainText() + (AnchorAfterSigningText() is { Length: > 0 } t ? Environment.NewLine + t : "")
+                    + (notDone.Count == 0 ? "" : Environment.NewLine + "Verificarea de mai sus rămâne valabilă, dar nu s-au putut face: " + string.Join("; ", notDone) + ".");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { VerifyResult = "Fișierul nu poate fi citit: " + ex.Message; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { VerifyResult = "Fișierul nu poate fi citit: " + ErrorText.Of(ex); }
+            catch (InvalidOperationException ex) { VerifyResult = "Verificarea nu s-a făcut: " + ErrorText.Of(ex); }
         }
 
         [RelayCommand]
         private void ImportOfficerTrust()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (!MayChangeTrust) { Status = TrustRightNotice; return; }
             var dlg = new OpenFileDialog { Title = "Certificatele autorității de certificare calificate (CA) și listele de revocare (CRL)", Multiselect = true,
                                            Filter = "Certificate și CRL (*.cer;*.crt;*.der;*.pem;*.crl)|*.cer;*.crt;*.der;*.pem;*.crl|Toate fișierele|*.*" };
             if (dlg.ShowDialog() != true) return;
@@ -249,7 +326,7 @@ namespace LogAnalyzer.UI.ViewModels
                     done.Add($"{Path.GetFileName(f)}: {kind}");
                     RecordOfficerEvent(OperationAudit.OfficerTrustImported, $"file={Path.GetFileName(f)}; kind={kind}; sha256={Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f)))}");
                 }
-                catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException) { done.Add($"{Path.GetFileName(f)}: NU — {ex.Message}"); }
+                catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException) { done.Add($"{Path.GetFileName(f)}: NU — {ErrorText.Of(ex)}"); }
             }
             OfficerInfo = "Import pentru verificarea semnăturii calificate:" + Environment.NewLine + string.Join(Environment.NewLine, done);
             Status = "Importul certificatelor CA / listelor de revocare s-a încheiat.";
@@ -261,20 +338,30 @@ namespace LogAnalyzer.UI.ViewModels
         /// PDF that was signed elsewhere (Adobe) completes it.
         /// </summary>
         [RelayCommand]
-        private void ManageOfficers()
+        private void ManageOfficers() => AnswerBeside(officer: true, ManageOfficersNow);
+
+        private void ManageOfficersNow()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.RequireWritable(out var licenseRefusal)) { Status = licenseRefusal; return; }
+            if (!MayChangeTrust) { Status = TrustRightNotice; return; }
             var store = OfficerStore.Shared;
-            var data = store.Load();   // always re-read before changing
+            var data = store.TryLoad(out var storeProblem);   // always re-read before changing
+            if (storeProblem is not null) { Status = UnreadControlInputs.Sentence(UnreadControlInputs.Officers, storeProblem) + " Nu s-a schimbat nimic."; return; }
             try
             {
                 X509Certificate2? cert = null;
                 System.Collections.Generic.List<X509Certificate2> card = [];
-                try { card = OfficerFlows.CardSigningCertificates(AuthApp.Cards, DateTimeOffset.UtcNow); } catch (CardException) { }
+                var cardProblem = "";
+                try { card = OfficerFlows.CardSigningCertificates(AuthApp.Cards, DateTimeOffset.UtcNow); } catch (CardException ex) { cardProblem = ErrorText.Of(ex).TrimEnd('.'); }
+                // the officers the station knows are shown first: this is what most people open the button for
+                if (card.Count == 0) OfficerInfo = OfficersKnown(data, cardProblem);
                 if (card.Count > 0 && MessageBox.Show($"Înregistrați certificatul de semnătură de pe cardul introdus ({OfficerFingerprint.CommonName(card[0])})?\nNu = alegeți un fișier (certificat sau PDF semnat).",
                                                       "Ofițeri de securitate", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                     cert = LogAnalyzer.UI.Views.CertificatePickerWindow.Pick("Certificatul ofițerului care se înregistrează", card);
                 else
                 {
+                    if (!AskOfficerFile(OfficersKnown(data, cardProblem) + Environment.NewLine + Environment.NewLine + OfficerFileExplained))
+                    { Status = "Nu s-a înregistrat niciun ofițer; nu s-a schimbat nimic."; return; }
                     var dlg = new OpenFileDialog { Title = "Certificatul ofițerului (.cer) sau un PDF semnat de el; o cerere semnată se finalizează tot de aici",
                                                    Filter = "Certificat sau PDF semnat (*.cer;*.crt;*.der;*.pem;*.pdf)|*.cer;*.crt;*.der;*.pem;*.pdf|Toate fișierele|*.*" };
                     if (dlg.ShowDialog() != true) return;
@@ -296,16 +383,16 @@ namespace LogAnalyzer.UI.ViewModels
                     RecordOfficerEvent(OperationAudit.OfficerRegistered, OperationAudit.OfficerRegisteredDetail(row.Fingerprint, row.Name, row.Basis, ""));
                     OfficerInfo = $"Primul ofițer de securitate: {row.Name}{Environment.NewLine}AMPRENTA CERTIFICATULUI: {row.Fingerprint}{Environment.NewLine}" +
                                   "Treceți amprenta pe procesul-verbal și semnați lângă ea. La verificare, semnătura se compară cu amprenta de pe hârtie.";
-                    MessageBox.Show($"AMPRENTA CERTIFICATULUI OFIȚERULUI {row.Name}:\n\n{row.Fingerprint}\n\nTreceți-o pe procesul-verbal și semnați lângă ea.", "Primul ofițer de securitate", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show($"Amprenta certificatului ofițerului {row.Name}:\n\n{row.Fingerprint}\n\nTreceți-o pe procesul-verbal și semnați lângă ea.", "Primul ofițer de securitate", MessageBoxButton.OK, MessageBoxImage.Information);
                     Status = "Primul ofițer de securitate a fost înregistrat.";
                     return;
                 }
                 Directory.CreateDirectory(store.RequestsDir);
                 var requestPath = Path.Combine(store.RequestsDir, $"Cerere_ofiter_{OfficerFingerprint.Normalize(identity.Fingerprint)[..16]}_{DateTimeOffset.UtcNow:yyyyMMdd_HHmmss}.pdf");
-                OfficerRequestPdf.Write(requestPath, identity, Environment.MachineName, DateTimeOffset.UtcNow);
+                OfficerRequestPdf.Write(requestPath, identity, Environment.MachineName, DateTimeOffset.UtcNow, MarkingLevel);
                 var pending = OfficerRegistry.AddRequest(data, identity, requestPath, DateTimeOffset.UtcNow);
                 store.Save(data);
-                RecordOfficerEvent(OperationAudit.OfficerRequested, $"cert_fingerprint={pending.Fingerprint}; name={pending.Name}; request_sha256={pending.RequestSha256}");
+                RecordOfficerEvent(OperationAudit.OfficerRequested, $"cert_fingerprint={pending.Fingerprint}; name={OperationAudit.Value(pending.Name)}; request_sha256={pending.RequestSha256}");
                 OfficerInfo = $"Cererea de înregistrare pentru {identity.Name} (amprenta {identity.Fingerprint}) este în {requestPath}. Un ofițer deja înregistrat trebuie să o semneze cu cardul lui.";
                 if (MessageBox.Show("Cererea trebuie semnată de un ofițer de securitate deja înregistrat.\nEste prezent acum, cu cardul în cititor?\nNu = cererea se semnează mai târziu (aici sau în Adobe) și se alege apoi din acest buton.",
                                     "Aprobarea unui ofițer înregistrat", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
@@ -318,9 +405,24 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException or FormatException)
             {
-                Status = "Ofițerul NU a fost înregistrat: " + ex.Message;
+                Status = "Ofițerul NU a fost înregistrat: " + ErrorText.Of(ex);
             }
         }
+
+        internal const string OfficerFileExplained =
+            "Ca să înregistrați un ofițer fără card, se cere un fișier: certificatul lui de semnătură (.cer) sau un PDF semnat de el. O cerere de înregistrare deja semnată se finalizează tot așa.";
+
+        internal static string OfficersKnown(OfficerStoreData data, string cardProblem)
+        {
+            var head = cardProblem.Length == 0 ? "Nu am găsit niciun card cu certificat de semnătură." : $"Cardul nu a putut fi citit ({cardProblem}).";
+            var list = data.Officers.Count == 0 ? "Stația nu cunoaște încă niciun ofițer de securitate."
+                : "Ofițeri de securitate cunoscuți de această stație:" + Environment.NewLine + string.Join(Environment.NewLine, data.Officers.Select(o => $"• {o.Name} · amprenta {o.Fingerprint}"));
+            return head + Environment.NewLine + list;
+        }
+
+        /// <summary>Said before the window that asks for a file; false = the person gave up. Replaceable by tests.</summary>
+        internal static Func<string, bool> AskOfficerFile { get; set; } = text =>
+            MessageBox.Show(text + Environment.NewLine + Environment.NewLine + "Alegeți acum un fișier?", "Ofițeri de securitate", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes;
 
         private void Complete(OfficerStore store, OfficerStoreData data, byte[] signedRequest)
         {

@@ -1,0 +1,49 @@
+title: InstallUtil pornit pe un fișier dintr-un folder în care scriu utilizatorii (Security 4688)
+id: 832c8a92-49d3-53e2-9e11-07942602715a
+status: experimental
+description: 'Ce s-a văzut: InstallUtil (din .NET) aplicat unei biblioteci sau unui program din AppData, Temp, Public sau Downloads. Codul din fișier rulează prin acest program semnat. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\installutil.exe'
+  path:
+    CommandLine|re: '(?i)("(?>[^"]*?(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%))[^"]*\.(dll|exe)"|(^|\s)(?>[^\s"]*?(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%))[^\s"]*\.(dll|exe))'
+  condition: event and (tool and path)
+falsepositives:
+  - 'Stații de dezvoltare .NET.'
+  - 'Instalatoare care înregistrează un serviciu din folderul temporar.'
+level: medium
+tags:
+  - attack.t1218.004
+---
+title: InstallUtil pornit pe un fișier dintr-un folder în care scriu utilizatorii (Sysmon 1)
+id: 757943ef-c8de-5d81-9601-c78fe3cc999c
+status: experimental
+description: 'Ce s-a văzut: InstallUtil (din .NET) aplicat unei biblioteci sau unui program din AppData, Temp, Public sau Downloads. Codul din fișier rulează prin acest program semnat. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\installutil.exe'
+    - OriginalFileName:
+        - 'InstallUtil.exe'
+  path:
+    CommandLine|re: '(?i)("(?>[^"]*?(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%))[^"]*\.(dll|exe)"|(^|\s)(?>[^\s"]*?(\\AppData\\|\\Temp\\|\\Users\\Public\\|\\Downloads\\|%TEMP%|%TMP%|%APPDATA%|%LOCALAPPDATA%|%PUBLIC%))[^\s"]*\.(dll|exe))'
+  condition: event and (tool and path)
+falsepositives:
+  - 'Stații de dezvoltare .NET.'
+  - 'Instalatoare care înregistrează un serviciu din folderul temporar.'
+level: medium
+tags:
+  - attack.t1218.004

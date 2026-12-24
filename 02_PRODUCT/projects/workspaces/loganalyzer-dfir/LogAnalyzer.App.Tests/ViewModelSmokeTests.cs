@@ -27,12 +27,13 @@ public sealed class ViewModelSmokeTests
         var vm = new InvestigationViewModel();
         Assert.Equal(3, vm.Profiles.Length);
         Assert.Equal(1, vm.ProfileIndex);
-        Assert.True(vm.CollectFromThisStation);
+        Assert.Equal((false, true), (vm.CollectFromThisStation, vm.IntakeFromFolder));   // one choice of the source; nothing is collected here until a person says so (T14-2)
         Assert.False(vm.IsBusy);
         Assert.Empty(vm.Findings);
         Assert.Empty(vm.Timeline);
         Assert.Empty(vm.ImportFiles);
         Assert.Empty(vm.GraphEntities);
+        Assert.Empty(vm.PeopleStories);
         Assert.Empty(vm.SequenceFindings);                               // WP14b: no combined sequences before a run, and the summary says undefined rather than clean
         Assert.Contains("nedefinit", vm.SequenceSummary);
         Assert.Null(vm.AiAnalysis);                                      // no AI screen unless the edition supplies one

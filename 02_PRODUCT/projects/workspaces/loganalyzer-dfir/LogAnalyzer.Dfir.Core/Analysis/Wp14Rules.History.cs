@@ -6,7 +6,7 @@ namespace LogAnalyzer.Dfir.Analysis;
 /// <summary>One dated trace of a medium from any source, with where the source came from (live log, archived log, Windows.old, shadow copy).</summary>
 public sealed record MediumTrace(DateTimeOffset WhenUtc, string Source, string Meaning, string Origin, TimelineEvent Event)
 {
-    public string Text => $"{WhenUtc:yyyy-MM-dd HH:mm} UTC · {Source}" + (Meaning.Length > 0 ? $" ({Meaning})" : "") + (Origin.Length > 0 ? $" · {Origin}" : "");
+    public string Text => $"{LogAnalyzer.Dfir.Language.CaseClock.At(WhenUtc)} · {Source}" + (Meaning.Length > 0 ? $" ({Meaning})" : "") + (Origin.Length > 0 ? $" · {Origin}" : "");
 }
 
 /// <summary>
@@ -53,15 +53,30 @@ public static partial class Wp14Rules
     }
 
     private static List<MediumTrace> Traces(Observed m, IReadOnlyDictionary<string, string>? origins) =>
-        m.Events.Where(e => T(e) is not null)
-            .Select(e => new MediumTrace(T(e)!.Value, TraceSource(e), e.TimeSemantics is "recorded" ? "" : e.TimeSemantics, origins?.GetValueOrDefault(e.EvidenceId) ?? "", e))
+        m.Events.Concat(m.Reinstalls).Where(e => T(e) is not null)
+            .Select(e => new MediumTrace(T(e)!.Value, TraceSource(e), e.TimeSemantics is "recorded" ? "" : LogAnalyzer.Dfir.Language.TimeSources.Ro(e.TimeSemantics), origins?.GetValueOrDefault(e.EvidenceId) ?? "", e))
             .GroupBy(t => (t.WhenUtc, t.Source)).Select(g => g.First())
             .OrderBy(t => t.WhenUtc).ToList();
 
     private static string TraceSource(TimelineEvent e) =>
         e.Source == "USB" ? "registrul SYSTEM (USBSTOR / proprietăți dispozitiv)"
         : e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) ? $"{e.Source["EventLog:".Length..]} {e.EventId}"
+        : e.Source == LogAnalyzer.Dfir.Devices.SetupApiLogParser.SourceName ? "jurnalul de instalare a dispozitivelor (setupapi.dev.log)"
         : e.Source;
+
+    /// <summary>
+    /// „a fost văzut prima dată pe … (instalarea driverului) și are o conectare dovedită, de 37 de minute, pe …, între orele 09:15 și 09:52” for an installation that stands apart from the
+    /// one connection with its removal; the counted moments otherwise. The two together were read as two connections, or as one (tester P3-19).
+    /// </summary>
+    private static string HistoryStory(Observed m)
+    {
+        var (count, detail) = Moments(m);
+        var apart = InstallsApart(m);
+        if (count != "o conectare dovedită" || Connections(m).Where(x => !apart.Contains(x.ConnectUtc)).ToList() is not [{ DisconnectUtc: { } end } one] || apart.Count == 0 || apart[0] >= one.ConnectUtc)
+            return $"are {count}: {detail}";
+        var span = LogAnalyzer.Dfir.Language.PlainStory.When(one.ConnectUtc, end, LogAnalyzer.Dfir.Language.CaseClock.Zone);
+        return $"a fost văzut prima dată {PlainMoment(apart[0])} (instalarea driverului) și are {count}, de {PlainPhrases.Duration(end - one.ConnectUtc)}, {char.ToLowerInvariant(span[0])}{span[1..]}";
+    }
 
     /// <summary>One MEDIA-HISTORY finding per medium: the full connection history from every source, earliest evidence first and named.</summary>
     internal static void HistoryFindings(Ctx c, List<Finding> o)
@@ -74,16 +89,17 @@ public static partial class Wp14Rules
             var first = traces[0];
             var fromOld = traces.Count(t => t.Origin.Length > 0);
             var sources = traces.Select(t => t.Source).Distinct().ToList();
-            var desc = $"Istoricul conectărilor suportului {m.Serial} din toate sursele ({sources.Count}: {string.Join(", ", sources)}): {traces.Count} urme datate. " +
+            var desc = $"Istoricul conectărilor suportului {m.Serial}, din {LogAnalyzer.Dfir.Language.RoText.CountFem(sources.Count, "sursă", "surse")} ({string.Join(", ", sources)}): {LogAnalyzer.Dfir.Language.RoText.Count(traces.Count, "urmă datată", "urme datate")}. " +
                        $"Cea mai veche dovadă: {first.Text}. " +
                        (fromOld > 0 ? $"{fromOld} urme provin din surse istorice (jurnale arhivate, Windows.old sau copii de umbră). " : "Nicio urmă din jurnale arhivate, Windows.old sau copii de umbră (nu au fost aduse sau nu conțin suportul). ") +
                        "Urme: " + string.Join("; ", traces.Take(20).Select(t => t.Text)) + (traces.Count > 20 ? $"; și încă {traces.Count - 20}." : ".");
             o.Add(new Finding
             {
                 FindingId = c.NextId(), RuleId = HistoryRuleId,
-                Title = $"Istoricul conectărilor suportului {m.Serial}: prima dovadă {first.WhenUtc:yyyy-MM-dd HH:mm} UTC",
+                Title = $"Istoricul conectărilor suportului {m.Serial}: prima dovadă {LogAnalyzer.Dfir.Language.CaseClock.At(first.WhenUtc)}",
                 Severity = Severity.Info, Category = c.FindingCategory, Classification = Classification.Direct, Confidence = Confidence.Medium,
                 FirstSeenUtc = first.WhenUtc, LastSeenUtc = traces[^1].WhenUtc, Description = desc,
+                PlainWhat = $"Stick-ul {PlainPhrases.Q(PlainName(Kind(m)))} {HistoryStory(m)} (este posibil să fi fost conectat și mai devreme sau și în alte momente, neînregistrate)",
                 ClassificationReason = "Fiecare urmă vine direct dintr-o sursă (jurnal, registru); cea mai veche nu este neapărat prima conectare: sursele mai vechi pot lipsi.",
                 SemanticType = SemanticType.Presence,
                 SupportingEvidence = traces.Take(15).Select(t => Ref(t.Event, t.Text)).ToList(),

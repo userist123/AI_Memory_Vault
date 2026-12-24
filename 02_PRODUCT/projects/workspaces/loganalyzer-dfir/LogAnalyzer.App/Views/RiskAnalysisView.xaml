@@ -1,51 +1,123 @@
-﻿<UserControl x:Class="LogAnalyzer.UI.Views.RiskAnalysisView"
+<UserControl x:Class="LogAnalyzer.UI.Views.RiskAnalysisView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Margin="24">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sevc="clr-namespace:LogAnalyzer.UI.Views">
+    <UserControl.Resources>
+        <Style x:Key="WrapCell" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <!-- a factor that adds nothing is no warning: its 0 is not red -->
+        <Style x:Key="PointsCell" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding WeightPoints}" Value="0"><Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+    <!-- a low window (1366x768 with a case open) scrolls: the table of scenarios was cut at its header -->
+    <ScrollViewer x:Name="PageScroll" Margin="0,24" VerticalScrollBarVisibility="Auto" Focusable="False">
+    <Grid Margin="24,0" Height="{Binding ViewportHeight, ElementName=PageScroll}" MinHeight="800">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="*" MinHeight="120"/>
+            <RowDefinition Height="*" MinHeight="150"/>
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,18">
+        <StackPanel Grid.Row="0">
+        <DockPanel LastChildFill="False">
+            <Button DockPanel.Dock="Right" Content="Rulează evaluarea de risc" Command="{Binding RunAiAnalysisCommand}" Style="{StaticResource AccentButtonStyle}" Padding="12,6" VerticalAlignment="Top"/>
             <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="Analiza riscului" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                <TextBlock Text="Heuristic entropy scoring, masquerading detection &amp; ISO/IEC 27042 traceable factor ledger" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                <TextBlock Style="{StaticResource PageTitleStyle}" Text="Analiza riscului"/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Scor euristic din puncte fixe alese de aplicație (entropie, deghizarea proceselor, reguli YARA, cele mai grave 5 alerte). Nu este o probabilitate și nu dovedește un incident. Alertele sunt din toate evenimentele încărcate sau, când paginile arată un caz, sunt constatările lui; celelalte semne, din cel mult cele mai noi 50.000 de evenimente."/>
             </StackPanel>
-            <Button DockPanel.Dock="Right" Content="Rulează evaluarea de risc" Command="{Binding RunAiAnalysisCommand}" Style="{StaticResource AccentButtonStyle}" Padding="16,8"/>
         </DockPanel>
+            <Border Style="{StaticResource PageRuleStyle}"/>
+        </StackPanel>
 
         <!-- KPI Cards -->
         <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,16">
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,8,0">
                 <StackPanel>
-                    <TextBlock Text="OVERALL RISK SCORE" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                    <TextBlock Text="{Binding AiRiskScore, StringFormat='{}{0}/100'}" Foreground="{Binding AiRiskColor}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0"/>
-                    <TextBlock Text="{Binding AiRiskLevel}" Foreground="{Binding AiRiskColor}" FontSize="11" FontWeight="Bold" Margin="0,2,0,0"/>
+                    <TextBlock Text="Scor total de risc" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Foreground="{Binding AiRiskColor}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="{Binding AiRiskScore, StringFormat='{}{0}/100'}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AiHasEvidence}" Value="False"><Setter Property="Text" Value="fără date"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <!-- the verdict word on its own line, its explanation (from the parentheses of AiRiskLevel) on the next, both wrapping -->
+                    <TextBlock Text="{Binding AiRiskVerdict}" Foreground="{Binding AiRiskColor}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock Text="{Binding AiRiskVerdictNote}" Foreground="{StaticResource TextMutedBrush}" FontSize="{StaticResource FontSizeMetadata}" TextWrapping="Wrap" Margin="0,2,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="4,0,4,0">
                 <StackPanel>
-                    <TextBlock Text="SHANNON ENTROPY (H &gt; 4.8)" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                    <TextBlock Text="{Binding AiHighEntropyCount}" Foreground="{StaticResource HighBrush}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0"/>
-                    <TextBlock Text="Obfuscated script payloads" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0"/>
+                    <TextBlock Text="Comenzi și scripturi cu text încâlcit (entropie peste 4,8)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock FontSize="26" FontWeight="Bold" Margin="0,4,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="{Binding AiHighEntropyCount}"/>
+                                <Setter Property="Foreground" Value="{StaticResource HighBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AiHighEntropyCount}" Value="0"><Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding AiHasEvidence}" Value="False"><Setter Property="Text" Value="fără date"/><Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="Posibil codificat sau comprimat" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="4,0,4,0">
                 <StackPanel>
-                    <TextBlock Text="PROCESS MASQUERADING" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                    <TextBlock Text="{Binding AiMasqueradingCount}" Foreground="{StaticResource CriticalBrush}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0"/>
-                    <TextBlock Text="Execution from %TEMP%/AppData" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0"/>
+                    <TextBlock Text="Procese deghizate" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock FontSize="26" FontWeight="Bold" Margin="0,4,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="{Binding AiMasqueradingCount}"/>
+                                <Setter Property="Foreground" Value="{StaticResource CriticalBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AiMasqueradingCount}" Value="0"><Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding AiHasEvidence}" Value="False"><Setter Property="Text" Value="fără date"/><Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="Nume de sistem în loc neobișnuit" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="8,0,0,0">
                 <StackPanel>
-                    <TextBlock Text="YARA MATCHES &amp; OFF-HOURS" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                    <TextBlock Text="{Binding AiYaraMatchesCount}" Foreground="{StaticResource PrimaryAccentBrush}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0"/>
-                    <TextBlock Text="Malicious pattern alignments" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0"/>
+                    <TextBlock Text="Comenzi și scripturi cu text căutat de regulile YARA" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                    <TextBlock FontSize="26" FontWeight="Bold" Margin="0,4,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="{Binding AiYaraMatchesCount}"/>
+                                <Setter Property="Foreground" Value="{StaticResource PrimaryAccentBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AiYaraMatchesCount}" Value="0"><Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding AiHasEvidence}" Value="False"><Setter Property="Text" Value="fără date"/><Setter Property="Foreground" Value="{StaticResource TextMutedBrush}"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="Tipare suspecte potrivite" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                 </StackPanel>
             </Border>
         </UniformGrid>
@@ -53,7 +125,7 @@
         <!-- Executive Summary Box -->
         <Border Grid.Row="2" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource PrimaryAccentBrush}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,16">
             <StackPanel>
-                <TextBlock Text="Executive Synthesis &amp; Tactical Guidance:" FontSize="12" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
+                <TextBlock Text="Sinteză:" FontSize="12" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
                 <TextBlock Text="{Binding AiExecutiveSummary}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
@@ -65,17 +137,44 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <TextBlock Text="Weighted Risk Breakdown (ISO/IEC 27042 Forensic Audit Trail)" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,10"/>
-                <DataGrid Grid.Row="1" ItemsSource="{Binding ExplainableRiskFactors}" AutoGenerateColumns="False" IsReadOnly="True">
+                <TextBlock Text="Factorii de risc și ponderea lor" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,10"/>
+                <DataGrid Grid.Row="1" AutomationProperties.Name="Factorii de risc și ponderea lor" ItemsSource="{Binding ExplainableRiskFactors}" AutoGenerateColumns="False" IsReadOnly="True">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Points" Binding="{Binding WeightPoints, StringFormat='+{0} pts'}" Width="85" FontWeight="Bold" Foreground="{StaticResource CriticalBrush}"/>
-                        <DataGridTextColumn Header="Risk Category" Binding="{Binding Category}" Width="180" FontWeight="SemiBold"/>
-                        <DataGridTextColumn Header="MITRE ID" Binding="{Binding MitreTechniqueId}" Width="100"/>
-                        <DataGridTextColumn Header="Evidence Source" Binding="{Binding EvidenceSource}" Width="150"/>
-                        <DataGridTextColumn Header="Forensic Rationale / Justification" Binding="{Binding LegalJustification}" Width="*"/>
+                        <DataGridTextColumn Header="Puncte" Binding="{Binding WeightPoints, StringFormat='{}{0:+0;-0;0}'}" Width="85" MinWidth="85" ElementStyle="{StaticResource PointsCell}"/>
+                        <DataGridTextColumn Header="Categoria de risc" Binding="{Binding Category}" Width="180" MinWidth="180" FontWeight="SemiBold" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Ce s-a găsit" Binding="{Binding Description}" Width="2*" MinWidth="200" ElementStyle="{StaticResource WrapCell}"/>
+                        <DataGridTextColumn Header="ID MITRE" Binding="{Binding MitreTechniqueId}" Width="100" MinWidth="100"/>
+                        <DataGridTextColumn Header="Sursa probei" Binding="{Binding EvidenceSource}" Width="150" MinWidth="150" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                        <DataGridTextColumn Header="Motivație" Binding="{Binding LegalJustification}" Width="*" MinWidth="100" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Grid.Row="1" Tag="{Binding ExplainableRiskFactors.Count}" Style="{StaticResource EmptyTableHintStyle}"
+                           Text="Niciun factor de risc în listă. Factorii apar după analiza evenimentelor încărcate; o listă goală nu dovedește că stația nu are riscuri."/>
+            </Grid>
+        </Border>
+
+        <!-- Scenarios made of several events, or of one that is enough (SigmaCorrelationEngine). A row is taller than the room of a low window: the table scrolls by pixels, not by whole rows -->
+        <Border Grid.Row="4" Style="{StaticResource ObsidianCardStyle}" Margin="0,12,0,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="Scenarii posibile de atac" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,4"/>
+                <TextBlock Grid.Row="1" Text="{Binding ScenarioNote}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <DataGrid Grid.Row="2" AutomationProperties.Name="Scenarii din mai multe evenimente" ItemsSource="{Binding CorrelationScenarios}" AutoGenerateColumns="False" IsReadOnly="True" HorizontalScrollBarVisibility="Auto" VirtualizingPanel.ScrollUnit="Pixel">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Când" Binding="{Binding When}" Width="150" MinWidth="150" ElementStyle="{StaticResource WrapCell}"/>
+                        <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static sevc:SeverityWordConverter.Instance}}" Width="110" MinWidth="110" ElementStyle="{StaticResource SeverityCellStyle}"/>
+                        <DataGridTextColumn Header="Scenariu" Binding="{Binding Scenario}" Width="180" MinWidth="180" ElementStyle="{StaticResource WrapCell}"/>
+                        <DataGridTextColumn Header="Cine și ce s-a văzut" Binding="{Binding Seen}" Width="3*" MinWidth="240" ElementStyle="{StaticResource WrapCell}"/>
+                        <DataGridTextColumn Header="Evenimente" Binding="{Binding Events}" Width="100" MinWidth="100"/>
+                        <DataGridTextColumn Header="Ce aveți de verificat" Binding="{Binding Check}" Width="2*" MinWidth="200" ElementStyle="{StaticResource WrapCell}"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </Grid>
         </Border>
     </Grid>
+    </ScrollViewer>
 </UserControl>

@@ -1,0 +1,51 @@
+title: Cerere de copie a bazei de conturi a domeniului cu ntdsutil (mediu de instalare) (Security 4688)
+id: c37cc63b-85d9-59d5-8f4d-3ffc0cb74860
+status: experimental
+description: 'Ce s-a văzut: ntdsutil cu opțiunile de creare a unui mediu de instalare (IFM). Copia conține baza Active Directory, cu amprentele parolelor tuturor conturilor din domeniu. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\ntdsutil.exe'
+  ifm:
+    CommandLine|contains|all:
+      - 'ifm'
+      - 'create'
+  condition: event and (tool and ifm)
+falsepositives:
+  - 'Pregătirea legitimă a unui controler de domeniu nou din mediu de instalare.'
+level: high
+tags:
+  - attack.t1003
+---
+title: Cerere de copie a bazei de conturi a domeniului cu ntdsutil (mediu de instalare) (Sysmon 1)
+id: 9e9c1c74-99b1-5692-8a10-46742c7eac1c
+status: experimental
+description: 'Ce s-a văzut: ntdsutil cu opțiunile de creare a unui mediu de instalare (IFM). Copia conține baza Active Directory, cu amprentele parolelor tuturor conturilor din domeniu. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\ntdsutil.exe'
+    - OriginalFileName:
+        - 'ntdsutil.exe'
+  ifm:
+    CommandLine|contains|all:
+      - 'ifm'
+      - 'create'
+  condition: event and (tool and ifm)
+falsepositives:
+  - 'Pregătirea legitimă a unui controler de domeniu nou din mediu de instalare.'
+level: high
+tags:
+  - attack.t1003

@@ -86,11 +86,12 @@ public sealed class BeginnerPath20261022Tests : IDisposable
     public void Earlier_controls_on_disk_hide_the_empty_offer_like_a_control_of_this_session()
     {
         var state = CollectAllState.Instance;
-        var had = state.HasEarlierControls;
+        var (had, cases) = (state.HasEarlierControls, state.HasSavedCases);   // the state is one for the whole program: a test that opened a case before this one leaves it with saved cases
         try
         {
             state.Clear();
             state.HasEarlierControls = false;
+            state.HasSavedCases = false;
             Assert.False(state.OfferHiddenOnHome);
             state.HasEarlierControls = true;
             Assert.True(state.OfferHiddenOnHome);      // „14 controale anterioare” and „Nu există încă date” no longer sit side by side
@@ -99,9 +100,10 @@ public sealed class BeginnerPath20261022Tests : IDisposable
             state.RecordControl("Control stație finalizat.");
             Assert.True(state.OfferHiddenOnHome);
             state.Clear();
+            (state.HasEarlierControls, state.HasSavedCases) = (false, false);      // a home page left by another test reads its list again when a control ends
             Assert.False(state.OfferHiddenOnHome);
         }
-        finally { state.HasEarlierControls = had; state.Clear(); }
+        finally { state.HasEarlierControls = had; state.HasSavedCases = cases; state.Clear(); }
         Assert.Contains("OfferHiddenOnHome", Src("Views", "Controls", "NoDataPanel.xaml"));
     }
 
@@ -151,6 +153,20 @@ public sealed class BeginnerPath20261022Tests : IDisposable
         Assert.Contains(vm.ShownPrimaryIntents, i => i.Key == "check_station");   // Expert: as today
         LanguageLevelContext.Set(UiLanguageLevel.Simple);
         Assert.DoesNotContain(vm.ShownPrimaryIntents, i => i.Key == "check_station");
+    }
+
+    /// <summary>Customer run 2026-12-22: the rows rebuilt at Expert and back were no longer found by UI Automation, although they were on the screen.</summary>
+    [Fact]
+    public void Changing_the_language_level_touches_only_the_row_that_differs()
+    {
+        var vm = Home(new FakeQuick());
+        var changes = new List<string>();
+        vm.ShownPrimaryIntents.CollectionChanged += (_, e) => changes.Add($"{e.Action} {((HomeIntentView?)(e.NewItems ?? e.OldItems)?[0])?.Key}");
+        LanguageLevelContext.Set(UiLanguageLevel.Expert);
+        Assert.Equal(vm.PrimaryIntents.Select(i => i.Key), vm.ShownPrimaryIntents.Select(i => i.Key));
+        LanguageLevelContext.Set(UiLanguageLevel.Simple);
+        Assert.Equal(["Add check_station", "Remove check_station"], changes);
+        Assert.Equal(vm.PrimaryIntents.Skip(1).Select(i => i.Key), vm.ShownPrimaryIntents.Select(i => i.Key));
     }
 
     [Fact]
@@ -234,7 +250,7 @@ public sealed class BeginnerPath20261022Tests : IDisposable
     {
         var line = StationControlViewModel.PreviousNoteText(14, Finished, Finished.AddMinutes(-5), 0);
         var expected = ControlPeriodStart.Describe(Finished);
-        Assert.Matches(@"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}, ora stației", expected);
+        Assert.Matches(@"\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}, ora României", expected);
         Assert.Equal($"14 controale anterioare; ultimul control terminat: {expected}.", line);
         Assert.DoesNotContain("cel mai recent", line);
         Assert.DoesNotContain("2026-10", line);
@@ -408,7 +424,7 @@ public sealed class BeginnerPath20261022Tests : IDisposable
                     var offer = LogicalDescendants(panel).OfType<System.Windows.Controls.Button>().Single();
                     Assert.Equal(shown, EffectivelyVisible(offer));
                     // the one main action is there in both levels, with its one-line explanation
-                    Assert.True(EffectivelyVisible(FindByName<System.Windows.Controls.Button>(view, "Fă controlul stației")));
+                    Assert.True(EffectivelyVisible(FindByName<System.Windows.Controls.Button>(view, "Pornește controlul")));
                     Assert.True(EffectivelyVisible(LogicalDescendants(view).OfType<System.Windows.Controls.TextBlock>().Single(t => t.Text == HomeViewModel.WhatHappensQuickControlText)));
                     // the anchor code is not on Home any more
                     Assert.DoesNotContain(LogicalDescendants(view).OfType<System.Windows.Controls.TextBox>(), t => System.Windows.Automation.AutomationProperties.GetName(t).Contains("controlul anterior"));
@@ -461,14 +477,21 @@ public sealed class BeginnerPath20261022Tests : IDisposable
     // ───────── E: the first-run guide ─────────
 
     [Fact]
-    public void The_guide_has_three_screens_with_the_content_the_owner_asked_for()
+    public void The_guide_has_the_screens_with_the_content_the_owner_asked_for()
     {
         var s = FirstRunGuideViewModel.Screens;
-        Assert.Equal(3, s.Count);
+        Assert.Equal(7, s.Count);
         Assert.Contains("doar citește", string.Join(" ", s[0].Lines));
         Assert.Contains("nu modifică", string.Join(" ", s[0].Lines));
-        foreach (var w in new[] { "control", "raport", "procesul-verbal", "cod de ancorare" }) Assert.Contains(w, string.Join(" ", s[1].Lines), StringComparison.OrdinalIgnoreCase);
-        foreach (var w in new[] { "Ce înseamnă?", "Simplu", "Expert" }) Assert.Contains(w, string.Join(" ", s[2].Lines));
+        foreach (var w in new[] { "control", "raport", "procesul-verbal", "cod de ancorare" }) Assert.Contains(w, string.Join(" ", s[5].Lines), StringComparison.OrdinalIgnoreCase);
+        foreach (var w in new[] { "Ce înseamnă?", "Simplu", "Expert" }) Assert.Contains(w, string.Join(" ", s[6].Lines));
+        // T7-29: what stops a beginner, each with the button that leads there
+        foreach (var (i, word) in new[] { (1, "profil"), (2, "scop"), (3, "registrele"), (4, "măsur") })
+        {
+            Assert.Contains(word, s[i].Title + " " + string.Join(" ", s[i].Lines), StringComparison.OrdinalIgnoreCase);
+            Assert.NotEqual("", s[i].GoText);
+            Assert.True(s[i].GoTab >= 0);
+        }
         Assert.All(s, x => Assert.False(string.IsNullOrWhiteSpace(x.Title)));
     }
 
@@ -477,12 +500,12 @@ public sealed class BeginnerPath20261022Tests : IDisposable
     {
         var vm = new FirstRunGuideViewModel(new LanguagePreferences(_dir));
         Assert.Equal(0, vm.Index); Assert.False(vm.CanGoBack); Assert.False(vm.IsLast);
-        Assert.Equal("Ecranul 1 din 3", vm.Progress);
+        Assert.Equal("Ecranul 1 din 7", vm.Progress);
         Assert.Equal("Înainte", vm.NextText);
-        vm.Next(); vm.Next();
-        Assert.Equal(2, vm.Index); Assert.True(vm.IsLast); Assert.Equal("Am înțeles", vm.NextText);
+        for (var n = 0; n < 6; n++) vm.Next();
+        Assert.Equal(6, vm.Index); Assert.True(vm.IsLast); Assert.Equal("Am înțeles", vm.NextText);
         vm.Back();
-        Assert.Equal(1, vm.Index);
+        Assert.Equal(5, vm.Index);
         vm.Next();
         var closed = 0; vm.CloseRequested += () => closed++;
         vm.Next();                        // „Am înțeles”

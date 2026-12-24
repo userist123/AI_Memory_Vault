@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using System.Globalization;
 using System.Text;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Policy;
 
@@ -160,7 +161,7 @@ public static class PolicyImport
         var scope = path.Contains("/User/", StringComparison.OrdinalIgnoreCase) ? "user" : "machine";
         XDocument x;
         try { x = LogAnalyzer.Dfir.IO.SafeXml.Parse(text); }
-        catch (System.Xml.XmlException ex) { b.Unsupported.Add($"{source}: XML invalid ({ex.Message})"); return; }
+        catch (System.Xml.XmlException ex) { b.Unsupported.Add($"{source}: XML invalid ({ErrorText.Of(ex).TrimEnd('.')})"); return; }
         var root = x.Root!;
         switch (root.Name.LocalName)
         {

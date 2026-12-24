@@ -3,6 +3,7 @@ using LogAnalyzer.Dfir.Case;
 using LogAnalyzer.Dfir.IO;
 using LogAnalyzer.Dfir.Windows.Parsers;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Windows.Acquisition;
 
@@ -65,7 +66,7 @@ public static class AppInstallTraces
             foreach (var t in f.Runs) traces.Add(new AppTrace($"Prefetch {f.FileName} (rulare)", t, AppTraceKind.WindowsRun));
         }
         if (!installedSeen && prefetchEnabled && otherPrefetchFiles > 0)
-            notes.Add($"lipsește urma Prefetch a aplicației deși Prefetch este activ — posibilă ștergere (nu există niciun fișier .pf pentru {installedName}, deși alte {otherPrefetchFiles} programe au)");
+            notes.Add($"lipsește urma Prefetch a aplicației deși Prefetch este activ — posibilă ștergere (nu există niciun fișier .pf pentru {installedName}, deși pentru alte programe {(otherPrefetchFiles == 1 ? "este un fișier" : "sunt " + LogAnalyzer.Dfir.Language.RoText.Count(otherPrefetchFiles, "fișier", "fișiere"))})");
         return (traces, notes);
     }
 
@@ -157,7 +158,7 @@ public static class AppInstallTraces
         try { all = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.pf") : []; }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
-            r.Missing.Add($"sursă lipsă: Prefetch, de ce lipsește: folderul nu poate fi citit ({ex.Message}), cum se pornește: rulați ca administrator");
+            r.Missing.Add($"sursă lipsă: Prefetch, de ce lipsește: folderul nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')}), cum se pornește: rulați ca administrator");
             return ([], enabled, enabledValue, 0);
         }
         var ours = all.Where(f => EditionExeNames.Any(n => Path.GetFileName(f).StartsWith(n + "-", StringComparison.OrdinalIgnoreCase))).Take(MaxPrefetchFiles).ToList();
@@ -172,7 +173,7 @@ public static class AppInstallTraces
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException or ArgumentException)
             {
-                r.Missing.Add($"sursă lipsă: {name}, de ce lipsește: nu a putut fi citit ({ex.Message}), cum se pornește: rulați ca administrator");
+                r.Missing.Add($"sursă lipsă: {name}, de ce lipsește: nu a putut fi citit ({ErrorText.Of(ex).TrimEnd('.')}), cum se pornește: rulați ca administrator");
             }
         }
         return (seen, enabled, enabledValue, all.Length - ours.Count);
@@ -193,7 +194,7 @@ public static class AppInstallTraces
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            r.Missing.Add($"sursă lipsă: Amcache.hve, de ce lipsește: fișierul este ținut deschis de registrul Windows sau nu poate fi citit ({ex.Message}), cum se pornește: investigația îl copiază prin VSS ca administrator");
+            r.Missing.Add($"sursă lipsă: Amcache.hve, de ce lipsește: fișierul este ținut deschis de registrul Windows sau nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')}), cum se pornește: investigația îl copiază prin VSS ca administrator");
         }
         return entries;
     }
@@ -212,7 +213,7 @@ public static class AppInstallTraces
         }
         catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or InvalidOperationException)
         {
-            r.Missing.Add($"sursă lipsă: Security 4688, de ce lipsește: jurnalul Security nu poate fi citit ({ex.Message}), cum se pornește: rulați ca administrator");
+            r.Missing.Add($"sursă lipsă: Security 4688, de ce lipsește: jurnalul Security nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')}), cum se pornește: rulați ca administrator");
         }
     }
 

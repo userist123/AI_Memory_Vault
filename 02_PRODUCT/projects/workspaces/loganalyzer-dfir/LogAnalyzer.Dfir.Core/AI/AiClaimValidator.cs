@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.AI;
 
@@ -163,14 +164,14 @@ public static class AiClaimValidator
             return new AiValidationResult
             {
                 CaseId = caseId, ValidatedUtc = now ?? DateTimeOffset.UtcNow, TextSha256 = TextHash(allForHash),
-                Claims = inputs.Select(c => Make(c, ClaimState.Neverificabil, $"validatorul nu a putut rula: {ex.GetType().Name}: {ex.Message}", [])).Concat(refused).ToList(),
+                Claims = inputs.Select(c => Make(c, ClaimState.Neverificabil, $"validatorul nu a putut rula: {ErrorText.Of(ex).TrimEnd('.')} ({ex.GetType().Name})", [])).Concat(refused).ToList(),
             };
         }
         var claims = new List<ValidatedClaim>();
         foreach (var c in inputs)
         {
             try { claims.Add(ValidateOne(c, facts)); }
-            catch (Exception ex) { claims.Add(Make(c, ClaimState.Neverificabil, $"validatorul nu a putut rula: {ex.GetType().Name}: {ex.Message}", [])); }
+            catch (Exception ex) { claims.Add(Make(c, ClaimState.Neverificabil, $"validatorul nu a putut rula: {ErrorText.Of(ex).TrimEnd('.')} ({ex.GetType().Name})", [])); }
         }
         claims.AddRange(refused);
         return new AiValidationResult { CaseId = caseId, ValidatedUtc = now ?? DateTimeOffset.UtcNow, TextSha256 = TextHash(allForHash), EvidenceBindingSha256 = binding, Claims = claims };

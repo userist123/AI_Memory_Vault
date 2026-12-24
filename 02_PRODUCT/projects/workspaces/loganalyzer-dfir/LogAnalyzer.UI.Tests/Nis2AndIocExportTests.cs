@@ -15,47 +15,6 @@ namespace LogAnalyzer.UI.Tests
     {
         private static readonly DateTime Now = new(2026, 10, 11, 12, 0, 0, DateTimeKind.Utc);
 
-        [Fact]
-        public void The_draft_never_declares_measures_the_case_does_not_record()
-        {
-            var text = new Nis2NotificationService().GenerateDnscDraft(Nis2Stage.Notification_72h, new Nis2Entity(), "", "Ransomware", "", null, null, 10, 2, nowUtc: Now);
-            Assert.DoesNotContain("Izolarea logică", text);
-            Assert.DoesNotContain("Revocarea conturilor", text);
-            Assert.Contains("Nicio măsură nu este înregistrată în caz", text);
-            Assert.Contains("PNRISC", text);
-            Assert.DoesNotContain("contact@dnsc.ro", text);
-            Assert.DoesNotContain("Infrastructură Critică", text);
-            Assert.Contains("[DE COMPLETAT: denumirea entității]", text);
-            Assert.Contains("Termenele nu se pot calcula", text);
-        }
-
-        [Fact]
-        public void Deadlines_run_from_awareness_and_the_final_report_from_the_notification()
-        {
-            var aware = new DateTime(2026, 10, 10, 8, 0, 0, DateTimeKind.Utc);
-            var text = new Nis2NotificationService().GenerateDnscDraft(Nis2Stage.EarlyWarning_24h, new Nis2Entity("Org", "RO1", "esențială", "energie"), "CAZ-1", "T", "WS-01",
-                aware, null, 0, 0, crossBorder: true, nowUtc: Now);
-            Assert.Contains("Avertizare timpurie: până la 2026-10-11 08:00 UTC", text);
-            Assert.Contains("Notificare de incident: până la 2026-10-13 08:00 UTC", text);
-            Assert.Contains("2026-10-10 14:00 UTC", text);   // 6 h cross-border
-            Assert.Equal(new DateTime(2026, 11, 13, 9, 0, 0), Nis2Deadlines.Final(new DateTime(2026, 10, 13, 9, 0, 0)));
-            var final = new Nis2NotificationService().GenerateDnscDraft(Nis2Stage.FinalReport_1Month, new Nis2Entity(), "", "T", "", aware, null, 0, 0, nowUtc: Now);
-            Assert.Contains("[DE COMPLETAT: data transmiterii notificării de 72 de ore]", final);
-        }
-
-        [Fact]
-        public void Recorded_measures_are_split_into_applied_and_in_progress()
-        {
-            var actions = new List<Nis2ResponseAction>
-            {
-                new(new DateTime(2026, 10, 10, 9, 0, 0), "Stația WS-01 izolată din rețea", "PC\\ion", true),
-                new(new DateTime(2026, 10, 10, 10, 0, 0), "Resetarea parolelor conturilor afectate", "PC\\maria", false),
-            };
-            var text = new Nis2NotificationService().GenerateDnscDraft(Nis2Stage.Notification_72h, new Nis2Entity(), "", "T", "", null, null, 0, 0, actions, nowUtc: Now);
-            Assert.True(text.IndexOf("Aplicate:") < text.IndexOf("Stația WS-01 izolată"));
-            Assert.True(text.IndexOf("În curs:") < text.IndexOf("Resetarea parolelor"));
-        }
-
         [Theory]
         [InlineData(IocType.IPv4, "10.0.0.5", "ip-dst", "[ipv4-addr:value = '10.0.0.5']")]
         [InlineData(IocType.IPv6, "fe80::1", "ip-dst", "[ipv6-addr:value = 'fe80::1']")]

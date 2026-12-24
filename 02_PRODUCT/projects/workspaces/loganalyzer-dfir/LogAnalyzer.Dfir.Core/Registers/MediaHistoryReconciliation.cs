@@ -41,7 +41,7 @@ public static class MediaHistoryVerify
         }
         CmsResult c;
         try { c = verifier.Verify(cms, json); }
-        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or ArgumentException or FormatException) { c = new CmsResult(false, null, ex.Message); }
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or ArgumentException or FormatException) { c = new CmsResult(false, null, Language.ErrorText.Of(ex).TrimEnd('.')); }
         if (!c.Ok || c.Signer is null)
         {
             lines.Add(new(false, "Semnătura exportului: " + (c.Problem.Length > 0 ? c.Problem : "nu se verifică") + "."));
@@ -155,7 +155,7 @@ public static class CrossStationReconciliation
         res.Limits.Add("Confruntarea arată unde a fost conectat un mediu și ce activitate pe fișiere a înregistrat fiecare stație; fără auditarea accesului la fișiere o copiere nu se vede, doar conectarea.");
         res.Limits.Add("Windows înregistrează fiecare conectare (Partition/Diagnostic 1006), dar doar ultima deconectare: sfârșitul unei conectări mai vechi nu este cunoscut.");
         res.Limits.Add("Seria USB este scrisă de producător și poate fi copiată pe alt mediu: aceeași serie pe două stații în același timp este „posibilă clonare”, nu dovadă.");
-        res.Limits.Add($"Orele din registrul transferurilor sunt tastate de om: mediul trebuie văzut la sursă la ±{s.TransferTolerance.TotalHours:0.#} h și la destinație în {s.DestinationWindow.TotalHours:0.#} h; timpul minim de mutare între stații este {s.MinMoveTime.TotalMinutes:0.#} min.");
+        res.Limits.Add($"Orele din registrul transferurilor sunt tastate de om: mediul trebuie văzut la sursă la ±{LogAnalyzer.Dfir.Language.RoText.Number(s.TransferTolerance.TotalHours, "0.#")} h și la destinație în {LogAnalyzer.Dfir.Language.RoText.Number(s.DestinationWindow.TotalHours, "0.#")} h; timpul minim de mutare între stații este {LogAnalyzer.Dfir.Language.RoText.Number(s.MinMoveTime.TotalMinutes, "0.#")} min.");
         foreach (var d in stations)
         {
             if (d.Exported is { } e && e < s.ToUtc)
@@ -316,7 +316,7 @@ public static class CrossStationReconciliation
             {
                 bad = true;
                 res.Findings.Add(new(CrossSeverity.Ridicat, KindNotAtSource, r.Source.Label, r.Serial, no,
-                    $"Transferul {no}: mediul {r.Serial} NU apare pe stația sursă {r.Source.Label} în fereastra transferului ({U(t)} ±{s.TransferTolerance.TotalHours:0.#} h)" +
+                    $"Transferul {no}: mediul {r.Serial} NU apare pe stația sursă {r.Source.Label} în fereastra transferului ({U(t)} ±{LogAnalyzer.Dfir.Language.RoText.Number(s.TransferTolerance.TotalHours, "0.#")} h)" +
                     (At(r.Serial, r.Source) is { Count: > 0 } other ? $"; acolo a fost conectat la {string.Join(", ", other.Take(5).Select(c => U(c.Start)))}." : "; mediul nu apare deloc pe stația sursă.")));
             }
             // destination
@@ -329,7 +329,7 @@ public static class CrossStationReconciliation
             {
                 bad = true;
                 res.Findings.Add(new(CrossSeverity.Ridicat, KindNotAtDestination, r.Destination.Label, r.Serial, no,
-                    $"Transferul {no}: mediul {r.Serial} NU a fost văzut pe stația destinație {r.Destination.Label} după transfer ({U(t)}, în {s.DestinationWindow.TotalHours:0.#} h)."));
+                    $"Transferul {no}: mediul {r.Serial} NU a fost văzut pe stația destinație {r.Destination.Label} după transfer ({U(t)}, în {LogAnalyzer.Dfir.Language.RoText.Number(s.DestinationWindow.TotalHours, "0.#")} h)."));
             }
             arrival[r] = arrived;
             // files on the destination
@@ -414,7 +414,7 @@ public static class CrossStationReconciliation
                     var clocks = new[] { ClockNote(a.Station), ClockNote(b.Station) }.Where(n => n is not null).ToList();
                     res.Findings.Add(new(clocks.Count > 0 ? CrossSeverity.DeVerificat : CrossSeverity.Ridicat, KindClone, $"{a.Station.Label}, {b.Station.Label}", serial, "",
                         $"Posibilă clonare a serialului {serial}: conectat pe {a.Station.Label} la {U(a.Start)}{(a.End is { } e2 ? $" (deconectat {U(e2)})" : "")} și pe {b.Station.Label} la {U(b.Start)} — " +
-                        (gap < TimeSpan.Zero ? "în același timp pe ambele stații" : $"la {gap.TotalMinutes:0.#} min, mai puțin decât timpul minim de mutare ({s.MinMoveTime.TotalMinutes:0.#} min)") +
+                        (gap < TimeSpan.Zero ? "în același timp pe ambele stații" : $"la {LogAnalyzer.Dfir.Language.RoText.Number(gap.TotalMinutes, "0.#")} min, mai puțin decât timpul minim de mutare ({LogAnalyzer.Dfir.Language.RoText.Number(s.MinMoveTime.TotalMinutes, "0.#")} min)") +
                         (clocks.Count > 0 ? "; " + string.Join("; ", clocks) + ", deci diferența de timp nu este sigură" : "") + "."));
                 }
         }

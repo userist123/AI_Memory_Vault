@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using LogAnalyzer.Dfir.Analysis;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Privacy;
 
 namespace LogAnalyzer.Dfir.Memory;
 
@@ -38,6 +39,8 @@ public sealed record FindingMeta(string SemanticType, string Status, string Veri
 /// </summary>
 public static class VaultExport
 {
+    private static readonly System.Text.RegularExpressions.Regex WindowsAccount = new(@"\([^()]*\\[^()]*\)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     public const int MaxTitle = 200, MaxBody = 20000, MaxSourceRef = 300;
     /// <summary>Case observations are experiences, not durable architecture knowledge.</summary>
     public const string ProposalType = "experience";
@@ -52,6 +55,8 @@ public static class VaultExport
         string caseId, IReadOnlyList<EvidenceItem> evidence, IReadOnlyList<Finding> findings, IReadOnlyList<AntiForensicCheck> antiForensics,
         IReadOnlyList<EvidenceGap> gaps, string createdBy, IReadOnlyDictionary<string, FindingVerification>? verdicts = null)
     {
+        // the account of whoever builds the package (DOMAIN\user) is personal data of the examiner's machine, not part of the case
+        createdBy = WindowsAccount.Replace(createdBy, "(operator)");
         var byId = evidence.ToDictionary(e => e.EvidenceId);
         var proposals = new List<VaultProposal>();
         var refused = new List<VaultRefusal>();
@@ -64,7 +69,7 @@ public static class VaultExport
                 [new EvidenceRef(e.EvidenceId, e.StoredPath, "fișierul probei", e.Sha256)], "DIRECT", "HIGH", $"achiziție {e.AcquisitionMethod}");
         }
 
-        foreach (var f in findings)
+        foreach (var f in findings.Select(SecretMask.Of))
         {
             var verification = verdicts is null ? f.Verification : verdicts.GetValueOrDefault(f.FindingId) ?? FindingVerification.NotAssessed("Verificatorul a rulat, dar nu a dat un verdict pentru această constatare.");
             var contract = new FindingMeta(f.SemanticType.ToSpec(), f.Status.ToSpec(), verification.State.ToSpec(), verification.Reason, f.Limitations)
@@ -96,17 +101,17 @@ public static class VaultExport
 
         foreach (var a in antiForensics.Where(a => a.Result == AntiForensicResult.Detected))
         {
-            var refs = a.Evidence.Select(r => r with { Sha256 = r.Sha256.Length > 0 ? r.Sha256 : byId.GetValueOrDefault(r.EvidenceId)?.Sha256 ?? "" }).ToList();
+            var refs = a.Evidence.Select(SecretMask.Of).Select(r => r with { Sha256 = r.Sha256.Length > 0 ? r.Sha256 : byId.GetValueOrDefault(r.EvidenceId)?.Sha256 ?? "" }).ToList();
             if (refs.Count == 0 || refs.Any(r => r.Sha256.Length != 64)) { refused.Add(new("Observation", a.Id, "urma nu are probe cu SHA-256")); continue; }
-            Add(VaultObjectKind.Observation, a.Id, $"{a.Id} {a.Technique}: DETECTED", a.Reason + (a.Attack.Length > 0 ? $"\nATT&CK: {a.Attack}" : ""),
+            Add(VaultObjectKind.Observation, a.Id, $"{a.Id} {a.Technique}: DETECTED", SecretMask.Apply(a.Reason) + (a.Attack.Length > 0 ? $"\nATT&CK: {a.Attack}" : ""),
                 refs, "DIRECT", "MEDIUM", "AntiForensics 1.0");
         }
 
-        foreach (var g in gaps)
+        foreach (var g in gaps.Where(g => !g.IsNote))
         {
             // A gap is knowledge about what is missing; its "evidence" is the case itself, not a record.
             Add(VaultObjectKind.EvidenceGap, g.Artifact, $"Gol de probă: {g.Artifact}",
-                $"{g.Status.ToSpec()}: {g.Reason}\nImpact: {g.Impact}\nSursă alternativă: {g.AlternativeSource}\nRecuperare: {g.Recoverability}",
+                $"{g.Status.ToSpec()}: {g.Reason}\nImpact: {g.Impact}" + (g.AlternativeSource.Length > 0 ? $"\nSursă alternativă: {g.AlternativeSource}" : "") + $"\nRecuperare: {g.Recoverability}",
                 [], "UNKNOWN", "HIGH", "pipeline", allowNoEvidence: true);
         }
         return (proposals, refused);

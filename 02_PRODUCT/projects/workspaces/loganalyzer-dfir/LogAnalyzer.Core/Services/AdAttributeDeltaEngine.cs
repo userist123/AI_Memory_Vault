@@ -15,92 +15,82 @@ namespace LogAnalyzer.Core.Services
             var list = events.ToList();
 
             // 1. Modificare Obiect Serviciu Director (EID 5136)
-            var eid5136 = list.Where(e => e.EventId == 5136).ToList();
-            foreach (var e in eid5136)
+            foreach (var e in list.Where(e => e.EventId == 5136))
             {
-                string msg = e.Message ?? string.Empty;
-                string attrName = ExtractField(msg, "Attribute LDAP Display Name:") ?? ExtractField(msg, "AttributeName:") ?? "Attribute";
-                string attrVal = ExtractField(msg, "Attribute Value:") ?? ExtractField(msg, "Value:") ?? "-";
-                string op = ExtractField(msg, "Operation Type:") ?? "Value Added";
-                string dn = ExtractField(msg, "Object DN:") ?? ExtractField(msg, "ObjectName:") ?? "CN=DirectoryObject,DC=domain,DC=local";
-                string user = ExtractField(msg, "Account Name:") ?? "Admin";
+                string attrName = EventFields.Get(e, "AttributeLDAPDisplayName", "Attribute LDAP Display Name", "LDAP Display Name", "AttributeName");
+                string attrVal = EventFields.Get(e, "AttributeValue", "Attribute Value", "Value");
+                string op = EventFields.Get(e, "OperationType", "Operation Type", "Type");
+                if (op == "%%14674") op = "Value Added";
+                if (op == "%%14675") op = "Value Deleted";
+                string dn = EventFields.Get(e, "ObjectDN", "Object DN", "DN", "ObjectName");
+                string cls = EventFields.Get(e, "ObjectClass", "Class", "Object Class");
+                bool added = op.Contains("Add", StringComparison.OrdinalIgnoreCase);
+                bool deleted = op.Contains("Delete", StringComparison.OrdinalIgnoreCase);
 
-                string impact = "Medium";
-                if (attrName.Contains("servicePrincipalName", StringComparison.OrdinalIgnoreCase)) impact = "High (Kerberoasting Target)";
-                if (attrName.Contains("userAccountControl", StringComparison.OrdinalIgnoreCase)) impact = "Critical (Account Delegation / PreAuth)";
-                if (attrName.Contains("adminCount", StringComparison.OrdinalIgnoreCase)) impact = "Critical (AdminSDHolder)";
-                if (attrName.Contains("msDS-AllowedToDelegateTo", StringComparison.OrdinalIgnoreCase)) impact = "Critical (Constrained Delegation)";
+                string impact = "De verificat";
+                if (attrName.Contains("servicePrincipalName", StringComparison.OrdinalIgnoreCase)) impact = "Ridicat (atribut folosit la Kerberoasting)";
+                if (attrName.Contains("userAccountControl", StringComparison.OrdinalIgnoreCase)) impact = "Ridicat (setări de autentificare ale contului)";
+                if (attrName.Contains("adminCount", StringComparison.OrdinalIgnoreCase)) impact = "Ridicat (cont protejat AdminSDHolder)";
+                if (attrName.Contains("msDS-AllowedToDelegateTo", StringComparison.OrdinalIgnoreCase)) impact = "Ridicat (delegare constrânsă)";
 
                 deltas.Add(new AdAttributeDelta
                 {
-                    ObjectClass = dn.Contains("CN=Users") ? "User" : (dn.Contains("CN=Policies") ? "GPO" : "Container"),
+                    ObjectClass = cls,
                     ObjectDn = dn,
                     AttributeName = attrName,
-                    OldValue = op.Contains("Delete", StringComparison.OrdinalIgnoreCase) ? attrVal : "-",
-                    NewValue = op.Contains("Add", StringComparison.OrdinalIgnoreCase) ? attrVal : attrVal,
-                    Operation = op,
-                    ModifiedBy = user,
+                    // an event 5136 carries one value: it is the old one for a removal, the new one for an addition
+                    OldValue = deleted ? attrVal : EventFields.Unknown,
+                    NewValue = deleted ? "(eliminată)" : attrVal,
+                    Operation = added ? "Valoare adăugată" : deleted ? "Valoare ștearsă" : op,
+                    ModifiedBy = EventFields.Get(e, "SubjectUserName", "Account Name"),
                     SecurityImpact = impact,
                     Timestamp = e.TimeCreated
                 });
             }
 
             // 2. Modificare Cont Utilizator (EID 4738)
-            var eid4738 = list.Where(e => e.EventId == 4738).ToList();
-            foreach (var e in eid4738)
+            foreach (var e in list.Where(e => e.EventId == 4738))
             {
                 string msg = e.Message ?? string.Empty;
-                string target = ExtractField(msg, "Target Account Name:") ?? "User";
-                string caller = ExtractField(msg, "Subject: Account Name:") ?? ExtractField(msg, "Account Name:") ?? "Admin";
+                string target = EventFields.Get(e, "TargetUserName", "Target Account Name");
+                string caller = EventFields.Get(e, "SubjectUserName", "Subject: Account Name", "Account Name");
 
-                if (msg.Contains("Don't Require Preauth", StringComparison.OrdinalIgnoreCase) || msg.Contains("DONT_REQ_PREAUTH", StringComparison.OrdinalIgnoreCase))
+                bool preauthOff = msg.Contains("DONT_REQ_PREAUTH", StringComparison.OrdinalIgnoreCase)
+                    || (msg.Contains("Don't Require Preauth", StringComparison.OrdinalIgnoreCase) && !msg.Contains("Don't Require Preauth' - Disabled", StringComparison.OrdinalIgnoreCase));
+                if (preauthOff)
                 {
                     deltas.Add(new AdAttributeDelta
                     {
-                        ObjectClass = "User",
-                        ObjectDn = $"CN={target},CN=Users,DC=domain,DC=local",
+                        ObjectClass = "user",
+                        ObjectDn = target,
                         AttributeName = "userAccountControl: DONT_REQ_PREAUTH",
-                        OldValue = "Disabled",
-                        NewValue = "Enabled",
-                        Operation = "Security Flag Added",
+                        OldValue = EventFields.Unknown,
+                        NewValue = "activat",
+                        Operation = "Opțiune activată",
                         ModifiedBy = caller,
-                        SecurityImpact = "Critical (AS-REP Roasting Vulnerability Introduced)",
+                        SecurityImpact = "Ridicat (contul nu mai cere pre-autentificare Kerberos)",
                         Timestamp = e.TimeCreated
                     });
                 }
 
-                if (msg.Contains("Service Principal Names:", StringComparison.OrdinalIgnoreCase) && !msg.Contains("Service Principal Names: -", StringComparison.OrdinalIgnoreCase))
+                if (EventFields.Find(e, "ServicePrincipalNames", "Service Principal Names") is { } spn)
                 {
                     deltas.Add(new AdAttributeDelta
                     {
-                        ObjectClass = "User",
-                        ObjectDn = $"CN={target},CN=Users,DC=domain,DC=local",
+                        ObjectClass = "user",
+                        ObjectDn = target,
                         AttributeName = "servicePrincipalName",
-                        OldValue = "-",
-                        NewValue = "SPN Assigned",
-                        Operation = "Value Added",
+                        OldValue = EventFields.Unknown,
+                        NewValue = spn,
+                        Operation = "Valoare prezentă în eveniment",
                         ModifiedBy = caller,
-                        SecurityImpact = "High (Kerberoasting Target Created)",
+                        SecurityImpact = "Ridicat (atribut folosit la Kerberoasting)",
                         Timestamp = e.TimeCreated
                     });
                 }
             }
 
             return deltas;
-        }
-
-        private static string? ExtractField(string text, string fieldLabel)
-        {
-            if (string.IsNullOrEmpty(text)) return null;
-            int idx = text.IndexOf(fieldLabel, StringComparison.OrdinalIgnoreCase);
-            if (idx < 0) return null;
-
-            int start = idx + fieldLabel.Length;
-            int end = text.IndexOf('\n', start);
-            if (end < 0) end = text.Length;
-
-            var val = text.Substring(start, end - start).Trim();
-            return string.IsNullOrEmpty(val) ? null : val;
         }
     }
 }

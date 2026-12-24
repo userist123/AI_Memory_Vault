@@ -1,0 +1,18 @@
+<Window x:Class="LogAnalyzer.UI.Views.OfficerCloseWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:fit="clr-namespace:LogAnalyzer.UI.Views.Controls"
+        Title="LogAnalyzer – închiderea unei măsuri" fit:WindowFit.ToWorkArea="True" Width="560" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource Surface1Brush}">
+    <StackPanel Margin="20">
+        <TextBlock x:Name="Question" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,12"/>
+        <TextBlock Text="Motivul închiderii (apare în raport)" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
+        <TextBox x:Name="ReasonInput" AutomationProperties.Name="Motivul închiderii" TextWrapping="Wrap" MinHeight="60"/>
+        <TextBlock x:Name="Answer" TextWrapping="Wrap" Margin="0,8,0,0" FontWeight="SemiBold" Foreground="{StaticResource CriticalBrush}" AutomationProperties.LiveSetting="Assertive"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button Content="Închide măsura" Click="OnConfirm" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,8,0"/>
+            <Button Content="Renunț" IsCancel="True" Click="OnCancel" Style="{StaticResource AccentButtonStyle}"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

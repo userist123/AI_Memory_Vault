@@ -45,7 +45,8 @@ namespace LogAnalyzer.UI
             var services = new ServiceCollection();
 
             // Servicii Core (Utilitare)
-            services.AddSingleton<AuditLogService>();
+            if (applicationDataRoot is null) services.AddSingleton<AuditLogService>();
+            else services.AddSingleton(_ => new AuditLogService(Path.Combine(applicationDataRoot, "AuditLogs")));
             services.AddSingleton<PluginManagerService>();
             services.AddSingleton<KnowledgeBaseService>();
             services.AddSingleton<LogAnalyzer.Core.Services.LicenseService>();

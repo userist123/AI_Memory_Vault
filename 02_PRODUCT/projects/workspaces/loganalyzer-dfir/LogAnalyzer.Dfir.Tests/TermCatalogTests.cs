@@ -58,12 +58,28 @@ public class TermCatalogTests
         Assert.Contains(t.Romanian, TermCatalog.Tooltip(word));
     }
 
+    /// <summary>Tester P3-21: the word had one meaning at the checks of hidden traces and another one here, with a code that the case report does not have. What concerns the code is said at the code.</summary>
     [Fact]
-    public void Nedeterminat_also_explains_the_missing_anchor_code_and_the_comparison_that_cannot_be_made()
+    public void Nedeterminat_has_one_meaning_and_the_anchor_code_says_when_its_own_check_stays_so()
     {
         var t = TermCatalog.Find("NEDETERMINAT")!.Explanation;
-        Assert.Contains("codul de ancorare nu a fost introdus", t);
-        Assert.Contains("nu se poate compara (vezi A11)", t);
+        foreach (var part in new[] { "lipsește", "nu a fost citită", "nu acoperă perioada", "nu înseamnă că activitatea nu a avut loc" }) Assert.Contains(part, t);
+        Assert.DoesNotContain("ancorare", t);
+        Assert.DoesNotContain("A11", t);
+        var code = TermCatalog.Find("cod de ancorare")!.Explanation;
+        foreach (var part in new[] { "nu este introdus", "nu se poate compara", "NEDETERMINAT" }) Assert.Contains(part, code);
+    }
+
+    [Theory]
+    [InlineData("Scurtătura LNK din Recent", "lnk")] [InlineData("Lista de acces rapid (Jump List)", "jump_list")] [InlineData("Jump Lists fixate", "jump_list")] [InlineData("UserAssist: 2 porniri", "userassist")]
+    [InlineData(@"NTUSER\Software\Microsoft\Windows\CurrentVersion\Explorer\MountPoints2\{x}", "mountpoints2")] [InlineData("jurnalul USN al volumului", "usn")] [InlineData("procesul lsass.exe", "lsass")] [InlineData("tehnica MITRE T1059", "mitre")]
+    public void The_names_of_the_sources_of_a_case_report_are_explained(string text, string key) => Assert.Contains(TermCatalog.TermsIn(text), t => t.Key == key && t.Explanation.Length > 60);
+
+    [Fact]
+    public void The_fingerprint_is_explained_once()
+    {
+        Assert.Equal(["sha256"], TermCatalog.TermsIn("amprenta SHA-256 a fișierului este în anexă").Select(t => t.Key));
+        Assert.Equal(["hash_fingerprint"], TermCatalog.TermsIn("amprenta fișierului este în anexă").Select(t => t.Key));
     }
 
     [Fact]

@@ -10,7 +10,7 @@ public sealed record SignatureInfo(bool IsSigned, bool IsValid, string Kind, str
 /// (most of Windows' own binaries carry no embedded signature). Revocation is not checked and URL retrieval is
 /// cache-only, so verification never generates network traffic.
 /// </summary>
-public static class Authenticode
+public static partial class Authenticode
 {
     private static readonly Guid GenericVerifyV2 = new("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
     private const uint WTD_UI_NONE = 2, WTD_REVOKE_NONE = 0, WTD_CHOICE_FILE = 1, WTD_CHOICE_CATALOG = 2;
@@ -204,7 +204,9 @@ public static class Authenticode
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string wszCatalogFile;
     }
 
+    // System32 only: wintrust.dll is not a KnownDLL, and the start-up self-check runs before the install folder has been checked.
     [DllImport("wintrust.dll", CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int WinVerifyTrust(IntPtr hwnd, ref Guid pgActionID, ref WINTRUST_DATA pWVTData);
 
     [DllImport("wintrust.dll", CharSet = CharSet.Unicode, SetLastError = true)]

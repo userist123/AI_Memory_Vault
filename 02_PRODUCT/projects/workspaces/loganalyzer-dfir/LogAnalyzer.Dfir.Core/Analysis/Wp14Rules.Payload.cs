@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
@@ -35,7 +34,7 @@ public static partial class Wp14Rules
 
     // ---- helpers ----
 
-    private static HashSet<string> RemovableLetterSet(Ctx c)
+    private static HashSet<string> RemovableLetterSet(Ctx c, IReadOnlyList<Observed>? media = null)
     {
         var s = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (c.Facts is { } f)
@@ -43,7 +42,7 @@ public static partial class Wp14Rules
             foreach (var l in f.RemovableLetters.Select(x => x.Trim().TrimEnd(':')).Where(x => x.Length == 1 && char.IsAsciiLetter(x[0]))) s.Add(l.ToUpperInvariant());
             foreach (var m in f.MediaListings.Where(m => m.Letter.Length == 1)) s.Add(m.Letter.ToUpperInvariant());
         }
-        foreach (var m in ObservedUsb(c.Events)) if (m.Letter.Length > 0) s.Add(m.Letter.ToUpperInvariant());
+        foreach (var m in media ?? c.Sticks.All) if (m.Letter.Length > 0) s.Add(m.Letter.ToUpperInvariant());
         return s;
     }
 
@@ -123,7 +122,7 @@ public static partial class Wp14Rules
                 var desc = $"Pe suportul {m.Identity} se află scurtătura „{e.RelativePath}”, care nu deschide un document, ci pornește {(lol ? $"programul de sistem {ExeName(e.LnkTarget)}" : "un program")} ({e.LnkTarget}{(args.Length > 0 ? " " + Clip(args) : "")}). " +
                            (named.Count > 0 ? $"Argumentele numesc elemente ascunse de pe același suport: {string.Join(", ", named.Select(x => "„" + x + "”"))} (într-un folder ascuns sau ascunse ele însele). " : "") +
                            "O scurtătură cu numele sau iconița unui folder ori a unui document, lângă un folder ascuns cu scripturi, este felul în care se răspândesc programele dăunătoare de pe stick-uri: utilizatorul crede că deschide fișierele lui. " +
-                           "Lista arată că scurtătura există pe suport și ce ar porni; nu arată că a fost deschisă pe această stație (căutați Prefetch, 4688 sau EXEC-FROM-REMOVABLE).";
+                           "Lista arată că scurtătura există pe suport și ce ar porni; nu arată că a fost deschisă pe această stație (căutați în Prefetch, în evenimentul 4688 sau în constatările despre programe rulate de pe suporturi).";
                 o.Add(Chan(c, "MEDIA-LNK-PAYLOAD", $"Scurtătură pe suport amovibil care pornește un program: {name}", lol || named.Count > 0 ? Sev(c, Severity.High) : Sev(c, Severity.Medium),
                     "PORTABLE STORAGE", "Listarea suportului amovibil (scurtături decodate)", $"scurtătura „{e.RelativePath}” pornește {ExeName(e.LnkTarget)}", e.LastWriteUtc ?? e.CreatedUtc, null,
                     "necunoscut: listarea suportului nu conține contul", $"scurtătura „{e.RelativePath}”", "necunoscută: scurtătura poate fi adusă pe suport de altă stație", $"suportul {m.Identity}", desc,
@@ -214,17 +213,17 @@ public static partial class Wp14Rules
                 var runnable = files.Where(e => HasExtension(l.RunnableExtensions, e.RelativePath)).ToList();
                 var times = recent.Select(e => (e.LastWriteUtc ?? e.CreatedUtc)!.Value).OrderBy(t => t).ToList();
                 var size = files.Sum(e => e.Size);
-                var desc = $"Pe suportul {m.Identity} există folderul ascuns „{dir}”, care conține {files.Count} fișiere ({size.ToString("N0", CultureInfo.InvariantCulture)} octeți), dintre care {recent.Count} fișiere de date (documente, arhive, imagini) modificate în ultimele {l.MailboxRecentDays} zile " +
-                           $"({Time(times[0])} – {Time(times[^1])}): {string.Join(", ", recent.Take(6).Select(e => WinPath.GetFileName(e.RelativePath)))}{(recent.Count > 6 ? " …" : "")}" +
-                           (runnable.Count > 0 ? $"; în același folder sunt și {runnable.Count} fișiere care rulează la deschidere ({string.Join(", ", runnable.Take(3).Select(e => WinPath.GetFileName(e.RelativePath)))})" : "") + ". " +
+                var desc = $"Pe suportul {m.Identity} există folderul ascuns „{dir}”, care conține {LogAnalyzer.Dfir.Language.RoText.Count(files.Count, "fișier", "fișiere")} ({LogAnalyzer.Dfir.Language.RoText.Count(size, "octet", "octeți")}), dintre care {recent.Count} fișiere de date (documente, arhive, imagini) modificate în ultimele {l.MailboxRecentDays} zile " +
+                           $"({LogAnalyzer.Dfir.Language.CaseClock.Span(times[0], times[^1])}): {string.Join(", ", recent.Take(6).Select(e => WinPath.GetFileName(e.RelativePath)))}{(recent.Count > 6 ? " …" : "")}" +
+                           (runnable.Count > 0 ? $"; în același folder sunt și {LogAnalyzer.Dfir.Language.RoText.Count(runnable.Count, "fișier", "fișiere")} care rulează la deschidere ({string.Join(", ", runnable.Take(3).Select(e => WinPath.GetFileName(e.RelativePath)))})" : "") + ". " +
                            "Programele dăunătoare care trec granița unei rețele izolate pe stick-uri folosesc un folder ascuns de pe suport ca „cutie poștală”: copiază acolo documente de pe stația izolată și le scot când stick-ul ajunge pe o stație conectată. " +
                            "Listarea arată ce este în folder și când s-a modificat; nu arată ce stație a scris fișierele și nici ce conțin.";
-                o.Add(Chan(c, "MEDIA-HIDDEN-MAILBOX", $"Folder ascuns cu {recent.Count} fișiere de date recente pe suportul {m.Identity}: {dir}", recent.Count >= l.MailboxHighCount ? Sev(c, Severity.High) : Sev(c, Severity.Medium),
-                    "PORTABLE STORAGE", "Listarea suportului amovibil", $"{recent.Count} fișiere de date recente din {files.Count} în folderul ascuns „{dir}”", times[0], times[^1], "necunoscut: listarea suportului nu conține contul",
-                    $"folderul ascuns „{dir}”", "posibilă scriere pe mediu (fișierele pot fi scrise pe această stație sau pe alta)", $"suportul {m.Identity}", desc,
+                o.Add(Chan(c, "MEDIA-HIDDEN-MAILBOX", $"Folder ascuns cu {LogAnalyzer.Dfir.Language.RoText.Count(recent.Count, "fișier de date recent", "fișiere de date recente")} pe suportul {m.Identity}: {dir}", recent.Count >= l.MailboxHighCount ? Sev(c, Severity.High) : Sev(c, Severity.Medium),
+                    "PORTABLE STORAGE", "Listarea suportului amovibil", $"{LogAnalyzer.Dfir.Language.RoText.Count(recent.Count, "fișier de date recent", "fișiere de date recente")} din {files.Count} în folderul ascuns „{dir}”", times[0], times[^1], "necunoscut: listarea suportului nu conține contul",
+                    $"folderul ascuns „{dir}”", "posibilă scriere pe suport (fișierele pot fi scrise pe această stație sau pe alta)", $"suportul {m.Identity}", desc,
                     "Folder cu atributul ascuns (altul decât folderele proprii ale sistemului) pe un suport amovibil, cu fișiere de date modificate în intervalul din fișierul de date înaintea colectării.",
                     ["Unele programe de sincronizare sau de copii de siguranță își țin datele într-un folder ascuns de pe stick.", "Utilizatorul poate ascunde un folder cu documente personale ca să nu fie văzut de alții.", "Datele fișierelor pot fi păstrate de la copierea de pe altă stație."],
-                    [FactRef(c, $"media/{m.Letter}/{dir}", $"folder ascuns {dir}: {files.Count} fișiere, {recent.Count} recente"), .. recent.Take(5).Select(e => FactRef(c, $"media/{m.Letter}/{e.RelativePath}", $"fișier {e.RelativePath}"))],
+                    [FactRef(c, $"media/{m.Letter}/{dir}", $"folder ascuns {dir}: {LogAnalyzer.Dfir.Language.RoText.Count(files.Count, "fișier", "fișiere")}, din care recente: {recent.Count}"), .. recent.Take(5).Select(e => FactRef(c, $"media/{m.Letter}/{e.RelativePath}", $"fișier {e.RelativePath}"))],
                     [$"airgap_facts media/{m.Letter}/{dir}"], "T1074", SemanticType.Presence));
             }
         }
@@ -265,12 +264,12 @@ public static partial class Wp14Rules
             var profile = g.FirstOrDefault(x => !x.OnMedia);
             var title = mediaLocs >= 2 ? $"Același fișier pe mai multe suporturi amovibile: {name}" : $"Același fișier pe un suport amovibil și în {profile!.Location}: {name}";
             var times = g.Select(x => x.Time).Where(t => t is not null).Select(t => t!.Value).OrderBy(t => t).ToList();
-            var desc = $"Fișierul „{name}” ({g[0].Size.ToString("N0", CultureInfo.InvariantCulture)} octeți) apare în {locations.Count} locuri: {string.Join("; ", g.Take(8).Select(x => $"{x.Location} ({x.Display})"))}{(g.Count > 8 ? " …" : "")}. " +
+            var desc = $"Fișierul „{name}” ({LogAnalyzer.Dfir.Language.RoText.Count(g[0].Size, "octet", "octeți")}) apare în {LogAnalyzer.Dfir.Language.RoText.Count(locations.Count, "loc", "locuri")}: {string.Join("; ", g.Take(8).Select(x => $"{x.Location} ({x.Display})"))}{(g.Count > 8 ? " …" : "")}. " +
                        $"Potrivire: {(byHash ? "același SHA-256 (același conținut, chiar dacă numele diferă)" : "același nume și aceeași dimensiune (fără hash comun, deci conținutul nu este confirmat)")}. " +
                        "Același fișier copiat pe mai multe suporturi sau adus de pe un suport în profilul utilizatorului este felul în care un program dăunător de pe stick-uri se răspândește sau în care un fișier trece dintr-o zonă în alta. " +
                        "Listarea nu arată cine a copiat fișierul, în ce ordine și pe ce stație.";
             o.Add(Chan(c, "MEDIA-SAME-DROP", title, Sev(c, Severity.Medium), "PORTABLE STORAGE", "Listarea suporturilor amovibile și a folderelor Downloads / Desktop",
-                $"„{name}” în {locations.Count} locuri", times.Count > 0 ? times[0] : null, times.Count > 0 ? times[^1] : null, "necunoscut: listarea nu conține contul", $"fișierul „{name}”",
+                $"„{name}” în {LogAnalyzer.Dfir.Language.RoText.Count(locations.Count, "loc", "locuri")}", times.Count > 0 ? times[0] : null, times.Count > 0 ? times[^1] : null, "necunoscut: listarea nu conține contul", $"fișierul „{name}”",
                 "necunoscută: listarea nu arată ordinea copierilor", string.Join(", ", locations), desc,
                 "Fișiere cu același SHA-256, sau cu același nume și aceeași dimensiune (peste pragul din fișierul de date), pe suporturi amovibile diferite sau pe un suport și în Downloads / Desktop.",
                 ["Același document distribuit oficial pe mai multe suporturi (de exemplu un kit de instalare aprobat) apare la fel.", "Utilizatorul își poate ține o copie de siguranță a aceluiași fișier pe două stick-uri.", "Fișiere generice (instalatoare comune) pot avea același nume și aceeași dimensiune fără a fi aceeași copie."],
@@ -284,36 +283,47 @@ public static partial class Wp14Rules
     {
         var serials = new HashSet<string>((c.Facts?.MediaListings ?? []).Select(m => m.VolumeSerial.Replace("-", "").Trim()).Where(s => s.Length > 0), StringComparer.OrdinalIgnoreCase);
         if (letters.Count == 0 && serials.Count == 0) return;
-        bool OnRemovable(string path) =>
-            (PathLetter(path) is { Length: > 0 } x && letters.Contains(x)) || (VolumeRx.Match(path) is { Success: true } v && serials.Contains(v.Groups["s"].Value));
+        // with several computers in the case, a letter counts where a removable medium had it; where the computer of the medium, or of the record, is not known, the finding says so
+        var somewhere = c.Stations.Several ? RemovableLetterSet(c, c.Sticks.Unplaced) : letters;
+        bool Here(TimelineEvent e, string letter) => !c.Stations.Several || c.Sticks.Of(RecordStations.Of(e)).Any(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase));
+        bool OnVolume(string path) => VolumeRx.Match(path) is { Success: true } v && serials.Contains(v.Groups["s"].Value);
+        bool OnRemovable(TimelineEvent e, string path) =>
+            (PathLetter(path) is { Length: > 0 } x && letters.Contains(x) && (Here(e, x) || somewhere.Contains(x) || c.Stations.Key(e).Length == 0)) || OnVolume(path);
         var hits = new List<(TimelineEvent E, string Path, bool Exec, string User)>();
         foreach (var p in ProcessStarts(c.Events))
-            if (OnRemovable(p.Image)) hits.Add((p.Event, p.Image, true, p.User));
+            if (OnRemovable(p.Event, p.Image)) hits.Add((p.Event, p.Image, true, p.User));
         foreach (var e in c.Events.Where(e => !e.Source.StartsWith("EventLog:", StringComparison.OrdinalIgnoreCase) && e.Path.Length > 0))
         {
             var sem = AntiOverclaim.SemanticForArtifact(e.Source);
-            if (sem == SemanticType.Execution && OnRemovable(e.Path)) hits.Add((e, e.Path, true, e.User));
-            else if (e.Source is "Amcache" or "ShimCache" && OnRemovable(e.Path)) hits.Add((e, e.Path, false, e.User));
+            if (sem == SemanticType.Execution && OnRemovable(e, e.Path)) hits.Add((e, e.Path, true, e.User));
+            else if (e.Source is "Amcache" or "ShimCache" && OnRemovable(e, e.Path)) hits.Add((e, e.Path, false, e.User));
         }
-        foreach (var g in hits.GroupBy(h => h.Path, StringComparer.OrdinalIgnoreCase))
+        foreach (var g in hits.GroupBy(h => h.Path, StringComparer.OrdinalIgnoreCase).SelectMany(p => c.Stations.Split(p, h => h.E)))
         {
             var list = g.OrderBy(h => T(h.E)).ToList();
+            bool here = list.Any(h => OnVolume(h.Path) || Here(h.E, PathLetter(h.Path)));
             bool exec = list.Any(h => h.Exec);
-            var path = g.Key;
+            // the stick that had the letter then, when the case shows its serial: the step asks for it, not for „suportul (seria)” (tester P3-12)
+            var stick = list.Select(h => T(h.E) is { } at && PathLetter(h.Path) is { Length: > 0 } l ? ConnectedAt(c.Sticks.Of(RecordStations.Of(h.E)).Where(m => m.Serial.Length > 0), l, at)?.Medium : null).FirstOrDefault(m => m is not null);
+            var path = g[0].Path;
             var sources = list.Select(h => h.E.EventId.Length > 0 && h.E.Source.StartsWith("EventLog:", StringComparison.Ordinal) ? $"{h.E.Source[9..]} {h.E.EventId}" : h.E.Source).Distinct().ToList();
             var users = list.Select(h => h.User).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var times = list.Select(h => T(h.E)).Where(t => t is not null).Select(t => t!.Value).ToList();
             var desc = exec
-                ? $"Programul „{path}” a rulat de pe un suport amovibil (literă sau volum al unui suport amovibil pe această stație); surse: {string.Join(", ", sources)}; {(times.Count > 0 ? $"{Time(times[0])} – {Time(times[^1])}" : "oră necunoscută")}. " +
+                ? $"Programul „{path}” a rulat de pe {(here ? "un suport amovibil (literă sau volum al unui suport amovibil pe această stație)" : "o literă folosită de un suport amovibil pe un calculator din caz; probele nu arată că este același calculator")}; surse: {string.Join(", ", sources)}; {(times.Count > 0 ? $"{LogAnalyzer.Dfir.Language.CaseClock.Span(times[0], times[^1])}" : "oră necunoscută")}. " +
                   "Un program pornit direct de pe stick ocolește instalarea controlată și lista de programe aprobate; este și pasul prin care programele dăunătoare de pe stick-uri ajung să ruleze. Înregistrarea arată execuția, nu cine a adus programul sau ce a făcut."
-                : $"Programul „{path}” de pe un suport amovibil apare în {string.Join(", ", sources)}, fără o urmă de execuție (Prefetch, 4688, Sysmon 1) în probele colectate. Amcache / ShimCache arată că fișierul a fost văzut de sistem, nu că a rulat.";
-            o.Add(Chan(c, "EXEC-FROM-REMOVABLE", exec ? $"Program rulat de pe un suport amovibil: {WinPath.GetFileName(path)}" : $"Program de pe un suport amovibil văzut de sistem (fără urmă de execuție): {WinPath.GetFileName(path)}",
+                : $"Programul „{path}” de pe {(here ? "un suport amovibil" : "o literă folosită de un suport amovibil pe un calculator din caz (probele nu arată că este același calculator)")} apare în {string.Join(", ", sources)}, fără o urmă de execuție (Prefetch, 4688, Sysmon 1) în probele colectate. Amcache / ShimCache arată că fișierul a fost văzut de sistem, nu că a rulat.";
+            o.Add(Chan(c, "EXEC-FROM-REMOVABLE", exec ? $"Program rulat de pe {(here ? "un suport amovibil" : "o literă folosită de suporturi amovibile")}: {WinPath.GetFileName(path)}" : $"Program de pe {(here ? "un suport amovibil" : "o literă folosită de suporturi amovibile")} văzut de sistem (fără urmă de execuție): {WinPath.GetFileName(path)}",
                 exec ? Sev(c, Severity.High) : Sev(c, Severity.Medium), "PORTABLE STORAGE", string.Join(" / ", sources), $"„{path}”", times.Count > 0 ? times[0] : null, times.Count > 0 ? times[^1] : null,
-                users.Count > 0 ? string.Join(", ", users) : UnknownWho, $"programul „{path}”", "citire de pe mediu (program rulat sau văzut de sistem)", "stația analizată", desc,
+                users.Count > 0 ? string.Join(", ", users) : UnknownWho, $"programul „{path}”", "citire de pe suport (program rulat sau văzut de sistem)", "stația analizată", desc,
                 exec ? "Eveniment de pornire de proces (Security 4688 / Sysmon 1) sau artefact de execuție (Prefetch, BAM, UserAssist) cu calea pe litera sau volumul unui suport amovibil." : "Intrare Amcache / ShimCache cu calea pe litera unui suport amovibil, fără artefact de execuție pentru aceeași cale.",
                 ["Programul poate fi un utilitar portabil aprobat prin procedură (de exemplu un instrument de diagnostic).", "Litera poate fi reatribuită între timp unui alt volum; volumul din Prefetch identifică volumul, nu dispozitivul.", "Un instalator lansat de pe stick de un administrator produce aceleași urme."],
                 [.. list.Take(10).Select(h => Ref(h.E, $"{h.E.Source} {path}"))], list.Take(5).Select(h => $"{h.E.Source} {h.E.EventId} {h.E.Locator}".Trim()).ToList(), "T1091",
-                exec ? SemanticType.Execution : SemanticType.Presence, exec ? Confidence.High : Confidence.Medium));
+                exec ? SemanticType.Execution : SemanticType.Presence, !here ? Confidence.Low : exec ? Confidence.High : Confidence.Medium, plain: here ? "" :
+                    $"Programul {PlainPhrases.Q(WinPath.GetFileName(path))} {(exec ? "a rulat" : "a fost văzut, fără dovadă că a rulat,")} de pe unitatea {PathLetter(path)}:; litera a fost a unui suport amovibil pe un calculator din caz, dar probele nu arată că este același calculator"));
+            if (stick is not null)
+                o[^1].RecommendedNextSteps.AddRange([$"Căutați în {MediaWording.Pick("registrul de medii", "evidența unității", c.Input.Media)} stick-ul cu seria {stick.Serial}, {(exec ? "de pe care a rulat programul" : "pe care era programul")}.",
+                    "Verificați dacă programul este aprobat prin procedură.", "Căutați ce a urmat pornirii (procese copil, fișiere create, conexiuni)."]);
         }
     }
 
@@ -342,7 +352,7 @@ public static partial class Wp14Rules
             var shownArgs = LnkText.Depad(args, l.PaddingMinRun, l.PaddingRatio).Text;
             var desc = $"În folderul Startup {(scope == "comun" ? "comun (pentru toți utilizatorii)" : $"al profilului „{(profile.Length > 0 ? profile : "necunoscut")}”")} se află „{name}” ({path}), care pornește la fiecare autentificare: {target}{(shownArgs.Length > 0 ? " " + Clip(shownArgs) : "")}" +
                        (signed is null ? "; semnătura țintei nu a fost verificată" : signed == true ? "; ținta are semnătură digitală" : "") + ". " +
-                       (reasons.Count > 0 ? "De reținut: " + string.Join("; ", reasons) + ". " : "Nimic din intrare nu iese din comun (veche, semnată, într-un folder de programe). ") +
+                       (reasons.Count > 0 ? "De reținut: " + string.Join("; ", reasons) + ". " : $"Nimic din intrare nu iese din comun (veche, {(signed == true ? "semnată, " : "")}într-un folder de programe). ") +
                        "Folderul Startup este un loc simplu de persistență, folosit și de programele dăunătoare aduse pe stick-uri; intrarea arată ce ar porni, nu că a pornit sau ce a făcut.";
             o.Add(Plain(c, "PERSIST-STARTUP-FOLDER", $"Intrare în folderul Startup: {name}", Sev(c, sev), "Persistence", created, null, who, desc,
                 "Fișier din folderul Startup al unui profil sau din cel comun (altul decât fișierele scrise de Windows), cu ținta decodată, cântărit după vechime, semnătură, locul țintei și programul pornit.",
@@ -403,7 +413,7 @@ public static partial class Wp14Rules
             var consequences = new List<TimelineEvent>();
             if (T(e) is { } t0)
             {
-                bool InWindow(TimelineEvent x) => T(x) is { } t && t >= t0 && t <= t0.AddMinutes(l.ClickFixMinutes);
+                bool InWindow(TimelineEvent x) => T(x) is { } t && t >= t0 && t <= t0.AddMinutes(l.ClickFixMinutes) && !c.Stations.Apart(RecordStations.Of(x), RecordStations.Of(e));
                 consequences.AddRange(c.Events.Where(x => InChannel(x, "PowerShell/Operational", 4104) && InWindow(x)).Take(5));
                 consequences.AddRange(ProcessStarts(c.Events).Where(p => IsLolbin(c, p.Image) && InWindow(p.Event)).Select(p => p.Event).Take(5));
             }
@@ -415,7 +425,7 @@ public static partial class Wp14Rules
             var desc = $"A fost tastat sau lipit {where} textul: „{shown}”. Semne: {labels}. " +
                        "Așa arată o momeală de tip ClickFix (o pagină îi cere utilizatorului să apese Win+R și să lipească o „comandă de verificare”) sau FileFix (aceeași comandă lipită în bara de adrese a Explorer-ului, ascunsă după spații și un comentariu care arată ca o cale de fișier). " +
                        (consequences.Count > 0
-                           ? $"În cele {l.ClickFixMinutes} minute de după intrare există {consequences.Count} urme de rulare ({string.Join(", ", consequences.Select(x => $"{x.Source[(x.Source.IndexOf(':') + 1)..]} {x.EventId} la {Time(T(x))}".Trim()).Distinct().Take(4))}); legătura este în timp, nu dovedită. "
+                           ? $"În cele {l.ClickFixMinutes} minute de după intrare există {LogAnalyzer.Dfir.Language.RoText.Count(consequences.Count, "urmă", "urme")} de rulare ({string.Join(", ", consequences.Select(x => $"{x.Source[(x.Source.IndexOf(':') + 1)..]} {x.EventId} la {Time(T(x))}".Trim()).Distinct().Take(4))}); legătura este în timp, nu dovedită. "
                            : T(e) is null ? "Ora intrării nu este cunoscută (doar intrarea cea mai nouă are ora cheii din registru), deci nu se poate căuta ce a urmat. " : $"În cele {l.ClickFixMinutes} minute de după intrare nu s-a găsit în probe o rulare de PowerShell sau a unui program de sistem. ") +
                        "Intrarea arată textul tastat, nu că s-a apăsat Enter sau ce a descărcat comanda.";
             var refs = new List<EvidenceRef> { Ref(e, $"{e.Source} {F(e, "ValueName")}") };

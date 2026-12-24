@@ -180,7 +180,7 @@ public sealed class BeginnerSimplify3_20261023Tests : IDisposable
             Layout(v2);
             var accent = v2.FindResource("AccentButtonStyle");
             var shown = Descendants(v2).OfType<Button>().Where(b => b.Content is string && Shown(b)).ToDictionary(b => (string)b.Content);
-            Assert.Same(accent, shown["Salvează"].Style);
+            Assert.NotSame(accent, shown["Salvează"].Style);   // one accent button per screen (2026-11-11): only "Preia de pe stație" keeps it
             Assert.Same(accent, shown["Preia de pe stație"].Style);
             Assert.False(HasText(v2, UsersShort));
             var notice = Descendants(v2).OfType<TextBlock>().First(t => t.Text == vm2.Notice);
@@ -198,9 +198,11 @@ public sealed class BeginnerSimplify3_20261023Tests : IDisposable
     public void Unregistered_medium_status_is_sentence_case_in_Simplu_and_unchanged_in_Expert()
     {
         var a = Unregistered();
-        Assert.Equal("Atenție: mediul nu este în registru. Deconectați-l și aflați al cui este; pe o stație izolată doar suporturile din registru sunt permise.", TransferViewModel.MediumStatus(a, simple: true));
-        Assert.Equal("ATENȚIE: NU este în registru. Deconectați-l și aflați al cui este; pe o stație izolată doar suporturile din registru sunt permise.", TransferViewModel.MediumStatus(a, simple: false));
-        Assert.Equal("Mediu din registru: 12/2026.", TransferViewModel.MediumStatus(a with { Match = RegisterMatch.Registered, RegistrationNumber = "12/2026" }, simple: true));
+        Assert.Equal("Atenție: mediul nu este în registru. Deconectați-l și aflați al cui este; pe o stație izolată doar suporturile din registru sunt permise.", TransferViewModel.MediumStatus(a, simple: true, registerInUse: true));
+        Assert.Equal("ATENȚIE: NU este în registru. Deconectați-l și aflați al cui este; pe o stație izolată doar suporturile din registru sunt permise.", TransferViewModel.MediumStatus(a, simple: false, registerInUse: true));
+        Assert.Equal("Mediu din registru: 12/2026.", TransferViewModel.MediumStatus(a with { Match = RegisterMatch.Registered, RegistrationNumber = "12/2026" }, simple: true, registerInUse: true));
+        // the signed register switched off (default): nothing is said about a register the application does not show
+        Assert.Equal("Mediul ales nu are serie: identificați-l după eticheta din evidența unității.", TransferViewModel.MediumStatus(a, simple: true, registerInUse: false));
     }
 
     [Theory]
@@ -212,7 +214,7 @@ public sealed class BeginnerSimplify3_20261023Tests : IDisposable
         {
             Level(expert);
             var media = new MediaCenterViewModel(new MediaRegisterViewModel(Path.Combine(_dir, "m2.json")));
-            var vm = new TransferViewModel(media) { SelectedMedium = Unregistered() };
+            var vm = new TransferViewModel(media) { RegisterInUse = true, SelectedMedium = Unregistered() };
             var view = new TransferRegisterView { DataContext = vm };
             Layout(view);
             const string one = "Fiecare transfer de date pe un mediu de stocare se înregistrează aici.";
@@ -230,22 +232,28 @@ public sealed class BeginnerSimplify3_20261023Tests : IDisposable
 
     // ───────── 5. Acasă · Alte acțiuni ─────────
 
-    private HomeViewModel Home(StationRole role) => new(new InvestigationViewModel(), _ => { }, new RecentCases(Path.Combine(_dir, "recent.json")), () => null,
-        RoleProfiles.For(role, new UnclassifiedEditionProfile(), AppMode.AirGapped));
+    private HomeViewModel Home(StationRole role, bool continent) => new(new InvestigationViewModel(), _ => { }, new RecentCases(Path.Combine(_dir, "recent.json")), () => null,
+        RoleProfiles.For(role, continent ? new UnclassifiedEditionProfile() : new ClassifiedEditionProfile(), AppMode.AirGapped));
 
+    // T8-15: on Continent the evidence brought from another station is one of the big actions of the control, so nothing is left here for „Simplu”
     [Theory]
-    [InlineData(StationRole.Control, "analyze_evidence")]
-    [InlineData(StationRole.Csirt, "check_this_computer")]
-    public void Other_actions_in_Simplu_drop_menu_duplicates_and_expert_only_items_and_Expert_keeps_all(StationRole role, string kept)
+    [InlineData(StationRole.Control, false, "analyze_evidence")]
+    [InlineData(StationRole.Control, true, "")]
+    [InlineData(StationRole.Csirt, true, "check_this_computer")]
+    public void Other_actions_in_Simplu_drop_menu_duplicates_and_expert_only_items_and_Expert_keeps_all(StationRole role, bool continent, string kept)
     {
-        var vm = Home(role);
-        Assert.Equal([kept], vm.ShownMoreIntents.Select(i => i.Key).ToArray());
-        Assert.True(vm.HasShownMoreIntents);
+        var vm = Home(role, continent);
+        string[] left = kept.Length == 0 ? [] : [kept];
+        Assert.Equal(left, vm.ShownMoreIntents.Select(i => i.Key).ToArray());
+        Assert.Equal(left.Length > 0, vm.HasShownMoreIntents);
+        if (role == StationRole.Control) Assert.Contains(continent ? vm.ShownPrimaryIntents : vm.ShownMoreIntents, i => i.Key == "analyze_evidence");   // moved, never lost
         Assert.Contains(vm.MoreIntents, i => i.Key != kept);                 // the role data is unchanged
         LanguageLevelContext.Set(UiLanguageLevel.Expert);
         Assert.Equal(vm.MoreIntents.Select(i => i.Key), vm.ShownMoreIntents.Select(i => i.Key));
+        Assert.True(vm.HasShownMoreIntents);
         LanguageLevelContext.Set(UiLanguageLevel.Simple);
-        Assert.Equal([kept], vm.ShownMoreIntents.Select(i => i.Key).ToArray());
+        Assert.Equal(left, vm.ShownMoreIntents.Select(i => i.Key).ToArray());
+        Assert.Equal(left.Length > 0, vm.HasShownMoreIntents);
     }
 
     [Fact]
@@ -253,19 +261,26 @@ public sealed class BeginnerSimplify3_20261023Tests : IDisposable
     {
         Wp18AccessibilityTests.OnSta(() =>
         {
-            foreach (var expert in new[] { false, true })
-            {
-                Level(expert);
-                var vm = Home(StationRole.Control);
-                var view = new HomeView { DataContext = vm };
-                Layout(view);
-                var ex = Descendants(view).OfType<Expander>().Single(x => (x.Header as string) == "Alte acțiuni");
-                ex.IsExpanded = true;
-                Layout(view);
-                var items = Visual(ex).OfType<TextBlock>().Select(t => t.Text).ToList();
-                Assert.Equal(expert, items.Contains("Profilul de proceduri"));
-                Assert.Contains("Analizează probe aduse de pe altă stație", items);
-            }
+            const string brought = "Analizează probe aduse de pe altă stație";
+            foreach (var continent in new[] { false, true })
+                foreach (var expert in new[] { false, true })
+                {
+                    Level(expert);
+                    var vm = Home(StationRole.Control, continent);
+                    var view = new HomeView { DataContext = vm };
+                    Layout(view);
+                    var ex = Descendants(view).OfType<Expander>().Single(x => (x.Header as string) == "Alte acțiuni");
+                    // T8-15: at „Simplu” on Continent nothing is left under it, and a header over nothing is not shown
+                    Assert.Equal(expert || !continent ? Visibility.Visible : Visibility.Collapsed, ex.Visibility);
+                    ex.IsExpanded = true;
+                    Layout(view);
+                    var items = Visual(ex).OfType<TextBlock>().Select(t => t.Text).ToList();
+                    Assert.Equal(expert, items.Contains("Profilul de proceduri"));
+                    Assert.Equal(!continent, items.Contains(brought));
+                    Assert.Equal(expert && continent, items.Contains("Raportul controlului (PDF)"));
+                    var big = Descendants(view).OfType<ItemsControl>().Single(c => System.Windows.Automation.AutomationProperties.GetName(c) == "Acțiuni");
+                    Assert.Equal(continent, Visual(big).OfType<TextBlock>().Any(t => t.Text == brought));
+                }
             return 0;
         });
     }

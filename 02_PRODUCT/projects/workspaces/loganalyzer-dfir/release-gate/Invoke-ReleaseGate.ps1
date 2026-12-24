@@ -13,7 +13,7 @@
 
 .EXAMPLE
   # Owner, on Windows, with the real corpus, before a release:
-  pwsh release-gate/Invoke-ReleaseGate.ps1 -Mode Enforce -Version 0.1.0-dfir -RunTests -CorpusRoot D:\corpus\VendorAgentCase -RunDifferential
+  pwsh release-gate/Invoke-ReleaseGate.ps1 -Mode Enforce -RunTests -CorpusRoot D:\corpus\VendorAgentCase -RunDifferential
 
 .EXAMPLE
   # CI: tests already ran, results are on disk
@@ -39,10 +39,25 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'ReleaseGate.Lib.ps1')
 
+# The version that would be published is the one compiled into the program (DfirInfo.ApplicationVersion). Report mode may evaluate another
+# one (for inspection); Enforce mode never does, otherwise an old waiver (selected by version) could release other code than it was signed for.
+$sourceVersion = $null
+$caseInfo = Join-Path $ProjectRoot 'LogAnalyzer.Dfir.Core/Model/CaseInfo.cs'
+if (Test-Path -LiteralPath $caseInfo) {
+    $m = Select-String -LiteralPath $caseInfo -Pattern 'public const string ApplicationVersion\s*=\s*"([^"]+)"' | Select-Object -First 1
+    if ($m) { $sourceVersion = $m.Matches[0].Groups[1].Value }
+}
 if (-not $Version) {
-    $m = Select-String -Path (Join-Path $ProjectRoot 'LogAnalyzer.Dfir.Core/Model/CaseInfo.cs') -Pattern 'ApplicationVersion\s*=\s*"([^"]+)"' | Select-Object -First 1
-    if (-not $m) { throw 'Version not given and DfirInfo.ApplicationVersion not found.' }
-    $Version = $m.Matches[0].Groups[1].Value
+    if (-not $sourceVersion) { throw 'Version not given and DfirInfo.ApplicationVersion not found.' }
+    $Version = $sourceVersion
+}
+if ($Mode -eq 'Enforce') {
+    $problem = if (-not $sourceVersion) { "Enforce mode: DfirInfo.ApplicationVersion was not found in $caseInfo, so the published version cannot be checked." }
+        elseif ($Version -cne $sourceVersion) { "Enforce mode: the version to evaluate is '$Version' but the program that would be published is '$sourceVersion' (DfirInfo.ApplicationVersion). Use the tag loganalyzer-v$sourceVersion (or leave gate_version empty)." }
+    if ($problem) {
+        Write-Host "::error title=Release gate::$problem"
+        exit 1
+    }
 }
 if (-not $OutDir) { $OutDir = Join-Path $ProjectRoot 'release-gate/out' }
 if (-not $WaiverPath) { $WaiverPath = Join-Path $ProjectRoot "release-gate/waivers/$Version.json" }

@@ -159,8 +159,8 @@ public sealed class MalformedBinaryInputTests : IDisposable
             if (error is not null) { broken.Add($"{c.Name}: Parse a aruncat {error.GetType().Name}: {error.Message}"); continue; }
             if (result!.Status == EvidenceStatus.Success && result.Records == 0) broken.Add($"{c.Name}: SUCCESS fără nicio înregistrare");
             if (result.Status == EvidenceStatus.Failed && result.Error.Length == 0) broken.Add($"{c.Name}: FAILED fără mesaj de eroare");
-            if (result.Error.Length > 0 && !result.Error.StartsWith("InvalidDataException:") && !result.Error.StartsWith("EndOfStreamException:"))
-                broken.Add($"{c.Name}: eroare necontrolată -> {result.Error[..Math.Min(result.Error.Length, 160)]}");
+            if (result.Error.Length > 0 && result.ErrorType is not (nameof(InvalidDataException) or nameof(EndOfStreamException)))
+                broken.Add($"{c.Name}: eroare necontrolată -> {result.ErrorType}: {result.Error[..Math.Min(result.Error.Length, 160)]}");
         }
         Assert.True(n > 50, $"prea puține cazuri ({n})");
         Assert.True(broken.Count == 0, $"{broken.Count} din {n} cazuri încalcă contractul pentru {parser.Descriptor.ParserId}:\n  " + string.Join("\n  ", broken.Take(25)));
@@ -258,7 +258,7 @@ public sealed class MalformedBinaryInputTests : IDisposable
         var (finished, error, r) = Run(() => new JumpListParser().Parse(Item("jumplist_auto", path), path, new ListSink(), default));
         Assert.True(finished && error is null);
         Assert.Equal(EvidenceStatus.Partial, r!.Status);                              // the one real entry was kept; the truncation is reported
-        Assert.StartsWith("InvalidDataException:", r.Error);
+        Assert.Equal(nameof(InvalidDataException), r.ErrorType);
     }
 
     // ------------------------------------------------------------------ USN journal (fsutil text export)

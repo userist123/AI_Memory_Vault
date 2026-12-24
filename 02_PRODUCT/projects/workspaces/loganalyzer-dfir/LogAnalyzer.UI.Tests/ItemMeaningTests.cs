@@ -43,7 +43,7 @@ namespace LogAnalyzer.UI.Tests
             Assert.Contains(m, l => l.Contains("întregului calculator"));
             Assert.Contains(m, l => l.Contains("Baza de date de pornire a Windows (BCD)"));
             Assert.Contains(m, l => l.Contains("număr 2"));
-            Assert.Contains(m, l => l.Contains("INFORMATIV"));
+            Assert.Contains(m, l => l.Contains("Informativ"));
         }
 
         [Fact]
@@ -69,7 +69,7 @@ namespace LogAnalyzer.UI.Tests
             var m = DetailSheetBuilder.Build(ev).Meaning;
             Assert.Contains(m, l => l.Contains("operație normală a Windows") && l.Contains("NU activitatea unei persoane"));
             Assert.DoesNotContain(m, l => l.Contains("Exemplu de abuz") || l.Contains("Security ID:"));
-            Assert.Contains(m, l => l.Contains("SCĂZUT"));
+            Assert.Contains(m, l => l.Contains("Scăzut"));
         }
 
         [Fact]
@@ -111,6 +111,7 @@ namespace LogAnalyzer.UI.Tests
             var ids = new[] { "LogAnalyzer.Core", "LogAnalyzer.Infrastructure", "LogAnalyzer.App", "LogAnalyzer.Dfir.Core", "LogAnalyzer.Dfir.Windows", "LogAnalyzer.Connectors", "LogAnalyzer.Response" }
                 .SelectMany(d => Directory.EnumerateFiles(Path.Combine(root, d), "*.cs", SearchOption.AllDirectories))
                 .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+                .Where(f => Path.GetFileName(f) != "AttackNumbers.cs")   // the table „old number, number of today”: the pages describe the old one
                 .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"\bT1\d{3}(?:\.\d{3})?\b").Select(m => m.Value))
                 .Distinct().ToList();
             Assert.True(ids.Count > 100, $"only {ids.Count} technique ids found");

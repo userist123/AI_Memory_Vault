@@ -14,9 +14,16 @@ namespace LogAnalyzer.UI.Views
             InitializeComponent();
             DataContext = new LogAnalyzer.UI.ViewModels.GlossarySearch(initialSearch);
             SearchBox.Focus();
+            // shown only where the guide is installed: a button that could only fail is not offered
+            FullGuideButton.Visibility = LogAnalyzer.UI.Services.ProductGuide.Exists ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        /// <summary>Reopens the three-screen guide: this window closes first (it is modal), then the guide opens beside the main window.</summary>
+        private void FullGuide_Click(object sender, RoutedEventArgs e) =>
+            FullGuideStatus.Text = LogAnalyzer.UI.Services.ProductGuide.Open() ?? "Am cerut Windows să deschidă ghidul.";
+
+        private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+        /// <summary>Reopens the first guide: this window closes first (it is modal), then the guide opens beside the main window.</summary>
         private void Guide_Click(object sender, RoutedEventArgs e)
         {
             Close();

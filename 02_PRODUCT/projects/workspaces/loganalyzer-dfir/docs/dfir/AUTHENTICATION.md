@@ -36,7 +36,7 @@ The only hand-written parser is the CRL reader (`System.Formats.Asn1`), whose si
   up to **15 minutes**. The lock **always expires on its own**, so the primary administrator is never permanently locked out. A card
   (if enrolled) keeps working during a password lockout. Failures against unknown accounts never lock the primary account and are
   indistinguishable from wrong passwords.
-- Changing the password needs the current password and is audited. Passwords and PINs are never written to any file or log.
+- Changing the password needs the current password and is audited; wrong current passwords count towards the same lockout. Passwords and PINs are never written to any file or log.
 
 ## Setup
 
@@ -51,27 +51,40 @@ Nothing is created before that. The password stays valid after a card is enrolle
 - PIN prompting (every use vs. cached) is a SafeNet / Windows policy, not an application setting. Owner decision 34: the **PIN is required at
   every card sign-in and unlock**, so configure SAC without PIN caching / single logon. IT applies it; the application does not change host settings.
 
-### 2b. Auth folder permissions (IT, at deployment; decision 34)
-Write access to `%PROGRAMDATA%\LogAnalyzer\auth\` must be limited to Administrators and SYSTEM, because anyone who can write there can reset the
-authentication store. LogAnalyzer does not change host settings, so IT runs this once, from an elevated prompt, after the first start has created the folder:
+### 2b. Auth folder permissions (set by the application; decision 34)
+Only Administrators and SYSTEM have rights on `%PROGRAMDATA%\LogAnalyzer\auth\`. Anyone who can write there can reset the authentication store. Anyone who can
+only read there can hold `accounts.json` open without sharing it, which stops every sign-in and unlock, and can read the password hash of the primary
+administrator and the audit.
+
+The whole data folder (`%ProgramData%\LogAnalyzer`) has these rights, not only `auth`: standard accounts have no right in it.
+
+The application sets these rights itself, in the check of its data folder that runs before anything else at every start. A new folder is created with a
+protected list (nothing inherited) for Administrators and SYSTEM, owner Administrators. On a station with an older folder, where Users could read, the rights of
+every other account are removed from the folder and from what is in it, without a question; the change is recorded in the auth audit as `data_root.restricted`.
+What belongs to another account is left as it is and refused at sign-in (below). The same rights can be set by hand, from an elevated prompt:
 
 ```
-icacls "%PROGRAMDATA%\LogAnalyzer\auth" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX"
+icacls "%PROGRAMDATA%\LogAnalyzer\auth" /inheritance:r /remove:g "*S-1-5-32-545" /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"
 ```
 
-(S-1-5-32-544 = Administrators, S-1-5-18 = SYSTEM, S-1-5-32-545 = Users, read only.)
+(S-1-5-32-544 = Administrators, S-1-5-18 = SYSTEM, S-1-5-32-545 = Users.)
+
+**A start without administrator rights** (UAC switched off, or a standard user who starts the program with the `RunAsInvoker` compatibility setting) ends with a
+message that asks for "Executare ca administrator", before anything in the data folder is read or changed. `--self-test` ends before this check.
 
 **Checked at every start (security audit #4).** The application reads the owner and DACL of the folder and of everything in it. If the owner is not
 Administrators/SYSTEM or anyone else has a write-type right (write/append/delete/change permissions/take ownership, including generic rights on
 inherit-only entries; CREATOR OWNER is ignored), the sign-in window shows **"magazia de conturi neprotejată"** with the details, and sign-in is refused.
 An administrator may continue only by ticking the explicit acknowledgement (password or administrator card); `auth.store_unprotected_ack` is written to
-the audit with the details. Operators are always refused until IT applies the command above.
+the audit with the details. Operators are always refused until an administrator has corrected it: the rights with the command above; an item that belongs to
+another account is deleted or, when its content is known to be good, given to Administrators (`icacls "<item>" /setowner "*S-1-5-32-544"`).
 
 **Sealed audit head.** `auth_audit.jsonl.head` holds the last sequence number and hash of the auth audit with an HMAC-SHA256 made with
 `audit_chain.key` (32 random bytes, DPAPI LocalMachine, file DACL Administrators + SYSTEM only). Verification requires the chain to end exactly at the
 sealed head, so someone who can write the folder but cannot read the key can no longer append a recomputed entry (for example after editing
-`accounts.json`): the audit shows as broken and card sign-in is refused. On the first start with this version the existing intact chain is sealed once
-(`auth.chain_sealed`). After a break, only the primary administrator's audited "accept current state" reseals it. Without a readable key (application
+`accounts.json`): the audit shows as broken and card sign-in is refused. On the first start the chain, in which only the start itself has written, is sealed once
+(`auth.chain_sealed`). A chain that was already used, or that stands next to a list of accounts, is never sealed by a start when its key is missing: whoever deleted the key could have written
+the list and the entry that vouches for it. After a break or a lost key, only the primary administrator reseals it, with his password (`auth.audit_resealed`); this does not accept the list of accounts. Without a readable key (application
 not started from an administrator account) nothing is written to the audit and sign-in fails with that cause.
 
 Every sign-in writes the auth audit, so LogAnalyzer is started from **Windows accounts in the local Administrators group** (live collection
@@ -112,13 +125,15 @@ The administrator must re-import before `nextUpdate`; an expired CRL counts as a
 | Analysis, cases, reports, read of registers/profile | yes | yes |
 | Edit/import/save media register, users register, procedure profile | **no** | yes |
 | Users, cards, roles, trust store, CRLs, authentication parameters | no (own card enrolment only) | yes |
+| Security officers: register one, import the qualified CA certificates and CRLs used to verify their signatures (signing and verifying a report stay open) | **no** | yes |
+| Import the detection data pack | **no** | yes |
 | Policies: open, register, validate, dry run, plan (read-only) | yes | yes |
 | Policies: approve, apply, roll back (unclassified edition) | **no** | yes; the account that **approved** a policy version cannot also **apply** it (a second administrator applies) |
 | Contain / release a program (firewall rule per program, process suspension) | **no** | yes |
 | Isolate the station / lift isolation / block an IoC address | **no** | yes |
 | Change the station audit policy (auditpol, blocked-connection auditing) | **no** | yes |
 
-The gate is enforced in `RegisterStore.Save` and `ProfileStore.Save` (core), not only in the UI; the authentication service re-checks the role on every admin call.
+The gate is enforced in `RegisterStore.Save`, `ProfileStore.Save`, `OfficerStore.Save`, `QualifiedSignatureTrust.Import`, `DataPack.Import` and `VolatilityToolProfile.Save` (core), not only in the UI; the authentication service re-checks the role on every admin call.
 Station-changing actions are gated in the core too (`OperatorIdentity.RequireHostChange` / `MayChangeHost`): `PolicyStore.Approve`,
 `PolicyExecutor.Apply` / `Rollback`, `ProcessContainmentService.Contain` / `Release`, `SystemDefenseExecutionService` (isolate, restore,
 block IoC: status `NOT_AUTHORIZED`) and `AuditPolicyChange`. A refused action writes nothing and says so in Romanian. Windows elevation is still
@@ -129,7 +144,13 @@ and from the applier.
 ## Session lock
 - Inactivity lock (default 10 min, 1..480) for **every** session.
 - A **card session also locks when the card is removed** from the keyboard slot. A **password session** (primary administrator) locks on inactivity only.
-- While locked, the main window is hidden. Unlock repeats the session's own method (card + PIN, or the password); another person's card cannot unlock it.
+- Inactivity is counted with the Windows counter since start-up, not with the clock: correcting the clock does not stop the lock, and time spent in sleep or hibernation is inactivity.
+- Activity means a key, a mouse button, the wheel or a pointer that moved. A key that repeats because something lies on it counts once. Mouse and focus events that the interface raises by itself (a table that refreshes under a still pointer) do not count.
+- While locked, every window of the application is hidden, also one that background work opens meanwhile; they come back after the unlock. No window but the lock window can become active meanwhile, so a key pressed on a locked station answers no message box. Unlock repeats the session's own method (card + PIN, or the password); another person's card cannot unlock it.
+- If `accounts.json` cannot be read for five checks in a row (about ten seconds), the session is locked (`accounts_unreadable`), not ended. The lock window says which of these happened.
+- A session signed in on an unprotected auth folder with the warning accepted keeps that acceptance for its own unlock only.
+- The session can lock while the PIN window of a card enrolment is open; the card is then not enrolled.
+- If the periodic session check itself fails, the session ends and the application closes, with a message.
 
 ## Audit
 `%PROGRAMDATA%\LogAnalyzer\auth\auth_audit.jsonl` is a hash chain (the same `HashChain` as the case custody). Each line: event, who, account, card
@@ -139,8 +160,9 @@ parameter change, denied actions, integrity accepted, store re-initialised. The 
 and audit chains and in the register audit (instead of the operating-system account). Note: "bootstrap-password retirement" does not apply -
 the primary administrator password is permanent by design (decision 33).
 
-`accounts.json` is protected by an audited hash: if it is edited outside the application, **card sign-in is refused**, the primary administrator can still
-sign in with the password (a warning is shown) and **accepts the current state** on the admin page (audited).
+`accounts.json` is protected by an audited hash: if it is edited outside the application, **card sign-in and every change of accounts are refused**, the edit gives nobody rights and is
+recorded (`auth.accounts_mismatch`). The primary administrator can still sign in with the password, is shown what differs from the last sealed list, and **accepts the current state** on
+the admin page with his password (`auth.integrity_accepted`). Resealing a broken audit is a second, separate decision (`auth.audit_resealed`).
 
 ## Recovery (forgotten primary administrator password) - offline, audited, no backdoor
 The application contains no reset code path. Recovery needs **operating-system administrator access to the station** and is visible in the audit:
@@ -148,6 +170,9 @@ The application contains no reset code path. Recovery needs **operating-system a
 2. Delete `%PROGRAMDATA%\LogAnalyzer\auth\primary_password.json` (back it up first if policy requires).
 3. Start LogAnalyzer. The window **Recuperare parolă** appears (accounts and enrolled cards are untouched). Set a new password.
    The audit records `auth.password_recovered`.
+
+An `accounts.json` that exists and cannot be used (held by another program, damaged, without the primary administrator) stops the start with a message. It is never
+taken for a first run, which would write a new list over it.
 
 Full re-initialisation (accounts lost, cards must be enrolled again): close the application and move `accounts.json` and `primary_password.json` out of the folder
 (**keep** `auth_audit.jsonl`, `trust\` and `crl\`). The next start is a first run; the audit records `auth.store_reinitialised`.
@@ -162,7 +187,7 @@ Does not:
 - the PIN (Windows / SafeNet do), PIN retry counters and card blocking (SafeNet), card cloning protection beyond the key never leaving the card;
 - OCSP (never; no network), delta CRLs, indirect CRLs / issuing-distribution-point scoping, name constraints beyond what the .NET chain engine enforces;
 - the integrity of the station: a person with operating-system administrator rights can replace `accounts.json` and the password file together
-  (detected for `accounts.json` by the audited hash, **not** for a replaced password file). The auth folder should be writable only by administrators (set by the installer / IT, not by LogAnalyzer);
+  (detected for `accounts.json` by the audited hash, **not** for a replaced password file). The application creates the auth folder itself with access for SYSTEM and Administrators only and checks its rights (see `AuthStoreProtection`, `DataRootGuard`); that does not stop a person who has those rights;
 - that the card holder is the person in the users register (the administrator binds them at enrolment).
 
 ## Lab checklist (manual; real SafeNet card and keyboard reader)

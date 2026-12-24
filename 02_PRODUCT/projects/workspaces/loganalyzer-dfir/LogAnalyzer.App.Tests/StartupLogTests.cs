@@ -65,12 +65,19 @@ public sealed class StartupLogTests : IDisposable
         [new LogAnalyzer.Core.Services.Connectivity.NetworkBlockedException("AirGapped")],
         [new LogAnalyzer.Dfir.Auth.HostChangeNotAuthorizedException("role")],
         [new AggregateException(new IOException("a"), new UnauthorizedAccessException("b"))],
+        [new System.ComponentModel.Win32Exception(5)], [new System.Net.NetworkInformation.NetworkInformationException(87)],
+        [Wmi()], [new TypeInitializationException("System.Management.WmiNetUtilsHelper", new DllNotFoundException("wminet_utils.dll"))],
     ];
+
+    /// <summary>A WMI failure as Windows raises it (the constructors of the type are not available on every platform the tests run on).</summary>
+    private static Exception Wmi() =>
+        (Exception)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(System.Management.ManagementException));
 
     public static IEnumerable<object[]> Unknown() =>
     [
         [new NullReferenceException()], [new InvalidOperationException("state")], [new ArgumentException("x")], [new OutOfMemoryException()],
         [new AggregateException(new IOException("a"), new NullReferenceException())], [new Exception("?")],
+        [new TypeInitializationException("LogAnalyzer.Core.Services.LicenseService", new IOException("a"))],
     ];
 
     [Theory]

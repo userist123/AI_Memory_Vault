@@ -12,6 +12,21 @@ namespace LogAnalyzer.UI.Services
     /// </summary>
     public static class ExportAudit
     {
+        /// <summary>
+        /// Planner #11 item 3: every written export records its destination (path, drive type, volume serial, medium of the verified signed media register).
+        /// Installed here, before the first export of the process; a test may replace <see cref="OperationAudit.MediumOf"/>.
+        /// </summary>
+        static ExportAudit()
+        {
+            OperationAudit.MediumOf ??= path => LogAnalyzer.Dfir.Windows.Devices.ExportMediumResolver.Resolve(path, () =>
+            {
+                string? audit;
+                try { audit = AuthApp.Service.AuditPath; } catch (InvalidOperationException) { audit = null; }   // not signed in yet: no version check against the audit
+                var active = MediaRegisterFlows.Active(LogAnalyzer.Dfir.Registers.SignedMediaRegisterStore.Shared, audit);
+                return active.Usable ? active.Doc : null;
+            });
+        }
+
         public const string RefusedPrefix = "Exportul nu s-a făcut: jurnalul de audit nu poate fi scris — ";
 
         /// <summary>The message shown when the audit could not be written before an export.</summary>
@@ -87,6 +102,19 @@ namespace LogAnalyzer.UI.Services
                 return Refused(error);
             ClipboardSetter(text);
             return null;
+        }
+
+        public const string CopyRefusedPrefix = "Copierea nu s-a făcut: jurnalul de audit nu poate fi scris — ";
+
+        /// <summary>
+        /// Rows copied out of a table (<see cref="TableCopyGuard"/>): the page and the number of rows go to the sealed audit BEFORE the copy, never the
+        /// content. Returns null when written, otherwise the refusal sentence (nothing may be copied).
+        /// </summary>
+        public static string? CopyRows(string caseId, string page, int rows)
+        {
+            var where = new string(page.Select(c => c is ';' or '=' || char.IsControl(c) ? ' ' : c).ToArray());
+            return AuthApp.TryRecord(OperationAudit.ClipboardCopy, $"case={(caseId.Length > 0 ? caseId : "(fără caz)")}; kind=table_rows; page={where}; rows={rows}") is { } error
+                ? CopyRefusedPrefix + error : null;
         }
 
         /// <summary>The case id used for the exports of the main window: the folder name of the live case.</summary>

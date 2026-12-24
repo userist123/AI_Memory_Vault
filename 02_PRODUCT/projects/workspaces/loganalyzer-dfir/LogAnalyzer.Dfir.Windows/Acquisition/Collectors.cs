@@ -1,7 +1,12 @@
 using System.Diagnostics;
+using System.Diagnostics.Eventing.Reader;
 using System.Management;
 using System.Text.Json;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Case;
+using LogAnalyzer.Dfir.FileSystem;
+using LogAnalyzer.Dfir.IO;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Windows.Containment;
 using LogAnalyzer.Dfir.Windows.Native;
@@ -23,10 +28,15 @@ public sealed class EventLogCollector : ICollector
         "Microsoft-Windows-WinRM/Operational", "OpenSSH/Operational",
         "Microsoft-Windows-NetworkProfile/Operational", "Microsoft-Windows-WLAN-AutoConfig/Operational", "Microsoft-Windows-DNS-Client/Operational",
         // WP14a: removable media, CD/DVD and network adapters on air-gapped systems. A channel that does not exist on this system is "indisponibil", not a failure.
-        "Microsoft-Windows-Kernel-PnP/Configuration", "Microsoft-Windows-DriverFrameworks-UserMode/Operational", "Microsoft-Windows-Dhcp-Client/Operational",
+        "Microsoft-Windows-Kernel-PnP/Configuration", "Microsoft-Windows-DriverFrameworks-UserMode/Operational", "Microsoft-Windows-WPD-MTPClassDriver/Operational", "Microsoft-Windows-WPD-ClassInstaller/Operational", "Microsoft-Windows-Dhcp-Client/Operational",
         "Microsoft-Windows-VHDMP-Operational", "Microsoft-Windows-PrintService/Operational",
         // Owner directive 2026-10-16: the adapter, the lease and the internet capability of a network connection (DHCP-Client/Admin, NCSI 4042, NlaSvc).
         "Microsoft-Windows-Dhcp-Client/Admin", "Microsoft-Windows-NCSI/Operational", "Microsoft-Windows-NlaSvc/Operational",
+        // SMB: the server refuses a session setup (SMBServer/Security 551) and the client is refused at a share (SmbClient/Security 31010). Channel names are case-insensitive.
+        "Microsoft-Windows-SMBServer/Security", "Microsoft-Windows-SmbClient/Security",
+        // Research 2026-12-22, point 6: traces of a storage device that stay after the registry was cleaned (ClassPnP 507 and 512, DeviceSetupManager 112, Ntfs 142 and 145,
+        // StorageSpaces 207). A log is overwritten: what is not copied today cannot be read tomorrow.
+        "Microsoft-Windows-Storage-ClassPnP/Operational", "Microsoft-Windows-DeviceSetupManager/Admin", "Microsoft-Windows-Ntfs/Operational", "Microsoft-Windows-StorageSpaces-Driver/Operational",
     ];
 
     public string Name => "EventLogCollector";
@@ -40,6 +50,8 @@ public sealed class EventLogCollector : ICollector
         var dir = ctx.Case.RawDir("EventLogs");
         var logDir = Path.Combine(ctx.Case.Root, "Logs", "tools");
         int done = 0;
+        var absent = new List<string>();
+        var off = new List<string>();
         foreach (var ch in Channels)
         {
             ct.ThrowIfCancellationRequested();
@@ -51,18 +63,44 @@ public sealed class EventLogCollector : ICollector
             if (status == EventLogExportStatus.ChannelNotFound)
             {
                 // An absent channel (Sysmon not installed, feature off on this Windows version) is an absent source, not a failure.
-                o.Errors.Add($"{ch}: indisponibil pe acest sistem (canalul nu există pe această versiune de Windows sau configurație)");
+                absent.Add(ch);
                 continue;
             }
+            bool isOff = IsSwitchedOff(ch);
             if (status != EventLogExportStatus.Exported || !File.Exists(dest))
             {
-                o.Errors.Add($"{ch}: {(status == EventLogExportStatus.AccessDenied ? "export refuzat" : "export eșuat")} ({EventLogExport.Describe(err)})");
+                o.Errors.Add($"{ch}: {(status == EventLogExportStatus.AccessDenied ? "export refuzat" : "export eșuat")} ({EventLogExport.Describe(err)}){(isOff ? "; jurnalul este oprit pe această stație" : "")}");
                 continue;
             }
+            if (isOff) off.Add(ch);
             o.Evidence.Add(ctx.Case.RegisterStored(dest, ch, "EventLog:" + ch, "evtx", TemporalType.Historical, Name, Version));
         }
+        o.Errors.AddRange(StationNotes(absent, off));   // after the failures, which the acquisition record shows first
         o.Status = o.Evidence.Count == 0 ? EvidenceStatus.Failed : o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;
+    }
+
+    /// <summary>
+    /// What the station does not have, said once: one sentence for the logs that do not exist here and one for those that are switched off. With a line for each log, an older
+    /// Windows filled the list with logs nobody misses, and the gap (which quotes the first eight lines) left the others out.
+    /// </summary>
+    internal static IEnumerable<string> StationNotes(IReadOnlyCollection<string> absent, IReadOnlyCollection<string> off)
+    {
+        if (absent.Count > 0)
+            yield return $"{RoText.Count(absent.Count, "jurnal nu există", "jurnale nu există")} pe această stație (versiunea de Windows sau programele instalate nu {(absent.Count == 1 ? "îl" : "le")} au): {string.Join(", ", absent)}";
+        if (off.Count > 0)
+            yield return $"{RoText.Count(off.Count, "jurnal este oprit", "jurnale sunt oprite")} pe această stație, iar evenimentele din timpul cât un jurnal este oprit nu există: {string.Join(", ", off)}";
+    }
+
+    /// <summary>Whether the log is switched off now. A configuration that cannot be read says nothing (false), as in the inventory of the station (airgap_facts).</summary>
+    private static bool IsSwitchedOff(string channel)
+    {
+        try
+        {
+            using var cfg = new EventLogConfiguration(channel);
+            return !cfg.IsEnabled;
+        }
+        catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or InvalidOperationException) { return false; }
     }
 }
 
@@ -77,52 +115,56 @@ public sealed class PrefetchCollector : ICollector
     public CollectorOutcome Collect(CollectorContext ctx, CancellationToken ct)
     {
         var src = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Prefetch");
-        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("Prefetch: necesită drepturi de administrator", src);
-        string[] files;
-        if (!Directory.Exists(src)) return CollectorOutcome.NotAvailable("Prefetch: indisponibil pe acest sistem (folderul Prefetch nu există).", src);
-        try { files = Directory.GetFiles(src, "*.pf"); }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return CollectorOutcome.NotAvailable(ex.Message, src); }
+        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("Prefetch: necesită drepturi de administrator", src, SourceAbsence.AccessRefused);
+        string[] files = [];
+        var state = SourceProbe.Folder(src);
+        if (state == SourceState.Refused) return CollectorOutcome.NotAvailable("Prefetch: folderul nu poate fi citit (acces refuzat).", src, SourceAbsence.AccessRefused);
+        if (state == SourceState.There)
+        {
+            try { files = Directory.GetFiles(src, "*.pf"); }
+            catch (UnauthorizedAccessException ex) { return CollectorOutcome.NotAvailable(ErrorText.Of(ex), src, SourceAbsence.AccessRefused); }
+            catch (IOException ex) { return CollectorOutcome.NotAvailable(ErrorText.Of(ex), src); }
+        }
         if (files.Length == 0)
         {
-            // Distinguish "switched off" (EnablePrefetcher = 0) from "nothing recorded yet".
-            object? enabled = null;
-            try { enabled = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters", "EnablePrefetcher", null); } catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException) { }
-            var why = enabled is int v && v == 0 ? "Prefetch: dezactivat pe acest sistem (EnablePrefetcher = 0), deci lipsa fișierelor .pf nu dovedește că nu s-a rulat nimic."
-                    : "Prefetch: folderul există, dar este gol (nicio execuție înregistrată încă sau funcția nu produce fișiere pe acest sistem).";
-            return new CollectorOutcome { Status = EvidenceStatus.Empty, Source = src, Errors = { why } };
+            var absence = PrefetchAbsence(
+                Setting(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters", "EnablePrefetcher"),
+                Setting(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SysMain", "Start"),
+                Setting(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallationType") as string);
+            var what = state == SourceState.There ? "folderul Prefetch există, dar este gol" : "folderul Prefetch nu există";
+            var why = absence switch
+            {
+                SourceAbsence.NotInConfiguration => $"Prefetch: dezactivat pe acest sistem (EnablePrefetcher = 0); {what}, iar lipsa fișierelor .pf nu dovedește că nu s-a rulat nimic.",
+                SourceAbsence.Missing => $"Prefetch: {what}, deși Prefetch este activ pe această stație.",
+                _ => $"Prefetch: {what}.",
+            };
+            return new CollectorOutcome { Status = state == SourceState.There ? EvidenceStatus.Empty : EvidenceStatus.NotAvailable, Source = src, Errors = { why }, Absence = absence };
         }
         var o = new CollectorOutcome { Source = src, Tool = "copy" };
         foreach (var f in files)
         {
             ct.ThrowIfCancellationRequested();
-            try { o.Evidence.Add(ctx.Case.ImportFile(f, "Prefetch", "prefetch", TemporalType.Historical, Name, Version)); }
-            catch (IOException ex) { o.Errors.Add($"{Path.GetFileName(f)}: {ex.Message}"); }
+            try { o.Evidence.Add(ctx.Case.CollectFile(f, "Prefetch", "prefetch", TemporalType.Historical, Name, Version)); }
+            catch (IOException ex) { o.Errors.Add($"{Path.GetFileName(f)}: {ErrorText.Of(ex)}"); }
         }
         o.Status = o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;
     }
-}
 
-/// <summary>SRUM database (per-application network bytes, ~1h buckets). The live file is locked: copied through a VSS snapshot by esentutl.</summary>
-public sealed class SrumCollector : ICollector
-{
-    public string Name => "SrumCollector";
-    public string Version => "1.0";
-    public bool RequiresElevation => true;
-    public CollectionProfile Profiles => CollectionProfile.StandardAndUp;
-
-    public CollectorOutcome Collect(CollectorContext ctx, CancellationToken ct)
+    private static object? Setting(string key, string name)
     {
-        var src = Path.Combine(Environment.SystemDirectory, "sru", "SRUDB.dat");
-        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("SRUM: necesită drepturi de administrator", src);
-        var dir = ctx.Case.RawDir("SRUM");
-        var dest = Path.Combine(dir, "SRUDB.dat");
-        var run = ToolRunner.Run(ToolRunner.System32("esentutl.exe"), ["/y", src, "/vss", "/d", dest], Path.Combine(ctx.Case.Root, "Logs", "tools"), "esentutl_srum", TimeSpan.FromMinutes(10), ct);
-        var o = new CollectorOutcome { Tool = "esentutl.exe", ToolVersion = ToolRunner.FileVersion(ToolRunner.System32("esentutl.exe")), Source = src, ExitCode = run.ExitCode, Commands = { run.CommandLine } };
-        if (run.ExitCode != 0 || !File.Exists(dest)) { o.Status = EvidenceStatus.Failed; o.Errors.Add($"esentutl exit {run.ExitCode}"); return o; }
-        o.Evidence.Add(ctx.Case.RegisterStored(dest, src, "SRUM", "srum", TemporalType.Historical, Name, Version));
-        return o;
+        try { return Registry.GetValue(key, name, null); }
+        catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException) { return null; }
     }
+
+    /// <summary>
+    /// Whether .pf files should be there. „Should” only when the configuration says so: application prefetch on (EnablePrefetcher 1 or 3), the SysMain
+    /// service not disabled and a client Windows (a server does not prefetch applications by default).
+    /// </summary>
+    internal static SourceAbsence PrefetchAbsence(object? enablePrefetcher, object? sysMainStart, string? installationType) =>
+        enablePrefetcher is 0 ? SourceAbsence.NotInConfiguration
+        : enablePrefetcher is 1 or 3 && sysMainStart is int and not 4 && "Client".Equals(installationType, StringComparison.OrdinalIgnoreCase) ? SourceAbsence.Missing
+        : SourceAbsence.Undetermined;
 }
 
 /// <summary>
@@ -139,25 +181,36 @@ public sealed class FirewallLogCollector : ICollector
     /// <summary>Described, not given as a ready command line (the Standalone build holds no text that changes the station's configuration).</summary>
     public const string HowToEnable = LogAnalyzer.Dfir.Analysis.Wp14Rules.HowToEnableFirewallLog;
 
+    /// <summary>No log file was seen: off, missing although logging is on, not visible without rights, or a configured path the application refuses to open.</summary>
+    internal static SourceAbsence FirewallAbsence(bool loggingOn, bool pathRejected, bool elevated) =>
+        pathRejected ? SourceAbsence.Undetermined : !loggingOn ? SourceAbsence.NotInConfiguration : elevated ? SourceAbsence.Missing : SourceAbsence.AccessRefused;
+
     public CollectorOutcome Collect(CollectorContext ctx, CancellationToken ct)
     {
         var n = new NetworkEvidenceFacts();
         try { AirGapFactsCollector.ReadFirewallLogging(n); }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
-        { return CollectorOutcome.NotAvailable($"sursă lipsă: setările de jurnalizare ale firewall-ului, de ce lipsește: {ex.Message}, cum se pornește: rulați ca administrator"); }
+        { return CollectorOutcome.NotAvailable($"sursă lipsă: setările de jurnalizare ale firewall-ului, de ce lipsește: {ErrorText.Of(ex).TrimEnd('.')}, cum se pornește: rulați ca administrator"); }
         var enabled = n.FirewallLogs.Where(f => f.LogAllowed == true || f.LogDropped == true).ToList();
         // Review of PR #288: a path refused by FirewallLogParser.RejectPath (UNC, device, network or removable drive) is never touched.
         var rejected = n.FirewallLogs.Where(f => f.Rejected.Length > 0).Select(f => $"{f.Profile}: {f.Rejected}").Distinct().ToList();
         var files = n.FirewallLogs.Where(f => f.Rejected.Length == 0).Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase)
                      .SelectMany(p => new[] { p, p + ".old" }).Where(File.Exists).ToList();
         if (files.Count == 0)
+        {
+            var absence = FirewallAbsence(enabled.Count > 0, rejected.Count > 0, ctx.IsElevated);
+            var why = absence switch
+            {
+                SourceAbsence.NotInConfiguration => $"jurnalizarea firewall-ului este oprită pe toate profilurile (implicit în Windows), {HowToEnable}",
+                SourceAbsence.AccessRefused => "jurnalizarea este pornită, dar fără drepturi de administrator nu se poate vedea dacă fișierul există, cum se pornește: rulați colectarea ca administrator",
+                SourceAbsence.Missing => $"jurnalizarea este pornită ({string.Join(", ", enabled.Select(f => f.Profile))}), dar fișierul nu există",
+                _ => "calea jurnalului din configurație nu este permisă pentru citire",
+            };
             return CollectorOutcome.NotAvailable(
-                (rejected.Count > 0 ? string.Join("; ", rejected) + "; " : "") +
-                (enabled.Count == 0
-                    ? $"sursă lipsă: pfirewall.log, de ce lipsește: jurnalizarea firewall-ului este oprită pe toate profilurile (implicit în Windows), {HowToEnable}"
-                    : $"sursă lipsă: pfirewall.log, de ce lipsește: jurnalizarea este pornită ({string.Join(", ", enabled.Select(f => f.Profile))}), dar fișierul nu există sau calea nu este permisă, {HowToEnable}"),
-                n.FirewallLogs.FirstOrDefault()?.Path ?? "");
-        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("sursă lipsă: pfirewall.log, de ce lipsește: folderul LogFiles\\Firewall se citește doar cu drepturi de administrator, cum se pornește: rulați colectarea ca administrator", files[0]);
+                (rejected.Count > 0 ? string.Join("; ", rejected) + "; " : "") + $"sursă lipsă: pfirewall.log, de ce lipsește: {why}",
+                n.FirewallLogs.FirstOrDefault()?.Path ?? "", absence);
+        }
+        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("sursă lipsă: pfirewall.log, de ce lipsește: folderul LogFiles\\Firewall se citește doar cu drepturi de administrator, cum se pornește: rulați colectarea ca administrator", files[0], SourceAbsence.AccessRefused);
         var o = new CollectorOutcome { Source = string.Join("; ", files), Tool = "copy" };
         o.Errors.AddRange(rejected);
         foreach (var f in files)
@@ -165,14 +218,14 @@ public sealed class FirewallLogCollector : ICollector
             ct.ThrowIfCancellationRequested();
             long size;
             try { size = new FileInfo(f).Length; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ex.Message}"); continue; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ErrorText.Of(ex)}"); continue; }
             if (size > LogAnalyzer.Dfir.Network.FirewallLogParser.MaxLogBytes)
             {
                 o.Errors.Add($"{Path.GetFileName(f)}: {size / 1_048_576} MB, peste limita de {LogAnalyzer.Dfir.Network.FirewallLogParser.MaxLogBytes / 1_048_576} MB a unui jurnal de firewall (Windows îl limitează la 32 MB): nu a fost copiat");
                 continue;
             }
-            try { o.Evidence.Add(ctx.Case.ImportFile(f, "Firewall", LogAnalyzer.Dfir.Network.FirewallLogParser.SourceTypeName, TemporalType.Historical, Name, Version)); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ex.Message}"); }
+            try { o.Evidence.Add(ctx.Case.CollectFile(f, "Firewall", LogAnalyzer.Dfir.Network.FirewallLogParser.SourceTypeName, TemporalType.Historical, Name, Version)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{Path.GetFileName(f)}: {ErrorText.Of(ex)}"); }
         }
         if (enabled.Count < n.FirewallLogs.Count)
             o.Errors.Add($"jurnalizarea firewall-ului nu este pornită pe toate profilurile (pornită: {(enabled.Count > 0 ? string.Join(", ", enabled.Select(f => f.Profile)) : "niciunul")}); {HowToEnable}");
@@ -183,7 +236,7 @@ public sealed class FirewallLogCollector : ICollector
 
 /// <summary>
 /// Snapshot of the running state (CURRENT_SNAPSHOT): processes with parent, command line and signature, TCP connections,
-/// services, scheduled tasks and autostart entries. Read-only.
+/// services, scheduled tasks and autostart entries, permanent WMI event subscriptions and the Startup folders. Read-only.
 /// </summary>
 public sealed class LiveStateCollector : ICollector
 {
@@ -197,12 +250,13 @@ public sealed class LiveStateCollector : ICollector
     public sealed record TaskRow(string Path, string Command, bool UserWritable);
     public sealed record AutorunRow(string Location, string Name, string Value, bool UserWritable);
     public sealed record Snapshot(DateTimeOffset TakenUtc, string Host, List<ProcessRow> Processes, List<TcpConnection> Connections,
-                                  List<ServiceRow> Services, List<TaskRow> Tasks, List<AutorunRow> Autoruns, List<string> Errors);
+                                  List<ServiceRow> Services, List<TaskRow> Tasks, List<AutorunRow> Autoruns, List<string> Errors,
+                                  List<WmiSubscriptionRow>? WmiSubscriptions = null, List<StartupRow>? Startup = null);
 
     public CollectorOutcome Collect(CollectorContext ctx, CancellationToken ct)
     {
         var errors = new List<string>();
-        var snap = new Snapshot(DateTimeOffset.UtcNow, Environment.MachineName, [], [], [], [], [], errors);
+        var snap = new Snapshot(DateTimeOffset.UtcNow, Environment.MachineName, [], [], [], [], [], errors, [], []);
         Try(errors, "procese", () =>
         {
             using var s = new ManagementObjectSearcher("SELECT ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine FROM Win32_Process");
@@ -210,8 +264,9 @@ public sealed class LiveStateCollector : ICollector
             {
                 var path = mo["ExecutablePath"] as string ?? "";
                 bool writable = SuspiciousProcessDetector.IsUserWritableLocation(path);
+                // a program started from a share is not opened: Windows would sign in there with the administrator's account (R18C-2)
                 string sig = path.Length == 0 ? "" : writable || !path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase)
-                    ? Describe(Authenticode.Verify(path)) : "(Windows, neverificat)";
+                    ? StationPath.WhyNotOpened(path) is { Length: > 0 } notOpened ? notOpened : Describe(Authenticode.Verify(path)) : "(Windows, neverificat)";
                 snap.Processes.Add(new ProcessRow(Convert.ToInt32(mo["ProcessId"]), mo["ParentProcessId"] is uint pp ? (int)pp : null,
                     mo["Name"] as string ?? "", path, mo["CommandLine"] as string ?? "", sig, writable));
             }
@@ -229,7 +284,8 @@ public sealed class LiveStateCollector : ICollector
         });
         Try(errors, "task-uri", () =>
         {
-            foreach (var f in Directory.EnumerateFiles(Path.Combine(Environment.SystemDirectory, "Tasks"), "*", SearchOption.AllDirectories))
+            // users may create folders under Tasks: a link placed there is not followed
+            foreach (var f in Directory.EnumerateFiles(Path.Combine(Environment.SystemDirectory, "Tasks"), "*", StationPath.WithoutLinks))
             {
                 string xml;
                 try { xml = File.ReadAllText(f); } catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { continue; }
@@ -253,6 +309,9 @@ public sealed class LiveStateCollector : ICollector
             }
         });
 
+        Try(errors, "abonamente WMI permanente", () => snap.WmiSubscriptions!.AddRange(LiveStatePersistence.ReadWmiSubscriptions()));
+        Try(errors, "foldere Startup", () => snap.Startup!.AddRange(LiveStatePersistence.ReadStartupFolders(errors)));
+
         var dir = ctx.Case.RawDir("LiveState");
         var path = Path.Combine(dir, $"live_state_{snap.TakenUtc:yyyyMMdd_HHmmss}.json");
         File.WriteAllText(path, JsonSerializer.Serialize(snap, new JsonSerializerOptions { WriteIndented = true }));
@@ -262,7 +321,7 @@ public sealed class LiveStateCollector : ICollector
         return o;
     }
 
-    private static string Describe(SignatureInfo s) => s.IsSigned ? (s.IsValid ? $"semnat ({s.Kind}) {s.Signer}" : $"semnătură invalidă: {s.Status}") : "NESEMNAT";
+    internal static string Describe(SignatureInfo s) => s.IsSigned ? (s.IsValid ? $"semnat ({s.Kind}) {s.Signer}" : $"semnătură invalidă: {s.Status}") : "NESEMNAT";
 
     /// <summary>Executable part of a command line or service ImagePath ("C:\a b\x.exe" -arg, or C:\x.exe -arg).</summary>
     public static string ExePath(string cmd) => LogAnalyzer.Dfir.Analysis.Correlation.CommandExecutable(cmd);
@@ -276,13 +335,13 @@ public sealed class LiveStateCollector : ICollector
     private static void Try(List<string> errors, string what, Action a)
     {
         try { a(); }
-        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or IOException or System.Security.SecurityException)
-        { errors.Add($"{what}: {ex.Message}"); }
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException or TypeInitializationException or UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        { errors.Add($"{what}: {ErrorText.Of(ex)}"); }
     }
 }
 
 /// <summary>Execution artifacts as offline hives: the SYSTEM hive (BAM, ShimCache) via reg save, and Amcache.hve with its
-/// transaction logs via a VSS copy (the live files are locked). Needs elevation.</summary>
+/// transaction logs via a VSS copy (the live files are locked); and the program lists of the Program Compatibility Assistant. Needs elevation.</summary>
 public sealed class ExecutionArtifactsCollector : ICollector
 {
     public string Name => "ExecutionArtifactsCollector";
@@ -292,7 +351,7 @@ public sealed class ExecutionArtifactsCollector : ICollector
 
     public CollectorOutcome Collect(CollectorContext ctx, CancellationToken ct)
     {
-        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("SYSTEM/Amcache: necesită drepturi de administrator", "registry");
+        if (!ctx.IsElevated) return CollectorOutcome.NotAvailable("SYSTEM/Amcache/PCA: necesită drepturi de administrator", "registry");
         var o = new CollectorOutcome { Source = "registry hives", Tool = "reg.exe / esentutl.exe" };
         var logDir = Path.Combine(ctx.Case.Root, "Logs", "tools");
 
@@ -321,7 +380,59 @@ public sealed class ExecutionArtifactsCollector : ICollector
                 else o.Errors.Add($"Amcache{suffix}: esentutl exit {run.ExitCode}");
             }
         }
+        CollectPca(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "appcompat", "pca"), KeepsPcaLists(Environment.OSVersion.Version.Build, InstallationType()), ctx.Case, o, ct);
         o.Status = o.Evidence.Count == 0 ? EvidenceStatus.Failed : o.Errors.Count > 0 ? EvidenceStatus.Partial : EvidenceStatus.Success;
         return o;
+    }
+
+    /// <summary>The words that mark a list Windows keeps and the station does not have: <see cref="Investigation.GapWording"/> says it was possibly deleted.</summary>
+    internal const string PcaDeletedMark = "deși Windows 11 îl ține";
+
+    /// <summary>A larger file is not copied (and that is said): the published samples have tens of kilobytes.</summary>
+    internal const long MaxPcaBytes = 64L * 1024 * 1024;
+
+    /// <summary>The first Windows 11 that keeps the lists (22H2).</summary>
+    internal static bool KeepsPcaLists(int build, string? installationType) => build >= 22621 && "Client".Equals(installationType, StringComparison.OrdinalIgnoreCase);
+
+    private static string? InstallationType()
+    {
+        try { return Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallationType", null) as string; }
+        catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// PcaAppLaunchDic.txt and PcaGeneralDb0/1.txt, copied byte for byte. Where Windows does not keep them, their absence is written only in the list of commands; where it does,
+    /// a missing list of starts is said: it is a file an administrator can delete.
+    /// </summary>
+    internal void CollectPca(string folder, bool expected, CaseWorkspace ws, CollectorOutcome o, CancellationToken ct)
+    {
+        if (UserArtifactsCollector.ReparseOnPath(folder) is { Length: > 0 } link)
+        {
+            o.Errors.Add($"lista programelor pornite (PCA): necopiată, legătura „{link}” pe drumul spre ea nu este urmată");
+            return;
+        }
+        foreach (var name in PcaLaunchParser.FileNames)
+        {
+            ct.ThrowIfCancellationRequested();
+            var src = Path.Combine(folder, name);
+            try
+            {
+                // the attributes, not File.Exists: a file that may not be read is not a file that is not there
+                if (File.GetAttributes(src).HasFlag(FileAttributes.ReparsePoint)) { o.Errors.Add($"{name}: necopiat, este o legătură spre alt loc, care nu este urmată"); continue; }
+                if (new FileInfo(src).Length > MaxPcaBytes) { o.Errors.Add($"{name}: necopiat, are peste {RoText.Number(MaxPcaBytes / (1024 * 1024))} MB (listele Windows sunt mult mai mici)"); continue; }
+                o.Evidence.Add(ws.CollectFile(src, "PCA", PcaLaunchParser.SourceTypeOf(name)!, TemporalType.Historical, Name, Version));
+                o.Commands.Add($"copy {src}: copiat");
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                o.Commands.Add($"copy {src}: fișierul nu există{(expected ? "" : " (listele PCA apar de la Windows 11 22H2)")}");
+                if (expected && name == PcaLaunchParser.LaunchFileName)
+                    o.Errors.Add($"{name} (programele pornite din interfața Windows) nu există pe stație, {PcaDeletedMark} de la versiunea 22H2 (cauze posibile: serviciul de compatibilitate (PcaSvc) oprit sau fișierul șters)");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                o.Errors.Add($"{name}: necopiat ({(ex is UnauthorizedAccessException ? RoText.OsError(5) : RoText.OsError(ex.HResult & 0xFFFF, ErrorText.Of(ex).TrimEnd('.')))})");
+            }
+        }
     }
 }

@@ -251,8 +251,8 @@ public sealed class DeviceHistoryAndCsvTests : IDisposable
         Assert.Equal("", DeviceText.CapacityRo(0));
         Assert.Equal("512 B", DeviceText.CapacityRo(512));
         Assert.Equal("", DeviceText.LocalTime(null));
-        Assert.Matches(@"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2}$", DeviceText.LocalTime(T0));
-        Assert.Equal(T0.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture), DeviceText.LocalTime(T0));
+        Assert.Matches(@"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2} \(România\)$", DeviceText.LocalTime(T0));
+        Assert.Equal(LogAnalyzer.Dfir.Language.StationClock.Shown(T0, "dd.MM.yyyy HH:mm:ss"), DeviceText.LocalTime(T0));
     }
 
     // ---- the monitor without the right to seal ---------------------------------------------------------------------------------------------

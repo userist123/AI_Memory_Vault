@@ -344,7 +344,7 @@ public sealed class DeviceMonitorLogicTests : IDisposable
     }
 
     [Fact]
-    public void The_machine_wide_folder_is_created_with_an_explicit_acl_and_a_file_any_account_may_modify()
+    public void The_machine_wide_folder_is_created_with_an_explicit_acl_that_gives_standard_accounts_nothing()
     {
         if (!OperatingSystem.IsWindows()) return;
         var path = Path.Combine(_dir, "machine", "device_monitor", "device_monitor.json");
@@ -355,9 +355,9 @@ public sealed class DeviceMonitorLogicTests : IDisposable
         var rules = dirSec.GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier)).Cast<System.Security.AccessControl.FileSystemAccessRule>().ToList();
         Assert.Contains(rules, r => r.IdentityReference.Value == "S-1-5-18" && r.FileSystemRights.HasFlag(System.Security.AccessControl.FileSystemRights.FullControl));
         Assert.Contains(rules, r => r.IdentityReference.Value == "S-1-5-32-544" && r.FileSystemRights.HasFlag(System.Security.AccessControl.FileSystemRights.FullControl));
-        Assert.DoesNotContain(rules, r => r.IdentityReference.Value == "S-1-5-11" && r.FileSystemRights.HasFlag(System.Security.AccessControl.FileSystemRights.Write));
+        Assert.DoesNotContain(rules, r => r.IdentityReference.Value == "S-1-5-11");
         var fileRules = new FileInfo(path).GetAccessControl().GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier)).Cast<System.Security.AccessControl.FileSystemAccessRule>().ToList();
-        Assert.Contains(fileRules, r => r.IdentityReference.Value == "S-1-5-11" && r.FileSystemRights.HasFlag(System.Security.AccessControl.FileSystemRights.Modify));
+        Assert.DoesNotContain(fileRules, r => r.IdentityReference.Value == "S-1-5-11");
         Assert.Null(DeviceJournalStore.Save(path, new DeviceJournal()));                       // saved in place
         if (state.Trusted) Assert.Equal("", state.Warning);
     }

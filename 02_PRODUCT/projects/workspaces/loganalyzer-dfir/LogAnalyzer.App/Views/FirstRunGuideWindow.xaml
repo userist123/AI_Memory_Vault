@@ -4,7 +4,7 @@
         xmlns:fit="clr-namespace:LogAnalyzer.UI.Views.Controls"
         Title="Ghid de început" fit:WindowFit.ToWorkArea="True" Width="620" Height="440" MinWidth="460" MinHeight="340"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource WorkspaceBrush}" FontSize="14">
-    <!-- 2026-10-22: three screens, once after the first sign-in; modeless (never blocks the window behind) and Esc closes it -->
+    <!-- 2026-10-22: a few short screens, once after the first sign-in; modeless (never blocks the window behind) and Esc closes it -->
     <Window.InputBindings>
         <KeyBinding Key="Escape" Command="{Binding CloseCommand}"/>
     </Window.InputBindings>
@@ -16,6 +16,11 @@
             <Button DockPanel.Dock="Left" Content="{Binding NextText}" Command="{Binding NextCommand}" Style="{StaticResource AccentButtonStyle}" IsDefault="True"
                     AutomationProperties.Name="Înainte sau Am înțeles"/>
         </DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+            <Button x:Name="FullGuideButton" Content="Ghidul complet" Click="FullGuide_Click" Style="{StaticResource OutlineButtonStyle}" AutomationProperties.Name="Ghidul complet de utilizare" ToolTip="Deschide ghidul de utilizare al aplicației."/>
+            <TextBlock x:Name="FullGuideStatus" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <Button DockPanel.Dock="Bottom" HorizontalAlignment="Left" Margin="0,8,0,0" Content="{Binding GoText}" Command="{Binding GoCommand}" Style="{StaticResource OutlineButtonStyle}" Visibility="{Binding CanGo, Converter={StaticResource BooleanToVisibilityConverter}}"/>
         <TextBlock DockPanel.Dock="Top" Text="{Binding Progress}" Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold"/>
         <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,12"/>
         <ItemsControl ItemsSource="{Binding Lines}" AutomationProperties.Name="Textul ghidului">

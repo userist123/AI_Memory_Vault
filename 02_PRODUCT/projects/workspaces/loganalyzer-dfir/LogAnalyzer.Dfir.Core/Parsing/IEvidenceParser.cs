@@ -1,5 +1,6 @@
 using LogAnalyzer.Dfir.Integrity;
 using LogAnalyzer.Dfir.Model;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.Parsing;
 
@@ -94,7 +95,7 @@ public abstract class EvidenceParserBase : IEvidenceParser
         if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
         {
             r.Status = EvidenceStatus.NotAvailable;
-            r.Error = $"Evidence file not found: {fullPath}";
+            r.Error = $"Fișierul probei nu a fost găsit: {fullPath}";
             return r;
         }
         if (Descriptor.MaxInputBytes > 0 && File.Exists(fullPath))
@@ -105,7 +106,7 @@ public abstract class EvidenceParserBase : IEvidenceParser
             if (size > Descriptor.MaxInputBytes)
             {
                 r.Status = EvidenceStatus.Failed;
-                r.Error = $"{TooLargeReason} ({size:N0} octeți; limita parserului {Descriptor.ParserId} este {Descriptor.MaxInputBytes:N0})";
+                r.Error = $"{TooLargeReason} ({RoText.Count(size, "octet", "octeți")}; limita parserului {Descriptor.ParserId} este {RoText.Number(Descriptor.MaxInputBytes)})";
                 r.Gaps.Add(new EvidenceGap(Path.GetFileName(fullPath), EvidenceStatus.Failed, r.Error,
                     "Proba nu a fost interpretată de acest parser (citirea ei integrală în memorie nu este sigură)",
                     "O unealtă dedicată sau un export filtrat al aceleiași surse", "Posibil, cu altă unealtă"));
@@ -120,13 +121,14 @@ public abstract class EvidenceParserBase : IEvidenceParser
         catch (OperationCanceledException)
         {
             r.Status = EvidenceStatus.Partial;
-            r.Error = "Cancelled by user; records up to the cancellation point were kept.";
+            r.Error = "Oprit de utilizator; înregistrările citite până atunci au fost păstrate.";
             return r;
         }
         catch (Exception ex)
         {
             r.Status = r.Records > 0 ? EvidenceStatus.Partial : EvidenceStatus.Failed;
-            r.Error = $"{ex.GetType().Name}: {ex.Message}";
+            r.Error = ErrorText.Of(ex);
+            r.ErrorType = ex.GetType().Name;
             return r;
         }
     }

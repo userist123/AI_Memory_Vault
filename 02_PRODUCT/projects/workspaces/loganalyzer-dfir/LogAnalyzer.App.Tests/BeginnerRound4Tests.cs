@@ -60,7 +60,8 @@ public sealed class BeginnerRound4Tests
         var inv = Src("Views", "InvestigationView.xaml");
         Assert.Contains("<ctrl:NoDataPanel HideInSimpleLevel=\"True\"/>", inv);
         var doc = XDocument.Parse(inv);
-        var right = doc.Descendants().First(e => e.Name.LocalName == "StackPanel" && e.Elements().Any(c => (string?)c.Attribute("Content") == "Folder caz"));
+        // the case buttons' container (a WrapPanel since lab 2026-11-07, so it wraps at 1024 px)
+        var right = doc.Descendants().First(e => e.Name.LocalName is "StackPanel" or "WrapPanel" && e.Elements().Any(c => (string?)c.Attribute("Content") == "Deschide folderul cazului"));
         var xml = right.ToString();
         Assert.Contains("IsSimple", xml);
         Assert.Contains("Binding HasResult", xml);
@@ -104,7 +105,7 @@ public sealed class BeginnerRound4Tests
     public void Transfer_labels_use_the_same_wording()
     {
         var t = Src("Views", "TransferRegisterView.xaml");
-        Assert.Contains("Text=\"Sursă (structura)\"", t);
+        Assert.Contains("Text=\"Sursă (structura) *\"", t);   // required field, marked (T2-5)
         Assert.Contains("Text=\"Destinație (structura) *\"", t);
         Assert.DoesNotContain("structura / departamentul", t);
     }

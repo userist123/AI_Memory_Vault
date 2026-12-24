@@ -21,6 +21,9 @@ public sealed class StationConfigChecksTests
     private static StationFacts Station(bool isolated = true, params (string K, string V)[] settings)
     {
         var f = new StationFacts { Posture = isolated ? LogAnalyzer.Core.Services.Edition.StationPosture.Standalone : LogAnalyzer.Core.Services.Edition.StationPosture.Internet, IsAdministrator = true, CollectedUtc = Now, PeriodStartUtc = Now.AddDays(-90), PeriodEndUtc = Now };
+        // the policy keys were read and hold nothing
+        foreach (var k in new[] { "RDP.PolicyDenyTSConnections", "Firewall.Policy.Domain", "Firewall.Policy.Private", "Firewall.Policy.Standard", "Firewall.Policy.Public", "Privacy.PolicyCamera", "Privacy.PolicyMicrophone", "Time.PolicyType", "Time.PolicyNtpServer", "SecurityLog.PolicyMaxSizeKB" })
+            f.Settings[k] = StationFactCollector.Absent;
         foreach (var (k, v) in settings) f.Settings[k] = v;
         return f;
     }
@@ -47,6 +50,27 @@ public sealed class StationConfigChecksTests
             // A10 without folders from the procedure profile is not a rights problem (owner report 2026-10-12): it names the profile instead
             Assert.Contains(id == "A10" ? "profilul de proceduri" : "administrator", c.Detail, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    // ---- the measure a non-conformity proposes ------------------------------------------------------------------------------------------------
+
+    /// <summary>„Completează măsurile propuse” can only write what the check itself recommends, so a NECONFORM without a recommendation leaves the inspector alone.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Every_non_conformity_of_a_badly_configured_station_names_a_measure(bool bitLockerInstalled)
+    {
+        var f = Station(true, ("Firewall.Domain", "inactiv"), ("Firewall.Private", "inactiv"), ("Firewall.Public", "activ"), ("Defender.AntivirusEnabled", "False"),
+            ("SMB1.Server", "1"), ("WDigest.UseLogonCredential", "1"), ("AppLocker.Collections", "Exe: mod 1"), ("AppLocker.AppIDSvcStart", "4"), ("SecurityLog.MaxSizeMB", "20"),
+            bitLockerInstalled ? ("BitLocker.SystemDrive", "0") : (StationFactCollector.BitLockerNotInstalledKey, "1"));
+        if (bitLockerInstalled) f.Volumes = [new("C:", VolumeKind.Sistem, 0, 0, [])];
+        f.Coverage.AddRange([new("Security", Now.AddDays(-3), 10, true, ""), new("System", Now.AddDays(-3), 10, true, "")]);
+        f.Logs.Add(Log("Microsoft-Windows-TerminalServices-LocalSessionManager/Operational", 21, Now.AddDays(-1), ("User", @"LAB\ana"), ("Address", "192.0.2.7")));
+
+        var bad = ControlEvaluator.Evaluate(f).Checks.Where(c => c.Status == ControlStatus.Neconform).ToList();
+
+        Assert.Empty(new[] { "P07", "P08", "P11", "P12", "P13", "P17", "P32", "A02", "A03", "A04", "U03" }.Except(bad.Select(c => c.Id)));
+        Assert.Empty(bad.Where(c => string.IsNullOrWhiteSpace(c.Recommendation)).Select(c => c.Id));
     }
 
     // ---- A2 / B8 BitLocker -------------------------------------------------------------------------------------------------------------------
@@ -631,7 +655,7 @@ public sealed class StationConfigChecksTests
     {
         var found = CodeExplainer.FindIn(@"AppLocker 8004 RecordID 1: E:\x.exe; CodeIntegrity 3077; Defender 1116; HKLM\SYSTEM\CurrentControlSet\Policies\Microsoft\FVE → RDVDenyWriteAccess = 1; " +
                                          @"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services → fAllowToGetHelp = 0; HKLM\SYSTEM\CurrentControlSet\Services\PortProxy → x");
-        Assert.Contains(found, x => x.Code == "AppLocker 8004" && x.What.Contains("OPRIT"));
+        Assert.Contains(found, x => x.Code == "AppLocker 8004" && x.What.Contains("oprit"));
         Assert.Contains(found, x => x.Code == "CodeIntegrity 3077");
         Assert.Contains(found, x => x.Code == "Defender 1116" && x.What.Contains("rău-intenționat"));
         Assert.Contains(found, x => x.Code == @"FVE\RDVDenyWriteAccess");

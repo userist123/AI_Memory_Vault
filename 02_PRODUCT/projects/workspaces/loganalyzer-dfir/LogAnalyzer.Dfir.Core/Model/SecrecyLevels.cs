@@ -24,7 +24,7 @@ public sealed record SecrecyLevel(string Id, SecrecyScheme Scheme, string Name, 
 public static class SecrecyLevels
 {
     public const string Unmarked = "nemarcat";
-    public const string EquivalenceSource = "Legea 182/2002 art. 15; HG 585/2002 (echivalarea nivelurilor naționale cu NATO și UE); decizia 21 a proprietarului";
+    public const string EquivalenceSource = "Legea 182/2002 art. 15; HG 585/2002 (echivalarea nivelurilor naționale cu NATO și UE)";
 
     private static SecrecyLevel L(string id, SecrecyScheme s, string name, string abbr, int rank, params string[] aliases) => new(id, s, name, abbr, rank, aliases);
 

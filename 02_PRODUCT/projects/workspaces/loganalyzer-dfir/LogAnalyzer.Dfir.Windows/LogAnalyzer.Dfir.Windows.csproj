@@ -12,8 +12,8 @@
     <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.10" />
     <PackageReference Include="System.Management" Version="10.0.10" />
     <PackageReference Include="QuestPDF" Version="2026.7.2" />
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.0" />
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.10" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
+    <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.8.0" />
     <!-- Eric Zimmerman Registry (MIT): deleted key/value recovery in offline hives. Cleared in the owner's provenance record 2026-10-12; Serilog pinned to the record's version. -->
     <PackageReference Include="Registry" Version="[2026.5.0]" PrivateAssets="compile;analyzers;build;contentfiles" />
     <PackageReference Include="Serilog" Version="[4.3.1]" />

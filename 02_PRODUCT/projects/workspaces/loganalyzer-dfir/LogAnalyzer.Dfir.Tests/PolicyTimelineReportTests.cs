@@ -56,7 +56,7 @@ public sealed class PolicyTimelineReportTests
             Windows = [new ManipulatedWindow(T0.AddHours(-3), T0, "CLOCK_JUMP", "ceasul a fost mutat", "EV", "L1")],
         };
         var lines = PolicyTimelineReport.Lines(new PolicyTimelineResult { Time = tm });
-        Assert.Contains(lines, x => x.Text.Contains("3h") && x.Text.Contains("înapoi") && x.Style == PolicyLineStyle.Bad);
+        Assert.Contains(lines, x => x.Text.Contains("3 ore") && x.Text.Contains("înapoi") && x.Style == PolicyLineStyle.Bad);
         Assert.DoesNotContain(lines, x => x.Text.Contains("svchost") && x.Style == PolicyLineStyle.Bad);
         Assert.Contains(lines, x => x.Text.Contains("TEMPORAL") || x.Text.Contains("oră nesigură"));
     }

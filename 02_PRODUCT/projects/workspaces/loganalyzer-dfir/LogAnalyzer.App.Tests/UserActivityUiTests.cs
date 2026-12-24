@@ -119,7 +119,7 @@ public sealed class UserActivityUiTests : IDisposable
     private static StationFacts Station(bool folders = true)
     {
         var f = new StationFacts { Posture = StationPosture.Standalone, IsAdministrator = true, CollectedUtc = T0, PeriodStartUtc = T0.AddDays(-30), PeriodEndUtc = T0 };
-        if (folders) f.FolderAudits = [new(Root, true, 1, "Everyone: Modify", "", [new AuditRuleFact("S-1-1-0", "Everyone", 0x301BF, true, true, true)])];
+        f.FolderAudits = !folders ? [] : [new(Root, true, 1, "Everyone: Modify", "", [new AuditRuleFact("S-1-1-0", "Everyone", 0x301BF, true, true, true)])];
         return f;
     }
 

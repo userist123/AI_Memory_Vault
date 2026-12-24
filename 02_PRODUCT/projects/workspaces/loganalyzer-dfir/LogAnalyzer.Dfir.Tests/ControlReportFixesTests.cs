@@ -91,6 +91,7 @@ public class ControlReportFixesTests
     private static StationFacts Many(int n)
     {
         var f = Station();
+        StationFactCollector.ReadPolicyOverrides(f.Settings, (_, _) => StationFactCollector.Absent);   // the policy keys were read and hold nothing
         f.PasswordPolicy = new PasswordPolicy(n, TimeSpan.FromDays(n), TimeSpan.Zero, 0, n, TimeSpan.FromMinutes(n), TimeSpan.FromMinutes(30));
         for (int i = 0; i < n; i++)
         {
@@ -143,7 +144,7 @@ public class ControlReportFixesTests
         Assert.Contains("Un dispozitiv în istoricul", Check(r, "D01").Detail);
         Assert.Contains("o conectare", Check(r, "D01").Detail);
         Assert.Contains("o cameră", Check(r, "P31").Detail);
-        Assert.Contains("fără istoric", Check(r, "P03").Detail);
+        Assert.Contains("nu ține istoricul", Check(r, "P03").Detail);
         Assert.DoesNotContain("istoric 0", Check(r, "P03").Detail);
 
         var f = Many(2);

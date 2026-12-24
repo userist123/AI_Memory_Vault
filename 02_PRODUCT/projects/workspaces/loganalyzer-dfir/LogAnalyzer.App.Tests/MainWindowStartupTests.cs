@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using LogAnalyzer.UI.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,6 +60,8 @@ public sealed class MainWindowStartupTests(ITestOutputHelper output)
         Wp18AccessibilityTests.OnSta(() =>
         {
             var required = LogAnalyzer.Dfir.Auth.OperatorIdentity.AuthenticationRequired;
+            // the window ends with its thread: what it listens to must not call it in the tests that follow
+            var listeners = new SessionListeners();
             try
             {
                 var sw = Stopwatch.StartNew();
@@ -74,7 +77,11 @@ public sealed class MainWindowStartupTests(ITestOutputHelper output)
                 output.WriteLine($"services + database: {services} ms · MainViewModel: {model} ms · MainWindow: {sw.ElapsedMilliseconds} ms");
                 Assert.NotNull(window.Content);
             }
-            finally { LogAnalyzer.Dfir.Auth.OperatorIdentity.AuthenticationRequired = required; }
+            finally
+            {
+                LogAnalyzer.Dfir.Auth.OperatorIdentity.AuthenticationRequired = required;
+                listeners.Dispose();
+            }
             return 0;
         });
     }

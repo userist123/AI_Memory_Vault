@@ -37,6 +37,53 @@ public sealed class SigmaLiteTests
         tags: [attack.t1543.003]
         """;
 
+    private static DetectionResult Hit(string statusLine)
+    {
+        var s = SigmaLite.Load(("r.yml", $"title: t\nid: r1\n{statusLine}logsource: {{ product: windows, service: system }}\ndetection:\n  sel: {{ EventID: '7045' }}\n  condition: sel\nfalsepositives: ['Instalare aprobată.']\nlevel: high\n"));
+        var r = s.Detect([E("System", "7045")]).Single();
+        Assert.Equal("Instalare aprobată.", s.Rules[0].OwnFalsePositives);
+        return r;
+    }
+
+    [Theory]
+    [InlineData("status: experimental\n", "regulă experimentală, încercată numai pe date de probă")]
+    [InlineData("", "regulă fără stare declarată, tratată ca experimentală")]
+    [InlineData("status: deprecated\n", "regulă declarată depășită")]
+    public void A_high_rule_that_is_not_stable_or_test_gives_at_most_medium_and_says_why(string status, string sentence)
+    {
+        var r = Hit(status);
+        Assert.Equal(Confidence.Medium, r.Confidence);
+        Assert.Contains(sentence, r.Explanation);
+        // the report prints the rule's false-positive text under "what this does not prove"
+        var rules = SigmaLite.Load(("r.yml", $"title: t\n{status}logsource: {{ service: system }}\ndetection:\n  sel: {{ EventID: '1' }}\n  condition: sel\n")).Rules;
+        Assert.Contains(sentence, rules[0].Identity.FalsePositives);
+    }
+
+    [Theory]
+    [InlineData("status: stable\n")]
+    [InlineData("status: Test\n")]
+    public void A_stable_or_test_rule_keeps_high_confidence_without_a_caveat(string status)
+    {
+        var r = Hit(status);
+        Assert.Equal(Confidence.High, r.Confidence);
+        Assert.DoesNotContain("experimental", r.Explanation);
+    }
+
+    [Fact]
+    public void Shipped_experimental_rules_give_no_high_confidence_for_Sigma_or_YARA()
+    {
+        var engine = DetectionEngine.Load(Path.Combine(AppContext.BaseDirectory, "Rules"));
+        var start = E("Security", "4688", ("NewProcessName", @"C:\Windows\System32\cmd.exe"), ("ParentProcessName", @"C:\Program Files\Microsoft SQL Server\MSSQL\Binn\sqlservr.exe"),
+            ("CommandLine", "cmd /c whoami"));
+        var file = new EvidenceItem { EvidenceId = "EV-2", CaseId = "C", Source = "File", SourceType = "file", OriginalName = "a.php", Size = 100, Sha256 = "x" };
+        var script = System.Text.Encoding.UTF8.GetBytes("<?" + "php ev" + "al($_" + "POST['c']); ?>");
+        var found = engine.Run([start], [file], _ => script);
+        Assert.Contains(found, d => d.Kind == DetectionKind.Sigma);
+        Assert.Contains(found, d => d.Kind == DetectionKind.Yara);
+        Assert.All(found, d => Assert.Equal(Confidence.Medium, d.Confidence));
+        Assert.All(found, d => Assert.Contains("experimental", d.Explanation));
+    }
+
     [Fact]
     public void Selections_modifiers_and_conditions()
     {
@@ -101,7 +148,7 @@ public sealed class SigmaLiteTests
     public void Shipped_rules_select_the_same_records_as_wevtutil()
     {
         var sigma = SigmaLite.LoadDirectory(RulesDir);
-        Assert.Equal(2, sigma.Rules.Count);   // log clears are judged by LOG-TAMPER (maintenance-aware), not by a flat Sigma rule
+        Assert.Equal(95, sigma.Rules.Count);   // one document per log source; log clears are judged by LOG-TAMPER (maintenance-aware), not by a flat Sigma rule
         var logs = Path.Combine(Corpus.Root, "01_RAW_EVENTLOGS");
 
         var defender = Path.Combine(logs, "Microsoft-Windows-Windows Defender%4Operational.evtx");

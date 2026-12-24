@@ -30,7 +30,7 @@ public sealed class MediaMatchSettings
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            return (SignedMediaMatcher.DefaultCapacityTolerance, "Setarea toleranței de capacitate nu poate fi citită (" + ex.Message + "); se folosește valoarea implicită " + SignedMediaMatcher.DefaultCapacityTolerance.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + ".");
+            return (SignedMediaMatcher.DefaultCapacityTolerance, "Setarea toleranței de capacitate nu poate fi citită (" + Language.ErrorText.Of(ex).TrimEnd('.') + "); se folosește valoarea implicită " + SignedMediaMatcher.DefaultCapacityTolerance.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + ".");
         }
     }
 }

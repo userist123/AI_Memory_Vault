@@ -87,16 +87,38 @@ public sealed class GpoZipLimitsTests
     [Fact]
     public void A_lying_size_header_does_not_bypass_the_per_entry_cap()
     {
-        // Entry declared small in the central directory; the stream holds more. Simulated by a limit below the real size and a reader that must count.
+        // 5000 bytes are stored, the headers declare 100, the cap is 1000. Runtimes differ: one delivers all the bytes, another cuts at the declared size.
         using var ms = Zip(z =>
         {
             Add(z, "{AB}/Backup.xml", Encoding.UTF8.GetBytes(BackupXml));
             Add(z, "{AB}/DomainSysvol/GPO/Machine/registry.pol", RandomBytes(5000), CompressionLevel.NoCompression);
         });
         var bytes = ms.ToArray();
+        var limits = new GpoZipLimits { MaxEntryBytes = 1000 };
+        var honest = Assert.Throws<InvalidDataException>(() => GpoBackup.FromZip(new MemoryStream(bytes.ToArray()), limits));
+        Assert.Contains("prea mare", honest.Message);   // the cap itself
         PatchUncompressedSize(bytes, "registry.pol", 100);
-        var ex = Assert.ThrowsAny<Exception>(() => GpoBackup.FromZip(new MemoryStream(bytes), new GpoZipLimits { MaxEntryBytes = 1000 }));
+        var ex = Assert.ThrowsAny<Exception>(() => GpoBackup.FromZip(new MemoryStream(bytes), limits));
         Assert.True(ex is InvalidDataException, ex.GetType().Name + ": " + ex.Message);
+        Assert.Contains("registry.pol", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(0u, CompressionLevel.NoCompression)]
+    [InlineData(100u, CompressionLevel.NoCompression)]
+    [InlineData(100u, CompressionLevel.Optimal)]
+    [InlineData(9000u, CompressionLevel.NoCompression)]
+    public void A_lying_size_header_is_never_accepted_even_below_the_caps(uint declared, CompressionLevel level)
+    {
+        using var ms = Zip(z =>
+        {
+            Add(z, "{AB}/Backup.xml", Encoding.UTF8.GetBytes(BackupXml));
+            Add(z, "{AB}/DomainSysvol/GPO/Machine/registry.pol", RandomBytes(5000), level);
+        });
+        var bytes = ms.ToArray();
+        PatchUncompressedSize(bytes, "registry.pol", declared);
+        var ex = Assert.Throws<InvalidDataException>(() => GpoBackup.FromZip(new MemoryStream(bytes)));
+        Assert.Contains("registry.pol", ex.Message);
     }
 
     [Theory]

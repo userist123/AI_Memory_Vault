@@ -4,6 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Core.Services
 {
@@ -24,10 +25,27 @@ namespace LogAnalyzer.Core.Services
         private readonly List<ProvenanceLedgerEntry> _entries = new();
         private string _ledgerFilePath;
         private readonly object _lock = new();
+        private readonly bool _makesFolder;
 
-        public ProvenanceLedgerService(string? customPath = null)
+        /// <summary>The ledger of the application, in its protected data folder (<see cref="ProtectedRecords"/>): it names evidence files and cases.</summary>
+        public ProvenanceLedgerService() : this(Path.Combine(ProtectedRecords.Folder, ProtectedRecords.LedgerFileName), AppDomain.CurrentDomain.BaseDirectory) { }
+
+        /// <param name="path">The file of the ledger.</param>
+        /// <param name="program">The folder of the program, where the versions before wrote it: it is moved first and its chain continues. Null = there is no such place.</param>
+        public ProvenanceLedgerService(string path, string? program = null)
         {
-            _ledgerFilePath = customPath ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "provenance_ledger.json");
+            _ledgerFilePath = path;
+            if (program is not null)
+            {
+                _makesFolder = true;
+                ProtectedRecords.TakeOver(program, Path.GetDirectoryName(path)!);
+                var old = Path.Combine(program, ProtectedRecords.LedgerFileName);
+                if (File.Exists(old) && !File.Exists(path))
+                {
+                    WriteApart($"Registrul existent {old} nu a putut fi mutat în folderul protejat al aplicației; a fost păstrat neatins, iar mutarea se încearcă din nou la următoarea pornire.");
+                    return;
+                }
+            }
             LoadLedger();
         }
 
@@ -85,7 +103,7 @@ namespace LogAnalyzer.Core.Services
                     expectedPrev = entry.EntryHash;
                 }
 
-                return (true, $"✅ Integritatea întregului lanț probatoriu ({_entries.Count} intrări) a fost verificată cu succes criptografic!", 0);
+                return (true, $"Integritatea întregului lanț probatoriu ({_entries.Count} intrări) a fost verificată cu succes criptografic!", 0);
             }
         }
 
@@ -115,6 +133,7 @@ namespace LogAnalyzer.Core.Services
         {
             try
             {
+                if (_makesFolder) Directory.CreateDirectory(Path.GetDirectoryName(_ledgerFilePath)!);
                 string json = JsonSerializer.Serialize(_entries, new JsonSerializerOptions { WriteIndented = true });
                 string tmp = _ledgerFilePath + ".tmp";
                 File.WriteAllText(tmp, json);
@@ -123,7 +142,7 @@ namespace LogAnalyzer.Core.Services
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                LastSaveError = $"{ex.GetType().Name}: {ex.Message}";
+                LastSaveError = $"{ErrorText.Of(ex)}";
             }
         }
 
@@ -140,11 +159,16 @@ namespace LogAnalyzer.Core.Services
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
-                // Never start a fresh chain over an unreadable ledger: that would overwrite the only copy of the history.
-                LoadError = $"Registrul existent {_ledgerFilePath} nu a putut fi citit ({ex.GetType().Name}: {ex.Message}); a fost păstrat neatins.";
-                _ledgerFilePath = Path.Combine(Path.GetDirectoryName(_ledgerFilePath) ?? ".",
-                    $"{Path.GetFileNameWithoutExtension(_ledgerFilePath)}.after-load-failure-{DateTime.UtcNow:yyyyMMddTHHmmssZ}.json");
+                WriteApart($"Registrul existent {_ledgerFilePath} nu a putut fi citit ({ErrorText.Of(ex).TrimEnd('.')}); a fost păstrat neatins.");
             }
+        }
+
+        /// <summary>Never start a fresh chain over, or in the place of, a ledger that cannot be used now: that would overwrite the only copy of the history. The new entries go to a file of their own.</summary>
+        private void WriteApart(string error)
+        {
+            LoadError = error;
+            _ledgerFilePath = Path.Combine(Path.GetDirectoryName(_ledgerFilePath) ?? ".",
+                $"{Path.GetFileNameWithoutExtension(_ledgerFilePath)}.after-load-failure-{DateTime.UtcNow:yyyyMMddTHHmmssZ}.json");
         }
     }
 }

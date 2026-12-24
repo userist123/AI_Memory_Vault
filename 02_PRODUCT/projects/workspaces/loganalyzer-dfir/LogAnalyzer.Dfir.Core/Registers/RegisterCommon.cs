@@ -47,11 +47,20 @@ internal static partial class RegisterRules
     public static bool IsSid(string s) => SidRegex().IsMatch(s.Trim());
 
     public static List<string> SplitList(string s) =>
-        s.Split([';', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        s.Split([';', '|', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
     public static bool BadAccount(string a) => a.Count(ch => ch == '\\') > 1 || a.StartsWith('\\') || a.EndsWith('\\');
 
     public static bool TryDate(string s, out DateOnly d) => ProfileTables.TryParseDate(s, out d);
+
+    /// <summary>The cells of one row with the dates of the date columns in the stored form (15.03.2026 -> 2026-03-15).</summary>
+    public static string[] NormalizeDates(IReadOnlyList<string> columns, string[] cells)
+    {
+        for (int i = 0; i < cells.Length && i < columns.Count; i++)
+            if (columns[i].Contains("Date", StringComparison.Ordinal) || columns[i].Contains("Valid", StringComparison.Ordinal) || columns[i] is "LastTraining" or "PledgeSigned")
+                cells[i] = ProfileTables.NormalizeDate(cells[i]);
+        return cells;
+    }
 
     /// <summary>"DOMAIN\user" and "user" compare equal on the user part only when the other side has no domain; otherwise the whole string.</summary>
     public static bool SameAccount(string a, string b)

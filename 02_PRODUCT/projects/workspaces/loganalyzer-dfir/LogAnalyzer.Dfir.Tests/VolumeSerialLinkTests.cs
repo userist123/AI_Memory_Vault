@@ -151,10 +151,13 @@ public sealed class VolumeSerialLinkTests : IDisposable
         Assert.Equal("A1B2C3D4", lnk.Fields["VolumeSerial"]);     // the LNK parser prints the same form as the boot record reader
 
         var f = Assert.Single(Usage(Partition1006(Base, Convert.ToHexString(vbr)), UsbRow(), lnk));
-        Assert.Contains("1 deschise de pe acest suport", f.Description);
+        Assert.Contains("1 de pe acest suport, după seria volumului", f.Description);
         Assert.Contains("A1B2C3D4", f.Description);
         Assert.DoesNotContain("nu este citită din sursele analizate", f.Description);
-        Assert.Contains(f.SupportingEvidence, r => r.EvidenceId == "EV-L-a");
+        // the record of this shortcut has the hour at which its document was last changed, which is no hour of the finding: it is named with its file, beside the proof of the connection
+        Assert.Contains("Ora folosirii pentru „raport.docx” (EV-L-a) este luată din scurtătură", f.Description);
+        Assert.Contains(f.SupportingEvidence, r => r.EvidenceId == "EV-V");
+        Assert.Equal<DateTimeOffset?>(Base, f.FirstSeenUtc);
     }
 
     [Fact]
@@ -162,7 +165,7 @@ public sealed class VolumeSerialLinkTests : IDisposable
     {
         var jl = Row("JumpList", Base.AddMinutes(3), "dl-1", ("VolumeSerial", "A1B2C3D4"), ("DriveType", "REMOVABLE"), ("LnkTarget", @"E:\docs\plan.xlsx"), ("_Path", @"E:\docs\plan.xlsx"));
         var f = Assert.Single(Usage(Partition1006(Base, Convert.ToHexString(Ntfs(Serial))), UsbRow(), jl));
-        Assert.Contains("1 deschise de pe acest suport", f.Description);
+        Assert.Contains("1 de pe acest suport, după seria volumului", f.Description);
     }
 
     [Fact]
@@ -170,7 +173,7 @@ public sealed class VolumeSerialLinkTests : IDisposable
     {
         var lnk = Lnk("b", 0x0BADF00D, 2, Base.AddMinutes(5));
         var f = Assert.Single(Usage(Partition1006(Base, Convert.ToHexString(Ntfs(Serial))), UsbRow(), lnk));
-        Assert.Contains("0 deschise de pe acest suport", f.Description);
+        Assert.Contains("0 de pe acest suport, după seria volumului", f.Description);
         Assert.Contains("1 doar aceeași literă", f.Description);
         Assert.Contains("dar nicio scurtătură nu o poartă", f.Description);
     }
@@ -180,7 +183,7 @@ public sealed class VolumeSerialLinkTests : IDisposable
     {
         var lnk = Lnk("c", Serial, 3, Base.AddMinutes(5));
         var findings = Usage(Partition1006(Base, Convert.ToHexString(Ntfs(Serial))), UsbRow(), lnk);
-        Assert.All(findings, f => Assert.DoesNotContain("1 deschise de pe acest suport", f.Description));
+        Assert.All(findings, f => Assert.DoesNotContain("1 de pe acest suport", f.Description));
     }
 
     [Fact]
@@ -188,7 +191,7 @@ public sealed class VolumeSerialLinkTests : IDisposable
     {
         var lnk = Lnk("d", Serial, 2, Base.AddDays(-3));
         var findings = Usage(Partition1006(Base, Convert.ToHexString(Ntfs(Serial))), UsbRow(), lnk);
-        Assert.All(findings, f => Assert.DoesNotContain("1 deschise de pe acest suport", f.Description));
+        Assert.All(findings, f => Assert.DoesNotContain("1 de pe acest suport", f.Description));
     }
 
     [Fact]
@@ -196,7 +199,7 @@ public sealed class VolumeSerialLinkTests : IDisposable
     {
         var lnk = Lnk("e", Serial, 2, Base.AddMinutes(5));
         var f = Assert.Single(Usage(Partition1006(Base, ""), UsbRow(), lnk));
-        Assert.Contains("0 deschise de pe acest suport", f.Description);
+        Assert.Contains("0 de pe acest suport, după seria volumului", f.Description);
         Assert.Contains("nu este citită din sursele analizate", f.Description);
     }
 
@@ -209,7 +212,7 @@ public sealed class VolumeSerialLinkTests : IDisposable
         var f = Assert.Single(Usage(first, second, UsbRow(), lnk));
         Assert.Contains("11111111", f.Description);
         Assert.Contains("A1B2C3D4", f.Description);
-        Assert.Contains("1 deschise de pe acest suport", f.Description);
+        Assert.Contains("1 de pe acest suport, după seria volumului", f.Description);
     }
 
     [Fact]
@@ -219,6 +222,6 @@ public sealed class VolumeSerialLinkTests : IDisposable
         e.Fields["Vbr1"] = Convert.ToHexString(Fat32(0x22222222));
         var lnk = Lnk("g", 0x22222222, 2, Base.AddMinutes(5));
         var f = Assert.Single(Usage(e, UsbRow(), lnk));
-        Assert.Contains("1 deschise de pe acest suport", f.Description);
+        Assert.Contains("1 de pe acest suport, după seria volumului", f.Description);
     }
 }

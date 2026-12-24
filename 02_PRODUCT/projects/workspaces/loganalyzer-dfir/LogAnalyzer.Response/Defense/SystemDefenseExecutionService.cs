@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using LogAnalyzer.Core.Interfaces;
 using LogAnalyzer.Dfir.Response;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Infrastructure.Services
 {
@@ -104,7 +105,8 @@ namespace LogAnalyzer.Infrastructure.Services
 
         public static bool IsIpOrCidr(string s)
         {
-            if (string.IsNullOrWhiteSpace(s)) return false;
+            // the zone of an IPv6 address (after „%”) may be any text, and the address goes into the arguments of netsh; a firewall rule has no use for a zone
+            if (string.IsNullOrWhiteSpace(s) || s.Contains('%')) return false;
             var parts = s.Split('/');
             if (parts.Length > 2 || !IPAddress.TryParse(parts[0], out var ip)) return false;
             // IPAddress.TryParse accepts shorthand such as "1" or "1.2"; require the full dotted form for IPv4.
@@ -122,7 +124,7 @@ namespace LogAnalyzer.Infrastructure.Services
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
                 Append(log, ex.ToString());
-                var why = $"{action} NU a fost aplicată: {ex.Message}";
+                var why = $"{action} NU a fost aplicată: {ErrorText.Of(ex)}";
                 return Result(DefenseActionResult.Failed, why, log, ResponseOutcome.NotAttempted(action, "apply", ResponseStatus.Failed, why));
             }
             // VERIFY: re-read the rule from the firewall; the exit code of the add is not evidence that it exists.
@@ -151,7 +153,7 @@ namespace LogAnalyzer.Infrastructure.Services
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
                 Append(log, ex.ToString());
-                var why = $"{action} a eșuat: {ex.Message}";
+                var why = $"{action} a eșuat: {ErrorText.Of(ex)}";
                 return Result(DefenseActionResult.Failed, why, log, ResponseOutcome.NotAttempted(action, "rollback", ResponseStatus.Failed, why));
             }
             // VERIFY the rollback: the rule must be re-read as absent.
@@ -213,10 +215,21 @@ namespace LogAnalyzer.Infrastructure.Services
     public sealed class HostDefense : IHostDefense
     {
         [ControlledResponse("delegates to SystemDefenseExecutionService.IsolateHostFromNetwork")]
-        public DefenseActionResult IsolateHostFromNetwork() => SystemDefenseExecutionService.IsolateHostFromNetwork();
+        public DefenseActionResult IsolateHostFromNetwork() => NotLicensed() ?? SystemDefenseExecutionService.IsolateHostFromNetwork();
         [ControlledResponse("delegates to SystemDefenseExecutionService.RestoreNetworkAccess")]
         public DefenseActionResult RestoreNetworkAccess() => SystemDefenseExecutionService.RestoreNetworkAccess();
         [ControlledResponse("delegates to SystemDefenseExecutionService.BlockMaliciousIoC")]
-        public DefenseActionResult BlockMaliciousIoC(string iocTarget) => SystemDefenseExecutionService.BlockMaliciousIoC(iocTarget);
+        public DefenseActionResult BlockMaliciousIoC(string iocTarget) => NotLicensed() ?? SystemDefenseExecutionService.BlockMaliciousIoC(iocTarget);
+
+        // Planner #9 item 6: containing the station needs the response.host right of the verified licence, checked here as well as at navigation. Nothing is run when it is missing or the licence
+        // is expired (read-only). RestoreNetworkAccess is deliberately NOT gated: lifting an isolation only removes a block the application itself put there, and an expired licence must never
+        // leave the station cut off from the network with no way back.
+        private static DefenseActionResult? NotLicensed() =>
+            LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ResponseHost, out var why) ? null : new DefenseActionResult
+            {
+                Status = DefenseActionResult.NotAuthorized,
+                Message = why,
+                Verification = ResponseOutcome.NotAttempted("defense", "apply", ResponseStatus.NotAuthorized, why),
+            };
     }
 }

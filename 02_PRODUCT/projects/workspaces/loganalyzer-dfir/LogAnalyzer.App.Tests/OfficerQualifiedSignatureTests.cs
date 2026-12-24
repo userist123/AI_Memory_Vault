@@ -128,15 +128,24 @@ public sealed partial class OfficerQualifiedSignatureTests : IDisposable
         var signed = OfficerFlows.Sign(Report(), officer, "ST-1", "r", Now);
         var text = Encoding.Latin1.GetString(signed);
         int lt = text.LastIndexOf("/Contents <", StringComparison.Ordinal) + 11;
-        var hex = text[lt..text.IndexOf('>', lt)].TrimEnd('0');
-        if (hex.Length % 2 == 1) hex += "0";
+        // the CMS is cut at its DER length, not by trimming trailing '0' characters: a CMS that itself ends in 0x00 lost its last byte and Decode
+        // failed with "encoded length exceeds the number of bytes remaining" (flaky, about 1 run in 30-55, seen 2026-11-10 and 2026-11-14)
         var cms = new SignedCms();
-        cms.Decode(Convert.FromHexString(hex));
+        cms.Decode(DerPrefix(Convert.FromHexString(text[lt..text.IndexOf('>', lt)])));
         var attrs = cms.SignerInfos[0].SignedAttributes.Cast<CryptographicAttributeObject>().Select(a => a.Oid.Value).ToList();
         Assert.Contains(SignedCmsSigner.SigningCertificateV2Oid, attrs);
         Assert.Contains("1.2.840.113549.1.9.4", attrs);          // message-digest
         Assert.DoesNotContain("1.2.840.113549.1.9.5", attrs);    // no signing-time (PAdES baseline)
         Assert.Equal("2.16.840.1.101.3.4.2.1", cms.SignerInfos[0].DigestAlgorithm.Value);
+    }
+
+    /// <summary>The first DER element of a zero-padded buffer: tag, then a short or long-form length.</summary>
+    private static byte[] DerPrefix(byte[] b)
+    {
+        int len, head;
+        if (b[1] < 0x80) { len = b[1]; head = 2; }
+        else { int n = b[1] & 0x7F; len = 0; for (int i = 0; i < n; i++) len = (len << 8) | b[2 + i]; head = 2 + n; }
+        return b[..(head + len)];
     }
 
     [Fact]
@@ -210,6 +219,30 @@ public sealed partial class OfficerQualifiedSignatureTests : IDisposable
         Assert.True(File.Exists(path));
         Assert.Equal(OfficialVerdict.ValidNeoficial, v.Verdict);                            // no paper fingerprint at signing time
         Assert.Equal("Ofiter Test", v.SignerName);
+    }
+
+    /// <summary>The signature is on disk when the check that follows it cannot be made: the caller gets its path, never „not signed”.</summary>
+    [Fact]
+    public void A_check_that_cannot_be_made_after_the_signature_names_the_signed_file()
+    {
+        using var pki = Pki.Create();
+        using var officer = pki.Issue("Ofiter Test", nonRepudiation: true);
+        var original = Report();
+        var pdf = Path.Combine(_k.Dir, "Raport_control_ST-1.pdf"); File.WriteAllBytes(pdf, original);
+        var trusted = OfficerFlows.Trusted(FirstOfficer(officer));
+        var trust = new QualifiedSignatureTrust([pki.Ca], [pki.Crl()]);
+        var ex = Assert.Throws<SignedButNotVerifiedException>(() => OfficerFlows.SignReport(pdf, officer, trusted, new UnreadableHashes(), trust, "ST-1", Now));
+        Assert.Equal("jurnalul nu poate fi citit", ex.Message);
+        var signed = File.ReadAllBytes(ex.SignedPath);
+        Assert.Equal(OfficialVerdict.ValidNeoficial, OfficialReportVerifier.Verify(signed, SignedCmsVerifier.Instance, [Sha(original)], trusted, null, trust).Verdict);
+        Assert.Empty(Directory.GetFiles(_k.Dir, "*.tmp"));
+    }
+
+    private sealed class UnreadableHashes : IReadOnlyCollection<string>
+    {
+        public int Count => 1;
+        public IEnumerator<string> GetEnumerator() => throw new IOException("jurnalul nu poate fi citit");
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     [Fact]

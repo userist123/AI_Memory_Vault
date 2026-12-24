@@ -15,13 +15,22 @@ public sealed record CollectorRun(string Collector, EvidenceStatus Status, int E
 /// <summary>Everything the matrix is computed from. All of it is produced by the pipeline (and read back by the case loader).</summary>
 public sealed record CoverageInputs(
     IReadOnlyList<EvidenceItem> Evidence, IReadOnlyList<ParseResult> Parsing, IReadOnlyList<CollectorRun> Collection,
-    IReadOnlyList<EvidenceGap> Gaps, IReadOnlyList<ParserDescriptor> Parsers);
+    IReadOnlyList<EvidenceGap> Gaps, IReadOnlyList<ParserDescriptor> Parsers)
+{
+    /// <summary>The timeline has event log rows (the demonstration case, rows brought in another form), whatever files they came from.</summary>
+    public bool LogRowsInTimeline { get; init; }
+}
 
 /// <summary>One row of the coverage matrix: the family, its state, why, and how far its parser is validated.</summary>
 public sealed record CoverageRow(string FamilyId, string Family, CoverageState State, string Reason, string ParserStatus, IReadOnlyList<string> ParserIds)
 {
     public string StateName => CoverageNames.Spec(State);
     public string StateLabel => CoverageNames.Label(State);
+    /// <summary>The parser's validation state in words (the report uses the same ones).</summary>
+    public string ParserStatusLabel => ParserStatus switch
+    {
+        "VALIDATED" => "validat pe date reale", "TESTED" => "testat doar pe date sintetice", "EXPERIMENTAL" => "experimental", _ => ParserStatus,
+    };
     /// <summary>WP6a (R18): the plain-language phrase of the family when the glossary has one (BAM, Amcache, EVTX, Prefetch); otherwise the label unchanged. <see cref="Family"/> stays the technical label.</summary>
     public string HumanFamily => LogAnalyzer.Dfir.Language.Glossary.Find(FamilyId) is { } t ? t.Romanian : Family;
     /// <summary>Tooltip for <see cref="HumanFamily"/>: the technical name and the explanation; the label alone when there is no glossary entry.</summary>
@@ -88,23 +97,32 @@ public sealed class CoverageMatrix
         new("amcache", "Amcache", ["AmcacheParser"], ["ExecutionArtifactsCollector"], [], [], "prezență în Amcache nu înseamnă execuție"),
         new("shimcache", "ShimCache (AppCompatCache)", ["SystemHiveExecutionParser"], ["ExecutionArtifactsCollector"], [], [], "citit de același parser ca BAM"),
         new("bam", "BAM", ["SystemHiveExecutionParser"], ["ExecutionArtifactsCollector"], [], [], "citit de același parser ca ShimCache"),
+        new(PcaFamily, "Programele pornite din interfața Windows (PCA)", ["PcaLaunchParser"], ["ExecutionArtifactsCollector"], [], [], "există doar pe Windows 11 22H2 și mai nou"),
         new("srum", "SRUM", ["SrumNetworkParser"], ["SrumCollector"], [], [], "se citesc utilizarea rețelei per aplicație și durata conectării per interfață"),
-        new("registry", "Hive-uri de registru (NTUSER, SOFTWARE)", ["UserHiveParser", "SoftwareHiveParser"], ["ExecutionArtifactsCollector", "UserArtifactsCollector"], [], []),
+        new("registry", "Hive-uri de registru (NTUSER, SOFTWARE)", ["UserHiveParser", "SoftwareHiveParser"], ["UserArtifactsCollector", "SoftwareHiveCollector"], [], []),   // not ExecutionArtifactsCollector: it saves only SYSTEM + Amcache (lab WS02 2026-11-17: Standard showed a false "ran but produced no source"); the live SOFTWARE hive comes from SoftwareHiveCollector (Standard / Full)
         new("services", "Servicii și drivere (hive SYSTEM)", ["ServicesParser"], [], [], []),
+        new("local_security", "Politica de audit, conturi locale și administratori locali (instantaneu)", ["AuditPolicyCsvParser", "LocalAccountsParser"], ["LocalSecurityStateCollector"], [], [], "auditpol cere drepturi de administrator; profilurile Rapid, Standard și Complet; starea la colectare, fără istoric"),
+        new("bitlocker", "Criptarea discului (BitLocker, instantaneu)", ["BitLockerVolumesParser"], ["BitLockerCollector"], [], [], "cere drepturi de administrator; lipsește pe ediția Home fără criptarea dispozitivului (atunci apare o lacună cu motivul); starea la colectare, fără istoric"),
         new("usn", "Jurnal USN", ["UsnJournalParser"], [], [], []),
         new("lnk_jumplist", "LNK și Jump Lists", ["LnkParser", "JumpListParser"], [], [], []),
         new("usb", "Istoric dispozitive USB", ["UsbDevicesParser"], [], [], []),
-        new("network_profiles", "Profiluri de rețea", [], [], [], [], "niciun parser de familie: profilurile și semnăturile NetworkList se citesc din faptele stației (AirGapFacts) și se folosesc la constatările de conectare"),
+        new("network_profiles", "Profiluri de rețea", [], [], [], [], "aplicația nu citește această sursă ca familie separată; rețelele salvate de Windows sunt citite odată cu starea stației și folosite la constatările despre conectare"),
         new("firewall_log", "Jurnalul firewall-ului (pfirewall.log)", ["FirewallLogParser"], ["FirewallLogCollector"], [], [], "există doar dacă jurnalizarea firewall-ului este pornită"),
         new("network_capture", "Captură de rețea (pcapng)", ["PcapngParser"], [], [], []),
-        new("browser", "Istoric browser (Chromium, Firefox)", ["BrowserHistoryParser", "FirefoxHistoryParser"], [], [], []),
-        new("tasks", "Sarcini programate", ["ScheduledTaskParser"], [], [], []),
-        new("live_state", "Starea live (procese, conexiuni, rulare automată)", [], ["LiveStateCollector"], ["live_snapshot"], [], "analizor propriu, fără parser"),
+        new("browser", "Istoric browser (Chromium, Firefox)", ["BrowserHistoryParser", "FirefoxHistoryParser"], ["UserHistoryCollector"], [], [], "colectat live pentru Chrome, Edge, Brave și Firefox din fiecare profil; descărcările alimentează regulile existente (descărcare urmată de rulare), vizitele apar doar în cronologie"),
+        new("ps_history", "Istoric PowerShell (PSReadLine)", ["PsReadLineHistoryParser"], ["UserHistoryCollector"], [], [], "fișierul nu are ore; există doar pentru consolele cu PSReadLine"),
+        new("hosts_file", "Fișierul hosts", ["HostsFileParser"], ["UserHistoryCollector"], [], []),
+        new("tasks", "Activități planificate", ["ScheduledTaskParser"], [], [], []),
+        new("ps_transcripts", "Transcrieri PowerShell", ["PowerShellTranscriptParser"], ["UserArtifactsCollector"], [], [], "există doar dacă transcrierea este pornită (politică sau Start-Transcript); colectată cu profilul complet"),
+        new("live_state", "Starea live (procese, conexiuni, rulare automată, abonamente WMI permanente, foldere Startup)", [], ["LiveStateCollector"], ["live_snapshot"], [], "analizor propriu, fără parser; abonamentele WMI și folderele Startup se citesc doar în starea curentă (nu istoricul: pentru istoric există evenimentele WMI-Activity 5861 și Sysmon 19-21)"),
     ];
 
     public static CoverageMatrix Build(CoverageInputs inp)
     {
-        var rows = Families.Select(f => Row(f, inp)).ToList();
+        // PCA exists only on Windows 11: without its lists and without a word of the collector about them, nothing is asked
+        bool pca = inp.Collection.Any(c => c.Errors.Split("; ").Any(IsPcaError))
+                   || inp.Evidence.Any(e => inp.Parsers.Any(d => d.ParserId == "PcaLaunchParser" && d.Accepts(e)));
+        var rows = Families.Where(f => f.Id != PcaFamily || pca).Select(f => Row(f, inp)).ToList();
 
         bool anything = inp.Evidence.Count > 0 || inp.Collection.Count > 0 || inp.Parsing.Count > 0;
         var supported = rows.Where(r => r.State != CoverageState.NotSupported).ToList();
@@ -114,13 +132,31 @@ public sealed class CoverageMatrix
         int collected = supported.Count(r => r.State == CoverageState.Collected);
         int partial = supported.Count(r => r.State == CoverageState.Partial);
         double score = (collected + 0.5 * partial) / supported.Count;
-        string counts = $"{collected} colectate, {partial} parțiale, {supported.Count(r => r.State == CoverageState.Unavailable)} indisponibile, " +
-                        $"{supported.Count(r => r.State == CoverageState.NotCollected)} necolectate din {supported.Count} familii suportate";
+        static string N(int n, string one, string many) => LogAnalyzer.Dfir.Language.RoText.Count(n, one, many);
+        string counts = $"din {N(supported.Count, "familie de surse pe care aplicația o citește", "familii de surse pe care aplicația le citește")}: " +
+                        $"{N(collected, "colectată", "colectate")}, {N(partial, "parțială", "parțiale")}, {N(supported.Count(r => r.State == CoverageState.Unavailable), "indisponibilă", "indisponibile")}, " +
+                        $"{N(supported.Count(r => r.State == CoverageState.NotCollected), "necolectată", "necolectate")}";
         int unsupported = rows.Count - supported.Count;
-        string tail = unsupported > 0 ? $"; {unsupported} familii nesuportate de aplicație" : "";
+        string tail = unsupported > 0 ? $"; {N(unsupported, "familie pe care aplicația nu o citește", "familii pe care aplicația nu le citește")}" : "";
         if (collected == supported.Count) return new CoverageMatrix(rows, OverallCoverage.Full, "toate familiile suportate sunt colectate (" + counts + ")" + tail);
         if (score < MinimalBelow) return new CoverageMatrix(rows, OverallCoverage.Minimal, counts + tail);
         return new CoverageMatrix(rows, OverallCoverage.Partial, counts + tail);
+    }
+
+    private const string PcaFamily = "pca";
+    internal const string LogRowsElsewhere = "Rândurile de jurnal din cronologie nu provin din fișiere .evtx.";
+
+    /// <summary>One sentence of the execution artifacts collector about the PCA lists (its sentences are joined with „; ” and have none inside).</summary>
+    private static bool IsPcaError(string s) => s.StartsWith("Pca", StringComparison.Ordinal) || s.StartsWith("lista programelor pornite (PCA)", StringComparison.Ordinal);
+
+    /// <summary>One collector brings several families: what it says about the PCA lists counts for them only, and the rest does not count for them.</summary>
+    private static CollectorRun For(Family f, CollectorRun c)
+    {
+        if (c.Collector != "ExecutionArtifactsCollector" || c.Status != EvidenceStatus.Partial) return c;
+        var all = c.Errors.Split("; ");
+        var mine = all.Where(s => IsPcaError(s) == (f.Id == PcaFamily)).ToList();
+        if (mine.Count == all.Length) return c;
+        return c with { Errors = string.Join("; ", mine), Status = mine.Count == 0 ? EvidenceStatus.Success : c.Status };
     }
 
     private static CoverageRow Row(Family f, CoverageInputs inp)
@@ -134,7 +170,7 @@ public sealed class CoverageMatrix
 
         var descriptors = inp.Parsers.Where(d => registered.Contains(d.ParserId)).ToList();
         var ev = inp.Evidence.Where(e => descriptors.Any(d => d.Accepts(e)) || f.ExtraSourceTypes.Contains(e.SourceType)).ToList();
-        var runs = inp.Collection.Where(c => f.Collectors.Contains(c.Collector)).ToList();
+        var runs = inp.Collection.Where(c => f.Collectors.Contains(c.Collector)).Select(c => For(f, c)).ToList();
         var prs = inp.Parsing.Where(p => registered.Contains(p.Parser) && p.Status != EvidenceStatus.SkippedByDesign).ToList();
         var famGaps = inp.Gaps.Where(g => f.GapPrefixes.Any(p => g.Artifact.StartsWith(p, StringComparison.OrdinalIgnoreCase))
                                          && g.Status is EvidenceStatus.Partial or EvidenceStatus.NotAvailable or EvidenceStatus.Failed).ToList();
@@ -143,15 +179,17 @@ public sealed class CoverageMatrix
         {
             var bad = runs.Where(c => c.Status is EvidenceStatus.Failed or EvidenceStatus.NotAvailable).ToList();
             if (bad.Count > 0)
-                return R(CoverageState.Unavailable, string.Join("; ", bad.Select(c => $"{c.Collector}: {c.Status.ToSpec()}" + (c.Errors.Length > 0 ? $" ({Trim(c.Errors)})" : ""))));
+                return R(CoverageState.Unavailable, "colectarea nu a reușit: " + string.Join("; ", bad.Select(Said)));
             if (runs.Count > 0)
-                return R(CoverageState.Unavailable, $"colectorul {runs[0].Collector} a rulat, dar nu a produs această sursă (lipsa sursei nu înseamnă că activitatea nu a avut loc)");
-            return R(CoverageState.NotCollected, "sursa nu a fost colectată sau importată în acest caz");
+                return R(CoverageState.Unavailable, $"colectarea ({LogAnalyzer.Dfir.Language.SourceNames.Of(runs[0].Collector)}) a rulat, dar nu a produs această sursă (lipsa sursei nu înseamnă că activitatea nu a avut loc)");
+            return R(CoverageState.NotCollected, f.Id == "evtx" && inp.LogRowsInTimeline
+                ? LogRowsElsewhere
+                : "sursa nu a fost colectată sau importată în acest caz");
         }
 
         CoverageRow Result;
         if (ownAnalyzer && registered.Count == 0)
-            Result = R(CoverageState.Collected, $"{ev.Count} fotografii ale stării live, citite de analizorul propriu");
+            Result = R(CoverageState.Collected, $"{LogAnalyzer.Dfir.Language.RoText.Count(ev.Count, "fotografie", "fotografii")} ale stării de acum a stației, {(ev.Count == 1 ? "citită" : "citite")} de analizorul propriu");
         else if (prs.Count == 0)
             Result = R(CoverageState.Partial, $"{LogAnalyzer.Dfir.Language.RoText.Count(ev.Count, "probă prezentă", "probe prezente")}, dar fără niciun rezultat de parser (neparsate)");
         else
@@ -186,10 +224,14 @@ public sealed class CoverageMatrix
                 return R(CoverageState.Partial, "sursa este colectată, dar auditul a fost incomplet: " + string.Join("; ", famGaps.Take(3).Select(g => g.Artifact)));
             var badRun = runs.FirstOrDefault(c => c.Status is EvidenceStatus.Partial or EvidenceStatus.Failed or EvidenceStatus.NotAvailable);
             if (badRun is not null)
-                return R(CoverageState.Partial, $"colectorul {badRun.Collector}: {badRun.Status.ToSpec()}" + (badRun.Errors.Length > 0 ? $" ({Trim(badRun.Errors)})" : ""));
+                return R(CoverageState.Partial, "colectare incompletă: " + Said(badRun));
         }
         return Result;
     }
+
+    private static string Said(CollectorRun c) =>
+        $"{LogAnalyzer.Dfir.Language.SourceNames.Of(c.Collector)}: {c.Status switch { EvidenceStatus.Failed => "a eșuat", EvidenceStatus.Partial => "doar în parte", _ => "indisponibilă" }}"
+        + (c.Errors.Length > 0 ? $" ({Trim(c.Errors)})" : "");
 
     private static string Trim(string s) => s.Length <= 140 ? s : s[..140] + "…";
 

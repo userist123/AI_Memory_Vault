@@ -1,0 +1,47 @@
+title: msiexec pornit cu un pachet de la o adresă web (Security 4688)
+id: fe9642c1-222c-5052-bbad-91b3504f3b7a
+status: experimental
+description: 'Ce s-a văzut: Windows Installer primind ca pachet o adresă web. Pachetul se instalează direct de pe server, fără să fie salvat de utilizator. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Security 4688; linia de comandă apare numai dacă auditul liniei de comandă din evenimentele de proces este activat, iar fără ea regula nu vede nimic.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: security
+detection:
+  event:
+    EventID: '4688'
+  tool:
+    NewProcessName|endswith:
+      - '\msiexec.exe'
+  package:
+    CommandLine|re: '(?i)\s[-/](i|package)\s*"?(https?|ftp):'
+  condition: event and (tool and package)
+falsepositives:
+  - 'Instalatoare oficiale și instrumente de distribuire care instalează direct de pe un server.'
+level: medium
+tags:
+  - attack.t1218.007
+---
+title: msiexec pornit cu un pachet de la o adresă web (Sysmon 1)
+id: 726dbc3f-570b-5e76-a854-4701f48564e9
+status: experimental
+description: 'Ce s-a văzut: Windows Installer primind ca pachet o adresă web. Pachetul se instalează direct de pe server, fără să fie salvat de utilizator. Nu dovedește că operația a reușit: linia de comandă arată cererea, nu rezultatul, și nu arată singură intenția. Sursa este Sysmon 1, prezentă numai pe stațiile unde Sysmon este instalat.'
+date: 2026-12-22
+logsource:
+  product: windows
+  service: sysmon
+detection:
+  event:
+    EventID: '1'
+  tool:
+    - Image|endswith:
+        - '\msiexec.exe'
+    - OriginalFileName:
+        - 'msiexec.exe'
+  package:
+    CommandLine|re: '(?i)\s[-/](i|package)\s*"?(https?|ftp):'
+  condition: event and (tool and package)
+falsepositives:
+  - 'Instalatoare oficiale și instrumente de distribuire care instalează direct de pe un server.'
+level: medium
+tags:
+  - attack.t1218.007

@@ -44,6 +44,7 @@ public sealed partial class UpdateRegister : IRegisterData
 
     public void SetCells(IEnumerable<IReadOnlyList<string>> rows) =>
         Rows = rows.Select(r => Enumerable.Range(0, ColumnNames.Length).Select(i => i < r.Count ? (r[i] ?? "").Trim() : "").ToArray())
+                   .Select(c => RegisterRules.NormalizeDates(ColumnNames, c))
                    .Select(c => new UpdateRow { Date = c[0], Kind = c[1], Package = c[2], Sha256 = c[3], Origin = c[4], BroughtBy = c[5], Medium = c[6], Notes = c[7] })
                    .ToList();
 

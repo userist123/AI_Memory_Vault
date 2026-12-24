@@ -43,6 +43,10 @@ namespace LogAnalyzer.UI.ViewModels
         void ExportForOfficer();
         /// <summary>The media history, signed with the officer's card (#297): the only way it goes to the officer.</summary>
         void ExportSignedMediaHistory();
+        /// <summary>A non-conformity still lacks its measure, responsible or deadline (the report cannot be made yet).</summary>
+        bool HasMissingMeasures => false;
+        /// <summary>Brings the table of measures into view on the control page.</summary>
+        void ShowMissingMeasures() { }
     }
 
     /// <summary>One result chip: the result word as printed (CONFORM, DE VERIFICAT…) and how many checks have it.</summary>
@@ -61,35 +65,84 @@ namespace LogAnalyzer.UI.ViewModels
     public partial class StationControlViewModel : IStationQuickControl
     {
         /// <summary>The home page's own hint, in place of a wizard hint (2026-10-22 round 2: the home page said „Apăsați „Înainte”” and has no such button).</summary>
-        public const string HomeHint = "Apăsați „Fă controlul stației” ca să verificați stația. Controlul doar citește; nu modifică stația.";
+        public const string HomeHint = "Apăsați „Pornește controlul” ca să verificați stația. Controlul doar citește; nu modifică stația.";
 
         /// <inheritdoc cref="IStationQuickControl.HomeStatus"/>
         public string HomeStatus => Array.IndexOf(FlowHints, Status) >= 0 || Status.Contains("„Înainte”", StringComparison.Ordinal) ? ""   // the sentence under the main button already says what happens (2026-10-23 round 4)
-            : Status.Replace(DoubleClickHint, "", StringComparison.Ordinal);   // Home has no rows to double-click (2026-10-22 PC walkthrough)
+            : (SaidBesideButton && Status != _saidToHome ? FinishedLine : Status).Replace(DoubleClickHint, "", StringComparison.Ordinal);   // Home has no rows to click (2026-10-22 PC walkthrough)
 
         /// <summary>The hint appended to the result line; only the Control stație page has the grid it refers to.</summary>
-        public const string DoubleClickHint = " Dublu-click pe orice rând pentru detalii.";
+        public const string DoubleClickHint = " Un clic pe un rând îi arată detaliile.";
 
-        partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(HomeStatus));
+        /// <summary>What the finished control said about itself: it stays under the title of the result whatever the buttons answer afterwards (T10-30). Empty without a control.</summary>
+        [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _finishedLine = "";
 
-        /// <summary>The result chips of the last control, worst first; empty before the first control.</summary>
-        public System.Collections.Generic.IReadOnlyList<StatusCount> ResultCounts =>
-            _report is null ? [] : new[] { ControlStatus.Neconform, ControlStatus.DeVerificat, ControlStatus.Nedeterminat, ControlStatus.Conform, ControlStatus.NuSeAplica }
-                .Select(st => new StatusCount(ControlReportPdf.StatusText(st), _report.Count(st), StatusCount.ToneOf(st))).Where(c => c.Count > 0 || c.Label != ControlReportPdf.StatusText(ControlStatus.NuSeAplica)).ToList();
+        /// <summary>The last message, under the sentence of the control; empty while it is that sentence, or is said beside the button that gave it.</summary>
+        public string ResultMessage => Status == FinishedLine || SaidBesideButton ? "" : Status;
+
+        private bool SaidBesideButton => Status.Length > 0 && (Status == ReportAnswer || Status == OfficerAnswer);
+
+        /// <summary>The answer to a button pressed on Acasă, said there too; what a button of the control page answered is said only beside it.</summary>
+        private string _saidToHome = "";
+
+        private void AskedFromHome(Action work)
+        {
+            work();
+            _saidToHome = Status;
+            OnPropertyChanged(nameof(HomeStatus));
+        }
+
+        private void HookMessages() => PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is not (nameof(Status) or nameof(FinishedLine) or nameof(ReportAnswer) or nameof(OfficerAnswer))) return;
+            OnPropertyChanged(nameof(HomeStatus));
+            OnPropertyChanged(nameof(ResultMessage));
+        };
+
+        /// <summary>The automatic checks by result, worst first; „NU SE APLICĂ” only when there is one.</summary>
+        private static System.Collections.Generic.List<StatusCount> AutomaticCounts(ControlReport report) =>
+            new[] { ControlStatus.Neconform, ControlStatus.DeVerificat, ControlStatus.Nedeterminat, ControlStatus.Conform, ControlStatus.NuSeAplica }
+                .Select(st => new StatusCount(ControlReportPdf.StatusText(st), report.Count(st), StatusCount.ToneOf(st))).Where(c => c.Count > 0 || c.Label != ControlReportPdf.StatusText(ControlStatus.NuSeAplica)).ToList();
+
+        /// <summary>
+        /// The result chips of the last control, worst first; empty before the first control. The answers „NU” of the person are in the title of the result and in the report beside
+        /// the automatic checks, so they are counted here too, apart (R18B-10: „ATENȚIE” in the title, 0 NECONFORM on Acasă).
+        /// </summary>
+        public System.Collections.Generic.IReadOnlyList<StatusCount> ResultCounts
+        {
+            get
+            {
+                if (_report is null) return [];
+                var counts = AutomaticCounts(_report);
+                if (SaidNo > 0) counts.Insert(1, new StatusCount("Răspunsuri „NU” ale dumneavoastră", SaidNo, "Critical"));
+                return counts;
+            }
+        }
+
+        /// <summary>The questions the person who controls answered „NU”.</summary>
+        private int SaidNo => ManualItems.Count(m => m.Answer == ManualAnswer.No);
+        private static string AutomaticChecks(ControlReport report) => RoText.CountFem(report.Checks.Count, "verificare automată", "verificări automate");
+
+        /// <summary>The same numbers in one line, above the list of checks: „95 de verificări automate: NECONFORM 2 · …; 1 răspuns „NU” al dumneavoastră”.</summary>
+        private string SummaryText() => _report is null ? ""
+            : $"{AutomaticChecks(_report)}: " + string.Join(" · ", AutomaticCounts(_report).Select(c => $"{c.Label} {c.Count}")) + (SaidNo > 0 ? "; " + RoText.Count(SaidNo, "răspuns „NU” al dumneavoastră", "răspunsuri „NU” ale dumneavoastră") : "");
 
         partial void OnSummaryChanged(string value) => OnPropertyChanged(nameof(ResultCounts));
 
         /// <summary>
-        /// „Fă controlul stației” (Home): the guided flow with its defaults, without the three „Înainte” clicks. The case scope is still asked when it is missing
+        /// „Pornește controlul” (Home): the guided flow with its defaults, without the three „Înainte” clicks. The case scope is still asked when it is missing
         /// (it is the authorisation of the control), the period is „de la ultimul control” (90 days when there is none) and the procedures are the profile's.
         /// </summary>
         public async Task RunQuickAsync()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ControlStation, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (IsBusy) return;
-            _flow.Restart(); Result = null; Comparison = null; ComparisonChanges.Clear();
-            if (!LiveCase.EnsureScopeAtStart() && LiveCase.ScopePrompt is not null)
-                Status = "Scopul cazului nu a fost completat; veți fi întrebat din nou la salvarea raportului.";
+            _flow.Restart(); DiscardControl();
+            if (!LiveCase.EnsureScopeAtStart() && LiveCase.ScopePrompt is not null) Status = ScopeNotCompleted;
+            ScopeAsked();   // one click skips step 4, where the marking field is: the report carries the proposal, said on the page
             if (PeriodChoice == ControlPeriodChoice.Custom && CustomDays <= 0) PeriodChoice = ControlPeriodChoice.SinceLastControl;
+            // the confirmed scope (the order) says the period, unless one was chosen by hand
+            if ((_scopeFirstDay is not null || PeriodChoice == ControlPeriodChoice.SinceLastControl) && LiveCase.ScopeConfirmedThisSession) OfferScopePeriod(LiveCase.CurrentScope, DateTimeOffset.UtcNow);
             LoadProfileSections();
             // step through the flow with its validations (the period is computed by ValidatePeriod), stopping at the first refusal
             while (!_flow.Completed)
@@ -107,29 +160,66 @@ namespace LogAnalyzer.UI.ViewModels
             OnPropertyChanged(nameof(AnchorLine));
         }
 
-        [RelayCommand] private Task RunQuick() => RunQuickAsync();
-
-        partial void OnCustomDaysChanged(int value) => OnPropertyChanged(nameof(PlannedPeriod));
+        partial void OnCustomDaysChanged(int value) { _scopeFirstDay = null; OnPropertyChanged(nameof(PlannedPeriod)); }
 
         private ControlPeriodPlan QuickPlan() => ControlPeriodStart.From(AuditLogPath(), PreviousAnchorCode, DateTimeOffset.UtcNow);
 
-        /// <summary>„Perioada controlului: …” — what „Fă controlul stației” will check, recomputed when the paper code or the chosen period changes.</summary>
-        public string PlannedPeriod => PeriodChoice == ControlPeriodChoice.SinceLastControl
-            ? "Perioada controlului: " + QuickPlan().Basis + "."
-            : $"Perioada controlului: {ControlPeriods.Label(PeriodChoice)}" + (PeriodChoice == ControlPeriodChoice.Custom ? $" ({CustomDays} zile)" : "") + ", aleasă pe pagina „Control stație”.";
+        /// <summary>
+        /// „Perioada controlului: …” — what „Pornește controlul” will check, recomputed when the paper code or the chosen period changes. The marking of the report is said in the same
+        /// place, before and after the control: one click passes over the step where its field is.
+        /// </summary>
+        public string PlannedPeriod
+        {
+            get
+            {
+                if (!_onlyMarkingChanged || _periodText.Length == 0)
+                    _periodText = (_scopeFirstDay ?? (PeriodChoice == ControlPeriodChoice.SinceLastControl ? ConfirmedScopeFirstDay() : null)) is { } first
+                        ? "Perioada controlului: " + ScopePeriodText(first)["Perioada din scopul cazului: ".Length..] + " (din scopul cazului)."
+                        : PeriodChoice == ControlPeriodChoice.SinceLastControl
+                        ? "Perioada controlului: " + QuickPlan().Basis + "."
+                        : $"Perioada controlului: {ControlPeriods.Label(PeriodChoice)}" + (PeriodChoice == ControlPeriodChoice.Custom ? $" ({CustomDays} zile)" : "") + ", aleasă pe pagina „Control stație”.";
+                return _periodText + EndedOrderNote(LiveCase.ScopeConfirmedThisSession ? LiveCase.CurrentScope : null, DateTimeOffset.UtcNow) + " " + ReportMarkingLine;
+            }
+        }
+        private string _periodText = "";
 
-        void IStationQuickControl.OpenReport() => OpenReport();
-        void IStationQuickControl.SignAsOfficer() => SignAsOfficer();
-        void IStationQuickControl.ExportForOfficer() => ExportForOfficer();
-        void IStationQuickControl.ExportSignedMediaHistory() => ExportMediaHistory();
+        /// <summary>An order whose period ended before today is said, never used or dropped silently: a control reads until now.</summary>
+        internal static string EndedOrderNote(LogAnalyzer.Dfir.Model.CaseScope? scope, DateTimeOffset nowUtc)
+        {
+            if (scope?.PeriodToUtc is not { } to) return "";
+            var last = DateOnly.FromDateTime(to.UtcDateTime);
+            return last >= LogAnalyzer.Dfir.Language.StationClock.Day(nowUtc) ? "" : $" Atenție: perioada ordinului s-a încheiat la {last.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)}; controlul nu se oprește la acea zi, ci citește până azi. Dacă ordinul a fost prelungit sau înlocuit, apăsați „Schimbă scopul…”.";
+        }
 
-        /// <summary>„Deschide raportul”: the report of this control, saved in the case the first time, then opened (no dialog).</summary>
-        [RelayCommand]
+        /// <summary>The first day „Pornește controlul” will read from when the confirmed scope has a period that covers today; null otherwise.</summary>
+        private static DateOnly? ConfirmedScopeFirstDay()
+        {
+            if (!LiveCase.ScopeConfirmedThisSession || LiveCase.CurrentScope is not { PeriodFromUtc: { } from, PeriodToUtc: { } to }) return null;
+            DateOnly first = DateOnly.FromDateTime(from.UtcDateTime), today = LogAnalyzer.Dfir.Language.StationClock.Day(DateTimeOffset.UtcNow);
+            return first <= today && DateOnly.FromDateTime(to.UtcDateTime) >= today ? first : null;
+        }
+        /// <summary>True while a letter of the marking is being told to the page: the period did not change, and working it out reads the whole audit.</summary>
+        private bool _onlyMarkingChanged;
+
+        void IStationQuickControl.OpenReport() => AskedFromHome(OpenReport);
+        void IStationQuickControl.SignAsOfficer() => AskedFromHome(SignAsOfficer);
+        void IStationQuickControl.ExportForOfficer() => AskedFromHome(ExportForOfficer);
+        void IStationQuickControl.ExportSignedMediaHistory() => AskedFromHome(ExportMediaHistory);
+
+        /// <summary>„Raportul controlului (PDF)” on Acasă: the report of this control, saved in the case the first time, then opened (no dialog).</summary>
         private void OpenReport()
         {
             if (_report is null) { Status = "Rulați întâi controlul."; return; }
-            var pdf = _lastReportPdf is { } p && File.Exists(p) ? p : GenerateReport();
+            var pdf = SavedReport();
             if (pdf is not null) OpenFile(pdf);
+        }
+
+        /// <summary>The signed copies of this version of the report only („…_2_semnat….pdf” belongs to version 2, not to the first).</summary>
+        internal static System.Collections.Generic.List<string> SignedReportsOf(string pdf)
+        {
+            var stem = Path.GetFileNameWithoutExtension(pdf);
+            var own = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(stem) + @"(?!_\d+(_|\.|-| )).*semnat.*\.pdf$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return Directory.EnumerateFiles(Path.GetDirectoryName(pdf)!, stem + "*semnat*.pdf").Where(f => own.IsMatch(Path.GetFileName(f))).ToList();
         }
 
         /// <summary>The answer to the destination confirmation of „Exportă pentru ofițer”.</summary>
@@ -158,19 +248,24 @@ namespace LogAnalyzer.UI.ViewModels
         /// cannot be written) and every written file is recorded with its SHA-256.
         /// </summary>
         [RelayCommand]
-        private void ExportForOfficer()
+        private void ExportForOfficer() => AnswerBeside(officer: false, ExportForOfficerNow);
+
+        private void ExportForOfficerNow()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ReportPv, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (_report is null) { Status = "Rulați întâi controlul."; return; }
-            const string Title = "Alegeți unde se pune exportul pentru ofițerul de securitate (de exemplu stick-ul înrolat sau folderul de ars pe CD-R)";
-            var root = FolderMemory.Shared.Get(FolderMemory.OfficerExport) ?? PickFolder(Title, FolderMemory.OfficerExport);
+            var root = OfficerExportRoot(false);
             if (root is null) return;
-            var pdf = _lastReportPdf is { } p && File.Exists(p) ? p : GenerateReport();
+            var pdf = SavedReport();
             if (pdf is null) return;
             var now = DateTimeOffset.UtcNow;
             var log = AuditLogPath();
-            var signedReports = Directory.EnumerateFiles(Path.GetDirectoryName(pdf)!, Path.GetFileNameWithoutExtension(pdf) + "*semnat*.pdf").ToList();
-            var planned = new System.Collections.Generic.List<string> { Path.GetFileName(pdf) + " — raportul de control" };
+            var signedReports = SignedReportsOf(pdf);
+            var planned = new System.Collections.Generic.List<string> { Path.GetFileName(pdf) + " — raportul de control" + (signedReports.Count == 0 ? ", încă nesemnat de ofițer" : "") };
+            if (File.Exists(LogAnalyzer.Dfir.Reporting.ReportSignature.SigPath(pdf))) planned.Add(Path.GetFileName(LogAnalyzer.Dfir.Reporting.ReportSignature.SigPath(pdf)) + " — semnătura fișierului de mai sus, făcută cu cheia de semnare configurată în aplicație");
             planned.AddRange(signedReports.Select(f => Path.GetFileName(f) + " — raportul semnat de ofițer"));
+            var stigFile = StigChecklist.FileName(_report.Facts.Host, now);
+            planned.Add(stigFile + " — lista de verificare STIG (Windows 11 V2R3) pentru STIG Viewer");
             if (log is not null) planned.Add(AuditAnchor.ExportFolderName(now) + " — copia jurnalului aplicației, pentru CD-R");
             planned.Add(OfficerExport.ReadmeFile + " — ce conține folderul");
             while (true)
@@ -178,10 +273,11 @@ namespace LogAnalyzer.UI.ViewModels
                 var answer = ConfirmExportDestination(Path.Combine(root, OfficerExport.FolderName(_report.Facts.Host, now)), planned);
                 if (answer == ExportDestinationAnswer.Cancel) { Status = "Exportul pentru ofițer a fost anulat; nu s-a scris nimic."; return; }
                 if (answer == ExportDestinationAnswer.Export) break;
-                root = PickFolder(Title, FolderMemory.OfficerExport);
+                root = OfficerExportRoot(true);
                 if (root is null) { Status = "Exportul pentru ofițer a fost anulat; nu s-a scris nimic."; return; }
             }
             var dest = Path.Combine(root, OfficerExport.FolderName(_report.Facts.Host, now));
+            var report = _report;
             var facts = _report.Facts;
             string anchorLine = AnchorLine;
             AnchorExport? anchorCopy = null;
@@ -192,20 +288,27 @@ namespace LogAnalyzer.UI.ViewModels
                     Directory.CreateDirectory(dest);
                     CopyWithSignature(pdf, Path.Combine(dest, Path.GetFileName(pdf)));
                     foreach (var signed in signedReports) File.Copy(signed, Path.Combine(dest, Path.GetFileName(signed)), overwrite: true);
+                    File.WriteAllText(Path.Combine(dest, stigFile), StigChecklist.Build(report, now), new System.Text.UTF8Encoding(false));
                     if (log is not null) { anchorCopy = AuditAnchor.Export(log, dest, Environment.MachineName, now); anchorLine = anchorCopy.Anchor.Line; }
                     File.WriteAllText(Path.Combine(dest, OfficerExport.ReadmeFile), OfficerExport.Readme(facts.Host, now, planned, anchorLine), new System.Text.UTF8Encoding(false));
                     return Directory.GetFiles(dest, "*", SearchOption.AllDirectories);   // a new folder: everything in it is this export
                 });
-                if (refused is not null) { Status = "Exportul pentru ofițer nu s-a făcut: " + refused; return; }
+                if (refused is not null) { Status = "Pentru ofițer nu s-a scris nimic. " + refused; return; }
                 if (anchorCopy is { } x) AuthApp.Record(OperationAudit.AnchorExported, OperationAudit.AnchorExportedDetail(x.Anchor.Seq, x.Anchor.Code, x.LogSha256, x.Folder));
                 OfficerInfo = $"Exportul pentru ofițer este în {dest}:{Environment.NewLine}" + string.Join(Environment.NewLine, planned.Select(f => "• " + f));
                 Status = $"Export pentru ofițer făcut în {dest} (trecut în jurnalul de audit, cu amprenta fiecărui fișier).";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                Status = "Exportul pentru ofițer s-a oprit: " + ex.Message;
+                Status = "Exportul pentru ofițer s-a oprit: " + ErrorText.Of(ex)
+                    + (Directory.Exists(dest) ? $" Folderul {dest} este incomplet: nu îl predați ofițerului; ștergeți-l și repetați exportul." : " Nu s-a scris nimic.");
             }
         }
+
+        /// <summary>The folder the export goes under: the one used last time, or (none yet, or another one asked for) a new choice; null = given up. Replaceable by tests.</summary>
+        internal Func<bool, string?> OfficerExportRoot { get; set; } = another =>
+            (another ? null : FolderMemory.Shared.Get(FolderMemory.OfficerExport))
+            ?? PickFolder("Alegeți unde se pune exportul pentru ofițerul de securitate (de exemplu stick-ul înrolat sau folderul de ars pe CD-R)", FolderMemory.OfficerExport);
 
         /// <summary>„Alege alt folder”: forgets the folder of the officer export and asks for a new one now.</summary>
         [RelayCommand]

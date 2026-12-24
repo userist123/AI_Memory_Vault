@@ -3,6 +3,7 @@ id: 9e7b1c3d-4a2f-4d8e-b5c6-2e9f0a1d7045
 status: stable
 description: System 7045 cu ImagePath în AppData, Temp sau Users\Public. Instrumentele legitime care își extrag driverul în Temp declanșează și ele regula.
 date: 2026-10-05
+modified: 2026-12-22
 logsource:
   product: windows
   service: system
@@ -15,6 +16,8 @@ detection:
       - '\Temp\'
       - '\Users\Public\'
   condition: selection and userpath
+falsepositives:
+  - Instrumente de diagnostic și instalatoare care își extrag driverul sau serviciul în Temp ori AppData.
 level: medium
 tags:
   - attack.t1543.003

@@ -13,6 +13,7 @@ using LogAnalyzer.Dfir.Registers;
 using LogAnalyzer.Dfir.Reporting;
 using LogAnalyzer.UI.Services;
 using Microsoft.Win32;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.UI.ViewModels
 {
@@ -60,6 +61,18 @@ namespace LogAnalyzer.UI.ViewModels
             RefreshActive();
         }
 
+        /// <summary>The officer list; replaceable by tests.</summary>
+        internal OfficerStore OfficerList { get; set; } = OfficerStore.Shared;
+
+        /// <summary>The trusted officers, or null with the reason in Status: a damaged or locked list is not an empty one.</summary>
+        private IReadOnlyList<SecurityOfficerRow>? TrustedOfficers(string notDone)
+        {
+            var data = OfficerList.TryLoad(out var problem);
+            if (problem is null) return OfficerFlows.Trusted(data);
+            Status = notDone + " " + LogAnalyzer.Dfir.Windows.Audit.UnreadControlInputs.Sentence(LogAnalyzer.Dfir.Windows.Audit.UnreadControlInputs.Officers, problem);
+            return null;
+        }
+
         public ObservableCollection<MediaEnrollmentRow> Draft { get; } = new();
         public ObservableCollection<MediaRegisterHistoryRow> History { get; } = new();
         public string[] StatusChoices { get; } = SignedMediaRegister.Statuses;
@@ -88,11 +101,12 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void EnrollConnected()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ControlStation, out var licenseRefusal)) { Status = licenseRefusal; return; }
             RefreshActive();
             if (Draft.Count == 0 && _active.Usable) foreach (var e in _active.Doc!.Entries) Draft.Add(new MediaEnrollmentRow(e.Copy(), false));
             IReadOnlyList<DeviceRecord> devices;
             try { devices = _devices(); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Mediile conectate nu au putut fi citite: " + ex.Message; return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Status = "Mediile conectate nu au putut fi citite: " + ErrorText.Of(ex); return; }
             var connected = SignedMediaEnrollment.Connected(devices);
             int added = 0, noSerial = 0, known = 0;
             foreach (var d in connected)
@@ -122,7 +136,9 @@ namespace LogAnalyzer.UI.ViewModels
         [RelayCommand]
         private void SignAndExport()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ControlStation, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (Draft.Count == 0) { Status = "Ciorna este goală: apăsați întâi „Înrolează mediile conectate”."; return; }
+            if (TrustedOfficers("Registrul NU a fost semnat.") is not { } officers) return;
             var now = DateTimeOffset.UtcNow;
             var doc = SignedMediaRegister.NextVersion(_active.Usable ? _active.Doc : null, _active.Usable ? _active.Sha256 : null, Draft.Select(r => r.ToEntry(now)), Environment.MachineName, now);
             var problems = SignedMediaRegister.Problems(doc);
@@ -138,7 +154,7 @@ namespace LogAnalyzer.UI.ViewModels
             if (folder is null) return;
             try
             {
-                var signed = MediaRegisterFlows.Sign(doc, cert, OfficerFlows.Trusted(OfficerStore.Shared.Load()));
+                var signed = MediaRegisterFlows.Sign(doc, cert, officers);
                 // review of PR #298: the register (media serials) leaves the station audited first; refused when the audit cannot be written
                 var path = Path.Combine(folder, SignedMediaRegister.FileName(doc.Version));
                 if (ExportAudit.Run(ExportAudit.LiveCaseId, "registru-medii-semnat", doc.Entries.Count, path, () => MediaRegisterFlows.Export(folder, signed)) is { } refused)
@@ -151,20 +167,22 @@ namespace LogAnalyzer.UI.ViewModels
             }
             catch (Exception ex) when (ex is CryptographicException or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
             {
-                Status = "Registrul NU a fost semnat: " + ex.Message;
+                Status = "Registrul NU a fost semnat: " + ErrorText.Of(ex);
             }
         }
 
         [RelayCommand]
         private void ImportSigned()
         {
+            if (!LogAnalyzer.Core.Services.LicenseGate.Require(LogAnalyzer.Core.Services.LicenseFeatures.ControlStation, out var licenseRefusal)) { Status = licenseRefusal; return; }
             if (PaperFingerprint.Trim().Length > 0 && OfficerFingerprint.Normalize(PaperFingerprint).Length == 0)
             { Status = "Amprenta scrisă nu are forma corectă: 64 de caractere 0-9 și A-F, exact ca pe procesul-verbal."; return; }
+            if (TrustedOfficers("Registrul NU a fost importat.") is not { } officers) return;
             var dlg = new OpenFileDialog { Title = "Alegeți registrul de medii semnat (registru_medii_vNNNN.json, cu semnătura .p7s alături)", Filter = "Registru de medii (*.json)|*.json" };
             if (dlg.ShowDialog() != true) return;
             try
             {
-                var check = MediaRegisterFlows.Import(dlg.FileName, PaperFingerprint, _store, OfficerFlows.Trusted(OfficerStore.Shared.Load()), QualifiedSignatureTrust.FromDirectory(),
+                var check = MediaRegisterFlows.Import(dlg.FileName, PaperFingerprint, _store, officers, QualifiedSignatureTrust.FromDirectory(),
                                                       DateTimeOffset.UtcNow, AuthApp.Record);
                 Result = check.ToPlainText();
                 Status = check.Installable ? $"Registrul versiunea {check.Doc!.Version} este acum în vigoare pe această stație." : "Registrul NU a fost instalat: " + check.Headline + ".";
@@ -173,7 +191,7 @@ namespace LogAnalyzer.UI.ViewModels
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 AuthApp.Record(OperationAudit.MediaRegisterRefused, OperationAudit.MediaRegisterDetail(0, "", "INVALID", false, "", ex.Message));
-                Status = "Registrul nu poate fi importat: " + ex.Message;
+                Status = "Registrul nu poate fi importat: " + ErrorText.Of(ex);
             }
         }
     }

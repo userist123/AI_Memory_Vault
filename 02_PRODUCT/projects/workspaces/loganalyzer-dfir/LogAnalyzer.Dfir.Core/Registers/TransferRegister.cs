@@ -37,6 +37,8 @@ public sealed class TransferRow
 
     [JsonIgnore] public TransferDirection? DirectionValue => TransferRegister.ParseDirection(Direction);
     [JsonIgnore] public SecrecyLevel? Level => SecrecyLevels.TryParse(Classification, out var l) ? l : null;
+    /// <summary>For the table of the page: what must be seen at first sight (<see cref="TransferRegister.StateOf"/>); never saved.</summary>
+    [JsonIgnore] public string State { get; set; } = "";
 }
 
 /// <summary>
@@ -76,6 +78,46 @@ public sealed class TransferRegister : IRegisterData
                        Content = c[13], Sha256 = c[14], Witness = c[15], Approver = c[16], Notes = c[17], Copies = c[18],
                    }).ToList();
 
+    /// <summary>A transfer entered by mistake is not removed (the register only grows): a new entry whose notes start with this refers to it.</summary>
+    public const string CancelPrefix = "ANULARE a transferului ";
+    private const string ReasonMark = ". Motiv: ";
+
+    /// <summary>The number of the transfer this entry cancels, or "".</summary>
+    public static string CancelledNumber(TransferRow row)
+    {
+        var n = row.Notes.TrimStart();
+        if (!n.StartsWith(CancelPrefix, StringComparison.Ordinal)) return "";
+        var end = n.IndexOf(ReasonMark, StringComparison.Ordinal);
+        return end < 0 ? "" : n[CancelPrefix.Length..end].Trim();
+    }
+
+    private TransferRow? CancellationFor(TransferRow row) =>
+        Rows.FirstOrDefault(x => !ReferenceEquals(x, row) && CancelledNumber(x).Equals(row.RegistrationNumber.Trim(), StringComparison.OrdinalIgnoreCase) && CancelledNumber(x).Length > 0);
+
+    /// <summary>A cancelled entry, or the entry that cancels it: neither is a transfer that took place.</summary>
+    public bool IsVoid(TransferRow row) => CancelledNumber(row).Length > 0 || CancellationFor(row) is not null;
+
+    /// <summary>The transfers that stand (without the cancelled ones and their cancellations).</summary>
+    [JsonIgnore] public IEnumerable<TransferRow> Effective => Rows.Where(r => !IsVoid(r));
+
+    public string StateOf(TransferRow row)
+    {
+        if (CancelledNumber(row) is { Length: > 0 } cancels) return "ANULARE a " + cancels;
+        if (CancellationFor(row) is { } by) return "ANULAT prin " + by.RegistrationNumber;
+        if (row.Notes.Contains("[Canal neaprobat", StringComparison.Ordinal)) return "ABATERE: canal neaprobat";
+        return row.Notes.Contains("[Canalul nu a fost verificat", StringComparison.Ordinal) ? "Canal neverificat" : "";
+    }
+
+    /// <summary>The entry that cancels <paramref name="original"/>: the same content and medium, a new number, who cancels, the witness and the reason.</summary>
+    public static TransferRow CancellationOf(TransferRow original, string number, DateTime now, string person, string witness, string reason) => new()
+    {
+        RegistrationNumber = number, DateTime = now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Classification = original.Classification, Direction = original.Direction,
+        Source = original.Source, SourceStation = original.SourceStation, Destination = original.Destination, DestinationStation = original.DestinationStation,
+        Person = person, MediumType = original.MediumType, MediumSerial = original.MediumSerial, MediumRegistration = original.MediumRegistration,
+        Content = original.Content, Sha256 = original.Sha256, Witness = witness.Trim(), Copies = original.Copies,
+        Notes = CancelPrefix + original.RegistrationNumber.Trim() + ReasonMark + reason.Trim(),
+    };
+
     public static TransferDirection? ParseDirection(string s) => s.Trim().ToLowerInvariant() switch
     {
         "intrare" or "in" or "intrat" => TransferDirection.In,
@@ -99,6 +141,13 @@ public sealed class TransferRegister : IRegisterData
         return $"{prefix}-{year}-{max + 1:0000}";
     }
 
+    /// <summary>Said for classified files that left without an approval written in the register.</summary>
+    public const string ApprovalMissing = "aprobarea șefului structurii nu este completată; fără ea transferul nu justifică la control ieșirea fișierelor clasificate";
+
+    /// <summary>Classified files that leave need the approval of the head of the structure; an unmarked file and an incoming one do not. The form asks for it by the same rule.</summary>
+    public static bool NeedsApproval(string classification, string direction) =>
+        ParseDirection(direction) == TransferDirection.Out && SecrecyLevels.TryParse(classification, out _);
+
     public List<(string Message, bool IsError)> ValidateRow(IReadOnlyList<string> c, IReadOnlyList<string[]> previousRows)
     {
         var m = new List<(string, bool)>();
@@ -119,14 +168,14 @@ public sealed class TransferRegister : IRegisterData
         if (Empty(c[4])) Err("sursa lipsește");
         if (Empty(c[6])) Err("destinația lipsește");
         if (Empty(c[8])) Err("persoana care face transferul lipsește");
-        if (Empty(c[11]) && Empty(c[12])) Err("mediul de stocare nu este identificat (serie sau număr din registrul de medii)");
+        if (Empty(c[11]) && Empty(c[12])) Err(LogAnalyzer.Dfir.Analysis.MediaWording.Pick("mediul de stocare nu este identificat (serie sau număr din registrul de medii)", "mediul de stocare nu este identificat (serie sau numărul din evidența unității)"));
         if (Empty(c[13])) Err("conținutul transferat lipsește");
         var hashes = c[14].Split([';', ',', ' ', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (hashes.Length == 0) Err("amprenta SHA-256 a conținutului lipsește");
         else if (hashes.Any(h => !Hex64.IsMatch(h))) Err("o amprentă SHA-256 nu are 64 de caractere hexazecimale");
         if (Empty(c[15])) Err("martorul (regula celor patru ochi) lipsește");
         else if (!Empty(c[8]) && c[15].Trim().Equals(c[8].Trim(), StringComparison.OrdinalIgnoreCase)) Err("martorul nu poate fi aceeași persoană care face transferul (regula celor patru ochi)");
-        if (Empty(c[16])) Warn("aprobarea șefului structurii nu este completată; fără ea transferul nu justifică la control ieșirea fișierelor clasificate");
+        if (Empty(c[16]) && NeedsApproval(c[2], c[3]) && !(c.Count > 17 && CancelledNumber(new TransferRow { Notes = c[17] }).Length > 0)) Warn(ApprovalMissing);
         if (c.Count > 18 && !Empty(c[18]) && !(int.TryParse(c[18].Trim(), System.Globalization.NumberStyles.Integer, CultureInfo.InvariantCulture, out var copies) && copies is > 0 and <= 1000))
             Err($"numărul de copii „{c[18]}” nu este un număr între 1 și 1000");
         return m;
@@ -137,7 +186,8 @@ public sealed class TransferRegister : IRegisterData
         var issues = new List<RegisterIssue>();
         var cells = Cells();
         for (int i = 0; i < cells.Count; i++)
-            foreach (var (msg, err) in ValidateRow(cells[i], cells.Take(i).ToList())) issues.Add(new RegisterIssue(Title, i + 1, msg, err));
+            foreach (var (msg, err) in ValidateRow(cells[i], cells.Take(i).ToList()))
+                if (msg != ApprovalMissing || !IsVoid(Rows[i])) issues.Add(new RegisterIssue(Title, i + 1, msg, err));   // a cancelled transfer did not take place
         return issues;
     }
 }
@@ -147,6 +197,15 @@ public sealed record TransferFinding(string RegistrationNumber, string Message, 
 
 public static class TransferChecks
 {
+    /// <summary>The register the transfers page and its report check against: none while the signed register is switched off.</summary>
+    public static MediaRegister? CheckedAgainst(MediaRegister register) => MediaRegisterFeature.Enabled ? register : null;
+
+    /// <summary>The line of the report when no check line is listed: what was checked, and what was not.</summary>
+    public static string NoFindingLine(int transfersInPeriod) =>
+        transfersInPeriod == 0 ? "Nu există transferuri înregistrate în perioada aleasă; nu a fost nimic de verificat."
+        : MediaRegisterFeature.Enabled ? "Fiecare transfer a folosit un mediu din registrul de medii, activ și valabil, cu nivel cel puțin egal cu al conținutului."
+        : "Mediul folosit nu a fost verificat: " + LogAnalyzer.Dfir.Analysis.MediaWording.UnknownRecord + ". Comparați seriile cu această evidență.";
+
     /// <summary>
     /// Cross-checks: the medium must be in the media register, active and valid on the transfer date; the content's level may not exceed the medium's;
     /// a medium seen on the station is matched by serial. Pure; nothing is written.
@@ -154,7 +213,12 @@ public static class TransferChecks
     public static List<TransferFinding> Check(TransferRegister transfers, MediaRegister? media)
     {
         var r = new List<TransferFinding>();
-        foreach (var t in transfers.Rows)
+        // T2-23: a classified output without an approval is said here too, not only when it is recorded
+        foreach (var t in transfers.Effective.Where(t => t.DirectionValue == TransferDirection.Out && t.Level is not null && string.IsNullOrWhiteSpace(t.Approver)))
+            r.Add(new(t.RegistrationNumber, $"ieșire de nivel {t.Level!.Name} fără aprobarea șefului structurii", true));
+        // the signed register switched off and none supplied: there is nothing to check the medium against, so nothing is said about it
+        if (!LogAnalyzer.Dfir.Analysis.MediaWording.RegisterInUse(media)) return r;
+        foreach (var t in transfers.Effective)
         {
             var serial = MediaRegister.NormalizeSerial(t.MediumSerial);
             var medium = media?.Rows.FirstOrDefault(m => (serial.Length > 0 && MediaRegister.NormalizeSerial(m.Serial) == serial) ||
@@ -190,20 +254,31 @@ public static class TransferStore
         return r.Register ?? new TransferRegister();
     }
 
+    /// <summary>What <see cref="Append"/> would refuse or warn about; nothing is written. Read before the person is asked to confirm a writing that cannot be undone.</summary>
+    public static List<RegisterIssue> Check(TransferRow row, string? path) => With(row, path ?? DefaultPath, out _, out _);
+
+    /// <summary>The register with the new row and everything that is wrong with it.</summary>
+    private static List<RegisterIssue> With(TransferRow row, string path, out TransferRegister reg, out List<string[]> before)
+    {
+        reg = new TransferRegister();
+        before = [];
+        if (LogAnalyzer.Dfir.Auth.OperatorIdentity.AuthenticationRequired && LogAnalyzer.Dfir.Auth.OperatorIdentity.Current is null)
+            return [new RegisterIssue("Registru transferuri", 0, "autentificați-vă în aplicație ca să înregistrați un transfer")];
+        reg = Load(path, out var loadIssues);
+        if (loadIssues.Any(i => i.IsError)) return loadIssues;
+        before = reg.Cells();
+        reg.Rows.Add(row);
+        return reg.Validate();
+    }
+
     /// <summary>Validates the whole register with the new row; if anything is invalid nothing is written and the errors are returned.</summary>
     public static List<RegisterIssue> Append(TransferRow row, string? path, out string sha256)
     {
         sha256 = "";
         path ??= DefaultPath;
-        if (LogAnalyzer.Dfir.Auth.OperatorIdentity.AuthenticationRequired && LogAnalyzer.Dfir.Auth.OperatorIdentity.Current is null)
-            return [new RegisterIssue("Registru transferuri", 0, "autentificați-vă în aplicație ca să înregistrați un transfer")];
-        var reg = Load(path, out var loadIssues);
-        if (loadIssues.Any(i => i.IsError)) return loadIssues;
-        var beforeSha = File.Exists(path) ? LogAnalyzer.Dfir.IO.Hashing.Sha256File(path) : "";
-        var before = reg.Cells();
-        reg.Rows.Add(row);
-        var issues = reg.Validate();
+        var issues = With(row, path, out var reg, out var before);
         if (issues.Any(i => i.IsError)) return issues;
+        var beforeSha = File.Exists(path) ? LogAnalyzer.Dfir.IO.Hashing.Sha256File(path) : "";
         reg.SchemaVersion = TransferRegister.CurrentSchemaVersion;
         reg.UpdatedUtc = DateTimeOffset.UtcNow;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);

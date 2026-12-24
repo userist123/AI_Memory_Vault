@@ -9,98 +9,94 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,18">
-            <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="Colectare date" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                <TextBlock Text="Target endpoint live triage, ETW providers, volatile memory telemetry and chain of custody packaging" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+        <StackPanel Grid.Row="0">
+        <DockPanel LastChildFill="False">
+            <StackPanel DockPanel.Dock="Top">
+                <TextBlock Style="{StaticResource PageTitleStyle}" Text="Colectare date"/>
+                <TextBlock Style="{StaticResource PageLeadStyle}" Text="Colectare cu scriptul de audit al aplicației: doar citire pe acest calculator, cu rezultatele scrise în folderul ales" TextWrapping="Wrap"/>
+                <!-- T6-23: where the other stations are collected -->
+                <WrapPanel Visibility="{Binding IsNetworkMode, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Style="{StaticResource PageLeadStyle}" Text="Celelalte stații din rețea se colectează din „Investigație completă (caz)”, secțiunea „Colectare la distanță” (la afișarea „Simplu”, bifați „Arată toate secțiunile”)." TextWrapping="Wrap"/>
+                    <Button Content="Deschide „Investigație completă (caz)”" Command="{Binding NavigateCommand}" CommandParameter="16" Style="{StaticResource OutlineButtonStyle}" Padding="10,4" Margin="8,0,0,0"/>
+                </WrapPanel>
             </StackPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="🛡️ Sanitizare Mediu &amp; Certificat PDF" Command="{Binding SanitizeMediaAndGenerateCertPdfCommand}" Style="{StaticResource OutlineButtonStyle}" Padding="14,8" Margin="0,0,8,0"/>
-                <Button Content="⚡ Execută Live Triage" Command="{Binding StartCollectionCommand}" Style="{StaticResource AccentButtonStyle}" Padding="14,8" Margin="0,0,8,0"/>
-                <Button Content="🔒 Sigilează Pachet Caz" Command="{Binding SealDfirCaseBundleCommand}" Padding="14,8"/>
-            </StackPanel>
+            <!-- lab 2026-11-07: under the title and wrapping, so at 1024 px no button is cut off -->
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button AutomationProperties.Name="Rulează trierea pe loc" Command="{Binding StartCollectionCommand}" IsEnabled="{Binding IsCollectionNotRunning}" Visibility="{Binding IsCollectionAvailable, Converter={StaticResource BooleanToVisibilityConverter}}" Style="{StaticResource AccentButtonStyle}" Padding="14,8" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFontFamily}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Rulează trierea pe loc" VerticalAlignment="Center"/></StackPanel></Button>
+            </WrapPanel>
         </DockPanel>
+            <Border Style="{StaticResource PageRuleStyle}"/>
+        </StackPanel>
 
         <!-- Status Cards -->
-        <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,16">
+        <UniformGrid Grid.Row="1" Columns="2" Margin="0,0,0,16">
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="0,0,8,0">
                 <StackPanel>
-                    <TextBlock Text="COLLECTION TARGET" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                    <TextBlock Text="{Binding LiveRemoteTargetHost, FallbackValue='LOCAL-HOST'}" Foreground="{StaticResource PrimaryAccentBrush}" FontSize="18" FontWeight="Bold" Margin="0,4,0,0"/>
-                    <TextBlock Text="Agentless ETW / RPC Triage" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0"/>
+                    <TextBlock Text="Ținta colectării" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                    <TextBlock Text="{Binding CollectionTargetLine}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource ObsidianCardStyle}" Margin="4,0,4,0">
                 <StackPanel>
-                    <TextBlock Text="INGESTED SENSORS" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                    <TextBlock Text="12 ARTIFACTS" Foreground="{StaticResource SuccessBrush}" FontSize="18" FontWeight="Bold" Margin="0,4,0,0"/>
-                    <TextBlock Text="EVTX, Hives, Sockets, DNS" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0"/>
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource ObsidianCardStyle}" Margin="4,0,4,0">
-                <StackPanel>
-                    <TextBlock Text="CLASSIFICATION" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                    <TextBlock Text="NESETATĂ" Foreground="{StaticResource TextSecondaryBrush}" FontSize="16" FontWeight="Bold" Margin="0,4,0,0"/>
-                    <TextBlock Text="Aplicația nu a primit o clasificare pentru acest caz" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0"/>
-                </StackPanel>
-            </Border>
-            <Border Style="{StaticResource ObsidianCardStyle}" Margin="8,0,0,0">
-                <StackPanel>
-                    <TextBlock Text="EVIDENCE VAULT" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                    <TextBlock Text="LOCKED (SQLCIPHER)" Foreground="{StaticResource EvidenceAccentBrush}" FontSize="16" FontWeight="Bold" Margin="0,4,0,0"/>
-                    <TextBlock Text="AES-256 HMAC-SHA512" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0"/>
+                    <TextBlock Text="Clasificare" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                    <TextBlock Text="{Binding CollectionClassification}" Foreground="{StaticResource TextPrimaryBrush}" FontSize="20" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding CollectionClassificationNote}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
         </UniformGrid>
 
+        <!-- Edition without the collection script: one sentence with the alternative, no form -->
+        <Border Grid.Row="2" VerticalAlignment="Top" Style="{StaticResource ObsidianCardStyle}" Padding="20"
+                Visibility="{Binding IsCollectionUnavailable, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="{Binding CollectionUnavailableText}" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}"/>
+        </Border>
+
         <!-- 2-Pane Intake Workspace -->
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="2" Visibility="{Binding IsCollectionAvailable, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1*"/>
                 <ColumnDefinition Width="4"/>
                 <ColumnDefinition Width="1*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Left: Triage Checklists & Artifact Sources -->
+            <!-- Left: what is collected, from which target, into which folder -->
             <Border Grid.Column="0" Style="{StaticResource ObsidianCardStyle}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="Forensic Acquisition Scope" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}" Margin="0,0,0,12"/>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <CheckBox Content="Security EVTX (Event IDs 4624, 4625, 4672, 4688, 4720, 4732)" IsChecked="True" Margin="0,4"/>
-                            <CheckBox Content="System &amp; Application EVTX (Service Installations 7045, Errors)" IsChecked="True" Margin="0,4"/>
-                            <CheckBox Content="Sysmon / Microsoft-Windows-Sysmon/Operational (Process Guid, Network)" IsChecked="True" Margin="0,4"/>
-                            <CheckBox Content="PowerShell ScriptBlock Logging (EID 4104) &amp; Command History" IsChecked="True" Margin="0,4"/>
-                            <CheckBox Content="Offline Registry Hives (SYSTEM, SOFTWARE, SAM, NTUSER.DAT)" IsChecked="True" Margin="0,4"/>
-                            <CheckBox Content="Volatile Network Sockets (Active TCP/UDP connections &amp; listening ports)" IsChecked="True" Margin="0,4"/>
-                            <CheckBox Content="DNS Resolver Cache &amp; Route Table Forensics" IsChecked="True" Margin="0,4"/>
-                            <CheckBox Content="Loaded Kernel Drivers &amp; Unsigned Code Signatures" IsChecked="True" Margin="0,4"/>
-                            <CheckBox Content="Local User Accounts, Groups &amp; Privilege Attributes" IsChecked="True" Margin="0,4"/>
-                            <CheckBox Content="Windows Defender Real-time Protection &amp; Exclusion Paths" IsChecked="True" Margin="0,4"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Text="Tipul țintei" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                        <ComboBox ItemsSource="{Binding TargetTypes}" SelectedItem="{Binding SelectedTargetType}" AutomationProperties.Name="Tipul țintei" Margin="0,4,0,8"/>
+                        <StackPanel Visibility="{Binding IsCollectionNameTyped, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock Text="Numele NAS-ului (etichetă pentru fișiere)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                            <TextBox Text="{Binding CollectionHostname, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Numele NAS-ului" Margin="0,4,0,8"/>
                         </StackPanel>
-                    </ScrollViewer>
-                </Grid>
+                        <TextBlock Text="Folderul de destinație" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}"/>
+                        <TextBlock Text="{Binding CollectionOutputDir}" TextWrapping="Wrap" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,4"/>
+                        <Button Content="Alege folderul…" Command="{Binding SelectCollectionOutputDirCommand}" IsEnabled="{Binding IsCollectionNotRunning}" HorizontalAlignment="Left" Margin="0,0,0,12"/>
+                        <TextBlock Text="Ce se colectează" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6"/>
+                        <TextBlock Text="{Binding CollectionScopeText}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock Text="Aplicația nu cere singură drepturi de administrator; fără ele, sursele protejate (de exemplu jurnalul Security) apar cu eroare. Scriptul nu modifică nimic pe stație și nu se conectează la alte calculatoare." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
 
             <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="{StaticResource BorderBrush}" Margin="6,0"/>
 
-            <!-- Right: Real-Time Acquisition Log -->
+            <!-- Right: result of the run, then the script output -->
             <Border Grid.Column="2" Style="{StaticResource ObsidianCardStyle}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
-                        <TextBlock DockPanel.Dock="Left" Text="Acquisition Output &amp; Integrity Hashes" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}"/>
-                        <TextBlock DockPanel.Dock="Right" Text="ISO/IEC 27037" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                    </DockPanel>
-                    <TextBox Grid.Row="1" IsReadOnly="True" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource CodeTextBrush}" BorderBrush="{StaticResource BorderBrush}" FontFamily="{StaticResource CodeFontFamily}" FontSize="11.5" Padding="12" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
-                             Text="{Binding CollectionLogs, FallbackValue='[+] Acquisition Engine Ready. Select Scope and execute Triage.'}"/>
+                    <!-- design pass 2026-11-10: the standard is a second line, not a label docked over the wrapping title -->
+                    <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="Rezultatul colectării și sumele de control" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Text="Referință metodologică: ISO/IEC 27037 (identificarea, colectarea și păstrarea probelor digitale); conformitatea nu este atestată de aplicație" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <TextBox Grid.Row="1" Text="{Binding CollectionResultText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Rezultatul colectării" Margin="0,0,0,8"/>
+                    <TextBox Grid.Row="2" IsReadOnly="True" Background="{StaticResource CanvasBrush}" Foreground="{StaticResource CodeTextBrush}" BorderBrush="{StaticResource ControlBorderBrush}" FontFamily="{StaticResource CodeFontFamily}" FontSize="{StaticResource FontSizeMetadata}" Padding="12" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                             Text="{Binding CollectionLogs, Mode=OneWay}" AutomationProperties.Name="Jurnalul scriptului"/>
                 </Grid>
             </Border>
         </Grid>

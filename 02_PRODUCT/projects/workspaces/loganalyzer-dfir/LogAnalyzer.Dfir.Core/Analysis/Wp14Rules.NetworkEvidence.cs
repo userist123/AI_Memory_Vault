@@ -1,4 +1,3 @@
-using System.Globalization;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.Dfir.Network;
@@ -37,7 +36,7 @@ public static partial class Wp14Rules
     // The remedy is described, never given as a ready command line: the Standalone build contains no text that would change the station's audit policy.
     internal const string HowToEnableWfpAudit = "cum se pornește: administratorul activează auditul subcategoriei „Filtering Platform Connection” (succes și eșec) prin politica de grup (Advanced Audit Policy → Object Access) sau cu auditpol";
 
-    private static string Hm(DateTimeOffset? t) => t is { } x ? x.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC" : "oră necunoscută";
+    private static string Hm(DateTimeOffset? t) => t is null ? "oră necunoscută" : LogAnalyzer.Dfir.Language.CaseClock.At(t);
 
     private static string Top(IEnumerable<string> values, int n = 5)
     {
@@ -48,7 +47,7 @@ public static partial class Wp14Rules
     /// <summary>The field's value, or the plain statement that the event does not carry it (never a guessed value).</summary>
     private static string Field(TimelineEvent e, string name) => F(e, name) is { Length: > 0 } v ? $"„{v}”" : $"(câmpul {name} lipsește din eveniment, format neașteptat)";
 
-    private static string Bytes(long b) => b >= 1_000_000 ? (b / 1_000_000.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB" : b >= 1_000 ? (b / 1_000.0).ToString("0.0", CultureInfo.InvariantCulture) + " kB" : $"{b} B";
+    private static string Bytes(long b) => b >= 1_000_000 ? LogAnalyzer.Dfir.Language.RoText.Number(b / 1_000_000.0, "0.#") + " MB" : b >= 1_000 ? LogAnalyzer.Dfir.Language.RoText.Number(b / 1_000.0, "0.#") + " kB" : $"{b} B";
 
     /// <summary>The window of each connection: from the 10000 record to the first disconnect (10001 of the same network or WLAN 8003), else an assumed hour.</summary>
     internal static List<(DateTimeOffset Start, DateTimeOffset End, bool EndObserved, string EndSource)> Windows(Ctx c, string name, IReadOnlyList<TimelineEvent> ups)
@@ -143,7 +142,7 @@ public static partial class Wp14Rules
         bool standaloneRequired = c.Standalone;
         if (wfp.Count > 0)
         {
-            ev.Known.Add($"Firewall (Security 5156/5157) în fereastra conectării: {wfp.Count(e => e.EventId == "5156")} conexiuni permise, {wfp.Count(e => e.EventId == "5157")} blocate; " +
+            ev.Known.Add($"Firewall (Security 5156/5157) în fereastra conectării: {LogAnalyzer.Dfir.Language.RoText.Count(wfp.Count(e => e.EventId == "5156"), "conexiune permisă", "conexiuni permise")}, {wfp.Count(e => e.EventId == "5157")} blocate; " +
                          $"destinații: {Top(wfp.Select(e => F(e, "DestAddress", "DestinationAddress")))}; programe: {Top(wfp.Select(e => WinPath.GetFileName(F(e, "Application", "ApplicationName"))))}.");
             ev.Refs.AddRange(wfp.Take(5));
         }
@@ -153,7 +152,7 @@ public static partial class Wp14Rules
         {
             var why = facts?.Network.WfpAuditSuccess == false ? "auditul „Filtering Platform Connection” este oprit (citit din politica de audit a stației)"
                     : "niciun eveniment 5156/5157 în tot jurnalul Security: auditul „Filtering Platform Connection” este oprit (sau jurnalul a fost suprascris)";
-            ev.Missing.Add($"sursă lipsă: Security 5156/5157{(standaloneRequired ? " — sursă obligatorie (politica de audit a controlului cere „Filtering Platform Connection”), deci NECONFORM în postura Standalone" : "")}, de ce lipsește: {why}, {HowToEnableWfpAudit}.");
+            ev.Missing.Add($"sursă lipsă: Security 5156/5157{(standaloneRequired ? " — sursă obligatorie (politica de audit a controlului cere „Filtering Platform Connection”), deci NECONFORM în postura de stație izolată" : "")}, de ce lipsește: {why}, {HowToEnableWfpAudit}.");
         }
         else ev.Known.Add("Firewall (Security 5156/5157): nicio conexiune în fereastra conectării, deși auditul WFP a produs evenimente în alte momente (era pornit).");
 
@@ -214,7 +213,7 @@ public static partial class Wp14Rules
         var parts = new List<string>();
         var observed = win.Where(w => w.EndObserved).ToList();
         if (observed.Count > 0)
-            parts.Add($"{Math.Round(observed.Sum(w => (w.End - w.Start).TotalMinutes))} min din {observed.Count} conectări cu deconectare înregistrată ({string.Join(", ", observed.Select(w => w.EndSource).Distinct())})");
+            parts.Add($"{Math.Round(observed.Sum(w => (w.End - w.Start).TotalMinutes))} min din {LogAnalyzer.Dfir.Language.RoText.Count(observed.Count, "conectare", "conectări")} cu deconectare înregistrată ({string.Join(", ", observed.Select(w => w.EndSource).Distinct())})");
         var conn = c.Events.Where(e => e.Source == "SRUM" && e.Provider == "SRUM Network Connectivity" && In(win, T(e), TimeSpan.Zero, SrumBucket)).ToList();
         if (conn.Count > 0)
         {
@@ -226,12 +225,12 @@ public static partial class Wp14Rules
             parts.Add($"NetworkList: ultima conectare {Hm(last)}");
         if (parts.Count > 0) ev.Known.Add("Durată: " + string.Join("; ", parts) + ".");
         if (observed.Count < win.Count && conn.Count == 0)
-            ev.Missing.Add($"sursă lipsă: momentul deconectării pentru {win.Count - observed.Count} din {win.Count} conectări, de ce lipsește: nu există NetworkProfile 10001, WLAN-AutoConfig 8003 sau SRUM Network Connectivity pentru ele în sursele citite (fereastra a fost presupusă de o oră), " +
+            ev.Missing.Add($"sursă lipsă: momentul deconectării pentru {win.Count - observed.Count} din {LogAnalyzer.Dfir.Language.RoText.Count(win.Count, "conectare", "conectări")}, de ce lipsește: nu există NetworkProfile 10001, WLAN-AutoConfig 8003 sau SRUM Network Connectivity pentru ele în sursele citite (fereastra a fost presupusă de o oră), " +
                             "cum se pornește: colectarea jurnalelor NetworkProfile și WLAN-AutoConfig și a bazei SRUM (Standard, ca administrator).");
 
         // ---- approval ----
         if (c.Standalone)
-            ev.Known.Add("Aprobare: în postura Standalone nu există nicio conectare aprobată — nicio rețea nu este permisă pe o stație autonomă după instalarea aplicației.");
+            ev.Known.Add("Aprobare: în postura de stație izolată nu există nicio conectare aprobată — nicio rețea nu este permisă pe o stație autonomă după instalarea aplicației.");
         return ev;
     }
 }

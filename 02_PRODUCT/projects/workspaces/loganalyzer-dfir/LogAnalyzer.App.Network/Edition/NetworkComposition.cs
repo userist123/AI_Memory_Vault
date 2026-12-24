@@ -43,8 +43,8 @@ namespace LogAnalyzer.UI.Services
             var effective = StationPostures.ClampMode(Posture, wanted);
             var note = string.IsNullOrWhiteSpace(requested) ? "" : $" Cererea operatorului „{requested}” a fost ignorată: modul vine doar din ediție și din politica semnată.";
             var reason = policy.Valid
-                ? $"Ediția Rețea air-gap; politica semnată v{policy.Policy!.Version} (semnatar {policy.Policy.Signer}) stabilește modul {effective}.{note}"
-                : $"Ediția Rețea air-gap: modul implicit este Network (rețea internă, fără internet; nu există cod de internet în aplicație). Politică semnată: {policy.Reason}{note}";
+                ? $"Ediția Arhipelag; politica semnată v{policy.Policy!.Version} (semnatar {policy.Policy.Signer}) stabilește modul {effective}.{note}"
+                : $"Ediția Arhipelag: modul implicit este Network (rețea internă, fără internet; nu există cod de internet în aplicație). Politică semnată: {policy.Reason}{note}";
             var mode = new ModeDecision(effective, false, reason, snapshot);
             // The role decision reports the mode that is really in force, not the "no policy" fallback of the generic resolver.
             var role = StationRoleResolver.Decide(EditionKind.Unclassified, policy, mode, DateTimeOffset.UtcNow) with { Mode = effective };

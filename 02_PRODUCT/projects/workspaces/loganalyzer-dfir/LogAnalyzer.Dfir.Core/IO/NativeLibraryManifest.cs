@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using LogAnalyzer.Dfir.Language;
 
 namespace LogAnalyzer.Dfir.IO;
 
@@ -14,7 +15,7 @@ public sealed record NativeManifestCheck(bool Ok, IReadOnlyList<string> Problems
 }
 
 /// <summary>
-/// Security audit #5. The published executable is single-file WITHOUT native self-extraction: SQLCipher, WPF and QuestPDF native libraries sit next to
+/// Security audit #5. The published executable is single-file WITHOUT native self-extraction: SQLite, WPF and QuestPDF native libraries sit next to
 /// the exe, in the (administrator-only) install folder. At publish, <c>NativeLibraryManifest.targets</c> writes <see cref="FileName"/>
 /// ("SHA256  name.dll" per line, every *.dll in the publish folder). At startup the published app checks that every listed DLL is present and
 /// unchanged and that no other DLL was added (a planted DLL would be found first by the loader); any difference fails closed.
@@ -159,7 +160,7 @@ public static class NativeLibraryManifest
         var manifestPath = Path.Combine(directory, FileName);
         if (!File.Exists(manifestPath)) return new(false, [$"{FileName} lipsește"]);
         try { return VerifyText(directory, File.ReadAllText(manifestPath)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(false, ["manifestul nu poate fi citit: " + ex.Message]); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(false, ["manifestul nu poate fi citit: " + ErrorText.Of(ex)]); }
     }
 
     /// <param name="selfFileName">
@@ -193,7 +194,7 @@ public static class NativeLibraryManifest
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            problems.Add("folderul aplicației nu poate fi citit: " + ex.Message);
+            problems.Add("folderul aplicației nu poate fi citit: " + ErrorText.Of(ex));
         }
         return new(problems.Count == 0, problems);
     }

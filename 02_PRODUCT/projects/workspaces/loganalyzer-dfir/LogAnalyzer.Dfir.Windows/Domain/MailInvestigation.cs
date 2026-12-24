@@ -27,8 +27,8 @@ public sealed class MailInvestigationResult
 /// </summary>
 public static class MailInvestigation
 {
-    /// <summary>PowerShell single-quoted literal (the only escape is doubling the quote).</summary>
-    public static string Ps(string s) => "'" + s.Replace("'", "''") + "'";
+    /// <summary>PowerShell single-quoted literal: every quote PowerShell knows, also the typographic ones, is doubled.</summary>
+    public static string Ps(string s) => LogAnalyzer.Dfir.Presentation.ManualVerification.Sq(s);
 
     public static string ExchangeOnlineScript(string mailbox, DateTimeOffset startUtc, DateTimeOffset endUtc, string outDir)
     {
@@ -87,7 +87,13 @@ public static class MailInvestigation
         foreach (var row in ReadCsv(Path.Combine(folder, "mailbox_forwarding.csv")))
             r.Forwarding.Add(new MailboxForwarding(row.GetValueOrDefault("Mailbox") ?? mailbox, row.GetValueOrDefault("ForwardingSmtpAddress") ?? "",
                 row.GetValueOrDefault("ForwardingAddress") ?? "", Bool(row.GetValueOrDefault("DeliverToMailboxAndForward"))));
-        r.Checks.AddRange(Analyze(r, mailbox, internalDomains));
+        // a file that is not there was not read: the checks that rest on it may not say „Conform” over zero rows
+        var missing = new[] { ("message_trace.csv", new[] { "EM01", "EM02", "EM05" }), ("inbox_rules.csv", ["EM03"]), ("mailbox_forwarding.csv", ["EM04"]) }
+            .Where(f => !File.Exists(Path.Combine(folder, f.Item1))).ToList();
+        r.Checks.AddRange(Analyze(r, mailbox, internalDomains).Select(c =>
+            missing.FirstOrDefault(f => f.Item2.Contains(c.Id)).Item1 is { } file
+                ? c with { Status = ControlStatus.DeVerificat, Detail = $"Nu s-a citit nimic: fișierul {file} lipsește din folderul importat.", Recommendation = "Rulați scriptul de export și importați din nou." }
+                : c));
         return r;
     }
 

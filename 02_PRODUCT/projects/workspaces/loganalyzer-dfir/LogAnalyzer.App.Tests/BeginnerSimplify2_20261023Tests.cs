@@ -93,7 +93,7 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
             Layout(view);
             var shown = Buttons(view);
             foreach (var m in ProfileMoved.Append("Salvează")) Assert.Equal(1, shown.Count(b => b == m));
-            Assert.Equal(2, shown.Count(b => b == "Importă JSON…"));   // toolbar + empty-state card, as before
+            Assert.Equal(1, shown.Count(b => b == "Importă JSON…"));   // the toolbar one only: the duplicate accent button of the empty-state card was removed (one accent per screen, 2026-11-11)
             Assert.Contains(ProfileReplace, Boxes(view));
             return 0;
         });
@@ -110,7 +110,7 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
             Level(expert: false);
             var view = new RegisterView { DataContext = new UsersRegisterViewModel(Path.Combine(_dir, "u.json")) };
             Layout(view);
-            Assert.Equal(["Preia de pe stație", "Salvează"], Buttons(view));
+            Assert.Equal(["Preia de pe stație", "Tipărește", "Șterge rândul", "Salvează"], Buttons(view));   // the two were added after a clerk could not find them (tester T3)
             Assert.DoesNotContain(RegisterReplace, Boxes(view));
             OpenAvansat(view);
             var all = Buttons(view);
@@ -160,7 +160,7 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
     }
 
     [Fact]
-    public void Policy_in_Expert_keeps_the_toolbar_open_buttons()
+    public void Policy_in_Expert_keeps_the_file_and_folder_buttons_under_Avansat()
     {
         Wp18AccessibilityTests.OnSta(() =>
         {
@@ -168,8 +168,12 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
             var view = new PolicyView { DataContext = new PolicyViewModel() };
             Layout(view);
             var shown = Buttons(view);
-            Assert.Equal(1, shown.Count(b => b == "Deschide fișier…"));
-            Assert.Equal(1, shown.Count(b => b == "Deschide folder GPO…"));
+            Assert.DoesNotContain("Deschide fișier…", shown);
+            Assert.DoesNotContain("Deschide folder GPO…", shown);
+            OpenAvansat(view);
+            var all = Buttons(view);
+            Assert.Equal(1, all.Count(b => b == "Deschide fișier…"));
+            Assert.Equal(1, all.Count(b => b == "Deschide folder GPO…"));
             Assert.True(HasText(view, "Operator:"));
             return 0;
         });
@@ -178,9 +182,9 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
     [Fact]
     public void Station_control_step_1_speaks_plainly_in_Simplu_and_keeps_the_technical_lines_in_Expert()
     {
-        Assert.Equal("Ediția: Standalone (stație izolată, fără rețea).", StationControlViewModel.PlainPostureLine(LogAnalyzer.Core.Services.Edition.StationPosture.Standalone));
+        Assert.Equal("Ediția: Insula (stație izolată, fără rețea).", StationControlViewModel.PlainPostureLine(LogAnalyzer.Core.Services.Edition.StationPosture.Standalone));
         var unknown = LogAnalyzer.Dfir.Registers.StationName.Parse("WS-01");
-        Assert.Equal("Numele stației nu respectă regula de denumire a unității", StationControlViewModel.PlainStationDescription(unknown));
+        Assert.Equal("", StationControlViewModel.PlainStationDescription(unknown));
         var good = LogAnalyzer.Dfir.Registers.StationName.Parse("1234DOC5143SV");
         Assert.Equal(good.Describe(), StationControlViewModel.PlainStationDescription(good));
         Assert.Contains("1234DOC5143SV", StationControlViewModel.NamingRuleHelp);
@@ -193,9 +197,8 @@ public sealed class BeginnerSimplify2_20261023Tests : IDisposable
                 var view = new StationControlView { DataContext = vm };
                 Layout(view);
                 Assert.Equal(!expert, HasText(view, vm.PostureLineSimple));
-                Assert.Equal(!expert, HasText(view, vm.StationLineSimple));
                 Assert.Equal(expert, HasText(view, vm.PostureLine));
-                Assert.Equal(expert, HasText(view, vm.StationLine));
+                Assert.True(HasText(view, expert ? vm.StationLine : vm.StationLineSimple));   // a name outside the format is no longer remarked on, so both say the same
                 Assert.DoesNotContain("urmează convenția", vm.StationLineSimple);
             }
             return 0;

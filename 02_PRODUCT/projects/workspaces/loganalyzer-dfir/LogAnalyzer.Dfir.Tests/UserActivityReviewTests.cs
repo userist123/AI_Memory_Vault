@@ -7,6 +7,7 @@ using LogAnalyzer.Dfir.Profile;
 using LogAnalyzer.Dfir.Tests.Synthetic;
 using LogAnalyzer.Dfir.Windows.Acquisition;
 using LogAnalyzer.Dfir.Windows.Investigation;
+using LogAnalyzer.Testing;
 using Xunit;
 using static LogAnalyzer.Dfir.Tests.Synthetic.ShellItemBuilder;
 
@@ -309,7 +310,7 @@ public sealed class UserActivityReviewTests : IDisposable
             events.Add(Bag(path, ("Account", "u")));
         }
         var roots = Enumerable.Range(0, 20).Select(i => new ClassifiedRoot($@"D:\Clasificat\Altul{i}")).Append(new ClassifiedRoot(@"D:\Clasificat\Proiect")).ToList();
-        var sw = Stopwatch.StartNew();
+        var sw = WorkClock.StartNew();
         var report = UserActivityAnalysis.Analyze(events, roots, ["E:"]);
         var lines = UserActivityAnalysis.ReportLines(report);
         sw.Stop();

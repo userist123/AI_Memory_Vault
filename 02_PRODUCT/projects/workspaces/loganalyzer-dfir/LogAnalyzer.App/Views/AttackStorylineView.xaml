@@ -1,66 +1,63 @@
 <UserControl x:Class="LogAnalyzer.UI.Views.AttackStorylineView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:LogAnalyzer.UI.Views.Controls">
+    <!-- the whole page scrolls: on a low window the summary left the list of stages only a strip of its own -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,18">
+        <StackPanel Grid.Row="0">
+        <DockPanel LastChildFill="False">
+            <Button DockPanel.Dock="Right" Content="Exportă raportul de lucru al sesiunii (PDF)" Command="{Binding ExportPdfReportCommand}" Style="{StaticResource AccentButtonStyle}" Padding="16,8"/>
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="Firul atacului" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                <TextBlock Style="{StaticResource PageTitleStyle}" Text="Firul atacului"/>
                 <Border Margin="14,0,0,0" Background="{StaticResource Surface3Brush}" BorderBrush="{StaticResource CriticalBrush}" BorderThickness="1" CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding CurrentStoryline.RiskLevel, StringFormat='SEVERITY: {0}', FallbackValue='CRITICAL INTRUSION'}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource CriticalBrush}"/>
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding CurrentStoryline}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StorylineNodes.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Gravitate:" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <!-- the badge of the application: „Ridicată” has here the colour it has everywhere -->
+                        <ctrl:SeverityBadge>
+                            <ctrl:SeverityBadge.Style>
+                                <Style TargetType="ctrl:SeverityBadge">
+                                    <Setter Property="Severity" Value="High"/>
+                                    <Style.Triggers><DataTrigger Binding="{Binding CurrentStoryline.RiskLevel}" Value="CRITICĂ"><Setter Property="Severity" Value="Critical"/></DataTrigger></Style.Triggers>
+                                </Style>
+                            </ctrl:SeverityBadge.Style>
+                        </ctrl:SeverityBadge>
+                    </StackPanel>
                 </Border>
             </StackPanel>
-            <Button DockPanel.Dock="Right" Content="Export Incident PDF Report" Command="{Binding ExportPdfReportCommand}" Style="{StaticResource AccentButtonStyle}" Padding="16,8"/>
         </DockPanel>
+            <TextBlock Style="{StaticResource PageLeadStyle}" Text="Etapele posibile ale unui atac, grupate din alerte și ordonate după primul eveniment al fiecărei etape. Data și ora sunt în UTC; etapele fără oră sunt la final."/>
+            <Border Style="{StaticResource PageRuleStyle}"/>
+        </StackPanel>
 
-        <!-- Summary & Kill Chain Stage Progression Breadcrumbs -->
+        <!-- Summary (the former fixed stage rail was removed: it showed sample techniques not computed from data) -->
         <Border Grid.Row="1" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,0,16">
             <StackPanel>
                 <DockPanel LastChildFill="False" Margin="0,0,0,8">
                     <TextBlock DockPanel.Dock="Left" Text="{Binding CurrentStoryline.IncidentTitle, FallbackValue='Nicio poveste de atac construită'}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
-                    <TextBlock DockPanel.Dock="Right" Text="Corelare automată, nevalidată" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock DockPanel.Dock="Right" Text="Corelare automată, nevalidată" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </DockPanel>
                 <TextBlock Text="{Binding CurrentStoryline.OverallSummary, FallbackValue='Nu există încă un rezumat: rulați analiza pentru a construi povestea atacului.'}" FontSize="12" LineHeight="18" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
-                
-                <!-- Visual Stage Progression Rail -->
-                <Border Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" HorizontalAlignment="Center">
-                            <TextBlock Text="01. INITIAL ACCESS" FontSize="9" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="T1110 (Brute Force)" FontSize="8.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                        <TextBlock Grid.Column="1" Text="→" FontSize="14" FontWeight="Bold" Foreground="{StaticResource BorderBrush}" VerticalAlignment="Center"/>
-                        <StackPanel Grid.Column="2" HorizontalAlignment="Center">
-                            <TextBlock Text="02. EXECUTION" FontSize="9" FontWeight="Bold" Foreground="{StaticResource CyanAccentBrush}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="T1059 (PowerShell)" FontSize="8.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                        <TextBlock Grid.Column="3" Text="→" FontSize="14" FontWeight="Bold" Foreground="{StaticResource BorderBrush}" VerticalAlignment="Center"/>
-                        <StackPanel Grid.Column="4" HorizontalAlignment="Center">
-                            <TextBlock Text="03. PERSISTENCE" FontSize="9" FontWeight="Bold" Foreground="{StaticResource HighBrush}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="T1547 (Run Keys)" FontSize="8.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                        <TextBlock Grid.Column="5" Text="→" FontSize="14" FontWeight="Bold" Foreground="{StaticResource BorderBrush}" VerticalAlignment="Center"/>
-                        <StackPanel Grid.Column="6" HorizontalAlignment="Center">
-                            <TextBlock Text="04. LATERAL MOVE" FontSize="9" FontWeight="Bold" Foreground="{StaticResource CriticalBrush}" HorizontalAlignment="Center"/>
-                            <TextBlock Text="T1021 (WinRM/SMB)" FontSize="8.5" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
-                        </StackPanel>
-                    </Grid>
-                </Border>
             </StackPanel>
         </Border>
 
@@ -69,45 +66,54 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,12">
-                    <TextBlock DockPanel.Dock="Left" Text="Chronological Intrusion Stages Identified" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
-                    <TextBlock DockPanel.Dock="Right" Text="Click row to pivot to raw telemetry" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <TextBlock DockPanel.Dock="Left" Text="Etapele atacului identificate, în ordine cronologică" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                    <TextBlock DockPanel.Dock="Right" Text="Apăsați pe o etapă pentru evenimentele atașate alertelor" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </DockPanel>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Grid.Row="1">
+                    <TextBlock Text="{Binding PivotNote}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <ItemsControl ItemsSource="{Binding StorylineNodes}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{StaticResource Surface3Brush}" BorderBrush="{Binding SeverityColor, FallbackValue={StaticResource BorderBrush}}" BorderThickness="1" CornerRadius="6" Margin="0,0,0,10" Padding="14" Cursor="Hand">
-                                    <Border.InputBindings>
-                                        <MouseBinding MouseAction="LeftClick" Command="{Binding DataContext.PivotStorylineStageCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
-                                    </Border.InputBindings>
+                                <!-- a button, not a border with a mouse binding: the stage opens from the keyboard too, and a screen reader announces it -->
+                                <Button Command="{Binding DataContext.PivotStorylineStageCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,0,10" Cursor="Hand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                        AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="Arată evenimentele atașate alertelor acestei etape.">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Card" Background="{StaticResource Surface3Brush}" BorderBrush="{Binding SeverityColor, FallbackValue={StaticResource BorderBrush}}" BorderThickness="1" CornerRadius="6" Padding="14"><ContentPresenter/></Border>
+                                            <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource PrimaryAccentBrush}"/></Trigger></ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="96"/>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                             <Border Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="6,3">
-                                                <TextBlock Text="{Binding TechniqueId}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
+                                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding TechniqueId}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                                <TextBlock Text="{Binding TechniqueId}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                                             </Border>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,2"/>
-                                            <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,2"/>
+                                            <TextBlock Text="{Binding Description}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding CountText}" FontSize="{StaticResource FontSizeMetadata}" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                         </StackPanel>
                                         <Border Grid.Column="2" Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" VerticalAlignment="Center" Margin="12,0,0,0">
-                                            <TextBlock Text="{Binding Timestamp, StringFormat='{}{0:HH:mm:ss}'}" FontSize="11" FontWeight="Bold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}"/>
+                                            <TextBlock Text="{Binding TimeText}" FontSize="{StaticResource FontSizeMetadata}" FontWeight="Bold" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}"/>
                                         </Border>
                                     </Grid>
-                                </Border>
+                                </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </ScrollViewer>
+                    </StackPanel>
             </Grid>
         </Border>
     </Grid>
+    </ScrollViewer>
 </UserControl>

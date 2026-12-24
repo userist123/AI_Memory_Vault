@@ -22,7 +22,7 @@ public class AirGapChannelTests
     private static TimelineEvent Ev(string channel, int id, double minute, string provider = "", params (string K, string V)[] f) => new()
     {
         Time = Timestamp.FromUtc(T0.AddMinutes(minute), "", "test"), Source = "EventLog:" + channel, EventId = id.ToString(), Provider = provider,
-        EvidenceId = "EV-1", Locator = $"EventRecordID={Interlocked.Increment(ref _rec)}", Summary = "t",
+        EvidenceId = "EV-" + channel, Locator = $"EventRecordID={Interlocked.Increment(ref _rec)}", Summary = "t",   // in a case every log file is an evidence item of its own
         Fields = f.ToDictionary(x => x.K, x => x.V, StringComparer.OrdinalIgnoreCase),
     };
 
@@ -157,6 +157,8 @@ public class AirGapChannelTests
         Assert.DoesNotContain("vechi.docx", f.Description);
         Assert.Contains("Nu arată dacă discul a fost scris", f.Description);
         None(Go([], BurnFacts(b => b.StagingFolderExists = true), scope), "MEDIA-OPTICAL-STAGING");
+        // lab VMs 2026-11-06: the folder's own desktop.ini (present in every profile) was reported as a file prepared for a disc
+        None(Go([], BurnFacts(b => { b.StagingFolderExists = true; b.StagingFiles.Add(new() { Name = "desktop.ini", Size = 174, LastWriteUtc = P0 }); b.StagingFiles.Add(new() { Name = "Thumbs.db", Size = 9, LastWriteUtc = P0 }); }), scope), "MEDIA-OPTICAL-STAGING");
     }
 
     [Fact]
@@ -210,7 +212,8 @@ public class AirGapChannelTests
     {
         var facts = new AirGapFacts { CollectedUtc = P0, Print = new() { OperationalLogEnabled = false, Printers = [new() { Name = "Imprimanta de rețea", Port = "IP_10.0.0.9", IsNetwork = true }, new() { Name = "Locală", Port = "USB001" }] } };
         var f = Go([], facts);
-        Assert.Contains("oprit", One(f, "AIRGAP-PRINT-UNLOGGED").Description);
+        Assert.Contains("sunt instalate 2 imprimante, dar jurnalul PrintService/Operational este oprit", One(f, "AIRGAP-PRINT-UNLOGGED").Description);
+        Assert.Contains("este instalată o imprimantă, dar", One(Go([], new AirGapFacts { CollectedUtc = P0, Print = new() { OperationalLogEnabled = false, Printers = [new() { Name = "Locală", Port = "USB001" }] } }), "AIRGAP-PRINT-UNLOGGED").Description);
         Assert.Contains("IP_10.0.0.9", One(f, "AIRGAP-PRINT-NETWORK-PRINTER").Description);
         var ok = Go([], new AirGapFacts { CollectedUtc = P0, Print = new() { OperationalLogEnabled = true, Printers = [new() { Name = "Locală", Port = "USB001" }] } });
         None(ok, "AIRGAP-PRINT-UNLOGGED"); None(ok, "AIRGAP-PRINT-NETWORK-PRINTER");

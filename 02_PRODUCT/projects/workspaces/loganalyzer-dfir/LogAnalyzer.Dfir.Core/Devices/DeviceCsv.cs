@@ -27,19 +27,34 @@ public static class DeviceCsv
 
     public static string Line(IEnumerable<string?> cells) => string.Join(Separator, cells.Select(Quote));
 
-    /// <summary>The whole file as text: the header row, then one row per device.</summary>
-    public static string Build(IEnumerable<IReadOnlyList<string>> rows)
+    /// <summary>The name proposed for the file: the period of the list, in Romania's time.</summary>
+    public static string FileName(DateTimeOffset fromUtc, DateTimeOffset toUtc)
+    {
+        static string Stamp(DateTimeOffset t) => TimeZoneInfo.ConvertTime(t, Language.StationClock.Romania).ToString("yyyyMMdd_HHmm", System.Globalization.CultureInfo.InvariantCulture);
+        return $"Dispozitive_{Stamp(fromUtc)}-{Stamp(toUtc)}.csv";
+    }
+
+    /// <summary>The line under the rows: which list this is and for which period.</summary>
+    /// <param name="missing">What the list does not have, and why ("" = nothing is known to be missing).</param>
+    public static string Note(DateTimeOffset fromUtc, DateTimeOffset toUtc, int rows, string filter, string missing = "") =>
+        $"Monitor dispozitive, perioada {DeviceText.LocalTime(fromUtc)} – {DeviceText.LocalTime(toUtc)} (cât a rulat monitorul în acest timp). Lista „{filter}”: " +
+        $"{LogAnalyzer.Dfir.Language.RoText.Count(rows, "rând", "rânduri")}. Fiecare oră din fișier spune ce ceas folosește." +
+        (missing.Length > 0 ? " " + missing : "");
+
+    /// <summary>The whole file as text: the header row, then one row per device, then <paramref name="note"/> (<see cref="Note"/>) under them, so that the first line stays the header.</summary>
+    public static string Build(IEnumerable<IReadOnlyList<string>> rows, string note = "")
     {
         var sb = new StringBuilder();
         sb.Append(Line(Headers)).Append("\r\n");
         foreach (var r in rows) sb.Append(Line(r)).Append("\r\n");
+        if (note.Length > 0) sb.Append(Quote(note)).Append("\r\n");
         return sb.ToString();
     }
 
     /// <summary>The bytes of the file: the UTF-8 byte-order mark and the text.</summary>
-    public static byte[] ToBytes(IEnumerable<IReadOnlyList<string>> rows)
+    public static byte[] ToBytes(IEnumerable<IReadOnlyList<string>> rows, string note = "")
     {
-        var body = new UTF8Encoding(false).GetBytes(Build(rows));
+        var body = new UTF8Encoding(false).GetBytes(Build(rows, note));
         return [.. Encoding.UTF8.GetPreamble(), .. body];
     }
 }

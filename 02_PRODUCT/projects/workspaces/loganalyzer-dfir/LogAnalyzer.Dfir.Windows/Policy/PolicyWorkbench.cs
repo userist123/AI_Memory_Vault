@@ -8,6 +8,9 @@ namespace LogAnalyzer.Dfir.Windows.Policy;
 /// <summary>A policy opened in the workbench: the native policy, its library copy and what the import could not take.</summary>
 public sealed record OpenedPolicy(PolicyDocument Policy, string LibraryPath, IReadOnlyList<string> Unsupported, IReadOnlyList<string> Metadata);
 
+/// <summary>A registered policy as the library page lists it; <see cref="LibraryPath"/> is null when its library copy is missing (it can then not be reopened).</summary>
+public sealed record PolicyLibraryEntry(string Id, string Version, string Title, PolicyStatus Status, DateTimeOffset? LastChangeUtc, string? LibraryPath);
+
 /// <summary>
 /// What the application uses to work with owner policies: open (native or imported), register, validate, dry-run, approve,
 /// plan, apply, roll back. Every step is done as the signed-in application account (or, with no sign-in, the Windows account
@@ -51,7 +54,7 @@ public sealed class PolicyWorkbench
             var p = PolicyLoader.LoadFile(path);
             return new OpenedPolicy(p, path, [], []);
         }
-        var bytes = File.ReadAllBytes(path);
+        var bytes = ReadCapped(path);
         var id = "IMPORT-" + Convert.ToHexString(SHA256.HashData(bytes))[..12];
         ImportReport r = ext switch
         {
@@ -64,6 +67,28 @@ public sealed class PolicyWorkbench
         };
         return Keep(r);
     }
+
+    /// <summary>Largest policy file taken in (Registry.pol, .inf, audit.csv, LGPO text, a zipped GPO backup); real ones are far below it.</summary>
+    public const int MaxImportBytes = 64 * 1024 * 1024;
+
+    /// <summary>The whole file, read through one handle with the limit checked while reading (the length of a file on a stick or a share can change).</summary>
+    internal static byte[] ReadCapped(string path, int max = MaxImportBytes)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length > max) throw TooLarge(path, max);
+        using var copy = new MemoryStream((int)stream.Length);
+        var buffer = new byte[81920];
+        int n;
+        while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (copy.Length + n > max) throw TooLarge(path, max);
+            copy.Write(buffer, 0, n);
+        }
+        return copy.ToArray();
+    }
+
+    private static FormatException TooLarge(string path, int max) =>
+        new($"„{Path.GetFileName(path)}” este mai mare decât limita de {max / (1024 * 1024)} MB pentru un fișier de politică; nu a fost citit.");
 
     /// <summary>Writes an imported policy to the library. An existing file with other text is never overwritten.</summary>
     private OpenedPolicy Keep(ImportReport r)
@@ -80,6 +105,19 @@ public sealed class PolicyWorkbench
         return new OpenedPolicy(PolicyLoader.LoadFile(file), file, r.Unsupported, r.Metadata);
     }
 
+    /// <summary>The policies registered in the store, each with its library copy when it still exists (so a restart does not hide an earlier import).</summary>
+    public IReadOnlyList<PolicyLibraryEntry> LibraryEntries() => Store.All().Select(r =>
+    {
+        var file = Path.Combine(LibraryDir, $"{Safe(r.Id)}@{Safe(r.Version)}.lapolicy");
+        string? path = File.Exists(file) ? file : null;
+        string title = "";
+        if (path is not null)
+        {
+            try { title = PolicyLoader.LoadFile(path).Title; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or YamlDotNet.Core.YamlException) { path = null; }
+        }
+        return new PolicyLibraryEntry(r.Id, r.Version, title, r.Status, r.History.Count > 0 ? r.History[^1].AtUtc : null, path);
+    }).ToList();
+
     private static string Safe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
 
     public PolicyRecord Register(PolicyDocument p) => Store.Register(p, Operator);
@@ -92,6 +130,7 @@ public sealed class PolicyWorkbench
         return (plan, Store.MarkTested(p, Operator, plan.Controls.Count - plan.Unreadable, plan.Unreadable));
     }
 
+    public string? ApplyRefusal(PolicyDocument p) => Executor.ApplyRefusal(p, Store, Operator);
     public PolicyRecord Approve(PolicyDocument p, string reason) => Store.Approve(p, Operator, reason);
     public PolicyPlan Plan(PolicyDocument p) => Executor.Plan(p);
     public ExecutionRecord Apply(PolicyDocument p, PolicyPlan plan, string confirmedPlanSha256) => Executor.Apply(p, plan, Store, Operator, confirmedPlanSha256);
@@ -103,7 +142,7 @@ public sealed class PolicyWorkbench
     /// <summary>Reads the policy on this station and assesses it against an owner benchmark mapping (or the policy itself as baseline).</summary>
     public (Compliance.ComplianceAssessment Assessment, string AssessmentPath, string OscalPath) Assess(PolicyDocument p, string? benchmarkMappingPath = null)
     {
-        var b = benchmarkMappingPath is null ? Compliance.BenchmarkLoader.FromPolicy(p) : Compliance.BenchmarkLoader.Parse(File.ReadAllText(benchmarkMappingPath), p);
+        var b = benchmarkMappingPath is null ? Compliance.BenchmarkLoader.FromPolicy(p) : Compliance.BenchmarkLoader.LoadFile(benchmarkMappingPath, p);
         var a = Compliance.ComplianceAssessment.Assess(b, p, Executor.Plan(p));
         var (ap, op) = a.Save(ComplianceDir);
         return (a, ap, op);

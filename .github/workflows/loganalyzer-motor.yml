@@ -1,0 +1,94 @@
+name: LogAnalyzer engine
+
+# The engine in Rust that reads Windows event logs (LogAnalyzer.Motor): its tests, the program that is delivered, and the proof that matters: on a
+# real Windows it gives exactly what the Windows reader gives, for every channel of the runner, record by record. Nothing from outside is used:
+# rustup is on the runner and installs the toolchain that rust-toolchain.toml pins; the crate has no dependencies.
+
+on:
+  push:
+    paths:
+      - '02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.Motor/**'
+      - '.github/workflows/loganalyzer-motor.yml'
+  pull_request:
+    paths:
+      - '02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.Motor/**'
+      - '.github/workflows/loganalyzer-motor.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # cargo reads .cargo/config.toml (the hardening of the program) only when it is started here
+    working-directory: 02_PRODUCT/projects/workspaces/loganalyzer-dfir/LogAnalyzer.Motor
+
+jobs:
+  motor:
+    name: Test, build and compare with Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain of rust-toolchain.toml
+        shell: pwsh
+        run: |
+          $channel = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "([0-9.]+)"').Matches[0].Groups[1].Value
+          rustup toolchain install $channel --profile minimal --target x86_64-pc-windows-msvc --no-self-update
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          rustc --version --verbose
+          if (-not "$(rustc --version)".StartsWith("rustc $channel ")) { Write-Error "not the pinned toolchain $channel"; exit 1 }
+          if ($env:RUSTFLAGS) { Write-Error 'RUSTFLAGS would replace the flags of .cargo/config.toml'; exit 1 }
+          if (@(Select-String -Path Cargo.lock -Pattern '^\[\[package\]\]').Count -ne 1) { Write-Error 'the engine has a dependency'; exit 1 }
+
+      - name: Tests
+        shell: pwsh
+        run: cargo test --release --locked
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/motor" | Out-Null
+          # rustc does not allow a dot in the name of a program
+          Copy-Item target/release/loganalyzer-motor.exe "$env:RUNNER_TEMP/motor/LogAnalyzer.Motor.exe"
+
+      - name: The program is what it says
+        shell: pwsh
+        run: ./check/Test-Engine.ps1 -Engine "$env:RUNNER_TEMP/motor/LogAnalyzer.Motor.exe" -Machine $env:GITHUB_WORKSPACE, $env:USERPROFILE, $env:RUNNER_TEMP
+
+      # Both in Windows PowerShell 5.1, the one that every Windows has. A comparison that cannot fail proves nothing: every fault planted in it must
+      # be found.
+      - name: The comparison finds planted faults
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File check/Test-Compare.ps1
+          exit $LASTEXITCODE
+
+      # The runner has the rights the script needs for a log of its own, which it fills, reads and removes: anything it could not check ends with
+      # the exit code 2, and the job fails.
+      - name: Compare with Windows
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File check/Compare-WithWindows.ps1 -Engine "$env:RUNNER_TEMP/motor/LogAnalyzer.Motor.exe" -Report "$env:RUNNER_TEMP/motor/comparatie-windows.txt"
+          exit $LASTEXITCODE
+
+      # The result only. The program is not kept: every package job builds and checks its own, and an unsigned copy under the name of the product would be
+      # taken for the delivered one.
+      - name: Keep the comparison
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: LogAnalyzer-Motor-comparatie-windows
+          path: ${{ runner.temp }}/motor/comparatie-windows.txt
+          if-no-files-found: warn
+          retention-days: 14

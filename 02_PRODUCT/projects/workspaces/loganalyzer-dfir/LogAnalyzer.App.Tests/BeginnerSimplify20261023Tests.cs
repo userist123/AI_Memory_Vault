@@ -81,7 +81,7 @@ public sealed class BeginnerSimplify20261023Tests : IDisposable
 
     // ───────── 1. Monitor dispozitive ─────────
 
-    private static readonly string[] SimpleColumns = ["Stare", "Nume", "Tip", "Serie", "Capacitate", "Ultima conectare", "Nr. de înregistrare", "Alertă", ""];
+    private static readonly string[] SimpleColumns = ["Stare", "Nume", "Nr. de înregistrare", "Alertă", "Tip", "Serie", "Capacitate", "Ultima conectare (România)", ""];
 
     [Fact]
     public void Device_monitor_in_Simplu_has_one_sentence_nine_columns_and_only_the_main_list()
@@ -93,7 +93,7 @@ public sealed class BeginnerSimplify20261023Tests : IDisposable
             Layout(view);
             var grid = (DataGrid)view.FindName("DevicesGrid");
             Assert.Equal(SimpleColumns, grid.Columns.Where(c => c.Visibility == Visibility.Visible).Select(c => c.Header as string ?? "").ToArray());
-            Assert.True(Shown(Text(view, "Dispozitivele externe conectate la stație, câte un rând pe dispozitiv. Roșu = cere atenție.")));
+            Assert.True(Shown(Text(view, "Dispozitivele externe conectate la stație, câte un rând pe dispozitiv. Roșu = cere atenție (de exemplu un mediu fără număr de înregistrare sau un dispozitiv nepermis). Cercul gri = dispozitiv scos.")));
             Assert.False(Shown(Text(view, "Aici apar mediile de stocare")));
             Assert.False(Shown(Text(view, "Orice dispozitiv conectat")));
             var tabs = Descendants(view).OfType<TabControl>().First();
@@ -113,7 +113,7 @@ public sealed class BeginnerSimplify20261023Tests : IDisposable
             var grid = (DataGrid)view.FindName("DevicesGrid");
             Assert.All(grid.Columns, c => Assert.Equal(Visibility.Visible, c.Visibility));
             Assert.Contains("Producător", grid.Columns.Select(c => c.Header as string));
-            Assert.Contains("Ultima deconectare", grid.Columns.Select(c => c.Header as string));
+            Assert.Contains("Ultima deconectare (România)", grid.Columns.Select(c => c.Header as string));
             Assert.False(Shown(Text(view, "Dispozitivele externe conectate la stație, câte un rând")));
             Assert.True(Shown(Text(view, "Aici apar mediile de stocare")));
             Assert.True(Shown(Text(view, "Orice dispozitiv conectat")));
@@ -215,7 +215,7 @@ public sealed class BeginnerSimplify20261023Tests : IDisposable
             Layout(view);
             foreach (var t in new[] { "Parola administratorului principal", "Utilizatori și carduri", "Cardurile mele" })
                 Assert.False(HasAncestorExpander(Text(view, t), "Setări avansate"), t);
-            foreach (var t in new[] { "Actualizarea listelor de detecție", "Încredere (offline)", "Parametri", "Audit și integritate" })
+            foreach (var t in new[] { "Parametrii autentificării și listele de detecție", "Încredere (offline)", "Audit și integritate" })   // 2026-12-22: the parameters and the update of the lists moved to „Setări”; the first text is the line with the link
             {
                 var tb = Text(view, t);
                 Assert.True(HasAncestorExpander(tb, "Setări avansate"), t);
@@ -287,7 +287,7 @@ public sealed class BeginnerSimplify20261023Tests : IDisposable
                 Layout(view);
                 var states = Descendants(view).OfType<TextBlock>().Where(t => t.Text.StartsWith("Stări:", StringComparison.Ordinal)).ToList();
                 Assert.Equal(expert, states.Any(Shown));
-                if (expert) Assert.Contains("(DRAFT)", states.Single(Shown).Text);
+                if (expert) Assert.Contains("Ciornă → Validată", states.Single(Shown).Text);   // 2026-11-11: Romanian state names only
                 var manual = Descendants(view).OfType<Expander>().First(x => ((string)x.Header).StartsWith("Toți pașii, manual", StringComparison.Ordinal));
                 Assert.Equal(expert, Shown(manual));
                 var tabs = Descendants(view).OfType<TabControl>().Single(t => t.Items.OfType<TabItem>().Any(i => (string)i.Header == "Rezultatul execuției"));

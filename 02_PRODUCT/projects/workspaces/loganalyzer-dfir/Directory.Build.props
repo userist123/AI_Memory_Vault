@@ -4,6 +4,56 @@
   </PropertyGroup>
 
   <!--
+    Product version, one value for every project. DfirInfo.ApplicationVersion (Dfir.Core/Model/CaseInfo.cs) must say the same: the release
+    gate and the SBOM script read it from the source file; a test (ProductVersionTests) fails when the two disagree.
+    Company and Copyright are neutral defaults; override with -p:Company=... / -p:Copyright=... .
+  -->
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <InformationalVersion>1.0.0</InformationalVersion>
+    <Product>LogAnalyzer DFIR</Product>
+    <Company Condition="'$(Company)' == ''">LogAnalyzer</Company>
+    <Copyright Condition="'$(Copyright)' == ''">Copyright © $(Company)</Copyright>
+  </PropertyGroup>
+
+  <!--
+    No delivered program carries a path of the machine that built it, on a developer's machine with the name of the account in it: neither the full path of
+    the .pdb, which a library compiled with debug information holds, nor the path of a source file, which the compiler writes wherever the called method
+    asks for the file of its caller (QuestPDF does). The publish profile speaks only for the application project, which has the file of the profile; the
+    libraries see just its name. eng/Test-PackageLinks.ps1 refuses a package in which the path remains.
+  -->
+  <PropertyGroup Condition="'$(PublishProfile)' != ''">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+  </PropertyGroup>
+
+  <!--
+    Release signature self-check: the thumbprints (SHA-1, 40 hex, separated by ';') of the certificates allowed to sign the published
+    executable, compiled into the three application assemblies. Empty (default): the check is reported as not configured.
+    On the command line ';' must be written %3B (MSBuild splits -p: values on ';'); an environment variable needs no escaping.
+  -->
+  <ItemGroup Condition="'$(LaExpectedSignerThumbprints)' != '' And ('$(MSBuildProjectName)' == 'LogAnalyzer.App' Or '$(MSBuildProjectName)' == 'LogAnalyzer.App.Classified' Or '$(MSBuildProjectName)' == 'LogAnalyzer.App.Network')">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>LaExpectedSignerThumbprints</_Parameter1>
+      <_Parameter2>$(LaExpectedSignerThumbprints)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!--
+    Support contact of the vendor (free text, at most 200 characters), shown in „Despre și licență” of the three applications. Empty (default):
+    no row. Set it as the environment variable LaSupportContact (no MSBuild escaping needed); the value is escaped here, so it stays text.
+  -->
+  <ItemGroup Condition="'$(LaSupportContact)' != '' And ('$(MSBuildProjectName)' == 'LogAnalyzer.App' Or '$(MSBuildProjectName)' == 'LogAnalyzer.App.Classified' Or '$(MSBuildProjectName)' == 'LogAnalyzer.App.Network')">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>LaSupportContact</_Parameter1>
+      <_Parameter2>$([MSBuild]::Escape($(LaSupportContact)))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!--
     Supply chain (security audit #9): every project restores from its committed packages.lock.json (exact versions and content
     hashes, transitive packages included). CI and Release restore in locked mode: a dependency that is not in the lock file, or whose
     hash changed, fails the restore; a dependency change must be committed as a lock-file change (dotnet restore force-evaluate).

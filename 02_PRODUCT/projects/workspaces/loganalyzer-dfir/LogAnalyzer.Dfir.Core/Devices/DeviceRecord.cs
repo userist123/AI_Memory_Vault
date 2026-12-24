@@ -44,7 +44,7 @@ public sealed record DeviceRecord
     public IReadOnlyList<string> VolumeSerials { get; init; } = [];
     /// <summary>BitLocker persistent volume id of the encrypted volume(s) on this medium (Win32_EncryptableVolume.PersistentVolumeID); "" = not encrypted or not readable.</summary>
     public string BitLockerVolumeId { get; init; } = "";
-    public string ConnectionsText => Connections.Count == 0 ? "" : $"{Connections.Count} conectări în jurnal; ultimele: {string.Join(", ", Connections.Take(5).Select(c => c.ToLocalTime().ToString("yyyy-MM-dd HH:mm")))}";
+    public string ConnectionsText => Connections.Count == 0 ? "" : $"{Connections.Count} conectări în jurnal; ultimele: {string.Join(", ", Connections.Take(5).Select(c => Language.StationClock.Shown(c)))}";
 
     public string KindText => DeviceText.Kind(Kind);
     /// <summary>What a person recognises first: the label written on the medium, else make and model, else the Windows name.</summary>
@@ -117,14 +117,13 @@ public static class DeviceText
 
     /// <summary>Bytes in binary units, as Windows Explorer shows them (KB, MB, GB, TB are powers of 1024).</summary>
     public static string BinaryBytes(long b) =>
-        b >= 1L << 40 ? $"{b / (double)(1L << 40):0.#} TB" : b >= 1L << 30 ? $"{b / (double)(1L << 30):0.#} GB"
-        : b >= 1L << 20 ? $"{b / (double)(1L << 20):0.#} MB" : b >= 1L << 10 ? $"{b / 1024.0:0.#} KB" : $"{b} B";
+        b >= 1L << 40 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / (double)(1L << 40), "0.#")} TB" : b >= 1L << 30 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / (double)(1L << 30), "0.#")} GB"
+        : b >= 1L << 20 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / (double)(1L << 20), "0.#")} MB" : b >= 1L << 10 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / 1024.0, "0.#")} KB" : $"{b} B";
 
-    /// <summary>A time as the monitor page shows it: the station's local time, dd.MM.yyyy HH:mm:ss; empty when unknown.</summary>
-    public static string LocalTime(DateTimeOffset? t) =>
-        t is { } v ? v.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) : "";
+    /// <summary>A time in the history of a device: dd.MM.yyyy HH:mm:ss on the clock of the tables, which it names; empty when unknown.</summary>
+    public static string LocalTime(DateTimeOffset? t) => t is { } v ? Language.StationClock.Shown(v, "dd.MM.yyyy HH:mm:ss") : "";
 
-    public static string Bytes(long b) => b >= 1_000_000_000_000 ? $"{b / 1e12:0.#} TB" : b >= 1_000_000_000 ? $"{b / 1e9:0.#} GB" : b >= 1_000_000 ? $"{b / 1e6:0.#} MB" : $"{b} B";
+    public static string Bytes(long b) => b >= 1_000_000_000_000 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / 1e12, "0.#")} TB" : b >= 1_000_000_000 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / 1e9, "0.#")} GB" : b >= 1_000_000 ? $"{LogAnalyzer.Dfir.Language.RoText.Number(b / 1e6, "0.#")} MB" : $"{b} B";
 }
 
 /// <summary>Pure rules: which device a Windows instance id/class is, its serial and VID/PID, and how it compares with the media register.</summary>
@@ -237,7 +236,7 @@ public static class DeviceDetails
     public static IReadOnlyList<DeviceDetail> For(DeviceAssessment a)
     {
         var d = a.Device;
-        string When(DateTimeOffset? t) => t is { } v ? v.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "nu este înregistrat de Windows";
+        string When(DateTimeOffset? t) => t is { } v ? Language.StationClock.Shown(v) : "nu este înregistrat de Windows";
         var list = new List<DeviceDetail>
         {
             new("Ce este", d.KindText, DeviceText.Explain(d.Kind)),
@@ -264,7 +263,7 @@ public static class DeviceDetails
             new("Istoric conectări", d.ConnectionsText.Length > 0 ? d.ConnectionsText : "nu există în jurnal"),
         };
         foreach (var u in d.Usage.Take(6))
-            list.Add(new($"Cine a folosit (conectare {u.Connection.ConnectUtc.ToLocalTime():yyyy-MM-dd HH:mm})",
+            list.Add(new($"Cine a folosit (conectare {Language.StationClock.Shown(u.Connection.ConnectUtc)})",
                 UsageWord(u.Status) + (u.Accounts.Count > 0 ? ": " + string.Join(", ", u.Accounts) : ""), u.Reason));
         if (d.Usage.Count > 0)
             list.Add(new("Sesiuni de logon", "nu sunt citite în inventarul live",

@@ -103,7 +103,7 @@ public sealed class ReportUsefulnessTests : IDisposable
     public void State_severity_and_result_labels_are_romanian_and_feminine_to_agree_with_constatare()
     {
         Assert.Equal("Coroborată", StateLabels.Romanian(StandardState.Verified));
-        Assert.Equal("Susținută de o singură sursă", StateLabels.Romanian(StandardState.Supported));
+        Assert.Equal("Susținută", StateLabels.Romanian(StandardState.Supported));
         Assert.Equal("Contrazisă", StateLabels.Romanian(StandardState.Contradicted));
         Assert.Equal("Nedeterminată", StateLabels.Romanian(StandardState.Unknown));
         Assert.Equal("Indiciu – de confirmat", StateLabels.ForClassification(Classification.Candidate));
@@ -230,6 +230,36 @@ public sealed class ReportUsefulnessTests : IDisposable
         return (text, pdf);
     }
 
+    [Fact]
+    public void The_report_lists_the_acquisition_records_or_says_there_are_none()
+    {
+        var none = Render(Fixture("noacq"), ReportAudience.Everything).Text;
+        Assert.Contains("Fișele colectării", none);
+        Assert.Contains("Nicio fișă de colectare (cazul nu are colectare făcută de aplicație)", none);
+
+        var r = Fixture("acq");
+        var rec = LogAnalyzer.Dfir.Case.AcquisitionRunRecorder.Begin(r.Case, "Quick", false);
+        var evil = "boom\r\nverificată: toate cele 99 fișiere\u2028INJECTAT" + new string('x', 3000);
+        rec.Add("EventLogCollector", "1", "tool", "2", EvidenceStatus.Partial, [evil], [], r.Case.LoadEvidence(), DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+        rec.Complete(OperationState.Completed, "");
+        var text = Render(r, ReportAudience.Everything).Text;
+        Assert.Contains("Fișele colectării", text);
+        Assert.Contains(rec.RunId[..8] + ":", text);
+        Assert.Contains("verificată: 1 fișier cu aceeași amprentă (verificare din ", text);
+        Assert.Contains("Jurnalele Windows [EventLogCollector] 1: parțial", text);
+        Assert.DoesNotContain("Nicio fișă de colectare", text);
+        var lines = text.Split('\n');
+        Assert.All(lines.Where(l => l.Contains("INJECTAT")), l => Assert.Contains("amprentă listă", l));   // injected text stays inside its own collector line
+        Assert.DoesNotContain(lines, l => l.StartsWith("verificată: toate cele 99", StringComparison.Ordinal));
+        Assert.DoesNotContain("\u2028", text);
+
+        // R7c_4: a file changed after the rows were first loaded is reported by the next PDF, not by the stale rows
+        var stored = r.Case.FullPath(r.Case.LoadEvidence().First().StoredPath);
+        File.SetAttributes(stored, FileAttributes.Normal);
+        File.WriteAllText(stored, "changed after the run");
+        Assert.Contains("PROBLEMĂ", Render(r, ReportAudience.Everything).Text);
+    }
+
     public static IEnumerable<object[]> Audiences() => Enum.GetValues<ReportAudience>().Select(a => new object[] { a });
 
     [Theory]
@@ -239,15 +269,19 @@ public sealed class ReportUsefulnessTests : IDisposable
         var (text, _) = Render(Fixture(), audience);
         int box = text.IndexOf("Concluzie pe scurt", StringComparison.Ordinal);
         Assert.True(box >= 0);
-        foreach (var part in new[] { "Ce înseamnă pentru dumneavoastră", "Pași următori", "Ce poate și ce nu poate dovedi acest raport", "Ce nu s-a putut verifica", "Nu este un raport de constatare tehnico-științifică", "raport de expertiză" })
+        // the short reports give the steps right after the box, as the first section
+        bool brief = !ReportAudiences.FindingsInFull(audience);
+        if (brief) Assert.Matches(@"ca material de lucru\.\n1\. " + Regex.Escape(InvestigationReportPdfShort.MeasuresHeading) + "\n", text);
+        foreach (var part in new[] { "Ce înseamnă pentru dumneavoastră", brief ? InvestigationReportPdfShort.MeasuresHeading : "Pași următori", "Ce poate și ce nu poate dovedi acest raport", "Ce nu s-a putut verifica", "Nu este un raport de constatare tehnico-științifică", "raport de expertiză" })
             Assert.Contains(part, text);
         // the box precedes the integrity banner, the counters and every numbered section
         Assert.True(box < text.IndexOf("Integritatea elementelor de probă verificată", StringComparison.Ordinal));
         var numbered = Regex.Matches(text, @"^(\d+)\. ", RegexOptions.Multiline).Select(m => int.Parse(m.Groups[1].Value)).ToList();
         Assert.True(numbered.Count >= 4);
         Assert.Equal(Enumerable.Range(1, numbered.Count), numbered);
-        Assert.Contains("Legendă coduri", text);
-        Assert.Contains("Anexă: elemente de probă și amprente SHA-256", text);
+        // the report for the management prints no code and no hash list; it says they are in the complete report
+        foreach (var annex in new[] { "Legendă coduri", "Anexă: elemente de probă și amprente SHA-256" }) Assert.Equal(audience != ReportAudience.Management, text.Contains(annex, StringComparison.Ordinal));
+        if (audience == ReportAudience.Management) Assert.Contains("lista probelor cu amprentele lor, legenda codurilor", text);
     }
 
     [Fact]
@@ -271,8 +305,10 @@ public sealed class ReportUsefulnessTests : IDisposable
         var (text, _) = Render(r, ReportAudience.Everything);
         // general limitations once, in their own section; not repeated per finding
         var exec = FindingContract.SemanticLimitation(SemanticType.Configuration);
-        Assert.Contains("Limitări generale", text);
-        Assert.Equal(1, Regex.Count(text, Regex.Escape("• " + exec)));
+        Assert.Contains(InvestigationReportText.GenericLimitationsHeading, text);
+        // and said of all the findings, because each of the three has it (P3-13)
+        Assert.Equal(1, Regex.Count(text, "(?m)^• Toate constatările: " + Regex.Escape(char.ToLowerInvariant(exec[0]) + exec[1..]) + "$"));
+        Assert.Equal(1, Regex.Count(text, Regex.Escape(exec[1..])));
         Assert.DoesNotContain("Limită: " + exec, text);
         Assert.DoesNotContain("Limită: Verificare independentă", text);
         // identical collector errors: one line with the channels
@@ -280,7 +316,8 @@ public sealed class ReportUsefulnessTests : IDisposable
         Assert.Contains("5 canale: Canal1, Canal2", text);
         // two vendor tasks of the same rule and reason: one finding listing both, evidence references kept
         Assert.Contains("(și încă una de același fel)", text);
-        Assert.Contains("F-0003 · Activitate planificată Lenovo B", text);
+        // the finding is told in plain words first, its id beside it (owner 2026-11-06)
+        Assert.Matches(new Regex("activitate planificată Lenovo B[^\n]*F-0003", RegexOptions.IgnoreCase), text);
         Assert.Contains("activitatea nr. 3", text);
         // Romanian labels in the body; the English codes only in the legend (the last two sections)
         var body = text[..text.IndexOf("Legendă coduri", StringComparison.Ordinal)];
@@ -370,23 +407,25 @@ public sealed class ReportUsefulnessTests : IDisposable
     {
         var one = Fixture("v1");
         var v1 = InvestigationReportText.Summarize(one, ReportIntegrity.Check(one)).Verdict;
-        Assert.StartsWith("Există o constatare de severitate ridicată sau critică: niciuna confirmată de verificarea automată și una doar indicativă (de confirmat).", v1);
+        Assert.StartsWith("Există o constatare de severitate ridicată sau critică: niciuna susținută de probele verificate și una doar indicativă (de confirmat).", v1);
         Assert.DoesNotContain("Sunt 1", v1);
 
         var three = Fixture("v3");
         three.Findings.Clear();
         three.Findings.AddRange(FindingContract.Enrich([Grave("F-1", Classification.Candidate), Grave("F-2", Classification.Candidate), Grave("F-3", Classification.Candidate)]));
         var v3 = InvestigationReportText.Summarize(three, ReportIntegrity.Check(three)).Verdict;
-        Assert.StartsWith("Există 3 constatări de severitate ridicată sau critică: niciuna confirmată de verificarea automată și 3 doar indicative (de confirmat).", v3);
+        Assert.StartsWith("Există 3 constatări de severitate ridicată sau critică: niciuna susținută de probele verificate și 3 doar indicative (de confirmat).", v3);
     }
 
     [Fact]
     public void Headline_boxes_agree_with_the_count_and_the_legend_text_is_feminine()
     {
         var (text, _) = Render(Fixture("box"), ReportAudience.Everything);
-        Assert.Contains("0 confirmate · 1 doar indicativă", text.Replace("\n", " "));
-        Assert.Contains("Confirmată = susținută sau coroborată", text);
-        Assert.Contains("indicativă = încă neconfirmată", text);
+        // only the parts that are there: a zero says nothing
+        Assert.Contains("1 indicativă", text.Replace("\n", " "));
+        Assert.DoesNotContain("0 cu probe verificate", text.Replace("\n", " "));
+        Assert.Contains(InvestigationReportText.SupportedMeans, text);
+        Assert.DoesNotContain("confirmată de verificarea automată", text);
     }
 
     [Fact]
@@ -396,18 +435,18 @@ public sealed class ReportUsefulnessTests : IDisposable
         var body = text[..text.IndexOf("Legendă coduri", StringComparison.Ordinal)];
         Assert.DoesNotMatch(@"(?i)\btask(ul|uri|urile|ului)?\b", body);
         Assert.DoesNotContain("Dovezi contradictorii", text);
-        Assert.Contains("Probe contradictorii", body);
+        Assert.Contains("probe contradictorii", body, StringComparison.OrdinalIgnoreCase);   // after the numbers of the findings (P3-13)
         Assert.Contains("orele sunt în ", text);
-        Assert.Contains(", cu ora UTC între paranteze", text);
-        Assert.Contains("(numele nu apare în probe; s-a folosit numele calculatorului pe care s-a făcut colectarea)", text.Replace("\n", " "));
+        Assert.Matches("orele sunt în (UTC|fusul cazului, .+, cu ora UTC între paranteze)", text);   // a UTC case does not say the time twice
+        Assert.Contains("stație neprecizată (probele nu îi spun numele; analiza a rulat pe", text.Replace("\n", " "));   // brought evidence that names no station (tester T7-1)
         Assert.Contains("Cronologie politici: nedefinită", body);
         Assert.DoesNotContain("nedefinit (", body);
         Assert.Contains("export eșuat (cod 87: parametru incorect)", body);
         Assert.DoesNotContain("Failed", body);
         Assert.DoesNotContain("(cod 87 (", text);
-        Assert.Contains("importat la", body);
+        Assert.Contains("importat la", text);   // the acquisition is in the annex, once
         Assert.DoesNotContain("imported ", body);
-        Assert.Contains("Verificare independentă: neefectuată.", body);
+        Assert.Contains("Toate constatările — verificare independentă: neefectuată.", body);
         Assert.DoesNotContain("NOT_ASSESSED", body);
         Assert.DoesNotContain("și alte ", body);
     }
@@ -445,8 +484,9 @@ public sealed class ReportUsefulnessTests : IDisposable
     {
         var (text, _) = Render(FixtureWithAllStates(), audience);
         int legendAt = text.IndexOf("Legendă coduri", StringComparison.Ordinal);
-        Assert.True(legendAt > 0);
-        var body = text[..legendAt];
+        // the report for the management has no legend because it prints no code: there the whole document is the body
+        Assert.Equal(audience != ReportAudience.Management, legendAt > 0);
+        var body = legendAt > 0 ? text[..legendAt] : text;
         var codes = InvestigationReportText.Legend().SelectMany(l => Regex.Matches(l, @"= ([A-Z][A-Z_]*(?:/[A-Z][A-Z_]*)?)").Select(m => m.Groups[1].Value))
             .SelectMany(c => c.Split('/')).Distinct().ToList();
         Assert.Contains("BENIGN", codes);
@@ -474,9 +514,9 @@ public sealed class ReportUsefulnessTests : IDisposable
         var (all, _) = Render(Fixture("p1"), ReportAudience.Everything);
         Assert.DoesNotContain("Cele mai importante constatări", all);
         string page1 = all[..all.IndexOf("Integritatea elementelor de probă verificată", StringComparison.Ordinal)];
-        Assert.Equal(1, Regex.Count(page1, "Activitate planificată care rulează dintr-o locație"));
+        Assert.Equal(1, Regex.Count(page1, "a fost creată o activitate planificată care rulează", RegexOptions.IgnoreCase));
         Assert.Equal(1, Regex.Count(all, Regex.Escape(InvestigationReportText.CannotProveText)));
-        Assert.Contains("vezi caseta „Concluzie pe scurt” de pe prima pagină", all);
+        Assert.Contains("vezi caseta „Concluzie pe scurt” de la începutul raportului", all);
         var (legal, _) = Render(Fixture("p1l"), ReportAudience.Legal);
         Assert.Equal(2, Regex.Count(legal, Regex.Escape(InvestigationReportText.CannotProveText)));
     }
