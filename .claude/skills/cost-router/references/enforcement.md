@@ -305,7 +305,8 @@ USED, SEEN, LOST and PROVEN stand word for word in one constant, and a test keep
   Two environment variables of Claude Code have a say as well. `CLAUDE_CODE_EFFORT_LEVEL` wins over every other source, so where it
   is set each agent runs at that level: the gate writes none and says so once per session. `CLAUDE_CODE_SUBAGENT_EFFORT` (Claude
   Code 2.1.315 or later) counts only where neither the call nor the definition names a level, which leaves the agents of a
-  Workflow; an owner who wants a ceiling for those sets it to `medium`.
+  Workflow. install.py sets it to `medium` in the owner's settings when the owner runs it: not over a value that is there,
+  not again after the owner took it out, not with `--no-hook` and never in an automatic update.
 - R2-1: the agent default is read from the project `.claude/agents/<type>.md`, then the user `~/.claude/agents/<type>.md`
   (matched by directory listing; the type name is never a path). A plugin type (`a:b`), a path-like name, a non-built-in
   type with no agent file, an unreadable file or an unrecognised `model:` is UNKNOWN -> session tier + note, even with

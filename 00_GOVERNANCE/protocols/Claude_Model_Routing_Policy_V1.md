@@ -176,8 +176,12 @@ install now adds, for every project on the machine (and every cloud session via 
   `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.git/objects`). Dependency and build trees
   (node_modules, virtualenvs, dist) stay readable: a deny beats any project allow, and debugging
   needs them. The rules actually added are recorded in `~/.claude/cost-router.deny-added.json`.
-`--no-context` skips the last two; `--uninstall` removes exactly what was added. Tests:
-`20_TESTS/test_cost_router_repo_map.py`.
+- **Effort of agents that name none** (owner-approved, 2026-12-24): `CLAUDE_CODE_SUBAGENT_EFFORT=medium` in the `env`
+  of `~/.claude/settings.json`; without it they run at the level of the session, up to `max`. A value that is there
+  stays, and once taken out by hand the line stays out (`~/.claude/cost-router.effort-added` remembers it). The bootstrap
+  below runs the same installer, so every new cloud container that uses it gets the line again.
+`--no-context` skips the reading rules and the deny rules; `--uninstall` removes exactly what was added. Tests:
+`20_TESTS/test_cost_router_repo_map.py`, `20_TESTS/test_cost_router_install_robustness.py`.
 
 ## 4. How to use it
 

@@ -50,10 +50,11 @@ entrepreneur does:
 | frontier | ambiguous, long-horizon, end-to-end orchestration | you; consult Fable selectively | opus, xhigh | one head keeps the plan |
 | unclear | keywords don't match | you | session default | say so; never guess cheaper |
 
-**Name the model and the effort of every agent** (owner's rule, 2026-12-23). One that names no effort runs at the level of
-your session, up to `max`. The Agent hook writes the level of the work into each direct call; a Workflow starts its agents
-without that hook, so name `model`, `effort` and `agentType` in every `agent()` call. Opus does ordinary code only after a
-failed check on Sonnet, or with a line of its own in the brief: `Opus because: <what Sonnet cannot do here>`.
+**Name the model and the effort of every agent** (owner's rule, 2026-12-23). One that names no effort runs at
+`CLAUDE_CODE_SUBAGENT_EFFORT` (install.py sets it to `medium`), else at the level of your session, up to `max`. The Agent
+hook writes the level of the work into each direct call; a Workflow starts its agents without that hook, so name `model`,
+`effort` and `agentType` in every `agent()` call. Opus does ordinary code only after a failed check on Sonnet, or with a
+line of its own in the brief: `Opus because: <what Sonnet cannot do here>`.
 
 Risk `high`/`critical` (production, credentials, secrets, deletes, auth, trust boundaries, git
 history): design, root cause and verification never below Opus, and always an independent
