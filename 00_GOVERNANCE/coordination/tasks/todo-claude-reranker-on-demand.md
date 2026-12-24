@@ -26,6 +26,17 @@ The reranker is not on main; it lives only in this PR, so work continued here in
 - Smaller model: mMiniLM K=100 measured descriptively 74/130 vs bge K=50 71/130 (REPORT.md §11) - preregister before switching.
 - Owner: attest the 21 REVIEW notes that should be ACTIVE (Identity, Rules, protocols).
 
+## 2026-12-24: main merged, studies from the owner's books
+- Merge with main: the gateway keeps main's bounded body and token-first order; a refused POST discards the unread body
+  after the answer (`_linger`, at most 1 MiB and 2 s) so Windows clients see the 401. Independent review of the merge:
+  one blocker (this file missing from the unreadable-notes allowlist), fixed.
+- Studies and the order to run them: `08_RESEARCH/RETRIEVAL/STUDIES_FROM_BOOKS_2026-12-24.md`. Descriptive, not adopted: an
+  abstention gate on the top reranker score takes wrong answers from 35 to about 15 and correct ones from 52 to about 46.
+- Follow-up (review, LOW): with the reranker ON, quarantined or withheld notes are scored by the local server before
+  `memory_access.search` drops them. They are not served, but take page slots. Filter before `_rerank_fused`; no note is
+  quarantined today.
+- Follow-up (review, LOW): bodies over 1 MiB can still reset some refused Windows clients.
+
 ## Key files
 30_SCRIPTS/retrieval/reranker_launcher.py, reranker_server.py, 03_IMPLEMENTATION/packages/retrieval/reranker.py,
 20_TESTS/test_reranker_launcher.py, E:\reranker\start_reranker.cmd, stop_reranker.cmd, README.txt
