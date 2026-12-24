@@ -19,6 +19,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_isolation as iso  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
@@ -49,8 +50,8 @@ def home(tmp_path, monkeypatch):
 
 def _hook(script, payload, home, **env):
     raw = payload if isinstance(payload, bytes) else json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    r = subprocess.run([sys.executable, str(script)], input=raw, capture_output=True, timeout=60,
-                       env=dict(os.environ, HOME=str(home), USERPROFILE=str(home), **env))
+    r = run_program([sys.executable, str(script)], input=raw, capture_output=True, timeout=60,
+                    env=dict(os.environ, HOME=str(home), USERPROFILE=str(home), **env))
     assert r.returncode == 0 and b"Traceback" not in r.stderr, r.stderr
     return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else {}
 

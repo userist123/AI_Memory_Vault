@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -16,6 +15,7 @@ INSTALL = SKILL / "install.py"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_isolation as iso  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 iso.enter(SKILL / "lib")
 sys.path.insert(0, str(SKILL))
@@ -135,7 +135,7 @@ def test_installer_copies_and_uninstalls_fable_consultant_without_touching_user_
     home = tmp_path / "home"
     installed = home / ".claude" / "agents" / "fable-consultant.md"
 
-    install = subprocess.run(
+    install = run_program(
         [sys.executable, str(INSTALL), "--home", str(home), "--no-hook", "--no-context"],
         capture_output=True, text=True, timeout=60,
     )
@@ -143,7 +143,7 @@ def test_installer_copies_and_uninstalls_fable_consultant_without_touching_user_
     assert installed.is_file()
 
     installed.write_text(installed.read_text(encoding="utf-8") + "\nOwner customization.\n", encoding="utf-8")
-    uninstall = subprocess.run(
+    uninstall = run_program(
         [sys.executable, str(INSTALL), "--home", str(home), "--uninstall"],
         capture_output=True, text=True, timeout=60,
     )
@@ -155,13 +155,13 @@ def test_installer_copies_and_uninstalls_fable_consultant_without_touching_user_
 def test_installer_removes_unchanged_fable_consultant_on_uninstall(tmp_path):
     home = tmp_path / "home"
     installed = home / ".claude" / "agents" / "fable-consultant.md"
-    install = subprocess.run(
+    install = run_program(
         [sys.executable, str(INSTALL), "--home", str(home), "--no-hook", "--no-context"],
         capture_output=True, text=True, timeout=60,
     )
     assert install.returncode == 0, install.stderr
     assert installed.is_file()
-    uninstall = subprocess.run(
+    uninstall = run_program(
         [sys.executable, str(INSTALL), "--home", str(home), "--uninstall"],
         capture_output=True, text=True, timeout=60,
     )
@@ -203,7 +203,7 @@ def test_project_and_installed_agent_hooks_block_when_hook_execution_fails(tmp_p
     assert "exit $?" in project_handler["command"] and "exit 2" in project_handler["command"]
 
     home = tmp_path / "home"
-    install = subprocess.run(
+    install = run_program(
         [sys.executable, str(INSTALL), "--home", str(home)],
         capture_output=True, text=True, timeout=60,
     )
@@ -487,7 +487,7 @@ def _run_agent_hook(payload: dict, *, home: Path, project: Path = ROOT, extra_en
     env.pop("ANTHROPIC_MODEL", None)
     if extra_env:
         env.update(extra_env)
-    return subprocess.run(
+    return run_program(
         [sys.executable, str(SKILL / "hook_agent_model.py")],
         input=json.dumps(payload),
         capture_output=True, text=True, timeout=60, env=env,
@@ -596,7 +596,7 @@ def test_non_consultant_and_plugin_prefixed_fable_or_inherit_never_get_fable(tmp
 
 def test_unregistered_global_install_does_not_shadow_project_fable_guard(tmp_path):
     home = tmp_path / "home"
-    r_inst = subprocess.run(
+    r_inst = run_program(
         [sys.executable, str(INSTALL), "--home", str(home), "--no-hook", "--no-context"],
         capture_output=True, text=True, timeout=60,
     )

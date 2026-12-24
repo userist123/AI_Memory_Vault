@@ -10,11 +10,13 @@ from __future__ import annotations
 import itertools
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOKS = Path(os.environ.get("COST_ROUTER_TEST_HOOKDIR") or ROOT / ".claude" / "skills" / "cost-router")
@@ -45,8 +47,8 @@ def _run(hook: str, payload: dict, home: Path, proj: Path, extra_env: dict | Non
         env.pop(k, None)
     env.update(extra_env or {})
     payload = dict(payload, cwd=str(proj))
-    r = subprocess.run([sys.executable, str(HOOKS / hook)], input=json.dumps(payload), capture_output=True,
-                       text=True, timeout=60, env=env, encoding="utf-8")
+    r = run_program([sys.executable, str(HOOKS / hook)], input=json.dumps(payload), capture_output=True,
+                    text=True, timeout=60, env=env, encoding="utf-8")
     assert r.returncode == 0 and "Traceback" not in r.stderr, (r.returncode, r.stderr)
     return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else {}
 
@@ -282,8 +284,8 @@ def test_t7_malformed_input_fails_open(env, hook):
     home, proj = env
     e = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home), CLAUDE_PROJECT_DIR=str(proj))
     for raw in ("{not json", "[]", "null", ""):
-        r = subprocess.run([sys.executable, str(HOOKS / hook)], input=raw, capture_output=True, text=True,
-                           timeout=60, env=e, encoding="utf-8")
+        r = run_program([sys.executable, str(HOOKS / hook)], input=raw, capture_output=True, text=True,
+                        timeout=60, env=e, encoding="utf-8")
         assert r.stdout.strip() == "" and "Traceback" not in r.stderr
         if hook == "hook_agent_model.py":
             assert r.returncode == 2 and "blocking spawn" in r.stderr
@@ -297,8 +299,8 @@ def test_t6_off_switch_keeps_the_agent_hook_inert(env):
              COST_ROUTER_OFF="1")
     payload = {"session_id": "s1", "tool_name": "Agent", "model": "haiku",
                "tool_input": {"description": "t", "prompt": BRIEFS["review-high"], "subagent_type": "vault-reviewer"}}
-    r = subprocess.run([sys.executable, str(HOOKS / "hook_agent_model.py")], input=json.dumps(payload),
-                       capture_output=True, text=True, timeout=60, env=e, encoding="utf-8")
+    r = run_program([sys.executable, str(HOOKS / "hook_agent_model.py")], input=json.dumps(payload),
+                    capture_output=True, text=True, timeout=60, env=e, encoding="utf-8")
     assert r.returncode == 0 and r.stdout == ""
 
 
@@ -366,8 +368,8 @@ def test_f5_session_start_is_inert_when_the_kill_switch_is_on(tmp_path):
     home.mkdir()
     e = dict(os.environ, COST_ROUTER_OFF="1")
     e.pop("COST_ROUTER_NO_SELF_INSTALL", None)
-    r = subprocess.run([sys.executable, str(HOOKS / "install.py"), "--session-start", "--home", str(home)],
-                       capture_output=True, text=True, timeout=60, env=e, encoding="utf-8")
+    r = run_program([sys.executable, str(HOOKS / "install.py"), "--session-start", "--home", str(home)],
+                    capture_output=True, text=True, timeout=60, env=e, encoding="utf-8")
     assert r.returncode == 0 and r.stdout == "" and list(home.iterdir()) == []
 
 

@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -15,6 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_isolation as iso  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
@@ -49,8 +49,8 @@ def _run(script, payload, home: Path, project: Path = ROOT, **env_extra):
     env.pop("COST_ROUTER_OLLAMA_ENDPOINT", None)
     env.update(env_extra)
     stdin = payload if isinstance(payload, str) else json.dumps(payload)
-    r = subprocess.run([sys.executable, str(script)], input=stdin, capture_output=True, text=True,
-                       timeout=60, env=env)
+    r = run_program([sys.executable, str(script)], input=stdin, capture_output=True, text=True,
+                    timeout=60, env=env)
     assert r.returncode == 0, r.stderr
     return r
 
@@ -208,8 +208,8 @@ def test_malformed_stdin_is_silent_or_blocks_agent_spawns(home, script, stdin):
     env.update({"HOME": str(home), "USERPROFILE": str(home), "CLAUDE_PROJECT_DIR": str(ROOT)})
     env.pop("COST_ROUTER_ENFORCE", None)
     env.pop("COST_ROUTER_OLLAMA_ENDPOINT", None)
-    r = subprocess.run([sys.executable, str(script)], input=stdin, capture_output=True, text=True,
-                       timeout=60, env=env)
+    r = run_program([sys.executable, str(script)], input=stdin, capture_output=True, text=True,
+                    timeout=60, env=env)
     assert r.stdout == ""
     if script == AGENT_HOOK and stdin in ("", "not json", "[1, 2]"):
         assert r.returncode == 2 and "blocking spawn" in r.stderr
@@ -280,8 +280,8 @@ def test_settings_and_installer_match_agent_and_task(tmp_path):
     s = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
     assert s["hooks"]["PreToolUse"][0]["matcher"] == "Agent|Task"
     h = tmp_path / "h"
-    r = subprocess.run([sys.executable, str(SKILL / "install.py"), "--home", str(h)], capture_output=True, text=True,
-                       timeout=120)
+    r = run_program([sys.executable, str(SKILL / "install.py"), "--home", str(h)], capture_output=True, text=True,
+                    timeout=120)
     assert r.returncode == 0, r.stderr
     hooks = json.loads((h / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
     agent = [e for e in hooks if "hook_agent_model.py" in json.dumps(e)]

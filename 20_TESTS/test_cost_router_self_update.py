@@ -21,6 +21,9 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
 INSTALL = SKILL / "install.py"
@@ -44,10 +47,9 @@ def _git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
-@pytest.fixture()
-def origin(tmp_path):
-    """A stand-in for the canonical repository holding only the skill's files."""
-    repo = tmp_path / "origin"
+@pytest.fixture(scope="session")
+def first_origin(tmp_path_factory):
+    repo = tmp_path_factory.mktemp("first_origin")
     for rel in FILES:
         src, dst = ROOT / rel, repo / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -61,6 +63,12 @@ def origin(tmp_path):
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "add", "-A")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "v1")
     return repo
+
+
+@pytest.fixture()
+def origin(tmp_path, first_origin):
+    """A stand-in for the canonical repository holding only the skill's files; built once, every test has a copy."""
+    return shutil.copytree(first_origin, tmp_path / "origin", symlinks=True)
 
 
 def _commit(repo: Path, rel: str, extra: str) -> str:
@@ -142,8 +150,8 @@ def _install(home: Path, *extra: str):
     if "--release-pin" in extra and "--source-ref" not in extra:  # a pinned release install records the pin's commit
         pin_file = Path(extra[extra.index("--release-pin") + 1])
         extra += ("--source-ref", json.loads(pin_file.read_text(encoding="utf-8"))["commit"])
-    r = subprocess.run([sys.executable, str(INSTALL), "--home", str(home), *extra], env=_env(home),
-                       capture_output=True, text=True, timeout=90)
+    r = run_program([sys.executable, str(INSTALL), "--home", str(home), *extra], env=_env(home),
+                    capture_output=True, text=True, timeout=90)
     assert r.returncode == 0, r.stderr
     return r
 
@@ -243,8 +251,8 @@ def test_concurrent_installs_never_lose_the_skill(tmp_path):
     home = tmp_path / "home"
     _install(home)
     def run(_):
-        return subprocess.run([sys.executable, str(INSTALL), "--home", str(home)], env=_env(home),
-                              capture_output=True, text=True, timeout=120).returncode
+        return run_program([sys.executable, str(INSTALL), "--home", str(home)], env=_env(home),
+                           capture_output=True, text=True, timeout=120).returncode
     with ThreadPoolExecutor(max_workers=4) as pool:
         codes = list(pool.map(run, range(12)))
     assert codes == [0] * 12
@@ -283,8 +291,8 @@ def test_registered_command_is_silent_offline_and_never_blocks(tmp_path):
     stamp.unlink()
     env = _env(home)
     env["PATH"] = str(tmp_path / "empty-path")  # git not found: no network
-    r = subprocess.run([sys.executable, str(home / ".claude" / "skills" / "cost-router" / "hook_self_update.py")],
-                       input="{}", env=env, capture_output=True, text=True, timeout=60)
+    r = run_program([sys.executable, str(home / ".claude" / "skills" / "cost-router" / "hook_self_update.py")],
+                    input="{}", env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and r.stdout == ""
 
 
@@ -301,8 +309,8 @@ def test_update_keeps_the_owners_context_choice(tmp_path, origin):
 
 
 def _verify(home: Path, *extra: str):
-    return subprocess.run([sys.executable, str(INSTALL), "--home", str(home), "--verify", *extra], env=_env(home),
-                          capture_output=True, text=True, timeout=90)
+    return run_program([sys.executable, str(INSTALL), "--home", str(home), "--verify", *extra], env=_env(home),
+                       capture_output=True, text=True, timeout=90)
 
 
 def test_verify_passes_right_after_install_and_names_drift(tmp_path):
@@ -369,13 +377,13 @@ def test_session_start_is_inert_under_cost_router_no_self_install(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     env = dict(_env(home), COST_ROUTER_NO_SELF_INSTALL="1")
-    r = subprocess.run([sys.executable, str(INSTALL), "--home", str(home), "--session-start"], env=env,
-                       capture_output=True, text=True, timeout=90)
+    r = run_program([sys.executable, str(INSTALL), "--home", str(home), "--session-start"], env=env,
+                    capture_output=True, text=True, timeout=90)
     assert r.returncode == 0 and r.stdout == "" and r.stderr == ""
     assert list(home.rglob("*")) == [], "no files may be written"
     env.pop("COST_ROUTER_NO_SELF_INSTALL")  # control: without the switch it runs, and reaches the signature gate
-    r = subprocess.run([sys.executable, str(INSTALL), "--home", str(home), "--session-start"], env=env,
-                       capture_output=True, text=True, timeout=90)
+    r = run_program([sys.executable, str(INSTALL), "--home", str(home), "--session-start"], env=env,
+                    capture_output=True, text=True, timeout=90)
     assert r.returncode == 1 and "sig-no-trust" in r.stderr
     assert not (home / ".claude" / "skills" / "cost-router").exists()
 
@@ -413,7 +421,7 @@ def test_install_self_update_is_inert_under_no_self_install(tmp_path):
     home.mkdir()
     env = dict(_env(home), COST_ROUTER_NO_SELF_INSTALL="1")
     env.pop("COST_ROUTER_OFF", None)
-    r = subprocess.run([sys.executable, str(INSTALL), "--home", str(home), "--self-update", "--source-ref", "abc1234"],
-                       env=env, capture_output=True, text=True, timeout=90)
+    r = run_program([sys.executable, str(INSTALL), "--home", str(home), "--self-update", "--source-ref", "abc1234"],
+                    env=env, capture_output=True, text=True, timeout=90)
     assert r.returncode == 0 and r.stdout == "" and r.stderr == ""
     assert list(home.rglob("*")) == [], "no files may be written"

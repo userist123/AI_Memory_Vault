@@ -38,6 +38,7 @@ on:
       - '20_TESTS/test_claude_model_router.py'
       - '20_TESTS/test_fable_consultant_routing.py'
       - '20_TESTS/test_native_agents.py'
+      - '20_TESTS/test_owner_marks.py'
       - '20_TESTS/test_privacy_signals.py'
       - '20_TESTS/test_project_hooks_wiring.py'
       - '20_TESTS/test_provider_packages.py'
@@ -87,6 +88,7 @@ on:
       - '20_TESTS/test_claude_model_router.py'
       - '20_TESTS/test_fable_consultant_routing.py'
       - '20_TESTS/test_native_agents.py'
+      - '20_TESTS/test_owner_marks.py'
       - '20_TESTS/test_privacy_signals.py'
       - '20_TESTS/test_project_hooks_wiring.py'
       - '20_TESTS/test_provider_packages.py'
@@ -109,6 +111,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  # Every hook and every install is started as a program of its own here; elsewhere the tests start them quicker.
+  COST_ROUTER_TESTS_START: program
+
 jobs:
   router-hooks:
     strategy:
@@ -116,8 +122,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        # Two halves of about the same length: on Windows the whole takes more than half an hour.
-        part: [installer, hooks]
+        # Three parts: on Windows the whole takes more than an hour.
+        part: [installer, subagents, hooks]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -137,10 +143,13 @@ jobs:
         run: |
           shopt -s extglob
           installer='@(follow_main|global_boundary|install_robustness|pinned_update|self_update|signed_release|skill|skill_sync_status)'
+          subagents='@(agent_effort|agent_gate|brief_kind|escalation_matrix|fable_executor|fable_executor_guard)'
           if [ "$PART" = installer ]; then
             set -- 20_TESTS/test_cost_router_$installer.py
+          elif [ "$PART" = subagents ]; then
+            set -- 20_TESTS/test_cost_router_$subagents.py
           else
-            set -- 20_TESTS/test_cost_router_!($installer|native_gate|native_install).py \
+            set -- 20_TESTS/test_cost_router_!($installer|$subagents|native_gate|native_install).py \
               20_TESTS/test_*antigravity*.py \
               20_TESTS/test_agent_dispatcher*.py \
               20_TESTS/test_agent_integrity_guard.py \
@@ -148,6 +157,7 @@ jobs:
               20_TESTS/test_claude_model_router.py \
               20_TESTS/test_fable_consultant_routing.py \
               20_TESTS/test_native_agents.py \
+              20_TESTS/test_owner_marks.py \
               20_TESTS/test_privacy_signals.py \
               20_TESTS/test_project_hooks_wiring.py \
               20_TESTS/test_provider_packages.py \
@@ -169,7 +179,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

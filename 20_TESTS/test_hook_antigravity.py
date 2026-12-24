@@ -24,6 +24,7 @@ HOOK_PATH = CR_DIR / "hook_antigravity.py"
 if str(REPO / "20_TESTS") not in sys.path:
     sys.path.insert(0, str(REPO / "20_TESTS"))
 import cost_router_isolation as iso  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 # Module names both cost-router editions use: whichever a test file loaded first would answer for the other one.
 EDITION_NAMES = (*iso.BARE_NAMES, "hook_shared", "hook_antigravity", "lib", "lib.route_state", "lib.transcript_usage")
@@ -50,7 +51,7 @@ def own_home_and_modules(monkeypatch, tmp_path_factory):
 
 def _run_hook(event: str, payload: dict, hook: Path = HOOK_PATH) -> dict:
     cmd = [sys.executable, str(hook), "--event", event]
-    res = subprocess.run(
+    res = run_program(
         cmd,
         input=json.dumps(payload),
         text=True,
@@ -247,7 +248,7 @@ def test_hooks_json_command_construction_and_paths():
 def test_hook_resilient_error_handling():
     # Test with invalid JSON payload
     cmd = [sys.executable, str(HOOK_PATH), "--event", "PreInvocation"]
-    res = subprocess.run(
+    res = run_program(
         cmd,
         input="NOT_VALID_JSON{{{",
         text=True,

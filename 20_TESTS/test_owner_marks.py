@@ -8,12 +8,14 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 CLAUDE = REPO / ".claude" / "skills" / "cost-router"
@@ -35,8 +37,8 @@ class Program:
     def run(self, hook: Path, payload: dict, *args: str) -> dict:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("COST_ROUTER", "CLAUDE", "ANTHROPIC"))}
         env.update(HOME=str(self.home), USERPROFILE=str(self.home), APPDATA=str(self.home), **self.env)
-        done = subprocess.run([sys.executable, str(hook), *args], input=json.dumps(payload), capture_output=True, text=True,
-                              encoding="utf-8", timeout=60, env=env, cwd=str(self.home))
+        done = run_program([sys.executable, str(hook), *args], input=json.dumps(payload), capture_output=True, text=True,
+                           encoding="utf-8", timeout=60, env=env, cwd=str(self.home))
         assert done.returncode == 0, done.stderr
         return json.loads(done.stdout) if done.stdout.strip() else {}
 

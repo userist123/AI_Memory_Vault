@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -840,14 +841,21 @@ REMOVALS = {
 }
 
 
+@pytest.fixture(scope="module")
+def changed(request, tmp_path_factory):
+    """The program without each condition, compiled side by side: one after the other they took most of this file's time."""
+    source, folder = SOURCE.read_text(encoding="utf-8"), tmp_path_factory.mktemp("changed")
+    names = [i.callspec.params["name"] for i in request.session.items if getattr(i, "originalname", "") == REMOVED]
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        yield {name: pool.submit(_compile_gate, source.replace(*REMOVALS[name]), folder / f"gate{n}{EXE}", "-A", "warnings")
+               for n, name in enumerate(names)}
+
+
 @needs_rustc
 @pytest.mark.parametrize("name", REMOVALS)
-def test_without_the_condition_a_call_would_be_lost(tmp_path, built, name):
-    old, new = REMOVALS[name]
-    source = SOURCE.read_text(encoding="utf-8")
-    assert source.count(old) == 1, "the condition is written differently now: adapt this table"
-    gate = _compile_gate(source.replace(old, new), tmp_path / "changed" / f"gate{EXE}", "-A", "warnings")
-    home = tmp_path / "home"
+def test_without_the_condition_a_call_would_be_lost(tmp_path, built, changed, name):
+    assert SOURCE.read_text(encoding="utf-8").count(REMOVALS[name][0]) == 1, "it is written differently now: adapt this table"
+    gate, home = changed[name].result(), tmp_path / "home"
     if name == "the hook it was built for":
         _prepare(home)
         assert _alone(gate, built, home, _raw(_payload()), hook=tmp_path / "missing.py")
@@ -866,3 +874,6 @@ def test_without_the_condition_a_call_would_be_lost(tmp_path, built, name):
         if _alone(gate, built, home, _raw(call), **extra):
             return
     pytest.fail(f"no case notices that the condition is gone: {name}")
+
+
+REMOVED = test_without_the_condition_a_call_would_be_lost.__name__

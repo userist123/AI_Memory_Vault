@@ -9,7 +9,6 @@ import importlib.util
 import io
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -17,6 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_isolation as iso  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
@@ -378,8 +378,8 @@ def test_a_turn_that_starts_like_an_event_does_not_end_private_work(ask, tag):
 def test_romanian_letters_are_read_on_any_console_code_page(tmp_path, encoding):
     payload = json.dumps({"session_id": SID, "prompt": "Șterge baza de date din producție \u201d"}, ensure_ascii=False)
     env = {k: v for k, v in os.environ.items() if not k.startswith("COST_ROUTER")}
-    r = subprocess.run([sys.executable, str(HOOK)], input=payload.encode("utf-8"), capture_output=True, timeout=60,
-                       env=dict(env, HOME=str(tmp_path), USERPROFILE=str(tmp_path), PYTHONIOENCODING=encoding))
+    r = run_program([sys.executable, str(HOOK)], input=payload.encode("utf-8"), capture_output=True, timeout=60,
+                    env=dict(env, HOME=str(tmp_path), USERPROFILE=str(tmp_path), PYTHONIOENCODING=encoding))
     assert r.returncode == 0 and not r.stderr
     assert "risk=critical" in json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
 
@@ -392,6 +392,6 @@ def test_half_a_character_does_not_cost_the_route(ask):
 @pytest.mark.parametrize("raw", [b"", b"[]", b"null", b"{broken", b'{"prompt": 5}', b'{"prompt": null}', b'{"prompt": ["a", "b"]}',
                                  b'{"session_id": 7, "prompt": "\\ud800 fix the parser and add tests"}', b"\xff\xfe\x00"])
 def test_a_strange_payload_never_gets_in_the_way(tmp_path, raw):
-    r = subprocess.run([sys.executable, str(HOOK)], input=raw, capture_output=True, timeout=60,
-                       env=dict(os.environ, HOME=str(tmp_path), USERPROFILE=str(tmp_path)))
+    r = run_program([sys.executable, str(HOOK)], input=raw, capture_output=True, timeout=60,
+                    env=dict(os.environ, HOME=str(tmp_path), USERPROFILE=str(tmp_path)))
     assert r.returncode == 0 and not r.stderr

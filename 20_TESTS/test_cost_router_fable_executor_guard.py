@@ -15,6 +15,9 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
 HOOK = SKILL / "hook_enforce_route.py"
@@ -305,8 +308,8 @@ def _hook(tmp_path, wt, tool, tool_input, agent_type="fable-executor", **env_ext
     env.update(env_extra)
     payload = {"session_id": "m12-1", "tool_name": tool, "tool_input": tool_input, "cwd": str(wt),
                "agent_type": agent_type, "agent_id": "a1"}
-    r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
-                       timeout=60, env=env, encoding="utf-8", cwd=str(wt))
+    r = run_program([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
+                    timeout=60, env=env, encoding="utf-8", cwd=str(wt))
     assert r.returncode == 0, r.stderr
     if not r.stdout.strip():
         return None
@@ -544,9 +547,9 @@ def _install_from(src, home, *extra):
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home))
     for k in ("COST_ROUTER_OFF", "COST_ROUTER_ENFORCE", "CLAUDE_PROJECT_DIR", "COST_ROUTER_SELF_INSTALL"):
         env.pop(k, None)
-    return subprocess.run([sys.executable, str(src / ".claude" / "skills" / "cost-router" / "install.py"),
-                           "--home", str(home), "--no-hook", "--no-context", *extra],
-                          capture_output=True, text=True, timeout=120, env=env, encoding="utf-8")
+    return run_program([sys.executable, str(src / ".claude" / "skills" / "cost-router" / "install.py"),
+                        "--home", str(home), "--no-hook", "--no-context", *extra],
+                       capture_output=True, text=True, timeout=120, env=env, encoding="utf-8")
 
 
 def test_finding1_untampered_pinned_source_installs(tmp_path):

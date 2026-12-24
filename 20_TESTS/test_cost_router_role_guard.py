@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 import time
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / ".claude" / "skills" / "cost-router" / "hook_enforce_route.py"
@@ -21,8 +23,8 @@ def _call(tmp_path, agent_type, tool, tool_input):
     payload = {"session_id": "rg-1", "tool_name": tool, "tool_input": tool_input}
     if agent_type:
         payload.update(agent_type=agent_type, agent_id="a1")
-    r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
-                       timeout=60, env=env, encoding="utf-8")
+    r = run_program([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
+                    timeout=60, env=env, encoding="utf-8")
     assert r.returncode == 0, r.stderr
     if not r.stdout.strip():
         return None

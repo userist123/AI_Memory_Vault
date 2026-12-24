@@ -10,7 +10,6 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -22,6 +21,7 @@ SKILL = ROOT / ".claude" / "skills" / "cost-router"
 AGENTS = ROOT / ".claude" / "agents"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_isolation as iso  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 OPUS, SONNET, HAIKU = "claude-opus-5-9", "claude-sonnet-5-9", "claude-haiku-5-5"  # newer than the policy card
 PLAIN = "Translate this paragraph into Romanian for the release page"  # no task class
@@ -74,8 +74,8 @@ def spawn(env, prompt, stype, session=OPUS, level="max", version="2.1.356", swit
     for k in SWITCHES:
         e.pop(k, None)
     e.update(dict(switches))
-    r = subprocess.run([sys.executable, str(skill / "hook_agent_model.py")], input=json.dumps(data).encode("utf-8"),
-                       capture_output=True, timeout=60, env=e, cwd=str(proj))
+    r = run_program([sys.executable, str(skill / "hook_agent_model.py")], input=json.dumps(data).encode("utf-8"),
+                    capture_output=True, timeout=60, env=e, cwd=str(proj))
     assert r.returncode == 0 and b"Traceback" not in r.stderr, (r.returncode, r.stderr)
     return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else {}
 
@@ -508,9 +508,9 @@ def test_a_workflow_call_is_told_to_name_both_and_at_what_level_the_rest_runs(en
     home, proj = env
     data = {"session_id": "effort-1", "tool_name": "Workflow", "tool_use_id": "wf1", "cwd": str(proj), "model": OPUS,
             "effort": {"level": "max"}, "tool_input": {"script": "await agent('compare', {agentType: 'workflow-step'})"}}
-    r = subprocess.run([sys.executable, str(SKILL / "hook_agent_model.py")], input=json.dumps(data).encode("utf-8"),
-                       capture_output=True, timeout=60, cwd=str(proj),
-                       env=dict(os.environ, HOME=str(home), USERPROFILE=str(home), CLAUDE_PROJECT_DIR=str(proj)))
+    r = run_program([sys.executable, str(SKILL / "hook_agent_model.py")], input=json.dumps(data).encode("utf-8"),
+                    capture_output=True, timeout=60, cwd=str(proj),
+                    env=dict(os.environ, HOME=str(home), USERPROFILE=str(home), CLAUDE_PROJECT_DIR=str(proj)))
     line = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
     assert "a model and an effort" in line and "at its effort, max" in line
 

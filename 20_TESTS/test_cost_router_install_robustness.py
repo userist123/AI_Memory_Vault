@@ -7,6 +7,7 @@ refusal or failure must leave the previous install consistent.
 """
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import os
@@ -20,6 +21,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_signing as sg  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
@@ -79,6 +81,13 @@ class Src:
         self.release_commit = ""
         self.release(1)
 
+    def copy(self, work: Path) -> "Src":
+        """The same checkout in another place: that takes a fraction of the time to build one."""
+        other = copy.copy(self)
+        other.work, other.skill = work, work / self.skill.relative_to(self.work)
+        shutil.copytree(self.work, work, symlinks=True)
+        return other
+
     def release(self, seq: int, change: str | None = None) -> str:
         if change is not None:
             path = self.work / change
@@ -93,8 +102,8 @@ class Src:
         return self.release_commit
 
     def run(self, home: Path, *args: str, **env: str):
-        return subprocess.run([sys.executable, str(self.skill / "install.py"), "--home", str(home), *args],
-                              env=_env(home, **env), capture_output=True, text=True, timeout=90)
+        return run_program([sys.executable, str(self.skill / "install.py"), "--home", str(home), *args],
+                           env=_env(home, **env), capture_output=True, text=True, timeout=90)
 
     def install(self, home: Path, *args: str, **env: str):
         r = self.run(home, *args, **env)
@@ -105,9 +114,14 @@ class Src:
         return _load(f"install_robust_{abs(hash(str(self.work)))}", self.skill / "install.py")
 
 
+@pytest.fixture(scope="session")
+def first_src(tmp_path_factory):
+    return Src(tmp_path_factory.mktemp("first_src"))
+
+
 @pytest.fixture()
-def src(tmp_path):
-    return Src(tmp_path)
+def src(tmp_path, first_src):
+    return first_src.copy(tmp_path / "work")
 
 
 @pytest.fixture()
@@ -766,8 +780,8 @@ def test_doctor_requires_the_trust_anchor_once_opted_in(src, home):
 def _installed_doctor(home):
     env = _env(home)
     env.pop("PYTHONDONTWRITEBYTECODE", None)
-    return subprocess.run([sys.executable, str(_skill(home) / "install.py"), "--home", str(home), "--doctor",
-                           "--json"], env=env, capture_output=True, text=True, timeout=90)
+    return run_program([sys.executable, str(_skill(home) / "install.py"), "--home", str(home), "--doctor",
+                        "--json"], env=env, capture_output=True, text=True, timeout=90)
 
 
 @pytest.mark.parametrize("damage", ["missing", "broken"])
@@ -793,8 +807,8 @@ def test_a_missing_library_is_one_line_for_install_and_verify_too(src, home):
     _no_traceback(r)
     assert r.returncode == 2 and "registry_compile.py" in r.stderr
     (_skill(home) / "lib" / "release_pin.py").unlink()
-    r = subprocess.run([sys.executable, str(_skill(home) / "install.py"), "--home", str(home), "--verify"],
-                       env=_env(home), capture_output=True, text=True, timeout=90)
+    r = run_program([sys.executable, str(_skill(home) / "install.py"), "--home", str(home), "--verify"],
+                    env=_env(home), capture_output=True, text=True, timeout=90)
     _no_traceback(r)
     assert r.returncode == 1 and "release_pin.py" in r.stderr
 

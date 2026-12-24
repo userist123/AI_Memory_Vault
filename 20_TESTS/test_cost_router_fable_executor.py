@@ -26,6 +26,7 @@ PROMPT_HOOK = SKILL / "hook_prompt_route.py"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_isolation as iso  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 iso.enter(SKILL / "lib")
 sys.path.insert(0, str(SKILL))
@@ -133,8 +134,8 @@ def _spawn(home: Path, *, session="opus", brief: str = BRIEF, stype: str = "fabl
         payload["model"] = session
     env = _env(home, **extra)
     env["CLAUDE_PROJECT_DIR"] = str(project)
-    return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
-                          timeout=60, env=env, cwd=str(project))
+    return run_program([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
+                       timeout=60, env=env, cwd=str(project))
 
 
 def _ready(tmp_path: Path, **kw) -> Path:
@@ -608,14 +609,14 @@ def test_prompt_hook_records_the_selected_specialist(tmp_path):
                  skill_copy / "lib" / "claude_model_router.py")  # the installed layout: router + policy inside
     shutil.copy2(POLICY_SRC, skill_copy / "policy.json")
     payload = {"session_id": SID, "prompt": "analizeaza jurnalul de evenimente evtx din incident response"}
-    r = subprocess.run([sys.executable, str(skill_copy / "hook_prompt_route.py")], input=json.dumps(payload),
-                       capture_output=True, text=True, timeout=60, env=_env(home))
+    r = run_program([sys.executable, str(skill_copy / "hook_prompt_route.py")], input=json.dumps(payload),
+                    capture_output=True, text=True, timeout=60, env=_env(home))
     assert r.returncode == 0, r.stderr
     st = json.loads((_cache(home) / f"route-{SID}.json").read_text(encoding="utf-8"))
     assert "dfir-analyst" in st["spec"]
     payload = {"session_id": SID, "prompt": "fix the off by one error in the tokenizer module now"}
-    subprocess.run([sys.executable, str(skill_copy / "hook_prompt_route.py")], input=json.dumps(payload),
-                   capture_output=True, text=True, timeout=60, env=_env(home))
+    run_program([sys.executable, str(skill_copy / "hook_prompt_route.py")], input=json.dumps(payload),
+                capture_output=True, text=True, timeout=60, env=_env(home))
     st = json.loads((_cache(home) / f"route-{SID}.json").read_text(encoding="utf-8"))
     assert isinstance(st["spec"], list) and "dfir-analyst" not in st["spec"]
 
@@ -666,8 +667,8 @@ def test_install_records_the_policy_hash_and_verify_catches_a_hand_edit(tmp_path
     home = tmp_path / "home"
     home.mkdir()
     env = _env(home)
-    r = subprocess.run([sys.executable, str(SKILL / "install.py"), "--home", str(home), "--no-hook"],
-                       capture_output=True, text=True, timeout=120, env=env)
+    r = run_program([sys.executable, str(SKILL / "install.py"), "--home", str(home), "--no-hook"],
+                    capture_output=True, text=True, timeout=120, env=env)
     assert r.returncode == 0, r.stdout + r.stderr
     skill = _skill(home)
     rec = json.loads((skill / "pins.sha256.json").read_text(encoding="utf-8"))
@@ -678,8 +679,8 @@ def test_install_records_the_policy_hash_and_verify_catches_a_hand_edit(tmp_path
     assert raw["rules"]["fable_executor"]["enabled"] is True  # shipped enabled (owner decision 2026-11-23)
     raw["rules"]["fable_executor"]["max_per_session"] = 10  # any hand edit of the installed policy is caught
     (skill / "policy.json").write_text(json.dumps(raw), encoding="utf-8")
-    r = subprocess.run([sys.executable, str(skill / "install.py"), "--home", str(home), "--verify", "--json"],
-                       capture_output=True, text=True, timeout=120, env=env, cwd=str(tmp_path))
+    r = run_program([sys.executable, str(skill / "install.py"), "--home", str(home), "--verify", "--json"],
+                    capture_output=True, text=True, timeout=120, env=env, cwd=str(tmp_path))
     rep = json.loads(r.stdout)
     assert rep["ok"] is False and rep["pins_ok"] is False and rep["policy_ok"] is False
 
@@ -882,9 +883,9 @@ def _skill_copy(tmp_path: Path, home: Path, *, broken_policy: bool = False) -> P
 
 
 def _prompt(skill_copy: Path, home: Path, prompt: str) -> dict:
-    r = subprocess.run([sys.executable, str(skill_copy / "hook_prompt_route.py")],
-                       input=json.dumps({"session_id": SID, "prompt": prompt}),
-                       capture_output=True, text=True, timeout=60, env=_env(home))
+    r = run_program([sys.executable, str(skill_copy / "hook_prompt_route.py")],
+                    input=json.dumps({"session_id": SID, "prompt": prompt}),
+                    capture_output=True, text=True, timeout=60, env=_env(home))
     assert r.returncode == 0, r.stderr
     return json.loads((_cache(home) / f"route-{SID}.json").read_text(encoding="utf-8"))
 
