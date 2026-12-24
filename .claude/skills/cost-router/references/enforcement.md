@@ -16,8 +16,9 @@ This file describes what the hooks enforce; the hooks are the source of truth.
   call or the frontmatter) and no model at all (general-purpose, built-ins, project agents without `model:`). These starts
   count as Fable-sensitive even with `COST_ROUTER_OFF=1`. Without an override the model ID of the frontmatter stays. What section 4C
   says about the work then holds for that Opus and for any other model the call names: it may still become Sonnet.
-- **`CLAUDE_CODE_SUBAGENT_MODEL`** resolving to Fable is refused for every start except those two agents, because the variable may
-  win over any `model` in the call, so a rewritten one would not hold.
+- **`CLAUDE_CODE_SUBAGENT_MODEL`** resolving to Fable is refused for every start except those two agents: it is the default of
+  every agent that names no model, and in a Claude Code before 2.1.251, or with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, it also wins
+  over the `model` this hook writes. `..._FORCE` without a model means the model of the session, so on Fable it is refused too.
 - **Pins**: `fable-consultant`, `fable-executor` and `vault-reviewer` must match the sha256 in `agents.pinned.json` (written at
   install, line endings normalized to LF first). Only files whose name or stem equals the agent that starts, plus the consultant
   on a Fable-sensitive start, are compared; a file that differs blocks a Fable-sensitive start and adds a note to an Opus
@@ -230,7 +231,7 @@ USED, SEEN, LOST and PROVEN stand word for word in one constant, and a test keep
 - Normal-risk work is capped at the session tier (note `not escalated: session <s>; #escalate allows <t>`);
   an explicit `model` above the session tier is capped the same way. Downward routing is unchanged.
 - An explicit `model` is capped the same way on EVERY class, an unclassified brief included (W7): above the session tier ->
-  session tier + note; unclassified without `model` and an agent default (frontmatter `model:` or `CLAUDE_CODE_SUBAGENT_MODEL`)
+  session tier + note; unclassified without `model` and an agent default (its own `model:`, else `CLAUDE_CODE_SUBAGENT_MODEL`)
   above the session tier -> `updatedInput.model` = session tier + note. `#escalate` allows with a note.
 - A read-only role of this skill (`Explore`, `check-runner`, `dfir-analyst`) keeps look-up and check work inside its own tier
   range, so `model: opus` becomes sonnet there. To run tests or a linter is such a check; to write a test, or to work until they

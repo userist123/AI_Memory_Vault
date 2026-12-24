@@ -497,7 +497,7 @@ def test_registry_failure_is_fail_open(tmp_path):
 def _env(home: Path) -> dict:
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home))
     for k in ("CLAUDE_PROJECT_DIR", "COST_ROUTER_ENFORCE", "COST_ROUTER_OFF", "COST_ROUTER_VERBOSE_ROUTE",
-              "ANTHROPIC_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "PYTHONPATH"):
+              "ANTHROPIC_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "PYTHONPATH"):
         env.pop(k, None)
     return env
 

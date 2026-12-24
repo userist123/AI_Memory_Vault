@@ -28,7 +28,7 @@ SID = "sess-gb"
 def _env(home: Path, **extra) -> dict:
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home), **extra)
     for k in ("CLAUDE_PROJECT_DIR", "COST_ROUTER_ENFORCE", "COST_ROUTER_OFF", "COST_ROUTER_VERBOSE_ROUTE",
-              "ANTHROPIC_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "PYTHONPATH"):
+              "ANTHROPIC_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "PYTHONPATH"):
         if k not in extra:
             env.pop(k, None)
     return env
@@ -709,6 +709,11 @@ def test_r2_p3_env_fable_denies_every_spawn_but_the_pinned_consultant(tmp_path):
     r = _hook_run(home, proj, _consultant_spawn(proj), CLAUDE_CODE_SUBAGENT_MODEL="fable")
     assert r.returncode == 0, r.stderr
     r = _hook_run(home, proj, _plain_spawn(proj, "opus"), CLAUDE_CODE_SUBAGENT_MODEL="sonnet")
+    assert r.returncode == 0, r.stderr
+    # forced without a model: every agent runs on the model of the session, and Claude Code takes none from the call
+    r = _hook_run(home, proj, _plain_spawn(proj, "claude-fable-5-2", model="sonnet"), CLAUDE_CODE_SUBAGENT_MODEL_FORCE="1")
+    assert r.returncode == 2 and "CLAUDE_CODE_SUBAGENT_MODEL_FORCE without a model" in r.stderr, r.stderr
+    r = _hook_run(home, proj, _plain_spawn(proj, "opus"), CLAUDE_CODE_SUBAGENT_MODEL_FORCE="1")
     assert r.returncode == 0, r.stderr
 
 
