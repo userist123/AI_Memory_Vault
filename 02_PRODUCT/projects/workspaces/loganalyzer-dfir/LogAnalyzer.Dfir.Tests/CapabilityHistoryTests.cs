@@ -406,12 +406,14 @@ public sealed class CapabilityHistoryTests : IDisposable
         if (!OperatingSystem.IsWindows() || !new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)) return;
         var path = Path.Combine(_dir, "pastrat.db");
         File.WriteAllText(path, "conținut");
-        var info = new FileInfo(path);
-        var before = info.GetAccessControl();
-        var own = new System.Security.AccessControl.FileSecurity();
-        own.SetAccessRuleProtection(true, false);
-        own.AddAccessRule(new(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalSystemSid, null), System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
-        info.SetAccessControl(own);
+        void Rights(bool inherited)
+        {
+            var acl = new System.Security.AccessControl.FileSecurity();
+            acl.SetAccessRuleProtection(isProtected: !inherited, preserveInheritance: false);
+            if (!inherited) acl.AddAccessRule(new(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalSystemSid, null), System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+            new FileInfo(path).SetAccessControl(acl);
+        }
+        Rights(inherited: false);
         try
         {
             Assert.Throws<UnauthorizedAccessException>(() => File.OpenRead(path).Dispose());
@@ -419,7 +421,7 @@ public sealed class CapabilityHistoryTests : IDisposable
             // the right was only used for that one opening
             Assert.Throws<UnauthorizedAccessException>(() => File.OpenRead(path).Dispose());
         }
-        finally { info.SetAccessControl(before); }
+        finally { Rights(inherited: true); }   // rights that were read and not changed would not be written back (DataRootGuardTests does the same)
     }
 
     [Fact]
