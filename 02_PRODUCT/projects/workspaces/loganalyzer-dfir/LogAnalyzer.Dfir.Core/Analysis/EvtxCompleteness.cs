@@ -122,7 +122,7 @@ public static class EvtxCompleteness
                 : $"cea mai veche înregistrare ({Time(o)}) este după începutul perioadei: jurnalul nu acoperă începutul perioadei");
         }
         else reasons.Add($"cea mai veche înregistrare ({Time(oldest)}) acoperă începutul perioadei");
-        if (windows is { IsSupported: false } unsure && unsure.At > periodFromUtc && unsure.Begins(oldest)) reasons.Add(unsure.Unconfirmed.TrimEnd('.'));
+        if (windows is { IsSupported: false } unsure && unsure.At > periodFromUtc && unsure.Near(oldest)) reasons.Add(unsure.Unconfirmed.TrimEnd('.'));
 
         // 5. End of the period.
         bool active = AlwaysActiveChannels.Contains(channel, StringComparer.OrdinalIgnoreCase);
