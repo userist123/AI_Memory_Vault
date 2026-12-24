@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.Analysis;
+using LogAnalyzer.Dfir.Language;
 using LogAnalyzer.Dfir.Model;
 using LogAnalyzer.UI.Views;
 using Xunit;
@@ -12,8 +13,13 @@ namespace LogAnalyzer.App.Tests;
 /// A file can be named so that a table shows another name than it has: „raport‹U+202E›fdp.exe” is drawn „raportexe.pdf”. The reports take such characters out and name them; the tables and the
 /// detail sheet of the investigation write them out where they stand. The rows keep the original.
 /// </summary>
-public class VisibleTextOnScreensTests
+[Collection(GlobalStateCollection.Name)]   // PlainStory.CurrentPersonOf: a users register loaded by another test would tell the stored sentences again
+public sealed class VisibleTextOnScreensTests : IDisposable
 {
+    private readonly Func<string, string?>? _personOf = PlainStory.CurrentPersonOf;
+    public VisibleTextOnScreensTests() { if (_personOf is not null) PlainStory.CurrentPersonOf = null; }
+    public void Dispose() { if (PlainStory.CurrentPersonOf != _personOf) PlainStory.CurrentPersonOf = _personOf; }
+
     private static string Shown(System.Windows.Data.IValueConverter converter, object? text) => (string)converter.Convert(text!, typeof(string), "", CultureInfo.InvariantCulture);
 
     [Fact]
@@ -38,6 +44,9 @@ public class VisibleTextOnScreensTests
         const string turned = "raport\u202Efdp.exe", shown = "raport⟨U+202E⟩fdp.exe";
         var finding = new Finding { FindingId = "F-1", RuleId = "R-1", Title = "t", Description = "d", Plain = $"Cineva a pornit programul {turned}." };
         Assert.Equal($"Cineva a pornit programul {shown}.", Shown(PlainStoryConverter.Instance, finding));
+        // with a users register the sentence is told again, from the title: it goes through the same place
+        PlainStory.CurrentPersonOf = _ => null;
+        Assert.Equal($"S-a observat: program ascuns: {shown}.", Shown(PlainStoryConverter.Instance, new Finding { FindingId = "F-2", RuleId = "R-1", Title = $"program ascuns: {turned}", Description = "d", Plain = "x" }));
         TimelineEvent Row(string source) => new() { Time = Timestamp.Unknown(), Source = source, EvidenceId = "E-1", Process = turned, Summary = "s" };
         Assert.Equal(shown, Shown(TimelineProgramConverter.Instance, Row("EventLog:Security")));
         Assert.Equal(shown, Shown(TimelineProgramConverter.Instance, Row("LNK")));   // a document that hides as a program is still shown as it is
