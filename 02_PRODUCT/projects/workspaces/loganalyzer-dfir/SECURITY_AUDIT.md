@@ -374,6 +374,41 @@ R23-2 and the findings of low severity are in the register. On an ARM processor 
 
 **Remaining risks of these repairs (R18, R19):** a link put in a case between its check and its use, and hard links, are not seen; two logs of a case forged together, with correct hashes, pass; a case closed in one window can still receive the end of a collection started in another; after „Oprește” the library that reads deleted keys goes on at low priority until it ends (worst measured: 29 seconds, 600 MB); an older version uninstalled before the new one is ever started leaves its logs readable in `_Pastrate`.
 
+### Version 1.1: new sources of evidence (R27 to R37; 2026-12-23 and 24)
+
+1.1 adds readers and rules, and no library, no network call and no new right: the project files differ from 1.0.0 only by the version number. The two public lists (LOLDrivers, LOLRMM) are embedded as data made by
+`eng/data/*.py`, with the source, the commit and the SHA-256 of what was read; nothing is downloaded at run time. What the new readers take from a station (SRUM, camera history, Office messages, the log of the NTFS
+volumes, screens) is treated as hostile: sizes, dates, names and counts have limits, SQLite files go through `EvidenceSqlite`, and what was left out is said in the report.
+
+Six reviewers read the code (R27 to R31) and the documents (R32) against `98507dd59`; seven workers repaired every finding, each reproduced first. Five reviewers read the repairs (R33 to R37) and found three grave defects and
+fourteen smaller ones, repaired in `d9c3787c6` by the main session, with tests. By the rule of two rounds there was no third one: nobody else has read this last commit.
+
+| # | Severity | Finding | Fix (commit) | Test |
+|---|---|---|---|---|
+| R27-1 | high | An exit of a classified document (a write on a letter, a copy command) named the last stick of the registry although the NTFS volume log showed the letter on another volume or the stick released. | `d2dcd0e0e`, `d7c7c0f66` | `WhichStickTests`, `NtfsVolumeRulesTests` |
+| R27-2 | high | The missing key of a USB device used after a big Windows update was put down to the update: mounts, dismounts, driver records and files opened after it were not looked at. | `d2dcd0e0e`, `06fcfd8f5` | `WindowsRebuiltTracesTests`, `WhichStickTests` |
+| R27-3 | high | A forged date of a Windows update was confirmed by the deletion of Windows.old or by files with such a folder name on any drive. | `06fcfd8f5`, `4e8d3dc90` | `WindowsHistoryTests` |
+| R27-4 | high | A medium still present after the end of its validity was told as authorised, because only counted connections were compared with the register. | `d2dcd0e0e` | `WhichStickTests` |
+| R28-1 | high | Two honest products (WinDivert, GMER) were told as malicious drivers, as the public list files them; Teramind and the driver of a game likewise. | `8c61a447b` | `KnownDriversTests`, `test_loganalyzer_public_lists.py` |
+| R28-2 | high | Fourteen drivers that the public list itself describes as malware or as tools of attackers were told as only vulnerable. | `8c61a447b` | `KnownDriversTests`, `test_loganalyzer_public_lists.py` |
+| R29-1 | high | The table of the kinds of events said of every NTFS volume event that the volume had no letter and no label. | `5b85bff06` | `NtfsVolumeLogTests`, `EventCountsTests` |
+| R30-1 | high | A count of deletions made by Windows was told as missing from „every other source” although no source was known to cover the interval. | `20bd8fc89`, `c4d8c4243` | `WindowsDeletionCountsTests` |
+| R31-1 | high | The name of a person in a volume label, a share name or a saved session stayed readable in the masked report and in the masked CSV. | `9d536465a`, `a3961e3ce` | `MaskedAdditionsTests` |
+| R32-1 | high | The free space of a volume was told as fallen by gigabytes when the summaries of Windows prove no change. | `d2dcd0e0e` | `NtfsVolumeRulesTests` |
+| R32-3 | high | The documents promised that the messages of Office appear after the re-analysis of a case of 1.0.0, which never collected them. | `a24430567` | `ProductGuideTests` |
+| R32-4 | high | The table of the guide about what the program reads of people did not name the new sources. | `fedb1c486`, `93403e4d7` | `ProductGuideTests` |
+| R32-8 | high | After a reinstallation of Windows the report said that the missing traces show no cleaning; the reinstallation can be the cleaning. | `6fe24a4df` | `WindowsHistoryTests`, `WindowsRebuiltTracesTests` |
+| R33-1 | high | Of two sticks that take turns, the one that the NTFS volume log shows with the letter was told as unknown because the registry gives the letter to the other: an exit of a classified document lost its destination. | `d9c3787c6` | `WhichStickTests` |
+| R34-1 | high | Rows of SRUM newer than the clock of the collection were left out: on a station whose clock was behind, the newest traffic was lost and the finding said that there was none. | `d9c3787c6` | `SrumRecoveryTests`, `SrumResourceUseTests`, `StandaloneNetworkEvidenceTests` |
+| R35-1 | high | In the masked report a serial at the end of a quoted text got another pseudonym than the same serial elsewhere, as if it were another stick. | `d9c3787c6` | `MaskedAdditionsTests` |
+
+The findings of medium and low severity are in the register. The table of the 19 checks below was made for 1.0.0; 1.1 changes nothing that it looks at, except checks 12 and 13 (the new readers, with the same limits).
+
+Left for 1.2, all of low severity: a log that begins an hour before an update, with a high record number, is told as overwritten (R33-4); a destination known only from the log of the volumes is still told as „nu este pe un suport
+amovibil cunoscut” (R33-5); one protection driver stays filed as malicious, as the public list files it, because its description settles neither side, and the finding says that an entry of the list can be wrong (R34-3); in the masked
+report the short and the full name of a computer get two pseudonyms (R35-4); two findings of a run older than 1.1 with one title and one hour can be paired wrongly (R35-5); with an older `-wal` beside a
+newer database nothing is read and the database is told as damaged (R36-4).
+
 ## Findings of 2026-10-12
 
 Kept as they were written. All are closed (see "Findings fixed"), except #10 (signing) and #21 (old source trees), which wait for the owner. Several files named here no longer exist.
