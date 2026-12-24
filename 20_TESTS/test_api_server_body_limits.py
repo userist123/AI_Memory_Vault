@@ -12,6 +12,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -110,3 +111,22 @@ def test_deeply_nested_json_is_a_400_not_a_crash(gateway):
 
 def test_auth_is_still_checked_before_any_body_handling(gateway):
     assert _post(gateway, str(10 * 1024 ** 3), auth=False) == 401
+
+
+def test_a_refused_client_that_keeps_the_socket_open_is_dropped_within_the_linger_bound(gateway):
+    """The 401 is answered at once; the thread then waits for the unread body only briefly."""
+    raw = (b"POST /api/v1/propose HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+           b"Content-Length: 10737418240\r\n\r\n")
+    started = time.monotonic()
+    with socket.create_connection(("127.0.0.1", gateway), timeout=10) as s:
+        s.sendall(raw)
+        assert s.recv(4096).startswith(b"HTTP/1.0 401")
+        assert time.monotonic() - started < 1.5
+        dropped = False
+        while not dropped and time.monotonic() - started < 8:
+            try:
+                s.sendall(b"x")  # a slow trickle must not extend the deadline
+            except OSError:
+                dropped = True
+            time.sleep(0.1)
+        assert dropped, "the server kept a refused connection open past the linger bound"

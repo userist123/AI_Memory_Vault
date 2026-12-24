@@ -1,6 +1,6 @@
 """Local REST API Gateway for AI Memory Vault and JARVIS Command Center."""
 from __future__ import annotations
-import datetime, hmac, json, os, sys, urllib.request, urllib.error
+import datetime, hmac, json, os, socket, sys, time, urllib.request, urllib.error
 from pathlib import Path
 from http.server import HTTPServer, ThreadingHTTPServer, BaseHTTPRequestHandler  # HTTPServer: tests import it from here
 from urllib.parse import parse_qs, urlparse
@@ -36,6 +36,8 @@ REST_REVIEWER_LABEL='jarvis-web'
 #: Largest accepted request body (security program, path 8). A proposal is a short text; 1 MiB
 #: is far above any real one and bounds what one authenticated request can make a thread hold.
 MAX_BODY_BYTES=1024*1024
+#: Longest time a refused request may keep its thread while its unread body is discarded.
+LINGER_SECONDS=2.0
 
 
 class _BodyRefused(Exception):
@@ -146,10 +148,29 @@ class BrowserMemoryAPIHandler(BaseHTTPRequestHandler):
         self.send_response(status); self.send_header('Content-Type','application/json; charset=utf-8'); self.send_header('Access-Control-Allow-Origin','*'); self.send_header('Access-Control-Allow-Methods','GET,POST,OPTIONS'); self.send_header('Access-Control-Allow-Headers','Content-Type,Authorization,Mcp-Version'); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.end_headers()
     def _json(self,status,payload):
         self._set_headers(status); self.wfile.write(json.dumps(payload,ensure_ascii=False,cls=APIJSONEncoder).encode('utf-8'))
+    def _linger(self):
+        """Close politely after an answer sent while the request body is still unread.
+
+        Closing a socket with unread data resets it on Windows, so the client saw WinError 10053
+        instead of the 401 (2026-11-19). The answer is already sent: stop writing, then discard
+        what the client still sends, at most MAX_BODY_BYTES and LINGER_SECONDS, keeping nothing."""
+        self.close_connection=True
+        deadline=time.monotonic()+LINGER_SECONDS; left=MAX_BODY_BYTES
+        try:
+            self.wfile.flush(); self.connection.shutdown(socket.SHUT_WR)
+            while left>0:
+                wait=deadline-time.monotonic()
+                if wait<=0: break
+                self.connection.settimeout(wait)
+                chunk=self.rfile.read1(min(65536,left))
+                if not chunk: break
+                left-=len(chunk)
+        except OSError: pass
+
     def _body(self):
         """JSON body, bounded BEFORE reading (security program, path 8): a declared length that
         is not a plain non-negative integer is refused with 400, one over MAX_BODY_BYTES with 413,
-        and the connection is closed so the unread bytes are never consumed."""
+        and the unread bytes are only discarded, within bounds (_linger)."""
         lengths=self.headers.get_all('Content-Length') or []
         if len(lengths)>1:
             self.close_connection=True
@@ -200,12 +221,12 @@ class BrowserMemoryAPIHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         path=urlparse(self.path).path
         if not path.startswith('/api/v1/'):
-            # unknown path: answer before reading anything; the unread body is never consumed
-            self.close_connection=True; self._json(404,{'error':'Endpoint not found'}); return
+            # unknown path: answer before reading anything; the body is only discarded (_linger)
+            self._json(404,{'error':'Endpoint not found'}); self._linger(); return
         if not self._require_api_auth():
-            return
+            self._linger(); return
         try: data=self._body()
-        except _BodyRefused as exc: self._json(exc.status,{'error':exc.reason}); return
+        except _BodyRefused as exc: self._json(exc.status,{'error':exc.reason}); self._linger(); return
         except (UnicodeDecodeError,json.JSONDecodeError,RecursionError): self._json(400,{'error':'Invalid JSON body'}); return
         if not isinstance(data,dict): self._json(400,{'error':'JSON body must be an object'}); return
         if path=='/api/v1/propose':
