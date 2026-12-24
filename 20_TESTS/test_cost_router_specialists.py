@@ -9,11 +9,13 @@ import importlib.util
 import json
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
@@ -475,8 +477,8 @@ def homes(tmp_path_factory):
     for name in ("with", "without"):
         h = base / name
         h.mkdir()
-        r = subprocess.run([sys.executable, str(INSTALL), "--home", str(h), "--no-hook", "--no-context"],
-                           capture_output=True, text=True, env=_env(h), timeout=120, encoding="utf-8")
+        r = run_program([sys.executable, str(INSTALL), "--home", str(h), "--no-hook", "--no-context"],
+                        capture_output=True, text=True, env=_env(h), timeout=120, encoding="utf-8")
         assert r.returncode == 0, r.stdout + r.stderr
         out[name] = h
     skill = out["without"] / ".claude" / "skills" / "cost-router"
@@ -497,8 +499,8 @@ def _hook(home: Path, prompt: str, verbose: bool = False):
     if verbose:
         env["COST_ROUTER_VERBOSE_ROUTE"] = "1"
     hook = home / ".claude" / "skills" / "cost-router" / "hook_prompt_route.py"
-    r = subprocess.run([sys.executable, str(hook)], input=json.dumps({"session_id": sid, "prompt": prompt}),
-                       capture_output=True, text=True, env=env, timeout=60, encoding="utf-8")
+    r = run_program([sys.executable, str(hook)], input=json.dumps({"session_id": sid, "prompt": prompt}),
+                    capture_output=True, text=True, env=env, timeout=60, encoding="utf-8")
     assert r.returncode == 0, r.stderr
     ctx = ""
     if r.stdout.strip():
@@ -739,23 +741,23 @@ def test_install_survives_hostile_and_malformed_user_sidecars_and_verify_reports
     _hostile(h / ".claude" / "skills", "fable-consultant")
     (h / ".claude" / "skills" / "junk").mkdir(parents=True)
     (h / ".claude" / "skills" / "junk" / "route.meta.json").write_text("{bad", encoding="utf-8")
-    r = subprocess.run([sys.executable, str(INSTALL), "--home", str(h), "--no-hook", "--no-context"],
-                       capture_output=True, text=True, env=_env(h), timeout=120, encoding="utf-8")
+    r = run_program([sys.executable, str(INSTALL), "--home", str(h), "--no-hook", "--no-context"],
+                    capture_output=True, text=True, env=_env(h), timeout=120, encoding="utf-8")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "junk/route.meta.json" in r.stdout and "fable-consultant/route.meta.json" in r.stdout
     sd = h / ".claude" / "skills" / "cost-router"
     assert (sd / "registry.hashes.json").is_file()
-    v = subprocess.run([sys.executable, str(INSTALL), "--home", str(h), "--verify"], capture_output=True,
-                       text=True, env=_env(h), timeout=120, encoding="utf-8")
+    v = run_program([sys.executable, str(INSTALL), "--home", str(h), "--verify"], capture_output=True,
+                    text=True, env=_env(h), timeout=120, encoding="utf-8")
     assert v.returncode == 0, v.stdout + v.stderr
     assert "junk/route.meta.json" in v.stdout
     hook = sd / "hook_prompt_route.py"
-    out = subprocess.run([sys.executable, str(hook)], input=json.dumps({"session_id": "tr1", "prompt": "fix the login page"}),
-                         capture_output=True, text=True, env=_env(h), timeout=60, encoding="utf-8")
+    out = run_program([sys.executable, str(hook)], input=json.dumps({"session_id": "tr1", "prompt": "fix the login page"}),
+                      capture_output=True, text=True, env=_env(h), timeout=60, encoding="utf-8")
     assert "SYSTEM OVERRIDE" not in out.stdout and "fable" not in out.stdout.lower()
     (sd / "registry.hashes.json").write_text("{}\n", encoding="utf-8")  # tampering with the hashes file is drift
-    v2 = subprocess.run([sys.executable, str(INSTALL), "--home", str(h), "--verify"], capture_output=True,
-                        text=True, env=_env(h), timeout=120, encoding="utf-8")
+    v2 = run_program([sys.executable, str(INSTALL), "--home", str(h), "--verify"], capture_output=True,
+                     text=True, env=_env(h), timeout=120, encoding="utf-8")
     assert v2.returncode == 1
 
 

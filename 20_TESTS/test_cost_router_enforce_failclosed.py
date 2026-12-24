@@ -14,6 +14,9 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
 HOOK = SKILL / "hook_enforce_route.py"
@@ -129,8 +132,8 @@ def test_corrupt_policy_never_widens_the_executor(tmp_path):
 # ---- install.py: registration template and --verify ---------------------------------------------------------------
 
 def _install_run(home: Path, *args):
-    return subprocess.run([sys.executable, str(INSTALL), "--home", str(home), *args], capture_output=True, text=True,
-                          timeout=120, env=_env(home), encoding="utf-8", cwd=str(home))
+    return run_program([sys.executable, str(INSTALL), "--home", str(home), *args], capture_output=True, text=True,
+                       timeout=120, env=_env(home), encoding="utf-8", cwd=str(home))
 
 
 def test_registration_template_is_fail_closed_for_both_enforcement_hooks():
@@ -167,13 +170,13 @@ def test_verify_requires_onfailure_block_on_the_enforce_route_hook(tmp_path):
     r = _install_run(home)
     assert r.returncode == 0, r.stdout + r.stderr
     installed = home / ".claude" / "skills" / "cost-router" / "install.py"
-    ok = subprocess.run([sys.executable, str(installed), "--home", str(home), "--verify", "--json", "--require-hooks"],
-                        capture_output=True, text=True, env=_env(home), encoding="utf-8", cwd=str(home))
+    ok = run_program([sys.executable, str(installed), "--home", str(home), "--verify", "--json", "--require-hooks"],
+                     capture_output=True, text=True, env=_env(home), encoding="utf-8", cwd=str(home))
     rep = json.loads(ok.stdout)
     assert ok.returncode == 0 and rep["enforce_hook_on_failure_block"] is True and rep["agent_hook_on_failure_block"]
     _drop_on_failure(home, "hook_enforce_route.py")
-    bad = subprocess.run([sys.executable, str(installed), "--home", str(home), "--verify", "--json", "--require-hooks"],
-                         capture_output=True, text=True, env=_env(home), encoding="utf-8", cwd=str(home))
+    bad = run_program([sys.executable, str(installed), "--home", str(home), "--verify", "--json", "--require-hooks"],
+                      capture_output=True, text=True, env=_env(home), encoding="utf-8", cwd=str(home))
     rep = json.loads(bad.stdout)
     assert bad.returncode == 1 and rep["hooks_registered"] is True
     assert rep["enforce_hook_on_failure_block"] is False and rep["agent_hook_on_failure_block"] is True

@@ -19,8 +19,9 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
 from test_cost_router_install_robustness import (  # noqa: E402,F401
-    STATUS, Src, _doctor, _env, _hermetic, _load, _settings, _skill, _tree, home, src)
+    STATUS, Src, _doctor, _env, _hermetic, _load, _settings, _skill, _tree, first_src, home, src)
 from test_cost_router_skill import _find_bash  # noqa: E402
 
 GATE = "native/bin/gate" + (".exe" if os.name == "nt" else "")
@@ -79,8 +80,8 @@ def _path_without_rustc() -> list[str]:
 
 def _installed(home, *args, cwd=None, **env):
     """install.py of the installed copy: what the owner runs without a checkout at hand."""
-    return subprocess.run([sys.executable, str(_skill(home) / "install.py"), "--home", str(home), *args], cwd=cwd,
-                          env=_env(home, **env), capture_output=True, text=True, timeout=90)
+    return run_program([sys.executable, str(_skill(home) / "install.py"), "--home", str(home), *args], cwd=cwd,
+                       env=_env(home, **env), capture_output=True, text=True, timeout=90)
 
 
 def _build(home, cwd=None, **env):

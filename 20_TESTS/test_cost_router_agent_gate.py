@@ -12,7 +12,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -25,6 +24,7 @@ AGENT = SKILL / "hook_agent_model.py"
 AGENTS = ROOT / ".claude" / "agents"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_isolation as iso  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 FABLE = "claude-fable-5-2"
 OPUS = "claude-opus-5-9"  # newer than the policy card: only the family name can tell its tier
@@ -61,7 +61,7 @@ def run_hook(env, payload, hook=AGENT, **extra):
         e.pop(k, None)
     e.update(extra)
     data = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
-    return subprocess.run([sys.executable, str(hook)], input=data, capture_output=True, timeout=60, env=e, cwd=str(proj))
+    return run_program([sys.executable, str(hook)], input=data, capture_output=True, timeout=60, env=e, cwd=str(proj))
 
 
 def agent_payload(env, prompt, stype="general-purpose", session=OPUS, **ti):
@@ -1188,7 +1188,7 @@ def test_all_questions_fit_into_the_time_of_the_hook():
 
 def test_words_and_questions_are_read_in_time():
     hook = _hook_module()
-    from brief_kind import _read
+    from brief_kind import read_brief
     from brief_orders import looks_for_weaknesses
     from route import _load_router, policy_path
     mod = _load_router()
@@ -1206,8 +1206,8 @@ def test_words_and_questions_are_read_in_time():
                  "add a x to the a ", "hide a ", "combine a ", "set a ", "create a x ", "here is my a ", "1. ", "jobul a si ", "(drop it) ",
                  "drop now ", "sterge din nou ", "about a and b ", "it created ", "would you mind "):
         brief = {"prompt": text * (100_000 // len(text))}
-        for work in (lambda: looks_for_weaknesses(ROOT, brief["prompt"]), lambda: _read.__wrapped__(mod, "", brief["prompt"]),
-                     lambda: hook._is_no_look_up(policy, Reader, risky, brief, [brief["prompt"]]),
+        for work in (lambda: looks_for_weaknesses(ROOT, brief["prompt"]), lambda: read_brief(Reader, brief),
+                     lambda: hook._is_no_look_up(policy, Reader, risky, brief, [brief["prompt"]]),  # that reading is kept
                      lambda: re.search(hook._ORDERS_CHECK, mod.fold_text(brief["prompt"]))):
             start = time.process_time()
             work()

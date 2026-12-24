@@ -7,11 +7,13 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
@@ -42,8 +44,8 @@ def home(tmp_path):
 def _hook(name: str, home: Path, payload: dict, **extra: str) -> str:
     env = {k: v for k, v in os.environ.items() if not k.startswith("COST_ROUTER")}
     env.update({"HOME": str(home), "USERPROFILE": str(home), "CLAUDE_PROJECT_DIR": str(ROOT)}, **extra)
-    r = subprocess.run([sys.executable, str(SKILL / f"hook_{name}.py")], input=json.dumps({"session_id": SID, **payload}),
-                       capture_output=True, text=True, encoding="utf-8", timeout=60, env=env)
+    r = run_program([sys.executable, str(SKILL / f"hook_{name}.py")], input=json.dumps({"session_id": SID, **payload}),
+                    capture_output=True, text=True, encoding="utf-8", timeout=60, env=env)
     assert r.returncode == 0, r.stderr
     return r.stdout
 

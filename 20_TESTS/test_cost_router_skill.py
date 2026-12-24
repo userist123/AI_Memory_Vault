@@ -11,6 +11,9 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
 HOOK = SKILL / "hook_prompt_route.py"
@@ -237,11 +240,11 @@ def test_hook_reminds_the_reply_language_from_user_settings(tmp_path, monkeypatc
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(json.dumps({"language": "Romanian"}), encoding="utf-8")
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home))
-    r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"prompt": "find which files import memory_controller and list them"}),
-                       capture_output=True, text=True, timeout=60, env=env)
+    r = run_program([sys.executable, str(HOOK)], input=json.dumps({"prompt": "find which files import memory_controller and list them"}),
+                    capture_output=True, text=True, timeout=60, env=env)
     ctx = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
     assert "Write to the owner in Romanian" in ctx and "commit messages" in ctx and len(ctx) <= 1000
     (home / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
-    r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"prompt": "find which files import memory_controller and list them"}),
-                       capture_output=True, text=True, timeout=60, env=env)
+    r = run_program([sys.executable, str(HOOK)], input=json.dumps({"prompt": "find which files import memory_controller and list them"}),
+                    capture_output=True, text=True, timeout=60, env=env)
     assert "Write to the owner" not in r.stdout

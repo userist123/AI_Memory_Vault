@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_isolation as iso  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 transcript_usage = None  # bound per test by the autouse fixture below
 
@@ -44,8 +45,8 @@ def run(hook, payload, home: Path, args=(), env_extra=None):
     env.pop("COST_ROUTER_ENFORCE", None)
     env.update(env_extra or {})
     stdin = payload if isinstance(payload, str) else json.dumps(payload)
-    return subprocess.run([sys.executable, str(hook), *args], input=stdin, capture_output=True, text=True,
-                          timeout=60, env=env, encoding="utf-8")
+    return run_program([sys.executable, str(hook), *args], input=stdin, capture_output=True, text=True,
+                       timeout=60, env=env, encoding="utf-8")
 
 
 def state_dir(home: Path) -> Path:
@@ -437,8 +438,8 @@ def run_in_vault(hook, payload, home: Path, proj: Path, status="ROUTED", **extra
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home), CLAUDE_PROJECT_DIR=str(proj),
                FAKE_ROUTE_STATUS=status, FAKE_ROUTE_DIR=str(home), **extra)
     env.pop("COST_ROUTER_ENFORCE", None)
-    return subprocess.run([sys.executable, str(hook)], input=json.dumps(payload), capture_output=True, text=True,
-                          timeout=60, env=env, encoding="utf-8")
+    return run_program([sys.executable, str(hook)], input=json.dumps(payload), capture_output=True, text=True,
+                       timeout=60, env=env, encoding="utf-8")
 
 
 def router_calls(home: Path) -> int:
@@ -869,8 +870,8 @@ def test_cost_router_off_makes_every_hook_inert(tmp_path, hook):
     before = sorted(p.name for p in (tmp_path).rglob("*") if p.is_file())
     env = dict(os.environ, HOME=str(tmp_path), USERPROFILE=str(tmp_path), APPDATA=str(tmp_path), COST_ROUTER_OFF="1")
     env.pop("CLAUDE_PROJECT_DIR", None)
-    r = subprocess.run([sys.executable, str(SKILL / hook)], input=json.dumps(OFF_PAYLOADS[hook]), capture_output=True,
-                       text=True, timeout=60, env=env, encoding="utf-8")
+    r = run_program([sys.executable, str(SKILL / hook)], input=json.dumps(OFF_PAYLOADS[hook]), capture_output=True,
+                    text=True, timeout=60, env=env, encoding="utf-8")
     assert r.returncode == 0 and r.stdout == ""
     assert sorted(p.name for p in tmp_path.rglob("*") if p.is_file()) == before  # no state file created or changed
 

@@ -3,13 +3,15 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
@@ -26,8 +28,8 @@ def _run(args, stdin=None, home: Path | None = None, extra_env=None):
         env["USERPROFILE"] = str(home)
     env.pop("COST_ROUTER_OLLAMA_ENDPOINT", None)
     env.update(extra_env or {})
-    return subprocess.run([sys.executable, *map(str, args)], input=stdin, capture_output=True,
-                          text=True, timeout=60, env=env)
+    return run_program([sys.executable, *map(str, args)], input=stdin, capture_output=True,
+                       text=True, timeout=60, env=env)
 
 
 def _agent(tool_input: dict, home: Path, tool_name: str = "Agent"):

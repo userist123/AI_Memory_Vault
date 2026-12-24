@@ -6,6 +6,7 @@ checks -> fetch_verified of the pinned commit -> the installed `install.py --sel
 """
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import os
@@ -19,6 +20,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_signing as sg  # noqa: E402
+from cost_router_start import run as run_program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
@@ -51,10 +53,9 @@ RS = sg.load_sig("rs_follow")
 
 class World:
     def __init__(self, tmp: Path, installed_seq: int = 1):
-        self.tmp = tmp
-        self.origin = tmp / "origin"
-        self.home = tmp / "home"
+        self.tmp, self.origin, self.home = tmp, tmp / "origin", tmp / "home"
         self.n = 0
+        self.t = 1_000_000.0
         for rel in FILES:
             src, dst = ROOT / rel, self.origin / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -73,14 +74,24 @@ class World:
         self.git(*GIT, "commit", "-q", "-m", "v1")
         self.v1 = self.git("rev-parse", "HEAD")
         self.write_pin(self.v1, installed_seq)
-        pin = tmp / "pin1.json"
+        self.install()
+
+    def copy(self, tmp: Path) -> "World":
+        """A world like this one in another place. Its repository is copied: to build one takes far longer."""
+        other = copy.copy(self)
+        other.tmp, other.origin, other.home = tmp, tmp / "origin", tmp / "home"
+        shutil.copytree(self.origin, other.origin, symlinks=True)
+        other.install()
+        return other
+
+    def install(self):
+        pin = self.tmp / "pin1.json"
         pin.write_bytes((self.origin / PIN_REL).read_bytes())
-        r = subprocess.run([sys.executable, str(INSTALL), "--home", str(self.home), "--release-pin", str(pin),
-                            "--source-ref", self.v1], env=self.env(), capture_output=True, text=True, timeout=90)
+        r = run_program([sys.executable, str(INSTALL), "--home", str(self.home), "--release-pin", str(pin),
+                         "--source-ref", self.v1], env=self.env(), capture_output=True, text=True, timeout=90)
         assert r.returncode == 0, r.stderr
-        self.t = 1_000_000.0
         # signed release gate: a throwaway key, outside the origin clone and the skills tree, anchored in the home
-        self.key, pub = sg.make_key(tmp / "keys")
+        self.key, pub = sg.make_key(self.tmp / "keys")
         sg.write_anchor(self.home, sg.anchor_line(pub))
 
     def env(self):
@@ -149,9 +160,14 @@ class World:
         return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
+@pytest.fixture(scope="session")
+def first_world(tmp_path_factory):
+    return World(tmp_path_factory.mktemp("first_world"))
+
+
 @pytest.fixture()
-def w(tmp_path):
-    return World(tmp_path)
+def w(tmp_path, first_world):
+    return first_world.copy(tmp_path)
 
 
 # ---- A: follow main -----------------------------------------------------------------------------------------------

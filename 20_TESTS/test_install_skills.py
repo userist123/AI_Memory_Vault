@@ -16,6 +16,9 @@ from pathlib import Path
 import pytest
 import yaml
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "30_SCRIPTS" / "skills"))
 import install_skills as ins  # noqa: E402
@@ -91,8 +94,8 @@ def test_apply_needs_the_name_of_a_program(run):
 
 def test_without_git_history_it_says_so_and_writes_nothing(tmp_path):
     env = {**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "GIT_DIR": str(tmp_path / "none")}
-    done = subprocess.run([sys.executable, str(ROOT / "30_SCRIPTS/skills/install_skills.py"), "codex", "--apply"],
-                          capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    done = run_program([sys.executable, str(ROOT / "30_SCRIPTS/skills/install_skills.py"), "codex", "--apply"],
+                       capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     assert done.returncode == 2 and done.stdout.startswith("install_skills: ")
     assert "Traceback" not in done.stderr and _state(tmp_path) == {}
 
@@ -260,8 +263,8 @@ def test_a_romanian_home_folder_works_when_the_output_is_redirected_on_windows(t
     home = tmp_path / "\u0218tefan B\u0103lan"
     home.mkdir()
     env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "PYTHONIOENCODING": codepage}
-    done = subprocess.run([sys.executable, str(ROOT / "30_SCRIPTS/skills/install_skills.py"), "codex"],
-                          capture_output=True, env=env, timeout=60)
+    done = run_program([sys.executable, str(ROOT / "30_SCRIPTS/skills/install_skills.py"), "codex"],
+                       capture_output=True, env=env, timeout=60)
     assert done.returncode == 0, done.stdout + done.stderr
     assert str(ins.folder_of("codex").relative_to(Path.home())) in done.stdout.decode("utf-8")
     assert "\u0218tefan B\u0103lan" in done.stdout.decode("utf-8")

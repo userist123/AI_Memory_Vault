@@ -14,6 +14,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
 INSTALL = SKILL / "install.py"
@@ -32,8 +35,8 @@ def _env(home: Path, **extra) -> dict:
 
 
 def _run(script: Path, args=(), stdin: str = "", home: Path | None = None, cwd: Path | None = None, **extra):
-    return subprocess.run([sys.executable, str(script), *args], input=stdin, capture_output=True, text=True,
-                          timeout=60, env=_env(home, **extra), cwd=str(cwd) if cwd else None, encoding="utf-8")
+    return run_program([sys.executable, str(script), *args], input=stdin, capture_output=True, text=True,
+                       timeout=60, env=_env(home, **extra), cwd=str(cwd) if cwd else None, encoding="utf-8")
 
 
 def _install(home: Path, *args):

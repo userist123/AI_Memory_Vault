@@ -17,6 +17,9 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cost_router_start import run as run_program  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / ".claude" / "skills" / "cost-router"
 INSTALL = SKILL / "install.py"
@@ -51,8 +54,8 @@ def _env(home: Path) -> dict:
 
 
 def _installer(home: Path, *extra: str, check: bool = True):
-    r = subprocess.run([sys.executable, str(INSTALL), "--home", str(home), *extra], env=_env(home),
-                       capture_output=True, text=True, timeout=90)
+    r = run_program([sys.executable, str(INSTALL), "--home", str(home), *extra], env=_env(home),
+                    capture_output=True, text=True, timeout=90)
     if check:
         assert r.returncode == 0, r.stdout + r.stderr
     return r
@@ -116,6 +119,19 @@ class Env:
         self.home = tmp_path / "home"
         self.pinfile = tmp_path / "pin.json"
 
+    def copy(self, tmp_path: Path) -> "Env":
+        """The same repositories in another place: that takes a fraction of the time to build them."""
+        e = copy.copy(self)
+        e.tmp, e.pin_dict = tmp_path, copy.deepcopy(self.pin_dict)
+        for name in ("work", "bare", "pinfile", "home"):
+            old = getattr(self, name)
+            setattr(e, name, tmp_path / old.name)
+            if old.is_dir():
+                shutil.copytree(old, tmp_path / old.name, symlinks=True)
+            elif old.exists():
+                shutil.copy2(old, tmp_path / old.name)
+        return e
+
     def commit_all(self, msg: str = "v1") -> str:
         _g(self.work, "add", "-A")
         _g(self.work, "commit", "-q", "-m", msg)
@@ -147,13 +163,18 @@ class Env:
         return mod.update(self.home, now=now, url=self.bare.as_uri())
 
 
-@pytest.fixture()
-def env(tmp_path):
-    e = Env(tmp_path)
-    c1 = e.commit_all()
+@pytest.fixture(scope="session")
+def first_env(tmp_path_factory):
+    e = Env(tmp_path_factory.mktemp("first_env"))
+    e.c1 = e.commit_all()
     e.publish()
-    e.c1 = c1
-    e.pin_dict = e.pin(c1)
+    e.pin_dict = e.pin(e.c1)
+    return e
+
+
+@pytest.fixture()
+def env(tmp_path, first_env):
+    e = first_env.copy(tmp_path)
     e.install()
     return e
 
@@ -180,15 +201,15 @@ def test_happy_path_installs_the_pinned_bytes_and_keeps_the_trusted_pin(env):
     assert (skill / "VERSION").read_text(encoding="utf-8").splitlines()[0] == env.c1
     # verify against the pinned release's own checkout (the real repo carries a different, real release pin)
     work_install = env.work / ".claude" / "skills" / "cost-router" / "install.py"
-    r = subprocess.run([sys.executable, str(work_install), "--home", str(env.home), "--verify"], env=_env(env.home),
-                       capture_output=True, text=True, timeout=90)
+    r = run_program([sys.executable, str(work_install), "--home", str(env.home), "--verify"], env=_env(env.home),
+                    capture_output=True, text=True, timeout=90)
     assert r.returncode == 0, r.stdout + r.stderr
 
 
 def test_generator_cli_writes_a_pin_that_loads(env, tmp_path):
     out = tmp_path / "cli-pin.json"
-    r = subprocess.run([sys.executable, str(SKILL / "lib" / "release_pin.py"), "generate", "--repo", str(env.work),
-                        "--commit", env.c1, "--seq", "3", "--out", str(out)], capture_output=True, text=True)
+    r = run_program([sys.executable, str(SKILL / "lib" / "release_pin.py"), "generate", "--repo", str(env.work),
+                     "--commit", env.c1, "--seq", "3", "--out", str(out)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     pin = env.rp.load_pin(out)
     assert pin["seq"] == 3 and pin["commit"] == env.c1 and PIN_PATH not in pin["files"]
@@ -619,8 +640,8 @@ def test_safe_rel_rejects_trailing_dot_space_and_ads(bad):
 
 def _work_installer(env, home: Path, *extra: str):
     work_install = env.work / ".claude" / "skills" / "cost-router" / "install.py"
-    return subprocess.run([sys.executable, str(work_install), "--home", str(home), "--no-hook", "--no-context", *extra],
-                          env=_env(home), capture_output=True, text=True, timeout=90)
+    return run_program([sys.executable, str(work_install), "--home", str(home), "--no-hook", "--no-context", *extra],
+                       env=_env(home), capture_output=True, text=True, timeout=90)
 
 
 def test_documented_release_procedure_keeps_the_hook_active(tmp_path):

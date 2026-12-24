@@ -23,7 +23,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cost_router_signing as sg  # noqa: E402
-from test_cost_router_follow_main import GIT, ROOT, SKILL, World  # noqa: E402
+from test_cost_router_follow_main import GIT, ROOT, SKILL, World, first_world  # noqa: E402,F401
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is needed")
 
@@ -474,8 +474,8 @@ def test_cli_verify_is_the_self_check(u):
 # ---- end to end through the hook (installer, fetch_verified, skill sync) ------------------------------------------
 
 @pytest.fixture()
-def w(tmp_path):
-    return World(tmp_path)
+def w(tmp_path, first_world):  # noqa: F811
+    return first_world.copy(tmp_path)
 
 
 def _log(w: World) -> str:
