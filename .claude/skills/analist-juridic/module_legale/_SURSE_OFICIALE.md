@@ -1,15 +1,12 @@
 # Surse oficiale și fapte de procedură verificate (21.11.2026)
 
-Copii locale cu manifest (captura_act.py v2): `D:\w\System_Prompts\Module_Legale\surse\coduri_20261121\`.
+Capturi făcute cu `captura_act.py`; copiile stau în dosarul de lucru al proprietarului. Înainte de citare se redeschide textul.
 | Act | URL | Captură (UTC) | Ultima modificare încorporată | SHA-256 (.txt) |
 |---|---|---|---|---|
 | Codul de procedură penală (L. 135/2010) | https://legislatie.just.ro/Public/DetaliiDocument/120611 | 2026-11-21T11:41:05Z | 2026-06-13 | 469958741088d23f0047799ee91489404f3c96957f149c7dbaf5be212b81dc88 |
 | Constituția României (republicată 2003) | https://legislatie.just.ro/Public/DetaliiDocument/47355 | 2026-11-21T11:41:10Z | (fără note de modificare) | 5ff10fefea1ac2f389e9cf1c296de27c8bfeba8cf4f74f12edc13089efac210a |
 | Legea 24/2000 (republicată) | https://legislatie.just.ro/Public/DetaliiDocument/21698 | 2026-11-21T11:41:15Z | 2022-12-15 | 6e06763c2eaf0bc10bdc43f52a9a17f34763551fbeea965030ee9c348453ae59 |
 | Codul de procedură civilă (L. 134/2010, rep.) | https://legislatie.just.ro/Public/DetaliiDocument/140271 | 2026-11-21T11:41:19Z | 2025-12-14 | 78b3485d70ec2f23a2937c80de1e0683be586d698adb00c1c6219d50e4e80ebf |
-
-Toate articolele din tabelul de mai jos se extrag unic cu `articol.py` din aceste copii (testat 21.11.2026).
-Copia anterioară, fără manifest, din `surse_skill_20261121\` e păstrată doar ca istoric.
 
 ## Ce s-a verificat pe text
 | Regula | Temei | Stare |

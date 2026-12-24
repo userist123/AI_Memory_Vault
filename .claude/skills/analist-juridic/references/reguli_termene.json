@@ -1,0 +1,42 @@
+{
+  "procedural": {
+    "articol": "art. 181-182",
+    "act": "Codul de procedură civilă",
+    "url": "https://legislatie.just.ro/Public/DetaliiDocument/140271",
+    "accesat_utc": "2026-12-24T00:59:01Z",
+    "sha256_12": "4e5edaac239f",
+    "citat": "când termenul se socotește pe zile, nu intră în calcul ziua de la care începe să curgă termenul, nici ziua când acesta se împlinește; […] când termenul se socotește pe săptămâni, luni sau ani, el se împlinește în ziua corespunzătoare din ultima săptămână ori lună sau din ultimul an. Dacă ultima lună nu are zi corespunzătoare celei în care termenul a început să curgă, termenul se împlinește în ultima zi a acestei luni. […] Când ultima zi a unui termen cade într-o zi nelucrătoare, termenul se prelungește până în prima zi lucrătoare care urmează."
+  },
+  "penal": {
+    "articol": "art. 269 alin. (2)-(4)",
+    "act": "Codul de procedură penală",
+    "url": "https://legislatie.just.ro/Public/DetaliiDocument/120611",
+    "accesat_utc": null,
+    "sha256_12": null,
+    "citat": null
+  },
+  "civil": {
+    "articol": "art. 2.551-2.554",
+    "act": "Codul civil",
+    "url": "https://legislatie.just.ro/Public/DetaliiDocument/109884",
+    "accesat_utc": "2026-12-24T01:11:04Z",
+    "sha256_12": "fdb5259a8aef",
+    "citat": "Când termenul este stabilit pe săptămâni, luni sau ani, el se împlinește în ziua corespunzătoare din ultima săptămână ori lună sau din ultimul an. […] Dacă ultima lună nu are o zi corespunzătoare celei în care termenul a început să curgă, termenul se împlinește în ultima zi a acestei luni. […] Când termenul se stabilește pe zile, nu se ia în calcul prima și ultima zi a termenului. […] Dacă ultima zi a termenului este o zi nelucrătoare, termenul se consideră împlinit la sfârșitul primei zile lucrătoare care îi urmează."
+  },
+  "ue": {
+    "articol": "art. 3",
+    "act": "Regulamentul (CEE, Euratom) nr. 1182/71",
+    "url": "https://publications.europa.eu/resource/celex/31971R1182",
+    "accesat_utc": "2026-12-24T01:26:42Z",
+    "sha256_12": "09bedd5fb3b5",
+    "citat": "ziua în cursul căreia a avut loc acest eveniment sau se realizează acest act nu este luată în calculul termenului. […] Termenele includ zilele de sărbători legale, duminicile și sâmbetele, cu excepția cazului în care acestea sunt excluse în mod expres sau dacă termenele sunt exprimate în zile lucrătoare. […] Dacă ultima zi a unui termen exprimat altfel decât în ore este o zi de sărbătoare legală, o duminică sau o sâmbătă, termenul se încheie la expirarea ultimei ore a următoarei zile lucrătoare. […] Orice termen de două zile sau mai mult include cel puțin două zile lucrătoare."
+  },
+  "sarbatori": {
+    "articol": "art. 139",
+    "act": "Codul muncii",
+    "url": "https://legislatie.just.ro/Public/DetaliiDocument/128647",
+    "accesat_utc": "2026-12-24T00:54:50Z",
+    "sha256_12": "6fcac515952f",
+    "citat": "Zilele de sărbătoare legală în care nu se lucrează sunt: 1 și 2 ianuarie; 6 ianuarie - Botezul Domnului - Boboteaza; 7 ianuarie - Soborul Sfântului Proroc Ioan Botezătorul; 24 ianuarie – Ziua Unirii Principatelor Române; Vinerea Mare, ultima zi de vineri înaintea Paștelui; prima și a doua zi de Paști; 1 mai; 1 iunie; prima și a doua zi de Rusalii; Adormirea Maicii Domnului; 30 noiembrie - Sfântul Apostol Andrei, cel Întâi chemat, Ocrotitorul României; 1 decembrie; prima și a doua zi de Crăciun;"
+  }
+}

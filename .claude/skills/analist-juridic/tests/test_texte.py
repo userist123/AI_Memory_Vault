@@ -1,0 +1,334 @@
+"""Offline tests: articol.py (roman, paragraphs, notes, truncation) and verifica_memo.py (v3 checks, --chat)."""
+import hashlib, json, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+SCR = Path(__file__).resolve().parent.parent / "scripts"
+sys.path.insert(0, str(SCR))
+import articol  # noqa: E402
+
+N = "\xa0"
+ACT = f"""LEGE nr. 9 din 2020
+ {N}+{N}
+Articolul 5
+Contestația
+(1)
+Termenul este de 45 de zile, conform dispozițiilor
+art. 2 alin. (1)
+,
+(2)
+ și
+(3)
+ din lege, astfel:
+a)
+de la comunicare;
+{N}...{N}
+b)
+de la publicare.
+{N}...{N}
+ Notă
+...
+Decizie de admitere:
+RIL nr. 8/2024
+, publicată în Monitorul Oficial nr. 573 din 19 iunie 2024:
+Termenul curge din ziua următoare.
+(2)
+Cererea se depune la instanță.
+(2^1)
+Cererea se scutește de taxă.
+(3)
+Hotărârea este definitivă.
+ (la 04-02-2016,
+ Alin. (3) al art. 5 a fost modificat de
+Articolul II
+ și
+III din LEGEA nr. 201 din 5 iulie 2023
+ )
+ {N}+{N}
+Capitolul II
+Procedura
+ {N}+{N}
+Articolul 6
+Cererea se face în scris, potrivit prevederilor din
+Capitolul II
+ și ale
+Titlul I
+, fără taxă.
+ {N}+{N}
+Articolul II
+Prezenta lege intră în vigoare la 3 zile.
+"""
+CJ = "HOTĂRÂREA CURȚII\n" + "\n".join(
+    f"{i}\nConsiderentul numărul {i} al Curții.\nA doua frază." for i in range(1, 30)) + "\n"
+
+
+def run(script, *args):
+    # No -X utf8 on purpose: the console may be cp1252.
+    return subprocess.run([sys.executable, "-I", "-B", str(SCR / script), *map(str, args)],
+                          capture_output=True, text=True, encoding="utf-8")
+
+
+class Baza(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = Path(d.name)
+        self.act = self.fisier("act.txt", ACT)
+        self.cj = self.fisier("cj.txt", CJ)
+
+    def fisier(self, nume, t):
+        p = self.dir / nume
+        p.write_bytes(t.encode("utf-8"))
+        return p
+
+
+class TestArticolV3(Baza):
+    def test_truncation_is_loud(self):
+        r = run("articol.py", self.act, "5", "--caractere", "50")
+        self.assertEqual(r.returncode, 5)
+        total = len(articol.extrage(ACT, articol.aparitii(ACT, "5")[0]))
+        self.assertIn(f"[TRUNCHIAT: mai sunt {total - 50} caractere; rulează cu --caractere {total}]", r.stderr)
+        r = run("articol.py", self.act, "5", "--caractere", total)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        lung = self.fisier("lung.txt", "Articolul 1\n" + "Text lung. " * 3000)
+        self.assertEqual(run("articol.py", lung, "1").returncode, 0)  # 33000 characters, over the old limit
+
+    def test_stops_at_chapter_not_at_reference(self):
+        r = run("articol.py", self.act, "5")
+        self.assertIn("definitivă", r.stdout)
+        self.assertIn("RIL nr. 8/2024", r.stdout)
+        self.assertNotIn("Procedura", r.stdout)
+        self.assertNotIn("Capitolul", r.stdout)
+        self.assertIn("fără taxă", run("articol.py", self.act, "6").stdout)
+
+    def test_thousands_separator_is_optional(self):
+        # Codul civil prints "Articolul 2.551"; asking for 2551 answered "NEGĂSIT" on 24.12.2026
+        t = "Articolul 2.551\nRegulile aplicabile\nText.\nArticolul 2.552\nAlt text.\nArticolul 1551\nFără punct.\n"
+        for nr in ("2551", "2.551"):
+            self.assertEqual([t[p:p + 15] for p in articol.aparitii(t, nr)], ["Articolul 2.551"])
+        self.assertEqual(len(articol.aparitii(t, "1.551")), 1)
+        self.assertEqual(articol.aparitii(t, "255"), [])
+
+    def test_roman_article(self):
+        for nr in ("II", "ii"):
+            r = run("articol.py", self.act, nr)
+            self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertIn("intră în vigoare la 3 zile", r.stdout)
+
+    def test_alineat(self):
+        r = run("articol.py", self.act, "5", "--alineat", "1")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        for bun in ("45 de zile", "de la comunicare", "de la publicare", "din lege, astfel"):
+            self.assertIn(bun, r.stdout)
+        self.assertNotIn("Cererea se depune", r.stdout)
+        r = run("articol.py", self.act, "5", "--alineat", "2")
+        self.assertIn("se depune la instanță", r.stdout)
+        self.assertNotIn("scutește", r.stdout)
+        self.assertIn("scutește", run("articol.py", self.act, "5", "--alineat", "2^1").stdout)
+        r = run("articol.py", self.act, "5", "--alineat", "9")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("NEGĂSIT", r.stdout)
+
+    def test_note(self):
+        r = run("articol.py", self.act, "5", "--note")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("RIL nr. 8/2024", r.stdout)
+        self.assertIn("ziua următoare", r.stdout)
+        self.assertNotIn("se depune", r.stdout)
+        r = run("articol.py", self.act, "6", "--note")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("fără note de jurisprudență în forma consolidată", r.stdout)
+        self.assertIn("nu dovedește", r.stdout)
+
+    def test_paragraph(self):
+        r = run("articol.py", self.cj, "--paragraf", "2")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("numărul 2 al", r.stdout)
+        self.assertIn("A doua frază", r.stdout)
+        self.assertNotIn("numărul 3", r.stdout)
+        self.assertIn("numărul 29", run("articol.py", self.cj, "--paragraf", "29").stdout)
+        self.assertEqual(run("articol.py", self.cj, "--paragraf", "77").returncode, 1)
+        legat = self.fisier("l.txt", CJ.replace("numărul 2 al Curții.", "numărul 2 (Hotărârea X, punctul\xa0\n3\n și "
+                                               "jurisprudența citată), final."))
+        r = run("articol.py", legat, "--paragraf", "2")  # a link to point 3 must not cut point 2 short
+        self.assertIn("final", r.stdout)
+        self.assertIn("A doua frază", r.stdout)
+        self.assertEqual(run("articol.py", legat, "--paragraf", "3").returncode, 0)
+        dublu = self.fisier("d.txt", CJ + "2\nAlt text.\n")
+        self.assertEqual(run("articol.py", dublu, "--paragraf", "2").returncode, 3)
+        self.assertEqual(run("articol.py", self.cj).returncode, 2)
+
+    def test_article_list_parser(self):
+        a = articol.numeste_articol
+        self.assertFalse(a("art. 268 alin. (1)", "26"))
+        for t in ("dispozițiilor art. 266-269 din", "art. 266–269", "art. 268 alin. (1) și art. 270",
+                  "art. 5, 268 și 270", "art. 5 alin. (1) lit. a) și b), art. 268",
+                  "art. 5 alin. (2) și (3) și 268 din", "articolul 268", "articolelor 260 şi 268", "art.268",
+                  "art. 7 lit. c), 268", "art. 266 alin. (1)-269",
+                  "art. 5 alin. 1 și 268", "Art. 7 si 268", "art. 5 teza a doua și 268", "art. 5, precum și 268"):
+            self.assertTrue(a(t, "268"), t)
+        for t in ("art. 2681", "art. 1.268", "art. 5 pct. 268", "Legea nr. 268/2003", "art. 26 și 8", "art. 268^1",
+                  "art. 5 din Legea nr. 53/2003 și 268"):
+            self.assertFalse(a(t, "268"), t)
+        self.assertTrue(a("art. 1.349", "1349"))
+        self.assertTrue(a("art. 268^1 și 7", "268^1"))
+        self.assertTrue(a("art. II din", "II"))
+
+
+MEMO = """# Memo
+## Răspuns scurt
+Termenul este de 45 de zile [C1] (grad A).
+## Registrul de citări
+| C# | Act | Articol | Fișier local | URL |
+|---|---|---|---|---|
+| C1 | L9 | {art} | `act.txt` | u |
+| C2 | CJ | {pct} | `cj.txt` | u |
+| C3 | L9 | II | `act.txt` | u |
+## Analiză
+{analiza}
+## Cel mai puternic argument contrar
+{contra}
+## Procedură și termene
+{proc}
+## Probe și costuri
+{probe}
+## Concluzii
+| # | Concluzie | Grad | Temei |
+|---|---|---|---|
+| 1 | Termen 45 de zile | A | [C1] |
+{concl}
+"""
+BUN = dict(art="5 alin. (1)", pct="pct. 2", analiza="Textul spune „Termenul este de 45 de zile” [C1].",
+           contra="Împotriva #1: termenul ar curge de la publicare [C1].", proc="Ultima zi este 8 februarie 2027 [T].",
+           probe="Dovada comunicării.", concl="")
+
+
+class TestMemoV3(Baza):
+    def memo(self, **kw):
+        t = MEMO.format(**{**BUN, **kw})
+        return run("verifica_memo.py", self.fisier("memo.md", t))
+
+    def bun(self, **kw):
+        r = self.memo(**kw)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def rau(self, mesaj, **kw):
+        r = self.memo(**kw)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(mesaj, r.stdout)
+
+    def test_good(self):
+        self.bun()
+        self.bun(analiza="Curtea: „Considerentul numărul 2 al Curții” [C2]; „intră în vigoare la 3 zile” [C3].")
+        self.bun(art="5 alin. (1)-(3)", analiza="„Cererea se depune la instanță” [C1].")
+
+    def test_quote_must_be_in_paragraph(self):
+        self.rau("nu se regăsește literal", analiza="„Cererea se depune la instanță” [C1].")
+        self.rau("nu se regăsește literal", analiza="„Considerentul numărul 3 al Curții” [C2].")
+
+    def test_paragraph_missing_in_article(self):
+        self.rau("alin. (9)", art="5 alin. (9)")
+        self.rau("77", pct="pct. 77")
+
+    def test_uncited_norm_forms(self):
+        for f in ("Se aplică lit. b) din text.", "Vezi pct. 4 din anexă.", "Dobânda este de 5% pe an.",
+                  "Dobânda este de 5,5 % pe an.", "Potrivit art. II se amână.", "Conform par. 12 este permis."):
+            self.rau("fără trimitere [Cn]", analiza=f)
+
+    def test_sections_required_and_non_empty(self):
+        for camp, titlu in (("contra", "Cel mai puternic argument contrar"), ("proc", "Procedură și termene"),
+                            ("probe", "Probe și costuri")):
+            for gol in ("", "[de completat]", "| Pas | Termen |\n|---|---|\n| | |", "-"):
+                self.rau(titlu, **{camp: gol})
+        t = MEMO.format(**BUN).replace("## Probe și costuri", "## Altceva")
+        self.assertEqual(run("verifica_memo.py", self.fisier("m.md", t)).returncode, 1)
+
+    def test_contrary_argument_names_each_a_b_conclusion(self):
+        self.rau("#1", contra="Termenul ar curge altfel.")
+        self.rau("#1", contra="Împotriva #11: altfel.")
+        self.rau("#2", concl="| 2 | Se poate contesta | B | [C1] |")
+        self.bun(concl="| 2 | Discutabil | C | [C1] |")
+        self.rau("fără temei", concl="| #2 | Se poate contesta | B | - |")
+
+    def test_dates_need_c_or_t(self):
+        for d in ("8 februarie 2027", "08.02.2027", "2027-02-08", "8 februarie"):
+            self.rau("dată", proc=f"Ultima zi este {d}.")
+            self.rau("dată", proc=f"### Contestație\nUltima zi este {d}.")
+            self.bun(proc=f"Ultima zi este {d} [C1].")
+
+    def test_graded_sentence_without_citation(self):
+        self.rau("grad", analiza="Contestația este admisibilă (grad B).")
+
+
+URL = "https://legislatie.just.ro/Public/DetaliiDocument/9"
+CHAT = """**Răspuns:** Da, poți contesta decizia.
+**Fă acum:** Scrie contestația și păstrează plicul.
+**Până când și unde:** 45 de zile, la instanță.
+**Temei:** art. 5 alin. (1) din Legea 9/2020, „Termenul este de 45 de zile”: {url}
+**Ce poate schimba răspunsul:** Data comunicării.
+**Neverificat:** art. 77 din altă lege.
+"""
+
+
+class TestChat(Baza):
+    def setUp(self):
+        super().setUp()
+        self.man = self.dir / "act.manifest.json"
+        self.pune()
+
+    def pune(self, **kw):
+        m = {"url": URL, "fisier_txt": "act.txt", "sha256_txt": hashlib.sha256(self.act.read_bytes()).hexdigest(),
+             "test_sanatate": "OK", **kw}
+        self.man.write_text(json.dumps(m), encoding="utf-8")
+
+    def chat(self, t):
+        return run("verifica_memo.py", self.fisier("r.md", t.replace("{url}", URL)), "--chat", "--surse", self.dir)
+
+    def rau(self, mesaj, t):
+        r = self.chat(t)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(mesaj, r.stdout)
+
+    def test_good(self):
+        r = self.chat(CHAT)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.chat(CHAT.replace("*", "")).returncode, 0)
+
+    def test_labels(self):
+        self.rau("Fă acum:", CHAT.replace("**Fă acum:**", "Apoi"))
+        self.rau("Neverificat:", CHAT.replace("art. 77 din altă lege.", ""))
+        self.rau("Răspuns:", CHAT + "Răspuns: încă o dată\n")
+
+    def test_length(self):
+        self.rau("15", CHAT + "rând\n" * 10)
+        self.assertEqual(self.chat(CHAT.replace("\n", "\n\n") + "rând\n" * 9).returncode, 0)
+
+    def test_quote(self):
+        self.rau("nu apare literal", CHAT.replace("45 de zile”", "90 de zile”"))
+        self.rau("nu apare literal", CHAT.replace("Da, poți", "„Se poate contesta oricând”, poți"))
+        self.rau("ghilimele", CHAT.replace("45 de zile”", "45 de zile"))
+
+    def test_links(self):
+        for u in (URL + "1", URL.replace("https", "http"), "https://evil.example/"):
+            self.rau("link", CHAT.replace("{url}", u))
+
+    def test_article_numbers(self):
+        self.rau("art. 26", CHAT.replace("Da, poți", "Conform art. 26, poți"))
+        self.rau("art. 7", CHAT.replace("Data comunicării", "Se aplică art. 7"))
+        self.assertEqual(self.chat(CHAT.replace("Da, poți", "Conform art. 5, poți")).returncode, 0)
+
+    def test_sources_must_be_healthy(self):
+        self.pune(sha256_txt="0" * 64)
+        self.rau("SHA-256", CHAT)
+        self.pune(test_sanatate="RESPINS: captcha")
+        self.rau("nu apare literal", CHAT)
+        self.pune(fisier_txt="../act.txt")
+        self.assertEqual(self.chat(CHAT).returncode, 1)
+        self.man.unlink()
+        self.assertEqual(self.chat(CHAT).returncode, 2)
+
+    def test_chat_needs_surse(self):
+        self.assertEqual(run("verifica_memo.py", self.fisier("r.md", CHAT), "--chat").returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

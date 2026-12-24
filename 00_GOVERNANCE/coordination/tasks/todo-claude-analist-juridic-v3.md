@@ -4,7 +4,7 @@ title: "Checkpoint: Claude Code - analist-juridic v3"
 type: "project"
 lifecycle: "REVIEW"
 created: "2026-12-24T00:50:00Z"
-updated: "2026-12-24T00:50:00Z"
+updated: "2026-12-24T01:50:00Z"
 verification: "unverified"
 provenance:
   source_type: "execution"
@@ -14,17 +14,45 @@ tags:
   - "checkpoint"
 ---
 # todo-claude-analist-juridic-v3
-STATUS: IN_PROGRESS        UPDATED: 2026-12-24T00:50:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-24T01:50:00Z
 TASK: make the skill `analist-juridic` faster and more professional; make the router name it for every real legal question.
 BRANCH / PR: feat/analist-juridic-skill / PR #389    BASE: a922e510 (origin/main)
 DONE:
 - Step 1: cost-router release 49 installed on the PC, doctor healthy; branch tree equal to main (version 2.0 removed, 2.1 kept).
 - Step 2 started: six baseline answers with 2.1, two separate answer-key builders.
-- Step 3 started: internet reader; ChatGPT + Gemini asked through agent-bridge in stdio mode.
+- Step 3: internet report done; ChatGPT answered (partial), Gemini failed in agent-bridge; leads only, nothing cited from them.
+- Step 6 (commit c3a8d5b3): triggers by area of life. Work half of the blind messages (30 legal, 20 look-alikes): cost-router 3 -> 23 of 30,
+  prompt-director 2 -> 25 of 30, false alarms 1 and 1 of 20. The half kept aside is measured once, at the end; its totals (not its messages)
+  were seen once for an early draft (8 of 30).
+- Found in 2.1: `--celex` always fails (Cellar redirects to http), no wait on HTTP 429, articol.py cuts long text silently.
+- Scripts v3 done (retea, legis, termen, ue, captura_act --la-data, articol, verifica_memo --chat): tests/test_scripts.py 138, OK.
+- Texts v3 done: SKILL.md, system_prompt.md, acces_surse.md, memo template, harta_domenii.md (consumer, tax, pension, condominium areas wait for the portal).
+- Not yet live: --istoric, --la-data, the `penal` regime of termen.py (refused until CPP art. 269 is captured).
+- Owner, 2026-12-24: the skill must think critically and be trained on cases: premise check, special law first, strongest counter-argument,
+  quote exists / is exact / supports the conclusion; every error found becomes one short rule plus one permanent test.
+- Baseline so far (calls / seconds): renting 21/1264, recording 41/1527, CV 30/988, debt 38/1678. Answers are legally solid but slow and
+  50-70 lines long; most calls go into finding the act and into HTTP 429 (partly caused by eight agents at once: same load for version 3).
+- Decision: add references/harta_domenii.md (per area of life: special law before general law, articles for time limit and court, official id,
+  known trap). It is a pointer list, never a source. Built after the scripts, because retea.py paces all agents together.
+GAP TABLE (12 rows; "failed" = what went wrong with 2.1 on a real question):
+| # | Failed question | Source opened | Repair | Test | Cost per answer | Decision |
+|---|---|---|---|---|---|---|
+| 1 | a, b, f: last day counted by hand | CPC 181, Civil Code 2551-2556, Reg. 1182/71 art. 3 | termen.py (last day + safe day) | test_termen.py | 1 call, no network | keep |
+| 2 | all: 50-70 lines | six baseline answers | short answer, at most 15 lines, checked by verifica_memo --chat | test_scripts.py | 1 call | keep |
+| 3 | b, c, f: which law first | OG 2/2001, Civil Code, CPC | harta_domenii.md: question, act id, trap per area | practice round | 1 read | keep |
+| 4 | all: no attack on the own conclusion | owner's request | six probes: premise, special law, counter-argument, exists/exact/supports | practice round | none | keep |
+| 5 | d, f: old copy of the CPC used | consolidated forms on the portal | captura_act --la-data, --istoric | test_retea.py | 1-2 calls | keep |
+| 6 | c: act id found by trial | official SOAP service | legis.py cauta, modificari, decizii | test_cautare.py | about 5 s each | keep |
+| 7 | b: Labour Code not opened (429) | portal answers of 24.12.2026 | shared pace, wait, cache in retea.py | test_retea.py | saves calls | keep |
+| 8 | e: `--celex` always failed | Cellar | redirect fix, ue.py versiuni and hotarari | test_cautare.py | 2 calls | keep |
+| 9 | f: long article cut silently | CPC, Civil Code | articol.py whole text, --alineat, --note | test_texte.py | none | keep |
+| 10 | notice period in days | Labour Code 75, 81 (working days) | calculator for notice | - | - | drop: wrong unit, no question needs it |
+| 11 | d: ECHR case search | - | search command for HUDOC | - | - | drop: no baseline answer failed without it |
+| 12 | fees, interest, odds of winning | OUG 80/2013 | calculators | - | - | drop: article numbers in the map are enough; odds cannot be proven |
 NEXT (in order):
-1. Table of at most 12 gaps, then build only what survives it.
+1. Practice round on unseen questions from other areas; each error found becomes a rule plus a permanent test.
 2. Blind comparison of the same six questions, old against new.
-3. Router triggers, generated files, release pin 50 (the owner signs it).
+3. Golden cases, generated files, release pin 50 (the owner signs it), final routing measurement once.
 4. Two independent reviews, full pytest once, push, PR text.
 BLOCKERS / OWNER QUESTIONS:
 - The agent-bridge HTTP port 8765 is taken by another local server; not touched.
