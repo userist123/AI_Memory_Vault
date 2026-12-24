@@ -76,25 +76,54 @@ class SQLiteStorageEngine:
         fails on a constraint the code has no way to see. SQLite cannot ALTER a
         CHECK, so the table is rebuilt and the rows copied.
 
+        All of it is one transaction: a process killed in the middle leaves the old
+        table as it was. An earlier version was not atomic and could leave the rows
+        in the side table, out of sight; they are taken back here.
+
         Returns True when a migration ran.
         """
-        row = conn.execute(
-            "SELECT sql FROM sqlite_master WHERE type='table' AND name='notes'"
-        ).fetchone()
-        if not row or not row[0]:
+        if not self._check_is_outdated(conn) and not self._has_side_table(conn):
             return False
-        missing = [s for s in self.LIFECYCLE_STATES if f"'{s}'" not in row[0]]
-        if not missing:
-            return False
-        columns = [r[1] for r in conn.execute("PRAGMA table_info(notes)")]
-        column_list = ", ".join(columns)
-        conn.execute("ALTER TABLE notes RENAME TO notes_pre_lifecycle_migration")
-        conn.executescript(self.SCHEMA)
-        conn.execute(
-            f"INSERT INTO notes ({column_list}) SELECT {column_list} FROM notes_pre_lifecycle_migration"
-        )
-        conn.execute("DROP TABLE notes_pre_lifecycle_migration")
+        # executescript() would commit first, so inside the transaction the statements run one by one
+        schema = [statement for statement in self.SCHEMA.split(";") if statement.strip()]
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            # looked up again: another process may have done the work while this one waited for the lock
+            if self._has_side_table(conn):
+                self._take_rows_from_side_table(conn)
+            if self._check_is_outdated(conn):
+                conn.execute(f"ALTER TABLE notes RENAME TO {self._SIDE_TABLE}")
+                for statement in schema:
+                    conn.execute(statement)
+                self._take_rows_from_side_table(conn)
+            for statement in schema:  # the indexes went away with the old table
+                conn.execute(statement)
+            conn.execute("COMMIT")
+        except BaseException:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            raise
         return True
+
+    _SIDE_TABLE = "notes_pre_lifecycle_migration"
+
+    def _check_is_outdated(self, conn: sqlite3.Connection) -> bool:
+        row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='notes'").fetchone()
+        return bool(row and row[0]) and any(f"'{state}'" not in row[0] for state in self.LIFECYCLE_STATES)
+
+    def _has_side_table(self, conn: sqlite3.Connection) -> bool:
+        return conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (self._SIDE_TABLE,)
+        ).fetchone() is not None
+
+    def _take_rows_from_side_table(self, conn: sqlite3.Connection) -> None:
+        """Move the rows into `notes`; a note already there is newer and stays. A row that does not fit raises."""
+        columns = ", ".join(r[1] for r in conn.execute(f"PRAGMA table_info({self._SIDE_TABLE})"))
+        conn.execute(
+            f"INSERT INTO notes ({columns}) SELECT {columns} FROM {self._SIDE_TABLE} "
+            f"WHERE NOT EXISTS (SELECT 1 FROM notes WHERE notes.id = {self._SIDE_TABLE}.id)"
+        )
+        conn.execute(f"DROP TABLE {self._SIDE_TABLE}")
 
     def _get_connection(self) -> sqlite3.Connection:
         """Returns a thread-local SQLite connection configured with required PRAGMAs."""
