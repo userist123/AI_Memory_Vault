@@ -22,8 +22,6 @@ def setup_function():
     # Clear controller state
     controller.storage.store.clear()
     controller.cache.store.clear()
-    from memory_controller.controller import MemoryController
-    MemoryController._global_review_counter = 2
     
     # Insert a dummy active note for tests
     controller.storage.set("11111111-1111-1111-1111-111111111111", {
@@ -56,8 +54,6 @@ def setup_function():
     })
 
 def teardown_function():
-    from memory_controller.controller import MemoryController
-    MemoryController._global_review_counter = 2
     for path in (TEST_AUDIT_LOG, "empty_audit_log.jsonl"):
         if os.path.exists(path):
             try:
