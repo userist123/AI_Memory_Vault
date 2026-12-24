@@ -37,7 +37,7 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
-from typing import Dict, Iterable, Iterator, List, Optional, Set, Tuple, Union
+from typing import Dict, Iterable, Iterator, List, NamedTuple, Optional, Set, Tuple, Union
 
 REPO = Path(__file__).resolve().parents[2]
 ZIP_MAX_BYTES = 256 * 1024 * 1024  # unpacked bytes read from one file, nested zips included
@@ -45,6 +45,11 @@ ZIP_MAX_DEPTH = 4
 SEPARATOR = r"(?:[\\/]|%5C|%2F)+"
 # not in the middle of a word; the last letter of an escape (`\nName`, `%20Name`, `\u0020Name`) is not a word
 WORD_START = r"(?:(?<![A-Za-z0-9])|(?<=\\[nrtbfv])|(?<=%[0-9A-Fa-f]{2})|(?<=\\u[0-9A-Fa-f]{4}))"
+
+
+class Pattern(NamedTuple):
+    needle: str  # lower-case piece every match contains: a plain search for it is many times faster than the regex
+    regex: re.Pattern
 
 
 def default_list_path() -> Optional[Path]:
@@ -62,36 +67,38 @@ def load_identifiers(path: Path) -> List[str]:
     return [l.strip() for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")]
 
 
-def compile_patterns(identifiers: Iterable[str]) -> List[re.Pattern]:
+def compile_patterns(identifiers: Iterable[str]) -> List[Pattern]:
     out = []
     for ident in identifiers:
         drive = re.match(r"([A-Za-z]):(?=[\\/])", ident)
         rest = ident[drive.end():].rstrip("\\/") if drive else ident
-        body = SEPARATOR.join(re.escape(part) for part in re.split(r"[\\/]+", rest))
+        parts = re.split(r"[\\/]+", rest)
+        body = SEPARATOR.join(re.escape(part) for part in parts)
         if drive:
             letter = drive.group(1)
             body = rf"(?:{WORD_START}{letter}(?::|%3A)|/{letter}(?=/))" + body
         elif re.fullmatch(r"[A-Za-z0-9]+", ident):
             body = WORD_START + body + r"(?![A-Za-z0-9])"
-        out.append(re.compile(body, re.IGNORECASE))
+        out.append(Pattern(max(parts, key=len).lower(), re.compile(body, re.IGNORECASE)))
     return out
 
 
-def scan_text(text: str, patterns: List[re.Pattern]) -> Set[int]:
-    return {n for n, rx in enumerate(patterns, 1) if rx.search(text)}
+def scan_text(text: str, patterns: List[Pattern]) -> Set[int]:
+    lower = text.lower()
+    return {n for n, p in enumerate(patterns, 1) if p.needle in lower and p.regex.search(text)}
 
 
 def _git(args: List[str], cwd: Path) -> str:
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=True).stdout.decode("utf-8", "replace")
 
 
-def scan_bytes(data: bytes, patterns: List[re.Pattern]) -> Tuple[Set[int], List[str]]:
+def scan_bytes(data: bytes, patterns: List[Pattern]) -> Tuple[Set[int], List[str]]:
     """Identifiers found in one file, and what could not be read of it."""
     notes: List[str] = []
     return _scan_bytes(data, patterns, notes, [ZIP_MAX_BYTES], 0), notes
 
 
-def _scan_bytes(data: bytes, patterns: List[re.Pattern], notes: List[str], budget: List[int], depth: int) -> Set[int]:
+def _scan_bytes(data: bytes, patterns: List[Pattern], notes: List[str], budget: List[int], depth: int) -> Set[int]:
     hit = scan_text(data.decode("utf-8", "replace"), patterns)
     if b"\x00" in data:
         # UTF-16 text, alone or inside a binary file, can start at an even or an odd byte, in either byte order
@@ -106,7 +113,7 @@ def _scan_bytes(data: bytes, patterns: List[re.Pattern], notes: List[str], budge
     return hit
 
 
-def _scan_zip(data: bytes, patterns: List[re.Pattern], notes: List[str], budget: List[int], depth: int) -> Set[int]:
+def _scan_zip(data: bytes, patterns: List[Pattern], notes: List[str], budget: List[int], depth: int) -> Set[int]:
     hit: Set[int] = set()
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -189,13 +196,13 @@ def ref_files(cwd: Path, ref: Optional[str]) -> Iterator[Tuple[str, bytes]]:
             yield name, data
 
 
-def shown_name(name: str, patterns: List[re.Pattern]) -> str:
+def shown_name(name: str, patterns: List[Pattern]) -> str:
     """The name with every identifier in it as `***`; all are looked up first, since they can overlap."""
-    hidden = {i for rx in patterns for m in rx.finditer(name) for i in range(*m.span())}
+    hidden = {i for p in patterns for m in p.regex.finditer(name) for i in range(*m.span())}
     return re.sub("\0+", "***", "".join("\0" if i in hidden else c for i, c in enumerate(name)))
 
 
-def check(files: Iterable[Tuple[str, Union[str, bytes]]], patterns: List[re.Pattern],
+def check(files: Iterable[Tuple[str, Union[str, bytes]]], patterns: List[Pattern],
           message: Optional[bytes] = None) -> Tuple[List[str], List[str], int]:
     """(findings, files not fully read, number of files)."""
     hits: Dict[str, Set[int]] = {}
