@@ -72,8 +72,10 @@ Local evidence against the plain mechanism: 1-hop expansion from lexical seeds g
 
 ## 5. Condition of the files
 
-- No text layer (scans): Minsky *Society of Mind*, Ashby *Introduction to Cybernetics*, the 20-page *A Philosophy of
-  Software Design* extract. They need OCR or a proper edition.
+- Corrected later on 2026-12-24: Minsky *Society of Mind* and Ashby *Introduction to Cybernetics* are scans, but the inbox
+  already holds OCR text for both (Ashby misses about seven double pages). The 20-page *A Philosophy of Software Design*
+  extract was read through OCR; the full book is still missing. All the books, `TRADING/` included, have since been read:
+  `BOOK_FINDINGS_BY_PROJECT_2026-12-24.md`.
 - *How Can the Human Mind Occur...* is random words, not Anderson's book. A real copy would supply the ACT-R equations.
 - *AI Engineering* (3 pages) and *LLM Engineer's Handbook* (14 pages) are teasers. The first in full is the most useful
   missing book: evaluation, RAG, LLM judges.
