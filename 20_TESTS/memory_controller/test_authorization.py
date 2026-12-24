@@ -69,14 +69,14 @@ def test_ai_cannot_review(controller):
 def test_human_review_allowed(controller):
     note = {"id": "88888888-8888-8888-8888-888888888888", "lifecycle": Lifecycle.REVIEW}
     controller.storage.set("88888888-8888-8888-8888-888888888888", note)
-    controller.review(Principal.HUMAN, "88888888-8888-8888-8888-888888888888", decision="approve")
-    assert controller.storage.get("r2")["review"]["decision"] == "approve"
+    review_id = controller.review(Principal.HUMAN, "88888888-8888-8888-8888-888888888888", decision="approve")
+    assert controller.storage.get(review_id)["review"]["decision"] == "approve"
 
 def test_admin_review_allowed(controller):
     note = {"id": "99999999-9999-9999-9999-999999999999", "lifecycle": Lifecycle.REVIEW}
     controller.storage.set("99999999-9999-9999-9999-999999999999", note)
-    controller.review(Principal.ADMIN, "99999999-9999-9999-9999-999999999999", decision="reject")
-    assert controller.storage.get("r3")["review"]["decision"] == "reject"
+    review_id = controller.review(Principal.ADMIN, "99999999-9999-9999-9999-999999999999", decision="reject")
+    assert controller.storage.get(review_id)["review"]["decision"] == "reject"
 
 # PROMOTE permissions
 def test_ai_cannot_promote(controller):

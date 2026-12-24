@@ -214,7 +214,6 @@ def _is_ontology_slot(note_id: Any, note: Optional[Dict[str, Any]] = None) -> bo
 
 
 class MemoryController:
-    _global_review_counter = 2
     def __init__(
         self,
         storage: StorageEngine,
@@ -267,8 +266,6 @@ class MemoryController:
         self.executive: Optional["Executive"] = None
         self._in_reasoning_synthesize = False
         self._in_executive_loop = False
-        # Counter for generating review note IDs (r2, r3, ...)
-        self._review_counter = 2
         # Graph expansion configuration (r009)
         self.index = index
         self.enable_graph_expansion = bool(enable_graph_expansion)
@@ -1738,7 +1735,8 @@ class MemoryController:
                 audit_event('propose', principal, note_id, success=False, details=error_details(e))
                 raise
 
-    def review(self, principal: Principal, note_id: str, decision: str, comments: Optional[str] = None) -> None:
+    def review(self, principal: Principal, note_id: str, decision: str, comments: Optional[str] = None) -> str:
+        """Record a review decision; returns the id of the new review record."""
         with self._mutation_lock:
             try:
                 self._check_auth(principal, Operation.REVIEW)
@@ -1767,16 +1765,23 @@ class MemoryController:
                 # Update original note lifecycle to REVIEW (if not already)
                 note['lifecycle'] = Lifecycle.REVIEW
                 self.storage.set(note_id, note)
-                # Create a separate review record note
-                review_id = f"r{MemoryController._global_review_counter}"
-                MemoryController._global_review_counter += 1
+                # A separate review record. Its id must be unique across processes: a counter that
+                # restarts with the program wrote over the records of the previous run.
+                review_id = str(uuid.uuid4())
                 review_note = {
                     'id': review_id,
-                    'review': {'by': principal.value, 'decision': decision, 'comments': comments}
+                    'review': {
+                        'note_id': note_id,
+                        'by': principal.value,
+                        'decision': decision,
+                        'comments': comments,
+                        'at': datetime.now(timezone.utc).isoformat(),
+                    }
                 }
                 self.storage.set(review_id, review_note)
                 self.cache.invalidate_by_event('memory_updated')
-                audit_event('review', principal, note_id, success=True, details={'decision': decision})
+                audit_event('review', principal, note_id, success=True, details={'decision': decision, 'review_id': review_id})
+                return review_id
             except Exception as e:
                 audit_event('review', principal, note_id, success=False, details={'decision': decision, **error_details(e)})
                 raise
