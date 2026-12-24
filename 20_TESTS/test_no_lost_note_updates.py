@@ -449,14 +449,18 @@ def test_an_old_file_held_open_never_leaves_two_notes_with_one_id(legacy, monkey
     a, nid = legacy
     note, old = a.storage.get(nid), a.storage.id_to_path[nid]
     monkeypatch.setattr(file_engine, "REPLACE_WAIT", 0.05)
-    remove = os.remove
 
-    def held_open(path, *args, **kwargs):
-        if os.path.normcase(path) == os.path.normcase(old):
-            raise PermissionError(13, "in use", path)
-        return remove(path, *args, **kwargs)
 
-    monkeypatch.setattr(os, "remove", held_open)
+    def held_open(real):
+        def change(path, *args, **kwargs):
+            if os.path.normcase(path) == os.path.normcase(old):
+                raise PermissionError(13, "in use", path)
+            return real(path, *args, **kwargs)
+        change.__name__ = real.__name__
+        return change
+
+    for name in ("remove", "replace"):  # an open file can be neither deleted nor moved on Windows
+        monkeypatch.setattr(os, name, held_open(getattr(os, name)))
     with pytest.raises(PermissionError):
         a.storage.set(nid, {**note, "category": "elsewhere"}) if operation == "rename" else a.storage.delete(nid)
     monkeypatch.undo()
@@ -466,17 +470,99 @@ def test_an_old_file_held_open_never_leaves_two_notes_with_one_id(legacy, monkey
 def test_an_old_file_briefly_held_open_is_still_removed(legacy, monkeypatch):
     a, nid = legacy
     note, old, tries = a.storage.get(nid), a.storage.id_to_path[nid], []
-    remove = os.remove
 
-    def busy_twice(path, *args, **kwargs):
-        if os.path.normcase(path) == os.path.normcase(old) and len(tries) < 2:
-            tries.append(path)
-            raise PermissionError(13, "in use", path)
-        return remove(path, *args, **kwargs)
+    def busy_twice(real):
+        def change(path, *args, **kwargs):
+            if os.path.normcase(path) == os.path.normcase(old) and len(tries) < 2:
+                tries.append(path)
+                raise PermissionError(13, "in use", path)
+            return real(path, *args, **kwargs)
+        return change
 
-    monkeypatch.setattr(os, "remove", busy_twice)
+    for name in ("remove", "replace"):
+        monkeypatch.setattr(os, name, busy_twice(getattr(os, name)))
     a.storage.set(nid, {**note, "category": "elsewhere"})
+    assert len(tries) == 2
     assert not os.path.exists(old) and _fresh(a, nid)["category"] == "elsewhere"
+
+
+class _Killed(BaseException):
+    """Stands for the end of the process: no `except Exception` or `except OSError` may tidy up after it."""
+
+
+@pytest.mark.parametrize("step", range(3))  # the last one is not reached: the rename completes
+def test_a_process_killed_during_a_rename_leaves_a_vault_that_opens(legacy, monkeypatch, step):
+    """Stopped before each change of a file name on disk: always exactly one file with the id, old or new."""
+    a, nid = legacy
+    note, done = a.storage.get(nid), []
+
+    def stops_at(real):
+        def change(*args, **kwargs):
+            if len(done) >= step:
+                raise _Killed
+            done.append(args)
+            return real(*args, **kwargs)
+        return change
+
+    for name in ("remove", "replace"):
+        monkeypatch.setattr(os, name, stops_at(getattr(os, name)))
+    try:
+        a.storage.set(nid, {**note, "category": "elsewhere", "content": "new text"})
+        killed = False
+    except _Killed:
+        killed = True
+    monkeypatch.undo()
+    assert killed == (step < 2)
+    seen = _fresh(a, nid)  # raises on two files with one id
+    assert (seen["category"], seen["content"]) == (
+        (note["category"], note["content"]) if killed else ("elsewhere", "new text"))
+    again = MemoryController(FileStorageEngine(a.storage.vault_root))
+    again.storage.set(nid, {**again.storage.get(nid), "category": "third"})  # and the note can be renamed again
+    assert _fresh(a, nid)["category"] == "third"
+
+
+def test_a_rename_whose_second_step_fails_is_undone(legacy, monkeypatch):
+    a, nid = legacy
+    note, old = a.storage.get(nid), a.storage.id_to_path[nid]
+    monkeypatch.setattr(file_engine, "REPLACE_WAIT", 0.05)
+    replace = os.replace
+
+    def no_new_text(source, target, *args, **kwargs):
+        if os.path.basename(source).startswith(".tmp_"):
+            raise PermissionError(13, "in use", target)
+        return replace(source, target, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", no_new_text)
+    with pytest.raises(PermissionError):
+        a.storage.set(nid, {**note, "category": "elsewhere"})
+    monkeypatch.undo()
+    assert os.path.exists(old) and a.storage.id_to_path[nid] == old
+    assert a.storage.get(nid)["category"] == "lost" and _fresh(a, nid)["category"] == "lost"
+    assert not [f for f in os.listdir(os.path.dirname(old)) if f.startswith(".tmp_")]
+
+
+def test_a_new_file_held_open_leaves_one_whole_note(legacy, monkeypatch):
+    """Something opens the note right after the move: neither the rewrite nor the move back is possible."""
+    a, nid = legacy
+    note = a.storage.get(nid)
+    monkeypatch.setattr(file_engine, "REPLACE_WAIT", 0.05)
+    replace, moved = os.replace, []
+
+    def held_open(source, target, *args, **kwargs):
+        if moved:
+            raise PermissionError(13, "in use", source)
+        replace(source, target, *args, **kwargs)
+        moved.append(target)
+
+    monkeypatch.setattr(os, "replace", held_open)
+    with pytest.raises(PermissionError):
+        a.storage.set(nid, {**note, "category": "elsewhere"})
+    monkeypatch.undo()
+    assert a.storage.id_to_path[nid] == moved[0]
+    assert a.storage.get(nid) == note and _fresh(a, nid)["category"] == "lost"
+    assert not [f for f in os.listdir(os.path.dirname(moved[0])) if f.startswith(".tmp_")]
+    a.storage.set(nid, {**note, "category": "elsewhere"})
+    assert _fresh(a, nid)["category"] == "elsewhere"
 
 
 def test_a_category_that_changes_only_in_case_keeps_the_note(legacy):

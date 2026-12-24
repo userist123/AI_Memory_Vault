@@ -531,19 +531,29 @@ class FileStorageEngine:
                 f.write(serialized_content)
                 f.flush()
                 os.fsync(f.fileno())
-            _patiently(os.replace, temp_path, target_path)
-        except Exception as e:
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-            raise e
-        existing_path = self.id_to_path.get(note_id)
-        # samefile: "lost_1.md" and "Lost_1.md" are one file on Windows, and it holds the note just written
-        if existing_path and os.path.exists(existing_path) and not os.path.samefile(existing_path, target_path):
+            # A note that changes its file name is moved first and rewritten second: a process killed in between
+            # leaves one file with the old text, never two files with one id (that vault would not open again).
+            # samefile: "lost_1.md" and "Lost_1.md" are one file on Windows.
+            existing_path = self.id_to_path.get(note_id)
+            moves = bool(existing_path) and os.path.exists(existing_path) and not (
+                os.path.exists(target_path) and os.path.samefile(existing_path, target_path))
+            if moves:
+                _patiently(os.replace, existing_path, target_path)
+                self.id_to_path[note_id] = target_path
+                self._scanned.add(_file_key(target_path))
             try:
-                _patiently(os.remove, existing_path)
+                _patiently(os.replace, temp_path, target_path)
             except OSError:
-                _patiently(os.remove, target_path)  # two files with one id would keep the vault from opening
+                if moves:
+                    # if the move back fails too, the note stays whole, with its old text, under the new name
+                    with contextlib.suppress(OSError):
+                        _patiently(os.replace, target_path, existing_path)
+                        self.id_to_path[note_id] = existing_path
                 raise
+        except Exception:
+            with contextlib.suppress(OSError):
+                os.remove(temp_path)
+            raise
         self.id_to_path[note_id] = target_path
         self._scanned.add(_file_key(target_path))
         signature = _signature(target_path)
