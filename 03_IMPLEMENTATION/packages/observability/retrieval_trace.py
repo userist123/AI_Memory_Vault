@@ -50,6 +50,7 @@ class ExclusionReason(str, enum.Enum):
     GRAPH_DEGRADED_SKIPPED = "GRAPH_DEGRADED_SKIPPED"
     PAGINATION_CUT = "PAGINATION_CUT"
     BUDGET_EXCEEDED = "BUDGET_EXCEEDED"
+    PROVENANCE_MISSING = "PROVENANCE_MISSING"  # the pack builder would drop it; decided before the page is cut
     ABSTAINED = "ABSTAINED"
 
 

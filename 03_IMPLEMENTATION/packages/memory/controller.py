@@ -3,6 +3,7 @@
 """
 import enum
 from typing import Any, Dict, Optional, List
+from collections.abc import Mapping
 import os
 import json
 from datetime import datetime, timezone, timedelta
@@ -211,6 +212,15 @@ def _is_ontology_slot(note_id: Any, note: Optional[Dict[str, Any]] = None) -> bo
     if isinstance(note_id, str) and note_id.startswith(ONTOLOGY_SLOT_ID_PREFIX):
         return True
     return isinstance(note, dict) and note.get("type") == ONTOLOGY_SLOT_TYPE
+
+
+def lacks_provenance(item: Dict[str, Any]) -> bool:
+    """True when the pack builder will drop `item` for want of provenance, whoever asks.
+
+    Repeats that one rule of `ContextPackBuilder._verify_and_reduce()`, so that such an
+    item does not take a page slot; the builder still applies its own rule afterwards.
+    """
+    return not isinstance(item.get("provenance"), Mapping) and item.get("source_ref") is None
 
 
 class MemoryController:
@@ -1392,6 +1402,17 @@ class MemoryController:
                 disclosed = pd.sections(notes, sanitized, allow_unverified=allow_quarantined)
             else:
                 disclosed = pd.full_document(notes, allow_unverified=allow_quarantined)
+            # Settled before the page is cut: a note the pack builder will drop must
+            # not take a place that a showable note could have had. Judged on the
+            # disclosed form, because that is what the builder receives. (Untrusted
+            # statuses were already left out by the disclosure step above.)
+            dropped = [d for d in disclosed if lacks_provenance(d)]
+            disclosed = [d for d in disclosed if not lacks_provenance(d)]
+            candidate_trace['provenance_missing_ids'] = [d.get("id") for d in dropped]
+            for d_note in dropped:
+                trace_collector.record_decision(
+                    d_note.get("id"), "EXCLUDED", ExclusionReason.PROVENANCE_MISSING, "egress_eligibility",
+                )
             # Pagination slicing
             total = len(disclosed)
             effective_page_size = min(page_size, tier_max_notes) if active_enable_cognitive_core else page_size

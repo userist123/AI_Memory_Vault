@@ -171,3 +171,16 @@ the baseline 0/160 at K = 100 and 200; oracle 88 and 93.
 
 `AI_MEMORY_VAULT_RERANKER_K` (1–200, default 50) sets K in `controller_factory`; a K other than 50 needs its own
 preregistered test before it becomes a default.
+
+**That test for K = 100, 2026-12-24: the gain is confirmed, the time limit is missed, K = 50 stays the default.** 120 new questions
+(60 Romanian, 60 English), one per note, on notes that are gold for no v3 question; written by another model from the notes; rule fixed before
+the questions existed: adopt only if wins minus losses >= 4, losses <= 1, exact p < 0.05 and rerank p95 <= 2.0 s.
+
+| | K = 50 | K = 100 |
+|---|---:|---:|
+| Served hit@5 (of 120) | 64 | 73 (9 wins, 0 losses, p = 0.004) |
+| Rerank median / p95 | 0.97 / 1.03 s | 1.94 / 2.002 s |
+
+The times were taken on a busy machine (a test suite was running); section 11 above measured p95 1.58 s. With the scores exchanged between notes
+the gain is gone (4 and 6 of 120). 22 of the 120 notes are outside the first 100, where no K can help. Whoever accepts about one more second
+per search can set `AI_MEMORY_VAULT_RERANKER_K=100`.
