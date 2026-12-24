@@ -455,7 +455,7 @@ public static partial class Wp14Rules
             var copyLine = m.Letter.Length == 0
                 ? $"Prezență, nu copiere: {LetterUnknown(m)}, deci activitatea pe volum nu poate fi atribuită acestui suport."
                 : activity.Count == 0
-                    ? unattributed ? $"Prezență, nu copiere: urmele de fișiere de pe unitatea {m.Letter}: nu pot fi legate de acest suport (altă serie de volum, oră dinaintea conectării sau de după deconectare, alt suport cu aceeași literă, un suport fără literă cunoscută conectat între timp{(m.Stays.Count > 0 ? ", altă literă sau alt volum cu această literă la ora aceea, după jurnalul volumelor NTFS" : "")} sau urmă fără oră)."
+                    ? unattributed ? $"Prezență, nu copiere: urmele de fișiere de pe unitatea {m.Letter}: nu pot fi legate de acest suport (altă serie de volum, oră dinaintea conectării sau de după deconectare, alt suport cu aceeași literă, un suport fără literă cunoscută prezent între timp{(m.Letters.Rows.Count > 0 ? ", altă literă sau alt volum cu această literă la ora aceea, după jurnalul volumelor NTFS" : "")} sau urmă fără oră)."
                     : $"Prezență, nu copiere: nu există dovezi de scriere sau de acces la fișiere (LNK/JumpList, 4663, USN) pe unitatea {m.Letter}: în sursele colectate."
                     : $"Există urme de activitate pe unitatea {m.Letter}: (vezi constatarea „Urme de activitate pe unitatea {m.Letter}:”); ele nu stabilesc singure o copiere.";
             var clearanceNote = v.Row?.Level is not null && c.Input.Users is not { IsDefined: true } ? " Registrul de utilizatori este nedefinit: abilitarea utilizatorului nu a putut fi verificată." : "";
