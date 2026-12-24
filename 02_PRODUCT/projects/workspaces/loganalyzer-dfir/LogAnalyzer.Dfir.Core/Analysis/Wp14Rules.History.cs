@@ -74,7 +74,8 @@ public static partial class Wp14Rules
     {
         var (count, detail) = Moments(m);
         var apart = InstallsApart(m);
-        if (count != "o conectare dovedită" || Connections(m).Where(x => !apart.Contains(x.ConnectUtc)).ToList() is not [{ DisconnectUtc: { } end } one] || apart.Count == 0 || apart[0] >= one.ConnectUtc)
+        if (count != "o conectare dovedită" || Connections(m).Where(x => !apart.Contains(x.ConnectUtc)).ToList() is not [{ DisconnectUtc: { } end } one] || apart.Count == 0 || apart[0] >= one.ConnectUtc
+            || m.Present.Any(e => T(e) < apart[0] - OneArrival))
             return $"are {count}: {detail}";
         var span = LogAnalyzer.Dfir.Language.PlainStory.When(one.ConnectUtc, end, LogAnalyzer.Dfir.Language.CaseClock.Zone);
         return $"a fost văzut prima dată {PlainMoment(apart[0])} (instalarea driverului) și are {count}, de {PlainPhrases.Duration(end - one.ConnectUtc)}, {char.ToLowerInvariant(span[0])}{span[1..]}";

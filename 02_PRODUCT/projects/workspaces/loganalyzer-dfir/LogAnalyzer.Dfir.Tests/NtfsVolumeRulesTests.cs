@@ -317,16 +317,18 @@ public class NtfsVolumeRulesTests
     {
         var hours = Enumerable.Range(0, 30).Select(i => NtfsLab.Free(1 + 60 * i, 5000 - 100 * i, 5000 - 100 * i)).ToArray();
         var f = History([Usb(0), NtfsLab.Mount(Serial, 0), .. hours, NtfsLab.Dismount(Serial, 2000)]);
-        Assert.Contains("spațiul liber a scăzut cu aproximativ 2,8 GB între", f.Description);
+        Assert.Contains("spațiul liber a scăzut cu cel puțin 2,8 GB între", f.Description);
         Assert.Contains("nu arată ce s-a scris sau s-a șters, cine a făcut-o și nici dacă volumul a fost formatat", f.Description);
         Assert.Equal(1, f.Description.Split("spațiul liber").Length - 1);
         Assert.DoesNotContain("copiat", f.PlainWhat);
     }
 
     [Theory]
-    [InlineData(100, 100, 900, 900, "spațiul liber a crescut cu aproximativ 800 MB între")]
-    [InlineData(100, 500, 200, 400, "spațiul liber a variat între 100 MB și 500 MB, între")]
-    [InlineData(100, 500, 100, 500, "spațiul liber a rămas între 100 MB și 500 MB, între")]
+    [InlineData(100, 100, 900, 900, "spațiul liber a crescut cu cel puțin 800 MB între")]
+    [InlineData(100, 500, 200, 400, "spațiul liber a fost între 100 MB și 500 MB la primul rezumat și între 200 MB și 400 MB la ultimul (între")]
+    [InlineData(100, 500, 100, 500, "spațiul liber a fost între 100 MB și 500 MB la primul rezumat și între 100 MB și 500 MB la ultimul (între")]
+    [InlineData(100, 500, 500, 900, "spațiul liber a fost între 100 MB și 500 MB la primul rezumat și între 500 MB și 900 MB la ultimul (între")]
+    [InlineData(500, 500, 100, 500, "spațiul liber a fost de aproximativ 500 MB la primul rezumat și între 100 MB și 500 MB la ultimul (între")]
     [InlineData(500, 500, 500, 500, "")]
     public void A_growth_a_swing_and_no_change_are_told_apart(int low1, int high1, int low2, int high2, string says)
     {
@@ -334,6 +336,20 @@ public class NtfsVolumeRulesTests
         if (says.Length == 0) Assert.DoesNotContain("spațiul liber", f.Description);
         else Assert.Contains(says, f.Description);
         Assert.DoesNotContain("a scăzut", f.Description);
+    }
+
+    /// <summary>A summary says the least and the most free space since the one before it: two that touch prove no fall, however far their ends are (review R32, 1).</summary>
+    [Fact]
+    public void A_fall_is_told_only_when_the_two_summaries_have_no_value_in_common_and_only_as_much_as_is_sure()
+    {
+        string Free(long low1, long high1, long low2, long high2) => History(Usb(0), NtfsLab.Mount(Serial, 0), NtfsLab.Free(1, low1, high1), NtfsLab.Free(61, low2, high2), NtfsLab.Dismount(Serial, 90)).Description;
+        var touching = Free(10_240, 20_480, 10_239, 20_480);
+        Assert.Contains("spațiul liber a fost între 10 GB și 20 GB la primul rezumat și între 10 GB și 20 GB la ultimul (între", touching);
+        Assert.Contains("jurnalul nu arată ce s-a scris sau s-a șters", touching);
+        Assert.DoesNotContain("a scăzut", touching);
+        Assert.Contains("a scăzut cu cel puțin 1 GB între", Free(10_240, 20_480, 5_000, 9_216));             // from 10 GB, the least of the first, to 9 GB, the most of the last
+        Assert.Contains("a crescut cu cel puțin 1 GB între", Free(5_000, 9_216, 10_240, 20_480));
+        Assert.Contains("a scăzut cu cel puțin 1,9 GB între", Free(5_000, 5_000, 2_960, 2_960));             // 1,99 GB, rounded down
     }
 
     [Fact]
@@ -353,14 +369,14 @@ public class NtfsVolumeRulesTests
         Assert.DoesNotContain("spațiul liber", History([.. stay, NtfsLab.Internal(0), NtfsLab.Free(1, 900, 900, 900, "C:"), NtfsLab.Free(61, 100, 100, 900, "C:")]).Description);
         static TimelineEvent Text(double minute, string low, string high) => NtfsLab.Row(142, minute, ("VolumeCorrelationId", NtfsLab.Stay(1)), ("VolumeName", "E:"), ("AvailabeSpaceMinStr", low), ("AvailabeSpaceMaxStr", high), ("AvailabeSpaceDeltaStr", "-1.2 GB"));
         Assert.DoesNotContain("spațiul liber", History([.. stay, Text(1, "1,234 GB", "1,234 GB"), Text(61, "gunoi", "")]).Description);
-        Assert.Contains("a scăzut cu aproximativ 1,5 GB", History([.. stay, Text(1, "3 GB", "3 GB"), Text(61, "1.5 GB", "1,5 GB")]).Description);
+        Assert.Contains("spațiul liber a fost de aproximativ 3 GB la primul rezumat și de aproximativ 1,5 GB la ultimul", History([.. stay, Text(1, "3 GB", "3 GB"), Text(61, "1.5 GB", "1,5 GB")]).Description);
     }
 
     [Fact]
     public void A_summary_without_the_number_of_the_mount_needs_the_letter_and_both_ends()
     {
         static TimelineEvent Old(double minute, long bytes) => NtfsLab.Row(142, minute, ("VolumeName", "E:"), ("LowestFreeSpaceInBytes", bytes.ToString()), ("HighestFreeSpaceInBytes", bytes.ToString()));
-        Assert.Contains("a scăzut cu aproximativ 1 GB", History(Usb(0), NtfsLab.Mount(Serial, 0), Old(1, 2L << 30), Old(61, 1L << 30), NtfsLab.Dismount(Serial, 90)).Description);
+        Assert.Contains("a scăzut cu cel puțin 1 GB", History(Usb(0), NtfsLab.Mount(Serial, 0), Old(1, 2L << 30), Old(61, 1L << 30), NtfsLab.Dismount(Serial, 90)).Description);
         Assert.DoesNotContain("spațiul liber", History(Usb(0), NtfsLab.Mount(Serial, 0), Old(1, 2L << 30), Old(61, 1L << 30)).Description);        // the letter could be another volume's since
         Assert.DoesNotContain("spațiul liber", History(Usb(0), NtfsLab.Mount(Serial, 0), NtfsLab.Dismount(Serial, 0.5), Old(1, 2L << 30), Old(61, 1L << 30)).Description);
     }

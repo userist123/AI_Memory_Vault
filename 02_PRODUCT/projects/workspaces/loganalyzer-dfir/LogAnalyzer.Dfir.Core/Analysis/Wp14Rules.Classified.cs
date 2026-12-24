@@ -45,12 +45,14 @@ public static partial class Wp14Rules
         // each medium with the computer on which it was connected; those that nothing ties to one of the computers of the case are named for none
         List<(string Station, List<Observed> Media)> sticks = [.. c.Sticks.Each().Select(s => (s.Host, s.Media)), ("", c.Sticks.Unplaced)];
         var letters = sticks.SelectMany(s => s.Media.Where(m => m.Letter.Length > 0).Select(m => (Letter: m.Letter + ":", s.Station))).ToLookup(x => x.Letter, x => x.Station, StringComparer.OrdinalIgnoreCase);
+        // an arrival written by several sources is one connection, so a document read near it is told once
+        var media = sticks.SelectMany(s => s.Media.SelectMany(m => Connections(m).Select(k => (Medium: m, Seen: new MediumSeen(k.ConnectUtc, m.Serial, Kind(m), m.Letter, k.DisconnectUtc, s.Station))))).ToList();
+        var mediumOf = new Dictionary<MediumSeen, Observed>(media.Select(x => KeyValuePair.Create(x.Seen, x.Medium)), ReferenceEqualityComparer.Instance);
         var input = new ClassifiedInput
         {
             Folders = folders, Records = ClassifiedRecords(c.Events), Transfers = c.Input.Transfers,
             RemovableDrives = letters.Select(l => l.Key).ToHashSet(StringComparer.OrdinalIgnoreCase), RemovableOn = letters,
-            // an arrival written by several sources is one connection, so a document read near it is told once
-            Media = sticks.SelectMany(s => s.Media.SelectMany(m => Connections(m).Select(k => new MediumSeen(k.ConnectUtc, m.Serial, Kind(m), m.Letter, k.DisconnectUtc, s.Station)))).ToList(),
+            Media = media.Select(x => x.Seen).ToList(), NotItsLetter = (seen, letter, at) => mediumOf.TryGetValue(seen, out var m) ? LetterWhy(m, letter, at) : "",
             StationOf = c.Stations.Several ? o => o is TimelineEvent e ? c.Stations.Name(RecordStations.Of(e)) : "" : null, SameStation = (a, b) => c.Stations.Same(a, b),
             NetworkApplies = c.Scope.Network != NetworkCategory.StandalonePc,
             RegisterZone = StationClock.Romania,   // the page of transfers writes Romania's time, on any station

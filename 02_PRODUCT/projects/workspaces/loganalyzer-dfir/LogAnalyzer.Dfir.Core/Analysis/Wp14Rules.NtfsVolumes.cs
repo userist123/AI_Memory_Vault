@@ -47,10 +47,12 @@ public static partial class Wp14Rules
 
     private const string VolumeLogChannel = "Ntfs/Operational 4";
 
-    private readonly record struct VolumeRow(TimelineEvent Event, NtfsVolumeRecord What);
+    internal readonly record struct VolumeRow(TimelineEvent Event, NtfsVolumeRecord What);
 
-    /// <summary>Adds the volumes of the log to the media found so far; called once the other sources were read, because a serial they know decides for a bus that says nothing.</summary>
-    private static void AddVolumes(Dictionary<string, Observed> map, List<TimelineEvent> rows)
+    /// <summary>
+    /// Adds the volumes of the log to the media found so far; called once the other sources were read, because a serial they know decides for a bus that says nothing. Returns who had which letter.
+    /// </summary>
+    private static LetterLog AddVolumes(Dictionary<string, Observed> map, List<TimelineEvent> rows)
     {
         var read = new List<VolumeRow>(rows.Count);
         var system = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // the disks that Windows starts from
@@ -132,12 +134,15 @@ public static partial class Wp14Rules
             m.VolumeMediaLeftOut = leftOut;
         }
         AddFreeSpace(stays.Keys, read, byNumber);
-        foreach (var m in stays.Keys)
+        foreach (var (m, all) in stays)
         {
+            // the mounts over the limit are not told one by one, but the first and the last record of all still say how long the medium was there
+            if (all.Count > MaxStays && all.SelectMany(s => s.Rows).Where(e => T(e) is not null).OrderBy(T).ToList() is [var oldest, .., var newest]) m.StayEdges.AddRange([oldest, newest]);
             AddArrivals(m);
             // only a dismount is known: no hour at which the medium was certainly there to be cited, so it stays in the timeline alone
             if (m.Events.Count == 0) map.Remove(m.Key);
         }
+        return new LetterLog(read, MediumOf);
     }
 
     /// <summary>The names under which a disk can be met again in the log of one computer: its serial, and its model on the same bus.</summary>
@@ -153,7 +158,7 @@ public static partial class Wp14Rules
     /// </summary>
     private static void AddArrivals(Observed m)
     {
-        var arrivals = m.Events.Where(e => T(e) is not null && !IsInstall(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
+        var arrivals = m.Events.Where(e => T(e) is not null && !IsInstall(e) && !DeviceMigration.IsLastPresent(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
             && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase) && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102)).Select(e => T(e)!.Value).Order().ToList();
         var removals = RemovalTimes(m);
         int next = 0, gone = 0;
@@ -202,27 +207,198 @@ public static partial class Wp14Rules
         ? $"nu s-au căutat fișiere folosite pe el, pentru că litera ({letters}) o arată numai jurnalul volumelor NTFS, la orele montării"
         : "nu se poate spune ce fișiere s-au folosit pe el (nu se știe ce literă a primit)";
 
+    /// <summary>Why a letter cannot be said to have been of a medium at an hour.</summary>
+    internal enum LetterDoubt { None, Released, OtherLetter, OtherVolume, OtherMedium }
+
     /// <summary>
-    /// The volume log shows that the letter was not of this medium at that time: it was mounted with another one, it had been released and did not come back, or another medium had the letter.
-    /// The letter in the registry is only the last one; a file is then given to no medium.
+    /// The letter in the registry is only the last one. True when the volume log shows that it was not of this medium at that time (it had been released, had another letter, or another volume had
+    /// this one), or when another medium may have taken it meanwhile; what was used on the letter is then given to no medium.
     /// </summary>
-    internal static bool LetterDenied(IEnumerable<Observed> media, Observed m, string letter, DateTimeOffset at)
+    internal static bool LetterDenied(Observed m, string letter, DateTimeOffset at) => m.Letters.Doubt(m, letter, at) != LetterDoubt.None;
+
+    /// <summary>The same, in words that follow a colon; empty when nothing speaks against the letter.</summary>
+    internal static string LetterWhy(Observed m, string letter, DateTimeOffset at) => m.Letters.Doubt(m, letter, at) switch
     {
-        bool Has(VolumeStay s) => s.What.Letter.Length > 0 && s.What.Letter[0] == letter[0];
-        if (letter.Length == 0) return false;
-        if (media.Any(x => !ReferenceEquals(x, m) && x.Stays.Any(s => Has(s) && s.Covers(at)))) return true;
-        if (m.Stays.Count == 0 || m.Stays.Any(s => Has(s) && s.Covers(at))) return false;
-        if (m.Stays.Any(s => s.What.Letter.Length > 0 && !Has(s) && s.Covers(at))) return true;
-        // released before the use, and neither mounted nor connected again until then
-        var released = m.Stays.Where(s => Has(s) && s.To <= at).Select(s => s.To!.Value).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
-        return released > DateTimeOffset.MinValue && !m.Stays.Any(s => Has(s) && s.From >= released && s.From <= at) && !ConnectionTimes(m).Any(t => t > released && t <= at);
+        LetterDoubt.Released => "jurnalul volumelor NTFS arată că suportul conectat înainte fusese deja eliberat",
+        LetterDoubt.OtherLetter => "jurnalul volumelor NTFS arată altă literă pentru suportul conectat înainte",
+        LetterDoubt.OtherVolume => $"jurnalul volumelor NTFS arată litera {letter}: la alt volum",
+        LetterDoubt.OtherMedium => $"litera {letter}: putea fi atunci a altui suport",
+        _ => "",
+    };
+
+    /// <summary>One volume with one letter, from the first to the last record that shows them together.</summary>
+    private sealed class LetterHold(Observed? medium, NtfsVolumeRecord what, string letter, DateTimeOffset first, bool mounted)
+    {
+        /// <summary>Null for a disk that is no removable medium: an inner one, a disk image.</summary>
+        public Observed? Medium { get; } = medium;
+        public NtfsVolumeRecord What { get; } = what;
+        public string Letter { get; } = letter;
+        public DateTimeOffset First { get; } = first;
+        public DateTimeOffset Last { get; set; } = first;
+        public DateTimeOffset? Released { get; set; }
+        /// <summary>False when the log shows it only after it was mounted: it had the letter before <see cref="First"/>.</summary>
+        public bool Mounted { get; } = mounted;
     }
 
-    /// <summary>The volume log shows which letter the medium got at this arrival, and it is another one: the medium did not take this letter from the one that had it.</summary>
-    private static bool TookOtherLetter(Observed m, string letter, DateTimeOffset arrival)
+    /// <summary>
+    /// Who had which letter, and when, on one computer. Every volume of the log is here, also those of disks that are no media: two volumes cannot have one letter at once, so what shows the letter
+    /// on another one ends the hold of the medium, whatever letter the registry gives that other one. The end of a mount is often not in the log.
+    /// </summary>
+    internal sealed class LetterLog
     {
-        var there = m.Stays.Where(s => s.What.Letter.Length > 0 && s.From is { } from && (from - arrival).Duration() <= OneArrival).ToList();
-        return there.Count > 0 && letter.Length > 0 && there.All(s => s.What.Letter[0] != letter[0]);
+        /// <summary>Holds looked at for one question, on each side; the log can be forged to have any number of them.</summary>
+        private const int MaxBack = 2_000;
+
+        private readonly Dictionary<string, (List<LetterHold> Holds, DateTimeOffset[] Reach)> _of = [];   // by letter, oldest first; Reach: the last record of any hold up to that one
+        private readonly Dictionary<Observed, List<LetterHold>> _own = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<Observed, List<DateTimeOffset>> _arrivals = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<string, List<(Observed Medium, DateTimeOffset From, DateTimeOffset To)>> _mayHaveTaken = [];
+        private readonly List<DateTimeOffset> _starts = [];   // Windows started: what is still plugged in is mounted again
+        private readonly DateTimeOffset _begins = DateTimeOffset.MaxValue;
+
+        /// <summary>The rows of the log, for a second reading with those of one computer only.</summary>
+        public IReadOnlyList<VolumeRow> Rows { get; }
+        /// <summary>The media of the same sources.</summary>
+        public IReadOnlyList<Observed> Media { get; set; } = [];
+
+        public LetterLog(IReadOnlyList<VolumeRow> rows, Func<VolumeRow, Observed?> mediumOf)
+        {
+            Rows = rows;
+            var disks = new Dictionary<(string Host, string Stay), (VolumeRow Row, bool Told)>();   // Told: the row of the mount says the letter
+            var holds = new Dictionary<(string Host, string Volume, string Letter), LetterHold>();
+            var timed = rows.Where(v => T(v.Event) is not null && v.What.Id != NtfsVolumeLog.MountFailed).OrderBy(v => T(v.Event)).ThenBy(v => NtfsVolumeLog.RecordNumber(v.Event)).ToList();
+            if (timed.Count > 0) _begins = T(timed[0].Event)!.Value;
+            foreach (var v in timed.Where(v => v.What.Stay.Length > 0 && v.What.Id != NtfsVolumeLog.FreeSpace)) disks.TryAdd((v.Event.Host.ToUpperInvariant(), v.What.Stay), (v, v.What.Letter.Length > 0));
+            foreach (var v in timed)
+            {
+                var (e, r) = v;
+                var at = T(e)!.Value;
+                bool mount = r.Id == NtfsVolumeLog.Mounted, summary = r.Id == NtfsVolumeLog.FreeSpace;
+                if (mount && r.System) _starts.Add(at);
+                var host = e.Host.ToUpperInvariant();
+                if (r.Letter.Length == 0) continue;
+                var disk = (Row: v, Told: true);
+                if (summary && (r.Stay.Length == 0 || !disks.TryGetValue((host, r.Stay), out disk))) continue;   // the free space of a volume that no other record names
+                if (!summary && r.Stay.Length > 0) disk = disks[(host, r.Stay)];
+                var what = disk.Row.What;
+                var key = (host, r.Stay.Length > 0 ? r.Stay : $"{r.Serial}|{r.Model}|{r.Bus}", r.Letter);
+                if (!holds.TryGetValue(key, out var h) || r.Stay.Length == 0 && (mount || h.Released is not null))
+                {
+                    // a disk image is mounted without a letter and gets it a moment later, which no record says
+                    bool given = !disk.Told && what.Id == NtfsVolumeLog.Mounted && T(disk.Row.Event) < at;
+                    holds[key] = h = new LetterHold(mediumOf(disk.Row), what, r.Letter, given ? T(disk.Row.Event)!.Value : at, mount || what.Id == NtfsVolumeLog.Mounted);
+                    if (given) disks[(host, r.Stay)] = (disk.Row, true);
+                    (_of.TryGetValue(r.Letter, out var same) ? same : _of[r.Letter] = ([], [])).Holds.Add(h);
+                    if (h.Medium is { } m) (_own.TryGetValue(m, out var own) ? own : _own[m] = []).Add(h);
+                }
+                h.Last = at;
+                if (mount) h.Released = null;                       // the clock was set back between the end and the mount
+                else if (!summary) h.Released = at;
+                else if (at > h.Released + OneArrival) h.Released = null;   // still counted long after the dismount began: it did not end
+            }
+            foreach (var own in _own.Values) own.Sort((a, b) => a.First.CompareTo(b.First));
+            foreach (var letter in _of.Keys.ToList())
+            {
+                var all = _of[letter].Holds;
+                all.Sort((a, b) => a.First.CompareTo(b.First));
+                var reach = new DateTimeOffset[all.Count];
+                for (int i = 0; i < reach.Length; i++) reach[i] = i > 0 ? Later(reach[i - 1], all[i].Last) : all[i].Last;
+                _of[letter] = (all, reach);
+            }
+        }
+
+        /// <param name="letter">„E” or „E:”; empty when the place names no letter, so that only the release of the medium can be seen.</param>
+        public LetterDoubt Doubt(Observed m, string letter, DateTimeOffset at)
+        {
+            letter = letter.Length > 0 ? char.ToUpperInvariant(letter[0]) + ":" : "";
+            if (!_arrivals.TryGetValue(m, out var arrivals)) _arrivals[m] = arrivals = ConnectionTimes(m);
+            var came = arrivals.LastOrDefault(t => t <= at);
+            var near = came == default ? came : came - OneArrival;
+
+            // what the log shows of the medium itself: with this letter for the last time, released with it, and with another letter since it came
+            DateTimeOffset seen = default, freed = default, other = default;
+            if (_own.TryGetValue(m, out var own))
+                for (int i = UpTo(own, at), n = 0; i >= 0 && n < MaxBack; i--, n++)
+                {
+                    var h = own[i];
+                    if (letter.Length > 0 && h.Letter != letter) { if (h.Last >= near) other = Later(other, h.First); }
+                    else if (h.Released <= at) freed = Later(freed, h.Released!.Value);
+                    else seen = Later(seen, h.Last < at ? h.Last : at);
+                }
+            if (freed != default && freed >= came && seen < freed) return LetterDoubt.Released;
+            if (letter.Length == 0) return LetterDoubt.None;
+            if (other != default && (seen == default || seen < near || other > seen + OneArrival)) return LetterDoubt.OtherLetter;
+
+            var shown = Later(seen, freed);          // the last record that shows the letter on the medium
+            var since = Later(shown, came);          // from then on another volume with the letter took it from the medium
+            if (_of.TryGetValue(letter, out var on))
+            {
+                // the log began with the letter on another volume, and still shows it there after the use
+                if (on.Holds[0] is { Mounted: false } had && !ReferenceEquals(had.Medium, m) && at >= _begins && at < had.First) return LetterDoubt.OtherVolume;
+                bool last = arrivals.Count == 0 || came == arrivals[^1];
+                var newest = default(DateTimeOffset);
+                for (int i = UpTo(on.Holds, at), n = 0; i >= 0; i--, n++)
+                {
+                    if (n >= MaxBack) return LetterDoubt.OtherVolume;
+                    var o = on.Holds[i];
+                    if (!ReferenceEquals(o.Medium, m) && !MayBeItself(m, o, came, at))
+                    {
+                        if (o.Last > since) return LetterDoubt.OtherVolume;
+                        // its end is not in the log. The registry keeps the last letter given, so at its last connection the medium got the letter after this volume; at an earlier one only when
+                        // something shows that the volume had left: another one with the letter, or a start of Windows
+                        if (o.Released is null && o.Last > shown && (o.Last > near || !last && o.Last >= newest && !_starts.Exists(s => s > o.Last + OneArrival && s <= came))) return LetterDoubt.OtherVolume;
+                    }
+                    if (newest == default && o.First <= came) newest = o.First;
+                    if (i > 0 && on.Reach[i - 1] <= near && on.Reach[i - 1] < newest) break;
+                }
+            }
+            return MayHaveTaken(letter).Exists(x => !ReferenceEquals(x.Medium, m) && x.To > since && x.From <= at) ? LetterDoubt.OtherMedium : LetterDoubt.None;
+        }
+
+        /// <summary>The index of the last hold that began by then.</summary>
+        private static int UpTo(List<LetterHold> holds, DateTimeOffset at)
+        {
+            int low = 0, high = holds.Count;
+            while (low < high) { int mid = (low + high) / 2; if (holds[mid].First <= at) low = mid + 1; else high = mid; }
+            return low - 1;
+        }
+
+        /// <summary>A volume without a serial, mounted in the minute in which the medium came, on a disk of the same name or of none: it is the medium, not another one.</summary>
+        private static bool MayBeItself(Observed m, LetterHold o, DateTimeOffset came, DateTimeOffset at) => o.Mounted && !(o.Released <= at) && o.What.Serial.Length == 0
+            && (NtfsVolumeLog.RemovableBus(o.What.Bus) || o.What.Bus is null or 0 or 1) && (o.First - came).Duration() <= OneArrival && !OtherModel(m, o.What.Model);
+
+        /// <summary>
+        /// When another medium may have taken the letter: the proved arrivals of media whose letter is not known (a registry key's write time proves none); and, for media with this letter or with
+        /// none known, the moments when the driver was installed again and the time before an update of Windows at which they were last present.
+        /// </summary>
+        private List<(Observed Medium, DateTimeOffset From, DateTimeOffset To)> MayHaveTaken(string letter)
+        {
+            if (_mayHaveTaken.TryGetValue(letter, out var may)) return may;
+            _mayHaveTaken[letter] = may = [];
+            foreach (var m in Media.Where(m => m.Letter.Length == 0 || m.Letter[0] == letter[0]))
+            {
+                if (m.Letter.Length == 0)
+                {
+                    var proved = m.Events.Where(e => !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase)).Select(T).ToHashSet();
+                    may.AddRange(ConnectionTimes(m).Where(t => proved.Contains(t) && !TookOtherLetter(m, letter, t)).Select(t => (m, t, t)));
+                }
+                may.AddRange(m.Reinstalls.Select(e => T(e)!.Value).Where(t => !TookOtherLetter(m, letter, t)).Select(t => (m, t, t)));
+                // connected until then, or for an unknown time before
+                if (DeviceMigration.LastPresent(m.Events) is { } present && !(_own.TryGetValue(m, out var own) && UpTo(own, present) is >= 0 and var i && own[i].Letter != letter)) may.Add((m, present - OpenConnection, present));
+            }
+            return may;
+        }
+
+        /// <summary>The log shows which letter the medium got at this arrival, and it is another one: the medium did not take this letter from the one that had it.</summary>
+        private bool TookOtherLetter(Observed m, string letter, DateTimeOffset arrival)
+        {
+            if (!_own.TryGetValue(m, out var own)) return false;
+            bool got = false;
+            for (int i = UpTo(own, arrival + OneArrival), n = 0; i >= 0 && n < MaxBack && own[i].First >= arrival - OneArrival; i--, n++)
+                if (own[i].Letter == letter) return false;
+                else got |= own[i].Mounted;
+            return got;
+        }
     }
 
     // ---- the history ----
@@ -236,6 +412,10 @@ public static partial class Wp14Rules
             if (s.To is not null) yield return One(s.End!, Released(s) + (s.Mount is null ? "; montarea nu este în jurnal" : ""));
             if (s.FreeLast is { } last && T(last) is not null && FreeSpaceText(s) is { Length: > 0 } free) yield return One(last, free);
         }
+        // of the mounts that are not told one by one, only what makes the first and the last trace of the medium true
+        foreach (var e in m.StayEdges.Except(m.Stays.SelectMany(s => s.Rows)))
+            yield return One(e, NtfsVolumeLog.Read(e)?.Id switch { NtfsVolumeLog.Mounted => "montat", NtfsVolumeLog.FreeSpace => "era montat (rezumatul spațiului liber)", _ => "demontat" }
+                + $"; {(ReferenceEquals(e, m.StayEdges[0]) ? "prima" : "ultima")} înregistrare a lui în acest jurnal");
     }
 
     /// <summary>„montat ca E:, eticheta „DATE””; a serial that two devices share is said, with the model that this log writes.</summary>
@@ -243,10 +423,12 @@ public static partial class Wp14Rules
 
     private static string PlainMounted(VolumeStay s) => $"montat {(s.What.Letter.Length > 0 ? "ca " + s.What.Letter : "fără literă")}{(s.What.Label.Length > 0 ? $", eticheta „{s.What.Label}”" : "")}";
 
-    private static bool OtherModel(Observed m, VolumeStay s)
+    private static bool OtherModel(Observed m, VolumeStay s) => OtherModel(m, s.What.Model);
+
+    private static bool OtherModel(Observed m, string model)
     {
         static string Bare(string name) => new([.. PlainName(name).Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant)]);
-        var (known, here) = (Bare(m.Label), Bare(s.What.Model));
+        var (known, here) = (Bare(m.Label), Bare(model));
         return known.Length > 0 && here.Length > 0 && !known.Contains(here, StringComparison.Ordinal) && !here.Contains(known, StringComparison.Ordinal);
     }
 
@@ -320,7 +502,7 @@ public static partial class Wp14Rules
         }
     }
 
-    /// <summary>One sentence for the whole time a volume was mounted: how its free space changed between the first and the last summary, and what that does not say. Empty when nothing changed.</summary>
+    /// <summary>One sentence for the whole time a volume was mounted: what the first and the last summary of its free space prove, and what they do not say. Empty when nothing changed.</summary>
     private static string FreeSpaceText(VolumeStay s)
     {
         if (s.FreeFirst is not { } first || s.FreeLast is not { } last) return "";
@@ -329,11 +511,23 @@ public static partial class Wp14Rules
         const string Unsaid = "; jurnalul nu arată ce s-a scris sau s-a șters, cine a făcut-o și nici dacă volumul a fost formatat";
         if (ReferenceEquals(first, last) || T(first) == T(last))
             return a.Low == a.High ? "" : $"spațiul liber a variat cu aproximativ {DeviceText.BinaryBytes(a.High - a.Low)} înainte de {CaseClock.At(T(last))}{Unsaid}";
+        if (a == b && a.Low == a.High) return "";
         var span = $"între {CaseClock.At(T(first))} și {CaseClock.At(T(last))}";
-        if (a == b) return a.Low == a.High ? "" : $"spațiul liber a rămas între {DeviceText.BinaryBytes(a.Low)} și {DeviceText.BinaryBytes(a.High)}, {span}{Unsaid}";
-        // the two summaries are of different hours: from the most of the first to the least of the last the space did fall, and the other way round it did grow
-        if (b.Low <= a.Low && b.High <= a.High) return $"spațiul liber a scăzut cu aproximativ {DeviceText.BinaryBytes(a.High - b.Low)} {span}{Unsaid}";
-        if (b.Low >= a.Low && b.High >= a.High) return $"spațiul liber a crescut cu aproximativ {DeviceText.BinaryBytes(b.High - a.Low)} {span}{Unsaid}";
-        return $"spațiul liber a variat între {DeviceText.BinaryBytes(Math.Min(a.Low, b.Low))} și {DeviceText.BinaryBytes(Math.Max(a.High, b.High))}, {span}{Unsaid}";
+        // a summary says the least and the most free space since the one before it, not the space at its hour: only two summaries that have no value in common prove a change, and only by the
+        // distance between them. The texts of Windows are rounded, so from them no change is measured
+        bool exact = Exact(first) && Exact(last);
+        if (exact && b.High < a.Low) return $"spațiul liber a scăzut cu cel puțin {AtLeast(a.Low - b.High)} {span}{Unsaid}";
+        if (exact && b.Low > a.High) return $"spațiul liber a crescut cu cel puțin {AtLeast(b.Low - a.High)} {span}{Unsaid}";
+        return $"spațiul liber a fost {Between(a)} la primul rezumat și {Between(b)} la ultimul ({span}){Unsaid}";
+
+        static bool Exact(TimelineEvent e) => NtfsVolumeLog.Free(n => n.EndsWith("Str", StringComparison.Ordinal) ? null : e.Fields.GetValueOrDefault(n)) is not null;
+        static string Between((long Low, long High) of) => (DeviceText.BinaryBytes(of.Low), DeviceText.BinaryBytes(of.High)) is var (low, high) && low == high ? $"de aproximativ {low}" : $"între {low} și {high}";
+    }
+
+    /// <summary>A size rounded down to what is shown, so that „cel puțin” stays true.</summary>
+    private static string AtLeast(long bytes)
+    {
+        decimal unit = bytes >= 1L << 40 ? 1L << 40 : bytes >= 1L << 30 ? 1L << 30 : bytes >= 1L << 20 ? 1L << 20 : bytes >= 1L << 10 ? 1L << 10 : 0;
+        return DeviceText.BinaryBytes(unit == 0 ? bytes : (long)decimal.Ceiling(decimal.Floor((decimal)bytes * 10 / unit) * unit / 10));
     }
 }

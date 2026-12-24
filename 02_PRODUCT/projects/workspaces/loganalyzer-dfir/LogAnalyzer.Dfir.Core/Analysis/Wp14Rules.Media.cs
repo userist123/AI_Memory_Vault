@@ -33,6 +33,12 @@ public static partial class Wp14Rules
         public int VolumeMediaLeftOut { get; set; }
         /// <summary>Records of the storage drivers with the same serial, by event id: they prove presence, not a connection.</summary>
         public Dictionary<string, StorageWitness> Witnesses { get; } = [];
+        /// <summary>The first and the last record of its mounts, when some of them are not in <see cref="Stays"/>.</summary>
+        public List<TimelineEvent> StayEdges { get; } = [];
+        /// <summary>Who had which letter on the computer that has this medium.</summary>
+        public LetterLog Letters { get; set; } = new([], _ => null);
+        /// <summary>Every record with an hour that shows the medium on the computer, not only those that count as observations of it: the mounts that are no connection and the storage drivers too.</summary>
+        public IEnumerable<TimelineEvent> Present => Events.Concat(Stays.SelectMany(s => s.Rows)).Concat(StayEdges).Concat(Witnesses.Values.SelectMany(w => new[] { w.First, w.Last })).Where(e => T(e) is not null).Distinct();
         public List<DateTimeOffset> Times => Events.Select(T).Where(t => t is not null).Select(t => t!.Value).ToList();
     }
 
@@ -102,10 +108,16 @@ public static partial class Wp14Rules
                 AddObs(map, e, serial, "", "", "", (e.Source.Contains("Kernel-PnP", StringComparison.OrdinalIgnoreCase) ? "Kernel-PnP " : "DriverFrameworks-UserMode ") + e.EventId);
             }
         }
-        if (volumes is not null) AddVolumes(map, volumes);
+        var letters = volumes is not null ? AddVolumes(map, volumes) : new LetterLog([], _ => null);
         if (witnesses is not null) AddWitnesses(map, witnesses);
-        foreach (var o in map.Values) SetReinstallsApart(o);
-        return map.Values.ToList();
+        foreach (var o in map.Values)
+        {
+            SetReinstallsApart(o);
+            o.Letters = letters;
+        }
+        var media = map.Values.ToList();
+        letters.Media = media;
+        return media;
     }
 
     /// <summary>The outcome of comparing one observed medium with the register.</summary>
@@ -123,15 +135,18 @@ public static partial class Wp14Rules
         var rows = reg.Rows.Where(r => MediaRegister.NormalizeSerial(r.Serial) == o.Serial).ToList();
         if (rows.Count == 0) return new(ObservedMediaStatus.Unregistered, [$"seria {o.Serial} nu este în registrul de evidență a suporturilor ({LogAnalyzer.Dfir.Language.RoText.Count(reg.Rows.Count, "rând", "rânduri")})"], null);
         var row = rows.FirstOrDefault(r => r.StatusValue == MediaStatus.Active) ?? rows[0];
-        var times = o.Times;
+        // everything that shows the medium on the computer, not only its connections. A failed request (507) says that the disk was there or had just been taken out: around midnight either day is possible
+        var present = o.Present.ToList();
+        static DateTimeOffset Earliest(TimelineEvent e) => e.EventId == "507" ? T(e)!.Value - OneArrival : T(e)!.Value;
+        var times = present.Where(e => Day(Earliest(e)) == Day(T(e)!.Value)).Select(e => T(e)!.Value).ToList();
 
         // UNAUTHORIZED: withdrawn / destroyed, or an observation outside the validity period.
         var bad = new List<string>();
         if (row.StatusValue == MediaStatus.Withdrawn) bad.Add($"suportul {row.RegistrationNumber} este retras în registru (registrul nu are data retragerii: observația poate fi anterioară retragerii)");
         if (row.StatusValue == MediaStatus.Destroyed) bad.Add($"suportul {row.RegistrationNumber} este distrus în registru (registrul nu are data distrugerii: observația poate fi anterioară)");
         // the days of the register are days of the case's clock, not of UTC
-        var early = times.Where(t => row.From is { } f && Day(t) < f).ToList();
-        var late = times.Where(t => row.To is { } to && Day(t) > to).ToList();
+        var early = present.Where(e => row.From is { } f && Day(T(e)!.Value) < f).Select(e => T(e)!.Value).ToList();
+        var late = present.Where(e => row.To is { } to && Day(Earliest(e)) > to).Select(e => T(e)!.Value).ToList();
         var period = $"{(row.ValidFrom.Length > 0 ? row.ValidFrom : "…")} – {(row.ValidTo.Length > 0 ? row.ValidTo : "…")}";
         if (early.Count > 0) bad.Add($"observație în afara perioadei de valabilitate {period}, înainte de începutul ei ({Time(early.Min())})");
         if (late.Count > 0) bad.Add($"observație în afara perioadei de valabilitate {period}, după încheierea ei ({Time(late.Min())})");
@@ -290,8 +305,8 @@ public static partial class Wp14Rules
         var files = lost.Select(a => (Name: WinPath.GetFileName(PathOf(a.Event).TrimEnd('\\')), At: UsedAt(a.Event))).Where(x => x.Name.Length > 0 && !IsFolderShellFile(x.Name))
             .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.Key, First: g.Min(x => x.At), Last: g.Max(x => x.At), Timed: g.All(x => x.At is not null))).OrderBy(x => x.First).ToList();
         if (files.Count == 0) return "";
-        var mine = m.Times.Concat(ConnectionTimes(m)).ToList();
-        var gone = RemovalTimes(m) is [.., var last] && !ConnectionTimes(m).Any(t => t > last) ? last : (DateTimeOffset?)null;
+        var mine = m.Present.Select(e => T(e)!.Value).ToList();
+        var gone = RemovalTimes(m) is [.., var last] && !ConnectionTimes(m).Any(t => t > last) && !mine.Any(t => t > last + OneArrival) ? last : (DateTimeOffset?)null;
         var place = files.Count > 3 || mine.Count == 0 || files.Any(x => !x.Timed) ? "" : files.All(x => x.Last < mine.Min()) ? "înainte de prima urmă a acestui stick" : files.All(x => x.First > gone) ? "după ultima scoatere a acestui stick" : "";
         return place.Length == 0 ? $"; pe unitatea {m.Letter}: s-au folosit și fișiere care nu pot fi legate de un anumit stick"
             : $"; pe unitatea {m.Letter}: {(files.Count == 1 ? "a mai fost folosit" : "au mai fost folosite")} {string.Join("; ", files.Select(x => $"{PlainPhrases.Q(x.Name)}, {PlainMoment(x.First!.Value)}"))}, {place}";
@@ -412,7 +427,9 @@ public static partial class Wp14Rules
         foreach (var m in observed.OrderBy(x => x.Times.DefaultIfEmpty(DateTimeOffset.MaxValue).Min()))
         {
             var v = Compare(c, m);
-            var times = m.Times.OrderBy(t => t).ToList();
+            // from the first to the last record that shows it there, connection or not
+            var shown = m.Present.OrderBy(T).ToList();
+            var times = shown.Select(e => T(e)!.Value).ToList();
             var activity = m.Letter.Length > 0 ? traces[m.Letter].Of(m) : [];
             bool unattributed = m.Letter.Length > 0 && traces[m.Letter].HasUnattributed;
             bool write = activity.Any(a => a.Write);
@@ -438,7 +455,7 @@ public static partial class Wp14Rules
             var copyLine = m.Letter.Length == 0
                 ? $"Prezență, nu copiere: {LetterUnknown(m)}, deci activitatea pe volum nu poate fi atribuită acestui suport."
                 : activity.Count == 0
-                    ? unattributed ? $"Prezență, nu copiere: urmele de fișiere de pe unitatea {m.Letter}: nu pot fi legate de acest suport (altă serie de volum, oră dinaintea conectării sau de după deconectare, alt suport cu aceeași literă, un suport fără literă cunoscută conectat între timp{(m.Stays.Count > 0 ? ", altă literă la ora aceea după jurnalul volumelor NTFS" : "")} sau urmă fără oră)."
+                    ? unattributed ? $"Prezență, nu copiere: urmele de fișiere de pe unitatea {m.Letter}: nu pot fi legate de acest suport (altă serie de volum, oră dinaintea conectării sau de după deconectare, alt suport cu aceeași literă, un suport fără literă cunoscută conectat între timp{(m.Stays.Count > 0 ? ", altă literă sau alt volum cu această literă la ora aceea, după jurnalul volumelor NTFS" : "")} sau urmă fără oră)."
                     : $"Prezență, nu copiere: nu există dovezi de scriere sau de acces la fișiere (LNK/JumpList, 4663, USN) pe unitatea {m.Letter}: în sursele colectate."
                     : $"Există urme de activitate pe unitatea {m.Letter}: (vezi constatarea „Urme de activitate pe unitatea {m.Letter}:”); ele nu stabilesc singure o copiere.";
             var clearanceNote = v.Row?.Level is not null && c.Input.Users is not { IsDefined: true } ? " Registrul de utilizatori este nedefinit: abilitarea utilizatorului nu a putut fi verificată." : "";
@@ -469,7 +486,7 @@ public static partial class Wp14Rules
                 Description = desc,
                 ClassificationReason = "Dispozitivul de stocare amovibil apare în sursele colectate (USBSTOR, setupapi.dev.log, Partition/Diagnostic, Security 6416, Kernel-PnP, DriverFrameworks, Ntfs/Operational), " + (inUse ? "și a fost comparat cu registrul de medii; starea vine din comparație, nu dintr-o dovadă de utilizare." : "dar aplicația nu cunoaște evidența unității, deci nu spune dacă este autorizat; prezența nu este o dovadă de utilizare."),
                 SemanticType = SemanticType.Presence,
-                SupportingEvidence = m.Events.Take(20).Select(e => Ref(e, $"{(e.EventId.Length > 0 ? e.EventId + " " : "")}{e.Summary}".Trim())).ToList(),
+                SupportingEvidence = m.Events.Take(20).Concat(shown.Take(1)).Concat(shown.TakeLast(1)).Distinct().Select(e => Ref(e, $"{(e.EventId.Length > 0 ? e.EventId + " " : "")}{e.Summary}".Trim())).ToList(),
                 AlternativeExplanations = ["Dispozitivul poate fi un suport legitim al unității a cărui înregistrare lipsește sau nu a fost actualizată.", "Prezența în registrul Windows nu arată dacă s-au citit sau scris fișiere."],
                 // what is missing depends on this medium: with its serial read, only the record to compare it with (tester P3-12: „Lipsește: seria suportului” beside the serial)
                 Limitations = status == ObservedMediaStatus.Unknown && m.Serial.Length == 0 ? ["Fără serie, suportul nu poate fi identificat."] : [],
