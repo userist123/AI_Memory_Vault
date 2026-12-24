@@ -88,7 +88,7 @@ acolo ca chiriaș sau ai rămas fără contract. · **Acte:** Codul civil (id 10
 - Executare pornită: contestație în 15 zile de la primul act cunoscut; la poprire pe salariu, cel târziu de la prima reținere (CPC art. 715).
   Suspendarea se cere separat (art. 719). Ordonanță de plată: cerere în anulare în 10 zile (art. 1.024).
 - Prescripția: 3 ani de la scadență (art. 2.517, 2.524), la prestații lunare (chirie, abonament) pentru fiecare în parte, **dar creditul cu rate
-  e un tot**: curge de la ultima rată sau de la declararea scadenței anticipate (art. 2.526; RIL 13/2022, motivarea XI.2). Întreabă de ele; executarea, tot 3 ani (CPC art. 706).
+  e un tot**: curge de la ultima rată sau de la declararea scadenței anticipate (art. 2.526; RIL 13/2022, motivarea XI.2), dacă din contract nu reiese altceva. Întreabă de ele; executarea, tot 3 ani (CPC art. 706).
 - Limite la reținere: o treime din venitul net, jumătate pentru întreținere sau mai multe urmăriri (CPC art. 729), și la poprirea pe cont
   (art. 781 alin. (2)). Află întâi cine reține: angajatorul, banca unde vine salariul sau creditorul însuși, fără executor.
 - Peste limită sau cu termenul trecut: cerere scrisă la executor, contestație la refuzul lui (art. 712 alin. (1), discutabil dacă deschide termen
@@ -125,6 +125,8 @@ acolo ca chiriaș sau ai rămas fără contract. · **Acte:** Codul civil (id 10
 ## Familie
 **Întreabă întâi:** copii minori? acord sau conflict? pericol imediat? Dacă există violență: 112 și ordin de protecție, înaintea oricărei analize.
 · **Acte:** Codul civil art. 373-404 (divorț), 483-507 (copii), 513-534 (întreținere); violență: Legea 217/2003 (id 44014).
+- Violență: la 112, polițistul poate da pe loc ordin provizoriu de 5 zile (Legea 217 art. 31, 32); ordinul de protecție, cel mult 12 luni, se cere la judecătoria
+  de la domiciliul sau reședința victimei ori de la locul faptei (art. 39, 40), fără taxă și cu avocat obligatoriu (art. 41, 42); apelul e de **3 zile** (art. 45).
 - Pensia pentru copil: **până la** o pătrime, o treime sau jumătate din venitul net (art. 529); până la 26 de ani dacă învață (art. 499).
   Creditorul o poate cere la instanța de la domiciliul lui (CPC art. 113).
 - Capcane: autoritatea părintească rămâne la amândoi după divorț (art. 397); mutarea copilului care afectează drepturile celuilalt cere acordul
@@ -139,6 +141,15 @@ acolo ca chiriaș sau ai rămas fără contract. · **Acte:** Codul civil (id 10
   zgomot, miros, fum peste normal: despăgubiri și oprire (art. 630). Crengile și rădăcinile trecute peste gard le poți tăia (art. 613 alin. (3)).
 - **De spus:** granița neclară se stabilește prin grănițuire, cu cheltuieli împărțite (art. 560); instanța e cea de la locul terenului (CPC art. 117); cere întâi în
   scris și strânge dovezi datate; pagubă iminentă: măsuri urgente prin ordonanță președințială (art. 630 alin. (3)); dreptul se verifică în cartea funciară.
+
+## Bloc, asociația de proprietari
+**Întreabă întâi:** ce contești: suma de pe listă, o hotărâre a adunării sau o reparație; când s-a afișat lista; ce scrie în statut. · **Acte:** Legea 196/2018 (id 203233).
+- Suma de pe listă: contestație scrisă în **10 zile de la afișare**; președintele răspunde în 10 zile (art. 28 alin. (3)). Penalități: cel mult 0,2% pe zi, după
+  30 de zile de la scadență, fără să depășească suma datorată (art. 77).
+- Hotărârea adunării se atacă în instanță, dar se execută până când judecătorul o suspendă (art. 52).
+- Capcane: un document al asociației se cere în scris, cu copie pe cheltuiala ta (art. 28 alin. (1)); la vânzare trebuie dovedită plata la zi (art. 33).
+- **De spus:** plătești partea necontestată, ca să nu curgă penalități pe tot; după 60 de zile de restanță asociația te poate da în judecată (art. 78); lucrările în
+  casa ta cer respectarea structurii și a autorizației (art. 34).
 
 ## Date personale
 **Întreabă întâi:** ce ai cerut firmei și când; ce ți-a spus când a luat datele. · **Acte:** GDPR (`--celex 02016R0679-20160504`),
@@ -203,6 +214,7 @@ Legea 190/2018 (id 203151), plângerea la autoritate: Legea 102/2005 (id 61409).
 - **De spus, la înregistrări:** participi la discuție sau o asculți pe a altora (interceptare, Codul penal art. 302); e faptă și înregistrarea unei **convorbiri private**, oriunde ar fi, nu doar în
   locuință (art. 226 alin. (1); HP 18/2024 lămurește doar cuvântul „locuință”); participantul scapă **numai** cu interes legitim, de spus chiar în
   concluzie: apărarea unui drept, nu curiozitate sau răzbunare (alin. (4) lit. a)); aparatul lăsat ascuns e altă faptă (alin. (5)); trimisul mai departe e fapta separată, mai aspru pedepsită (alin. (2)); în civil cade ce
-  e obținut prin încălcarea legii ori a bunelor moravuri (CPC art. 341 alin. (2)); păstrezi fișierul original și cauți și alte probe.
+  e obținut prin încălcarea legii ori a bunelor moravuri (CPC art. 341 alin. (2)); la muncă, HP 39/2024 (`iccj.ro`): proba e primită fără acord doar dacă e
+  indispensabilă și strict proporțională, iar angajatorul are oricum sarcina probei (Codul muncii art. 272); păstrezi fișierul original și cauți și alte probe.
 - **De spus, la plângeri:** plângerea prealabilă depusă târziu se pierde, dar cea depusă în termen la organul greșit rămâne bună (CPP art. 296 alin. (4));
   banii se cer separat: parte civilă până la începerea cercetării judecătorești (art. 20) sau instanța civilă.

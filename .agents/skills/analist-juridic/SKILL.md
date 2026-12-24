@@ -1,9 +1,9 @@
 ---
 name: analist-juridic
-description: "Analiză juridică RO/UE pe texte oficiale - „e legal să”, „ce spune legea”, „are dreptul”, „forma în vigoare”, decizie CCR, hotărâre CJUE, RIL, GDPR, conformitate cu legea, link legislatie.just.ro sau EUR-Lex; și întrebări de viață - concediere, amendă, chirie, moștenire, datorii, executare silită, produs defect. Nu pentru simpla căutare pe internet fără întrebare juridică (surse-web), nu pentru redactarea unui document (document-uman). Lucrează doar pe texte oficiale deschise în sesiune (legislatie.just.ro, ccr.ro, iccj.ro, EUR-Lex/Cellar, jurisprudența CJUE) sau pe copii locale cu hash SHA-256, niciodată din memorie; sursă ilizibilă = pistă neverificată, nu citare. Răspuns scurt cu termenul și data sigură sau Legal Memo cu registru de citări, grade A-D și argument contrar; scripturi testate de captură pe dată, căutare de acte și decizii, calcul de termene și validare."
+description: "Analiză juridică RO/UE pe texte oficiale - „e legal să”, „ce spune legea”, „are dreptul”, „forma în vigoare”, decizie CCR, hotărâre CJUE, RIL, GDPR, conformitate cu legea, link legislatie.just.ro sau EUR-Lex; și întrebări de viață - concediere, amendă, chirie, moștenire, datorii, executare silită, retur, produs defect, primărie care nu răspunde. Nu pentru simpla căutare pe internet fără întrebare juridică (surse-web), nu pentru redactarea unui document (document-uman). Lucrează doar pe texte oficiale deschise în sesiune (legislatie.just.ro, ccr.ro, iccj.ro, EUR-Lex/Cellar, jurisprudența CJUE) sau pe copii locale cu hash SHA-256, niciodată din memorie; sursă ilizibilă = pistă neverificată, nu citare. Răspuns scurt cu termenul și data sigură sau Legal Memo cu registru de citări, grade A-D și argument contrar; scripturi testate de captură pe dată, căutare de acte și decizii, calcul de termene și validare."
 ---
 
-<!-- generated-by: 30_SCRIPTS/skills/build_skill_pointers.py; do not edit. source-sha256: 90ab9ce2a6fab60218865d6ef349d90ea9e90579669032c93f810f750e64653b -->
+<!-- generated-by: 30_SCRIPTS/skills/build_skill_pointers.py; do not edit. source-sha256: bc1ad117ecabc37a703154fbbc66c8c81ff371f2d4269e95d64217436b00d5d0 -->
 
 # analist-juridic (pointer)
 
