@@ -24,7 +24,10 @@ class Consolidator:
         Invoked when VerifierAgent or CriticAgent detects conflicting evidence against a canonical memory.
         Transitions the note from CANONICAL/ACTIVE to RECONSOLIDATING, preserving version history.
         """
-        caller_principal = principal or Principal.AI_AGENT
+        with self.controller._mutation_lock:
+            return self._challenge_locked(note_id, conflicting_evidence, principal or Principal.AI_AGENT)
+
+    def _challenge_locked(self, note_id: str, conflicting_evidence: Dict[str, Any], caller_principal: Principal) -> Optional[Dict[str, Any]]:
         note = self.controller.storage.get(note_id)
         if not note:
             return None
@@ -92,7 +95,10 @@ class Consolidator:
         Resolves a reconsolidation challenge after FormalReflexion or SelfRefine critique.
         Returns the node to ACTIVE/CANONICAL if resolved, or REVIEW/VOLATILE if unresolved.
         """
-        caller_principal = principal or Principal.AI_AGENT
+        with self.controller._mutation_lock:
+            return self._resolve_locked(note_id, resolved_node, principal or Principal.AI_AGENT)
+
+    def _resolve_locked(self, note_id: str, resolved_node: Optional[Dict[str, Any]], caller_principal: Principal) -> Dict[str, Any]:
         note = self.controller.storage.get(note_id)
         if not note:
             raise ValueError(f"Note with ID {note_id} not found")

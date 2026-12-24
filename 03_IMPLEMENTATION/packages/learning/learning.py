@@ -109,6 +109,8 @@ class LearningEngine:
                     try:
                         self.router.execute(principal, "update", {
                             "note_id": node["id"],
+                            # what this decision was based on; a note changed since is left for the next scan
+                            "expected": {k: node.get(k) for k in ("confidence", "verification", "relations")},
                             **updates
                         })
                         promoted_ids.append(node["id"])

@@ -56,7 +56,9 @@ class ToolRouter:
             )
 
         storage = getattr(self.controller, "storage", None)
-        getter = getattr(storage, "get", None)
+        # peek (file storage): this check is not a read by the caller, so update() can still tell that the
+        # caller's copy is old. Looked up on the class, so a mock storage keeps answering through get().
+        getter = getattr(storage, "peek" if hasattr(type(storage), "peek") else "get", None)
         if not callable(getter):
             raise ApprovalRequiredError(
                 f"Action '{action}' requires explicit user approval because the target could not be verified safely."
