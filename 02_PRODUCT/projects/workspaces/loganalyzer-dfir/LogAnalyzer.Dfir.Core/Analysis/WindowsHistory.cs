@@ -51,7 +51,7 @@ public sealed class WindowsHistory
         if (stations.Count == 1 && stations[0] is { Now: { At: { } since } } only)
             stations[0] = only with { Before = Ordered(only.Before.Concat(rows.Where(e => Label(e.EvidenceId).Length > 0).Select(Of).Where(i => i.At is { } t && t < since))) };
         // the journal and the file table of the volume of Windows, as the collector names them; one brought from elsewhere, or of another volume, tells nothing of this Windows
-        bool OfWindowsVolume(string id) => items.GetValueOrDefault(id) is { Source: "USN:C" or "NtfsMetadata" };
+        bool OfWindowsVolume(string id) => items.GetValueOrDefault(id) is { } i && (i.Source == "USN:C" || i.Source == "NtfsMetadata" && i.OriginalPath.StartsWith(@"C:\", StringComparison.OrdinalIgnoreCase));
         return new(stations, LastOf(stations, events, Label, OfWindowsVolume));
     }
 

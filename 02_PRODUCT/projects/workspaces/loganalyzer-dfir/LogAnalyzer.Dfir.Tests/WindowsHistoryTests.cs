@@ -302,6 +302,7 @@ public sealed class WindowsHistoryTests : IDisposable
     [
         new() { EvidenceId = "EV-J", CaseId = "C", Source = "USN:C", SourceType = "usn_journal", OriginalPath = "C: jurnalul USN al volumului de sistem" },
         new() { EvidenceId = "EV-M", CaseId = "C", Source = "NtfsMetadata", SourceType = "ntfs_mft", OriginalPath = @"C:\$MFT" },
+        new() { EvidenceId = "EV-N", CaseId = "C", Source = "NtfsMetadata", SourceType = "ntfs_mft", OriginalPath = @"E:\$MFT" },
         new() { EvidenceId = "EV-E", CaseId = "C", Source = "USN:E", SourceType = "usn_journal", OriginalPath = "E: jurnalul USN al volumului de sistem" },
         new() { EvidenceId = "EV-I", CaseId = "C", Source = "Import:usn_journal", SourceType = "usn_journal", OriginalPath = @"D:\probe\jurnal.csv" },
     ];
@@ -327,6 +328,31 @@ public sealed class WindowsHistoryTests : IDisposable
             }
     }
 
+    /// <summary>The same through the parser of the journal, whose paths have no drive and whose reasons are only in the summary when the case is opened again.</summary>
+    [Fact]
+    public void The_rows_that_the_parser_of_the_journal_writes_are_the_ones_that_are_read()
+    {
+        string? Confirms(string reason, string topFolder)
+        {
+            var rows = Enumerable.Range(0, 25).Select(i => (Name: $"f{i}.dll", Reason: reason, Id: $"F{i}", Parent: "D2"))
+                .Prepend((Name: "Sources", Reason: "File create | Close", Id: "D2", Parent: "D1")).Prepend((Name: topFolder, Reason: "File create | Close", Id: "D1", Parent: "ROOT"));
+            var csv = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".csv");
+            File.WriteAllLines(csv, [
+                "USN Journal ID    : 0x01dc84b0d77fa447", "First USN         : 100", "Next USN          : 90000", "Start USN         : 0", "Min major version : Supported=2, requested=2", "Max major version : Supported=4, requested=4", "",
+                "Usn,File name,File name length,Reason #,Reason,Time stamp,File attributes #,File attributes,File ID,Parent file ID,Source info #,Source info,Security ID,Major version,Minor version,Record length",
+                .. rows.Select((r, i) => $"{100 + i * 100},\"{r.Name}\",{r.Name.Length * 2},0x00000000,\"{r.Reason}\",\"14-Oct-26 08:30:{i:00}\",0x00000020,\"Archive\",{r.Id},{r.Parent},0x00000000,\"*NONE*\",0,3,0,96")]);
+            var sink = new ListSink();
+            new LogAnalyzer.Dfir.FileSystem.UsnJournalParser(TimeZoneInfo.Utc).Parse(new EvidenceItem { EvidenceId = "EV-J", CaseId = "C", Source = "USN:C", SourceType = "usn_journal", StoredPath = csv }, csv, sink, default);
+            Assert.True(sink.Events.Count(e => e.Path.Contains(topFolder + @"\Sources\f")) == 25);
+            var (fresh, reopened) = (Updated(sink.Events, Volumes).Last!.SupportedBy, Updated(sink.Events.Select(Reopened), Volumes).Last!.SupportedBy);
+            Assert.Equal(fresh, reopened);
+            return fresh;
+        }
+        Assert.StartsWith("cel puțin 20 de fișiere", Confirms("Data extend | File create | Close", "$WINDOWS.~BT"));
+        Assert.Null(Confirms("File delete | Close", "$WINDOWS.~BT"));
+        Assert.Null(Confirms("Data extend | File create | Close", "Windows.old"));
+    }
+
     /// <summary>What anybody can bring about on a day of his choice, or what Windows itself writes days after a real update, confirms no date.</summary>
     [Fact]
     public void Deletions_old_times_other_folders_and_other_volumes_confirm_no_date()
@@ -342,7 +368,7 @@ public sealed class WindowsHistoryTests : IDisposable
             ["deleted records of the file table"] = Mft(@"\$WINDOWS.~BT\Sources\", at, "ultima modificare a înregistrării MFT (înregistrare nefolosită)"),
             ["a creation time that the file table contradicts"] = Mft(@"\$WINDOWS.~BT\Sources\", at, "$STANDARD_INFORMATION creare"),
             ["not in the root"] = Usn(@"…\x\$WINDOWS.~BT\", at).Concat(Mft(@"\x\Windows\Panther\", at)).Concat(Usn(@"D:\x\Windows.old\", at)).Concat(Mft(@"…\$WINDOWS.~BT\", at)),
-            ["another volume"] = Usn(@"…\$WINDOWS.~BT\Sources\", at, evidence: "EV-E").Concat(Mft(@"\Windows\Panther\", at, evidence: "EV-E")),
+            ["another volume"] = Usn(@"…\$WINDOWS.~BT\Sources\", at, evidence: "EV-E").Concat(Mft(@"\Windows\Panther\", at, evidence: "EV-N")),
             ["from an unknown computer"] = Usn(@"…\$WINDOWS.~BT\Sources\", at, evidence: "EV-I").Concat(Usn(@"…\$WINDOWS.~BT\Sources\", at, evidence: "EV-lipsă")),
             ["another day"] = Usn(@"…\$WINDOWS.~BT\Sources\", at.AddDays(-9)).Concat(Usn(@"…\$WINDOWS.~BT\Sources\", at.AddDays(9))),
         })
