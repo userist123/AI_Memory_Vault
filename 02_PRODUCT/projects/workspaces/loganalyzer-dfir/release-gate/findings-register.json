@@ -7463,6 +7463,36 @@
         "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testele numite trec pe Linux după reparație.",
         "tests": "KnownDriversTests, OwnerActionsTests, UserGuideAppendixTests"
       }
+    },
+    {
+      "id": "V11-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The camera and microphone history could never be read on a running station: Windows refuses the file to the administrators too, so the source that the guide promises gave only a gap in the report.",
+      "source": "first customer run of version 1.1 on Windows (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "7992d9ea4"
+        ],
+        "note": "Văzută în rapoartele PDF de pe Windows Server 2025 și Windows 11. Fișierul se citește acum cu dreptul administratorului de a face copii de rezervă (SeBackupPrivilege), fără schimbarea permisiunilor; fișierele unei persoane nu se citesc niciodată peste un refuz. Proba pe un Windows adevărat: testul numit, în CI, și rularea de client.",
+        "tests": "CapabilityHistoryTests"
+      }
+    },
+    {
+      "id": "V11-3",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The report printed an impossible record number (-4837990748651454193) for two records left over in the Security log of a real server.",
+      "source": "first customer run of version 1.1 on Windows (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "7992d9ea4"
+        ],
+        "note": "Înregistrările rămase se numără, dar un număr pe care Windows nu îl dă niciodată nu se mai scrie.",
+        "tests": "EvtxHiddenRecordsTests"
+      }
     }
   ]
 }

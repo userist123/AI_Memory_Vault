@@ -376,12 +376,15 @@ R23-2 and the findings of low severity are in the register. On an ARM processor 
 
 ### Version 1.1: new sources of evidence (R27 to R37; 2026-12-23 and 24)
 
-1.1 adds readers and rules, and no library, no network call and no new right: the project files differ from 1.0.0 only by the version number. The two public lists (LOLDrivers, LOLRMM) are embedded as data made by
+1.1 adds readers and rules, and no library and no network call: the project files differ from 1.0.0 only by the version number. No new right is asked for; the right to make backup copies, which an elevated administrator
+has and which the data folder already used, now also opens one file for reading, the camera history that Windows keeps for its service (`V11-2`). It is on for that one opening, changes nothing on the station, and is never
+used for the files of a person. The two public lists (LOLDrivers, LOLRMM) are embedded as data made by
 `eng/data/*.py`, with the source, the commit and the SHA-256 of what was read; nothing is downloaded at run time. What the new readers take from a station (SRUM, camera history, Office messages, the log of the NTFS
 volumes, screens) is treated as hostile: sizes, dates, names and counts have limits, SQLite files go through `EvidenceSqlite`, and what was left out is said in the report.
 
 Six reviewers read the code (R27 to R31) and the documents (R32) against `98507dd59`; seven workers repaired every finding, each reproduced first. Five reviewers read the repairs (R33 to R37) and found three grave defects and
-fourteen smaller ones, repaired in `d9c3787c6` by the main session, with tests. By the rule of two rounds there was no third one: nobody else has read this last commit.
+fourteen smaller ones, repaired in `d9c3787c6` by the main session, with tests. By the rule of two rounds there was no third one: nobody else has read this last commit. The first runs on a real Windows (Server 2025 and
+Windows 11) then showed two more, `V11-2` and `V11-3`, repaired in `7992d9ea4`: the camera history was refused to the administrators, and the report printed an impossible record number.
 
 | # | Severity | Finding | Fix (commit) | Test |
 |---|---|---|---|---|
