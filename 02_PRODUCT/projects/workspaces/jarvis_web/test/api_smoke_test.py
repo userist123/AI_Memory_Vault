@@ -1,6 +1,6 @@
 """JARVIS / Memory Vault API smoke test; stdlib only."""
 from __future__ import annotations
-import json, os, subprocess, sys, time
+import json, os, secrets, subprocess, sys, time
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -24,6 +24,7 @@ def main()->int:
     token=os.environ.get('AI_MEMORY_VAULT_API_TOKEN','jarvis-smoke-test-token')
     env=dict(os.environ);env['AI_MEMORY_VAULT_ROOT']=str(ROOT)
     env['AI_MEMORY_VAULT_API_TOKEN']=token
+    env['MEMORY_CONTROLLER_HMAC_SECRET']=secrets.token_hex(32)  # the server refuses to start without one; this one lives only for the test
     proc=subprocess.Popen([sys.executable,'-m','interfaces.api_server',PORT],cwd=ROOT/'03_IMPLEMENTATION'/'packages',env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     try:
         ready=False
