@@ -73,8 +73,8 @@ public sealed class ConnectionsFromHereTests : IDisposable
         Assert.All(rows, e => Assert.Equal((ConnectionsFromHere.Started, ConnectionsFromHere.RemoteDesktop, "user", "", ""), (e.EventId, e.Provider, e.User, e.Path, e.Process)));
         // the newest of the list has the time of the list, a server that of its own key, the others none
         Assert.Equal([T0.AddDays(3), T0.AddDays(1), null, T0.AddDays(2)], rows.Select(e => e.Time.Utc?.UtcDateTime));
-        Assert.Equal("Conexiune pornită de la această stație prin Remote Desktop spre „192.0.2.15” (poziția 1 în listă)" + Kept + "Nu arată dacă a reușit.", rows[0].Summary);
-        Assert.Equal(@"Conexiune pornită de la această stație prin Remote Desktop spre „srv01.unitate.example”, cu numele de utilizator „UNITATE\ion.popescu” (poziția 2 în listă)" + Kept + "Nu arată dacă a reușit.", rows[1].Summary);
+        Assert.Equal("Conexiune pornită din acest profil prin Remote Desktop spre „192.0.2.15” (poziția 1 în listă)" + Kept + "Nu arată dacă a reușit.", rows[0].Summary);
+        Assert.Equal(@"Conexiune pornită din acest profil prin Remote Desktop spre „srv01.unitate.example”, cu numele de utilizator „UNITATE\ion.popescu” (poziția 2 în listă)" + Kept + "Nu arată dacă a reușit.", rows[1].Summary);
         Assert.Equal(("192.0.2.15", "", null), (rows[0].RemoteIp, rows[0].Dns, rows[0].RemotePort));
         Assert.Equal(("", "SRV02", 3390), (rows[2].RemoteIp, rows[2].Dns, rows[2].RemotePort));
         Assert.Equal(@"NTUSER\Software\Microsoft\Terminal Server Client\Servers\SRV01.unitate.example\UsernameHint", rows[1].Locator);
@@ -103,8 +103,8 @@ public sealed class ConnectionsFromHereTests : IDisposable
         });
         Assert.Equal(
         [
-            @"Conexiune pornită de la această stație: unitatea de rețea Y: spre „\\192.0.2.20\arhiva”, cu numele de utilizator „NAS02\operator”" + Kept + "Nu arată ce fișiere au fost deschise.",
-            @"Conexiune pornită de la această stație: unitatea de rețea Z: spre „\\NAS01\contabilitate”" + Kept + "Nu arată ce fișiere au fost deschise.",
+            @"Conexiune pornită din acest profil: unitatea de rețea Y: spre „\\192.0.2.20\arhiva”, cu numele de utilizator „NAS02\operator”" + Kept + "Nu arată ce fișiere au fost deschise.",
+            @"Conexiune pornită din acest profil: unitatea de rețea Z: spre „\\NAS01\contabilitate”" + Kept + "Nu arată ce fișiere au fost deschise.",
             @"Adresă din lista ferestrei de conectare a unităților de rețea: „\\NAS03\vechi” (poziția 1 în listă)" + Kept + "Nu arată că s-a pornit o conexiune.",
             @"Adresă din lista ferestrei de conectare a unităților de rețea: „\\NAS04\vechi”" + Kept + "Nu arată că s-a pornit o conexiune.",
         ], rows.Select(e => e.Summary));
@@ -131,8 +131,8 @@ public sealed class ConnectionsFromHereTests : IDisposable
         });
         Assert.Equal(
         [
-            "Conexiune pornită de la această stație prin PuTTY spre „srv01”, portul 22" + Kept + "Cheia unui server se păstrează după ce el a răspuns și cheia a fost acceptată; nu arată cu ce cont s-a intrat.",
-            "Conexiune pornită de la această stație prin PuTTY spre „2001:db8::7”, portul 2222" + Kept + "Cheia unui server se păstrează după ce el a răspuns și cheia a fost acceptată; nu arată cu ce cont s-a intrat.",
+            "Conexiune pornită din acest profil prin PuTTY spre „srv01”, portul 22" + Kept + "Cheia unui server se păstrează după ce el a răspuns și cheia a fost acceptată; nu arată cu ce cont s-a intrat.",
+            "Conexiune pornită din acest profil prin PuTTY spre „2001:db8::7”, portul 2222" + Kept + "Cheia unui server se păstrează după ce el a răspuns și cheia a fost acceptată; nu arată cu ce cont s-a intrat.",
             "Adresă salvată în PuTTY, sesiunea „server date”, are o parolă de proxy salvată: „srv02”, portul 22, cu numele de utilizator „ion.popescu”" + Kept + "Nu arată că s-a pornit o conexiune.",
             "Adresă salvată în WinSCP, sesiunea „ion@srv03”, are o parolă salvată: „srv03.unitate.example”, cu numele de utilizator „ion”" + Kept + "Nu arată că s-a pornit o conexiune.",
         ], rows.Select(e => e.Summary));
@@ -171,7 +171,7 @@ public sealed class ConnectionsFromHereTests : IDisposable
             Assert.Equal(("", ""), (e.Path, e.Process));
         });
         var formula = rows.Single(e => e.Summary.Contains("=cmd"));
-        Assert.StartsWith("Conexiune pornită de la această stație prin Remote Desktop spre „=cmd|' /C calc'!A0” (nu are forma unei adrese)", formula.Summary);
+        Assert.StartsWith("Conexiune pornită din acest profil prin Remote Desktop spre „=cmd|' /C calc'!A0” (nu are forma unei adrese)", formula.Summary);
         Assert.Equal(("", ""), (formula.Dns, formula.RemoteIp));
         Assert.Equal(("", ""), (rows.Single(e => e.Summary.Contains("fals")).Dns, rows.Single(e => e.Summary.Contains("a|b%")).Dns));
         Assert.Contains("„a|b \"c\" d” (nu are forma unei adrese) (poziția 5 în listă); urma", rows.Single(e => e.Summary.Contains("a|b \"c")).Summary);
@@ -195,7 +195,7 @@ public sealed class ConnectionsFromHereTests : IDisposable
     {
         static void One(RegfBuilder.Key k) => At(k, Rdp + @"\Servers", "srv01", T0);
         var row = Assert.Single(Parse(One, @"C:\Windows\ServiceProfiles\NetworkService\NTUSER.DAT").Rows);
-        Assert.Equal("Conexiune pornită de la această stație prin Remote Desktop spre „srv01”; urma este păstrată într-un registru de utilizator despre care nu se știe al cui este. Nu arată dacă a reușit.", row.Summary);
+        Assert.Equal("Conexiune pornită din acest profil prin Remote Desktop spre „srv01”; urma este păstrată într-un registru de utilizator despre care nu se știe al cui este. Nu arată dacă a reușit.", row.Summary);
         Assert.Equal(("", ""), (row.User, row.Fields["Account"]));
         var (none, r) = Parse(_ => { });
         Assert.Empty(none);
@@ -269,7 +269,7 @@ public sealed class ConnectionsFromHereTests : IDisposable
                 Assert.Equal(m.Summary, masker.Mask(m.Summary));   // masking what is masked changes nothing
             }
             var drive = masker.Mask(timeline.Single(e => e.Summary.Contains("unitatea de rețea Z:")).Summary);
-            Assert.Matches(@"^Conexiune pornită de la această stație: unitatea de rețea Z: spre „\\\\Statie-\d+\\\[ascuns\]”, cu numele de utilizator „Utilizator-\d+”; urma este păstrată în profilul „Utilizator-\d+”\. ", drive);
+            Assert.Matches(@"^Conexiune pornită din acest profil: unitatea de rețea Z: spre „\\\\Statie-\d+\\\[ascuns\]”, cu numele de utilizator „Utilizator-\d+”; urma este păstrată în profilul „Utilizator-\d+”\. ", drive);
         }
     }
 
@@ -295,8 +295,8 @@ public sealed class ConnectionsFromHereTests : IDisposable
     }
 
     [Theory]
-    [InlineData(NetworkCategory.StandalonePc, "Stația este declarată izolată, dar probele arată adresele a 4 calculatoare la care s-a pornit o conexiune de aici (gw.partener.example, srv-contab7, NAS-SEDIU7 și încă 1), păstrate în profilul „stoenescu” (EV-1).")]
-    [InlineData(NetworkCategory.AirGappedNetwork, "Stația este declarată izolată, dar probele arată adresele a 2 calculatoare la care s-a pornit o conexiune de aici (gw.partener.example, 203.0.113.9), păstrate în profilul „stoenescu” (EV-1).")]
+    [InlineData(NetworkCategory.StandalonePc, "Stația este declarată izolată, dar probele arată adresele a 4 calculatoare la care s-a pornit o conexiune (nu se știe dacă a reușit): gw.partener.example, srv-contab7, NAS-SEDIU7 și încă 1, păstrate în profilul „stoenescu” (EV-1).")]
+    [InlineData(NetworkCategory.AirGappedNetwork, "Stația este declarată izolată, dar probele arată adresele a 2 calculatoare la care s-a pornit o conexiune (nu se știe dacă a reușit): gw.partener.example, 203.0.113.9, păstrate în profilul „stoenescu” (EV-1).")]
     [InlineData(NetworkCategory.Connected, "")]
     public void On_a_station_declared_isolated_the_traces_are_set_beside_the_declaration_also_after_reopening(NetworkCategory network, string expected)
     {
@@ -312,7 +312,7 @@ public sealed class ConnectionsFromHereTests : IDisposable
 
     [Fact]
     public void One_computer_is_said_in_the_singular() =>
-        Assert.Equal("Stația este declarată izolată, dar probele arată adresa unui calculator la care s-a pornit o conexiune de aici (srv01), păstrată în profilul „user” (EV-1).",
+        Assert.Equal("Stația este declarată izolată, dar probele arată adresa unui calculator la care s-a pornit o conexiune (nu se știe dacă a reușit): srv01, păstrată în profilul „user” (EV-1).",
             DeclaredIsolation.Doubt(new CaseInfo { CaseId = "C", Name = "c", Host = "LAB-PC", Scope = new CaseScope { Network = NetworkCategory.StandalonePc, SystemsInScope = ["LAB-PC"] } }, Parse(k => At(k, Rdp + @"\Servers", "srv01", T0)).Rows));
 
     [Fact]

@@ -349,7 +349,7 @@ public static class RuleContracts
             ["Scripturile și comenzile din sesiune (PowerShell 4104, 4688), stația sursă."],
             ["Identificați sursa sesiunii din autentificarea de tip 3.", "Citiți blocurile PowerShell din aceeași fereastră."]),
         R("REMOTE-PSEXEC", W11, SemanticType.Configuration, "Un serviciu tipic execuției la distanță (PSEXESVC sau cu binarul în folderul Windows / pe ADMIN$) a fost instalat, eventual după copierea executabilului pe ADMIN$.",
-            ["Instalarea serviciului nu dovedește ce a rulat prin el; indică, nu dovedește, execuție la distanță.", "Numele aleatoriu este o euristică de formă (binar direct în folderul Windows); instrumente legitime de gestiune pot instala astfel.",
+            ["Instalarea serviciului nu dovedește ce a rulat prin el; indică, nu dovedește, execuție de la distanță.", "Numele aleatoriu este o euristică de formă (binar direct în folderul Windows); instrumente legitime de gestiune pot instala astfel.",
              "Fără 5145 (audit de partajări detaliat) nu se poate lega serviciul de copierea fișierului."],
             ["Procesul pornit de serviciu (4688 / Sysmon 1), hash-ul binarului, stația sursă a conexiunii SMB."],
             ["Identificați stația sursă din 5145/4624.", "Căutați procesele copil ale serviciului."]),

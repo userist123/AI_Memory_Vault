@@ -49,7 +49,7 @@ public static class DeclaredIsolation
         if (reached.Select(x => x.Computer).Distinct(StringComparer.OrdinalIgnoreCase).Count() is > 0 and var computers)
         {
             var accounts = reached.Select(x => x.Row.User).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            parts.Add($"{(computers == 1 ? "adresa unui calculator" : $"adresele a {RoText.Count(computers, "calculator", "calculatoare")}")} la care s-a pornit o conexiune de aici ({Names(reached.Select(x => x.Computer))}), " +
+            parts.Add($"{(computers == 1 ? "adresa unui calculator" : $"adresele a {RoText.Count(computers, "calculator", "calculatoare")}")} la care s-a pornit o conexiune (nu se știe dacă a reușit): {Names(reached.Select(x => x.Computer))}, " +
                 $"{(computers == 1 ? "păstrată" : "păstrate")} în {(accounts.Count == 0 ? "registrul unui cont" : (accounts.Count == 1 ? "profilul " : "profilurile ") + Names(accounts.Select(a => $"„{a}”")))} ({Evidence(reached.Select(x => x.Row.EvidenceId))})");
         }
 

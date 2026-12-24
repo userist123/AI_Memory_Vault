@@ -77,7 +77,7 @@ public static class DeletionFindings
     /// <summary>The program that Windows counted the deletions of: the one of the record, and for the text of a PowerShell command, PowerShell itself.</summary>
     private static string[] RanBy(DeletionCommand c) => WinPath.GetFileName(c.Event.Process) is { Length: > 0 } program ? [program] : ["powershell.exe", "pwsh.exe"];
 
-    private static Finding Make(IReadOnlyList<Act> acts, string id, Func<DateTimeOffset?, IEnumerable<string>, StationName, string> counted,
+    private static Finding Make(IReadOnlyList<Act> acts, string id, Func<DateTimeOffset?, IEnumerable<string>, string, StationName, string> counted,
         Func<string, StationName, IReadOnlyList<DateTimeOffset>, (string Said, List<TimelineEvent> Evidence)> licences)
     {
         var all = acts.SelectMany(a => a.Seen).ToList();
@@ -99,7 +99,7 @@ public static class DeletionFindings
             File = acts.Count == 1 && !acts[0].Command.Source.Contains('$') && !acts[0].Command.Source.Contains(',') ? Shown(acts[0].Command) : "",
             Description = $"{(acts.Count == 1 ? "Comandă găsită" : "Comenzi găsite")} în {string.Join(", ", channels)}: {list}. "
                 + (gone.Count == 0 ? "" : $"Jurnalul de modificări al discului arată ștergerea {(gone.Count == 1 ? "fișierului cu același nume" : "fișierelor cu aceleași nume")}: {string.Join("; ", gone.Take(3).Select(a => $"„{a.Gone!.Name}”, {CaseClock.Between(a.Gone.At, a.Gone.At)}"))}{(gone.Count > 3 ? $" și încă {gone.Count - 3}" : "")}. Jurnalul nu arată contul. ")
-                + (acts.Take(50).Select(a => counted(a.At, a.Seen.Take(10).SelectMany(RanBy), HostOf(a.Seen))).FirstOrDefault(s => s.Length > 0) ?? "")
+                + (acts.Take(50).Select(a => counted(a.At, a.Seen.Take(10).SelectMany(RanBy), a.Command.Source, HostOf(a.Seen))).FirstOrDefault(s => s.Length > 0) ?? "")
                 + licence.Said
                 + "Înregistrarea arată că s-a dat comanda; dacă fișierele s-au șters se vede în jurnalul discului sau în lipsa lor.",
             ClassificationReason = "Comandă care șterge fișiere ale unui utilizator, nu fișiere temporare sau de lucru ale programelor.",

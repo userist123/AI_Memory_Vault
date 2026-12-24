@@ -115,6 +115,9 @@ public sealed class UsnJournalParser(TimeZoneInfo? zone = null) : EvidenceParser
             iAttr = I("File attributes"), iId = I("File ID"), iParent = I("Parent file ID");
         int iUtc = h.IndexOf("Time stamp UTC");   // the application's own direct read (UsnJournalNative): the exact time, preferred to fsutil's local time
 
+        // the export of fsutil does not say its volume; the application names its own read after it („usn_C.csv”)
+        var volume = iUtc >= 0 && Path.GetFileName(fullPath) is ['u' or 'U', 's' or 'S', 'n' or 'N', '_', var letter, var next, ..] && char.IsAsciiLetter(letter) && !char.IsAsciiLetter(next) ? $"{char.ToUpperInvariant(letter)}:" : "";
+
         // Names and parents from every record, for path reconstruction (the last name seen for an ID wins).
         var names = new Dictionary<string, (string Name, string Parent)>(StringComparer.OrdinalIgnoreCase);
         foreach (var r in rows.Skip(1).Where(r => r.Length > iParent)) names[r[iId]] = (r[iName], r[iParent]);
@@ -170,6 +173,7 @@ public sealed class UsnJournalParser(TimeZoneInfo? zone = null) : EvidenceParser
                     ["Usn"] = r[iUsn], ["FileName"] = r[iName], ["Reason"] = r[iReason], ["ReasonCode"] = r[iReasonCode],
                     ["Attributes"] = r[iAttr], ["FileId"] = r[iId], ["ParentFileId"] = r[iParent], ["JournalId"] = header.JournalId, ["TimeSource"] = timeSource,
                     ["FirstUsn"] = header.FirstUsn.ToString(CultureInfo.InvariantCulture), ["NextUsn"] = header.NextUsn.ToString(CultureInfo.InvariantCulture),
+                    ["Volume"] = volume,
                 },
             };
             if (old.Length > 0) e.Fields["OldName"] = old;

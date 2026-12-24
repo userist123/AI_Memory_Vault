@@ -94,6 +94,44 @@ public sealed class ScreensParserTests : IDisposable
         Assert.Equal("4711", Id(Edid(serial: 4711, texts: (0xFF, T("000000\n"))))!.Serial);
     }
 
+    /// <summary>What many makers leave in the place of the serial tells no screen from another (R30-9).</summary>
+    [Theory]
+    [InlineData("N/A")]
+    [InlineData("n.a.")]
+    [InlineData("None")]
+    [InlineData("Serial")]
+    [InlineData("SERIAL NUMBER")]
+    [InlineData("S/N")]
+    [InlineData("Unknown")]
+    [InlineData("000000" + "0000000")]
+    [InlineData("XXXXXXXX")]
+    [InlineData("1234567" + "890123")]
+    [InlineData("0123456789")]
+    [InlineData("12345678")]
+    public void A_serial_that_the_maker_left_unwritten_is_not_told_as_one(string text)
+    {
+        var s = Id(Edid(texts: [(0xFC, T("Ecran\n")), (0xFF, T(text.Length < 13 ? text + "\n" : text))]))!;
+        Assert.Equal(("", text), (s.Serial, s.SerialText));
+        Assert.Equal("4711", Id(Edid(serial: 4711, texts: (0xFF, T(text.Length < 13 ? text + "\n" : text))))!.Serial);
+        var row = Assert.Single(Parse(k => Screen(k, "DEL41A4", "a", Edid(texts: [(0xFC, T("DELL U2419H\n")), (0xFF, T(text.Length < 13 ? text + "\n" : text))]), ("0066", Ft(T0)))).Rows);
+        Assert.Equal(("", text), (row.Fields["Serial"], row.Fields["SerialText"]));     // the text as written stays in the row
+        Assert.Contains($"fără o serie reală (producătorul a scris „{text}”)", row.Summary);
+        Assert.DoesNotContain("seria „", row.Summary);
+    }
+
+    [Theory]
+    [InlineData("DEMO0001")]
+    [InlineData("123456A")]
+    [InlineData("1234")]
+    [InlineData("SN12345678")]
+    public void An_ordinary_serial_stays_one(string text) => Assert.Equal(text, Id(Edid(texts: (0xFF, T(text + "\n"))))!.Serial);
+
+    [Fact]
+    public void A_number_that_the_maker_left_as_an_example_is_not_a_serial()
+    {
+        foreach (var n in new uint[] { 12_345_678, 123_456_789, 1_234_567_890 }) Assert.Equal("", Id(Edid(serial: n))!.Serial);
+    }
+
     [Fact]
     public void Hidden_and_control_characters_do_not_reach_a_text()
     {
