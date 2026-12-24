@@ -5,6 +5,7 @@ repository, with a stand-in for the container that reads the commits `gitleaks g
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -20,23 +21,26 @@ MARK = "planted-by-the-test"
 pytestmark = pytest.mark.skipif(os.name == "nt" or not all(map(shutil.which, ("bash", "git", "jq"))),
                                 reason="the scripts are written for the Linux runner")
 
-# gitleaks 8.30.1, sources/git.go: `git log -p -U0`, then the given options, or these when none are given
+# gitleaks 8.30.1, sources/git.go: `git log -p -U0`, then the given options, or these when none are given. When Git fails it
+# repeats Git's words and still ends with 0. The container has a Git of its own: INSIDE is environment for that one only.
 CONTAINER = """#!{python}
 import json, os, subprocess, sys
 args = sys.argv[1:]
 given = [a.split("=", 1)[1] for a in args if a.startswith("--log-opts=")]
 options = given[0].split(" ") if given else ["--full-history", "--all", "--diff-filter=tuxdb"]
-log = subprocess.run(["git", "log", "-p", "-U0", "--format=commit %H", *options], capture_output=True, text=True, check=True)
-commit, found = "", []
+log = subprocess.run(["git", "log", "-p", "-U0", "--format=commit %H", *options], capture_output=True, text=True,
+                     env={{**os.environ, **json.loads(os.environ.get("INSIDE", "{{}}"))}})
+commit, commits, found = "", 0, []
 for line in log.stdout.splitlines():
     if line.startswith("commit "):
-        commit = line.split()[1]
+        commit, commits = line.split()[1], commits + 1
     elif line.startswith("+") and {mark!r} in line:
         found.append(dict(Commit=commit, RuleID="planted", File="a.txt", StartLine=1, Fingerprint=commit + ":a.txt:planted:1"))
 folder = next(a.rsplit(":", 1)[0] for a in args if a.endswith(":/evidence"))
 with open(os.path.join(folder, os.path.basename(args[args.index("--report-path") + 1])), "w") as report:
     json.dump(found, report)
-print("Finding: REDACTED" if found else "no leaks found")
+said = [f"ERR [git] {{line}}" for line in log.stderr.splitlines()] + ['ERR error="stderr is not empty"'] * bool(log.stderr)
+print(*said, f"INF {{commits}} commits scanned.", "Finding: REDACTED" if found else "INF no leaks found", sep="\\n", file=sys.stderr)
 sys.exit(int(args[args.index("--exit-code") + 1]) if found else 0)
 """
 REQUIRED = ("r001-enforcement.yml", "Git-history gitleaks (fail closed)")
@@ -120,6 +124,30 @@ def test_the_daily_scan_is_green_when_no_branch_has_a_finding(repo):
     result = repo.scan(DAILY)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "No findings" in repo.summary.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("step", (REQUIRED, DAILY), ids=("required", "daily"))
+@pytest.mark.parametrize("broken", ("none of it", "its beginning", "without a word"))
+def test_a_history_that_git_did_not_read_to_its_end_is_never_green(repo, step, broken):
+    repo.git("branch", "-q", "-D", "other")
+    repo.git("update-ref", "-d", "refs/remotes/origin/other")
+    if broken == "none of it":
+        repo.env["INSIDE"] = json.dumps({"GIT_DIR": "/nowhere"})
+    elif broken == "without a word":
+        silent = repo.work.parent / "silent"
+        silent.mkdir()
+        (silent / "git").symlink_to(shutil.which("true"))
+        repo.env["INSIDE"] = json.dumps({"PATH": str(silent)})
+    else:
+        repo.commit("later")
+        first = repo.git("rev-parse", "main:a.txt")
+        (repo.work / ".git" / "objects" / first[:2] / first[2:]).unlink()
+    result = repo.scan(step)
+    said = result.stdout + result.stderr
+    assert re.search(r"INF [1-9]\d* commits" if broken == "its beginning" else r"INF 0 commits", said) and "no leaks found" in said
+    assert ("stderr is not empty" in said) == (broken != "without a word")
+    assert result.returncode != 0 and "Git did not read" in said
+    assert not repo.summary.exists() or "No findings" not in repo.summary.read_text(encoding="utf-8")
 
 
 def test_both_scans_use_one_image_and_one_rule_file_and_the_daily_one_reports_on_no_pull_request():

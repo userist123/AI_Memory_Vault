@@ -31,17 +31,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git config --global diff.renameLimit 100000
-          git config --global diff.renames true
+          # In the repository's own configuration: the container does not see the runner's.
+          git config diff.renameLimit 100000
+          git config diff.renames true
           mkdir -p "$RUNNER_TEMP/scan"
+          log="$RUNNER_TEMP/scan/log.txt"
           status=0
-          docker run --rm -w /repo -v "$PWD:/repo" -v "$RUNNER_TEMP/scan:/evidence" ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git --config=/repo/.gitleaks.toml --report-format json --report-path /evidence/findings.json --no-banner --redact --exit-code 2 || status=$?
+          docker run --rm -w /repo -v "$PWD:/repo" -v "$RUNNER_TEMP/scan:/evidence" ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git --config=/repo/.gitleaks.toml --report-format json --report-path /evidence/findings.json --no-banner --redact --exit-code 2 2>&1 | tee "$log" || status=$?
+          # When Git stops with an error, gitleaks says "no leaks found" about what it could not read, and ends with 0.
+          if grep -q 'stderr is not empty' "$log" || ! grep -qE '[1-9][0-9]* commits scanned' "$log"; then
+            echo "Git did not read every branch to its end: what is missing below is not proven clean." | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$status" -eq 0 ]; then status=1; fi
+          fi
           if [ "$status" -eq 0 ]; then
             echo "No findings on any branch." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # Where each finding is, never the value: remove the secret on that branch and change it where it is used. A
-          # false match goes into .gitleaksignore as one exact fingerprint.
+          # Where each finding is, never the value. Change the secret where it is used: a line taken out of a file stays in
+          # the history. A false match goes into .gitleaksignore as one exact fingerprint.
           jq -r '.[] | [.Commit, .RuleID, "\(.File):\(.StartLine)", .Fingerprint] | @tsv' "$RUNNER_TEMP/scan/findings.json" |
             while IFS=$'\t' read -r commit rule place fingerprint; do
               printf -- '- %s in `%s`\n  - branches: %s\n  - fingerprint: `%s`\n' "$rule" "$place" \
