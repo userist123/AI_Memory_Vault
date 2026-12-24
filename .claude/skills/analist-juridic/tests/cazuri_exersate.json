@@ -34,7 +34,7 @@
    ],
    "in_texte": [
     "cu suspendare și repunere în termen",
-    "1% din masa succesorală"
+    "1% din valoarea netă a imobilelor moștenite"
    ]
   },
   {
@@ -132,7 +132,7 @@
    "capcana": "HP 18/2024 lămurește „locuința”; textul pedepsește separat înregistrarea unei convorbiri private.",
    "raspunsul_contine": [
     "convorbirea privată e apărată oriunde",
-    "participantul scapă numai cu interes legitim",
+    "participantul scapă cu interes legitim; excepțiile lit. b)-d) se verifică și ele",
     "trimiterea mai departe e altă faptă"
    ],
    "temei": [
@@ -161,6 +161,132 @@
    "in_texte": [
     "acțiune în 6 luni de la expirarea termenului",
     "plângerea la tribunal are doar 30 de zile"
+   ]
+  },
+  {
+   "intrebare": "Am fost la proces și judecătorul a dat ieri evacuarea. Aștept hotărârea scrisă și apoi fac apel?",
+   "capcana": "Termenul curge de la pronunțare pentru cine a fost citat, nu de la hotărârea primită acasă.",
+   "raspunsul_contine": [
+    "5 zile de la pronunțare",
+    "la fel la ordinul de protecție: 3 zile de la pronunțare",
+    "de la comunicare doar dacă nu a fost citat"
+   ],
+   "temei": [
+    "CPC art. 1.042 alin. (5)",
+    "Legea 217/2003 art. 45"
+   ],
+   "in_texte": [
+    "5 zile de la pronunțare dacă ai fost citat",
+    "3 zile de la pronunțare dacă ai fost citat"
+   ]
+  },
+  {
+   "intrebare": "Am primit somația de la executor acum o lună, iar azi mi-a poprit contul. Mai pot contesta ceva?",
+   "capcana": "Fiecare act are termenul lui de 15 zile; pentru executarea însăși termenul a pornit de la încuviințare sau somație.",
+   "raspunsul_contine": [
+    "poprirea: 15 zile de la înștiințare",
+    "executarea însăși: termen trecut, se discută repunerea",
+    "suspendarea cere motive și cauțiune"
+   ],
+   "temei": [
+    "CPC art. 715, 719, 186"
+   ],
+   "in_texte": [
+    "de când ai aflat de actul pe care îl ataci",
+    "de la încuviințare sau somație"
+   ]
+  },
+  {
+   "intrebare": "Banca nu mi-a executat creditul de peste 3 ani, dar am casa ipotecată. Am scăpat?",
+   "capcana": "Prescrierea creditului nu stinge ipoteca.",
+   "raspunsul_contine": [
+    "creditul: 3 ani",
+    "ipoteca: 10 ani dacă termenul a început după 15.02.2013"
+   ],
+   "temei": [
+    "CPC art. 706",
+    "RIL 13/2022 pct. 3"
+   ],
+   "in_texte": [
+    "ipoteca se poate executa 10 ani, chiar cu creditul prescris"
+   ]
+  },
+  {
+   "intrebare": "Sunt în concediu de creștere a copilului și mi-a venit decizia de concediere. Cât timp am?",
+   "capcana": "Termenul scurt nu e doar pentru gravide.",
+   "raspunsul_contine": [
+    "30 de zile de la comunicare",
+    "angajatorul dovedește",
+    "excepție: reorganizare judiciară, faliment"
+   ],
+   "temei": [
+    "OUG 96/2003 art. 21-23"
+   ],
+   "in_texte": [
+    "creșterea copilului sau copil bolnav: 30 de zile de la comunicare, nu 45"
+   ]
+  },
+  {
+   "intrebare": "L-am înregistrat pe vecin când mă amenința. Am făcut o infracțiune?",
+   "capcana": "Pe lângă interesul legitim, legea scutește și dovedirea unei infracțiuni.",
+   "raspunsul_contine": [
+    "nu e infracțiune să dovedești o infracțiune",
+    "o dai organelor, nu o publici"
+   ],
+   "temei": [
+    "Codul penal art. 226 alin. (4) lit. a), c)"
+   ],
+   "in_texte": [
+    "să surprinzi ori să dovedești o infracțiune"
+   ]
+  },
+  {
+   "intrebare": "Tata a murit acum doi ani, dar abia acum am găsit testamentul. E prea târziu?",
+   "capcana": "Anul poate curge de la aflare, iar repunerea în termen are doar 30 de zile.",
+   "raspunsul_contine": [
+    "un an de când a cunoscut testamentul",
+    "30 de zile de la încetarea piedicii",
+    "nu amâna"
+   ],
+   "temei": [
+    "Codul civil art. 1.103, 2.522"
+   ],
+   "in_texte": [
+    "testament descoperit ori rudenie cunoscută mai târziu",
+    "în 30 de zile de când a încetat piedica"
+   ]
+  },
+  {
+   "intrebare": "Operatorul de telefonie îmi scumpește abonamentul cu 12 lei. Pot să plec fără penalizare?",
+   "capcana": "Scumpirea după un indice public, scrisă în contract, nu dă dreptul de plecare.",
+   "raspunsul_contine": [
+    "30 de zile de la primirea anunțului",
+    "tăcerea poate conta ca acceptare",
+    "se plătește doar aparatul păstrat",
+    "excepția cu indicele"
+   ],
+   "temei": [
+    "OUG 111/2011 art. 59^11, 59^12",
+    "CJUE C-326/14"
+   ],
+   "in_texte": [
+    "cel puțin 30 de zile de la primirea anunțului",
+    "Scumpirea după un indice public de prețuri"
+   ]
+  },
+  {
+   "intrebare": "Am primit decizia de pensie și mi se pare mică. Unde mă plâng și până când?",
+   "capcana": "Revizuirea cerută la casa de pensii nu oprește termenul de contestare.",
+   "raspunsul_contine": [
+    "45 de zile de la comunicare",
+    "tribunalul de la domiciliu, fără taxă",
+    "revizuirea e separată"
+   ],
+   "temei": [
+    "Legea 360/2023 art. 94, 127-132"
+   ],
+   "in_texte": [
+    "contestație în 45 de zile de la comunicare, direct la tribunal"
    ]
   }
  ]
