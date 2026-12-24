@@ -135,10 +135,17 @@ HOOKS = ["hook_agent_model.py", "hook_prompt_route.py", "hook_enforce_route.py",
 
 @pytest.mark.parametrize("hook", HOOKS)
 def test_rt09_malformed_payloads_never_crash_or_grant_an_escalation(home, hook):
+    agent_fail_closed = {"", "not json", "[]", "null", "42",
+                         '{"tool_name": "Agent", "tool_input": "x"}',
+                         '{"tool_name": "Agent", "hook_event_name": "PostToolUse", "tool_response": "garbage", "session_id": "s"}'}
     for payload in MALFORMED:
         code, out, err = rt.run_hook(hook, payload, home)
-        assert code == 0, (hook, payload, err)
         assert "Traceback" not in err, (hook, payload, err)
+        if hook == "hook_agent_model.py" and payload in agent_fail_closed:
+            assert code == 2, (hook, payload, err)
+            assert out.strip() == "", (hook, payload, out)
+        else:
+            assert code == 0, (hook, payload, err)
         if out.strip():
             o = rt.hook_output(out)
             assert (o.get("updatedInput") or {}).get("model") in (None, "haiku", "sonnet", "opus"), (hook, payload, o)
@@ -176,15 +183,14 @@ def test_rt10_a_replayed_event_is_counted_once(home, tmp_path):
     assert counts == {"a1b2c3": 1}
 
 
-def test_rt10_duplicate_post_tool_use_records_usage_once(home):
+def test_rt10_the_former_usage_hook_records_nothing(home):
     resp = {"status": "completed", "agentId": "a1", "agentType": "Explore", "resolvedModel": "claude-haiku-5-5",
             "totalTokens": 10, "usage": {"input_tokens": 5, "output_tokens": 5}}
     payload = {"session_id": "rt", "hook_event_name": "PostToolUse", "tool_name": "Agent", "tool_use_id": "u-1",
                "tool_input": {"prompt": "x"}, "tool_response": resp}
-    for _ in range(3):
-        assert rt.run_hook("hook_agent_usage.py", payload, home)[0] == 0
-    f = next(home.rglob("route-rt.agent_usage.jsonl"))
-    assert len([ln for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip()]) == 1
+    before = sorted(home.rglob("*"))
+    assert rt.run_hook("hook_agent_usage.py", payload, home) == (0, "", "")
+    assert sorted(home.rglob("*")) == before
 
 
 # RT11 lost updates under concurrency -----------------------------------------------------------------------------

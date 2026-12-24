@@ -38,7 +38,22 @@ SHARED_RULES = {
     "production_consumer": r"Global Production-Consumer Rule",
     "checkpoint_file": r"00_GOVERNANCE/coordination/tasks/todo-<agent-name>\.md",
     "coordination_first": r"00_GOVERNANCE/coordination/",
+    # each contract names its own command: CLAUDE.md the plan of the agent router, AGENTS.md the advice for one runtime
+    "route_before_work": r"python -m (?:routing\.route_cli route|cognitive_core\.route_cli advise) --goal",
+    "risk_floor": r"never below (?:Opus|`heavy`) for design and verification",
+    "resume_once": r"Resume a subagent at most once",
+    "one_implementer": r"One implementation agent at a time",
+    "review_rounds": r"At most 2 review rounds; round 2 reviews only the delta",
+    "threat_model_first": r"written threat model / probe list before implementation",
+    "verify_before_done": r"NO COMPLETION CLAIM WITHOUT FRESH VERIFICATION EVIDENCE",
+    "no_self_certification": r"never certify your own work",
+    "cleanup_rule": r"## REGULA SFÂNTĂ — clean up after yourself",
+    "cleanup_in_every_brief": r"Every brief given to a subagent or another AI repeats this rule",
 }
+
+# These files are paid for in every session. AGENTS.md has its own limit in test_vault_access_clients.py, set by the
+# programs that cut it. Raising one is the owner's decision.
+BYTE_BUDGETS = {"CLAUDE.md": 20 * 1024, "GEMINI.md": 2 * 1024}
 
 FROZEN_CORE = ["model_provider.py", "fake_model_provider.py", "model_tier_router.py", "actual_usage_telemetry.py",
                "council_model_execution.py", "executive_model_execution_bridge.py",
@@ -51,6 +66,20 @@ def test_binding_rule_is_in_both_contracts(rule):
     pattern = re.compile(SHARED_RULES[rule], re.IGNORECASE)
     missing = [name for name, text in (("AGENTS.md", AGENTS), ("CLAUDE.md", CLAUDE)) if not pattern.search(text)]
     assert not missing, f"rule {rule!r} missing from {missing}"
+
+
+@pytest.mark.parametrize("floor", ["Haiku", "Sonnet", "Fable", "`light`", "`standard`", "light", "standard"])
+def test_a_lowered_risk_floor_fails_the_gate(floor):
+    """The gate holds the floor itself, not only the sentence around it."""
+    lowered = CLAUDE.replace("never below Opus for design", f"never below {floor} for design")
+    assert lowered != CLAUDE
+    assert not re.search(SHARED_RULES["risk_floor"], lowered, re.IGNORECASE)
+
+
+@pytest.mark.parametrize("name", sorted(BYTE_BUDGETS))
+def test_entry_file_stays_inside_its_byte_budget(name):
+    size = len((REPO / name).read_bytes().replace(b"\r\n", b"\n"))
+    assert size <= BYTE_BUDGETS[name], f"{name}: {size} bytes, budget {BYTE_BUDGETS[name]}"
 
 
 def _protected_core_paragraph(text, marker):

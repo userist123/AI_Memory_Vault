@@ -148,6 +148,10 @@ domains:
     title: XAU_Kinetic / Elite Quant Bot — motorul de trading XAUUSD
     roots: ["03_IMPLEMENTATION/products/xau_kinetic"]
     keywords: [xau, xauusd, xau kinetic, elite quant, trading bot, mt5, metatrader, gold]
+  products.ai_app_studio:
+    title: AI App Studio — produs standalone pentru aplicații desktop (spec, threat model, checkpoint)
+    roots: ["03_IMPLEMENTATION/products/ai_app_studio"]
+    keywords: [ai app studio, app studio, aas, desktop app, aplicatie desktop, wsl, emulator]
 
   # ── 04–10 ────────────────────────────────────────────────────────────────────────────────
   config:
@@ -264,6 +268,14 @@ domains:
     classification: PUBLIC
     trust: verified
     keywords: [skill, skills, skill revizuit, reviewed skill, vault skill, SKILL.md]
+  # The one page meant to be pasted into chat apps. It sits under `skills.` because that is the part of
+  # access_policy.yaml the web export may read; a literal path, so nothing else can join by itself.
+  skills.portable:
+    title: Nucleul portabil de reguli pentru aplicațiile de chat (claude.ai, ChatGPT, Gemini, Perplexity)
+    roots: ["10_DOCUMENTATION/portable/AI_CORE_RULES.md"]
+    classification: PUBLIC
+    trust: verified
+    keywords: [reguli portabile, portable core, custom instructions, instructiuni personalizate, chat]
   # Nested SKILL.md files (sub-skills of a skill, mostly imported): not reviewed, so they stay
   # INTERNAL + unverified. `templates/` holds scaffolds named SKILL.md, not skills.
   skills_nested:
@@ -273,9 +285,9 @@ domains:
     trust: unverified
     keywords: [sub-skill, skill imbricat, nested skill, SKILL.md]
   claude_config:
-    title: Configurația Claude Code — subagenți (.claude/agents) și skill-uri locale (.claude/skills)
-    roots: [".claude/agents", ".claude/skills"]
-    keywords: [claude code, subagent, vault-worker, vault-reviewer, explore, cost-router, vault-agent-contract, critical-review, skill claude]
+    title: Configurația Claude Code — subagenți (.claude/agents) și skill-uri locale (.claude/skills); hook-urile și subagenții pentru Codex, Gemini CLI și Antigravity (.agents/hooks, .gemini/agents)
+    roots: [".claude/agents", ".claude/skills", ".agents/hooks", ".gemini/agents"]
+    keywords: [claude code, subagent, vault-worker, vault-reviewer, explore, cost-router, vault-agent-contract, critical-review, skill claude, hook codex, hook gemini, hook antigravity]
   entry:
     title: Fișierele de intrare ale repo-ului — contractele agenților și README
     roots: ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "README.md", "README.en.md"]
@@ -332,3 +344,5 @@ unrouted:
     reason: "test fixtures (sample notes the tests read); not knowledge, and 20_TESTS is exempt from domains (see EXEMPT_ROOTS)"
   - glob: "20_TESTS/OUTCOME_CLI_TEST_MARKER.md"
     reason: "one-line marker pointing at test_label_council_outcome.py; the plan next to it is routed (tests_docs)"
+  - glob: "03_IMPLEMENTATION/products/software_orchestrator/**"
+    reason: "standalone Claude Code project template (CLAUDE.md, agent definitions, docs skeletons) copied into new projects; a template, not vault memory notes, so nothing routes to it; read by path"

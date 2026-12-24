@@ -1,0 +1,15 @@
+{
+ "skill": "skill:clip",
+ "should": [
+  "proceseaza streamul de aseara",
+  "process the stream from yesterday: https://twitch.tv/videos/123",
+  "proceseaza streamul https://youtube.com/watch?v=abc"
+ ],
+ "should_not": [
+  "logo animat 3d",
+  "fa un site de prezentare",
+  "scrie o cerere catre primarie",
+  "testeaza aplicatia"
+ ],
+ "ambiguous": []
+}

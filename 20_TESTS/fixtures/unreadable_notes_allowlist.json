@@ -500,6 +500,12 @@
       "reason": "Agent coordination checkpoint (protocol 00_GOVERNANCE/coordination/tasks/README.md), plain markdown by design; it is not a memory note and therefore intentionally has no note frontmatter."
     },
     {
+      "path": "00_GOVERNANCE/coordination/tasks/todo-claude-ai-app-studio.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Agent coordination checkpoint (protocol 00_GOVERNANCE/coordination/tasks/README.md), plain markdown by design; it is not a memory note and therefore intentionally has no note frontmatter."
+    },
+    {
       "path": "00_GOVERNANCE/coordination/tasks/todo-claude-casa3d-a1-3.md",
       "kind": "no_frontmatter",
       "category": "plain_document",
@@ -540,6 +546,12 @@
       "kind": "no_frontmatter",
       "category": "plain_document",
       "reason": "Casa3D research report for the A1 3D viewport phase, a plain markdown product document with its sources; it is not a memory note and therefore intentionally has no note frontmatter."
+    },
+    {
+      "path": "02_PRODUCT/projects/workspaces/casa3d/RESEARCH_D3_D4_2026-11.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Casa3D research report for the D3 asset pipeline and D4 viewport steps (decisions verified on primary sources), a plain markdown product document; it is not a memory note and therefore intentionally has no note frontmatter."
     },
     {
       "path": "00_GOVERNANCE/coordination/tasks/README.md",
@@ -1016,6 +1028,12 @@
       "reason": "Plain markdown document with no frontmatter; not a note. Giving it frontmatter would mean choosing id/lifecycle/verification values, which is an owner decision."
     },
     {
+      "path": "00_GOVERNANCE/coordination/tasks/todo-claude-ake.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Agent checkpoint (CLAUDE.md token-economy rule), same format as the other todo-*.md files; not a note."
+    },
+    {
       "path": "00_GOVERNANCE/coordination/tasks/todo-antigravity-casa3d.md",
       "kind": "no_frontmatter",
       "category": "plain_document",
@@ -1142,6 +1160,12 @@
       "reason": "Agent checkpoint protocol / working checkpoint, plain markdown; not a vault note."
     },
     {
+      "path": "00_GOVERNANCE/coordination/tasks/todo-claude-reading-tool.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Agent checkpoint protocol / working checkpoint, plain markdown; not a vault note."
+    },
+    {
       "path": "00_GOVERNANCE/coordination/tasks/todo-claude-faster-search.md",
       "kind": "no_frontmatter",
       "category": "plain_document",
@@ -1230,6 +1254,60 @@
       "kind": "no_frontmatter",
       "category": "plain_document",
       "reason": "Agent coordination checkpoint (protocol 00_GOVERNANCE/coordination/tasks/README.md), plain markdown by design; it is not a memory note and therefore intentionally has no note frontmatter."
+    },
+    {
+      "path": "00_GOVERNANCE/coordination/tasks/todo-claude-casa3d-next-security.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Agent coordination checkpoint (protocol 00_GOVERNANCE/coordination/tasks/README.md), plain markdown by design; it is not a memory note and therefore intentionally has no note frontmatter."
+    },
+    {
+      "path": "00_GOVERNANCE/coordination/tasks/todo-claude-cost-router-complete.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Agent coordination checkpoint (protocol 00_GOVERNANCE/coordination/tasks/README.md), plain markdown by design; it is not a memory note and therefore intentionally has no note frontmatter."
+    },
+    {
+      "path": "00_GOVERNANCE/coordination/tasks/todo-claude-document-uman.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Agent coordination checkpoint (protocol 00_GOVERNANCE/coordination/tasks/README.md), plain markdown by design; it is not a memory note and therefore intentionally has no note frontmatter."
+    },
+    {
+      "path": "00_GOVERNANCE/skills/document-uman/genuri.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Reference file of the document-uman skill (genre templates read by the skill on demand); only SKILL.md carries skill frontmatter, so this plain markdown is not a memory note."
+    },
+    {
+      "path": "00_GOVERNANCE/skills/document-uman/vba.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Reference file of the document-uman skill (VBA rules and recipes read by the skill on demand); only SKILL.md carries skill frontmatter, so this plain markdown is not a memory note."
+    },
+    {
+      "path": "00_GOVERNANCE/coordination/tasks/todo-claude-software-orchestrator.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Agent coordination checkpoint (protocol 00_GOVERNANCE/coordination/tasks/README.md), plain markdown by design; it is not a memory note and therefore intentionally has no note frontmatter."
+    },
+    {
+      "path": "00_GOVERNANCE/coordination/tasks/todo-claude-cost-router-follow-main.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Agent coordination checkpoint (protocol 00_GOVERNANCE/coordination/tasks/README.md), plain markdown by design; it is not a memory note and therefore intentionally has no note frontmatter."
+    },
+    {
+      "path": "00_GOVERNANCE/coordination/tasks/todo-claude-router-all-ai.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Agent coordination checkpoint (protocol 00_GOVERNANCE/coordination/tasks/README.md), plain markdown by design; it is not a memory note and therefore intentionally has no note frontmatter."
+    },
+    {
+      "path": "10_DOCUMENTATION/portable/AI_CORE_RULES.md",
+      "kind": "no_frontmatter",
+      "category": "plain_document",
+      "reason": "Plain markdown document with no frontmatter; not a note: text the owner pastes into a chat product, so a header of metadata would be pasted with it."
     }
   ]
 }

@@ -207,8 +207,8 @@ def test_hook_caps_the_map_at_1500_chars_by_default_and_keeps_root_and_tests(tmp
     r = _run([HOOK], tmp_path / "home", env_extra={"CLAUDE_PROJECT_DIR": str(repo)})
     ctx = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
     assert len(ctx) <= 1500 and "Root files:" in ctx and "smaller directories omitted" in ctx
-    assert "pkg90/" in ctx  # largest directory kept, smallest trimmed
-    assert "pkg00/" not in ctx
+    assert "- pkg90/" in ctx  # largest directory kept, smallest trimmed
+    assert "- pkg00/" not in ctx
 
 
 def test_hook_map_cap_is_overridable_and_opt_out_prints_nothing(tmp_path):

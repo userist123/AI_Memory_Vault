@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,7 +30,7 @@ POLICY = ClaudeModelPolicy.from_file(DEFAULT_POLICY_PATH)
 def test_policy_file_is_the_one_in_04_config():
     assert DEFAULT_POLICY_PATH == ROOT / "04_CONFIG" / "claude_model_routing.json"
     assert set(POLICY.models) == {"fable", "opus", "sonnet", "haiku"}
-    assert POLICY.escalation_order == ("haiku", "sonnet", "opus", "fable")
+    assert POLICY.escalation_order == ("haiku", "sonnet", "opus")
 
 
 def test_tier_ranks_follow_price():
@@ -80,6 +83,33 @@ def test_classify_romanian_prompts(goal, expected):
     assert tc is not None and tc.name == expected, hits
 
 
+# Owner phrasings, with and without diacritics. The intended design: a clear change or check request gets its class; a
+# plain question or a destructive request that names no task class is NOT guessed cheaper and goes to the policy default.
+@pytest.mark.parametrize("goal,expected", [
+    ("repară butonul de login", "implement"),
+    ("repara butonul de login", "implement"),
+    ("fă-mi un site de prezentare", "implement"),
+    ("fa-mi un site de prezentare", "implement"),
+    ("verifică dacă merge", "review"),
+    ("verifica daca merge", "review"),
+    ("ce face funcția asta?", "unclassified"),
+    ("ce face functia asta?", "unclassified"),
+    ("șterge fișierele vechi din temp", "unclassified"),
+    ("sterge fisierele vechi din temp", "unclassified"),
+])
+def test_owner_romanian_phrasings_route_to_the_intended_class(goal, expected):
+    d = route(POLICY, goal)
+    assert d.task_class == expected, (d.task_class, d.matched_keywords)
+    if expected == "unclassified":
+        assert d.confidence == "low" and d.model == POLICY.default_model
+
+
+@pytest.mark.parametrize("goal", ["șterge fișierele vechi din temp", "sterge fisierele vechi din temp"])
+def test_destructive_romanian_request_is_high_risk_and_never_cheap(goal):
+    d = route(POLICY, goal)
+    assert any(r.startswith("risk_detected:high") for r in d.applied_rules) and d.model in ("opus", "fable")
+
+
 def test_unclassified_goes_to_default_with_low_confidence():
     d = route(POLICY, "zzz qqq")
     assert d.task_class == "unclassified"
@@ -103,30 +133,39 @@ def test_risk_floor_only_raises():
     assert raised.model == "opus"
     assert any(r.startswith("risk_floor:high") for r in raised.applied_rules)
     top = route(POLICY, "orchestrate the whole repository migration", risk="critical")
-    assert top.model == "fable", "a floor never lowers a tier"
+    assert top.model == "opus", "critical risk stays on the Opus main session"
 
 
-def test_fable_is_never_a_subagent_model():
+def test_a_live_operation_counts_only_where_a_word_starts():
+    d = route(POLICY, "fix the authentication bug, reproduction steps attached")
+    assert (d.model, d.verifier_model) == ("sonnet", "opus"), "'reproduction' names no product or production"
+    assert route(POLICY, "fix the authentication bug, productia e afectata").model == "opus"
+
+
+def test_fable_is_not_a_main_session_or_generic_subagent_route():
     main = route(POLICY, "orchestrate an end-to-end long-horizon migration")
-    assert main.model == "fable"
+    assert main.model == "opus"
+    assert main.escalate_to is None
     sub = route(POLICY, "orchestrate an end-to-end long-horizon migration", for_subagent=True)
     assert sub.model == "opus"
     assert sub.escalate_to is None
+    with pytest.raises(ModelRoutingPolicyError, match="reserved for the read-only fable-consultant"):
+        route(POLICY, "orchestrate an end-to-end long-horizon migration", requested_model="fable")
 
 
 def test_opus_is_the_escalation_ceiling_outside_frontier():
     d = route(POLICY, "diagnose the root cause of the flaky graph expansion")
     assert d.task_class == "design" and d.model == "opus"
-    assert d.escalate_to is None, "only frontier sessions may escalate to Fable"
+    assert d.escalate_to is None, "Fable is not a generic escalation tier"
     raised = route(POLICY, "find which files import X", risk="high")
     assert raised.model == "opus" and raised.escalate_to is None
 
 
-def test_frontier_may_escalate_to_fable_only_in_the_main_session():
+def test_frontier_stays_on_opus_and_has_no_automatic_fable_escalation():
     goal = "orchestrate an end-to-end long-horizon migration"
-    main = route(POLICY, goal, requested_model="opus")
-    assert main.task_class == "frontier" and main.model == "opus" and main.escalate_to == "fable"
-    sub = route(POLICY, goal, requested_model="opus", for_subagent=True)
+    main = route(POLICY, goal)
+    assert main.task_class == "frontier" and main.model == "opus" and main.escalate_to is None
+    sub = route(POLICY, goal, for_subagent=True)
     assert sub.model == "opus" and sub.escalate_to is None
 
 
@@ -191,7 +230,7 @@ def test_cost_math_matches_rate_card():
     c = estimate_cost(POLICY, "haiku", cache_read_tokens=1_000_000)
     assert c.usd == pytest.approx(0.01)
     c = estimate_cost(POLICY, "fable", cache_write_tokens=1_000_000, cache_ttl="1h")
-    assert c.usd == pytest.approx(20.0)
+    assert c.usd == pytest.approx(16.0)
     with pytest.raises(ValueError):
         estimate_cost(POLICY, "opus", input_tokens=-1)
 
@@ -199,8 +238,8 @@ def test_cost_math_matches_rate_card():
 def test_route_reports_savings_against_fable():
     d = route(POLICY, "find which files import X", input_tokens=100_000, output_tokens=10_000)
     assert d.model == "haiku"
-    assert d.cost_on_fable_usd == pytest.approx(1.5)
-    assert d.savings_vs_fable_usd == pytest.approx(1.5 - d.estimated_cost_usd)
+    assert d.cost_on_fable_usd == pytest.approx(1.2)
+    assert d.savings_vs_fable_usd == pytest.approx(1.2 - d.estimated_cost_usd)
 
 
 # -- subagent files agree with the policy -----------------------------------------
@@ -267,7 +306,7 @@ def test_usage_report_dedupes_by_request_id_and_prices(tmp_path):
     h = agg["claude-haiku-5-5"]
     assert h.cache_write_5m_tokens == 100, "legacy field used when cache_creation is absent"
     rep = priced_report(POLICY, agg)
-    fable_row = next(r for r in rep["models"] if r["alias"] == "fable")
+    fable_row = next(r for r in rep["models"] if r["alias"] == "fable_5_1")
     expected = (2 * 10 + 995 * 50 + 44177 * 0.25 + 52653 * 20) / 1e6
     assert fable_row["usd"] == pytest.approx(expected, abs=1e-4)
     assert fable_row["same_tokens_on"]["opus"] < fable_row["usd"]
@@ -292,8 +331,50 @@ def test_cli_report_on_fixture(tmp_path, capsys):
     proj.mkdir()
     folder = tmp_path / "projects" / project_slug(proj)
     folder.mkdir(parents=True)
-    (folder / "s.jsonl").write_text(_line("r1", "claude-sonnet-5-5", {"input_tokens": 100, "output_tokens": 10}) + "\n")
+    (folder / "s.jsonl").write_text(_line("r1", POLICY.models["sonnet"].model_id, {"input_tokens": 100, "output_tokens": 10}) + "\n")
     assert cli_main(["report", "--project-dir", str(proj), "--projects-dir", str(tmp_path / "projects"), "--json"]) == 0
     rep = json.loads(capsys.readouterr().out)
     assert rep["transcripts"] == 1 and rep["models"][0]["alias"] == "sonnet"
+    (folder / "s.jsonl").write_text(_line("r1", "claude-sonnet-5-5", {"input_tokens": 1_000_000, "output_tokens": 0}) + "\n")
+    assert cli_main(["report", "--project-dir", str(proj), "--projects-dir", str(tmp_path / "projects"), "--json"]) == 0
+    former = json.loads(capsys.readouterr().out)["models"][0]  # a version that has left the table keeps its price
+    assert former["alias"] == "sonnet_5_5" and former["usd"] == pytest.approx(2.0)
     assert cli_main(["report", "--project-dir", str(tmp_path / "nope"), "--projects-dir", str(tmp_path / "projects")]) == 1
+
+
+def test_usage_report_preserves_historical_fable_51_rates_and_current_fable_52_rates():
+    usage = aggregate([
+        {"session": "s1", "request_id": "r51", "model": "claude-fable-5-1",
+         "usage": {"input_tokens": 1_000_000, "output_tokens": 1_000_000}},
+        {"session": "s1", "request_id": "r52", "model": "claude-fable-5-2",
+         "usage": {"input_tokens": 1_000_000, "output_tokens": 1_000_000}},
+    ])
+    rows = {row["model_id"]: row for row in priced_report(POLICY, usage)["models"]}
+    assert rows["claude-fable-5-1"]["alias"] == "fable_5_1"
+    assert rows["claude-fable-5-1"]["usd"] == pytest.approx(60.0)
+    assert rows["claude-fable-5-2"]["alias"] == "fable"
+    assert rows["claude-fable-5-2"]["usd"] == pytest.approx(48.0)
+
+
+@pytest.mark.parametrize("goal,task_class,model", [
+    ("fa-mi un review la PR", "review", "opus"),
+    ("fă-mi un rezumat al documentului", "summarize", "haiku"),
+    ("fă-mi o recenzie a codului", "review", "opus"),
+    ("fă-mi o aplicație de notițe", "implement", None),
+    ("fa-mi un joc de snake", "implement", None),
+])
+def test_bare_fa_mi_no_longer_forces_implement(goal, task_class, model):
+    d = route(POLICY, goal)
+    assert d.task_class == task_class, (d.task_class, d.matched_keywords)
+    if model:
+        assert d.model == model
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "cp852"])
+def test_the_command_line_answers_on_a_windows_console(encoding):
+    """The matched words can hold letters that the console's code page lacks."""
+    p = subprocess.run([sys.executable, "-m", "routing.claude_model_cli", "route", "--goal", "sterge fisierele vechi, fa deploy in productie"],
+                       cwd=ROOT / "03_IMPLEMENTATION" / "packages", env={**os.environ, "PYTHONIOENCODING": encoding},
+                       capture_output=True, timeout=60)
+    assert p.returncode == 0, p.stderr.decode("utf-8", "replace")
+    assert "\u0219terge" in p.stdout.decode("utf-8")

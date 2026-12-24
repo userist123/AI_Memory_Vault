@@ -49,6 +49,10 @@ depăși, iar o interfață MCP nu poate pretinde niciodată că e owner-ul.
 | Ollama / Telegram | `python -m cognitive_core.telegram_vault_bot` | `telegram.bot` |
 | claude.ai, ChatGPT, Perplexity | export static PUBLIC | `cloud_web.export` |
 
+Fișierele de mai sus lucrează doar în acest depozit. Pentru orice alt folder, `python 30_SCRIPTS/skills/install_skills.py`
+arată ce are fiecare program și tipărește comanda de conectare cu căile mașinii; pașii și folosirea sunt în
+`10_DOCUMENTATION/procedures/INSTALL_FOR_AGENTS.md`.
+
 Claude Desktop pornește serverul din alt director, deci are nevoie de căi absolute:
 
 ```json
@@ -144,8 +148,11 @@ Primesc doar exportul PUBLIC:
     python 30_SCRIPTS/routing/export_public_vault.py --out <folder în afara depozitului>
 
 Exportul conține fișierele, `llms.txt` (indexul) și `MANIFEST.json` (sha256 per fișier). Îl încarci într-un
-Perplexity Space, într-un Project claude.ai sau într-un proiect ChatGPT. Pentru lucru pe date INTERNAL
+Project Perplexity, claude.ai sau ChatGPT. Pentru lucru pe date INTERNAL
 folosești echivalentul CLI local (Claude Code, Codex CLI, Gemini CLI).
+
+Skill-urile proprietarului se încarcă separat, ca pachete făcute pentru chat:
+`10_DOCUMENTATION/procedures/INSTALL_FOR_CHAT.md`.
 
 ## 7. Adăugarea unui domeniu nou
 

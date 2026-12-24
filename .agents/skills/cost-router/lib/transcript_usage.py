@@ -13,13 +13,14 @@ Layouts:
 """
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
 from pathlib import Path
 from typing import Optional
 
-TAIL_BYTES = 512 * 1024
+TAIL_BYTES = 512 * 1024  # split on line feeds only: a string in a record may hold U+2028 or U+0085 raw
 _USER_REQUEST_RE = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.DOTALL)
 
 
@@ -38,7 +39,7 @@ def context_tokens(path) -> Optional[int]:
     tail = _read_tail(path)
     if not tail:
         return None
-    for line in reversed(tail.splitlines()):
+    for line in reversed(tail.split("\n")):
         if '"usage"' not in line and '"input_tokens"' not in line:
             continue
         try:
@@ -68,7 +69,7 @@ def last_step_index(path) -> Optional[int]:
     tail = _read_tail(path)
     if not tail:
         return None
-    for line in reversed(tail.splitlines()):
+    for line in reversed(tail.split("\n")):
         if '"step_index"' not in line and '"stepIdx"' not in line:
             continue
         try:
@@ -91,7 +92,7 @@ def last_user_prompt(path) -> str:
     tail = _read_tail(path)
     if not tail:
         return ""
-    for line in reversed(tail.splitlines()):
+    for line in reversed(tail.split("\n")):
         if '"USER_INPUT"' not in line and '"user"' not in line:
             continue
         try:
@@ -156,73 +157,33 @@ def resolve_subagent(transcript_path, to: str) -> Optional[tuple[str, Path]]:
 
 
 def is_parent_session(transcript_path: str, recipient: str) -> bool:
-    """Return True if recipient is genuinely the parent session that invoked this subagent session.
-
-    Verifies:
-    1. Recipient is not empty and contains no path separators.
-    2. The transcript file exists and contains a genuine SYSTEM-originated message
-       with the exact pattern `sender=<recipient>`.
-    3. The message is NOT user input, model generation, or generic tool output.
-    4. The current session cannot be its own parent.
-    5. The recipient session actually exists as a valid conversation sibling or parent.
-    """
-    if not recipient or not transcript_path:
+    """True if `recipient` is the session that began this one: before the first answer of this session's model, the log
+    holds a message of the system with exactly `sender=<recipient>`. What a user, a model or a tool wrote names nobody, a
+    session is not its own parent, and a sender that comes later is a helper of this session: its report can only follow
+    the call that started it."""
+    bare = str(recipient or "").strip()
+    if not transcript_path or not bare or os.sep in bare or "/" in bare or bare in {".", ".."}:
         return False
-    bare = recipient.strip()
-    if os.sep in bare or "/" in bare or bare in {".", ".."}:
-        return False
-
     try:
         p = Path(transcript_path)
-        if not p.is_file():
+        if (p.parent.parent.parent.name if len(p.parents) >= 3 and p.parent.name == "logs" else p.stem) == bare:
             return False
-
-        # Session cannot be its own parent
-        current_conv_id = p.parent.parent.parent.name if len(p.parents) >= 3 and p.parent.name == "logs" else p.stem
-        if current_conv_id == bare:
-            return False
-
-        sender_found = False
         with open(p, "r", encoding="utf-8", errors="replace") as f:
-            for _ in range(15):
-                line = f.readline()
-                if not line:
-                    break
-                line_str = line.strip()
-                if not line_str or ("sender=" not in line_str and '"sender=' not in line_str):
-                    continue
+            for line in itertools.islice(f, 15):
                 try:
-                    rec = json.loads(line_str)
-                except Exception:
+                    rec = json.loads(line)
+                except ValueError:
                     continue
                 if not isinstance(rec, dict):
                     continue
-
-                # Must be an authentic system-injected message, never user or model output
-                source = str(rec.get("source") or "").strip()
-                mtype = str(rec.get("type") or "").strip()
-                if source not in ("SYSTEM", "SYSTEM_SDK") or mtype != "SYSTEM_MESSAGE":
+                if rec.get("source") == "MODEL":
+                    return False
+                if rec.get("source") not in ("SYSTEM", "SYSTEM_SDK") or rec.get("type") != "SYSTEM_MESSAGE":
                     continue
-
-                content = str(rec.get("content") or "")
-                # Match strict Antigravity subagent invocation message pattern
-                m = re.search(r"\[Message\]\s+(?:[^\n]*\s+)?sender=([A-Za-z0-9_.-]+)(?:\s|$)", content)
-                if m and m.group(1) == bare:
-                    sender_found = True
-                    break
-
-        if not sender_found:
-            return False
-
-        # Confirm recipient actually exists on disk (Antigravity layout or Claude Code layout)
-        if len(p.parents) >= 3:
-            agy_parent = p.parents[3] / bare / ".system_generated" / "logs" / "transcript.jsonl"
-            if agy_parent.is_file():
-                return True
-        claude_parent = p.parent.parent / f"{bare}.jsonl"
-        if claude_parent.is_file():
-            return True
-
-        return sender_found
+                # the header names the sender first; a "sender=" in the text of the message is not one
+                found = re.search(r"\[Message\](?:(?!\scontent=)[^\n]){0,400}?\ssender=([A-Za-z0-9_.-]+)(?:\s|$)", str(rec.get("content") or ""))
+                if found and found.group(1) == bare:
+                    return True
     except Exception:
-        return False
+        pass
+    return False

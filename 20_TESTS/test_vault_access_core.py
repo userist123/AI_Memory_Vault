@@ -14,7 +14,7 @@ fx = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fx)
 
 from vault_access.audit import verify_chain  # noqa: E402
-from vault_access.canonical import contained_path, parse_uri  # noqa: E402
+from vault_access.canonical import contained_path, fold, parse_uri  # noqa: E402
 from vault_access.errors import ErrorCode, VaultAccessError  # noqa: E402
 
 
@@ -389,3 +389,13 @@ def test_audit_args_digest_is_keyed(vault, tmp_path):
     row = json.loads(log.read_text(encoding="utf-8").splitlines()[0])
     plain = hashlib.sha256(json.dumps({"query": "abc", "domain": None}, sort_keys=True).encode()).hexdigest()
     assert row["args_digest"].startswith("hmac-sha256:") and plain not in row["args_digest"]
+
+
+def test_fold_gives_the_same_text_with_and_without_its_ascii_shortcut():
+    import unicodedata
+
+    def reference(text: str) -> str:
+        return "".join(ch for ch in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(ch))
+
+    samples = ["".join(map(chr, range(128))), "Agent_Router-V2.md", "", "Ședință țintă", "ȘȚĂÎÂ", "ﬁnal", "Straße", "ⅳ"]
+    assert [fold(s) for s in samples] == [reference(s) for s in samples]

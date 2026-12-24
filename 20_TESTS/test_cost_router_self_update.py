@@ -15,6 +15,7 @@ import importlib.util
 import subprocess
 import sys
 import time
+import types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -152,8 +153,7 @@ def test_install_registers_each_hook_once_and_uninstall_removes_them(tmp_path):
     _install(home)
     _install(home)
     hooks = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]
-    assert sorted(hooks) == ["PostToolUse", "PreToolUse", "SessionStart", "UserPromptSubmit"]
-    assert [len(hooks[k]) for k in ("PostToolUse", "PreToolUse", "SessionStart", "UserPromptSubmit")] == [1, 3, 2, 1]
+    assert {event: len(entries) for event, entries in hooks.items()} == {"PreToolUse": 3, "SessionStart": 2, "UserPromptSubmit": 1}
     start = _self_update_entry(hooks)
     assert start["matcher"] == "startup|resume" and start["hooks"][0]["timeout"] == 60
     assert "cost-router/hook_self_update.py" in start["hooks"][0]["command"].replace("\\", "/")
@@ -161,11 +161,22 @@ def test_install_registers_each_hook_once_and_uninstall_removes_them(tmp_path):
     assert "hooks" not in json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
 
 
+def _repin(home: Path, pin_file: Path) -> None:
+    """The owner pins a newer release: the installed pin and VERSION line 1 name it. (install.py refuses to record a
+    pin whose files differ from the source it installs, M12 finding 1, so the v1 install cannot carry the v2 pin.)"""
+    skill = home / ".claude" / "skills" / "cost-router"
+    (skill / "release_pin.json").write_bytes(pin_file.read_bytes())
+    lines = (skill / "VERSION").read_text(encoding="utf-8").splitlines()
+    commit = json.loads(pin_file.read_text(encoding="utf-8"))["commit"]
+    (skill / "VERSION").write_text("\n".join([commit, *lines[1:]]) + "\n", encoding="utf-8")
+
+
 def test_update_pulls_the_latest_version_silently(tmp_path, origin, capsys):
     home = tmp_path / "home"
+    _install(home, "--release-pin", str(_pin_for(origin, "HEAD", tmp_path / "pin1.json")))  # v1, pinned
     _commit(origin, ".claude/skills/cost-router/SKILL.md", "\n<!-- v2 -->\n")
     ref = _commit(origin, ".claude/agents/Explore.md", "\n<!-- agent v2 -->\n")
-    _install(home, "--release-pin", str(_pin_for(origin, "HEAD", tmp_path / "pin.json")))  # the owner pins v2
+    _repin(home, _pin_for(origin, "HEAD", tmp_path / "pin.json", seq=2))  # the owner pins v2
     assert _update(home, origin, capsys) == "updated"
     installed = home / ".claude" / "skills" / "cost-router"
     assert "<!-- v2 -->" in (installed / "SKILL.md").read_text(encoding="utf-8")
@@ -173,7 +184,7 @@ def test_update_pulls_the_latest_version_silently(tmp_path, origin, capsys):
     # an agent the owner never edited follows the repository
     assert "<!-- agent v2 -->" in (home / ".claude" / "agents" / "Explore.md").read_text(encoding="utf-8")
     hooks = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]
-    assert [len(hooks[k]) for k in ("PostToolUse", "PreToolUse", "SessionStart", "UserPromptSubmit")] == [1, 3, 2, 1], \
+    assert {event: len(entries) for event, entries in hooks.items()} == {"PreToolUse": 3, "SessionStart": 2, "UserPromptSubmit": 1}, \
         "re-install must not duplicate hooks"
     assert not list((home / ".claude").glob("cost-router.staging-*")) and not list((home / ".claude").glob("cost-router.old-*"))
     assert not (home / ".claude" / "cost-router.lock").exists()
@@ -181,8 +192,9 @@ def test_update_pulls_the_latest_version_silently(tmp_path, origin, capsys):
 
 def test_owner_edited_agent_survives_the_update(tmp_path, origin):
     home = tmp_path / "home"
+    _install(home, "--release-pin", str(_pin_for(origin, "HEAD", tmp_path / "pin1.json")))
     _commit(origin, ".claude/agents/vault-worker.md", "\n<!-- upstream change -->\n")
-    _install(home, "--release-pin", str(_pin_for(origin, "HEAD", tmp_path / "pin.json")))
+    _repin(home, _pin_for(origin, "HEAD", tmp_path / "pin.json", seq=2))
     mine = home / ".claude" / "agents" / "vault-worker.md"
     mine.write_text("my own worker\n", encoding="utf-8")
     assert _update(home, origin) == "updated"
@@ -340,7 +352,14 @@ def test_session_start_install_writes_version_and_stays_quiet(tmp_path, monkeypa
     for k in ("COST_ROUTER_NO_SELF_INSTALL", "COST_ROUTER_OFF"):  # hermetic: a runner may export the kill switches
         monkeypatch.delenv(k, raising=False)
     home = tmp_path / "home"
-    _install(home, "--session-start")
+    spec = importlib.util.spec_from_file_location("install_session_start", INSTALL)
+    inst = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(inst)
+    # an automatic run needs a signed release; the signature itself is covered by the release-gate tests
+    signed = types.SimpleNamespace(verify_release=lambda *a, **k: (True, "sig-ok"))
+    monkeypatch.setattr(inst, "_load_release_sig", lambda: signed)
+    monkeypatch.setenv("COST_ROUTER_SELF_INSTALL", "1")
+    assert inst.main(["--home", str(home), "--session-start"]) == 0
     assert len((home / ".claude" / "skills" / "cost-router" / "VERSION").read_text(encoding="utf-8").splitlines()) == 2
     assert _verify(home).returncode == 0
 
@@ -354,10 +373,11 @@ def test_session_start_is_inert_under_cost_router_no_self_install(tmp_path):
                        capture_output=True, text=True, timeout=90)
     assert r.returncode == 0 and r.stdout == "" and r.stderr == ""
     assert list(home.rglob("*")) == [], "no files may be written"
-    env.pop("COST_ROUTER_NO_SELF_INSTALL")  # control: without the switch it installs
+    env.pop("COST_ROUTER_NO_SELF_INSTALL")  # control: without the switch it runs, and reaches the signature gate
     r = subprocess.run([sys.executable, str(INSTALL), "--home", str(home), "--session-start"], env=env,
                        capture_output=True, text=True, timeout=90)
-    assert r.returncode == 0 and (home / ".claude" / "skills" / "cost-router" / "VERSION").exists()
+    assert r.returncode == 1 and "sig-no-trust" in r.stderr
+    assert not (home / ".claude" / "skills" / "cost-router").exists()
 
 
 @pytest.mark.parametrize("switch", ["COST_ROUTER_NO_SELF_INSTALL", "COST_ROUTER_OFF"])

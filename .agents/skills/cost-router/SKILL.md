@@ -1,5 +1,5 @@
 ---
-name: cost-router
+name: cost-router-antigravity
 description: >-
   Route every Antigravity task and subagent to the cheapest model and context size that preserves
   correctness, and enforce token hygiene. Use before starting any non-trivial task, before
@@ -38,7 +38,7 @@ turn after. Keep it small.
 |---|---|---|---|---|
 | `mechanical` | format, rename, sort imports, regex replace | deterministic script (`python`, `git`) — **no LLM** | — | — |
 | `summarize` | summarize a file/log/diff, extract fields, draft commit message | `local_llm.py` if reachable, else `research` subagent | local / `flash_lite` | low |
-| `explore` | find where X is defined, list callers, trace a symbol | `invoke_subagent` with `TypeName="research"` (read-only) | `flash` | low |
+| `explore` | find where X is defined, list callers, trace a symbol | `invoke_subagent` with `TypeName="research"` (read-only) | `flash_lite` | low |
 | `implement` | write/edit 1–3 known files from a clear spec, add unit tests | `invoke_subagent` with domain specialist (`compiler_and_tooling_engineer`, `backend_systems_engineer`, `frontend_saas_engineer`, `web_design_engineer_agent`, `self`) | `flash` | medium |
 | `review` | code/security review, compliance check, regression audit | `invoke_subagent` with reviewer (`secops_auditor`, `system_architecture_agent`, `web_quality_engineer`, `research`) in fresh context | `flash` | high |
 | `design` | multi-module architecture, ambiguous root cause, security/crypto invariants | main session | main chat model | high |
@@ -46,9 +46,10 @@ turn after. Keep it small.
 
 **Hard rule — Subagents never use the main chat model (`Model != "inherit"` and `Model != "pro"`):**
 - Every subagent invoked via `invoke_subagent` MUST run on a different, lighter model (`"flash"` or
-  `"flash_lite"`) than the main chat model. `hook_antigravity.py` automatically rewrites `"inherit"`
-  or `"pro"` on subagents to `"flash"` / `"flash_lite"`.
+  `"flash_lite"`) than the main chat model. `hook_antigravity.py` rewrites every other `Model` on a
+  subagent, in any spelling: `"inherit"`, `"pro"`, a heavy model by its full name, an unknown name.
 - High/critical design, final verification sign-off, and live operations stay in the main session.
+  A reviewer subagent on `flash` finds problems; it does not sign off a high or critical change.
 
 ## 2. Subagent dispatch rules (why subagents save 5–20×)
 
@@ -57,14 +58,15 @@ with its context instead of staying in yours for the next 20 turns.
 
 - **Offload to `research` (`Model="flash"`)**: any search across more than 2 files, any "where is /
   what calls / list all" question. Ask it to return: `file:line`, 1-line finding, ≤ 30 lines total.
-- **Offload to a domain specialist (`Model="pro"`)**: any self-contained edit where you already know
+- **Offload to a domain specialist (`Model="flash"`)**: any self-contained edit where you already know
   the files and the acceptance command. Give it:
   1. exact goal (1–2 sentences),
   2. exact files to read/edit (and what **not** to touch),
   3. the one command that proves it works (e.g. `pytest 20_TESTS/test_x.py -q`),
   4. output contract: changed files, test command + exit code, ≤ 25 lines.
-- **Offload to a reviewer (`secops_auditor`, `system_architecture_agent`, `web_quality_engineer`, `Model="pro"`)**:
-  every `high`/`critical` change and every change you wrote yourself before calling a big task done.
+- **Offload to a reviewer (`secops_auditor`, `system_architecture_agent`, `web_quality_engineer`, `Model="flash"`)**:
+  every `high`/`critical` change and every change you wrote yourself before calling a big task done. Read its
+  findings in the main session and sign off there.
 - **Keep in the main session**: a single edit to a file already in context, architecture decisions,
   and the final synthesis.
 - **Never** spawn subagents in a loop, never fan out more than 3 in parallel, and always give a
@@ -106,7 +108,11 @@ with its context instead of staying in yours for the next 20 turns.
 - Identify the command that proves the claim, run it, read the exit code and the relevant output,
   then say DONE. If it cannot run: `UNVERIFIED` or `BLOCKED`, with the reason.
 - Never skip, weaken or delete a test; never silently fall back; never widen scope to look busy.
-- Inside the AI Memory Vault, run the canonical router (`PYTHONPATH=03_IMPLEMENTATION/packages python -m routing.route_cli route --task "<goal>" --capabilities <caps> --runtime antigravity`) before dispatching implementation/review specialists.
+- Inside the AI Memory Vault, run the canonical router from the repository root before dispatching
+  implementation/review specialists: `python -m cognitive_core.route_cli advise --goal "<task>"`, as a command
+  of its own. `hook_antigravity.py` refuses the spawn until that call was made; `research` needs no route.
+- There, `hook_antigravity.py` also asks the vault's integrity guard about every tool call. A denied call is
+  not reworded or split to get it through: tell the owner.
 
 ## 5. Report shape (end of task)
 

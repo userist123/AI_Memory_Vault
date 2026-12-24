@@ -1,145 +1,127 @@
 #!/usr/bin/env python3
-"""PostToolUse hook (matcher "Agent|Task") for the cost-router skill: subagent usage telemetry.
+"""What the agents of a session cost, read from the transcripts Claude Code keeps of them. Started by hand; changes nothing.
 
-Records, per finished subagent, the resolved model, the 4-way token split, duration and an estimated
-cost (lib/transcript_usage.estimate_cost_usd) in the session state (lib/route_state.record_agent_usage).
-Idempotent on tool_use_id. It never stores the prompt or the subagent's content and prints nothing:
-efficiency telemetry, not authorization, so every error exits 0 silently.
+    python hook_agent_usage.py --report [session]     a session id, the path of a transcript, or nothing: the newest
+                                                      session of the current folder
 
-`--report [session_id]` prints a compact table of the recorded usage (read-only; default: the newest
-session in the state directory).
+Every agent counts: resumed ones, those in the background, those of a workflow. No description, brief or answer is printed.
 """
-from __future__ import annotations
-
-import json
 import sys
-import time
-from pathlib import Path
+
+if __name__ == "__main__" and len(sys.argv) < 2:  # it once was a hook, and an old registration may still start it
+    sys.exit(0)
+
+import json  # noqa: E402
+from collections import Counter  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from cache_report import find_session, requests  # noqa: E402
+from transcript_usage import agent_files, estimate_cost_usd  # noqa: E402
 
-SPAWN_TOOLS = ("Agent", "Task")
-SPLIT_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")
+ROWS = 20  # printed per table; the sums take everything
+META_BYTES = 64 * 1024
 
 
-def _int(value) -> int:
+def _name(value, width: int) -> str:
+    """A name out of a transcript, fit to print: one line, no control characters, never longer than its column."""
+    text = "".join(c if c.isprintable() else "?" for c in str(value)[:width + 1])
+    return text if len(text) <= width else text[:width - 1] + "~"
+
+
+def _agent_type(transcript: Path) -> str:
+    """The type in the file beside the transcript; "unknown" without a usable one. A link is not followed."""
+    meta = transcript.with_suffix(".meta.json")
     try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
+        if meta.is_symlink() or not meta.is_file():
+            return "unknown"
+        with meta.open("rb") as fh:
+            kind = json.loads(fh.read(META_BYTES).decode("utf-8-sig")).get("agentType")
+    except (OSError, ValueError, AttributeError, RecursionError):
+        return "unknown"
+    return kind if isinstance(kind, str) and kind.strip() else "unknown"
 
 
-def _opt(value):
-    """int, or None when the field is missing / not a number (unknown is never stored as 0)."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return int(value)
+def _tally(row: dict, policy: dict) -> Counter:
+    t = row["tokens"]
+    usd = estimate_cost_usd(row["model"], t, policy)
+    return Counter(requests=1, read=t["cache_read_input_tokens"], output=t["output_tokens"],
+                   written=t["input_tokens"] + t["cache_creation_5m_input_tokens"] + t["cache_creation_1h_input_tokens"],
+                   usd=usd or 0, unpriced=usd is None)
 
 
-def _cap(value):
-    return None if value is None else str(value)[:64]
+def _table(title: str, rows: list) -> list:
+    """The rows (name, tally) with the highest cost, then one line for the rest together."""
+    rows = sorted(rows, key=lambda r: (r[1]["usd"], r[1]["written"] + r[1]["read"] + r[1]["output"]), reverse=True)
+    if len(rows) > ROWS:
+        rest = Counter()
+        for _, tally in rows[ROWS:]:
+            rest.update(tally)
+        rows = [*rows[:ROWS], (f"{len(rows) - ROWS} more", rest)]
+    lines = ["", f"{title:<56}{'requests':>9}{'written':>15}{'read again':>16}{'output':>14}{'dollars':>13}"]
+    for name, t in rows:
+        usd = f"{'>' if t['unpriced'] else ''}{t['usd']:,.4f}" if t["usd"] or not t["unpriced"] else "unpriced"
+        lines.append(f"{name:<56}{t['requests']:>9,}{t['written']:>15,}{t['read']:>16,}{t['output']:>14,}{usd:>13}")
+    return lines
 
 
-def build_entry(data: dict, policy: dict) -> dict:
-    from transcript_usage import estimate_cost_usd  # noqa: E402
-    resp = data["tool_response"]
-    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-    usage = resp.get("usage") if isinstance(resp.get("usage"), dict) else {}
-    split = {k: _opt(usage.get(k)) for k in SPLIT_KEYS}
-    missing = [k for k in SPLIT_KEYS if split[k] is None]
-    cc = usage.get("cache_creation") if isinstance(usage.get("cache_creation"), dict) else {}
-    split["cache_creation_1h_input_tokens"] = _int(cc.get("ephemeral_1h_input_tokens"))
-    split["cache_creation_5m_input_tokens"] = _int(cc.get("ephemeral_5m_input_tokens"))
-    model = resp.get("resolvedModel")
-    return {"ts": int(time.time()), "tool_use_id": _cap(data.get("tool_use_id")) or "",
-            "agent_id": _cap(resp.get("agentId")), "agent_type": _cap(resp.get("agentType")),
-            "resolved_model": _cap(model), "requested_model": _cap(tool_input.get("model")),
-            **split, "usage_complete": not missing, "missing_fields": missing,
-            "total_tokens": _opt(resp.get("totalTokens")),
-            "duration_ms": _int(resp.get("totalDurationMs")),
-            "tool_use_count": _int(resp.get("totalToolUseCount")),
-            "est_cost_usd": None if missing else estimate_cost_usd(model, split, policy)}
+def report(session: Path, policy: dict) -> str:
+    files = agent_files(session)
+    if not files:
+        return f"session {_name(session.stem, 60)}: no agents"
+    agents, silent, models, types, total, unpriced = [], 0, {}, {}, Counter(), set()
+    for path in files:
+        try:
+            rows = requests(path)
+        except OSError:
+            rows = []
+        silent += not rows
+        kind, own, whole = _agent_type(path), {}, Counter()
+        for row in rows:
+            model, tally = str(row["model"]), _tally(row, policy)
+            ran = f"{_name(model, 40)} {_name(row['effort'], 12)}".rstrip()
+            unpriced |= {model} if tally["unpriced"] else set()
+            for group, key in ((own, ran), (models, ran), (types, kind)):
+                group.setdefault(key, Counter()).update(tally)
+            whole.update(tally)
+        total.update(whole)
+        main = max(own, key=lambda m: (own[m]["usd"], own[m]["requests"]), default="-")
+        more = f" +{len(own) - 1}" if len(own) > 1 else ""
+        agents.append((f"{_name(kind, 24):<25}{_name(main, 27)}{more}", whole))
+
+    lines = [f"session {_name(session.stem, 60)}: {len(files)} agents, {total['requests']:,} requests"]
+    lines += _table("Agents with the highest cost", agents)
+    lines += _table("By model and effort", [(_name(m, 54), t) for m, t in models.items()])
+    lines += _table("By agent type", [(_name(k, 54), t) for k, t in types.items()])
+    lines += _table("Sum", [("all agents", total)])
+    lines += ["", "Dollars are list prices from the policy; a subscription counts its limits in its own way. Written includes new input."]
+    if silent:
+        lines.append(f"Agents without a readable request: {silent}")
+    if unpriced:
+        names = ", ".join(_name(m, 40) for m in sorted(unpriced)[:5]) + (f" and {len(unpriced) - 5} more" if len(unpriced) > 5 else "")
+        lines.append(f"Without a price in the policy, not in the dollars: {names}")
+    return "\n".join(lines)
 
 
-def load_policy() -> dict:
+def main(argv: list) -> int:
+    names = [a for a in argv if a != "--report"]
+    if "--report" not in argv or len(names) > 1 or names and names[0].startswith("-"):
+        print(__doc__, file=sys.stderr)
+        return 64
+    session = find_session(*names)
+    if session is None:
+        print(f"no transcript: {ascii(names[0][:200]) if names else 'the current folder has no session'}", file=sys.stderr)
+        return 1
     from route import policy_path  # noqa: E402
-    return json.loads(Path(policy_path()).read_text(encoding="utf-8"))
-
-
-def report(session_id=None) -> int:
-    import route_state  # noqa: E402
-    sid = session_id
-    if not sid:
-        d = route_state.state_dir()
-        files = sorted(d.glob("route-*.agent_usage.jsonl"), key=lambda f: f.stat().st_mtime) if d.is_dir() else []
-        sid = files[-1].name[len("route-"):-len(".agent_usage.jsonl")] if files else None
-    entries = route_state.agent_usage(sid) if sid else []
-    if not entries:
-        print("cost-router: no recorded subagent usage")
-        return 0
-    print(f"session {sid}: {len(entries)} subagent(s)")
-    print(f"{'model':<20}{'type':<18}{'in':>9}{'cache_r':>10}{'cache_w':>10}{'out':>8}{'usd':>10}")
-    totals: dict = {}
-    unknown_n = 0
-    for e in entries:
-        m = str(e.get("resolved_model") or "?")
-        c = e.get("est_cost_usd")
-        ok = isinstance(c, (int, float))
-        t = totals.setdefault(m, [0, 0.0, False])
-        t[0] += 1
-        if ok:
-            t[1] += c
-            t[2] = True
-        unknown_n += e.get("usage_complete") is False
-        cell = lambda k: "unknown" if _opt(e.get(k)) is None else str(_opt(e.get(k)))  # noqa: E731
-        print(f"{m:<20}{str(e.get('agent_type') or '?')[:17]:<18}{cell('input_tokens'):>9}"
-              f"{cell('cache_read_input_tokens'):>10}{cell('cache_creation_input_tokens'):>10}"
-              f"{cell('output_tokens'):>8}{(f'{c:.4f}' if ok else 'n/a'):>10}")
-    for m, (n, usd, known) in totals.items():
-        print(f"total {m}: {n} spawn(s), est {usd:.4f} USD" if known else f"total {m}: {n} spawn(s), est n/a")
-    costs = [e["est_cost_usd"] for e in entries if isinstance(e.get("est_cost_usd"), (int, float))]
-    lower = f" (lower bound: {unknown_n} spawn(s) with unknown usage not priced)" if unknown_n else ""
-    print(f"sum est_cost_usd: {sum(costs):.4f}{lower}" if costs else "sum est_cost_usd: n/a")
-    return 0
-
-
-def main() -> int:
-    try:  # COST_ROUTER_OFF=1: equal-arm benchmarks / owner kill switch; no output, no state
-        import route_state as _rs  # noqa: E402
-        if "--report" not in sys.argv and _rs.disabled_by_env():
-            return 0
-    except Exception:
-        pass
-    if "--report" in sys.argv:
-        try:
-            rest = [a for a in sys.argv[1:] if a != "--report"]
-            return report(rest[0] if rest else None)
-        except Exception:
-            return 0
     try:
-        data = json.load(sys.stdin)
-        if not isinstance(data, dict) or data.get("tool_name") not in SPAWN_TOOLS:
-            return 0
-        if not isinstance(data.get("tool_response"), dict) or not data.get("tool_use_id"):
-            return 0
-        from route import is_shadowed  # noqa: E402
-        if is_shadowed(Path(__file__)):
-            return 0
-        import route_state  # noqa: E402
-        sid = data.get("session_id")
-        if route_state.state_path(sid) is None:
-            return 0
-        if route_state.seen_event(sid, "post:" + str(data["tool_use_id"])):
-            return 0
-        try:
-            policy = load_policy()
-        except Exception:
-            policy = {}
-        route_state.record_agent_usage(sid, build_entry(data, policy))
-    except Exception:
-        return 0
+        policy = json.loads(Path(policy_path()).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        policy = {}  # then every model is named as unpriced
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")  # a console code page has no sign for every letter of a name
+    print(report(session, policy))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

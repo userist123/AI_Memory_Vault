@@ -1,0 +1,111 @@
+{
+ "schema_version": 1,
+ "id": "analist-juridic",
+ "kind": "skill",
+ "domain": [
+  "legal",
+  "research"
+ ],
+ "task_classes": [
+  "implement",
+  "design",
+  "review",
+  "explore",
+  "summarize",
+  "frontier"
+ ],
+ "triggers": {
+  "ro": [
+   "ce spune legea",
+   "analizeaza legea",
+   "memoriu juridic",
+   "conformitate cu legea",
+   "ordonanta de urgenta",
+   "analizeaza oug",
+   "legislatie",
+   "cod civil",
+   "gdpr",
+   "e legal",
+   "este legal",
+   "e legala",
+   "este legala",
+   "e ilegal",
+   "ce prevede legea",
+   "ce zice legea",
+   "codul muncii",
+   "cod penal",
+   "analizeaza contractul",
+   "contract de inchiriere",
+   "contract de munca",
+   "clauzele contractului",
+   "contractul de inchiriere",
+   "contractul de munca"
+  ],
+  "en": [
+   "what does the law say",
+   "legal analysis",
+   "legal memo",
+   "compliance with the law",
+   "eur-lex",
+   "is it legal",
+   "gdpr clause",
+   "gdpr clauses",
+   "gdpr policy",
+   "labor law",
+   "labour code",
+   "romanian law"
+  ]
+ },
+ "summary": "Romanian and EU law analyst: official texts, citation register.",
+ "run_in": "main",
+ "tier": {
+  "min": "sonnet",
+  "default": "opus",
+  "max": "opus"
+ },
+ "tools": [
+  "WebFetch",
+  "Read"
+ ],
+ "authority": {
+  "write": "scratch",
+  "execute": false,
+  "network": "fetch",
+  "spawn": false
+ },
+ "acceptance": "Legal Memo with citation register; unverified leads apart.",
+ "risk_ceiling": "high",
+ "privacy": "standard",
+ "priority": 80,
+ "uses": [
+  "surse-web"
+ ],
+ "not_for": [
+  "legal advice to third parties"
+ ],
+ "except": [
+  "analizeaza contractul de interfata",
+  "analizeaza contractul api",
+  "analizeaza contractul modulului",
+  "analizeaza contractul functiei",
+  "analizeaza contractul dintre module"
+ ],
+ "stems": [
+  "legislati",
+  "contestatie la",
+  "contestarea amenzi",
+  "contest amend",
+  "contesta amend",
+  "amenda de circulati",
+  "amenda de parcar",
+  "amenzi risc",
+  "verbal de contraventi",
+  "ce amend",
+  "o amend",
+  "decizie de amend"
+ ],
+ "weak": [
+  "gdpr",
+  "o amend"
+ ]
+}

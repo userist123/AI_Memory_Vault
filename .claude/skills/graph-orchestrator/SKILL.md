@@ -16,7 +16,34 @@ Always in a separate project repository for the new product, never inside the AI
 repository. First action there: add `replica/screens/` to `.gitignore` (screenshots of the
 target are never committed).
 
-## 1. Fan-out (one message, parallel subagents)
+## 1. Preflight (before the fan-out)
+
+Check what this runtime and this project offer. Use the stand-in below. A node or step with
+neither is reported BLOCKED with what is missing; never fake its output. "Vault" means the
+AI_Memory_Vault checkout; if you do not know where it is, ask the owner once.
+
+| Needed | If it is missing |
+|---|---|
+| a `replica-*` skill | read `.agents/skills/replica-<name>/SKILL.md` in the Vault and follow it |
+| parallel subagents | run the nodes one after another here and say no independent agent read them |
+| `chrome-devtools` for live pages | another browser tool; else public pages and the owner's screenshots, live flows BLOCKED |
+| `memory_search` | in the Vault, `python -m cognitive_core.recall_cli --query "..."`; else node 4 is BLOCKED |
+| web search | node 3 is BLOCKED unless the owner sends an export |
+
+The replica pack also names steps that are not vendored. Do these instead, without asking the
+owner to type anything. An owner skill not installed here is at `.claude/skills/<name>/SKILL.md`
+in the Vault; an agent name means a helper with that role, or this session.
+
+| Named by the pack | Do this instead |
+|---|---|
+| `/replica-design` | `creative-web-director`: write tokens and screen designs to `replica/design/` |
+| `/replica-backend` | `vault-worker` builds the data layer from `replica/architecture.md`, test first |
+| `/replica-test` | `test-author` writes and runs the tests of the critical flows |
+| `/replica-diff` | `designer-ui` plus a browser: compare each screen with `replica/screens/` by flow and function; without a browser, BLOCKED |
+| `/replica-launch` | `security-lockdown`, then publish only on the owner's explicit go |
+| `../replica-design/contrast.py` | `designer-ui` colour rules: compute WCAG contrast of each text and surface pair (4.5:1 text, 3:1 large text and controls) with a short script; no way to run one, BLOCKED |
+
+## 2. Fan-out (one message, parallel subagents)
 
 Launch these together, each with a self-contained brief and a compact output contract
 (`findings / evidence (URL or file:line) / gaps / confidence`):
@@ -35,13 +62,13 @@ only when they say so for that session. Node 3 reads reviews through official fe
 pages it opens one by one and quotes briefly; no bulk scraping of review sites; if that leaves
 too few, ask the owner for an export.
 
-## 2. Fan-in
+## 3. Fan-in
 
 Merge the four outputs into `RECON.md` (map) and the top of `PLAN.md`: target summary,
 feature map with priority, data model, the complaints worth beating and how the architecture
 removes each, open questions. Resolve conflicts between nodes explicitly.
 
-## 3. Rebuild
+## 4. Rebuild
 
 - **One slice first**: the single flow users value most, end to end, tested, before anything
   else (`replica-build`). Then slice by slice, each with its test written first.
@@ -55,7 +82,7 @@ removes each, open questions. Resolve conflicts between nodes explicitly.
 - Publishing, payments, store listings, `npm`/browser installs and any live purchase need the
   owner's explicit go for that action.
 
-## 4. Procedures and state
+## 5. Procedures and state
 
 Turn any procedure you repeat (support replies, payments, PR validation) into a short skill
 under the project's `.claude/skills/` and say so. Keep `PLAN.md` current every iteration; it is

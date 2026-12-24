@@ -22,6 +22,13 @@ Un substrat de memorie externă persistentă pentru agenți AI: memorie cu prove
 
 ---
 
+## 🔌 Instalare pe AI-ul tău
+
+- Agenți cu terminal (Claude Code, Codex, Gemini CLI, Antigravity): [`INSTALL_FOR_AGENTS.md`](10_DOCUMENTATION/procedures/INSTALL_FOR_AGENTS.md)
+- Aplicații de chat (claude.ai, ChatGPT, Gemini, Perplexity): [`INSTALL_FOR_CHAT.md`](10_DOCUMENTATION/procedures/INSTALL_FOR_CHAT.md)
+
+---
+
 ## ✦ Pe scurt
 
 | Strat | Ce există aici | Starea reală |
@@ -619,17 +626,20 @@ Workflow-urile din [`.github/workflows/`](.github/workflows/), grupate după ce 
 | regăsirea pe benchmark-ul reținut, înghețat prin SHA-256 | `r009b-heldout-benchmark.yml` |
 | LogAnalyzer DFIR (.NET): build, teste și pachetele win-x64 ale edițiilor | `loganalyzer-dfir-build.yml` |
 | Casa3D: typecheck, Vitest și build Next.js pentru aplicație și twin-core | `casa3d-build.yml` |
+| AI App Studio: secrete (gitleaks), auditul workflow-ului (zizmor), dependențe (OSV), manifestul VENDORED și testele pytest ale produsului | `ai-app-studio.yml` |
 | Tokenii de design (DTCG): tipuri, OKLCH↔hex, paritatea Casa3D și poarta de drift a `tokens.css` generat | `design-system-build.yml` |
 | Audit de dependențe (npm, .NET) pe fiecare manifest; pică la CRITICAL | `dependency-audit.yml` |
+| lanțul de aprovizionare: actionlint, zizmor, dependency review, scanare OSV și OpenSSF Scorecard | `supply-chain-security.yml` |
 | materialul importat, scanat pentru instrucțiuni injectate | `untrusted-content-guard.yml` |
 | aprobarea owner-ului pentru PR-uri (mediu GitHub; efectiv abia după ce owner-ul îi setează revieweri) | `owner-approval-gate.yml` |
 | routerul central de agenți, dispatcher-ul și bridge-ul securizat | `agent-routing-tests.yml` |
+| routerele și hook-urile, pe Linux și Windows | `router-hooks.yml` |
 | rutele directe `vault://`, politica de acces pe canale, adaptoarele MCP/CLI/Ollama/Telegram | `vault-access.yml` |
 | notele ACTIVE, verificate față de amprentele înregistrate | `active-note-integrity.yml` |
 | limitele dintre straturile arhitecturale (ratchet de importuri) | `architecture-boundaries.yml` |
 | zonele scutite de gitleaks, scanate pentru secrete de mare încredere | `exempt-area-secret-scan.yml` |
 | căile de scriere ale runtime-ului | `write-path-audit.yml` |
-| securitate: secrete, analiză statică | `secret-scan.yml`, `codeql.yml`, `codeql-csharp.yml`, `codeql-config-cleanup.yml`, `fortify.yml`, `apisec-scan.yml` |
+| securitate: secrete, analiză statică | `secret-scan.yml`, `git-history-scan.yml` (zilnic, istoricul tuturor ramurilor), `codeql.yml`, `codeql-csharp.yml`, `codeql-config-cleanup.yml`, `fortify.yml`, `apisec-scan.yml` |
 | cercetare: Planning Influence V3 și fazele Polymarket | `planning-influence-mve.yml`, `polymarket-phase*.yml` (câte unul pe fază) |
 | cercetare: experiment H1 de recall asociativ | `h1-associative-experiment.yml` |
 | rulări programate și ingestie | `memory-consolidation.yml` (consolidarea de noapte), `import-external-skills.yml`, `jarvis-command-center.yml` |

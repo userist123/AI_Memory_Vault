@@ -46,7 +46,7 @@ class TaskRequest:
     capabilities:tuple[str,...]=()
     project:str|None=None
     risk:RiskLevel=RiskLevel.MEDIUM
-    min_quality:QualityTier=QualityTier.STANDARD
+    min_quality:QualityTier|None=None  # None: the task class decides (04_CONFIG/agent_router.json)
     privacy:PrivacyMode=PrivacyMode.STANDARD
     network_required:bool=False
     tool_use_required:bool=False
@@ -90,6 +90,7 @@ class RuntimeDescriptor:
     enabled:bool=True
     executable:str=""
     subagent_type:str=""  # transport "claude_subagent": the Claude Code Agent tool subagent_type
+    endpoint:str=""  # local service of a local runtime; empty when it is not a loopback address
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,7 @@ class AgentDescriptor:
     max_skills:int
     independence_group:str
     prompt_profile:str
+    only_classes:frozenset[str]=frozenset()  # empty: any task; else a primary for these task classes only
 
 
 @dataclass(frozen=True)
@@ -169,6 +171,20 @@ class RouteDecision:
     registry_fingerprint:str
     task_fingerprint:str
     execution_contract:Mapping[str,Any]
+    # what the goal was read as: task_class, risk, privacy, capabilities, write (never the goal itself)
+    classification:Mapping[str,Any]=field(default_factory=dict)
+
+    def reasons(self)->tuple[str,...]:
+        """Why this route cannot be started: the rule that blocked it, or what is not confirmed."""
+        rules=()
+        if self.status==RouteStatus.BLOCKED:
+            rules=tuple(r for r in self.rejected if not r.startswith(("runtime:","support:")))
+            if not rules:  # no rule of its own: every runtime was refused, each for the reason it carries
+                refused:dict[str,list[str]]={}
+                for _,runtime,why in (r.split(":",2) for r in self.rejected if r.startswith("runtime:")): refused.setdefault(why,[]).append(runtime)
+                refused.pop("not_requested",None)
+                rules=tuple(f"{', '.join(ids)} refused for: {why}" for why,ids in refused.items())
+        return rules+self.warnings
 
     def to_dict(self):
         return {
@@ -184,7 +200,8 @@ class RouteDecision:
             "candidate_count":self.candidate_count,"rejected":list(self.rejected),
             "policy_gates":list(self.policy_gates),"warnings":list(self.warnings),
             "registry_fingerprint":self.registry_fingerprint,"task_fingerprint":self.task_fingerprint,
-            "execution_contract":dict(self.execution_contract)}
+            "execution_contract":dict(self.execution_contract),
+            "classification":dict(self.classification)}
 
 
 SAFE_ID_RE=re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -205,6 +222,7 @@ class WorkPacket:
     memory_refs:tuple[str,...]=()
     timeout_seconds:int=3600
     metadata:Mapping[str,Any]=field(default_factory=dict)
+    write_required:bool=False  # honoured only when the owner turned dispatch.allow_write on
 
     def __post_init__(self):
         # task_id and route_id become directory names (dispatch receipts) and AAD/token claims:

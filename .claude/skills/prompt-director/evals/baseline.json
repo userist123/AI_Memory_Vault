@@ -1,0 +1,70 @@
+{
+ "comment": "Recorded floor for test_trigger_evals.py. Only ratchets up: run `python -I test_trigger_evals.py --update` after a real improvement.",
+ "skills": {
+  "skill:agent-bridge": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "ambiguous": 0.5
+  },
+  "skill:analist-juridic": {
+   "precision": 1.0,
+   "recall": 0.8571,
+   "ambiguous": 1.0
+  },
+  "skill:animatie-3d": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "ambiguous": 1.0
+  },
+  "skill:aplicatie-securizata": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "ambiguous": 1.0
+  },
+  "skill:clip": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "ambiguous": 1.0
+  },
+  "skill:clips-kitty": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "ambiguous": 1.0
+  },
+  "skill:curatenie-temporare": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "ambiguous": 1.0
+  },
+  "skill:designer-ui": {
+   "precision": 1.0,
+   "recall": 0.8333,
+   "ambiguous": 1.0
+  },
+  "skill:document-uman": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "ambiguous": 1.0
+  },
+  "skill:invitatii-cinematice": {
+   "precision": 1.0,
+   "recall": 0.8182,
+   "ambiguous": 1.0
+  },
+  "skill:surse-web": {
+   "precision": 1.0,
+   "recall": 0.9375,
+   "ambiguous": 1.0
+  },
+  "skill:testare-aplicatie": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "ambiguous": 1.0
+  }
+ },
+ "overall": {
+  "precision": 1.0,
+  "recall": 0.9538,
+  "ambiguous": 0.9583
+ }
+}

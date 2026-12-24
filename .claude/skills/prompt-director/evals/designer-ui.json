@@ -1,0 +1,44 @@
+{
+ "skill": "skill:designer-ui",
+ "should": [
+  "Fă-mi un landing page pentru aplicația mea, să arate premium",
+  "fa un site de prezentare pentru firma de constructii",
+  "design pentru aplicatie: dashboard cu paleta si tipografie moderne",
+  "redesign la pagina web a magazinului online, sa nu para facut de AI",
+  "vreau un portofoliu personal cu onboarding frumos",
+  "web design for a SaaS dashboard, premium look, good typography",
+  "make me a landing page with a modern color palette",
+  "ecran de aplicatie pentru login si onboarding, UI si UX curat",
+  "magazin online de haine, design nou, pagina web responsive",
+  "fa mi un site pentru dentist cu formular de programare",
+  "Vreau sa schimb complet aspectul aplicatiei de livrari, ecranul de comanda e urat si greu de folosit.",
+  "Could you sketch a pricing page for our startup, clean and modern with good fonts?"
+ ],
+ "should_not": [
+  "fa un document Word cu oferta si tabel",
+  "logo pentru cafenea, monograma si sigla",
+  "logo animat 3d cu reveal",
+  "testeaza aplicatia ca utilizator si dai PASS/FAIL",
+  "curata temporarele si elibereaza spatiu pe disc",
+  "taie in clipuri streamul de ieri",
+  "make a pdf with the quarterly report"
+ ],
+ "ambiguous": [
+  {
+   "prompt": "polish la ecran, interfata arata a AI, gradient violet peste tot",
+   "winner": "skill:unslop"
+  },
+  {
+   "prompt": "Fa un site pentru cabinet, sa fie protejat, cu threat model",
+   "winner": "skill:aplicatie-securizata"
+  },
+  {
+   "prompt": "fa-mi un site de prezentare pentru salonul meu",
+   "winner": "skill:designer-ui"
+  },
+  {
+   "prompt": "make me a website for my bakery, modern landing page",
+   "winner": "skill:designer-ui"
+  }
+ ]
+}

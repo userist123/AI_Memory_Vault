@@ -1,4 +1,4 @@
-"""cost-router native Claude Code hooks: PostToolUse telemetry, idempotency keys, fail-open behaviour."""
+"""cost-router native Claude Code hooks: the usage report, idempotency keys, fail-open behaviour."""
 from __future__ import annotations
 
 import json
@@ -39,9 +39,10 @@ SID = "sess-1"
 
 
 def run(hook, payload, home: Path, args=(), env_extra=None):
-    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home), **(env_extra or {}))
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home))
     env.pop("CLAUDE_PROJECT_DIR", None)
     env.pop("COST_ROUTER_ENFORCE", None)
+    env.update(env_extra or {})
     stdin = payload if isinstance(payload, str) else json.dumps(payload)
     return subprocess.run([sys.executable, str(hook), *args], input=stdin, capture_output=True, text=True,
                           timeout=60, env=env, encoding="utf-8")
@@ -51,9 +52,18 @@ def state_dir(home: Path) -> Path:
     return home / ".claude" / "cache" / "cost-router"
 
 
-def usage_entries(home: Path, sid=SID):
-    f = state_dir(home) / f"route-{sid}.agent_usage.jsonl"
-    return [json.loads(ln) for ln in f.read_text(encoding="utf-8").splitlines() if ln] if f.exists() else []
+def one_agent(home: Path) -> Path:
+    """A session in which one agent sent two requests; the path of its transcript."""
+    main = home / "projects" / f"{SID}.jsonl"
+    sub = main.with_suffix("") / "subagents"
+    sub.mkdir(parents=True)
+    main.write_text("", encoding="utf-8")
+    (sub / "agent-a1.jsonl").write_text("".join(json.dumps(
+        {"type": "assistant", "message": {"id": i, "model": "claude-haiku-5-5", "content": "SECRET",
+                                          "usage": {"input_tokens": 1000, "output_tokens": 200}}}) + "\n" for i in "xy"),
+        encoding="utf-8")
+    (sub / "agent-a1.meta.json").write_text(json.dumps({"agentType": "Explore", "description": "SECRET"}), encoding="utf-8")
+    return main
 
 
 def post_payload(tool_use_id="toolu_1", **over):
@@ -82,33 +92,11 @@ def bash(tid, **extra):
             "tool_input": {"command": "ls -la src"}, **extra}
 
 
-# a. telemetry -------------------------------------------------------------------------
-
-def test_agent_usage_recorded_once_and_idempotent(tmp_path):
-    for _ in range(2):
-        r = run(USAGE_HOOK, post_payload(), tmp_path)
-        assert r.returncode == 0 and r.stdout == ""
-    entries = usage_entries(tmp_path)
-    assert len(entries) == 1
-    e = entries[0]
-    assert e["resolved_model"] == "claude-haiku-5-5" and e["requested_model"] == "opus"
-    assert (e["input_tokens"], e["cache_creation_input_tokens"], e["cache_read_input_tokens"],
-            e["output_tokens"]) == (2, 43818, 100, 5)
-    assert e["agent_id"] == "a1b2c3" and e["total_tokens"] == 43825 and e["duration_ms"] == 1234
-    assert e["est_cost_usd"] > 0
-    raw = (state_dir(tmp_path) / f"route-{SID}.agent_usage.jsonl").read_text(encoding="utf-8")
-    assert "SECRET" not in raw
-
-
-def test_distinct_tool_use_ids_are_both_recorded(tmp_path):
-    run(USAGE_HOOK, post_payload("t1"), tmp_path)
-    run(USAGE_HOOK, post_payload("t2"), tmp_path)
-    assert len(usage_entries(tmp_path)) == 2
-
-
-# b. fail open -------------------------------------------------------------------------
+# b. the former usage hook does nothing, whatever it is given ------------------------------
 
 @pytest.mark.parametrize("payload", [
+    post_payload(),
+    "\ufeff" + json.dumps(post_payload()),
     post_payload(tool_name="Bash"),
     post_payload(tool_response="plain string"),
     "{not json",
@@ -116,18 +104,16 @@ def test_distinct_tool_use_ids_are_both_recorded(tmp_path):
     post_payload(hook_event_name="Weird", tool_name="Other"),
     post_payload(tool_use_id=""),
 ])
-def test_usage_hook_ignores_bad_input(tmp_path, payload):
+def test_usage_hook_writes_and_says_nothing(tmp_path, payload):
     r = run(USAGE_HOOK, payload, tmp_path)
-    assert r.returncode == 0 and r.stdout == ""
-    assert usage_entries(tmp_path) == []
+    assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
+    assert list(tmp_path.iterdir()) == []
 
 
 # c. unwritable state --------------------------------------------------------------------
 
 def test_unwritable_state_dir_is_fail_open(tmp_path):
     (tmp_path / ".claude").write_text("i am a file, not a directory", encoding="utf-8")
-    r = run(USAGE_HOOK, post_payload(), tmp_path)
-    assert r.returncode == 0 and r.stdout == ""
     r = run(ENFORCE, bash("t1"), tmp_path)
     assert r.returncode == 0 and r.stdout == ""
 
@@ -238,6 +224,16 @@ def test_estimate_cost_matches_the_policy_card_and_never_invents_prices():
     assert transcript_usage.estimate_cost_usd(None, usage, POLICY) is None
 
 
+def test_estimate_cost_prices_a_version_that_has_left_the_table():
+    f, usage = transcript_usage.estimate_cost_usd, {"input_tokens": 1_000_000, "output_tokens": 100_000}
+    assert POLICY["historical_models"]
+    for model_id, card in POLICY["historical_models"].items():
+        price = card["usd_per_mtok"]
+        for name in (model_id, model_id + "-20261001", model_id + "[1m]", card["alias"]):
+            assert f(name, usage, POLICY) == pytest.approx(price["input"] + price["output"] / 10), name
+        assert f(model_id + "1", usage, POLICY) is None
+
+
 def test_estimate_cost_prices_one_hour_cache_writes_at_the_1h_card():
     spec = POLICY["models"]["opus"]
     p = spec["usd_per_mtok"]
@@ -248,7 +244,7 @@ def test_estimate_cost_prices_one_hour_cache_writes_at_the_1h_card():
     assert transcript_usage.estimate_cost_usd(spec["model_id"], usage, POLICY) == pytest.approx(expected)
 
 
-def test_usage_split_and_entry_carry_the_cache_creation_breakdown(tmp_path):
+def test_usage_split_carries_the_cache_creation_breakdown(tmp_path):
     probe = ROOT / "07_EVALUATION" / "reports" / "cost_router_claude_native_probe_2026-10-21" / "posttooluse_agent.jsonl"
     rec = json.loads(probe.read_text(encoding="utf-8").splitlines()[0])
     assert rec["usage"]["cache_creation"]["ephemeral_5m_input_tokens"] == 43818  # probe payload shape
@@ -257,14 +253,6 @@ def test_usage_split_and_entry_carry_the_cache_creation_breakdown(tmp_path):
     t.write_text(json.dumps({"message": {"usage": usage}}) + "\n", encoding="utf-8")
     s = transcript_usage.usage_split(t)
     assert (s["cache_creation_1h_input_tokens"], s["cache_creation_5m_input_tokens"]) == (40000, 3818)
-    card = POLICY["models"]["opus"]["usd_per_mtok"]
-    resp = {"resolvedModel": "claude-opus-5-5", "usage": usage}
-    assert run(USAGE_HOOK, post_payload("tcc", tool_response=resp), tmp_path).returncode == 0
-    e = usage_entries(tmp_path)[0]
-    assert (e["cache_creation_1h_input_tokens"], e["cache_creation_5m_input_tokens"]) == (40000, 3818)
-    expected = (2 * card["input"] + 40000 * card["cache_write_1h"] + 3818 * card["cache_write_5m"]
-                + 5 * card["output"]) / 1e6
-    assert e["est_cost_usd"] == pytest.approx(expected)
 
 
 def test_estimate_cost_uses_the_longest_model_id_prefix_never_the_first_entry():
@@ -350,12 +338,6 @@ def run_parallel(hook, payloads, home):
     return [p.communicate(json.dumps(pl), timeout=120)[0] for p, pl in zip(procs, payloads)]
 
 
-def test_parallel_usage_hooks_record_everything_and_leave_no_tmp(tmp_path):
-    run_parallel(USAGE_HOOK, [post_payload(f"par{i}") for i in range(10)], tmp_path)
-    assert sorted(e["tool_use_id"] for e in usage_entries(tmp_path)) == sorted(f"par{i}" for i in range(10))
-    assert list(state_dir(tmp_path).glob("*.tmp")) == []
-
-
 def test_parallel_enforce_hooks_leave_no_tmp_and_reach_a_deny(tmp_path):
     write_route(tmp_path)
     outs = run_parallel(ENFORCE, [bash(f"pe{i}") for i in range(20)], tmp_path)
@@ -365,18 +347,6 @@ def test_parallel_enforce_hooks_leave_no_tmp_and_reach_a_deny(tmp_path):
     assert decisions.count("deny") >= 4  # best effort by design: counts may race
 
 
-def test_agent_usage_sidecar_skips_corrupt_lines_and_caps_strings(tmp_path, monkeypatch):
-    run(USAGE_HOOK, post_payload("c1", tool_input={"model": "m" * 200}), tmp_path)
-    with (state_dir(tmp_path) / f"route-{SID}.agent_usage.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write("{corrupt\n")
-    run(USAGE_HOOK, post_payload("c2"), tmp_path)
-    import route_state
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    es = route_state.agent_usage(SID)
-    assert [e["tool_use_id"] for e in es] == ["c1", "c2"] and len(es[0]["requested_model"]) == 64
-
-
 # F-DEADLOCK -----------------------------------------------------------------------------
 
 def vault_project(tmp_path):
@@ -384,7 +354,7 @@ def vault_project(tmp_path):
     cli.parent.mkdir(parents=True)
     (cli.parent / "__init__.py").write_text("", encoding="utf-8")  # regular package: wins over an editable install
     cli.write_text("", encoding="utf-8")
-    return tmp_path / "proj"
+    return iso.pin_vault(tmp_path, tmp_path / "proj")  # tmp_path is the HOME of these tests
 
 
 def agent_spawn(proj):
@@ -406,7 +376,7 @@ def test_denied_spawn_unlocks_direct_work_with_a_context_line(tmp_path):
     assert denied(run(AGENT, agent_spawn(proj), tmp_path))
     outs = [run(ENFORCE, read_call(f"r{i}"), tmp_path) for i in range(4)]
     assert not any(denied(o) for o in outs)
-    assert all(o.stdout == "" for o in outs[:3])
+    assert "USED" in outs[0].stdout and all(o.stdout == "" for o in outs[1:3])  # the four questions come with the first edit
     ctx = json.loads(outs[3].stdout)["hookSpecificOutput"]["additionalContext"]
     assert ctx == ("cost-router: delegation was refused by the Agent gate; direct work allowed for this prompt"
                    " (run the Vault router to delegate)")
@@ -435,6 +405,8 @@ if d:
         fh.write("x")
     with open(os.path.join(d, "argv.json"), "w") as fh:
         json.dump(sys.argv[1:], fh)
+    with open(os.path.join(d, "goal.txt"), "wb") as fh:
+        fh.write(sys.stdin.buffer.read())
 mode = os.environ.get("FAKE_ROUTE_STATUS", "ROUTED")
 if mode == "CRASH":
     sys.exit(1)
@@ -458,7 +430,7 @@ def fake_vault(tmp_path):
     pkg.mkdir(parents=True)
     (pkg / "__init__.py").write_text("", encoding="utf-8")
     (pkg / "route_cli.py").write_text(FAKE_ROUTER, encoding="utf-8")
-    return tmp_path / "proj"
+    return iso.pin_vault(tmp_path, tmp_path / "proj")
 
 
 def run_in_vault(hook, payload, home: Path, proj: Path, status="ROUTED", **extra):
@@ -512,7 +484,7 @@ def test_inhook_router_blocked_denies_then_direct_allowance_is_capped(tmp_path):
     assert outs[4].stdout == ""
     msg = json.loads(outs[cap].stdout)["hookSpecificOutput"]["permissionDecisionReason"]
     assert msg == ("cost-router: direct-work allowance after a refused dispatch is used up (9 calls); fix the"
-                   " blocker named by the Agent gate or put #direct in the prompt")
+                   " blocker named by the Agent gate or put #direct on the first line of the prompt")
 
 
 @pytest.mark.parametrize("mode", ["CRASH", "HANG"])
@@ -561,13 +533,143 @@ def test_inhook_router_non_claude_route_denies_without_receipt(tmp_path):
     assert not denied(ok) and "vault-router: ROUTED -> vault-worker" in ok.stdout
 
 
-def test_inhook_router_goal_is_one_argv_element_even_when_dash_leading(tmp_path):
+def test_inhook_router_goal_is_never_an_argument_even_when_dash_leading(tmp_path):
     proj = fake_vault(tmp_path)
     write_route(tmp_path)
     spawn = agent_spawn(proj)
     spawn["tool_input"]["prompt"] = "--help"
     run_in_vault(AGENT, spawn, tmp_path, proj, "ROUTED")
-    assert json.loads((tmp_path / "argv.json").read_text()) == ["route", "--goal=--help"]
+    argv = json.loads((tmp_path / "argv.json").read_text())
+    assert argv == ["route", "--goal-stdin", "--subagent=vault-worker", "--host=claude_code"]
+
+
+# Work that has to stay on this machine: every Claude agent is a cloud model ------------------
+
+LOCAL = "Rezumă notițele. Doar local, nu trimite nimic în cloud."
+WORKFLOW = {"script": "await agent('summarize', {model: 'haiku'})"}
+
+
+def deny_reason(r) -> str:
+    out = json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else {}
+    return out["permissionDecisionReason"] if out.get("permissionDecision") == "deny" else ""
+
+
+def workflow_call(tool_input, tid="wf1", tool="Workflow"):
+    return {"session_id": SID, "hook_event_name": "PreToolUse", "tool_name": tool, "tool_use_id": tid, "tool_input": tool_input}
+
+
+@pytest.mark.parametrize("stype", ["Explore", "vault-reviewer", "general-purpose", "a-plugin:helper"])
+@pytest.mark.parametrize("over", [{"task_class": "summarize"}, {"task_class": "implement", "vault_routed": True}, {"direct": True},
+                                  {"task_class": "unrouted", "followup": True}])
+def test_no_agent_starts_when_the_owner_keeps_the_work_on_this_machine(tmp_path, stype, over):
+    proj = fake_vault(tmp_path)
+    write_route(tmp_path, local_only=True, subagent=None, **over)
+    call = {**agent_spawn(proj), "model": "claude-opus-5-6"}
+    call["tool_input"].update(subagent_type=stype, prompt="Summarize the notes in docs/")
+    for payload in (call, {**call, "cwd": str(tmp_path)}):  # in the vault and outside it
+        reason = deny_reason(run_in_vault(AGENT, payload, tmp_path, proj))
+        assert "stay on this machine" in reason and "local_llm.py" in reason, (stype, over)
+    assert router_calls(tmp_path) == 0
+    assert "stay on this machine" in deny_reason(run(AGENT, workflow_call(WORKFLOW), tmp_path))
+    session = workflow_call({"prompt": "Summarize", "model": "haiku"}, tool="mcp__claude-code-remote__create_session")
+    assert "stay on this machine" in deny_reason(run(AGENT, session, tmp_path))
+
+
+def test_the_local_only_refusal_follows_the_owners_prompts_and_switches(tmp_path):
+    prompt = {"session_id": SID, "hook_event_name": "UserPromptSubmit", "prompt": LOCAL, "prompt_id": "p1", "cwd": str(tmp_path)}
+    spawn = {**agent_spawn(tmp_path), "tool_use_id": "s1"}
+    run(PROMPT_HOOK, prompt, tmp_path)
+    assert "stay on this machine" in deny_reason(run(AGENT, spawn, tmp_path))
+    run(PROMPT_HOOK, {**prompt, "prompt": "continua", "prompt_id": "p2"}, tmp_path)
+    assert "stay on this machine" in deny_reason(run(AGENT, spawn, tmp_path))
+    assert not denied(run(AGENT, spawn, tmp_path, env_extra={"COST_ROUTER_ENFORCE": "0"}))
+    assert not denied(run(AGENT, spawn, tmp_path, env_extra={"COST_ROUTER_OFF": "1"}))
+    run(PROMPT_HOOK, {**prompt, "prompt": "Implement the parser for the csv export and add tests", "prompt_id": "p3"}, tmp_path)
+    assert not denied(run(AGENT, spawn, tmp_path)) and not denied(run(AGENT, workflow_call(WORKFLOW), tmp_path))
+
+
+def test_a_brief_that_keeps_its_work_here_never_rides_on_an_earlier_receipt(tmp_path):
+    proj = fake_vault(tmp_path)
+    write_route(tmp_path)
+    assert not denied(run_in_vault(AGENT, agent_spawn(proj), tmp_path, proj))
+    assert router_calls(tmp_path) == 1  # the receipt stands for ordinary work of this class
+    for n, (description, prompt) in enumerate((("notes", LOCAL), ("local only, no cloud", "Summarize the notes in docs/")), 2):
+        call = agent_spawn(proj)
+        call["tool_input"].update(description=description, prompt=prompt)
+        assert denied(run_in_vault(AGENT, call, tmp_path, proj, "BLOCKED"))
+        assert router_calls(tmp_path) == n and "--local-only" in json.loads((tmp_path / "argv.json").read_text())
+    write_route(tmp_path, vault_routed=True)  # a router run in Bash says nothing about this brief either
+    assert denied(run_in_vault(AGENT, call, tmp_path, proj, "BLOCKED"))
+    assert not denied(run_in_vault(AGENT, agent_spawn(proj), tmp_path, proj, "BLOCKED"))
+
+
+def test_the_owners_mark_cloud_lifts_the_refusal_and_a_brief_cannot(tmp_path):
+    proj = fake_vault(tmp_path)
+    prompt = {"session_id": SID, "hook_event_name": "UserPromptSubmit", "cwd": str(proj)}
+    ask = lambda text, pid: run(PROMPT_HOOK, {**prompt, "prompt": text, "prompt_id": pid}, tmp_path)  # noqa: E731
+    call = agent_spawn(proj)
+    ask(LOCAL, "p1")
+    call["tool_input"]["prompt"] = "#cloud " + LOCAL
+    reason = deny_reason(run_in_vault(AGENT, call, tmp_path, proj))
+    assert "stay on this machine" in reason and "#cloud" in reason
+    ask("#cloud", "p2")
+    call["tool_input"]["prompt"] = LOCAL
+    assert not denied(run_in_vault(AGENT, call, tmp_path, proj, "BLOCKED"))
+    assert not denied(run(AGENT, workflow_call(WORKFLOW), tmp_path))
+    ask("Implement the parser for the csv export and add tests", "p3")
+    call["tool_input"]["prompt"] = "#cloud " + LOCAL
+    assert denied(run_in_vault(AGENT, call, tmp_path, proj, "BLOCKED"))
+    assert "--local-only" in json.loads((tmp_path / "argv.json").read_text())
+
+
+def test_under_the_mark_cloud_the_router_is_not_asked_with_the_overruled_words(tmp_path):
+    proj = fake_vault(tmp_path)
+    call = agent_spawn(proj)
+    call["tool_input"].update(description="parser", prompt=f"Fix the parser and add tests. {LOCAL} Report the result.")
+    write_route(tmp_path, cloud_ok=True)
+    assert not denied(run_in_vault(AGENT, call, tmp_path, proj))
+    assert "--local-only" not in json.loads((tmp_path / "argv.json").read_text())
+    goal = (tmp_path / "goal.txt").read_text(encoding="utf-8")
+    assert "Fix the parser" in goal and "Report the result" in goal and "Doar local" not in goal
+    write_route(tmp_path, cloud_ok=True)
+    (tmp_path / "argv.json").unlink()
+    call["tool_input"]["prompt"] = "#local fix the parser"  # the sure word still counts: no router can allow it
+    assert "#local" in deny_reason(run_in_vault(AGENT, call, tmp_path, proj))
+    assert not (tmp_path / "argv.json").exists()
+
+
+@pytest.mark.parametrize("script,fable", [
+    ("opts.model ??= 'fable'", True), ("opts.model ||= 'claude-fable-5-2'", True), ("opts['model'] ??= \"fable\"", True),
+    ("agent('x', {'model': 'fable'})", True), ("agent('x', {label: 'a', \"model\": 'fable'})", True),
+    ("agent('x', {model: hard ? 'opus' : 'fable'})", True), ("const name = byModel ? 'model' : 'fable'", False),
+    ("log(x ? \"model\" : \"fable\"); agent('x', {model: 'opus'})", False), ("if (m.model == 'fable') skip()", False),
+    ("if (m.model !== 'fable' && m.model <= 'fable') agent('x')", False),
+])
+def test_a_fable_model_in_a_workflow_script_is_a_setting_not_a_mention(tmp_path, script, fable):
+    assert ("Fable" in deny_reason(run(AGENT, workflow_call({"script": script}), tmp_path))) is fable
+
+
+def test_a_workflow_without_roles_is_told_what_that_costs(tmp_path):
+    def note(tool_input, tid):
+        return json.loads(run(AGENT, workflow_call(tool_input, tid), tmp_path).stdout)["hookSpecificOutput"]["additionalContext"]
+    script = tmp_path / "flow.js"
+    script.write_text("await agent('compare', {model: 'opus'})", encoding="utf-8")
+    for n, tool_input in enumerate((WORKFLOW, {"scriptPath": str(script)})):
+        assert "workflow-step" in note(tool_input, f"bare{n}")
+    named = {"script": "await agent('compare', {model: 'opus', agentType: 'workflow-step'})"}
+    odd = ({"scriptPath": number} for number in (7, 1, True, None))  # 1 is the standard output of the hook
+    for n, tool_input in enumerate((named, {"name": "saved"}, {"scriptPath": str(tmp_path / "gone.js")}, *odd)):
+        assert "agentType" not in note(tool_input, f"other{n}") and "name a model" in note(tool_input, f"again{n}")
+
+
+def test_the_neutral_workflow_role_brings_a_model_an_effort_and_few_tools():
+    """What the role lists is all it starts with: files, a shell and the web. Without a model and an effort of its own, a
+    call that names none would run at those of the session."""
+    text = (ROOT / ".claude" / "agents" / "workflow-step.md").read_text(encoding="utf-8")
+    front = dict(line.split(": ", 1) for line in text.split("---")[1].strip().splitlines())
+    assert set(front) == {"name", "description", "tools", "model", "effort"} and front["name"] == "workflow-step"
+    assert (front["model"], front["effort"]) == ("sonnet", "medium")
+    assert set(front["tools"].split(", ")) == {"Read", "Grep", "Glob", "Bash", "Edit", "Write", "WebFetch", "WebSearch", "TaskStop"}
 
 
 def test_inhook_router_timeout_kills_a_grandchild_holding_the_handles(tmp_path):
@@ -593,12 +695,13 @@ def test_inhook_router_is_never_launched_through_a_shell(monkeypatch):
         seen.append((cmd, kw))
         raise OSError("stop")
 
-    monkeypatch.setattr(mod.subprocess, "Popen", fake)
-    monkeypatch.setattr(mod.subprocess, "run", fake)
+    monkeypatch.setattr(subprocess, "Popen", fake)
+    monkeypatch.setattr(subprocess, "run", fake)
+    monkeypatch.setattr(route_state, "pinned_vault_root", lambda data=None: Path(".").resolve())  # a pinned root
     assert mod._run_vault_router(route_state, {"cwd": "."}, "do it") == (None, "OSError")
     assert seen
     for cmd, kw in seen:
-        assert isinstance(cmd, list) and not kw.get("shell")
+        assert isinstance(cmd, list) and not kw.get("shell") and "-I" in cmd
 
 
 # session model (O-1): delegation is advisory when it would not be cheaper ------------------
@@ -663,48 +766,25 @@ def test_compact_route_line_names_a_high_risk(tmp_path):
 
 # h. settings ----------------------------------------------------------------------------
 
-def test_project_settings_reference_existing_hook_files_and_post_tool_use():
+def test_project_settings_reference_existing_hook_files():
     s = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
     commands = [h["command"] for entries in s["hooks"].values() for e in entries for h in e["hooks"]]
     files = {m for c in commands for m in re.findall(r"\.claude/skills/cost-router/([\w./-]+\.py)", c)}
-    assert "hook_agent_usage.py" in files
+    assert files
     for f in files:
         assert (SKILL / f).is_file(), f
-    post = s["hooks"]["PostToolUse"]
-    assert post[0]["matcher"] == "Agent|Task" and "hook_agent_usage.py" in post[0]["hooks"][0]["command"]
-    assert post[0]["hooks"][0]["timeout"] == 10
 
 
-def test_report_runs_on_empty_state_and_lists_recorded_usage(tmp_path):
-    r = run(USAGE_HOOK, "", tmp_path, args=["--report"])
-    assert r.returncode == 0
-    run(USAGE_HOOK, post_payload(), tmp_path)
-    r = run(USAGE_HOOK, "", tmp_path, args=["--report", SID])
-    assert r.returncode == 0 and "claude-haiku-5-5" in r.stdout and "sum est_cost_usd" in r.stdout
-
-
-def test_missing_usage_is_stored_as_unknown_not_zero_and_reported_unknown(tmp_path):
-    """Audit D / T1: a tool_response without usage categories must not become 0 tokens / a priced 0-cost spawn."""
-    payload = post_payload("t_missing")
-    payload["tool_response"]["usage"] = {"input_tokens": 2, "output_tokens": 5}   # cache categories absent
-    run(USAGE_HOOK, payload, tmp_path)
-    nousage = post_payload("t_nousage")
-    del nousage["tool_response"]["usage"], nousage["tool_response"]["totalTokens"]
-    run(USAGE_HOOK, nousage, tmp_path)
-    run(USAGE_HOOK, post_payload("t_full"), tmp_path)
-    e1, e2, e3 = usage_entries(tmp_path)
-    assert e1["usage_complete"] is False
-    assert e1["missing_fields"] == ["cache_read_input_tokens", "cache_creation_input_tokens"]
-    assert e1["cache_read_input_tokens"] is None and e1["cache_creation_input_tokens"] is None
-    assert (e1["input_tokens"], e1["output_tokens"]) == (2, 5) and e1["est_cost_usd"] is None
-    assert e2["usage_complete"] is False and e2["total_tokens"] is None and len(e2["missing_fields"]) == 4
-    assert all(e2[k] is None for k in e2["missing_fields"])
-    assert e3["usage_complete"] is True and e3["missing_fields"] == [] and e3["est_cost_usd"] > 0
-    out = run(USAGE_HOOK, "", tmp_path, args=["--report", SID]).stdout
-    assert out.count("unknown") >= 5                                     # unknown cells, never 0
-    first = [ln for ln in out.splitlines() if ln.startswith("claude-haiku-5-5")][0]
-    assert first.split()[2:6] == ["2", "unknown", "unknown", "5"]        # in, cache_r, cache_w, out
-    assert "lower bound: 2 spawn(s) with unknown usage" in out
+def test_report_reads_the_transcripts_of_the_agents(tmp_path):
+    r = run(USAGE_HOOK, "", tmp_path, args=["--report", "no-such-session"])
+    assert r.returncode == 1 and r.stdout == "" and r.stderr.startswith("no transcript")
+    r = run(USAGE_HOOK, "", tmp_path, args=["--report", str(one_agent(tmp_path))])
+    price = POLICY["models"]["haiku"]["usd_per_mtok"]
+    usd = (2000 * price["input"] + 400 * price["output"]) / 1e6  # both requests, not only the last
+    row = next(line for line in r.stdout.splitlines() if line.startswith("Explore"))
+    assert r.returncode == 0 and "1 agents, 2 requests" in r.stdout and "list prices" in r.stdout
+    assert row.split() == ["Explore", "claude-haiku-5-5", "2", "2,000", "0", "400", f"{usd:.4f}"]
+    assert "SECRET" not in r.stdout
 
 
 # i. repo map ----------------------------------------------------------------------------
@@ -712,12 +792,13 @@ def test_missing_usage_is_stored_as_unknown_not_zero_and_reported_unknown(tmp_pa
 def test_repo_map_adds_state_line_only_on_compact(tmp_path):
     write_route(tmp_path)
     base = {"session_id": SID, "hook_event_name": "SessionStart", "cwd": str(tmp_path)}
-    run(USAGE_HOOK, post_payload(), tmp_path)
-    out = run(REPO_MAP, {**base, "source": "compact"}, tmp_path)
-    assert out.returncode == 0
-    ctx = json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"]
-    line = [ln for ln in ctx.splitlines() if ln.startswith("cost-router:")][0]
-    assert "class=implement" in line and "subagents=1" in line and len(line) < 200
+    for extra, end in (({"transcript_path": str(one_agent(tmp_path))}, " subagents=1"), ({}, " main_calls=0"),
+                       ({"transcript_path": str(tmp_path / "gone.jsonl")}, " main_calls=0")):
+        out = run(REPO_MAP, {**base, "source": "compact", **extra}, tmp_path)
+        assert out.returncode == 0
+        ctx = json.loads(out.stdout)["hookSpecificOutput"]["additionalContext"]
+        line = [ln for ln in ctx.splitlines() if ln.startswith("cost-router:")][0]
+        assert "class=implement" in line and line.endswith(end) and len(line) < 200  # the count, and no dollars
     out = run(REPO_MAP, {**base, "source": "startup"}, tmp_path)
     assert out.returncode == 0 and "cost-router:" not in out.stdout
 
@@ -795,8 +876,9 @@ def test_cost_router_off_makes_every_hook_inert(tmp_path, hook):
 
 
 def test_cost_router_off_is_off_by_default_and_unset_hooks_still_work(tmp_path):
-    r = run(SKILL / "hook_agent_usage.py", post_payload(), tmp_path)
-    assert r.returncode == 0 and len(usage_entries(tmp_path)) == 1
+    write_route(tmp_path)
+    assert run(ENFORCE, bash("t1"), tmp_path).returncode == 0
+    assert json.loads((state_dir(tmp_path) / f"route-{SID}.json").read_text(encoding="utf-8"))["main_calls"] == 1
 
 
 # phase 3: fewer model tokens per task (behavioural defaults, each env-switchable) -----------------
@@ -937,16 +1019,37 @@ def test_read_only_clamp_never_applies_to_review_or_risky_briefs_or_reviewer_rol
     assert out["updatedInput"]["model"] == "opus"
 
 
-def test_agent_allow_context_only_when_verbose_and_prompt_is_never_touched(tmp_path):
+@pytest.mark.parametrize("stype", ["security-engineer", "software-architect", "Security-Auditor", "solution-ARCHITECT"])
+def test_security_and_architect_types_are_never_below_opus_even_on_an_explore_brief(tmp_path, stype):
+    bare = tmp_path / "bare"
+    bare.mkdir(exist_ok=True)
+    assert _agent_model(tmp_path, bare, stype, "List every package") == "opus"
+    assert _agent_model(tmp_path, bare, stype, "List every package", model="haiku") == "opus"
+    proj = _agent_project(tmp_path, stype.lower(), " Read, Grep, Glob")  # read-only: the explore clamp must not apply
+    assert _agent_model(tmp_path, proj, stype.lower(), IMPL_BRIEF) == "opus"
+
+
+def test_plain_explore_with_the_same_inventory_brief_still_gets_haiku(tmp_path):
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    assert _agent_model(tmp_path, bare, "Explore", "List every package") == "haiku"
+
+
+def test_a_changed_explicit_model_is_one_context_line_and_the_prompt_is_never_touched(tmp_path):
     ti = dict(description="d", prompt="find which files import memory_controller" + chr(10) + "  x",
               subagent_type="general-purpose", model="opus")
     out = json.loads(run(AGENT, agent_call(**ti), tmp_path).stdout)["hookSpecificOutput"]
-    # phase 6: exact reason and model (was a "cost-router" substring): explore route on an opus session, opus capped
+    # phase 6: exact reason and model (was a "cost-router" substring): explore route on an opus session, opus capped. Opus named for a
+    # look-up can be kept with a reason, as for implementation work, so a second line says how
     reason = "cost-router: subagent model opus -> sonnet (class explore)"
-    assert "additionalContext" not in out and out["permissionDecisionReason"] == reason
+    how = ("opus for this work takes a check that failed on sonnet (lib/check.py run --tier sonnet) or a line in the brief, "
+           '"Opus because: <what sonnet cannot do here>"')
+    assert out["additionalContext"] == f"{reason}.\n{how}" and out["permissionDecisionReason"] == f"{reason}; {how}"
     assert out["updatedInput"] == dict(ti, model="sonnet")
     out = json.loads(run(AGENT, agent_call(**ti), tmp_path, env_extra={"COST_ROUTER_VERBOSE_ROUTE": "1"}).stdout)["hookSpecificOutput"]
-    assert out["additionalContext"] == reason + "." and out["updatedInput"] == dict(ti, model="sonnet")
+    assert out["additionalContext"] == f"{reason}.\n{how}" and out["updatedInput"] == dict(ti, model="sonnet")
+    del ti["model"]  # nothing the caller asked for was changed: silent
+    assert "additionalContext" not in json.loads(run(AGENT, agent_call(**ti), tmp_path).stdout)["hookSpecificOutput"]
 
 
 # resolve_session_model + same-tier route line (phase 3 rerun) -------------------------------
@@ -1021,7 +1124,8 @@ def test_same_tier_route_line_says_direct_work_ok_and_never_denies(tmp_path):
     assert state["subagent"] == "vault-worker" and state["same_tier"] is True  # telemetry keeps the subagent
     outs = [run(ENFORCE, read_call(f"e{i}"), tmp_path) for i in range(9)]
     assert not any(denied(o) for o in outs)
-    assert sum("additionalContext" in o.stdout for o in outs) == 1  # one note
+    notes = [i for i, o in enumerate(outs) if "additionalContext" in o.stdout]
+    assert notes == [0, 3] and "USED" in outs[0].stdout and "same tier" in outs[3].stdout  # the four questions, one note
 
 
 def test_advisory_note_honours_state_same_tier_without_a_session_model(tmp_path):

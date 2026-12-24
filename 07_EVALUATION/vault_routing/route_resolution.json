@@ -1,21 +1,21 @@
 {
   "schema": "vault-route-resolution.v1",
-  "commit": "715ce9869006037842b0aebc2f4132b73dbf6099",
-  "routes": 4749,
-  "domains": 128,
+  "commit": "cb6beff2e906d3b138c153bd8309db6ef30d4bf6",
+  "routes": 4960,
+  "domains": 130,
   "by_uri": {
-    "self": 4749
+    "self": 4960
   },
   "by_name": {
-    "ambiguous": 480,
-    "ambiguous_self_in_candidates": 335,
-    "self": 4269
+    "ambiguous": 547,
+    "ambiguous_self_in_candidates": 388,
+    "self": 4413
   },
   "wrong_resolutions": [],
   "most_shared_names": [
     [
       "readme",
-      123
+      137
     ],
     [
       "agent",
@@ -34,6 +34,22 @@
       6
     ],
     [
+      "security",
+      4
+    ],
+    [
+      "changelog",
+      3
+    ],
+    [
+      "creative-web-director",
+      3
+    ],
+    [
+      "results",
+      3
+    ],
+    [
       "gaps",
       3
     ],
@@ -46,7 +62,7 @@
       3
     ],
     [
-      "security",
+      "security_audit",
       3
     ],
     [
@@ -56,23 +72,7 @@
     [
       "sliding-time-window",
       3
-    ],
-    [
-      "tenant-scaling",
-      3
-    ],
-    [
-      "vertical-scaling",
-      3
-    ],
-    [
-      "todo",
-      2
-    ],
-    [
-      "memory-sync",
-      2
     ]
   ],
-  "seconds": 637.3
+  "seconds": 592.9
 }

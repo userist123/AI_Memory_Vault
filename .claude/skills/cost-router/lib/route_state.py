@@ -7,27 +7,38 @@ function here swallows its own errors: a broken state file must never block a to
 
 `delegated`, `vault_routed` and `delegation_denied` (the Agent gate refused a spawn) are monotonic
 within one prompt: each is a separate marker file (route-<sid>.delegated, ...) that a concurrent counter write of the JSON can
-never clear. load() ORs them in; only reset() (a new non-trivial prompt) removes them. Each marker
-holds the `epoch` (a random nonce reset() puts in the state) of the prompt that set it; a marker
-whose content differs from the current epoch is void, so a marker reset() could not delete never
-leaks into the next prompt. reset() also prunes cache files older than CACHE_MAX_AGE_SECONDS.
+never clear. load() ORs them in and save() leaves them out; only reset() (a new prompt) removes
+them. Each marker holds the `epoch` (a random nonce reset() puts in the state) of the prompt that
+set it; a marker whose content differs from the current epoch is void, so a marker reset() could
+not delete never leaks into the next prompt. reset() also prunes cache files older than
+CACHE_MAX_AGE_SECONDS.
+
+A load/change/save goes inside `state_lock()`, so parallel tool calls lose no count. The lock, the atomic write and
+the payload reader come from hook_shared.py, which every edition of the cost-router has.
 """
 from __future__ import annotations
 
 import json
 import os
 import re
-import tempfile
+import sys
 import time
 import uuid
 from pathlib import Path
 from typing import Optional
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hook_shared import Locked as _Locked  # noqa: E402
+from hook_shared import disabled_by_env, read_payload  # noqa: E402,F401  (the hooks ask route_state for both)
+from hook_shared import short_lock as _short_lock  # noqa: E402
+from hook_shared import write_json as _write_json  # noqa: E402
+
 VAULT_GATED_CLASSES = {"implement", "review", "design", "frontier"}
-DIRECT_MARK = "#direct"
 FREE_MAIN_CALLS = 3  # one-minute work stays in the main session
 MARKERS = ("delegated", "vault_routed", "delegation_denied")
 CACHE_MAX_AGE_SECONDS = 7 * 86400
+STATE_FORMAT = 1  # written by save(); a state with another number is unknown, one without the field predates it
 
 
 def state_dir() -> Path:
@@ -79,7 +90,8 @@ def load(session_id) -> Optional[dict]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or type(data.get("format", STATE_FORMAT)) is not int \
+            or data.get("format", STATE_FORMAT) != STATE_FORMAT:
         return None
     epoch = str(data.get("epoch") or "")
     for name in MARKERS:
@@ -88,14 +100,16 @@ def load(session_id) -> Optional[dict]:
 
 
 def prune_cache(keep: Optional[Path] = None, max_age: float = CACHE_MAX_AGE_SECONDS) -> None:
-    """Best effort: delete route-* files older than max_age seconds. Never raises."""
+    """Best effort: delete route-* files older than max_age seconds. Never raises. A state under the owner's typed #local
+    stays: only the owner ends that, not a pause."""
     try:
         cutoff = time.time() - max_age
         for path in state_dir().glob("route-*"):
             try:
                 if keep is not None and path.stem == keep.stem:
                     continue
-                if path.is_file() and path.stat().st_mtime < cutoff:
+                if path.is_file() and path.stat().st_mtime < cutoff \
+                        and not (path.suffix == ".json" and _read_json(path, {}).get("local_mark") is True):
                     path.unlink()
             except Exception:
                 continue
@@ -105,41 +119,41 @@ def prune_cache(keep: Optional[Path] = None, max_age: float = CACHE_MAX_AGE_SECO
 
 def reset(session_id, state: dict) -> bool:
     """Replace the state for a new prompt. A fresh epoch voids every marker of the previous prompt
-    even when deleting it fails; deletion is only tidiness. Old cache files are pruned."""
+    even when deleting it fails; deletion is only tidiness. The new prompt has its own budget: no main-session call
+    is counted yet and a refused dispatch is forgotten. A follow-up passes the state it continues: `delegated` stays
+    true in it, because the session is still integrating what the subagent returned and a second spawn for the same
+    task would only cost more (`vault_routed` likewise); new_state() has both false. Old cache files are pruned."""
     state = dict(state)
     state["epoch"] = uuid.uuid4().hex
-    for name in MARKERS:
-        path = marker_path(session_id, name)
-        if path is not None:
+    state["main_calls"] = 0
+    with state_lock(session_id):
+        for name in MARKERS:
+            path = marker_path(session_id, name)
+            wanted, state[name] = name != "delegation_denied" and bool(state.get(name)), False
             try:
-                path.unlink()
+                if path is None:
+                    continue
+                if wanted:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(state["epoch"], encoding="utf-8")
+                else:
+                    path.unlink()
             except Exception:
                 pass  # void anyway: its content is the old epoch
-    ok = save(session_id, state)
+        ok = save(session_id, state)
     prune_cache(keep=state_path(session_id))
     return ok
 
 
 def save(session_id, state: dict) -> bool:
-    """Atomic write (temp file + os.replace in the same directory). Returns False on any error."""
-    path = state_path(session_id)
-    if path is None:
-        return False
-    tmp = None
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(state, fh)
-        os.replace(tmp, path)
-        return True
-    except Exception:
-        if tmp:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-        return False
+    """Atomic write (temp file + os.replace in the same directory). Returns False on any error. A flag that load()
+    read from a marker file is not copied into the JSON, where it would outlive the marker's prompt."""
+    epoch = str(state.get("epoch") or "")
+    out = {**state, "format": STATE_FORMAT}
+    for name in MARKERS:
+        if out.get(name) and _marker_valid(session_id, name, epoch):
+            out[name] = False
+    return _write_json(state_path(session_id), out)
 
 
 def _session_json(session_id, suffix: str) -> Optional[Path]:
@@ -153,38 +167,6 @@ def _read_json(path: Optional[Path], default):
         return value if isinstance(value, type(default)) else default
     except Exception:
         return default
-
-
-def _write_json(path: Optional[Path], value) -> bool:
-    """Atomic JSON write. On Windows os.replace raises PermissionError while another hook process holds
-    the target, so it is retried with a short backoff (10 ms * 2**i, up to 8 tries, 0.3 s in total);
-    the temp file is always removed on failure."""
-    if path is None:
-        return False
-    tmp = None
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + f".{uuid.uuid4().hex[:8]}.tmp")
-        tmp.write_text(json.dumps(value), encoding="utf-8")
-        waited = 0.0
-        for i in range(8):
-            try:
-                os.replace(tmp, path)
-                return True
-            except PermissionError:
-                delay = min(0.01 * 2 ** i, 0.3 - waited)
-                if i == 7 or delay <= 0:
-                    raise
-                time.sleep(delay)
-                waited += delay
-    except Exception:
-        pass
-    if tmp is not None:
-        try:
-            tmp.unlink(missing_ok=True)
-        except Exception:
-            pass
-    return False
 
 
 def add_routed_class(session_id, task_class) -> bool:
@@ -285,55 +267,9 @@ def resume_count(session_id, agent_id: str) -> int:
         return 0
 
 
-LOCK_STALE_SECONDS = 10.0  # a lock file older than this belongs to a hook process that was killed
-LOCK_WAIT_SECONDS = 3.0
-
-
-class _Locked:
-    """Exclusive O_CREAT|O_EXCL lock file next to `path` for a read-modify-write across hook processes.
-    A stale lock (killed holder) is broken after LOCK_STALE_SECONDS; `acquired` is False on timeout."""
-
-    def __init__(self, path: Path, wait: float = LOCK_WAIT_SECONDS):
-        self.lock = path.with_name(path.name + ".lock")
-        self.wait = wait
-        self.fd = None
-        self.acquired = False
-
-    def __enter__(self):
-        deadline = time.monotonic() + self.wait
-        try:
-            self.lock.parent.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            return self
-        while True:
-            try:
-                self.fd = os.open(str(self.lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                self.acquired = True
-                return self
-            except (FileExistsError, PermissionError):  # Windows: PermissionError while a delete is pending
-                try:
-                    if time.time() - self.lock.stat().st_mtime > LOCK_STALE_SECONDS:
-                        self.lock.unlink(missing_ok=True)
-                        continue
-                except OSError:
-                    pass
-            except OSError:
-                return self
-            if time.monotonic() >= deadline:
-                return self
-            time.sleep(0.003)
-
-    def __exit__(self, *exc):
-        if self.fd is not None:
-            try:
-                os.close(self.fd)
-            except OSError:
-                pass
-            try:
-                self.lock.unlink(missing_ok=True)
-            except OSError:
-                pass
-        return False
+def state_lock(session_id):
+    """Context manager around a load/change/save of the route state (see _short_lock)."""
+    return _short_lock(state_path(session_id))
 
 
 def record_resume(session_id, agent_id: str) -> bool:
@@ -353,8 +289,65 @@ def record_resume(session_id, agent_id: str) -> bool:
         return _write_json(path, counts)
 
 
+def reserve_fable_executor(session_id, max_per_session: int):
+    """Take one fable-executor slot for this session: (True, count after) when count < max_per_session, else
+    (False, count). Read-modify-write under the same cross-process lock as the resume counter, so concurrent Agent
+    hooks never exceed the budget. Fails closed: (False, -1) when the session id, the lock or the write fails."""
+    path = _session_json(session_id, ".fable_executor")
+    if path is None or type(max_per_session) is not int or max_per_session < 1:
+        return False, -1
+    with _Locked(path) as lk:
+        if not lk.acquired:
+            return False, -1
+        count = 0
+        if path.exists():
+            try:  # a corrupted or foreign counter never reopens the budget
+                data = json.loads(path.read_text(encoding="utf-8"))
+                count = data["count"]
+                if type(count) is not int:
+                    return False, -1
+            except Exception:
+                return False, -1
+        if count < 0:
+            return False, -1
+        if count >= max_per_session:
+            return False, count
+        if not _write_json(path, {"count": count + 1, "ts": int(time.time())}):
+            return False, -1
+        return True, count + 1
+
+
+SPAWNS_MAX = 64
+
+
+def record_spawn(session_id, epoch: str, tier: str, stype: str, writer: bool) -> bool:
+    """Append one real spawn the Agent hook ALLOWED (its resolved tier, the prompt epoch, whether the agent can write)
+    to route-<sid>.spawns, under the same cross-process lock as the resume counter (no lost append under concurrent
+    hooks). Bounded to the last SPAWNS_MAX entries. False when the session id, the lock or the write fails.
+    Evidence for the fable-executor gate (condition d). It lives in the user cache like every route state: a project
+    file cannot create it, but a same-user process (or the main session itself) can edit it (residual, threat E1)."""
+    path = _session_json(session_id, ".spawns")
+    if path is None or not isinstance(epoch, str) or not epoch:
+        return False
+    with _Locked(path) as lk:
+        if not lk.acquired:
+            return False
+        data = _read_json(path, {})
+        items = data.get("spawns") if isinstance(data, dict) else None
+        items = [e for e in items if isinstance(e, dict)] if isinstance(items, list) else []
+        items.append({"epoch": epoch, "tier": str(tier or "")[:16], "stype": str(stype or "")[:64],
+                      "writer": bool(writer), "ts": int(time.time())})
+        return _write_json(path, {"spawns": items[-SPAWNS_MAX:]})
+
+
+def spawns(session_id) -> list:
+    """The recorded real spawns of this session (oldest first); [] when missing or corrupt."""
+    data = _read_json(_session_json(session_id, ".spawns"), {})
+    items = data.get("spawns") if isinstance(data, dict) else None
+    return [e for e in items if isinstance(e, dict)] if isinstance(items, list) else []
+
+
 SEEN_MAX = 500
-USAGE_MAX = 200
 
 
 def seen_get(session_id, key: str):
@@ -370,11 +363,13 @@ def seen_event(session_id, key: str, value=True, record: bool = True) -> bool:
     path = _session_json(session_id, ".seen")
     if path is None:
         return False
-    seen = _read_json(path, {})
     key = str(key)
-    if key in seen:
-        return True
-    if record:
+    if not record:
+        return key in _read_json(path, {})
+    with _short_lock(path):
+        seen = _read_json(path, {})
+        if key in seen:
+            return True
         seen[key] = value
         while len(seen) > SEEN_MAX:
             seen.pop(next(iter(seen)))
@@ -382,54 +377,11 @@ def seen_event(session_id, key: str, value=True, record: bool = True) -> bool:
     return False
 
 
-def record_agent_usage(session_id, entry: dict) -> bool:
-    """Append one per-subagent usage entry as one JSON line to route-<sid>.agent_usage.jsonl.
-    Append-only on purpose: no read-modify-write, so parallel hooks cannot lose or tmp-leak entries;
-    a single small O_APPEND write is atomic enough for this purpose."""
-    path = _session_json(session_id, ".agent_usage.jsonl")
-    if path is None:
-        return False
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        prefix = ""
-        if path.exists() and path.stat().st_size:  # a torn last line (crash mid-write) must not swallow this entry
-            with path.open("rb") as fh:
-                fh.seek(-1, os.SEEK_END)
-                prefix = "" if fh.read(1) == b"\n" else "\n"
-        with path.open("a", encoding="utf-8") as fh:
-            fh.write(prefix + json.dumps(entry) + "\n")
-        return True
-    except Exception:
-        return False
-
-
-def agent_usage(session_id) -> list:
-    """Recorded entries (last USAGE_MAX); corrupt lines are skipped."""
-    path = _session_json(session_id, ".agent_usage.jsonl")
-    out: list = []
-    try:
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            try:
-                e = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(e, dict):
-                out.append(e)
-    except Exception:
-        return []
-    return out[-USAGE_MAX:]
-
-
 def new_state(task_class: str, model: Optional[str], subagent: Optional[str], prompt_hash: str,
               direct: bool = False) -> dict:
     return {"task_class": task_class, "model": model, "subagent": None if direct else subagent,
             "prompt_hash": prompt_hash, "delegated": False, "main_calls": 0, "vault_routed": False,
             "direct": bool(direct)}
-
-
-def disabled_by_env() -> bool:
-    """COST_ROUTER_OFF=1 (also true/yes/on): every hook returns at once, no output, no state (equal-arm benchmarks)."""
-    return os.environ.get("COST_ROUTER_OFF", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def enforcement_disabled() -> bool:
@@ -444,8 +396,61 @@ def project_dir(data: Optional[dict] = None) -> Path:
     return Path(cwd) if cwd else Path.cwd()
 
 
-def in_vault(data: Optional[dict] = None) -> bool:
+CONFIG_NAME = "config.json"  # machine-local; written by install.py next to the INSTALLED skill, from a trusted checkout
+ROUTE_CLI_REL = ("03_IMPLEMENTATION", "packages", "routing", "route_cli.py")
+
+
+def normalize_root(path) -> str:
+    """The comparison form of a vault root: absolute, symlinks resolved, case-normalized (Windows)."""
+    return os.path.normcase(os.path.realpath(str(path)))
+
+
+def pinned_vault_roots() -> list:
+    """Vault roots pinned at install time, from ~/.claude/skills/cost-router/config.json ONLY. Never read from the
+    project or from the directory of the running hook: a project copy of the skill is attacker-controlled input.
+    Unreadable / malformed / non-absolute entries are dropped (fail closed: no pin, no router run)."""
     try:
-        return (project_dir(data) / "03_IMPLEMENTATION" / "packages" / "routing" / "route_cli.py").is_file()
+        cfg = Path.home() / ".claude" / "skills" / "cost-router" / CONFIG_NAME
+        data = json.loads(cfg.read_text(encoding="utf-8"))
+        roots = data.get("vault_roots") if isinstance(data, dict) else None
+        # the STORED string is the reference (written at install as the normcased realpath): it is never re-resolved
+        # here, or a pinned directory swapped for a junction would resolve to the attacker's tree and match it
+        return [os.path.normcase(r) for r in roots if isinstance(r, str) and os.path.isabs(r)] if isinstance(roots, list) else []
     except Exception:
+        return []
+
+
+def _is_link(path: Path) -> bool:
+    """A symlink or (Windows) junction / reparse point. Stdlib only; an unreadable path counts as a link (fail closed)."""
+    try:
+        if path.is_symlink():
+            return True
+        is_junction = getattr(path, "is_junction", None)
+        if is_junction is not None:
+            return bool(is_junction())
+        if os.name == "nt":  # Python < 3.12: the reparse-point attribute
+            return bool(os.lstat(path).st_file_attributes & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
         return False
+    except (OSError, AttributeError):
+        return True
+
+
+def pinned_vault_root(data: Optional[dict] = None) -> Optional[Path]:
+    """The real path of the project when it IS a pinned vault root and still has the router entry point; else None."""
+    try:
+        root = project_dir(data)
+        real = normalize_root(root)  # the project's realpath, compared with the stored string
+        if real not in pinned_vault_roots():
+            return None
+        if _is_link(Path(real)) or normalize_root(real) != real:
+            return None  # the pinned path is (or sits behind) a link now: it is not the directory that was pinned
+        if not Path(os.path.realpath(str(root)), *ROUTE_CLI_REL).is_file():
+            return None
+        return Path(os.path.realpath(str(root)))
+    except Exception:
+        return None
+
+
+def in_vault(data: Optional[dict] = None) -> bool:
+    """True only for a vault root pinned at install time (not merely a directory shaped like the vault)."""
+    return pinned_vault_root(data) is not None

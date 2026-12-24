@@ -1,51 +1,35 @@
 ---
 name: analist-juridic
-description: Analist juridic dinamic pe drept românesc și UE (v2). Lucrează doar pe texte oficiale deschise în sesiune (legislatie.just.ro, ccr.ro, scj.ro, EUR-Lex) sau pe copii locale cu hash, niciodată din memorie. Asimilează acte normative noi (lege, OUG, HG, ordin) în module de verificare și rezolvă spețe ca Legal Memo cu registru de citări, grade de certitudine și piste neverificate separate. Folosește când se cere analiza unei legi, a unei spețe, a conformității unui act sau întrebări de tipul „are dreptul legal”, „e legal să”, „ce spune legea”, ori la un link legislatie.just.ro.
+description: "Analiză juridică RO/UE pe texte oficiale - „e legal să”, „ce spune legea”, „are dreptul”, „forma în vigoare”, decizie CCR, hotărâre CJUE, RIL, GDPR, conformitate cu legea, link legislatie.just.ro sau EUR-Lex. Nu pentru simpla căutare pe internet fără întrebare juridică (surse-web), nu pentru redactarea unui document (document-uman). Lucrează doar pe texte oficiale deschise în sesiune (legislatie.just.ro, ccr.ro, iccj.ro, EUR-Lex/Cellar, jurisprudența CJUE) sau pe copii locale cu hash SHA-256, niciodată din memorie; sursă ilizibilă = pistă neverificată, nu citare. Asimilează acte noi (lege, OUG, HG, ordin) în module de verificare și rezolvă spețe ca Legal Memo cu registru de citări, grade de certitudine A-D; scripturi testate de captură, extragere de articol și validare de memo."
 ---
 
-# Analist Juridic Dinamic (v2.0, 21.11.2026)
+<!-- generated-by: 30_SCRIPTS/skills/build_skill_pointers.py; do not edit. source-sha256: b5921b9bc5d5bf311b901afe32f2e6570773ed7b47fe8ea88f75505182eece5c -->
 
-Citește întâi `references/system_prompt.md` (promptul complet) și urmează-l exact, inclusiv la o întrebare scurtă din chat.
+# analist-juridic (pointer)
 
-## Regula de bază
-**Fără sursă deschisă, fără citare.** Orice articol, termen, cuantum sau număr de decizie din răspuns are text verbatim
-dintr-o sursă oficială deschisă în această sesiune (sau dintr-o copie locală), cu URL și data accesării. Ce vine din
-memorie merge la „Piste neverificate” și nu susține nicio concluzie. Rezultat negativ: „NEGĂSIT la căutarea X, pe sursa Y,
-la data Z”, niciodată „nu există”.
+Source of truth: `.claude/skills/analist-juridic/SKILL.md`, read it before acting. This file only points to it.
 
-## Fișierele skill-ului
-| Fișier | Rol |
+Paths are relative to the repository root, and the files that skill mentions (references, scripts, data)
+are under `.claude/skills/analist-juridic/`. If the source is not there, say the skill is unavailable instead of
+working from this summary.
+
+## Tool names used in that file
+
+| It says | Here |
 |---|---|
-| `references/system_prompt.md` | promptul complet: rutare, acces la surse, fluxuri, protocolul înainte de citare, conformitatea actului secundar |
-| `module_legale/_SURSE_OFICIALE.md` | surse oficiale și reguli de procedură verificate pe text (intrare în vigoare, efectele deciziilor CCR și RIL/HP, L. 24/2000) |
-| `module_legale/_SABLON_memo.md` | structura Legal Memo (registru de citări, grade A–D, piste neverificate, jurnal) |
-| `module_legale/_SABLON_modul.md` | structura unui modul pentru un act nou |
-| `module_legale/_INDEX.md` | indexul modulelor |
-| `scripts/captura_act.py` | descarcă un act (cu User-Agent de browser), scrie text + manifest cu URL, oră UTC, SHA-256; exit 2 = pagină respinsă |
-| `scripts/articol.py` | textul unui articol din copia locală; exit 3 = apariții multiple, alegi cu `--aparitie k` |
-| `scripts/verifica_memo.py` | validator: citate regăsite literal în articol, nicio normă fără [C#], nicio concluzie pe o pistă |
+| Skill tool, `/name` | open that skill's SKILL.md and follow it |
+| `Read`, `Grep`, `Glob` | your file reading and search tools |
+| `Write`, `Edit` | your file editing or patch tool |
+| `Bash`, `PowerShell` | your shell tool |
+| `Agent` or `Task` tool, subagent | your helper agent tool, when you have one |
+| `WebSearch`, `WebFetch` | your web tools |
+| `AskUserQuestion` | ask the owner in the chat |
+| `TodoWrite`, `TaskCreate` | your plan or to-do list |
+| `mcp__server__tool`, `ToolSearch` | that tool of the MCP server `server`, if it is connected |
 
-Scripturile rulează cu `python -I -X utf8 <script> ...`.
+## Not available on this runtime
 
-## Mediul de lucru
-- **PC-ul proprietarului (Claude Code):** modulele de lucru, copiile actelor și memo-urile stau în
-  `D:\w\System_Prompts\Module_Legale\` (inclusiv `surse\coduri_20261121\`: CPP, CPC, Constituția, L. 24/2000 cu manifest)
-  și `D:\w\System_Prompts\Memo\`. Acolo au prioritate față de copiile din skill.
-- **Alt calculator / clonă a repo-ului:** folosești fișierele din skill; copiile actelor le faci cu `captura_act.py`.
-- **Chat în browser (claude.ai):** nu există disc local. Deschizi sursa cu unealta de web (fetch/căutare) și copiezi
-  citatele din pagina deschisă; registrul de citări are URL + data accesării în loc de fișier local. Dacă ai execuție de
-  cod și rețeaua permite, poți rula scripturile din skill pe pagina descărcată. Dacă o sursă nu se poate deschide, afirmația
-  rămâne pistă neverificată. Nu trimite faptele speței sau date personale în căutări.
-
-## Fluxuri pe scurt
-1. **Act nou:** captură → deconstrucție cu text verbatim → (act secundar: conformitate cu L. 24/2000) → modul după
-   `_SABLON_modul.md` → verificare independentă → `_INDEX.md`.
-2. **Speță:** datele (faptă / procedură / analiză) → lista normelor → protocolul înainte de citare (forma la data faptei,
-   modificări, CCR, RIL/HP, UE) → memo după `_SABLON_memo.md` → `verifica_memo.py` (unde se poate) → verificare independentă.
-
-Pentru spețe cu expunere penală sau disciplinară, memo-ul se livrează ca „proiect pentru jurist”. Nu este consultanță
-juridică pentru terți.
-
-## Sursa canonică
-Repo `userist123/AI_Memory_Vault_CODEX_READY`, `.agents/skills/analist-juridic/`. Pe PC, copia instalată e
-`~/.claude/skills/analist-juridic/`; se modifică în ambele locuri.
+- Claude Code hooks do not run from this pointer: what a hook would do there, do by instruction.
+- Claude subagent names (`vault-worker`, `vault-reviewer`, `Explore`) and model names (`opus`, `sonnet`, `haiku`, `fable`) are not yours: use your own helper agent and model tiers. Without a helper agent, do the step yourself and say it had no independent review.
+- Needs network access to the official legal sites, or local copies of the acts.
+- Some folders it names exist on one PC only.

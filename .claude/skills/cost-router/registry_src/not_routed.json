@@ -1,0 +1,7 @@
+{
+ "schema_version": 1,
+ "skills": {
+  "agent-integrity-guard": "A protection layer that is always on through its own hooks; it is never a specialist for a task.",
+  "vault-agent-contract": "The repository's working contract, loaded by rule before routing; it is not a way to do a task."
+ }
+}

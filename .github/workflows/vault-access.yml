@@ -45,4 +45,6 @@ jobs:
             20_TESTS/test_vault_access_clients.py \
             20_TESTS/test_vault_access_perf.py \
             20_TESTS/test_agent_docs_memory_interfaces.py \
-            20_TESTS/test_memory_mcp_server.py
+            20_TESTS/test_memory_mcp_server.py \
+            20_TESTS/test_unified_route.py \
+            20_TESTS/test_vault_route_mcp_tool.py
