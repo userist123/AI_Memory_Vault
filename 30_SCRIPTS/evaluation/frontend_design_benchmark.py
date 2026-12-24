@@ -496,18 +496,18 @@ class CDP:
                 return msg.get("result", {})
 
     def wait_event(self, name: str, timeout: float = 30) -> bool:
-        end = time.time() + timeout
+        end = time.monotonic() + timeout
         while True:
             if any(e.get("method") == name for e in self.events):
                 self.events = [e for e in self.events if e.get("method") != name]
                 return True
-            if time.time() >= end:
+            if time.monotonic() >= end:
                 return False
             self._recv(0.5)
 
     def pump(self, seconds: float) -> None:
-        end = time.time() + seconds
-        while time.time() < end:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
             self._recv(0.2)
 
 

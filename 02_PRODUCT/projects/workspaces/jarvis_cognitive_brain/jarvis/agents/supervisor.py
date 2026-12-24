@@ -154,11 +154,11 @@ class MultiAgentSupervisor:
 
     async def shutdown(self, wait: bool = True, timeout: float = 2.0) -> None:
         """Gracefully drain in-flight tasks and shut down worker pool."""
-        t0 = time.time()
+        t0 = time.monotonic()  # the PC clock may be set back or forward during the wait
 
         if wait:
             # Wait for queue to drain or timeout while workers are still active
-            while (not self._async_queue.empty() or self._active_tasks) and (time.time() - t0 < timeout):
+            while (not self._async_queue.empty() or self._active_tasks) and (time.monotonic() - t0 < timeout):
                 await asyncio.sleep(0.01)
 
         self._running = False
