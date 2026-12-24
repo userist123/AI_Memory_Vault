@@ -21,6 +21,7 @@ from .validation.supersession import SupersessionEnforcer
 from . import policy as lifecycle_policy
 from .audit.logger import audit_event, error_details
 from .cache import Cache
+from .storage.write_lock import write_lock_of
 
 # Security utilities
 from .security import sanitize_query, check_path_traversal, detect_cache_poisoning, check_query_size
@@ -213,6 +214,10 @@ def _is_ontology_slot(note_id: Any, note: Optional[Dict[str, Any]] = None) -> bo
     return isinstance(note, dict) and note.get("type") == ONTOLOGY_SLOT_TYPE
 
 
+class NoteChangedError(ValueError):
+    """The note is no longer what the caller read; nothing was written. Read it again, then retry."""
+
+
 class MemoryController:
     _global_review_counter = 2
     def __init__(
@@ -242,7 +247,7 @@ class MemoryController:
         self.authorizer = authorizer or DefaultAuthorizer()
         self.cache = Cache()
         self.supersession_enforcer = SupersessionEnforcer(self.storage)
-        self._mutation_lock = threading.RLock()
+        self._thread_lock = threading.RLock()
         # Initialize pipeline components
         self.query_classifier = QueryClassifier()
         self.retrieval_engine = RetrievalEngine(storage, cache=self.cache)
@@ -1634,6 +1639,36 @@ class MemoryController:
         )
         return result
 
+    @property
+    def _mutation_lock(self):
+        """One writer at a time: in the whole vault when the storage has a write lock, else in this controller."""
+        return write_lock_of(self.storage, self._thread_lock)
+
+    def _storage_method(self, name: str) -> Any:
+        """A method only the file storage has, or None. Looked up on the class: a mock has every attribute."""
+        return getattr(self.storage, name) if callable(getattr(type(self.storage), name, None)) else None
+
+    def _refuse_taken_place(self, note_id: str, note: Dict[str, Any]) -> None:
+        """The index of this process does not know a note another process created after it was built."""
+        taken = self._storage_method('taken')
+        if taken and taken(note_id, note):
+            raise ValueError(
+                f"Note '{note_id}' already exists (written by another process); propose() never overwrites. "
+                "Use update()."
+            )
+
+    def _new_review_record(self, review: Dict[str, Any]) -> Dict[str, Any]:
+        """A review record under a free id: the counter restarts in every process, the records do not."""
+        is_taken = self._storage_method('taken')
+        rescan = True  # one walk through the vault is enough: this runs under the write lock
+        while True:
+            record = {'id': f"r{MemoryController._global_review_counter}", 'review': review}
+            MemoryController._global_review_counter += 1
+            taken = is_taken(record['id'], record, rescan=rescan) if is_taken else self.storage.get(record['id']) is not None
+            rescan = False
+            if not taken:
+                return record
+
     def propose(self, principal: Principal, note_data: Dict[str, Any]) -> str:
         with self._mutation_lock:
             note_id = note_data.get('id', 'unknown')
@@ -1727,6 +1762,7 @@ class MemoryController:
                 note['updated'] = note_data.get('updated', now_date)
 
                 self._validate_note(note)
+                self._refuse_taken_place(note_id, note)
                 # Store the full note (including possible extra fields like content)
                 self.storage.set(note_id, note)
                 self.cache.invalidate_by_event('memory_updated')
@@ -1768,13 +1804,9 @@ class MemoryController:
                 note['lifecycle'] = Lifecycle.REVIEW
                 self.storage.set(note_id, note)
                 # Create a separate review record note
-                review_id = f"r{MemoryController._global_review_counter}"
-                MemoryController._global_review_counter += 1
-                review_note = {
-                    'id': review_id,
-                    'review': {'by': principal.value, 'decision': decision, 'comments': comments}
-                }
-                self.storage.set(review_id, review_note)
+                review_note = self._new_review_record(
+                    {'by': principal.value, 'decision': decision, 'comments': comments})
+                self.storage.set(review_note['id'], review_note)
                 self.cache.invalidate_by_event('memory_updated')
                 audit_event('review', principal, note_id, success=True, details={'decision': decision})
             except Exception as e:
@@ -1818,7 +1850,25 @@ class MemoryController:
                 audit_event('promote', principal, note_id, success=False, details=error_details(e))
                 raise
 
-    def update(self, principal: Principal, note_id: str, updates: Optional[Dict[str, Any]] = None, **kwargs) -> None:
+    @staticmethod
+    def _refuse_stale_write(note_id: str, note: Dict[str, Any], updates: Dict[str, Any],
+                            read_before: Optional[Dict[str, Any]]) -> None:
+        """Refuse to replace a field that changed after the caller read it; other fields still merge."""
+        stale = sorted(k for k in updates if read_before is not None and k in read_before.keys() | note.keys()
+                       and read_before.get(k) != note.get(k) and updates[k] != note.get(k))
+        if stale:
+            raise NoteChangedError(f"Note '{note_id}' changed since it was read ({', '.join(stale)}); "
+                                   "nothing was written. Read it again, then retry.")
+
+    def update(self, principal: Principal, note_id: str, updates: Optional[Dict[str, Any]] = None,
+               expected: Optional[Dict[str, Any]] = None, **kwargs) -> None:
+        """Change fields of a note.
+
+        ``expected`` holds fields as the caller read them; the update is refused (NoteChangedError) when one of
+        them is different now. Pass it whenever the new value is computed from the old one. Without it, only a
+        change made by another process is noticed, and only while nothing else in this process (a search, for
+        example) has read the note again in between.
+        """
         with self._mutation_lock:
             try:
                 self._check_auth(principal, Operation.UPDATE)
@@ -1827,10 +1877,18 @@ class MemoryController:
                     updates = {}
                 if kwargs:
                     updates = {**updates, **kwargs}
-                note = self.storage.get(note_id)
+                last_read = self._storage_method('last_read')
+                read_before = last_read(note_id) if last_read else None
+                # peek: a refused update must stay refused when it is repeated without a new read
+                note = (self._storage_method('peek') or self.storage.get)(note_id)
                 self._refuse_ontology_slot('update', note_id, note, updates)
                 if not note:
                     raise ValueError('Note not found')
+                changed = sorted(k for k, v in (expected or {}).items() if note.get(k) != v)
+                if changed:
+                    raise NoteChangedError(f"Note '{note_id}' changed since it was read ({', '.join(changed)}); "
+                                           "nothing was written. Read it again, then retry.")
+                self._refuse_stale_write(note_id, note, updates, read_before)
                 immutable = {'id', 'lifecycle'}
                 for k in immutable:
                     if k in updates and updates[k] != note.get(k):

@@ -37,9 +37,13 @@ Three earlier runs of a draft of the probe with 2 processes lost 15, 20 and 23. 
 shows that the loss is possible and silent, not how often it happens in daily use. Which entry points call `update()` from
 several processes was not traced.
 
-Proposed fix, in its own pull request: `update(..., expected_sha256=None)` like `attest()` already has, a cross-process file
-lock held from the read to the replacement, and a refusal or a `.conflict` sibling when the hash differs. Acceptance: the
-probe reports 0 lost with 2 and 4 processes.
+Fixed on 2026-12-24 (branch `claude/lost-updates-fix`): a vault-wide write lock held from the read to the replacement
+(`memory/storage/write_lock.py`), and `update()` refuses when a field it replaces changed since it was read
+(`NoteChangedError`; callers that compute a value from the old one pass `expected=`). The probe now
+pauses up to 50 ms between updates, because without a pause the writers fall into step and one of them is refused every
+time. With that pause main lost 6 of 74 accepted updates with 2 processes and 44 of 125 with 4 (one run each);
+the fixed version, two runs each, lost 0 of 68 and 0 of 65 with 2, 0 of 72 and 0 of 83 with 4, every process getting writes in. The other
+calls were refused with that error and wrote nothing. Tests: `20_TESTS/test_no_lost_note_updates.py`.
 
 ## 3. Memory Vault
 

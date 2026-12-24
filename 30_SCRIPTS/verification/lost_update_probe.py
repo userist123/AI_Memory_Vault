@@ -2,8 +2,8 @@
 
 Each process reads a note, appends one line and calls ``MemoryController.update()``, K times. The vault is a temporary
 folder; the real vault is never touched. "Lost" = updates accepted without an error whose line is missing at the end.
-Not a CI gate: with two or more processes it reports a loss until update() checks the version it read
-(08_RESEARCH/RETRIEVAL/BOOK_FINDINGS_BY_PROJECT_2026-12-24.md, section 2).
+Before the vault write lock (2026-12-24) it lost 17 of 58 accepted updates with two processes; 20_TESTS/
+test_no_lost_note_updates.py runs it with two and four (08_RESEARCH/RETRIEVAL/BOOK_FINDINGS_BY_PROJECT_2026-12-24.md, section 2).
 
 Usage: python 30_SCRIPTS/verification/lost_update_probe.py [--processes 2] [--updates 40]
 Exit code: 0 nothing lost, 3 something lost, anything else: the probe itself did not run.
@@ -11,6 +11,7 @@ Exit code: 0 nothing lost, 3 something lost, anything else: the probe itself did
 from __future__ import annotations
 
 import argparse
+import random
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,7 @@ def _write(vault: Path, name: str, updates: int) -> None:
         time.sleep(0.005)
     accepted, last = 0, ""
     for i in range(updates):
+        time.sleep(random.uniform(0, 0.05))  # without it the writers fall into step and one of them is refused every time
         try:
             note = controller.storage.get(NOTE_ID)
             controller.update(Principal.AI_AGENT, NOTE_ID, {"content": note["content"] + f"\n{name}-{i}"})
@@ -71,7 +73,7 @@ def main() -> int:
         while not all((vault / f"ready_{n}").exists() for n in names) and time.monotonic() < deadline:
             time.sleep(0.05)
         (vault / "go").touch()
-        accepted = 0
+        accepted, writers = 0, 0
         for name, worker in zip(names, workers):
             out, err = worker.communicate(timeout=300)
             if worker.returncode:
@@ -79,13 +81,17 @@ def main() -> int:
                 return 2
             count, last = out.strip().splitlines()[-1].split("|", 1)
             accepted += int(count)
+            writers += int(count) > 0
             print(f"{name}: accepted {count} of {args.updates}" + (f", last refusal {last}" if last else ""))
         body = _controller(vault).storage.get(NOTE_ID)["content"]
         present = sum(1 for line in body.splitlines() if line.startswith("p"))
         print(f"accepted {accepted}, present {present}, lost without an error {accepted - present}")
-        if not accepted:
+        if accepted > present:
+            return 3
+        if writers < len(names):
+            print("not every process got a write in: this run says nothing about writers that take turns", file=sys.stderr)
             return 2
-        return 3 if accepted > present else 0
+        return 0
 
 
 if __name__ == "__main__":

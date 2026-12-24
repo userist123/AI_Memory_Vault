@@ -182,7 +182,8 @@ class ReflectionPipeline:
             relations.append(canonical_relation)
 
             if hasattr(self.controller, "update"):
-                self.controller.update(principal, source_id, {"relations": relations})
+                self.controller.update(principal, source_id, {"relations": relations},
+                                       expected={"relations": source_node.get("relations")})
                 return source_id
             return None
         except Exception:

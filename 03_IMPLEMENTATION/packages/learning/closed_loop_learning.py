@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from memory_controller.authorizer import Principal, Operation
+from memory_controller.storage.write_lock import write_lock_of
 
 
 class InfluenceType(str, enum.Enum):
@@ -318,6 +319,10 @@ class ClosedLoopLearner:
         reason: str,
     ) -> CanonicalMutationRecord:
         """Applies downward mutation to note in storage with complete reversibility."""
+        with write_lock_of(self.storage):
+            return self._withdraw_locked(memory_id, score, reason)
+
+    def _withdraw_locked(self, memory_id: str, score: float, reason: str) -> CanonicalMutationRecord:
         note = self.storage.get(memory_id)
         prior_state = note.copy()
 
@@ -350,12 +355,25 @@ class ClosedLoopLearner:
         return mutation
 
     def rollback_mutation(self, mutation_id: str) -> bool:
-        """Reverses a canonical mutation by restoring the prior snapshot."""
+        """Reverses a canonical mutation: every field it changed gets its prior value back, unless
+        someone changed that field again since. Everything else in the note stays as it is now."""
         target = next((m for m in self.mutation_history if m.mutation_id == mutation_id), None)
         if not target or not target.reversible:
             return False
 
-        self.storage.set(target.memory_id, target.prior_state.copy())
+        with write_lock_of(self.storage):
+            current = self.storage.get(target.memory_id)
+            if current is None:
+                return False
+            restored = dict(current)
+            for key, written in target.new_state.items():
+                if target.prior_state.get(key) == written or current.get(key) != written:
+                    continue
+                if key in target.prior_state:
+                    restored[key] = target.prior_state[key]
+                else:
+                    restored.pop(key, None)
+            self.storage.set(target.memory_id, restored)
         if target.memory_id in self.beliefs:
             self.beliefs[target.memory_id].score_history.append(
                 target.prior_state.get("confidence_score", self.prior_alpha / (self.prior_alpha + self.prior_beta))
