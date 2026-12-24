@@ -270,4 +270,103 @@ public sealed class AnalysisRunsTests : IDisposable
         Assert.True(d.NeedsReview, d.Summary);
         Assert.Empty(d.ToolchainChanges);
     }
+
+    // ---- R31-2: a newer version cites other records for the same finding ----
+
+    private static readonly DateTimeOffset Noon = new(2026, 11, 11, 12, 0, 0, TimeSpan.Zero);
+
+    private static Finding Stick(string id, string[] locators, string title = "Suport de stocare amovibil DEMO0001: nu se poate compara cu registrul", string rule = "MEDIA-UNKNOWN", string host = "LAB-WS02", string user = "user",
+        double from = 0, double to = 60, string file = "", string desc = "d", bool timed = true) => new()
+    {
+        FindingId = id, RuleId = rule, Title = title, Severity = Severity.Info, Description = desc, Host = host, User = user, File = file,
+        FirstSeenUtc = timed ? Noon.AddMinutes(from) : null, LastSeenUtc = timed ? Noon.AddMinutes(to) : null, SupportingEvidence = [.. locators.Select(l => new EvidenceRef("EV-000001", l, "x"))],
+    };
+
+    /// <summary>The same manifest as a version before 1.1 wrote it: without what the finding is about.</summary>
+    private static AnalysisRunManifest Older(AnalysisRunManifest m)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(m, LogAnalyzer.Dfir.IO.Json.Options))!;
+        foreach (var f in node["findings"]!.AsArray()) Assert.True(f!.AsObject().Remove("about"));
+        node["applicationVersion"] = "1.0.0";
+        return System.Text.Json.JsonSerializer.Deserialize<AnalysisRunManifest>(node.ToJsonString(), LogAnalyzer.Dfir.IO.Json.Options)!;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_finding_that_cites_other_records_is_told_as_modified_not_as_new_and_gone(bool madeByAnOlderVersion)
+    {
+        var ws = NewCase();
+        const string History = "Istoricul conectărilor suportului DEMO0001: prima dovadă 11 noiembrie 2026, la ora 14:00";
+        var before = M(ws, Stick("F-0001", ["rec 1", "rec 2"]), Stick("F-0002", ["rec 1", "rec 2"], History, "MEDIA-HISTORY"), F("F-0003", "R1", Severity.High));
+        if (madeByAnOlderVersion) before = Older(before);
+        var after = M(ws, F("F-0001", "R1", Severity.High), Stick("F-0002", ["rec 1", "rec 2", "rec 3"], to: 90, desc: "e"), Stick("F-0003", ["rec 2", "rec 3"], History, "MEDIA-HISTORY"), F("F-0004", "R2", Severity.Low, "rec 40"));
+        var d = AnalysisRuns.Diff(before, after);
+        Assert.Equal(("R2", 0, 2, 1), (Assert.Single(d.Added).RuleId, d.Removed.Count, d.Changed.Count, d.Unchanged));
+        Assert.StartsWith("1 noi, 0 dispărute, 2 modificate, 1 neschimbate", d.Summary);
+        var stick = d.Changed.Single(c => c.RuleId == "MEDIA-UNKNOWN");
+        Assert.Equal(("F-0001", "F-0002"), (stick.BeforeId, stick.AfterId));
+        Assert.Contains(new FieldChange("probele citate", "2 înregistrări", "3 înregistrări, nu toate aceleași"), stick.Fields);
+        Assert.Contains(stick.Fields, f => f.Field == "ultima apariție");
+        Assert.Contains(stick.Fields, f => f.Field == "descriere");
+        Assert.DoesNotContain(stick.Fields, f => f.Field == "probe");                       // said once
+        // the same number of records, but not the same ones: that is the change
+        Assert.Equal([new FieldChange("probele citate", "2 înregistrări", "2 înregistrări, nu toate aceleași")], d.Changed.Single(c => c.RuleId == "MEDIA-HISTORY").Fields);
+    }
+
+    public static TheoryData<string> Doubts => new() { "alt moment", "numai unul are oră", "alt utilizator", "altă stație", "alt titlu", "altă regulă", "alt fișier", "două la fel înainte", "două la fel după", "perechea are deja un frate", "găsită deja, cu alt titlu" };
+
+    [Theory]
+    [MemberData(nameof(Doubts))]
+    public void Two_findings_that_can_be_two_acts_stay_new_and_gone(string doubt)
+    {
+        var ws = NewCase();
+        static Finding Same(string id, params string[] at) => Stick(id, at, file: @"C:\ProgramData\Kit\a.exe");
+        var b = Same("F-0001", "rec 1");
+        var (before, after) = doubt switch
+        {
+            "alt moment" => (new[] { b }, new[] { Stick("F-0001", ["rec 2"], file: b.File, from: 61, to: 70) }),
+            "numai unul are oră" => ([b], [Stick("F-0001", ["rec 2"], file: b.File, timed: false)]),
+            "alt utilizator" => ([b], [Stick("F-0001", ["rec 2"], file: b.File, user: "altul")]),
+            "altă stație" => ([b], [Stick("F-0001", ["rec 2"], file: b.File, host: "LAB-WS03")]),
+            "alt titlu" => ([b], [Stick("F-0001", ["rec 2"], "Suport de stocare amovibil DEMO0002: nu se poate compara cu registrul", file: b.File)]),
+            "altă regulă" => ([b], [Stick("F-0001", ["rec 2"], rule: "MEDIA-REGISTERED", file: b.File)]),
+            "alt fișier" => ([b], [Stick("F-0001", ["rec 2"], file: @"C:\ProgramData\Kit\b.exe")]),
+            "două la fel înainte" => ([b, Same("F-0002", "rec 5")], [Same("F-0001", "rec 2")]),
+            "două la fel după" => ([b], [Same("F-0001", "rec 2"), Same("F-0002", "rec 3")]),
+            "găsită deja, cu alt titlu" => ([b], [Stick("F-0001", ["rec 1"], "Alt titlu", file: b.File), Same("F-0002", "rec 2")]),
+            _ => (new[] { b, Same("F-0002", "rec 5") }, new[] { b, Same("F-0002", "rec 6") }),       // one of two is found again by its records: which act the other is cannot be known
+        };
+        var d = AnalysisRuns.Diff(M(ws, before), M(ws, after));
+        int again = doubt.Contains("deja", StringComparison.Ordinal) ? 1 : 0;
+        int retitled = doubt == "găsită deja, cu alt titlu" ? 1 : 0;       // its new title is the change; the other finding is new
+        Assert.Equal((after.Length - again, before.Length - again, retitled, again - retitled), (d.Added.Count, d.Removed.Count, d.Changed.Count, d.Unchanged));
+    }
+
+    /// <summary>A run of an older version does not say which file the finding is about: unless the title says it, the two are not taken for one.</summary>
+    [Theory]
+    [InlineData("Program pornit din folderul unei aplicații", 0)]
+    [InlineData("Program pornit din folderul unei aplicații: a.exe", 1)]
+    public void Against_an_older_run_the_title_must_name_the_file(string title, int modified)
+    {
+        var ws = NewCase();
+        var d = AnalysisRuns.Diff(Older(M(ws, Stick("F-0001", ["rec 1"], title, file: @"C:\ProgramData\Kit\a.exe"))), M(ws, Stick("F-0001", ["rec 2"], title, file: @"C:\ProgramData\Kit\a.exe")));
+        Assert.Equal((1 - modified, 1 - modified, modified), (d.Added.Count, d.Removed.Count, d.Changed.Count));
+        // two older runs: neither says it, so nothing tells whether it is one file
+        d = AnalysisRuns.Diff(Older(M(ws, Stick("F-0001", ["rec 1"], title))), Older(M(ws, Stick("F-0001", ["rec 2"], title))));
+        Assert.Equal((1, 1, 0), (d.Added.Count, d.Removed.Count, d.Changed.Count));
+    }
+
+    /// <summary>The file kept with the case says the numbers that the screen says.</summary>
+    [Fact]
+    public void The_comparison_kept_with_the_case_has_the_same_numbers()
+    {
+        var ws = NewCase();
+        AnalysisRuns.Record(ws, M(ws, Stick("F-0001", ["rec 1"])));
+        var (m, diff) = AnalysisRuns.Record(ws, M(ws, Stick("F-0001", ["rec 1", "rec 2"]), F("F-0002", "R2", Severity.Low)));
+        using var kept = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(ws.Root, "Analysis", "Runs", m.RunId, AnalysisRuns.DiffName)));
+        int Of(string name) => kept.RootElement.GetProperty(name).GetArrayLength();
+        Assert.Equal((1, 0, 1, 0), (diff!.Added.Count, diff.Removed.Count, diff.Changed.Count, diff.Unchanged));
+        Assert.Equal((1, 0, 1, 0), (Of("added"), Of("removed"), Of("changed"), kept.RootElement.GetProperty("unchanged").GetInt32()));
+    }
 }

@@ -23,16 +23,39 @@ public sealed record RunOutput(string Path, string Sha256);
 /// <summary>
 /// A finding reduced to what a comparison between runs needs. <see cref="Key"/> does not depend on the F-nnnn number, which a new run may
 /// give differently: rule id + the sorted evidence locators it rests on (or, without evidence, rule id + title + first time).
+/// <see cref="About"/> is the file, the program, the address and the medium of the finding, one per line; null in a run recorded before 1.1, which did not keep them.
 /// </summary>
 public sealed record FindingSnapshot(string Key, string FindingId, string RuleId, string Title, Severity Severity, Confidence Confidence, string Classification,
-    DateTimeOffset? FirstSeenUtc, DateTimeOffset? LastSeenUtc, string Host, string User, int EvidenceCount, string DescriptionSha256)
+    DateTimeOffset? FirstSeenUtc, DateTimeOffset? LastSeenUtc, string Host, string User, int EvidenceCount, string DescriptionSha256, string? About = null)
 {
     public static FindingSnapshot Of(Finding f)
     {
         var locators = f.SupportingEvidence.Select(e => e.EvidenceId + "@" + e.Locator).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToList();
         var basis = locators.Count > 0 ? string.Join("\n", locators) : f.Title + "\n" + (f.FirstSeenUtc ?? f.LastSeenUtc)?.ToString("O");
         return new FindingSnapshot(f.RuleId + ":" + AnalysisRuns.Sha(basis)[..16], f.FindingId, f.RuleId, f.Title, f.Severity, f.Confidence, f.Classification.ToString(),
-            f.FirstSeenUtc, f.LastSeenUtc, f.Host, f.User, f.SupportingEvidence.Count, AnalysisRuns.Sha(f.Description));
+            f.FirstSeenUtc, f.LastSeenUtc, f.Host, f.User, f.SupportingEvidence.Count, AnalysisRuns.Sha(f.Description),
+            string.Join("\n", new[] { f.File, f.Process, f.Ip, f.Domain, Medium(f) }.Where(x => x.Length > 0)));
+    }
+
+    /// <summary>„mediu DEMO0001 (INV-7)” → „DEMO0001”; „mediu fără serie” stays, because it is no serial.</summary>
+    private static string Medium(Finding f) =>
+        f.AirGap?.ObjectName is { } name && name.StartsWith("mediu ", StringComparison.Ordinal) ? name["mediu ".Length..].Split(" (", 2)[0] : "";
+
+    /// <summary>
+    /// Whether this finding of an earlier run and <paramref name="after"/>, of the same rule, title, station and account but resting on other records, can be told as one. A newer version cites other records for
+    /// the same fact. Another file, program, address or medium, or times that do not meet, can be another act; so can what one of the runs does not say. Then the answer is no.
+    /// </summary>
+    public bool CanBe(FindingSnapshot after)
+    {
+        var (from, to, since, until) = (FirstSeenUtc ?? LastSeenUtc, LastSeenUtc ?? FirstSeenUtc, after.FirstSeenUtc ?? after.LastSeenUtc, after.LastSeenUtc ?? after.FirstSeenUtc);
+        bool sameTime = from is null && since is null || from <= until && since <= to;
+        return sameTime && (About, after.About) switch
+        {
+            ({ } b, { } a) => b.Equals(a, StringComparison.OrdinalIgnoreCase),
+            (null, null) => false,
+            // one of the runs did not keep it: the title, the same in both, must say it
+            var (b, a) => (b ?? a ?? "").Split('\n').All(x => Title.Contains(x[(x.LastIndexOfAny(['\\', '/']) + 1)..], StringComparison.OrdinalIgnoreCase)),
+        };
     }
 }
 
@@ -324,10 +347,23 @@ public static class AnalysisRuns
             var n = ag.GetValueOrDefault(key)?.Count ?? 0;
             d.Removed.AddRange(bl.Skip(n));
         }
+        // What has no pair by its records can still be the same finding, told from other records by another version (review R31-2): only when it is the one of its kind in each whole run.
+        static (string, string, string, string) Kind(FindingSnapshot f) => (f.RuleId, f.Title, f.Host, f.User);
+        var bk = before.Findings.ToLookup(Kind);
+        var ak = after.Findings.ToLookup(Kind);
+        var cited = new HashSet<FindingSnapshot>(ReferenceEqualityComparer.Instance);
+        foreach (var a in d.Added.ToList())
+        {
+            // the earlier one must be left over too: its records may have been found again under another title
+            if (ak[Kind(a)].Count() != 1 || bk[Kind(a)].ToList() is not [var b] || !d.Removed.Exists(x => ReferenceEquals(x, b)) || !b.CanBe(a)) continue;
+            d.Added.Remove(a); d.Removed.Remove(b);
+            pairs.Add((b, a)); cited.Add(a);
+        }
         foreach (var (b, a) in pairs)
         {
             var fields = new List<FieldChange>();
             void F(string name, string x, string y) { if (!string.Equals(x, y, StringComparison.Ordinal)) fields.Add(new FieldChange(name, x, y)); }
+            static string Records(int n) => LogAnalyzer.Dfir.Language.RoText.Count(n, "înregistrare", "înregistrări");
             F("severitate", b.Severity.ToString(), a.Severity.ToString());
             F("încredere", b.Confidence.ToString(), a.Confidence.ToString());
             F("clasificare", b.Classification, a.Classification);
@@ -336,7 +372,9 @@ public static class AnalysisRuns
             F("ultima apariție", b.LastSeenUtc?.ToString("O") ?? "", a.LastSeenUtc?.ToString("O") ?? "");
             F("utilizator", b.User, a.User);
             F("stație", b.Host, a.Host);
-            F("probe", b.EvidenceCount.ToString(), a.EvidenceCount.ToString());
+            // a finding without records is known by its first time, told above
+            if (!cited.Contains(a)) F("probe", b.EvidenceCount.ToString(), a.EvidenceCount.ToString());
+            else if (b.EvidenceCount + a.EvidenceCount > 0) F("probele citate", Records(b.EvidenceCount), Records(a.EvidenceCount) + (b.EvidenceCount > 0 && a.EvidenceCount > 0 ? ", nu toate aceleași" : ""));
             F("descriere", b.DescriptionSha256[..12], a.DescriptionSha256[..12]);
             if (fields.Count > 0) d.Changed.Add(new FindingChange(a.Key, a.RuleId, a.Title, b.FindingId, a.FindingId, fields));
             else d.Unchanged++;
