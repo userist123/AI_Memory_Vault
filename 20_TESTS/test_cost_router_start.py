@@ -1,13 +1,16 @@
 """cost_router_start.run(), which most hook tests use: its quick start gives the answer of a real start of Python.
 
-Threat model: a test that passes because the helper differs from the real program. Probed: exit codes, errors, the three
-streams, the environment, the folder, what one call leaves behind for the next, files changed between two calls, a call
-that is stopped, two calls at once. The hooks themselves run both ways in the workflow router-hooks.yml.
+Threat model: a test that passes because the helper differs from the real program. Probed: exit codes, errors, remarks of
+the compiler, the three streams, the environment, the folder, what one call leaves behind for the next, files changed
+between two calls, a call that is stopped, a program left running, two calls at once. The hooks themselves run both ways:
+the workflow router-hooks.yml starts each of these test files for real.
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -24,8 +27,9 @@ pytestmark = pytest.mark.skipif(not hasattr(os, "fork"), reason="without fork ev
 
 
 @pytest.fixture(autouse=True)
-def quick_starts(monkeypatch):
+def quick_starts(monkeypatch, tmp_path_factory):
     monkeypatch.delenv("COST_ROUTER_TESTS_START", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))  # one without packages of the user
 
 
 def both(command, **options):
@@ -50,12 +54,16 @@ PROGRAMS = {
     "end without cleaning up": "import os, sys; sys.stdout.write('lost'); os._exit(7)",
     "end by a signal": "import os; print('a', flush=True); os.kill(os.getpid(), 9)",
     "streams": "import sys; data = sys.stdin.buffer.read(); sys.stdout.buffer.write(data[::-1]); print('é', file=sys.stderr)",
-    "settings of the streams": "import sys; print([(s.encoding, s.errors, s.line_buffering, s.isatty()) for s in"
+    "settings of the streams": "import sys; print([(s.encoding, s.errors, s.line_buffering, s.isatty(), s.seekable()) for s in"
                                " (sys.stdin, sys.stdout, sys.stderr)])",
+    "other settings of the streams": "import sys; [s.reconfigure(errors='replace') for s in (sys.stdin, sys.stdout, sys.stderr)]"
+                                     "; print(len(sys.stdin.read()), 'ș')",
     "place": "import os, sys; print(__name__, __file__, sys.argv, sys.path, os.getcwd(), sorted(os.environ.items()))",
     "main module": "import sys; me = sys.modules['__main__']; print(me.__dict__ is globals(), me.__spec__, me.__package__)",
     "handlers": "import signal; print([signal.getsignal(s) for s in (signal.SIGALRM, signal.SIGTERM, signal.SIGCHLD)])",
     "at the end": "import atexit; atexit.register(print, 'last'); print('first')",
+    "a remark of the compiler": "print(len('a') is 2)",
+    "not a program": "def (",
     "open files": "import os; print(sorted(f for f in os.listdir('/proc/self/fd') if int(f) < 3) if os.path.isdir('/proc') else 0)",
 }
 
@@ -69,11 +77,31 @@ def test_a_program_answers_the_same(script, tmp_path, monkeypatch, name):
     assert quick == real
 
 
-def test_an_error_nobody_caught_answers_the_same_but_for_the_frames_of_the_helper(script):
-    quick, real = both(script("import json\ndef broken():\n    json.loads('{')\nbroken()\n"))
+@pytest.mark.parametrize("text", [
+    "import json\ndef broken():\n    json.loads('{')\nbroken()\n",
+    "\n\n\nclass Broken(Missing): pass\n",
+    pytest.param("\n\n\ndef broken(x: Missing): pass\n", marks=pytest.mark.skipif(
+        sys.version_info >= (3, 14), reason="Python reads an annotation only when somebody asks for it")),
+])
+def test_an_error_nobody_caught_answers_the_same_but_for_the_frames_of_the_helper(script, text):
+    command = script(text)
+    quick, real = both(command)
     assert quick[:2] == real[:2] == (1, b"")
-    own = b'  File "' + os.fsencode(script("")[1]) + b'", line 4, in <module>'
-    assert quick[2].startswith(b"Traceback (most recent call last):\n") and quick[2].partition(own)[1:] != (b"", b"")
+    own = b'  File "' + os.fsencode(command[1]) + b'", line 4, in <module>'
+    assert quick[2].startswith(b"Traceback (most recent call last):\n")
+    assert quick[2].partition(own)[1:] == real[2].partition(own)[1:] != (b"", b"")
+
+
+def test_a_script_that_is_not_there_answers_the_same(tmp_path):
+    quick, real = both([sys.executable, tmp_path / "missing.py"])
+    assert quick == real and quick[0] == 2
+
+
+def test_a_module_that_another_script_loaded_does_not_hide_a_missing_import(script):
+    start.run(script("import concurrent.futures, importlib.util, urllib.request"))
+    quick, real = both(script("import concurrent, importlib, urllib\n"
+                              "print([hasattr(*a) for a in ((concurrent, 'futures'), (importlib, 'util'), (urllib, 'request'))])"))
+    assert quick == real == (0, b"[False, False, False]\n", b"")
 
 
 def test_text_is_read_like_a_real_start_reads_it(script):
@@ -101,6 +129,16 @@ def test_a_call_that_takes_too_long_is_stopped_and_the_next_one_gets_its_own_ans
     assert start.run(script("print('next')"), timeout=30).stdout == b"next\n"
 
 
+def test_a_program_left_running_with_the_streams_is_waited_for(script):
+    text = ("import subprocess, sys\nsubprocess.Popen([sys.executable, '-c', 'import time; time.sleep(%s); print(1)'])\n"
+            "print('done', flush=True)")
+    quick, real = both(script(text % 0.7))
+    assert quick == real == (0, b"done\n1\n", b"")
+    with pytest.raises(subprocess.TimeoutExpired) as stopped:
+        start.run(script(text % 3), timeout=1)
+    assert stopped.value.stdout == b"done\n" and start.run(script("print('next')")).stdout == b"next\n"
+
+
 def test_an_interrupted_call_leaves_no_answer_for_the_next_one(script, monkeypatch):
     def interrupted(*_):
         raise KeyboardInterrupt
@@ -122,12 +160,31 @@ def test_two_calls_at_once_run_at_once(script, tmp_path):
 
 
 @pytest.mark.parametrize("options,env,start_with", [
-    (["-I"], {}, None), (["-c"], {}, None), ([], {"PYTHONPATH": "x"}, None), ([], {"LC_ALL": "C"}, None), ([], {}, "program"),
+    (["-I"], {}, None), (["-c"], {}, None), ([], {"PYTHONPATH": "x"}, None), ([], {"LC_ALL": "C"}, None),
+    ([], {"TZ": "Asia/Tokyo"}, None), ([], {}, "program"),
 ])
 def test_a_start_that_the_helper_cannot_repeat_is_a_real_one(monkeypatch, options, env, start_with):
+    assert start.quick([sys.executable, "script.py"], dict(os.environ))
     if start_with:
         monkeypatch.setenv("COST_ROUTER_TESTS_START", start_with)
     assert not start.quick([sys.executable, *options, "script.py"], {**os.environ, **env})
+
+
+def test_a_home_with_packages_of_the_user_gets_a_real_start(monkeypatch, tmp_path):
+    monkeypatch.setattr(start.site, "ENABLE_USER_SITE", True)
+    (tmp_path / start.OWN_PACKAGES).mkdir(parents=True)
+    assert not start.quick([sys.executable, "script.py"], {**os.environ, "HOME": str(tmp_path)})
+
+
+def test_every_file_with_quick_starts_also_runs_with_real_ones():
+    """The workflow names the files of the family test_cost_router_* by a pattern, the others one by one."""
+    workflow = (ROOT / ".github" / "workflows" / "router-hooks.yml").read_text(encoding="utf-8")
+    named = re.findall(r"20_TESTS/(test_[\w*]+\.py)", workflow[workflow.index("run: |"):])
+    users = {path.name for path in (ROOT / "20_TESTS").glob("test_*.py")
+             if "from cost_router_start import" in path.read_text(encoding="utf-8")}
+    others = {name for name in users if not name.startswith("test_cost_router_")}
+    assert "COST_ROUTER_TESTS_START: program" in workflow and others
+    assert {name for name in others if not any(fnmatch.fnmatch(name, pattern) for pattern in named)} == set()
 
 
 @pytest.mark.parametrize("hook,payload", [

@@ -38,6 +38,7 @@ on:
       - '20_TESTS/test_claude_model_router.py'
       - '20_TESTS/test_fable_consultant_routing.py'
       - '20_TESTS/test_native_agents.py'
+      - '20_TESTS/test_owner_marks.py'
       - '20_TESTS/test_privacy_signals.py'
       - '20_TESTS/test_project_hooks_wiring.py'
       - '20_TESTS/test_provider_packages.py'
@@ -87,6 +88,7 @@ on:
       - '20_TESTS/test_claude_model_router.py'
       - '20_TESTS/test_fable_consultant_routing.py'
       - '20_TESTS/test_native_agents.py'
+      - '20_TESTS/test_owner_marks.py'
       - '20_TESTS/test_privacy_signals.py'
       - '20_TESTS/test_project_hooks_wiring.py'
       - '20_TESTS/test_provider_packages.py'
@@ -155,6 +157,7 @@ jobs:
               20_TESTS/test_claude_model_router.py \
               20_TESTS/test_fable_consultant_routing.py \
               20_TESTS/test_native_agents.py \
+              20_TESTS/test_owner_marks.py \
               20_TESTS/test_privacy_signals.py \
               20_TESTS/test_project_hooks_wiring.py \
               20_TESTS/test_provider_packages.py \
