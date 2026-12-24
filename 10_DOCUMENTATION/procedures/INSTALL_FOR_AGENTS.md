@@ -64,9 +64,9 @@ python 30_SCRIPTS/skills/install_skills.py codex --apply    # carry it out and c
 3. Do what it lists under `Left for you`; it prints the commands with the real paths of this computer. They change
    the settings of the program, so they need the owner's yes too.
 4. Claude Code: `cost-router` has its own installer, `python .claude/skills/cost-router/install.py`. It registers
-   hooks in the owner's Claude Code settings: ask the owner to run it, after `install_skills.py` each time. `--no-hook`
-   leaves the hooks out. Optional, when `rustc` is there: a second run with `--build-native` compiles a small program
-   that answers most tool calls faster.
+   hooks in the owner's Claude Code settings and sets `medium` there for agents that name no effort (a value of the owner
+   stays): ask the owner to run it, after `install_skills.py` each time. `--no-hook` leaves the settings alone. Optional,
+   when `rustc` is there: a second run with `--build-native` compiles a small program that answers most tool calls faster.
 5. Where Claude Code's skills refresh themselves (the owner switched it on), the owner signs the new release first:
    until then the refresh puts the older skills back.
 6. If a permission prompt, a guard or a policy refuses a step, stop there and give the owner the command to run. Do
@@ -182,8 +182,8 @@ Do not:
 - **Remove:** delete the skill's folder from the skills folder and the block of section 3 from the file you put it in;
   `claude mcp remove --scope user vault-memory`, `codex mcp remove vault-memory`, `gemini mcp remove -s user vault-memory`
   or `agy mcp remove vault-memory`; for the hooks of Claude Code `python .claude/skills/cost-router/install.py
-  --uninstall`, run by the owner. It removes its hooks, deny rules, rules block, skill folder and the agent files it wrote.
-  Agent files you edited stay, and so does the marker `~/.claude/cost-router.disabled`.
+  --uninstall`, run by the owner. It removes its hooks, deny rules, effort line, rules block, skill folder and the agent
+  files it wrote. Agent files you edited stay, and so does the marker `~/.claude/cost-router.disabled`.
 
 ## 6. When something does not work
 

@@ -429,6 +429,91 @@ def test_a_failed_uninstall_still_knows_which_deny_rules_are_ours(src, home, mon
     assert inst.main(["--home", str(home), "--uninstall"]) == 0
     assert "__pycache__" not in _settings(home).read_text(encoding="utf-8")
     assert not (home / ".claude" / "cost-router.deny-added.json").exists()
+    assert _agent_env(home) is None
+
+
+# ---- the effort of agents that name none: one line in the owner's settings, when the owner runs the installer -----
+
+EFFORT = "CLAUDE_CODE_SUBAGENT_EFFORT"
+
+
+def _agent_env(home: Path, **new):
+    """The `env` of the settings, after replacing it when `new` is given."""
+    data = json.loads(_settings(home).read_text(encoding="utf-8")) if _settings(home).exists() else {}
+    if new:
+        _settings(home).parent.mkdir(parents=True, exist_ok=True)
+        _settings(home).write_text(json.dumps({**data, **new}), encoding="utf-8")
+    return {**data, **new}.get("env")
+
+
+@pytest.mark.parametrize("args", [(), ("--no-context",)])
+def test_an_install_sets_the_effort_of_agents_that_name_none_and_an_uninstall_takes_it_out(src, home, args):
+    _agent_env(home, env={"MINE": "1"})
+    assert f"{EFFORT}=medium" in src.install(home, *args).stdout
+    assert _agent_env(home) == {"MINE": "1", EFFORT: "medium"}
+    before = _settings(home).read_bytes()
+    src.install(home, *args)
+    assert _settings(home).read_bytes() == before, "a second install changes nothing"
+    assert f"{EFFORT} removed" in src.install(home, "--uninstall").stdout
+    assert _agent_env(home) == {"MINE": "1"}
+    src.install(home, *args)
+    assert _agent_env(home) == {"MINE": "1", EFFORT: "medium"}, "a new install starts afresh"
+
+
+@pytest.mark.parametrize("level", ["high", "medium", ""])
+@pytest.mark.parametrize("chosen", ["before", "after"])
+def test_a_level_the_owner_chose_stays(src, home, level, chosen):
+    if chosen == "after":
+        src.install(home)
+    _agent_env(home, env={EFFORT: level})
+    src.install(home)
+    assert _agent_env(home) == {EFFORT: level}
+    said = src.install(home, "--uninstall").stdout
+    if (level, chosen) != ("medium", "after"):  # nobody can tell that one from the installer's own
+        assert _agent_env(home) == {EFFORT: level} and EFFORT not in said
+
+
+def test_a_line_the_owner_took_out_stays_out_and_the_installer_says_so(src, home):
+    src.install(home)
+    _agent_env(home, env={})
+    said = src.install(home).stdout
+    assert _agent_env(home) == {} and "stays out" in said and "cost-router.effort-added" in said
+    (home / ".claude" / "cost-router.effort-added").unlink()
+    src.install(home)
+    assert _agent_env(home) == {EFFORT: "medium"}
+
+
+def test_an_uninstall_without_a_settings_file_forgets_the_line_too(src, home):
+    src.install(home)
+    _settings(home).unlink()
+    src.install(home, "--uninstall")
+    src.install(home)
+    assert _agent_env(home) == {EFFORT: "medium"}
+
+
+def test_an_automatic_update_never_adds_the_line(src, home):
+    src.install(home)
+    _agent_env(home, env={})
+    (home / ".claude" / "cost-router.effort-added").unlink()  # as an older release left it
+    hooks = json.loads(_settings(home).read_text(encoding="utf-8"))["hooks"]
+    _agent_env(home, hooks={})
+    src.install(home, "--self-update", "--source-ref", src.release_commit, COST_ROUTER_SELF_INSTALL="1")
+    assert json.loads(_settings(home).read_text(encoding="utf-8"))["hooks"] == hooks, "the update did run"
+    assert _agent_env(home) == {} and not (home / ".claude" / "cost-router.effort-added").exists()
+
+
+@pytest.mark.parametrize("env", [None, [], "x"])
+def test_an_odd_env_section_is_left_alone(src, home, env):
+    _agent_env(home, env=env)
+    assert "not an object" in src.install(home).stdout
+    assert _agent_env(home) == env and _handlers(home, "PreToolUse")
+    src.install(home, "--uninstall")
+    assert _agent_env(home) == env
+
+
+def test_an_install_without_hooks_leaves_the_settings_alone(src, home):
+    assert EFFORT not in src.install(home, "--no-hook").stdout
+    assert not _settings(home).exists() and not (home / ".claude" / "cost-router.effort-added").exists()
 
 
 def test_uninstall_deletes_the_skill_directory_last(src, home, monkeypatch, capsys):
@@ -468,6 +553,10 @@ def _consistent(inst, home):
 @pytest.mark.parametrize("fail_at", ["skill", "agent", "settings", "rules"])
 def test_a_failure_at_any_step_leaves_the_old_install_in_place(src, home, monkeypatch, capsys, fail_at):
     inst, before = _upgrade(src, home)
+    if fail_at in ("settings", "rules"):  # the line for agents is new in this upgrade
+        _agent_env(home, env={"MINE": "1"})
+        (home / ".claude" / "cost-router.effort-added").unlink(missing_ok=True)
+        before = _tree(home)
     if fail_at == "rules":
         (home / ".claude" / "CLAUDE.md").write_text("mine\n", encoding="utf-8")
         before = _tree(home)

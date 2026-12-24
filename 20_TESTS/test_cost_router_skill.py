@@ -1,6 +1,7 @@
 """The cost-router skill: SKILL.md contract, the prompt hook, the route helper and the installer."""
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import re
@@ -73,6 +74,7 @@ def _run(args, stdin: str | None = None):
     global _ISOLATED_HOME
     if _ISOLATED_HOME is None:
         _ISOLATED_HOME = tempfile.mkdtemp(prefix="cost-router-home-")
+        atexit.register(shutil.rmtree, _ISOLATED_HOME, ignore_errors=True)
     env = dict(os.environ, HOME=_ISOLATED_HOME, USERPROFILE=_ISOLATED_HOME)
     env.pop("COST_ROUTER_OLLAMA_ENDPOINT", None)
     return subprocess.run([sys.executable, *args], input=stdin, capture_output=True, text=True, timeout=60, env=env)

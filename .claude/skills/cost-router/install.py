@@ -46,7 +46,10 @@ What it does (idempotent, prints every path it touched):
      rules in ~/.claude/CLAUDE.md (the rest of that file is never touched) and Read deny rules for
      tool caches (__pycache__, .pytest_cache, .mypy_cache, .ruff_cache, .git/objects) in
      ~/.claude/settings.json permissions.deny (not with --no-hook, which never touches settings.json).
-     --uninstall removes exactly the block and these rules.
+     --uninstall removes exactly the block and these rules;
+  5. CLAUDE_CODE_SUBAGENT_EFFORT=medium in the `env` of ~/.claude/settings.json (not with --no-hook, never in an
+     automatic update): an agent that names no effort, such as one of a Workflow, otherwise runs at the level of the
+     session, up to max. A value that is there stays, a line taken out by hand stays out, --uninstall removes it.
 An install is all or nothing: skill, agents, settings and rules are replaced together and put back on any failure.
 VERSION line 1 is the pinned release commit whose bytes were just verified (SOURCE_HEAD records the checkout HEAD).
 The outcome of a manual or opted-in run is recorded in ~/.claude/cost-router.status.json.
@@ -146,6 +149,8 @@ DENY_RULES = (  # pure caches only: never source, never worth reading (deny beat
     "Read(**/.ruff_cache/**)", "Read(**/.git/objects/**)",
 )
 DENY_ADDED = "cost-router.deny-added.json"  # the rules this installer added, so uninstall removes only those
+AGENT_EFFORT, AGENT_LEVEL = "CLAUDE_CODE_SUBAGENT_EFFORT", "medium"  # for agents that name no effort; their own one wins
+EFFORT_ADDED = "cost-router.effort-added"  # written with that line: once the owner takes the line out, it stays out
 RULES_START = "<!-- cost-router:context-rules:start -->"
 RULES_END = "<!-- cost-router:context-rules:end -->"
 CONTEXT_RULES = f"""{RULES_START}
@@ -385,18 +390,42 @@ def _save_settings(settings_path: Path, settings: dict) -> None:
     _replace_file(settings_path, data)
 
 
-def _edit_settings(settings_path: Path, skill_dir: Path | None, deny: bool, remove: bool = False) -> None:
-    """Hooks (when `skill_dir` is given) and deny rules in ONE write, so the backup is the file as the owner
-    left it."""
+def _apply_agent_effort(settings: dict, record: Path, remove: bool) -> str:
+    """AGENT_EFFORT in the settings' `env`, unless the owner has set it or taken it out. Returns what to tell the owner."""
+    env = settings.get("env", {})
+    if not isinstance(env, dict):
+        return "" if remove else f"env is not an object, left alone: {AGENT_EFFORT} not set"
+    if remove:
+        if not record.exists() or env.get(AGENT_EFFORT) != AGENT_LEVEL:
+            return ""  # not there, or a value of the owner
+        settings["env"] = {k: v for k, v in env.items() if k != AGENT_EFFORT}
+        if not settings["env"]:
+            del settings["env"]
+        return f"{AGENT_EFFORT} removed"
+    if AGENT_EFFORT in env:
+        return f"{AGENT_EFFORT}={env[AGENT_EFFORT]}, as it was"
+    if record.exists():
+        return f"{AGENT_EFFORT} is gone since an earlier install and stays out; delete {record} to have it set again"
+    settings["env"] = {**env, AGENT_EFFORT: AGENT_LEVEL}
+    _replace_file(record, b"")
+    return f"{AGENT_EFFORT}={AGENT_LEVEL}: the level of agents that name none, from Claude Code 2.1.315 on"
+
+
+def _edit_settings(settings_path: Path, skill_dir: Path | None, deny: bool, remove: bool = False,
+                   effort: bool = False) -> str:
+    """Hooks (when `skill_dir` is given), deny rules and the effort of agents in ONE write, so the backup is the file
+    as the owner left it."""
     _check_writable(settings_path)
     settings = load_settings(settings_path)
     if skill_dir is not None:
         _apply_hooks(settings, skill_dir, remove)
     if deny:
         _apply_deny(settings, settings_path.parent / DENY_ADDED, remove)
+    said = _apply_agent_effort(settings, settings_path.parent / EFFORT_ADDED, remove) if effort else ""
     _save_settings(settings_path, settings)
     if deny and remove:  # only now: a failed write must not lose track of which rules are ours
         (settings_path.parent / DENY_ADDED).unlink(missing_ok=True)
+    return said
 
 
 def merge_hook(settings_path: Path, skill_dir: Path, remove: bool = False) -> str:
@@ -1255,11 +1284,15 @@ def install(home: Path, with_hook: bool, force: bool, session_start: bool = Fals
                 _replace_file(dst, data)
             touched.insert(0, str(skill_dir) + (f" (source {source_ref})" if source_ref else ""))
             if with_hook:  # --no-hook keeps settings.json untouched altogether
-                for path in (settings_path, settings_path.with_name(SETTINGS_BACKUP), settings_path.parent / DENY_ADDED):
+                for path in (settings_path, settings_path.with_name(SETTINGS_BACKUP), settings_path.parent / DENY_ADDED,
+                             settings_path.parent / EFFORT_ADDED):
                     guard(path)
-                _edit_settings(settings_path, skill_dir, deny=with_context)
+                # the owner agreed to the line for agents in a run of his own, not in an automatic update
+                said = _edit_settings(settings_path, skill_dir, deny=with_context, effort=not self_update)
                 touched.append(f"{settings_path} (UserPromptSubmit + PreToolUse/Agent + SessionStart repo-map and "
                                "self-update hooks)")
+                if said:
+                    touched.append(f"{settings_path} ({said})")
                 if with_context:
                     touched.append(f"{settings_path} ({len(DENY_RULES)} Read deny rules)")
             if with_context:
@@ -1295,8 +1328,11 @@ def uninstall(home: Path) -> list[str]:
     written = _written_history(home, skill_dir)
     # hooks first and the skill directory last: a blocking hook must never point to a script that is gone
     if settings.exists():
-        _edit_settings(settings, skill_dir, deny=True, remove=True)
+        said = _edit_settings(settings, skill_dir, deny=True, remove=True, effort=True)
         touched += [f"{settings} (hook removed)", f"{settings} (deny rules removed)"]
+        if said:
+            touched.append(f"{settings} ({said})")
+    (claude / EFFORT_ADDED).unlink(missing_ok=True)
     marker = claude / DISABLED_MARKER
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text("cost-router uninstalled; the SessionStart hook will not reinstall it. Delete this file or run "
