@@ -117,7 +117,11 @@ public static partial class Wp14Rules
             // SRUM has a row for every day a program worked and never the hour it was started: it speaks only where no other source shows the run
             if (all.Exists(h => h.Ran && !SrumResourceUse.Ran(h.Event))) all.RemoveAll(h => SrumResourceUse.Ran(h.Event));
             var runs = all.Where(h => h.Ran).ToList();
-            var days = runs.Where(h => SrumResourceUse.Ran(h.Event)).Select(h => h.Event.Time.Utc!.Value.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Distinct().ToList();
+            var hours = runs.Where(h => SrumResourceUse.Ran(h.Event)).Select(h => h.Event.Time.Utc!.Value.UtcDateTime).ToList();
+            var days = hours.Select(SrumDates.DayOf).Distinct().ToList();
+            // the time of such a row is the end of an hour: the program worked between the start of the first and the end of the last, which may be after midnight
+            string Written(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            string firstDay = days.Count > 0 ? Written(days[0]) : "", lastDay = days.Count > 0 ? Written(DateOnly.FromDateTime(hours[^1].AddTicks(-1))) : "";
             if (days.Count > 2)
             {
                 runs = [runs[0], runs[^1]];   // the first and the last day are enough as evidence
@@ -132,7 +136,7 @@ public static partial class Wp14Rules
             bool opened = w.Run == "lnk" && target.Length == 0 && runs.Count > 0, executed = runs.Count > 0 && !opened;
             bool downloaded = all.Any(h => h.Event.Source == "BrowserDownload" && Unfinished(h.Event).Length == 0);
             var begun = all.All(h => Unfinished(h.Event).Length > 0) ? Unfinished(first.Event) : "";
-            var state = days.Count > 0 ? $"a rulat în {(days.Count == 1 ? $"ziua de {days[0]}" : $"{RoText.Count(days.Count, "zi", "zile")}, între {days[0]} și {days[^1]}")} (UTC), conform contoarelor SRUM ale Windows, care nu spun ora pornirii"
+            var state = days.Count > 0 ? $"a rulat în {(days.Count > 1 ? $"{RoText.Count(days.Count, "zi", "zile")}, între {firstDay} și {lastDay}" : firstDay == lastDay ? $"ziua de {firstDay}" : $"noaptea dintre {firstDay} și {lastDay}")} (UTC), conform contoarelor SRUM ale Windows, care nu spun ora pornirii"
                 : executed ? "a rulat" + RanFrom(runs.Select(h => (h.Event, h.Path)))
                 : downloaded ? "a fost descărcat din browser; în sursele analizate nu apare că a rulat"
                 : begun.Length > 0 ? $"are în istoricul browserului o {begun}; în sursele analizate nu apare că a rulat"

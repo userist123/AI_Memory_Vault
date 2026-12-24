@@ -6,14 +6,14 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Ai
 
 - **De pe stație spre alte calculatoare:** la ce calculatoare s-a pornit o conexiune (Remote Desktop, unități de rețea, PuTTY) și ce s-a căutat în File Explorer, pe fiecare cont.
 - **Istoricul unui stick,** mai complet: litera, eticheta, cât a stat montat, cum a fost eliberat și cum s-a schimbat spațiul liber (numai pentru suporturi NTFS).
-- **Drivere și unelte cunoscute:** driverele sunt comparate, după amprentă, cu o listă publică de drivere vulnerabile sau folosite de atacatori, iar programele, după nume, cu o listă publică de unelte de acces de la distanță. Listele sunt în program; nu este nevoie de internet.
-- **Două tabele cu numărători,** cu export CSV: de câte ori a intrat sau a încercat să intre fiecare cont, de unde și cum; câte evenimente din fiecare fel are fiecare jurnal Windows.
+- **Drivere și unelte cunoscute:** driverele sunt comparate, după amprentă, cu o listă publică de drivere vulnerabile sau folosite de atacatori, iar programele, după numele fișierului, cu o parte dintr-o listă publică de unelte de acces de la distanță. Listele sunt în program; nu este nevoie de internet.
+- **Două tabele cu numărători,** cu export CSV: câte înregistrări de autentificare, reușite și eșuate, are fiecare cont, de unde și cum; câte evenimente din fiecare fel are fiecare jurnal Windows.
 - **Urme noi în cronologie:** ce a citit și a scris pe disc fiecare program, ecranele legate la stație, istoricul camerei și al microfonului pe aproximativ 30 de zile (Windows 11), telefoanele legate prin „Legătura cu telefonul”, programele folosite de pe bara de activități.
 - **„Ce s-a șters și de cine?”** ține seama și de numărătoarea ștergerilor făcută de Windows și de urma uneltei SDelete.
 - **Actualizările mari Windows:** aplicația arată când a fost instalat Windows-ul de acum și nu mai ia drept posibilă curățare urmele pe care o actualizare confirmată le-a refăcut.
-- **La controlul stației:** pozele ecranului păstrate de Windows Recall, zilele rămase din acreditare și recomandarea Microsoft de 14 caractere pentru parole.
+- **La controlul stației:** dacă au rămas poze Windows Recall (poze ale ecranului, făcute de Windows), zilele rămase până la data acreditării scrisă de ofițer și recomandarea Microsoft de 14 caractere pentru parole.
 
-Cazurile făcute cu 1.0.0 se deschid ca înainte. Urmele noi apar după „Reanalizează cazul deschis”; istoricul camerei și telefoanele legate cer o colectare nouă.
+Cazurile făcute cu 1.0.0 se deschid ca înainte. Urmele noi apar după „Reanalizează cazul deschis”; un caz închis se redeschide întâi. Istoricul camerei, telefoanele legate și mesajele Office cer o colectare nouă; urmele din registrul conturilor apar numai dacă el a fost colectat (de exemplu cu „Complet”).
 
 ### Ce aduce LogAnalyzer din versiunea 1.0
 
@@ -109,7 +109,7 @@ Fără ele, aplicația nu poate arăta faptele și raportează NEDETERMINAT sau 
 - Listele de drivere și de unelte cunoscute sunt din decembrie 2026 și se schimbă numai cu o versiune nouă a programului. Un driver sau o unealtă care nu este în ele nu este, prin asta, sigură.
 - Data instalării sau a actualizării Windows este o valoare din registru, pe care un administrator o poate schimba. Programul își schimbă o apreciere după ea numai când o a doua urmă o confirmă.
 - Urmele noi din versiunea 1.1 au fost încercate numai pe registre, jurnale și baze de probă făcute de noi, nu și comparate cu fișiere Windows reale. Verificați-le cu o a doua sursă înainte să vă bazați pe ele.
-- Dintr-un fișier de istoric al browserului se citesc cel mult ultimele 300.000 de vizite și 300.000 de descărcări, iar din fiecare adresă, titlu sau cale cel mult 2.048 de caractere. Programul spune ce a rămas necitit. Colectarea de pe altă stație nu aduce istoricul de navigare, istoricul camerei și al microfonului și telefoanele legate.
+- Dintr-un fișier de istoric al browserului se citesc cel mult ultimele 300.000 de vizite și 300.000 de descărcări, iar din fiecare adresă, titlu sau cale cel mult 2.048 de caractere. Programul spune ce a rămas necitit. Colectarea de pe altă stație nu aduce istoricul de navigare, istoricul camerei și al microfonului, telefoanele legate, mesajele Office, jurnalul volumelor NTFS (cât a stat montat un stick, spațiul lui liber, numărătoarea ștergerilor), jurnalul Partition/Diagnostic (discurile și stickurile conectate), jurnalul tipăririlor, jurnalul de modificări al discului, Coșul de reciclare și istoricul comenzilor PowerShell al fiecărui cont.
 - Un jurnal exportat ca CSV din Vizualizatorul de evenimente este citit de pagina „Jurnale Windows (EVTX)”, cu „Încarcă jurnale Windows”, nu de investigație. Pentru un caz aduceți jurnalul ca `.evtx`; raportul numește fișierele care nu au fost citite.
 - Semnele de trafic suspect au praguri fixe. Un program care ia legătura cu serverul lui la intervale neregulate („beacon”) sau o scanare lentă a rețelei pot trece neobservate.
 - La explicațiile date de un model AI (numai în Continent) se verifică valorile citate, nu și sensul frazelor.

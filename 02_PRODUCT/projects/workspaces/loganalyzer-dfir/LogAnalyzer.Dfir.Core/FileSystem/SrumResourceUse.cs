@@ -20,8 +20,6 @@ public sealed class SrumResourceUse
     public const string EventSource = "SRUM resurse";
     public const string Provider = "SRUM Application Resource Usage";
     public const string Table = "{D10CA2FE-6FCF-4F6D-848E-B2E99266FA89}";
-    /// <summary>SRUM exists since Windows 8; an earlier date is not a time of these counters.</summary>
-    public const int MinYear = 2012;
     /// <summary>Most (program, account, day) groups that get a row. A station keeps 30 to 60 days with a few hundred programs a day.</summary>
     public const int MaxGroups = 50_000;
     private const int MaxPathChars = 1024, MaxNameChars = 256, MaxAccountChars = 200;
@@ -50,17 +48,17 @@ public sealed class SrumResourceUse
     private readonly Dictionary<Key, Sum> _days = [];
     private readonly Sum _others = new();
     private readonly int _maxGroups;
-    private readonly double _from, _to;
-    private long _badTimes, _badCounters;
+    private readonly SrumDates _dates;
+    private long _badCounters;
     private bool _anyBytes;
 
-    public SrumResourceUse() : this(MaxGroups, DateTime.UtcNow) { }
+    /// <param name="collectedUtc">When the database was collected: no row can be of a later day (<see cref="SrumDates"/>).</param>
+    public SrumResourceUse(DateTimeOffset collectedUtc = default) : this(MaxGroups, collectedUtc) { }
 
-    internal SrumResourceUse(int maxGroups, DateTime nowUtc)
+    internal SrumResourceUse(int maxGroups, DateTimeOffset collectedUtc)
     {
         _maxGroups = maxGroups;
-        _from = new DateTime(MinYear, 1, 1).ToOADate();
-        _to = (nowUtc + RemoteToolLogText.FutureTolerance).ToOADate();
+        _dates = new SrumDates(collectedUtc);
     }
 
     /// <summary>Records given to <see cref="Add"/>, with a usable time or not.</summary>
@@ -78,10 +76,8 @@ public sealed class SrumResourceUse
     public void Add(Hour h)
     {
         Records++;
-        // the comparison is false for NaN, and no other value reaches the conversion
-        if (h.OleTime is not double ole || !(ole >= _from && ole <= _to)) { _badTimes++; return; }
-        var at = DateTime.SpecifyKind(DateTime.FromOADate(ole), DateTimeKind.Utc);
-        var key = new Key(h.AppId, h.UserId, DateOnly.FromDateTime(at).DayNumber);
+        if (_dates.Of(h.OleTime) is not { } at) return;
+        var key = new Key(h.AppId, h.UserId, SrumDates.DayOf(at).DayNumber);
         if (!_days.TryGetValue(key, out var g))
         {
             if (_days.Count < _maxGroups) _days.Add(key, g = new Sum());
@@ -122,7 +118,7 @@ public sealed class SrumResourceUse
             sink.Add(Row(item, key, g, program, key.User is int user ? RemoteToolLogText.Sane(Names.GetValueOrDefault(user, ""), MaxAccountChars) : ""));
             result.Records++;
         }
-        result.MalformedRecords += (int)Math.Min(_badTimes, int.MaxValue - result.MalformedRecords);
+        result.MalformedRecords += (int)Math.Min(_dates.Refused, int.MaxValue - result.MalformedRecords);
         AddGaps(result);
     }
 
@@ -130,19 +126,18 @@ public sealed class SrumResourceUse
     {
         var at = g.FirstWorked ?? g.First;
         int hours = BitOperations.PopCount(g.Hours);
-        string day = Day(g.First);
         var who = (program.Name.Length > 0 ? "programul " + program.Name : Unnamed("un program", key.App)) + ", " + (account.Length > 0 ? "contul " + account : Unnamed("un cont", key.User));
         return new TimelineEvent
         {
             Time = Timestamp.FromUtc(at, at.ToString("o"), "SRUM OLE date (interval end)"), TimeSemantics = g.FirstWorked is null ? SeenTime : WorkedTime,
-            TimeUncertainty = "Rândul adună o zi (UTC): programul a lucrat undeva în orele numărate.",
+            TimeUncertainty = "Rândul adună orele începute într-o zi (UTC): programul a lucrat undeva în orele numărate.",
             Source = EventSource, EvidenceId = item.EvidenceId, Provider = Provider, User = account, Process = program.Name, Path = program.Path,
-            Summary = $"SRUM: {who}: prezent {(hours == 1 ? "într-o oră a" : $"în {RoText.Count(hours, "oră", "ore")} ale")} zilei {day} (UTC){(g.FirstWorked is not null ? "" : g.MoreCycles ? ", timp de procesor necunoscut" : ", fără timp de procesor")}; {Volumes(g)} (contoarele Windows pe oră, nu momentul rulării)",
+            Summary = $"SRUM: {who}: prezent {(hours == 1 ? "într-o oră" : $"în {RoText.Count(hours, "oră", "ore")}")}, {Between(g)} (UTC){(g.FirstWorked is not null ? "" : g.MoreCycles ? ", timp de procesor necunoscut" : ", fără timp de procesor")}; {Volumes(g)} (contoarele Windows pe oră, nu momentul rulării)",
             TemporalType = TemporalType.Historical, Classification = Classification.Direct, Confidence = Confidence.Medium,
             Locator = $"{Table}/AppId={Id(key.App)}/UserId={Id(key.User)}/ts={g.First:o}",
             Fields =
             {
-                ["AppId"] = Id(key.App), ["UserId"] = Id(key.User), ["Day"] = day, ["Hours"] = Text(hours), ["Records"] = Text(g.Records), ["FirstHourUtc"] = Utc(g.First), ["LastHourUtc"] = Utc(g.Last),
+                ["AppId"] = Id(key.App), ["UserId"] = Id(key.User), ["Day"] = DateOnly.FromDayNumber(key.Day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["Hours"] = Text(hours), ["Records"] = Text(g.Records), ["FirstHourUtc"] = Utc(g.First), ["LastHourUtc"] = Utc(g.Last),
                 ["ForegroundBytesRead"] = Text(g.ForegroundRead), ["ForegroundBytesWritten"] = Text(g.ForegroundWritten),
                 ["BackgroundBytesRead"] = Text(g.BackgroundRead), ["BackgroundBytesWritten"] = Text(g.BackgroundWritten),
                 ["ForegroundCycleTime"] = Text(g.ForegroundCycles), ["BackgroundCycleTime"] = Text(g.BackgroundCycles),
@@ -174,6 +169,13 @@ public sealed class SrumResourceUse
     private static string Id(int? index) => index is int i ? i.ToString(CultureInfo.InvariantCulture) : "";
     private static string Text(long n) => n.ToString(CultureInfo.InvariantCulture);
     private static string Day(DateTime utc) => utc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    /// <summary>From the start of the first hour to the end of the last one: all that was counted is inside, also when the last hour ended after midnight.</summary>
+    private static string Between(Sum g)
+    {
+        DateTime from = SrumDates.Began(g.First), to = g.Last;
+        return $"între {Minute(from)} și {(from.Date == to.Date ? to.ToString("HH:mm", CultureInfo.InvariantCulture) : Minute(to))}";
+    }
+    private static string Minute(DateTime utc) => utc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
     private static string Utc(DateTime utc) => utc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
     /// <summary>
@@ -205,9 +207,9 @@ public sealed class SrumResourceUse
                     : $"tabela {Provider} {Table} a fost citită numai în parte ({RoText.Count(Records, "înregistrare", "înregistrări")}): {Error}",
                 Records == 0 ? Lost : "Zilele și programele din partea necitită lipsesc, iar volumele celorlalte pot fi mai mici decât cele reale", Alternative, "Posibil");
         else if (Records == 0) Gap($"tabela {Provider} {Table} există, dar nu are nicio înregistrare", Lost, Alternative, "Nu");
-        if (_badTimes > 0)
-            Gap($"{RoText.Count(_badTimes, "înregistrare are", "înregistrări au")} o oră care nu poate fi reală (lipsă, în afara calendarului, dinaintea anului {MinYear} sau din viitor) și nu {(_badTimes == 1 ? "a fost numărată" : "au fost numărate")}",
-                "Orele și volumele acelor înregistrări lipsesc din totalurile pe zi", Alternative, "Nu");
+        if (_dates.Refused > 0)
+            Gap($"{RoText.Count(_dates.Refused, "înregistrare are", "înregistrări au")} o oră care nu poate fi reală și nu {(_dates.Refused == 1 ? "a fost numărată" : "au fost numărate")}: {_dates.Kinds}",
+                "Orele și volumele acelor înregistrări lipsesc din totalurile pe zi; dacă ceasul stației a fost greșit, ele pot fi reale, dar din altă zi", "Fișierul SRUDB.dat din caz, citit cu alt instrument; " + Alternative, "Posibil");
         if (_badCounters > 0)
             Gap($"{RoText.Count(_badCounters, "contor este negativ sau lipsește", "contoare sunt negative sau lipsesc")} din înregistrări și nu {(_badCounters == 1 ? "a fost adunat" : "au fost adunate")}",
                 "La programele lor volumul real poate fi mai mare decât cel scris în cronologie", "O copie SRUDB.dat dintr-o copie de umbră din aceeași perioadă", "Posibil");

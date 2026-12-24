@@ -263,7 +263,7 @@ public static partial class Wp14Rules
     private static void UploadOutliers(Ctx c, List<Finding> o)
     {
         var l = c.Data.Channels;
-        var rows = c.Events.Where(e => e.Source == "SRUM" && T(e) is not null).Select(e => (E: e, App: e.Path, Day: DateOnly.FromDateTime(T(e)!.Value.UtcDateTime), Sent: long.TryParse(F(e, "BytesSent"), out var b) ? b : 0)).ToList();
+        var rows = c.Events.Where(e => e.Source == "SRUM" && T(e) is not null).Select(e => (E: e, App: e.Path, Day: SrumDates.DayOf(T(e)!.Value.UtcDateTime), Sent: long.TryParse(F(e, "BytesSent"), out var b) ? b : 0)).ToList();
         if (rows.Count == 0) return;
         var found = new List<(string App, DateOnly Day, long Bytes, double Median, int Days, List<TimelineEvent> Events)>();
         foreach (var app in rows.GroupBy(r => r.App, StringComparer.OrdinalIgnoreCase))
@@ -290,7 +290,7 @@ public static partial class Wp14Rules
             o.Add(Chan(c, "AIRGAP-UPLOAD-OUTLIER", $"{exe}: {LogAnalyzer.Dfir.Language.RoText.Number(x.Bytes / 1_000_000.0, "0.#")} MB trimiși într-o zi ({x.Day:yyyy-MM-dd})", Sev(c, Severity.Medium), "NETWORK INTERFACE", "SRUM Network Data Usage",
                 $"{LogAnalyzer.Dfir.Language.RoText.Number(x.Bytes / 1_000_000.0, "0.#")} MB trimiși de {exe} în ziua {x.Day:yyyy-MM-dd}", times.Count > 0 ? times[0] : null, times.Count > 0 ? times[^1] : null, WhoOf(x.Events), $"aplicația {exe}", "trimitere de date din stație către o rețea (SRUM nu arată destinația)", "necunoscută: SRUM nu păstrează adresele",
                 $"{exe} a trimis {LogAnalyzer.Dfir.Language.RoText.Count(x.Bytes, "octet", "octeți")} ({LogAnalyzer.Dfir.Language.RoText.Number(x.Bytes / 1_000_000.0, "0.#")} MB) în ziua {x.Day:yyyy-MM-dd} (UTC), peste pragul de {LogAnalyzer.Dfir.Language.RoText.Number(l.SrumUploadBytesPerDay / 1_000_000.0, "0.#")} MB pe zi; {hist}. " +
-                "SRUM numără octeții pe aplicație și pe interval de aproximativ o oră, pe toate interfețele (inclusiv rețeaua locală și bucla locală); nu arată destinația, protocolul sau conținutul.",
+                "SRUM numără octeții pe aplicație și pe interval de aproximativ o oră, pe toate interfețele (inclusiv rețeaua locală și bucla locală); un interval este socotit în ziua în care a început. SRUM nu arată destinația, protocolul sau conținutul.",
                 "Octeții trimiși de o aplicație într-o zi, din SRUM, peste pragul din fișierul de date și peste mediana zilelor aceleiași aplicații înmulțită cu factorul din fișierul de date.",
                 ["Actualizări Windows, antivirus sau copii de siguranță trimit volume mari legitim, mai ales în prima zi după o instalare.", "Sincronizarea unui folder cu un server aprobat din zona stației produce același volum.", "Volumul poate fi trafic pe o rețea locală aprobată, nu un trafic către exterior."],
                 x.Events.OrderByDescending(e => long.TryParse(F(e, "BytesSent"), out var b) ? b : 0).Take(10).Select(e => Ref(e, $"SRUM {F(e, "BytesSent")} octeți trimiși")).ToList(), x.Events.Take(5).Select(e => $"{e.Source} {e.Locator}".Trim()).ToList(), "", SemanticType.Observation));
