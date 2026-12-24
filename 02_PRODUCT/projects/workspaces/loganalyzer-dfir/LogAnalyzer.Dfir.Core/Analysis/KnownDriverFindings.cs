@@ -7,9 +7,11 @@ using LogAnalyzer.Dfir.Model;
 namespace LogAnalyzer.Dfir.Analysis;
 
 /// <summary>
-/// DRIVER-KNOWN-VULNERABLE (Medium) and DRIVER-KNOWN-MALICIOUS (High): a driver whose fingerprint, as the case already has it (the driver inventory of Amcache, Sysmon 6 and any other
-/// row or file with a SHA-1 or SHA-256), is in the public list <see cref="KnownDrivers"/>. One lookup for each fingerprint and one finding for each driver file of a station, whatever
+/// DRIVER-KNOWN-MALICIOUS (High), DRIVER-KNOWN-VULNERABLE and DRIVER-KNOWN-DUAL-USE (Medium): a driver whose fingerprint, as the case already has it (the driver inventory of Amcache, Sysmon 6 and
+/// any other row or file with a SHA-1 or SHA-256), is in the public list <see cref="KnownDrivers"/>. One lookup for each fingerprint and one finding for each driver file of a station, whatever
 /// the number of traces. The fingerprint says which file it is; it never says that the weakness was used. A driver without a fingerprint is not compared: the limits of the rule say so.
+/// Dual use is the driver of an honest program that attackers use too (WinDivert, GMER). It is Medium, as a vulnerable one: which file it is is certain and somebody must say who put it there,
+/// because it can stop the antivirus or its connection; alone it accuses nobody, so it is never High.
 /// </summary>
 public static class KnownDriverFindings
 {
@@ -73,7 +75,7 @@ public static class KnownDriverFindings
         // a trace that does not name its station belongs to the only one there is; with several it stays apart
         var only = stations.Count == 1 ? stations.First() : "";
         var drivers = traces.GroupBy(t => (t.Driver, Station: (t.Host.Length > 0 ? Station(t.Host) : only).ToLowerInvariant()))
-            .OrderByDescending(g => g.Key.Driver.Malicious).ThenBy(g => g.Key.Driver.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Key.Driver.Kind == KnownDriverKind.Malicious).ThenBy(g => g.Key.Driver.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(g => g.Key.Driver.Sha256 + g.Key.Driver.Sha1, StringComparer.Ordinal).ThenBy(g => g.Key.Station, StringComparer.Ordinal).ToList();
         foreach (var g in drivers.Take(MaxFindings)) res.Findings.Add(Make(g.Key.Driver, [.. g], list, host, nextId()));
         if (drivers.Count > MaxFindings)
@@ -91,8 +93,9 @@ public static class KnownDriverFindings
         DateTimeOffset? first = loads.Min(s => s.At), until = loads.Max(s => s.At);
         var path = Clean(cited.Select(s => s.Path).FirstOrDefault(p => p.Length > 0) ?? "");
         var name = PlainPhrases.Leaf(path) is { Length: > 0 } leaf ? leaf : d.Name.Length > 0 ? d.Name : "fără nume";
-        var known = d.Malicious ? "rău intenționat" : "vulnerabil";
-        var from = $"lista LOLDrivers din {list.DateText}";
+        var known = d.Kind switch { KnownDriverKind.Malicious => "cunoscut ca rău intenționat", KnownDriverKind.Legitimate => "legitim, folosit și de atacatori", _ => "cunoscut ca vulnerabil" };
+        var (does, abused) = d.Kind == KnownDriverKind.Legitimate ? Purpose(d.Name) : ("", "");
+        var from = $"{(does.Length > 0 ? does + "; " : "")}lista LOLDrivers din {list.DateText}";
         var where = new List<string>();
         if (loads.Count > 0) where.Add($"Windows l-a încărcat {(loads.Count > 1 ? "de " : "")}{RoText.Times(loads.Count)} ({CaseClock.Span(first, until)}; Sysmon 6)");
         if (seen.Find(s => s.How == Seen.Inventory) is { } kept) where.Add($"este în inventarul de {kept.Kind} al Windows (Amcache), într-o intrare scrisă la {CaseClock.At(kept.At)}");
@@ -102,25 +105,51 @@ public static class KnownDriverFindings
             where.Add($"amprenta lui apare în {PlainPhrases.List(others, 3, ("sursă", "surse"))}");
         return new Finding
         {
-            FindingId = id, RuleId = d.Malicious ? "DRIVER-KNOWN-MALICIOUS" : "DRIVER-KNOWN-VULNERABLE", Title = $"Driver cunoscut ca {known}: {name}",
-            Severity = d.Malicious ? Severity.High : Severity.Medium, Category = "Privilege Escalation", MitreTechniqueId = d.Malicious ? "" : "T1068",
+            FindingId = id, RuleId = d.Kind switch { KnownDriverKind.Malicious => "DRIVER-KNOWN-MALICIOUS", KnownDriverKind.Legitimate => "DRIVER-KNOWN-DUAL-USE", _ => "DRIVER-KNOWN-VULNERABLE" },
+            Title = $"Driver {known}: {name}", Severity = d.Kind == KnownDriverKind.Malicious ? Severity.High : Severity.Medium,
+            Category = d.Kind == KnownDriverKind.Legitimate ? "Execution" : "Privilege Escalation", MitreTechniqueId = d.Kind == KnownDriverKind.Vulnerable ? "T1068" : "",
             Classification = Classification.Direct, Confidence = Confidence.High, SemanticType = loads.Count > 0 ? SemanticType.Observation : SemanticType.Presence,
             Host = seen.Select(s => s.Host).FirstOrDefault(h => h.Length > 0) ?? host, File = path, FirstSeenUtc = first, LastSeenUtc = until,
-            PlainWhat = loads.Count > 0 ? $"Windows a încărcat driverul {PlainPhrases.Q(name)}, care are amprenta unuia cunoscut ca {known} ({from})"
-                                        : $"Driverul {PlainPhrases.Q(name)} are amprenta unuia cunoscut ca {known} ({from}); urmele din caz nu arată că a fost încărcat",
+            PlainWhat = loads.Count > 0 ? $"Windows a încărcat driverul {PlainPhrases.Q(name)}, care are amprenta unuia {known} ({from})"
+                                        : $"Driverul {PlainPhrases.Q(name)} are amprenta unuia {known} ({from}); urmele din caz nu arată că a fost încărcat",
             Description = $"Amprenta {(cited[0].Print.Length == 64 ? "SHA-256" : "SHA-1")} {cited[0].Print}{(path.Length > 0 ? $" a fișierului {path}" : "")} este în lista publică LOLDrivers din {list.DateText} (versiunea {list.Commit[..12]}), " +
-                          $"la driverele {(d.Malicious ? "rău intenționate" : "vulnerabile")}, {(d.Name.Length > 0 ? $"cu numele {PlainPhrases.Q(d.Name)}" : "fără nume")}. {RoText.Capitalize(string.Join("; ", where))}. " +
-                          (d.Malicious ? "Un astfel de driver nu este un produs cu o greșeală, ci unul folosit de atacatori: rulează cu cele mai mari drepturi și poate opri antivirusul sau ascunde programe. "
-                                       : "Un driver vulnerabil este de obicei un produs legitim cu o greșeală, lăsat adesea de un program al producătorului calculatorului sau rămas dintr-o versiune neactualizată; cine are deja drepturi de administrator se poate folosi de greșeală ca să oprească antivirusul. ") +
+                          $"la driverele {(d.ListedAs == KnownDriverKind.Malicious ? "rău intenționate" : "vulnerabile")}, {(d.Name.Length > 0 ? $"cu numele {PlainPhrases.Q(d.Name)}" : "fără nume")}. {RoText.Capitalize(string.Join("; ", where))}. " +
+                          (d.Kind == d.ListedAs ? "" : d.Kind switch
+                          {
+                              KnownDriverKind.Malicious => "Descrierea din listă arată însă un fișier rău intenționat sau adus de uneltele unor atacatori; aici este socotit după descriere. ",
+                              KnownDriverKind.Vulnerable => "Descrierea din listă arată însă o greșeală a driverului, nu o folosire de către atacatori; aici este socotit după descriere. ",
+                              _ => $"Descrierea din listă arată însă un driver legitim{(does.Length > 0 ? ", al unui program care " + does : "")}; aici este socotit după descriere. ",
+                          }) +
+                          d.Kind switch
+                          {
+                              KnownDriverKind.Malicious => "Un driver rău intenționat este de regulă un fișier folosit la atacuri sau făcut ca să ascundă programe ori să oprească antivirusul, nu un produs cu o greșeală; rulează cu cele mai mari drepturi pe calculator. " +
+                                  "Numele lui poate fi al unui produs cunoscut, copiat de atacatori: contează amprenta, nu numele. ",
+                              KnownDriverKind.Vulnerable => "Un driver vulnerabil este de obicei un produs legitim cu o greșeală, lăsat adesea de un program al producătorului calculatorului sau rămas dintr-o versiune neactualizată; " +
+                                  "de greșeală se poate folosi cine are deja drepturi de administrator, iar la unele drivere și un cont obișnuit, de exemplu ca să oprească antivirusul. " +
+                                  "Dacă fișierul este o componentă Windows, greșeala se repară prin instalarea actualizărilor Windows, nu prin dezinstalare; pe o stație izolată, administratorul le instalează de pe un suport aprobat. ",
+                              _ => $"Un astfel de driver nu arată singur nimic rău, dar îl folosesc și atacatorii{(abused.Length > 0 ? ", " + abused : "")}. Contează cine l-a pus pe stație și cu ce program. ",
+                          } +
                           (d.Verified ? "" : "Chiar autorii listei notează că intrarea nu este verificată. ") +
                           "De verificat: potrivirea arată care este fișierul, nu că a fost folosit la un atac și nici cine l-a pus pe stație.",
             ClassificationReason = "Potrivire exactă de amprentă cu lista publică LOLDrivers din program.",
             SupportingEvidence = cited.GroupBy(s => s.How).Select(g => g.First()).Concat(cited).Distinct().Take(MaxRefs).Select(s => s.Ref()).ToList(),
-            AlternativeExplanations = d.Malicious
-                ? ["O copie păstrată pentru analiză sau între probele altui caz.", "O intrare greșită a listei publice."]
-                : ["Driver pus de un program legitim: actualizarea BIOS, reglarea plăcii video sau a ventilatoarelor, un antivirus, un joc, o unealtă de administrare.", "O componentă Windows sau a producătorului rămasă neactualizată."],
+            AlternativeExplanations = d.Kind switch
+            {
+                KnownDriverKind.Malicious => ["O copie păstrată pentru analiză sau între probele altui caz.", "Un test de securitate aprobat, care a folosit o astfel de unealtă.", "O intrare greșită a listei publice."],
+                KnownDriverKind.Legitimate => ["Programul de care ține driverul, folosit cu aprobare de un tehnician sau de organizație.", "Un alt program legitim, livrat cu același driver."],
+                _ => ["Driver pus de un program legitim: actualizarea BIOS, reglarea plăcii video sau a ventilatoarelor, un antivirus, un joc, o unealtă de administrare.", "O componentă Windows sau a producătorului rămasă neactualizată."],
+            },
         };
     }
+
+    /// <summary>What the honest program of a driver does and what attackers use it for, by the name the list gives the driver, from the list's own entries; "" for one that this version does not know.</summary>
+    private static (string Does, string Abused) Purpose(string name) => name.ToLowerInvariant() switch
+    {
+        "windivert.sys" => ("captează și filtrează traficul de rețea", "ca să taie legătura antivirusului cu rețeaua"),
+        "gmer64.sys" => ("caută programe ascunse (rootkit)", "ca să oprească antivirusul"),
+        "tm_filter.sys" or "tmfsdrv2.sys" => ("înregistrează tastele apăsate și ecranul, pentru supravegherea calculatorului", "ca să supravegheze pe ascuns"),
+        _ => ("", ""),
+    };
 
     private static readonly string[] Single = ["SHA256", "SHA1"], Several = ["Hashes", "Hash"];
 

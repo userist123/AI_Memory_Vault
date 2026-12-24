@@ -28,7 +28,8 @@ public sealed class KnownDriversTests(ITestOutputHelper output) : IDisposable
     public void Dispose() => DemoFixture.Delete(_dir);
 
     private static string List(string vulnerable = "", string malicious = "", string vulnerableUnverified = "", string commit = Commit, string date = "2026-12-18") =>
-        "{\"commit\":\"" + commit + "\",\"date\":\"" + date + "\",\"vulnerable\":{" + vulnerable + "},\"vulnerableUnverified\":{" + vulnerableUnverified + "},\"malicious\":{" + malicious + "},\"maliciousUnverified\":{}}";
+        "{\"commit\":\"" + commit + "\",\"date\":\"" + date + "\",\"vulnerable\":{" + vulnerable + "},\"vulnerableUnverified\":{" + vulnerableUnverified + "},\"malicious\":{" + malicious + "},\"maliciousUnverified\":{}," +
+        "\"vulnerableDescribedMalicious\":{},\"vulnerableDescribedLegitimate\":{},\"maliciousDescribedVulnerable\":{},\"maliciousDescribedLegitimate\":{}}";
     private static string Row(string name, params string[] prints) => $"{JsonSerializer.Serialize(name)}:{JsonSerializer.Serialize(prints)}";
     private static readonly Func<KnownDrivers> Small = () => KnownDrivers.Parse(List(Row("hole.sys", $"{A1} {A2}"), Row("bad.sys", $"{B1} {B2}"), Row("odd.sys", new string('e', 40))));
 
@@ -67,9 +68,9 @@ public sealed class KnownDriversTests(ITestOutputHelper output) : IDisposable
         Assert.True(packed.Length < 400 * 1024, $"{packed.Length}");
         Assert.Equal("18 decembrie 2026", list.DateText);
         var driver = list.Find("022f7aa4d0f04d594588ae9fa65c90bcc4bda833")!;
-        Assert.Equal(("RTCore64.sys", false, true), (driver.Name, driver.Malicious, driver.Verified));
+        Assert.Equal(("RTCore64.sys", KnownDriverKind.Vulnerable, KnownDriverKind.Vulnerable, true), (driver.Name, driver.Kind, driver.ListedAs, driver.Verified));
         Assert.Same(driver, list.Find("D21ABA58222930CB75946A0FB72B4ADC96DE583D3F7D8DC13829B804EB877257"));
-        Assert.True(list.Find("a3ed5cbfbc17b58243289f3cf575bf04be49591d")!.Malicious);
+        Assert.Equal(KnownDriverKind.Malicious, list.Find("a3ed5cbfbc17b58243289f3cf575bf04be49591d")!.Kind);
         Assert.Null(list.Find(A1));
         Assert.Null(list.Find(""));
         Assert.Contains("\"commit\":\"" + list.Commit, json.Replace(" ", "").Replace("\n", ""));
@@ -172,9 +173,103 @@ public sealed class KnownDriversTests(ITestOutputHelper output) : IDisposable
         var bad = r.Findings[0];
         Assert.Equal((Severity.High, "", "Driver cunoscut ca rău intenționat: x.sys"), (bad.Severity, bad.MitreTechniqueId, bad.Title));
         Assert.Contains("cu numele „bad.sys”", bad.Description);
-        Assert.Contains("nu este un produs cu o greșeală", bad.Description);
+        Assert.Contains("nu un produs cu o greșeală", bad.Description);
         Assert.Contains("produs legitim cu o greșeală", r.Findings[1].Description);
         output.WriteLine(bad.Description);
+    }
+
+    // ------------------------------------------------------------------ the kind of a driver (review R28)
+
+    /// <summary>The shipped list, one file of each corrected entry: the project files them under one category, its own description says something else.</summary>
+    [Theory]
+    [InlineData("8da085332782708d8767bcace5327a6ec7283c17cfb85e40b03cd2323a90ddc2", "WinDivert.sys", "captează și filtrează traficul de rețea")]   // WinDivert 2.2, 64-bit, two builds, and 32-bit
+    [InlineData("2f43f4251be4d72dd56c91bf6cce475d379eb9ba6c4dda2be3022ea633d5e807", "WinDivert.sys", "captează și filtrează traficul de rețea")]
+    [InlineData("8248306bcc5fae20fd4f3d5c44f962c85cddbe020b34a1799350ce2034154b7d", "WinDivert.sys", "captează și filtrează traficul de rețea")]
+    [InlineData("18c909a2b8c5e16821d6ef908f56881aa0ecceeaccb5fa1e54995935fcfd12f7", "gmer64.sys", "caută programe ascunse (rootkit)")]
+    [InlineData("0052aa88e42055a2eed5ddd17c3499c692360155e5e031a211edfcef577acce3", "gmer64.sys", "caută programe ascunse (rootkit)")]
+    [InlineData("e9fda504c9bdbe785c55a279ebb27e31783155570ab0c242e1de5bf79fbca6ed", "tm_filter.sys", "înregistrează tastele apăsate și ecranul, pentru supravegherea calculatorului")]
+    [InlineData("2cea1a8d5d23a5ed2c2ac2a0c7c0d95da516aa355224cc707f86de8ade5880ef", "tmfsdrv2.sys", "înregistrează tastele apăsate și ecranul, pentru supravegherea calculatorului")]
+    public void The_driver_of_an_honest_program_is_never_told_as_that_of_an_attacker(string sha256, string name, string does)
+    {
+        var f = Assert.Single(Evaluate([Loaded(@"C:\ProgramData\Kit\" + name, "SHA256=" + sha256)], list: () => KnownDrivers.Parse(ShippedData.ReadEmbedded(KnownDrivers.FileName))).Findings);
+        output.WriteLine(f.PlainWhat);
+        output.WriteLine(f.Description);
+        Assert.Equal(("DRIVER-KNOWN-DUAL-USE", Severity.Medium, "", "Driver legitim, folosit și de atacatori: " + name), (f.RuleId, f.Severity, f.MitreTechniqueId, f.Title));
+        Assert.Equal($"Windows a încărcat driverul „{name}”, care are amprenta unuia legitim, folosit și de atacatori ({does}; lista LOLDrivers din 18 decembrie 2026)", f.PlainWhat);
+        Assert.Contains("Descrierea din listă arată însă un driver legitim, al unui program care " + does, f.Description);
+        Assert.Contains("Contează cine l-a pus pe stație și cu ce program.", f.Description);
+        foreach (var text in new List<string>([f.Title, f.PlainWhat, f.Description, .. f.AlternativeExplanations]))
+        {
+            Assert.DoesNotContain("cu o greșeală", text);
+            Assert.DoesNotContain("cunoscut ca rău intenționat", text);
+        }
+    }
+
+    [Theory]
+    [InlineData("1e42c8cb410a7ed653cfe62bbd8cf191f31a47337fe1ffcc35232d03f2da05ef")]   // ABYSSWORKER (Medusa ransomware), six files
+    [InlineData("6a2a0f9c56ee9bf7b62e1d4e1929d13046cd78a93d8c607fe4728cc5b1e8d050")]
+    [InlineData("c619a7fbb27940428b80129e0fa2d976fce52f93ab37667d2ca01330c6c561a5")]
+    [InlineData("d51d00127ddd4551fb1eafe14255715014944ad4c60eabb9e568c3ff98ff4a2e")]
+    [InlineData("b2ff9ef50ae037bb003d7157ea8da008a48f715a78c644b5f027b070bf5eb049")]
+    [InlineData("c5400ae731464079590aad494bcf2e0799bb4281ea49baa9580ab2f1ee207861")]
+    [InlineData("05f8f514d1367aca856564af5443a75f47d22a30ce63f0b024a41e6b9553a527")]   // the EDR killers described by Sophos
+    [InlineData("efb642ad3fab4a2e6cb4de829b60e04dd0d9ae7c2b4cf544de28c38f978b4136")]
+    [InlineData("927e3aef03a8355d236230cace376b3023480a40c5ac08453c07dab343dd1f11")]
+    [InlineData("274340f7185a0cc047d82ecfb2cce5bd18764ee558b5227894565c2f9fe9f6ab")]
+    [InlineData("0ae8d1dd56a8a000ced74a627052933d2e9bff31d251de185b3c0c5fc94a44db")]   // Chaos-Rootkit
+    [InlineData("bdc73f752c1353d41e877d8bf42a1c53f0bba7d6f52348aaef60e06f4d3087d0")]
+    [InlineData("b2247e68386c1bdfd48687105c3728ebbad672daffa91b57845b4e49693ffd71")]   // DcProtect, „a set of rootkits”
+    [InlineData("70c9f9e8dcbba700e0fc20e6ae9b4c5df98326cf212ac8794fc8ee9a46e948c4")]   // dropped by the tools of Black Basta
+    public void A_driver_whose_own_description_says_malware_is_never_told_as_a_product_with_a_fault(string sha256)
+    {
+        var f = Assert.Single(Evaluate([Loaded(@"C:\ProgramData\Kit\a.sys", "SHA256=" + sha256)], list: () => KnownDrivers.Parse(ShippedData.ReadEmbedded(KnownDrivers.FileName))).Findings);
+        output.WriteLine(f.Description);
+        Assert.Equal(("DRIVER-KNOWN-MALICIOUS", Severity.High), (f.RuleId, f.Severity));
+        Assert.Contains(", la driverele vulnerabile, ", f.Description);   // where the list keeps it: who opens the list finds it there
+        Assert.Contains("Descrierea din listă arată însă un fișier rău intenționat sau adus de uneltele unor atacatori; aici este socotit după descriere.", f.Description);
+        Assert.Contains("Numele lui poate fi al unui produs cunoscut, copiat de atacatori: contează amprenta, nu numele.", f.Description);
+        Assert.DoesNotContain("de obicei un produs legitim", f.Description);
+    }
+
+    [Fact]
+    public void A_driver_of_a_game_with_a_hole_is_vulnerable_and_the_text_says_where_the_list_keeps_it()
+    {
+        var f = Assert.Single(Evaluate([Loaded(@"C:\ProgramData\Kit\wfshbr64.sys", "SHA256=b8807e365be2813b7eccd2e4c49afb0d1e131086715638b7a6307cd7d7e9556c")], list: () => KnownDrivers.Parse(ShippedData.ReadEmbedded(KnownDrivers.FileName))).Findings);
+        Assert.Equal(("DRIVER-KNOWN-VULNERABLE", Severity.Medium), (f.RuleId, f.Severity));
+        Assert.Contains(", la driverele rău intenționate, ", f.Description);
+        Assert.Contains("Descrierea din listă arată însă o greșeală a driverului, nu o folosire de către atacatori; aici este socotit după descriere.", f.Description);
+    }
+
+    [Fact]
+    public void The_text_of_a_vulnerable_driver_says_who_can_use_the_fault_and_how_a_file_of_Windows_is_repaired()
+    {
+        // afd.sys of Windows 11 22H2, as Windows installs it: nobody can uninstall it
+        var f = Assert.Single(Evaluate([Loaded(@"C:\Windows\System32\drivers\afd.sys", "SHA256=ebf6be42d39fd5d9361afa43479f883ff8eba97d72f313ece289f78cb51c22f2")], list: () => KnownDrivers.Parse(ShippedData.ReadEmbedded(KnownDrivers.FileName))).Findings);
+        Assert.Contains("se poate folosi cine are deja drepturi de administrator, iar la unele drivere și un cont obișnuit", f.Description);
+        Assert.Contains("Dacă fișierul este o componentă Windows, greșeala se repară prin instalarea actualizărilor Windows, nu prin dezinstalare; pe o stație izolată, administratorul le instalează de pe un suport aprobat.", f.Description);
+        var rule = RuleContracts.All.Single(c => c.RuleId == "DRIVER-KNOWN-VULNERABLE");
+        Assert.Contains("iar la unele drivere și un cont obișnuit", rule.Meaning);
+        // the first step is the one on the first page of the report, the table is for a finding without steps
+        foreach (var action in new[] { rule.NextSteps[0], OwnerActions.ForRule("DRIVER-KNOWN-VULNERABLE")! })
+        {
+            Assert.Contains("componentă Windows", action);
+            Assert.Contains("actualizăril", action);
+            Assert.Contains("suport aprobat", action);
+            Assert.Contains("administrator", action);
+        }
+    }
+
+    [Fact]
+    public void For_a_malicious_driver_the_evidence_is_kept_before_anything_is_changed()
+    {
+        var rule = RuleContracts.All.Single(c => c.RuleId == "DRIVER-KNOWN-MALICIOUS");
+        foreach (var action in new[] { rule.NextSteps[0], OwnerActions.ForRule("DRIVER-KNOWN-MALICIOUS")! })
+        {
+            Assert.StartsWith("Nu ștergeți și nu dezinstalați nimic până când un specialist nu a păstrat o copie a fișierului și cazul", action);
+            Assert.DoesNotMatch("(?<!nu )(?<!Nu )dezinstalați", action);
+        }
+        var bad = Assert.Single(Evaluate([Loaded(@"C:\a\x.sys", "SHA256=" + B2)]).Findings);
+        Assert.Contains("Un test de securitate aprobat", string.Join(" ", bad.AlternativeExplanations));   // almost half of the malicious files are builds of one tool of such tests
     }
 
     [Fact]
@@ -195,7 +290,7 @@ public sealed class KnownDriversTests(ITestOutputHelper output) : IDisposable
         var r = Evaluate([Loaded(@"C:\Windows\System32\drivers\hole.sys", ""), Loaded(@"C:\Windows\System32\drivers\hole.sys", "SHA1=" + new string('f', 40)), Kept(@"c:\windows\hole.sys", ""), Kept(@"c:\windows\hole.sys", "0000" + A1)]);
         Assert.Empty(r.Findings);
         Assert.Empty(r.Gaps);
-        foreach (var id in new[] { "DRIVER-KNOWN-VULNERABLE", "DRIVER-KNOWN-MALICIOUS" })
+        foreach (var id in new[] { "DRIVER-KNOWN-VULNERABLE", "DRIVER-KNOWN-MALICIOUS", "DRIVER-KNOWN-DUAL-USE" })
         {
             var rule = RuleContracts.All.Single(c => c.RuleId == id);
             Assert.Contains(rule.Limitations, l => l.Contains("Se compară numai driverele care au o amprentă în caz") && l.Contains("despre un driver fără amprentă nu se spune nimic"));

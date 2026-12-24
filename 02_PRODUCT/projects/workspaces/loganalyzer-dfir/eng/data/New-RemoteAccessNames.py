@@ -5,9 +5,10 @@
 
 The list is recognised only by the name of a file, so the filter is hard: a tool that is not named is better than an ordinary program named by mistake.
 Kept: a bare file name (no path, no wildcard) that contains the name of its own tool, at least five letters, for a tool that the curated catalogue
-(remote_access_tools.json) does not have and that is not an ordinary program. Everything else is left out and printed with its reason.
+(remote_access_tools.json) does not have and that is not an ordinary program; and the names of the table CHOSEN. Everything else is left out and printed with its reason.
 The entries are untrusted text, read by the strict reader below, never by a YAML library. The same input gives the same bytes.
 """
+import fnmatch
 import json
 import os
 import re
@@ -31,6 +32,55 @@ manageengine manageengineservicedeskplus turbomeeting veyon visualstudiocode vsc
 # file names that ordinary programs have too: a backup program, viewers of video recorders, clients for Remote Desktop
 SHARED = {"iperius.exe", "netviewer.exe", "remoteview.exe", "rdclient.exe", "rdclientinstaller.exe"}
 
+# File names that do not contain the name the list gives their tool (rserver3.exe is Radmin Server), or that the list gives only in a path or with a wildcard. Chosen by a person at the commit named in
+# remote_access_names.json: only programs of remote access, only names that no other program is known to have; a name that others can have (rviewer.exe, remoteconsole.exe, intouch.exe) has no place here.
+# A name that its entry no longer gives stops the script: somebody must read the entry again.
+CHOSEN = {
+    "alpemix.yaml": "alpemixservice.exe",
+    "aweray.yaml": "awesun.exe",
+    "centrastage_(now_datto).yaml": "aemagent.exe cagservice.exe",
+    "comodo_rmm.yaml": "itsmagent.exe",
+    "dameware.yaml": "dwrcs.exe dwrcst.exe",
+    "fixme.yaml": "ticlientcore.exe tiexpertcore.exe",
+    "fleetdeck.yaml": "fleetdeck-agent.exe fleetdeck_agent.exe fleetdeck_agent_svc.exe fleetdeck_commander_launcher.exe fleetdeck_commander_svc.exe fleetdeck_installer.exe",
+    "getscreen.yaml": "getscreen-x86.exe",
+    "gotomypc.yaml": "g2comm.exe g2tray.exe gopcsrv.exe",
+    "goverlan.yaml": "goverrmc.exe govreachclient.exe govsrv.exe",
+    "gxm.yaml": "gxm.agent.exe",
+    "immybot.yaml": "immyagent.exe immyupdater.exe",
+    "itarian.yaml": "comodoremotecontrol.exe",
+    "litemanager.yaml": "lmnoipserver.exe romfusclient.exe romserver.exe",
+    "lunixar.yaml": "lunixarremote.exe lunixarupdater.exe",
+    "netmonitor.yaml": "nmep_agtconfig.exe nmep_ctrlagent.exe nmep_ctrlagentsvc.exe",
+    "netop_remote_control_(impero_connect).yaml": "ngstw32.exe nhostsvc.exe nhstw32.exe nldrw32.exe",
+    "nomachine.yaml": "nxservice.exe nxservice32.exe nxservice64.exe",
+    "parallelsaccess.yaml": "prl_deskctl_agent.exe",
+    "pcanywhere.yaml": "awhost32.exe awrem32.exe winaw32.exe",
+    "pdq_connect.yaml": "pdq-connect-agent.exe",
+    "ping32.yaml": "nsecrts.exe",
+    "pulseway.yaml": "pcmonitorsrv.exe",
+    "radmin.yaml": "rserver3.exe",
+    "rdpwrap.yaml": "rdpconf.exe rdpwinst.exe",
+    "remcos.yaml": "remcos.exe",
+    "rudesktop.yaml": "rudesktop.exe",
+    "setme_pro.yaml": "tinunattendedmodule.exe",
+    "skyfex.yaml": "deskroll.exe deskrollua.exe",
+    "sunlogin.yaml": "orayremoteservice.exe orayremoteshell.exe sunloginclient.exe",
+    "syncro.yaml": "kabuto.service.runner.exe",
+    "trustconnect.yaml": "docconnect.agent.exe",
+    "unisystem.yaml": "unirmm.exe",
+    "xeox.yaml": "xeox-agent_x64.exe xeox-agent_x86.exe xeox_service_windows.exe",
+    "zecurit.yaml": "zecuritagentservice.exe zecuritremotetools.exe",
+}
+# Tools that their own entry does not describe as an honest product, known from attacks, with the words that say so. Words that are gone stop the script.
+ATTACKS = {
+    "light_rmm_agent.yaml": "no legitimate vendor or official distribution source was established",
+    "remote_agent_agent.yaml": "is malicious custom Windows remote-management tooling",
+    "rodexrmm.yaml": "tracks closer to the TrustConnect / fake-RMM-as-a-service pattern",
+    "trustconnect.yaml": "is a commodity Remote Access Trojan distributed as Malware-as-a-Service",
+}
+NOT_TOLD = "numele fișierului nu spune unealta"
+
 
 def letters(text):
     return re.sub(r"[^a-z]", "", text.lower())
@@ -53,7 +103,7 @@ def scalar(text, where):
 
 
 def read(path):
-    """(name of the tool, the file names and paths it gives for its programs)."""
+    """(name of the tool, the file names and paths it gives for its programs, its whole text on one line)."""
     if os.path.getsize(path) > MAX_FILE:
         raise SystemExit(f"{path}: prea mare")
     with open(path, encoding="utf-8", errors="strict", newline=None) as f:
@@ -83,7 +133,7 @@ def read(path):
             files.append(scalar(line.lstrip()[2:], where))
     if not name:
         raise SystemExit(f"{path}: fără nume")
-    return name, files
+    return name, files, " ".join(" ".join(lines).split())
 
 
 def names_of(tool):
@@ -115,8 +165,14 @@ def reason(file, tool, curated_files, curated_words):
     if {squeezed(tool), *names_of(tool)} & ORDINARY:
         return "program obișnuit sau cu alt rost"
     if not any(len(letters(n)) >= 5 and n in squeezed(base) for n in names_of(tool)):
-        return "numele fișierului nu spune unealta"
+        return NOT_TOLD
     return ""
+
+
+def given(name, files):
+    """True when the entry gives this file name: as it is, at the end of a path, or by a wildcard with a name of its own (nxservice*.exe)."""
+    ends = [re.split(r"[\\/]", f.strip())[-1].lower() for f in files]
+    return any(e.endswith(".exe") and len(letters(e[:-4])) >= 5 and fnmatch.fnmatchcase(name, e) for e in ends)
 
 
 def main(folder, commit, date, output, curated):
@@ -126,13 +182,25 @@ def main(folder, commit, date, output, curated):
         catalogue = json.load(f)["tools"]
     curated_files = {x.lower() for t in catalogue for k in ("executables", "conditionalExecutables") for x in t.get(k, [])}
     curated_words = {squeezed(x) for t in catalogue for x in [t["name"], *t["aliases"]]}
-    owner, left_out = {}, {}
-    for entry in sorted(f for f in os.listdir(folder) if f.endswith((".yaml", ".yml"))):
-        tool, files = read(os.path.join(folder, entry))
+    owner, left_out, attacks = {}, {}, set()
+    entries = sorted(f for f in os.listdir(folder) if f.endswith((".yaml", ".yml")))
+    if gone := sorted((CHOSEN.keys() | ATTACKS.keys()) - set(entries)):
+        raise SystemExit(f"intrări din tabelele CHOSEN și ATTACKS care nu mai sunt în listă: {', '.join(gone)}; citiți din nou tabelele")
+    for entry in entries:
+        tool, files, text = read(os.path.join(folder, entry))
+        chosen = CHOSEN.get(entry, "").split()
+        for file in chosen:
+            if not given(file, files) or reason(file, tool, curated_files, curated_words) not in ("", NOT_TOLD):
+                raise SystemExit(f"{entry}: numele {file} din tabelul CHOSEN nu mai este în intrare sau nu mai poate fi folosit; citiți din nou intrarea")
+            owner.setdefault(file, []).append(tool)
+        if entry in ATTACKS:
+            if ATTACKS[entry] not in text:
+                raise SystemExit(f"{entry}: descrierea nu mai spune „{ATTACKS[entry]}” (tabelul ATTACKS); citiți din nou intrarea")
+            attacks.add(tool)
         if any(unicodedata.category(c)[0] == "C" for c in tool) or len(tool) > MAX_NAME:
             left_out.setdefault("caractere ascunse sau nume prea lung", set()).add(entry)
             continue
-        for file in sorted({x.strip() for x in files} - {""}, key=str.lower):
+        for file in sorted({x.strip() for x in files if x.strip().lower() not in chosen} - {""}, key=str.lower):
             if why := reason(file, tool, curated_files, curated_words):
                 left_out.setdefault(why, set()).add(f"{tool}: {file[:MAX_NAME]}")
             else:
@@ -141,11 +209,15 @@ def main(folder, commit, date, output, curated):
     tools = {}
     for file, named in owner.items():
         tools.setdefault(min(named, key=lambda n: (len(n), n)), []).append(file)
+    if lost := sorted(attacks - tools.keys()):
+        raise SystemExit(f"unelte din tabelul ATTACKS fără niciun fișier recunoscut: {', '.join(lost)}; citiți din nou intrările")
     data = {
         "_comment": "REMOTE-TOOL-LISTED: programs of the public list LOLRMM (remote access and remote administration tools) that the curated catalogue remote_access_tools.json does not have, "
-                    "recognised only by file name. Made by eng/data/New-RemoteAccessNames.py, not written by hand. Licence and notice: THIRD_PARTY_NOTICES.md.",
+                    "recognised only by file name; knownFromAttacks = tools that their own entry does not describe as an honest product. "
+                    "Made by eng/data/New-RemoteAccessNames.py, not written by hand. Licence and notice: THIRD_PARTY_NOTICES.md.",
         "source": SOURCE, "commit": commit, "date": date, "licence": "Apache-2.0",
         "tools": {t: sorted(tools[t]) for t in sorted(tools, key=lambda t: (t.lower(), t))},
+        "knownFromAttacks": sorted(attacks, key=lambda t: (t.lower(), t)),
     }
     with open(output, "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(data, ensure_ascii=False, indent=0, separators=(",", ":")) + "\n")
