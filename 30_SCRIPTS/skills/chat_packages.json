@@ -8,10 +8,10 @@
   },
   "skills": {
     "analist-juridic": {
-      "files": ["SKILL.md", "references/*.md", "module_legale/*.md", "scripts/*.py"],
+      "files": ["SKILL.md", "references/*.md", "references/reguli_termene.json", "module_legale/*.md", "scripts/*.py"],
       "absent": ["tests/*"],
-      "here": ["Work by the paragraph `Chat în browser (claude.ai)`; every folder on a PC that it names does not exist here."],
-      "one_file": ["references/system_prompt.md", "module_legale/_SURSE_OFICIALE.md", "module_legale/_SABLON_memo.md"],
+      "here": ["Work by the chat sentence of the section `Unde lucrezi`; every folder on a PC that it names does not exist here."],
+      "one_file": ["references/harta_domenii.md", "references/system_prompt.md", "module_legale/_SURSE_OFICIALE.md", "module_legale/_SABLON_memo.md"],
       "short": "Romanian and EU law from official texts, every quote opened and dated (\"e legal să\", \"ce spune legea\", contract, memo juridic)"
     },
     "aplicatie-securizata": {

@@ -14,7 +14,16 @@
     "Chiriasul nu a platit trei luni. Pot sa-l evacuez direct sau trebuie sa merg in instanta? Vreau o analiza bazata pe textul legii.",
     "Am primit o somatie de la ANAF. Ce drepturi am si in cat timp pot contesta, conform legislatiei in vigoare?",
     "Analizeaza juridic acest document Word si spune-mi daca clauza de neconcurenta e legala",
-    "Analizeaza juridic contractul din documentul Word atasat: e legal sa-mi taie salariul?"
+    "Analizeaza juridic contractul din documentul Word atasat: e legal sa-mi taie salariul?",
+    "cât timp am să contest o decizie de concediere",
+    "fă-mi un memo juridic despre clauza penală",
+    "ce prescripție are o datorie la bancă",
+    "Am primit azi decizia de concediere. Până când o pot contesta și unde?",
+    "Am primit acum două săptămâni o amendă de circulație. O mai pot contesta?",
+    "Proprietarul îmi cere să plec în 5 zile, contractul e pe un an. Are voie?",
+    "Pot să înregistrez o discuție cu șeful meu și s-o folosesc în instanță?",
+    "O firmă îmi păstrează CV-ul de 3 ani. Ce pot cere?",
+    "Un recuperator îmi cere o datorie din 2021. S-a prescris?"
   ],
   "should_not": [
     "fa-mi un raport despre vanzarile din noiembrie in Excel",
@@ -24,7 +33,13 @@
     "testeaza aplicatia dupa ultima versiune si da-mi PASS/FAIL",
     "legal pad style notebook design for the app, make the UI nicer",
     "ask Codex for a second opinion on this function",
-    "Am dreptul de scriere în folderul proiect? verifică"
+    "Am dreptul de scriere în folderul proiect? verifică",
+    "repară testul de login",
+    "explică-mi moștenirea claselor în Python",
+    "contractul API-ului s-a schimbat, actualizează clientul",
+    "procesul blochează portul 8080, oprește-l",
+    "fă un tabel cu amenzile din joc și punctajul echipei",
+    "verifică dacă userul are dreptul de scriere în folder"
   ],
   "ambiguous": [
     {

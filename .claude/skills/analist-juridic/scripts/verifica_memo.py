@@ -14,10 +14,11 @@ Memo:
  6. Secțiunile „Cel mai puternic argument contrar”, „Procedură și termene”, „Probe și costuri” există și nu sunt goale;
     argumentul contrar numește fiecare concluzie A/B prin număr („#1”); orice dată din „Procedură și termene” are [Cn]
     sau [T] (calculată cu termen.py).
-Răspuns scurt (--chat --surse <dosar cu .txt + .manifest.json>): cel mult 15 rânduri; etichetele „Răspuns:”, „Fă acum:”,
-„Până când și unde:”, „Temei:”, „Ce poate schimba răspunsul:”, „Neverificat:” o singură dată și cu text; citatele de ≥12
-caractere apar literal într-o captură sănătoasă; linkurile din „Temei” sunt ale capturilor; orice articol numit apare și
-în „Temei” sau „Neverificat”.
+Răspuns scurt (--chat --surse <dosar cu .txt + .manifest.json>): cel mult 15 rânduri și 400 de cuvinte (un link = textul lui
+vizibil); etichetele „Răspuns:”, „Fă acum:”, „Până când și unde:”, „Temei:”, „Ce poate schimba răspunsul:”, „Neverificat:”
+o singură dată și cu text (merge și „Temei (forma de azi):”); citatele de ≥12 caractere apar literal într-o captură
+sănătoasă; linkurile din „Temei” sunt ale capturilor; orice articol numit apare și în „Temei” sau „Neverificat”.
+Un text-model pentru om se scrie cursiv, *…*, pe un rând: ghilimelele din el nu se verifică (în afară de „Temei”).
 Nu verifică dacă interpretarea e bună, doar că trimiterile și citatele sunt reale.
 Ieșire: lista defectelor; exit 1 dacă există defecte, 2 = argumente greșite sau dosar fără capturi.
 Utilizare: python -I -X utf8 verifica_memo.py memo.md [--baza <dosar pentru căi relative>]
@@ -46,7 +47,9 @@ NORMA = re.compile(
 SEP = (r"(?<!art\.)(?<!Art\.)(?<!alin\.)(?<!nr\.)(?<!pct\.)(?<!par\.)(?<!lit\.)(?<=[.;!?])\s+(?=[A-ZĂÂÎȘȚ„\"(\[])")
 GRADE = {"A", "B", "C", "D"}
 ETICHETE = ("Răspuns:", "Fă acum:", "Până când și unde:", "Temei:", "Ce poate schimba răspunsul:", "Neverificat:")
-RANDURI_CHAT = 15
+RANDURI_CHAT, CUVINTE_CHAT = 15, 400
+# *text* on one line; not **bold**, not a list bullet
+CURSIV = re.compile(r"(?<![*\w\\])\*(?![*\s])(?:[^*\n]|\*\*[^*\n]+\*\*)+?(?<![\s*])\*(?![*\w])")
 
 
 def norm(s):
@@ -234,6 +237,11 @@ def citeste_sursele(dosar, defecte):
     return surse
 
 
+def cate_cuvinte(text):
+    vizibil = re.sub(r"\[([^\]\n]*)\]\([^)\n]*\)", r"\1", text)
+    return sum(re.search(r"[^\W_]", c) is not None for c in vizibil.split())
+
+
 def verifica_chat(text, dosar):
     defecte, text = [], fara_cedila(text)
     surse = citeste_sursele(dosar, defecte)
@@ -241,15 +249,24 @@ def verifica_chat(text, dosar):
     if len(linii) > RANDURI_CHAT:
         defecte.append(f"{len(linii)} rânduri; cel mult {RANDURI_CHAT}")
 
-    camp, curent = {e: [] for e in ETICHETE}, None
-    for l in linii:
+    n = cate_cuvinte(text)
+    if n > CUVINTE_CHAT:
+        defecte.append(f"{n} {'de ' if n % 100 == 0 or n % 100 >= 20 else ''}cuvinte; cel mult {CUVINTE_CHAT} de cuvinte")
+
+    camp, curent, model, poz = {e: [] for e in ETICHETE}, None, [], 0
+    for l in text.split("\n"):
         curat = re.sub(r"^[\s>#*_-]+", "", l).replace("*", "").replace("__", "")
-        e = next((e for e in ETICHETE if curat.lower().startswith(e.lower())), None)
-        if e:
-            camp[e].append("")
-            curent, curat = e, curat[len(e):]
+        for e in ETICHETE:  # a note in brackets may stand before the colon: „Temei (forma de azi):”
+            m = re.match(rf"{re.escape(e[:-1])}\s*(?:\((?:[^()]|\([^()]*\))*\)\s*)?:", curat, re.I)
+            if m:
+                camp[e].append("")
+                curent, curat = e, curat[m.end():]
+                break
         if curent:
             camp[curent][-1] += curat + "\n"
+        if curent != "Temei:":  # there a quote is always from the law
+            model += [(poz + m.start(), poz + m.end()) for m in CURSIV.finditer(l)]
+        poz += len(l) + 1
     for e, v in camp.items():
         if len(v) != 1:
             defecte.append(f"eticheta „{e}” apare de {len(v)} ori (trebuie o dată)")
@@ -261,8 +278,11 @@ def verifica_chat(text, dosar):
         defecte.append("ghilimele deschise cu „ și neînchise cu ”: citatul nu poate fi verificat")
     for mq in re.finditer(r"„([^”\"]{12,})[”\"]|(?<!\w)\"([^\"„”]{12,})\"", text):
         citat = mq.group(1) or mq.group(2)
+        if any(a <= mq.start() and mq.end() <= b for a, b in model):
+            continue
         if not any(apare(citat, fara_cedila(corp)) for _, corp in surse):
-            defecte.append(f"citatul nu apare literal în nicio captură: „{norm(citat)[:80]}”")
+            defecte.append(f"citatul nu apare literal în nicio captură: „{norm(citat)[:80]}” (ghilimelele „…” sunt doar pentru "
+                           "citate din lege; un text-model se scrie cursiv, *așa*)")
     urluri = {u for u, _ in surse}
     for u in re.findall(r"https?://[^\s<>\"„”\])]+", temei):
         if u.rstrip(".,;:") not in urluri:
@@ -270,6 +290,8 @@ def verifica_chat(text, dosar):
 
     def scris(k):
         return k if isinstance(k, str) else str(k[0]) + (f"^{k[1]}" if k[1] else "")
+    if not camp["Temei:"] or not camp["Neverificat:"]:  # the missing label is the defect; every article would follow from it
+        return defecte, f"Capturi folosite: {len(surse)}"
     sustinute = articole_numite(temei) + articole_numite(neverificat)
     for a, b in dict.fromkeys(articole_numite(text)):
         if not any(type(x) is type(a) and x <= a and b <= y for x, y in sustinute):

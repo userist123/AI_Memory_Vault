@@ -326,6 +326,56 @@ class TestChat(Baza):
         self.man.unlink()
         self.assertEqual(self.chat(CHAT).returncode, 2)
 
+    # --- friction found in the practice runs of 24.12.2026 ---
+
+    def test_missing_label_reported_alone(self):
+        t = CHAT.replace("**Temei:**", "Legea:").replace("Da, poți", "Conform art. 5 și art. 6, poți")
+        r = self.chat(t)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("eticheta „Temei:” apare de 0 ori", r.stdout)
+        self.assertNotIn("nu apare în „Temei”", r.stdout)
+        # the check itself stays when the labels are there
+        self.rau("art. 6 nu apare în „Temei”", CHAT.replace("Da, poți", "Conform art. 6, poți"))
+        self.rau("art. 6 nu apare în „Temei”", CHAT.replace("**Fă acum:**", "Apoi").replace("Da, poți", "Conform art. 6, poți"))
+
+    def test_label_with_note_in_brackets(self):
+        for eticheta in ("**Temei** (forma în vigoare la 24.12.2026):", "**Temei (forma de azi):**", "Temei (forma de azi):"):
+            r = self.chat(CHAT.replace("**Temei:**", eticheta))
+            self.assertEqual(r.returncode, 0, eticheta + r.stdout)
+        r = self.chat(CHAT.replace("**Răspuns:**", "**Răspuns** (pe scurt):").replace("**Neverificat:**", "**Neverificat** (de căutat):"))
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.rau("„Temei:” apare de 0 ori", CHAT.replace("**Temei:**", "Temeiul legal (vechi) spune:"))
+
+    def test_article_in_the_label_note_is_not_support(self):
+        self.rau("„Temei:” nu are text", CHAT.replace("**Temei:** art. 5 alin. (1) din Legea 9/2020, „Termenul este de 45 de zile”: {url}",
+                                                       "**Temei** (art. 5):"))
+
+    def test_word_limit(self):
+        def cu(n):   # n words in all
+            baza = CHAT.replace("{url}", f"[Legea 9/2020]({URL})")
+            are = len(baza.replace(f"[Legea 9/2020]({URL})", "Legea 9/2020").replace("*", "").split())
+            return baza.replace("Data comunicării.", "Data comunicării." + " vorbă" * (n - are))
+        self.assertEqual(self.chat(cu(400)).returncode, 0, self.chat(cu(400)).stdout)
+        self.rau("401 cuvinte; cel mult 400 de cuvinte", cu(401))
+        self.rau("420 de cuvinte", cu(420))
+        # a link counts as its visible text: neither the address nor its title adds words
+        self.assertEqual(self.chat(cu(400).replace(f"({URL})", f'({URL} "a b c d")')).returncode, 0)
+
+    def test_model_text_in_italics_is_not_a_quote_from_law(self):
+        for t in ("*„Vă rog să îmi comunicați decizia în scris”*", "*Vă scriu așa: „Vă rog să îmi comunicați decizia”, azi.*"):
+            r = self.chat(CHAT.replace("Scrie contestația", "Scrie: " + t))
+            self.assertEqual(r.returncode, 0, r.stdout)
+        for t in ("**„Vă rog să îmi comunicați decizia în scris”**", "„Vă rog să îmi comunicați decizia în scris”",
+                  "* „Vă rog să îmi comunicați decizia în scris” *", "*un* „Vă rog să îmi comunicați decizia” *doi*"):
+            self.rau("nu apare literal", CHAT.replace("Scrie contestația", "Scrie: " + t))
+        self.rau("nu apare literal", CHAT.replace("**Fă acum:** Scrie", "* punct: „Vă rog să îmi comunicați decizia”\n* alt punct\n**Fă acum:** Scrie"))
+        # italics do not hide a quote from the section that must hold the law
+        self.rau("nu apare literal", CHAT.replace("„Termenul este de 45 de zile”", "*„Termenul este de 90 de zile”*"))
+
+    def test_missing_quote_message_says_what_quotes_are_for(self):
+        self.rau("ghilimelele „…” sunt doar pentru citate din lege; un text-model se scrie cursiv",
+                 CHAT.replace("Scrie contestația", "Scrie „Vă rog să îmi comunicați decizia”"))
+
     def test_chat_needs_surse(self):
         self.assertEqual(run("verifica_memo.py", self.fisier("r.md", CHAT), "--chat").returncode, 2)
 

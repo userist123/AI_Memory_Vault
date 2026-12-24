@@ -131,6 +131,66 @@ class TestTermen(unittest.TestCase):
             self.assertIn("text neverificat", out)
             self.reguli[cheie]["citat"] = vechi
 
+    # --- friction found in the practice runs of 24.12.2026 ---
+
+    BAZA = {"--de-la": "2026-12-01", "--durata": "60z", "--regim": "civil", "--temei": "art. 1.825 C. civ.",
+            "--eveniment": "notificarea"}
+
+    def cu(self, *steaguri, **kw):
+        arg = {**self.BAZA, **{"--" + k.replace("_", "-"): v for k, v in kw.items()}}
+        return self.cli(*[y for p in arg.items() for y in p], *steaguri)
+
+    def test_minimum_notice_is_safe_after_the_end(self):
+        # art. 2.553 C. civ.: neither the first nor the last day counts, so 1 Dec 2026 + 61 days = Sunday 31 Jan 2027,
+        # extended to Monday 1 Feb; the first working day after it is Tuesday 2 Feb
+        cod, out = self.cu("--minim")
+        self.assertEqual(cod, 0, out)
+        self.assertIn("Ultima zi a preavizului: luni, 1 februarie 2027 (2027-02-01)", out)
+        self.assertIn("Efectul e sigur din: marți, 2 februarie 2027 (2027-02-02)", out)
+        self.assertNotIn("data sigură", out.lower())
+        self.assertNotIn("nu lăsa pe ultima zi", out)
+        # the end is a Friday, a working day: the next working day, not the same one
+        cod, out = self.cu("--minim", durata="9z")
+        self.assertIn("Ultima zi a preavizului: vineri, 11 decembrie 2026", out)
+        self.assertIn("Efectul e sigur din: luni, 14 decembrie 2026", out)
+        cod, out = self.cu("--minim", durata="29z")
+        self.assertIn("Ultima zi a preavizului: joi, 31 decembrie 2026", out)
+        self.assertIn("Efectul e sigur din: luni, 4 ianuarie 2027", out)   # 1-2 Jan holidays, then Sunday
+        cod, out = self.cu("--minim", durata="2l")
+        self.assertIn("Ultima zi a preavizului: luni, 1 februarie 2027", out)
+        self.assertIn("Efectul e sigur din: marți, 2 februarie 2027", out)
+
+    def test_minimum_notice_word_allowed_only_with_flag_and_never_in_working_days(self):
+        self.assertEqual(self.cu("--minim", temei="art. 1.825 C. civ., preaviz de 60 de zile")[0], 0)
+        self.assertEqual(self.cu(temei="art. 1.825 C. civ., preaviz de 60 de zile")[0], 2)
+        for t in ("art. 75 Codul muncii, 20 de zile lucrătoare", "art. 81, zile lucratoare"):
+            cod, out = self.cu("--minim", temei=t)
+            self.assertEqual(cod, 2)
+            self.assertIn("zile lucrătoare", out)
+        for t in ("preaviz, art. 75 Codul muncii", "preaviz, art. 81 alin. (4) C. muncii", "preaviz, Legea nr. 53/2003"):
+            self.assertEqual(self.cu("--minim", temei=t)[0], 2, t)          # these are in working days by law
+
+    def test_minimum_notice_past_the_known_holidays(self):
+        self.assertEqual(self.cu(de_la="2035-11-30", durata="1l")[0], 0)             # ends on Monday 31 Dec 2035
+        self.assertEqual(self.cu("--minim", de_la="2035-11-30", durata="1l")[0], 2)  # the effect would be in 2036
+
+    def test_approximate_start_makes_the_date_conditional(self):
+        cod, out = self.cu("--data-aproximativa")
+        self.assertEqual(cod, 0, out)
+        self.assertIn("sigură doar dacă evenimentul nu a fost mai devreme de marți, 1 decembrie 2026", out)
+        self.assertNotIn("Data sigură (", out)
+        cod, out = self.cu("--data-aproximativa", "--minim")
+        self.assertIn("doar dacă evenimentul nu a fost mai târziu de marți, 1 decembrie 2026", out)
+        self.assertNotIn("aproximativ", self.cu()[1])
+
+    def test_help_explains_every_option(self):
+        cod, out = self.cli("--help")
+        self.assertEqual(cod, 0)
+        plat = " ".join(out.split())
+        for x in ("--de-la", "--durata", "--regim", "--temei", "--eveniment", "--minim", "--data-aproximativa",
+                  "procedural", "penal", "civil", "ue", "45z", "2s", "1l", "3a", "AAAA-LL-ZZ", "C. proc. civ. art. 181-182"):
+            self.assertIn(x, plat)
+
     def test_shipped_rules_file_shape(self):
         r = json.loads(REGULI.read_text(encoding="utf-8"))
         self.assertEqual(set(r), {"procedural", "penal", "civil", "ue", "sarbatori"})

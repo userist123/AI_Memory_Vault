@@ -1,5 +1,5 @@
 """Offline tests: legis.py (SOAP) and ue.py (Cellar SPARQL) with injected openers."""
-import contextlib, html, io, json, re, sys, tempfile, unittest, urllib.error, urllib.parse
+import contextlib, hashlib, html, io, json, re, sys, tempfile, unittest, urllib.error, urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -38,16 +38,25 @@ class Baza(unittest.TestCase):
         self.cereri, self.jetoane = [], 0
 
     def ruleaza(self, modul, opener, arg):
-        l, out, cod = Lume(None), io.StringIO(), 0
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        vechi, self.lume = getattr(self, "lume", None), Lume(None)
+        l = self.lume
+        if vechi:  # the clock goes on between two runs of one test, as the pace file in self.dir expects
+            l.t = vechi.t + 60
+        self.t0 = l.t
+        out, err, cod = io.StringIO(), io.StringIO(), 0  # the progress lines go to stderr, the result (JSON) to stdout
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
                 modul.main(list(arg), opener=opener, somn=l.somn, ceas=l.ceas, dosar=self.dir)
             except SystemExit as e:
                 cod = e.code or 0
+        self.err = err.getvalue()
         return cod, out.getvalue()
 
     def soap(self, cauta, *arg):
-        """cauta(phrase in title, page, request body) -> XML string or exception."""
+        """cauta(phrase in title, page index from 0, request body) -> XML string or exception.
+
+        As the real service (measured 24.12.2026): pages count from 1, and page 0 is the same as page 1.
+        """
         def opener(req, timeout):
             corp = req.data.decode("utf-8")
             self.assertEqual((req.full_url, req.get_method()), (retea.SOAP_URL, "POST"))
@@ -59,7 +68,7 @@ class Baza(unittest.TestCase):
                 self.cereri.append(corp)
                 m = re.search(r"<d:SearchTitlu>(.*?)</d:SearchTitlu>", corp)
                 x = cauta(html.unescape(m.group(1)) if m else None,
-                          int(re.search(r"NumarPagina>(\d+)", corp).group(1)), corp)
+                          max(int(re.search(r"NumarPagina>(\d+)", corp).group(1)), 1) - 1, corp)
             if isinstance(x, Exception):
                 raise x
             return Resp(x if isinstance(x, bytes) else x.encode("utf-8"), "text/xml; charset=utf-8", req.full_url)
@@ -219,6 +228,196 @@ class TestLegis(Baza):
     def test_foreign_link_not_trusted(self):
         x = rand("L").replace("http://legislatie.just.ro/", "http://evil.example/")
         self.assertNotIn("evil", self.soap(o_pagina(x), "cauta", "--titlu", "abc")[1])
+
+    # --- friction found in the practice runs of 24.12.2026 ---
+
+    def test_no_duplicate_first_page(self):
+        self.soap(o_pagina(rand("X")), "cauta", "--titlu", "abc")
+        self.assertEqual([re.search(r"NumarPagina>(\d+)", c).group(1) for c in self.cereri], ["1", "2"])
+
+    def test_progress_on_stderr_only(self):
+        r = lambda t, p, c: plina("L. 53/2003")(t, p, c) if p < 2 else raspuns()
+        cod, out = self.soap(r, "modificari", "--nr", "53", "--an", "2003", "--json")
+        json.loads(out)
+        self.assertEqual(len([l for l in self.err.splitlines() if "53/2003" in l and "pagina" in l]), 3, self.err)
+
+    def lent(self, pas, r):
+        """The fake service answers after pas seconds, or fails at the timeout it was given."""
+        def raspunde(*x):
+            self.lume.t += pas
+            return r(*x)
+        return raspunde
+
+    def test_time_budget_keeps_what_was_found(self):
+        r = self.lent(20, plina("L. 53/2003"))
+        cod, out = self.soap(r, "modificari", "--nr", "53", "--an", "2003", "--timp", "50", "--json")
+        j = json.loads(out)
+        self.assertEqual((cod, j["incomplet"], len(j["rezultate"])), (0, True, 40), self.err)
+        self.assertLessEqual(len(self.cereri), 3)
+        self.assertIn("INCOMPLET", out)
+        self.assertIn("--timp 50", out)
+
+    def test_time_budget_with_nothing_found_is_not_a_negative(self):
+        for json_ in ([], ["--json"]):
+            cod, out = self.soap(self.lent(60, plina("alt act")), "modificari", "--nr", "53", "--an", "2003", *json_)
+            self.assertEqual(cod, 5, out)      # default budget 90 s
+            self.assertLessEqual(len(self.cereri), 4)
+            self.assertIn("INCOMPLET", out)
+            self.assertNotIn("NEGĂSIT", out)
+
+    def test_time_budget_bounds_one_request(self):
+        limite = []
+
+        def opener(req, timeout):
+            limite.append(timeout)
+            self.lume.t += timeout
+            raise TimeoutError("timed out")
+        cod, out = self.ruleaza(legis, opener, ["cauta", "--titlu", "abc", "--timp", "12"])
+        self.assertEqual((cod, limite), (5, [12]), out)
+
+        class Picura(Resp):                    # the headers come at once, the body drips
+            def read(r, n=-1):
+                self.lume.t += 5
+                return b" "
+        cod, out = self.ruleaza(legis, lambda req, timeout: Picura(b"", "text/xml"), ["cauta", "--titlu", "abc", "--timp", "12"])
+        self.assertEqual(cod, 5, out)
+        self.assertLess(self.lume.t - self.t0, 20)
+
+    def test_time_budget_bounds_the_pause_asked_by_the_service(self):
+        def opener(req, timeout):
+            raise http(429, Retry_After="60")
+        cod, out = self.ruleaza(legis, opener, ["cauta", "--titlu", "abc", "--timp", "30"])
+        self.assertEqual((cod, self.lume.t - self.t0), (5, 0), out)  # it does not sleep for nothing
+        self.assertIn("60 s", out)
+        cod, out = self.ruleaza(legis, opener, ["cauta", "--titlu", "abc", "--timp", "100"])
+        self.assertEqual(cod, 5)
+        self.assertIn("60 s", self.err)        # a long pause is announced
+
+    def test_decizii_both_forms_of_the_article_number(self):
+        ccr = dict(tip="DECIZIE", emitent="CURTEA CONSTITU?IONAL?")
+
+        def r(t, p, c):
+            if t == "art. 1.110":
+                return raspuns(*[rand("DECIZIE nr. 5 art. 1.110 din Codul civil", nr="5", id="1", **ccr)] * (p == 0))
+            if t == "art. 1110":
+                return raspuns(*[rand("DECIZIE nr. 5 art. 1.110 din Codul civil", nr="5", id="1", **ccr),
+                                 rand("DECIZIE nr. 6 art. 1110 din Codul civil", nr="6", id="2", **ccr)][:2 * (p == 0)])
+            return plina("LEGE nr. 1 (Legea nr. 287/2009)")(t, p, c)
+        for scris in ("1110", "1.110"):
+            cod, out = self.soap(r, "decizii", "--nr", "287", "--an", "2009", "--articol", scris, "--denumire", "Codul civil", "--json")
+            self.assertEqual((cod, sorted(x["nr"] for x in json.loads(out)["rezultate"])), (0, ["5", "6"]), scris)
+            cod, out = self.soap(o_pagina(), "decizii", "--nr", "287", "--an", "2009", "--articol", scris)
+            self.assertEqual(cod, 4)
+            linie = next(l for l in out.splitlines() if l.startswith("NEGĂSIT la căutarea"))
+            self.assertIn("„art. 1110”", linie)
+            self.assertIn("„art. 1.110”", linie)
+        self.assertEqual(legis.scrieri_articol("1.110^1"), ["1110^1", "1.110^1"])
+        self.assertEqual((legis.scrieri_articol("268"), legis.scrieri_articol("II")), (["268"], ["II"]))
+
+    def test_decizii_rare_article_is_searched_before_time_runs_out(self):
+        ccr = dict(tip="DECIZIE", emitent="CURTEA CONSTITU?IONAL?")
+
+        def r(t, p, c):
+            if t == "art. 715":
+                return raspuns(*[rand("DECIZIE nr. 5 art. 715 din Codul de procedură civilă", nr="5", **ccr)] * (p == 0))
+            return plina("LEGE nr. 1 (Legea nr. 134/2010)")(t, p, c)
+        cod, out = self.soap(self.lent(20, r), "decizii", "--nr", "134", "--an", "2010", "--articol", "715",
+                             "--denumire", "Codul de procedură civilă")
+        self.assertEqual(cod, 0, out)
+        self.assertIn("INCOMPLET", out)
+
+    def test_cauta_filters_the_year_itself(self):
+        # live case: --nr 36 --an 1995 answered acts no. 36 of 1994 (in force 1995) and of 1996
+        r = o_pagina(rand("LEGE nr. 36 din 12 mai 1995", nr="36", id="1"), rand("LEGE nr. 36 din 2 aprilie 1996", nr="36", id="2"),
+                     rand("LEGE nr. 36 din 27 aprilie 1994", nr="36", id="3"), rand("LEGE nr. 36", nr="36", id="4"),
+                     rand("DECRET nr. 36 din 14 martie 1996", tip="DECRET", nr="36", id="5"))
+        cod, out = self.soap(r, "cauta", "--nr", "36", "--an", "1995", "--tip", "LEGE", "--json")
+        j = json.loads(out)
+        self.assertEqual([x["link"][-1] for x in j["rezultate"]], ["1", "4"])  # an unreadable date is never dropped
+        self.assertIn("2 acte din alți ani (1994, 1996)", " ".join(j["observatii"]))
+        self.assertNotIn("alți ani", self.soap(r, "cauta", "--nr", "36", "--json")[1])
+
+
+class TestText(Baza):
+    TEXT = ("DECIZIE nr. 660 din 30 octombrie 2018     Publicat în\xa0\n\t MONITORUL OFICIAL nr. 1 din 4 ianuarie 2019     "
+            "\xa0+\xa0\n\t Articolul 1     Salariatul poate contesta notificarea emisă de angajator, şi nu altceva. " + "x " * 100)
+    CCR = dict(tip="DECIZIE", nr="660", data="2019-01-04", emitent="CURTEA CONSTITU?IONAL?", text=TEXT)
+    ARG = ["text", "--nr", "660", "--an", "2018", "--tip", "DECIZIE", "--nume", "ccr660", "--out"]
+
+    def test_saved_and_accepted_by_the_validator(self):
+        import verifica_memo
+        d = self.dir / "surse"
+        r = o_pagina(rand("DECIZIE nr. 660 din 30 octombrie 2018", id="77", **self.CCR),
+                     rand("DECIZIE nr. 660 din 2 mai 2019", id="78", **self.CCR),
+                     rand("DECIZIE nr. 661 din 2 mai 2018", id="79", **{**self.CCR, "nr": "661"}))
+        cod, out = self.soap(r, *self.ARG, str(d))
+        self.assertEqual(cod, 0, out + self.err)
+        m = json.loads((d / "ccr660.manifest.json").read_text(encoding="utf-8"))
+        corp = (d / "ccr660.txt").read_bytes()
+        self.assertEqual(m["sha256_txt"], hashlib.sha256(corp).hexdigest())
+        self.assertEqual((m["url"], m["fisier_txt"], m["test_sanatate"]),
+                         ("https://legislatie.just.ro/Public/DetaliiDocument/77", "ccr660.txt", "OK"))
+        self.assertRegex(m["accesat_utc"], r"^2027-01-15T08:00:\d\dZ$")  # the clock of the fake network
+        self.assertEqual(m["publicat"], "MONITORUL OFICIAL nr. 1 din 4 ianuarie 2019")
+        for x in ("forma publicată inițial", "NU forma consolidată", "modificările ulterioare nu sunt incluse"):
+            self.assertIn(x, m["clasa_sursei"])
+        self.assertIn("\nArticolul 1\nSalariatul poate", corp.decode("utf-8"))  # the layout articol.py reads
+        defecte = []
+        surse = verifica_memo.citeste_sursele(d, defecte)
+        self.assertEqual((defecte, len(surse)), ([], 1))
+        self.assertTrue(verifica_memo.apare("contesta notificarea emisă de angajator", surse[0][1]))
+        self.assertEqual(self.soap(r, *self.ARG, str(d))[0], 0)        # identical: nothing overwritten
+        (d / "ccr660.txt").write_text("altceva", encoding="utf-8")
+        self.assertEqual(self.soap(r, *self.ARG, str(d))[0], 3)
+        self.assertEqual((d / "ccr660.txt").read_text(encoding="utf-8"), "altceva")
+
+    def test_same_fields_as_captura_act(self):
+        import captura_act
+        d = self.dir / "surse"
+        self.soap(o_pagina(rand("DECIZIE nr. 660 din 30 octombrie 2018", **self.CCR)), *self.ARG, str(d))
+        p = self.dir / "p.html"
+        p.write_text("<p>Articolul 1</p>" + "text " * 500, encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertRaises(SystemExit, captura_act.main, ["--din-fisier", str(p), "--url", retea.SOAP_URL.replace("http:", "https:"),
+                                                             "--nume", "c", "--out", str(d)])
+        a, b = (json.loads((d / f"{n}.manifest.json").read_text(encoding="utf-8")) for n in ("ccr660", "c"))
+        self.assertLessEqual(set(b), set(a))
+
+    def test_ambiguous_writes_nothing(self):
+        d = self.dir / "surse"
+        r = o_pagina(rand("DECIZIE nr. 660 din 30 octombrie 2018", id="77", **self.CCR),
+                     rand("DECIZIE nr. 660 din 3 mai 2018", id="78", **{**self.CCR, "emitent": "GUVERNUL"}))
+        cod, out = self.soap(r, *self.ARG, str(d))
+        self.assertEqual((cod, d.exists()), (6, False), out)
+        self.assertIn("DetaliiDocument/77", out)
+        self.assertIn("DetaliiDocument/78", out)
+        self.assertIn("--emitent", out)
+        self.assertEqual(self.soap(r, *self.ARG, str(d), "--emitent", "guvernul")[0], 0)
+        self.assertIn("/78", (d / "ccr660.manifest.json").read_text(encoding="utf-8"))
+        # a law and its republication share type, number, year and issuer: only the id tells them apart
+        self.assertEqual(self.soap(r, *self.ARG, str(self.dir / "s2"), "--id", "77")[0], 0)
+
+    def test_nothing_written_without_a_sure_answer(self):
+        d, r = self.dir / "surse", o_pagina(rand("DECIZIE nr. 660 din 30 octombrie 2018", **self.CCR))
+        self.assertEqual(self.soap(o_pagina(), *self.ARG, str(d))[0], 4)
+        self.assertEqual(self.soap(self.lent(60, r), *self.ARG, str(d))[0], 5)  # a second match may be unread
+        self.assertEqual(self.soap(lambda *x: http(500), *self.ARG, str(d))[0], 1)
+        gol = o_pagina(rand("DECIZIE nr. 660 din 30 octombrie 2018", **{**self.CCR, "text": "scurt"}))
+        self.assertEqual(self.soap(gol, *self.ARG, str(d))[0], 1)
+        for nume in ("../x", "a/b", "a\\b", "..", "", "c:x"):
+            self.assertEqual(self.soap(lambda *x: self.fail("cerere"), *self.ARG[:-2], nume, "--out", str(d))[0], 2, nume)
+        self.assertFalse(d.exists())
+
+    lent = TestLegis.lent
+
+    def test_stops_when_only_later_years_follow(self):
+        def r(t, p, c):
+            if p == 0:
+                return raspuns(rand("DECIZIE nr. 660 din 30 octombrie 2018", id="77", **self.CCR))
+            return raspuns(*[rand("DECIZIE nr. 660", id=str(p * 100 + i), **{**self.CCR, "tip": "ORDIN", "data": f"{2019 + p}-01-0{i}"})
+                             for i in range(1, 9)])
+        cod, out = self.soap(r, *self.ARG, str(self.dir / "surse"))
+        self.assertEqual((cod, len(self.cereri)), (0, 2), self.err)
 
 
 def sparql(*randuri):

@@ -27,9 +27,14 @@ polițist (alt statut). · **Acte:** Codul muncii (id 128647).
 - Capcane:
   - Concediere disciplinară (art. 61 lit. a)): termenul scurt, chiar dacă omul spune doar „concediere”.
   - Preavizul se numără în zile **lucrătoare** (art. 75, 81) și nu se prelungește ca termenele de procedură (nota RIL 8/2024).
-    Nu amână termenul de contestare.
-  - În perioada de probă contractul încetează prin notificare scrisă, fără preaviz și fără motivare (art. 31 alin. (3)).
-  - Concediul medical oprește **emiterea** deciziei de concediere, nu orice efect al ei (art. 60 alin. (1) lit. a), nota RIL 18/2025).
+    Nu amână termenul de contestare. În medical preavizul stă pe loc (art. 75 alin. (3)); lipsește la concedierea disciplinară.
+  - **Gravidă, lăuză sau mamă care alăptează** și motivul ține de asta: 30 de zile de la comunicare, nu 45; angajatorul dovedește că nu e așa
+    (OUG 96/2003, id 47216, art. 21-23; citit în forma publicată, confirmă forma la zi).
+  - Disciplinar: fără cercetare prealabilă, decizia e nulă (art. 251 alin. (1)). Orice decizie: motive, termen, instanță (art. 62 alin. (3)).
+  - În perioada de probă contractul încetează prin notificare scrisă, fără preaviz și fără motivare (art. 31 alin. (3)). Verifică dacă proba
+    era în contract, nu expirase (art. 31 alin. (1), (2), 85) și nu era a doua (art. 32); abuzul se poate contesta (CCR 660/2018, pct. 17).
+  - Concediul medical oprește **emiterea** deciziei (art. 60 alin. (1) lit. a), nota RIL 18/2025). Emisă înainte și primită în medical: produce
+    efecte după medical (RIL 18/2025, motivarea, pct. 69; art. 49 alin. (6)).
   - Salariul și locul muncii se schimbă doar prin acord, cu excepțiile din cod (art. 41).
 
 ## Amenzi și contravenții
@@ -39,6 +44,8 @@ polițist (alt statut). · **Acte:** Codul muncii (id 128647).
   minim: tot 15 zile (art. 28). Motivele și probele se pot completa până la primul termen (nota RIL 16/2023).
 - Nulitate, constatată și din oficiu: lipsurile din art. 17. Obiecțiunile neconsemnate: art. 16 alin. (7). Pentru orice altă lipsă,
   caută decizii înainte să spui că procesul-verbal „cade”.
+- Trafic: OUG 195/2002 art. 118 – tot 15 zile de la comunicare. Plângerea oprește amenda **și** suspendarea permisului de la înregistrarea la
+  judecătorie; dovada înregistrării se duce sau se trimite la poliție (alin. (2), (3)). Fapta filmată se poate constata și în lipsa ta (art. 109).
 - Capcane:
   - Refuzul de a primi, filmat de poliție, înseamnă comunicat pe loc (art. 25 alin. (1^1)).
   - Necomunicarea în două luni de la aplicare prescrie executarea (art. 14); aplicarea se prescrie în 6 luni de la faptă (art. 13).
@@ -54,7 +61,10 @@ acolo ca chiriaș sau ai rămas fără contract. · **Acte:** Codul civil (id 10
 - Capcane:
   - Termenul de 5 zile e pentru **ocupantul** al cărui drept a încetat (CPC art. 1.039); chiriașul primește notificare prin executor,
     cu 30 de zile (art. 1.038).
-  - Contractul expirat, autentic sau înregistrat la fisc, e titlu executoriu pentru predare (art. 1.809): atunci nu mai e nevoie de proces.
+  - Contractul autentic sau înregistrat la fisc e titlu executoriu: pentru chirie (art. 1.798), iar după expirare, pentru predare (art. 1.809).
+  - Clauza „plătești tot restul” la plecarea chiriașului: art. 1.825 alin. (1) față de penalitate; judecătorul o poate reduce, dar are o limită
+    (art. 1.541 alin. (2)). Spațiu comercial, locuință socială sau de serviciu: alt regim (art. 1.778 alin. (3), 1.835).
+  - Preavizul curge de la primire (art. 1.326 alin. (3)).
   - Predarea cheilor înseamnă plecare (CPC art. 1.040).
 
 ## Datorii, recuperatori, executare silită
@@ -63,7 +73,10 @@ acolo ca chiriaș sau ai rămas fără contract. · **Acte:** Codul civil (id 10
 - Executare pornită: contestație în 15 zile de la primul act cunoscut; la poprire pe salariu, cel târziu de la prima reținere (CPC art. 715).
   Suspendarea se cere separat (art. 719). Ordonanță de plată: cerere în anulare în 10 zile (art. 1.024).
 - Prescripția: 3 ani de la scadență (art. 2.517, 2.524), la rate de regulă pentru fiecare rată (art. 2.526); executarea, tot 3 ani (CPC art. 706).
-- Limite la reținere: o treime din venitul net, jumătate pentru întreținere sau mai multe urmăriri (CPC art. 729).
+- Limite la reținere: o treime din venitul net, jumătate pentru întreținere sau mai multe urmăriri (CPC art. 729), și la poprirea pe cont
+  (art. 781 alin. (2)). Află întâi cine reține: angajatorul, banca unde vine salariul sau creditorul însuși, fără executor.
+- Peste limită sau cu termenul trecut: cerere scrisă la executor, contestație la refuzul lui (art. 712 alin. (1), discutabil dacă deschide termen
+  nou), repunere în termen (art. 186), înștiințarea lipsă (art. 783 alin. (1)), executarea prescrisă, doar la cerere (art. 706, 707).
 - Capcane:
   - Prescripția **nu se aplică singură**: o invoci prin întâmpinare sau la primul termen (art. 2.512, 2.513).
   - Plata parțială, cererea de amânare sau dobânda plătită o iau de la capăt (art. 2.537, 2.538); ce ai plătit după împlinire nu se
@@ -73,11 +86,15 @@ acolo ca chiriaș sau ai rămas fără contract. · **Acte:** Codul civil (id 10
 
 ## Moștenire
 **Întreabă întâi:** data decesului; ce ai făcut cu bunurile; există datorii, testament, proces-verbal la notar. · **Acte:** Codul civil art. 953-1.163.
-- Un an de la deces pentru acceptare sau renunțare (art. 1.103); cine tace e prezumat, până la proba contrară, că a renunțat (art. 1.112).
+- Un an de la deces pentru acceptare sau renunțare (art. 1.103), cu suspendare și repunere în termen (alin. (3)). Cine tace e prezumat că a
+  renunțat, până la proba contrară și dacă a fost citat legal (art. 1.112).
+- Fisc: succesiune nefinalizată la 2 ani de la deces = 1% din masa succesorală (Codul fiscal, id 170005, art. 111 alin. (3)).
+- La instanță mergi cu încheierea notarului despre evidențele succesorale (CPC art. 193 alin. (3)).
 - Judecătoria ultimului domiciliu al defunctului, indiferent de valoare (CPC art. 94, 118). Partea soțului lângă copii: un sfert (art. 972); copiii
   împart trei sferturi (art. 975).
 - Capcane: folosirea ori vânzarea bunurilor poate fi acceptare tacită, cu tot cu datorii (art. 1.108, 1.110); renunțarea „în favoarea” cuiva
-  anume e tot acceptare (art. 1.110 alin. (1) lit. b)).
+  anume e tot acceptare (art. 1.110 alin. (1) lit. b)); actele de pază nu sunt (alin. (3)). Bunurile ascunse se pierd (art. 1.119). Până la partaj,
+  vânzarea cere acordul tuturor (art. 641 alin. (4)).
 
 ## Familie
 **Întreabă întâi:** copii minori? acord sau conflict? pericol imediat? Dacă există violență: 112 și ordin de protecție, înaintea oricărei analize.
@@ -105,7 +122,10 @@ Legea 190/2018 (id 203151), plângerea la autoritate: Legea 102/2005 (id 61409).
 · **Acte:** Regulamentul (CE) 261/2004 (`--celex 02004R0261-20050217`).
 - Anulare anunțată cu mai puțin de două săptămâni înainte: 250, 400 sau 600 de euro după distanță (art. 5, 7), cu excepții.
 - Întârziere: art. 6 dă doar asistență; compensația de la **trei ore** la destinația finală vine din hotărârea CJUE C-402/07.
+- Instanța: locul plecării sau al sosirii ori domiciliul consumatorului (CPC art. 113 alin. (1) pct. 6, 8). Masa și băutura din timpul așteptării
+  se cer separat (art. 6, 9).
 - Capcane:
+  - Biletele gratuite sunt excluse, dar cele luate **pe puncte sau mile** nu (art. 3 alin. (3)).
   - Defecțiunea tehnică e împrejurare excepțională doar dacă vine din ceva străin de activitatea normală (C-402/07, pct. 3 din dispozitiv).
   - Termenul de a cere banii e cel din dreptul național (C-139/11). **De la 23.10.2027** se aplică alt text, cu cerere în nouă luni
     (`02004R0261-20271023`, art. 7 alin. (9)): uită-te la data zborului.

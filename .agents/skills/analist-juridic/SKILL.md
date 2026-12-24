@@ -1,9 +1,9 @@
 ---
 name: analist-juridic
-description: "Analiză juridică RO/UE pe texte oficiale - „e legal să”, „ce spune legea”, „are dreptul”, „forma în vigoare”, decizie CCR, hotărâre CJUE, RIL, GDPR, conformitate cu legea, link legislatie.just.ro sau EUR-Lex. Nu pentru simpla căutare pe internet fără întrebare juridică (surse-web), nu pentru redactarea unui document (document-uman). Lucrează doar pe texte oficiale deschise în sesiune (legislatie.just.ro, ccr.ro, iccj.ro, EUR-Lex/Cellar, jurisprudența CJUE) sau pe copii locale cu hash SHA-256, niciodată din memorie; sursă ilizibilă = pistă neverificată, nu citare. Asimilează acte noi (lege, OUG, HG, ordin) în module de verificare și rezolvă spețe ca Legal Memo cu registru de citări, grade de certitudine A-D; scripturi testate de captură, extragere de articol și validare de memo."
+description: "Analiză juridică RO/UE pe texte oficiale - „e legal să”, „ce spune legea”, „are dreptul”, „forma în vigoare”, decizie CCR, hotărâre CJUE, RIL, GDPR, conformitate cu legea, link legislatie.just.ro sau EUR-Lex; și întrebări de viață - concediere, amendă, chirie, moștenire, datorii, executare silită, produs defect. Nu pentru simpla căutare pe internet fără întrebare juridică (surse-web), nu pentru redactarea unui document (document-uman). Lucrează doar pe texte oficiale deschise în sesiune (legislatie.just.ro, ccr.ro, iccj.ro, EUR-Lex/Cellar, jurisprudența CJUE) sau pe copii locale cu hash SHA-256, niciodată din memorie; sursă ilizibilă = pistă neverificată, nu citare. Răspuns scurt cu termenul și data sigură sau Legal Memo cu registru de citări, grade A-D și argument contrar; scripturi testate de captură pe dată, căutare de acte și decizii, calcul de termene și validare."
 ---
 
-<!-- generated-by: 30_SCRIPTS/skills/build_skill_pointers.py; do not edit. source-sha256: b5921b9bc5d5bf311b901afe32f2e6570773ed7b47fe8ea88f75505182eece5c -->
+<!-- generated-by: 30_SCRIPTS/skills/build_skill_pointers.py; do not edit. source-sha256: a1b2ab6227e367cd6a3a86e252dd8bf66917a4999863de354c0122143d2ae1d3 -->
 
 # analist-juridic (pointer)
 

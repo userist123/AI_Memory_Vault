@@ -5,7 +5,11 @@ Regimuri (textul regulilor: references/reguli_termene.json; o regulă cu „cita
   civil       C. civ. art. 2.551-2.554: la fel
   penal       C. proc. pen. art. 269: la fel pe zile, luni, ani (nu are regulă pe săptămâni; nu pentru măsuri preventive)
   ue          Regulamentul 1182/71 art. 3: ziua evenimentului nu se numără; ultima zi liberă se prelungește
-Se numără zile CALENDARISTICE. Un termen în „zile lucrătoare” (de exemplu preavizul) sau pe ore nu se calculează aici.
+Se numără zile CALENDARISTICE. Un termen în „zile lucrătoare” (de exemplu preavizul din Codul muncii) sau pe ore nu se
+calculează aici.
+--minim: preaviz minim în zile calendaristice (de exemplu 60 de zile, art. 1.825 C. civ.). Aici partea sigură e DUPĂ
+sfârșit: se dă ultima zi a preavizului și prima zi lucrătoare de după ea, din care efectul e sigur.
+--data-aproximativa: ziua de pornire e știută doar aproximativ; rezultatul spune cu ce condiție e sigură data.
 Zile nelucrătoare: sâmbăta, duminica și sărbătorile legale (Codul muncii art. 139); ani acoperiți: 2024-2035.
 
 Coduri de ieșire: 0 = calculat · 2 = lipsește un fapt, argument greșit, regulă neverificată sau an neacoperit.
@@ -29,6 +33,7 @@ LIPSURI = {
     "temei": "--temei: articolul care prevede termenul; fără el nu se știe dacă durata și regimul sunt cele corecte",
     "eveniment": "--eveniment: faptul care pornește termenul (comunicare, publicare, luare la cunoștință)",
 }
+FORMA = {"de_la": "AAAA-LL-ZZ", "durata": "45z", "regim": "|".join(REGIMURI)}  # shown by --help
 O_ZI = dt.timedelta(days=1)
 
 
@@ -79,18 +84,25 @@ def main(argv=None, reguli=REGULI):
     for s in (sys.stdout, sys.stderr):
         if hasattr(s, "reconfigure"):
             s.reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser()
-    for nume in LIPSURI:
-        ap.add_argument("--" + nume.replace("_", "-"))
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for nume, mesaj in LIPSURI.items():
+        ap.add_argument("--" + nume.replace("_", "-"), metavar=FORMA.get(nume), help="obligatoriu: " + mesaj.split(": ", 1)[1])
+    ap.add_argument("--minim", action="store_true", help="durata e un preaviz minim în zile calendaristice: dă ziua din care "
+                    "efectul e sigur, după sfârșitul preavizului")
+    ap.add_argument("--data-aproximativa", action="store_true", help="data de la --de-la e aproximativă: data sigură e dată cu "
+                    "condiția ei")
     a = ap.parse_args(argv)
 
     lipsa = [mesaj for camp, mesaj in LIPSURI.items() if not (getattr(a, camp) or "").strip()]
     if lipsa:
         print("Termenul nu poate fi calculat, lipsește:\n- " + "\n- ".join(lipsa))
         sys.exit(2)
-    if re.search(r"lucr[ăa]toare|preaviz", f"{a.temei} {a.regim}", re.I):
-        ap.error("scriptul numără zile calendaristice; preavizul și alte termene în zile lucrătoare se numără separat, pe "
-                 "calendar, după textul legii")
+    # the notice periods of the Labour Code are in working days, even when the user does not say so
+    refuzat = r"lucr[ăa]toare|\bmuncii\b|\b53/2003\b" if a.minim else r"lucr[ăa]toare|preaviz"
+    if re.search(refuzat, f"{a.temei} {a.regim}", re.I):
+        ap.error("scriptul numără zile calendaristice; preavizul din Codul muncii și alte termene în zile lucrătoare se numără "
+                 "separat, pe calendar, după textul legii" +
+                 ("" if a.minim else ". Un preaviz minim în zile calendaristice se calculează cu --minim"))
     if a.regim not in REGIMURI:
         ap.error(f"--regim necunoscut: {a.regim!r} (permise: {', '.join(REGIMURI)})")
     m = re.fullmatch(r"([1-9][0-9]{0,3})([zsla])", a.durata)
@@ -118,22 +130,36 @@ def main(argv=None, reguli=REGULI):
         while nelucratoare(ultima):
             motive.append(f"{text_zi(ultima)} e zi nelucrătoare: {nelucratoare(ultima)}")
             ultima += O_ZI
+        efect = ultima + O_ZI
+        while nelucratoare(efect):
+            efect += O_ZI
     except (ValueError, OverflowError):
         ap.error("data finală iese din calendar")
-    if nominal.year not in ANI or ultima.year not in ANI:
-        ap.error(f"termenul se termină în {ultima.year}; zilele libere sunt cunoscute doar pentru {ANI[0]}-{ANI[-1]}")
+    capat = efect if a.minim else ultima
+    if nominal.year not in ANI or capat.year not in ANI:
+        ap.error(f"termenul se termină în {capat.year}; zilele libere sunt cunoscute doar pentru {ANI[0]}-{ANI[-1]}")
     sigura = ultima - O_ZI
     while nelucratoare(sigura):
         sigura -= O_ZI
 
     print(f"Termen: {n} {dict(z='zile', s='săptămâni', l='luni', a='ani')[unitate]} · temei dat: {a.temei} · regim: {a.regim}")
-    print(f"Pornește de la: {text_zi(start)}, {a.eveniment}")
+    print(f"Pornește de la: {text_zi(start)}, {a.eveniment}{' (dată aproximativă)' if a.data_aproximativa else ''}")
     print(f"Capăt înainte de prelungire: {text_zi(nominal)}")
     for x in motive:
         print(f"  prelungire: {x}")
-    print(f"Ultima zi: {text_zi(ultima)}")
-    print(f"Data sigură (ultima zi lucrătoare dinainte): {text_zi(sigura)}" if sigura > start else
-          "Data sigură: nu există o zi lucrătoare între eveniment și ultima zi; acționează imediat")
+    if a.minim:
+        print(f"Ultima zi a preavizului: {text_zi(ultima)}")
+        print(f"Efectul e sigur din: {text_zi(efect)}" +
+              (f", doar dacă evenimentul nu a fost mai târziu de {text_zi(start)}" if a.data_aproximativa else ""))
+    else:
+        print(f"Ultima zi: {text_zi(ultima)}")
+        if sigura <= start:
+            print("Data sigură: nu există o zi lucrătoare între eveniment și ultima zi; acționează imediat")
+        elif a.data_aproximativa:
+            print(f"Ultima zi lucrătoare dinainte: {text_zi(sigura)}, sigură doar dacă evenimentul nu a fost mai devreme de "
+                  f"{text_zi(start)}")
+        else:
+            print(f"Data sigură (ultima zi lucrătoare dinainte): {text_zi(sigura)}")
     if a.regim == "ue" and (unitate != "z" or n >= 2):
         lucr = sum(not nelucratoare(start + i * O_ZI) for i in range(1, min((ultima - start).days, 14) + 1))
         if lucr < 2:
@@ -145,7 +171,10 @@ def main(argv=None, reguli=REGULI):
            for z in sarbatori(an)):
         print("ATENȚIE: ultima zi e lângă o sărbătoare legală. Zilele declarate libere prin Hotărâre a Guvernului nu sunt "
               "cunoscute aici.")
-    print("Trimiterea în ultima zi depinde de oră și de cale (registratură, poștă, e-mail, fax): nu lăsa pe ultima zi.")
+    if a.minim:
+        print("Păstrează dovada zilei în care a ajuns preavizul la celălalt.")
+    else:
+        print("Trimiterea în ultima zi depinde de oră și de cale (registratură, poștă, e-mail, fax): nu lăsa pe ultima zi.")
     print("Nu verifică dacă termenul ales e cel corect, dacă a fost întrerupt sau suspendat.")
     for cheie in (a.regim, "sarbatori"):
         v = r[cheie]

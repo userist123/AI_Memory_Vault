@@ -410,7 +410,7 @@ validates schema v1 (unknown key, duplicate id, a trigger that looks like a rege
 agent file: all errors; `*.bak-*` dirs skipped) and writes `registry.json` (deterministic; the shipped entries <= 16 KB,
 user-scope ones <= 8 KB more) plus `registry.hashes.json` (sha256 of every sidecar and artifact; `--verify` checks both).
 
-Matching data of a shipped sidecar besides `triggers`, at most 12 phrases each (24 for `stems`): `stems` (at least 6 letters, may go on
+Matching data of a shipped sidecar besides `triggers`, at most 12 phrases each (26 for `stems`): `stems` (at least 6 letters, may go on
 with a short ending: "legislati" covers "legislatia"), `except` (phrases inside which a trigger does not count) and
 `weak` (triggers that are not enough while the thing they name is only being repaired). A trigger that the owner rules
 out ("fara animatie") does not count, except for the privacy check of `local_only` entries, which reads every mention. A

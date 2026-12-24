@@ -458,7 +458,7 @@ class TestVerificaMemo(unittest.TestCase):
 def load_tests(loader, tests, pattern):
     """The v3 tests live in separate files; this file runs all of them."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    for modul in ("test_retea", "test_texte", "test_cautare", "test_termen"):
+    for modul in ("test_retea", "test_texte", "test_cautare", "test_termen", "test_exersate"):
         tests.addTests(loader.loadTestsFromName(modul))
     return tests
 

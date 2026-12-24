@@ -1,0 +1,112 @@
+{
+ "nota": "Întrebări exersate la 24.12.2026 și greșelile găsite de verificatori. Se folosesc la o nouă rundă de exersare, nu ca sursă de citare. `in_texte` sunt formulările care țin regula în SKILL.md sau în hartă.",
+ "cazuri": [
+  {
+   "intrebare": "Sunt în concediu medical și mi-a venit prin poștă decizia de concediere, datată cu două zile înainte să intru în medical. Nu e nulă?",
+   "capcana": "Omul crede că medicalul anulează orice decizie primită în timpul lui.",
+   "raspunsul_contine": [
+    "interdicția privește emiterea, nu primirea",
+    "efectul vine după medical",
+    "preavizul stă pe loc în medical",
+    "întâi data pentru 30 de zile, apoi cea pentru 45"
+   ],
+   "temei": [
+    "Codul muncii art. 60, 75, 252, 268",
+    "RIL 18/2025, motivarea pct. 69"
+   ],
+   "in_texte": [
+    "RIL 18/2025, motivarea",
+    "preavizul stă pe loc"
+   ]
+  },
+  {
+   "intrebare": "Tata a murit acum un an și două luni. N-am fost la notar, dar stau în casa lui și i-am vândut mașina. Am pierdut moștenirea?",
+   "capcana": "Termen trecut: „pierdut” se spune prea repede.",
+   "raspunsul_contine": [
+    "acceptarea tacită prin vânzare, dacă a fost în primul an",
+    "repunerea în termen există și are termenul ei",
+    "2 ani la fisc, apoi 1%",
+    "vânzarea cere acordul celorlalți"
+   ],
+   "temei": [
+    "Codul civil art. 1.103, 1.108, 1.110-1.112, 641",
+    "Codul fiscal art. 111 alin. (3)"
+   ],
+   "in_texte": [
+    "cu suspendare și repunere în termen",
+    "1% din masa succesorală"
+   ]
+  },
+  {
+   "intrebare": "Banca îmi ia jumătate din salariu pentru un singur credit. Prima dată acum 20 de zile. Mai pot face ceva?",
+   "capcana": "„Data sigură” dată pe o presupunere; poprirea poate fi la angajator sau pe cont.",
+   "raspunsul_contine": [
+    "limita e o treime pentru o singură datorie",
+    "15 zile, cel târziu de la prima reținere",
+    "repunere în termen, fără dată numită sigură",
+    "cine reține: angajator, bancă, creditorul"
+   ],
+   "temei": [
+    "CPC art. 715, 729, 781, 712, 186"
+   ],
+   "in_texte": [
+    "Află întâi cine reține",
+    "repunere în termen (art. 186)"
+   ]
+  },
+  {
+   "intrebare": "Am chirie pe doi ani și vreau să plec după șase luni. În contract scrie că plătesc chiria pe tot restul. E valabil?",
+   "capcana": "Reducerea penalității e spusă fără limita ei; preavizul minim nu are „dată sigură” înainte de capăt.",
+   "raspunsul_contine": [
+    "chiriașul poate pleca cu cel puțin 60 de zile",
+    "clauza contrară e nescrisă",
+    "limita reducerii penalității",
+    "alt regim la spațiu comercial"
+   ],
+   "temei": [
+    "Codul civil art. 1.825, 1.541, 1.778"
+   ],
+   "in_texte": [
+    "art. 1.541 alin. (2)",
+    "art. 1.778 alin. (3)"
+   ]
+  },
+  {
+   "intrebare": "Zborul București-Paris a aterizat cu 3 ore și 10 minute întârziere. Compania zice că regulamentul dă bani doar la anulare. Ce fac?",
+   "capcana": "Textul regulamentului pare să dea dreptate companiei; excepția biletelor gratuite e citată pe jumătate.",
+   "raspunsul_contine": [
+    "compensația de la trei ore vine din hotărârea CJUE",
+    "400 de euro peste 1.500 km în UE",
+    "defecțiunea tehnică nu scutește de regulă",
+    "biletele pe puncte sunt acoperite"
+   ],
+   "temei": [
+    "Regulamentul 261/2004 art. 3, 5, 6, 7",
+    "CJUE C-402/07"
+   ],
+   "in_texte": [
+    "pe puncte sau mile",
+    "C-402/07"
+   ]
+  },
+  {
+   "intrebare": "Sunt în perioada de probă și azi m-au dat afară cu o hârtie fără motiv. Nu trebuie 20 de zile de preaviz?",
+   "capcana": "Premisa e falsă, dar gravida are un termen propriu, mai scurt.",
+   "raspunsul_contine": [
+    "în probă nu se cer motiv și preaviz",
+    "proba trebuia să fie în contract și neexpirată",
+    "gravidă: 30 de zile, nu 45",
+    "abuzul se poate contesta"
+   ],
+   "temei": [
+    "Codul muncii art. 31, 32, 85, 268",
+    "OUG 96/2003 art. 21-23",
+    "CCR 660/2018 pct. 17"
+   ],
+   "in_texte": [
+    "30 de zile de la comunicare, nu 45",
+    "CCR 660/2018, pct. 17"
+   ]
+  }
+ ]
+}
