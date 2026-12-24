@@ -271,7 +271,7 @@
    ],
    "in_texte": [
     "cel puțin 30 de zile de la primirea anunțului",
-    "Scumpirea după un indice public de prețuri"
+    "indicele prețurilor de consum făcut de o instituție publică"
    ]
   },
   {
@@ -286,7 +286,38 @@
     "Legea 360/2023 art. 94, 127-132"
    ],
    "in_texte": [
-    "contestație în 45 de zile de la comunicare, direct la tribunal"
+    "Decizia casei teritoriale de pensii: contestație în 45 de zile de la comunicare, direct la tribunal"
+   ]
+  },
+  {
+   "intrebare": "Sunt militar în rezervă și am primit decizia de pensie acum 35 de zile. Merg la tribunal?",
+   "capcana": "Pensia militară are alt termen și o comisie obligatorie; 45 de zile e regula altora.",
+   "raspunsul_contine": [
+    "30 de zile, la comisia de contestații",
+    "termen depășit: repunerea se discută",
+    "45 de zile e doar pentru casa teritorială"
+   ],
+   "temei": [
+    "Legea 223/2015 art. 97-99",
+    "Legea 360/2023 art. 127"
+   ],
+   "in_texte": [
+    "Pensie militară: 30 de zile de la comunicare, întâi la comisia de contestații"
+   ]
+  },
+  {
+   "intrebare": "Abia acum am aflat de autorizația de construire a vecinului, dată acum un an. Mai pot face ceva?",
+   "capcana": "Pentru cel căruia actul nu îi e adresat, termenul curge de la aflare, nu de la emitere.",
+   "raspunsul_contine": [
+    "plângere prealabilă în 30 de zile de la aflare",
+    "motive temeinice: 6 luni de la aflare",
+    "legea specială (construcții) se verifică întâi"
+   ],
+   "temei": [
+    "Legea 554/2004 art. 7 alin. (3), 11 alin. (2)"
+   ],
+   "in_texte": [
+    "dacă actul e adresat altcuiva (autorizația vecinului), 6 luni de la aflare"
    ]
   }
  ]

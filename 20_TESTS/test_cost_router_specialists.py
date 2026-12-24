@@ -277,6 +277,15 @@ GOLDEN = [
     ("ce termen am pentru contestarea amenzii", "analist-juridic"),
     ("redacteaza o contestatie la amenda de parcare", "analist-juridic"),
     ("am primit o amenda, cum o contest", "analist-juridic"),
+    ("contract de muncă pe perioadă determinată, cât poate fi?", "analist-juridic"),
+    ("contract de închiriere fără dată, e valabil?", "analist-juridic"),
+    # a broad legal word gives way to the specialist the request names directly
+    ("analizeaza fisierul evtx, am dreptul sa vad logon-urile?", "dfir-analyst"),
+    ("review this diff: income tax module", "vault-reviewer"),
+    ("my employer wants a landing page for the new product", "designer-ui"),
+    ("scrie teste pentru modulul de impozit", "test-author"),
+    ("care fisiere importa modulul concedii", "explore"),
+    ("implementează calculul pensiei în aplicație", "vault-worker"),
     # security
     ("construiește o aplicație securizată pentru stocarea facturilor", "aplicatie-securizata"),
     ("build a secure app that stores customer passwords", "aplicatie-securizata"),

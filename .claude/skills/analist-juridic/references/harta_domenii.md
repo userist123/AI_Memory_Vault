@@ -34,8 +34,8 @@ polițist (alt statut). · **Acte:** Codul muncii (id 128647).
   - Preavizul se numără în zile **lucrătoare** (art. 75, 81) și nu se prelungește ca termenele de procedură (nota RIL 8/2024).
     Nu amână termenul de contestare. În medical preavizul stă pe loc (art. 75 alin. (3)); lipsește la concedierea disciplinară.
   - **Gravidă, lăuză, mamă care alăptează** (concediere din motive legate de asta) ori salariată în concediu de maternitate, risc maternal, creșterea copilului sau
-    copil bolnav: 30 de zile de la comunicare, nu 45; angajatorul dovedește că nu e așa (OUG 96/2003, id 47216, art. 21-23). Gravida e protejată dacă
-    și-a anunțat în scris angajatorul, cu act medical (art. 2 lit. c)).
+    copil bolnav: 30 de zile de la comunicare, nu 45; angajatorul dovedește că nu e așa (OUG 96/2003, id 47216, art. 21-23). Gravida nu poate fi
+    concediată dacă angajatorul știa înainte de decizie (Codul muncii art. 60 alin. (1) lit. c)); anunțul scris, cu act medical, aduce și protecția OUG 96 (art. 2 lit. c)).
   - Disciplinar: fără cercetare prealabilă, decizia e nulă (art. 251 alin. (1)), afară de avertismentul scris și de cazul în care n-ai venit la convocare fără
     motiv obiectiv (alin. (3)). Orice decizie: motive, termen, instanță (art. 62 alin. (3)).
   - În perioada de probă contractul încetează prin notificare scrisă, fără preaviz și fără motivare (art. 31 alin. (3)). Verifică dacă proba
@@ -78,8 +78,8 @@ acolo ca chiriaș sau ai rămas fără contract. · **Acte:** Codul civil (id 10
 - Capcane:
   - Termenul de 5 zile e pentru **ocupantul** al cărui drept a încetat (CPC art. 1.039); chiriașul primește notificare prin executor,
     cu cel mult 30 de zile; la durată determinată, trimisă cu cel puțin 30 de zile înainte de expirare (art. 1.038 alin. (1), (3)).
-  - Contractul autentic sau înregistrat la fisc e titlu executoriu: pentru chirie (art. 1.798), iar după expirare sau preaviz, pentru predare, fără proces
-    (art. 1.809, 1.816 alin. (3)); la neplată, cu un asemenea contract, evacuarea se poate judeca fără citare (CPC art. 1.042 alin. (1)). Vezi dacă ai renunțat la
+  - Contractul autentic sau înregistrat la fisc e titlu executoriu: pentru chirie (art. 1.798), iar după expirare sau preaviz, și pentru predare
+    (art. 1.809, 1.816 alin. (3)): poate veni direct executorul; cum se împacă asta cu art. 1.831 se verifică în practică; la neplată, cu un asemenea contract, evacuarea se poate judeca fără citare (CPC art. 1.042 alin. (1)). Vezi dacă ai renunțat la
     notificare prin contract (art. 1.038 alin. (4)).
   - Clauza „plătești tot restul” la plecarea chiriașului: art. 1.825 alin. (1) față de penalitate; judecătorul o poate reduce, dar are o limită
     (art. 1.541 alin. (2)). Spațiu comercial, locuință socială sau de serviciu: alt regim (art. 1.778 alin. (3), 1.835).
@@ -88,7 +88,8 @@ acolo ca chiriaș sau ai rămas fără contract. · **Acte:** Codul civil (id 10
 - **De spus:** drumul legal al proprietarului, pas cu pas: motiv din lege sau contract, notificare prin executor (cel mult 30 de zile), instanță,
   apoi executor (CPC art. 1.038, 1.041, 1.042); hotărârea de evacuare se execută și cu apel făcut; la neplată se poate suspenda dacă depui chiria (art. 1.045); dacă ai rămas după expirare, ai plătit în continuare și nu s-a opus, contractul continuă pe durată nedeterminată
   (Codul civil art. 1.810), iar proprietarul îl poate opri cu preaviz de 60 de zile, 15 dacă plătești mai des decât lunar (art. 1.824); chiria neplătită îți slăbește poziția; vânzarea casei nu te scoate
-  automat dacă închirierea e notată în cartea funciară (casă neînscrisă: dată certă dinainte) și contractul nu spune altfel (art. 1.811, 1.812); tăiatul utilităților ori schimbatul yalei încalcă folosința liniștită (art. 1.786 lit. c)): poliție, instanță; ce dovezi strângi.
+  automat dacă închirierea e notată în cartea funciară (casă neînscrisă: dată certă dinainte) (art. 1.811); chiar dacă
+  contractul spune că încetează la vânzare, mai ai un termen dublu față de preaviz (art. 1.812 alin. (2)); tăiatul utilităților ori schimbatul yalei încalcă folosința liniștită (art. 1.786 lit. c)): poliție, instanță; ce dovezi strângi.
 
 ## Datorii, recuperatori, executare silită
 **Întreabă întâi:** a venit ceva de la **instanță sau executor**, și când? Abia apoi: ce fel de datorie, scadența, ultima plată, vreo recunoaștere.
@@ -98,7 +99,8 @@ acolo ca chiriaș sau ai rămas fără contract. · **Acte:** Codul civil (id 10
   Suspendarea se cere anume, cu motive temeinice și, de regulă, cauțiune, 10% până la 10.000 de lei (art. 719). Ordonanță de plată: cerere în anulare în 10 zile (art. 1.024).
 - Prescripția: 3 ani de la scadență (art. 2.517, 2.524), la prestații lunare (chirie, abonament) pentru fiecare în parte, **dar creditul cu rate
   e un tot**: curge de la ultima rată sau de la declararea scadenței anticipate (art. 2.526; RIL 13/2022, motivarea XI.2), dacă din contract nu reiese altceva. Întreabă de ele; executarea, tot 3 ani (CPC art. 706), dar
-  **ipoteca** se poate executa 10 ani, chiar cu creditul prescris, dacă termenul a început după 15.02.2013 (RIL 13/2022, pct. 3).
+  **ipoteca** se poate executa 10 ani, chiar cu creditul prescris, dacă termenul a început de la 15.02.2013 inclusiv
+  (RIL 13/2022, pct. 3), în limita valorii bunului (Codul civil art. 2.504).
 - Limite la reținere: o treime din venitul net, jumătate pentru întreținere sau mai multe urmăriri (CPC art. 729), și la poprirea pe cont
   (art. 781 alin. (2)). Venit sub salariul minim net: doar partea de peste jumătate din el (alin. (3)); medical și șomaj: doar pentru întreținere și vătămări (alin. (4));
   alocația copilului: deloc (alin. (7)). Află întâi cine reține: angajatorul, banca unde vine salariul sau creditorul însuși, fără executor.
@@ -138,7 +140,7 @@ acolo ca chiriaș sau ai rămas fără contract. · **Acte:** Codul civil (id 10
 ## Familie
 **Întreabă întâi:** copii minori? acord sau conflict? pericol imediat? Dacă există violență: 112 și ordin de protecție, înaintea oricărei analize.
 · **Acte:** Codul civil art. 373-404 (divorț), 483-507 (copii), 513-534 (întreținere); violență: Legea 217/2003 (id 44014).
-- Violență: la 112, polițistul poate da pe loc ordin provizoriu de 5 zile (Legea 217 art. 31, 32), contestat în 48 de ore (art. 35); ordinul de protecție, cel mult 12 luni, 24
+- Violență: la 112, polițistul poate da pe loc ordin provizoriu de 5 zile (Legea 217 art. 31, 32), contestat în 48 de ore de la comunicare (art. 35); ordinul de protecție, cel mult 12 luni, 24
   la un ordin nou în 5 ani (art. 39), se cere la judecătoria
   de la domiciliul sau reședința victimei ori de la locul faptei (art. 40), fără taxă și cu avocat obligatoriu (art. 41, 42); apelul e de **3 zile de la pronunțare** dacă ai fost citat, de la comunicare doar
   dacă nu (art. 45).
@@ -188,8 +190,9 @@ Legea 190/2018 (id 203151), plângerea la autoritate: Legea 102/2005 (id 61409).
 - Defect: vânzătorul răspunde doi ani de la livrare (OUG 140 art. 9); în primul an se presupune că defectul era de la început (art. 10). Întâi reparație
   sau înlocuire, gratuit, în cel mult 15 zile calendaristice (art. 11, 12); apoi, sau direct la un defect grav, reducere ori banii înapoi (art. 11 alin. (4), 14); la un defect
   minor nu poți cere încetarea contractului (alin. (5)).
-- Capcane: la magazin nu există retur legal pentru răzgândire; excepții la retur, de exemplu: personalizate, perisabile, desigilate din motive de igienă, servicii
-  deja prestate, conținut digital, cazare cu dată fixă (OUG 34 art. 16, citește lista);
+- Capcane: la magazin nu există retur legal pentru răzgândire; excepții la retur, de exemplu: personalizate, perisabile, desigilate din motive de igienă, cazare
+  cu dată fixă, iar serviciile prestate integral și conținutul digital doar dacă ți-ai dat acordul expres (OUG 34 art. 16, citește lista); la vizita nesolicitată acasă o parte
+  din excepții nu se aplică (alin. (2));
   la produs de ocazie răspunderea poate fi redusă la un an (OUG 140 art. 9 alin. (5)).
 - **De spus:** răspunde vânzătorul, nu producătorul sau service-ul; garanția comercială se adaugă, nu înlocuiește (art. 15); declarația se face în scris, cu dovadă;
   dacă refuză: reclamație la protecția consumatorilor și, pentru bani, instanța, inclusiv pe calea cererii cu valoare redusă.
@@ -199,18 +202,22 @@ Legea 190/2018 (id 203151), plângerea la autoritate: Legea 102/2005 (id 61409).
 (id 134098) art. 59^10-59^12.
 - Preț sau condiții schimbate: pleci fără penalități, în cel puțin 30 de zile de la primirea anunțului, care vine cu cel puțin 30 de zile înainte
   (art. 59^11 alin. (1), (2), (4)). Tăcerea poate conta ca acceptare (alin. (5)).
-- Capcane: nu poți pleca așa dacă schimbarea e doar în folosul tău, pur administrativă ori impusă de lege (alin. (1)). Scumpirea după un indice public de prețuri, scrisă
-  dinainte în contract, nu e „modificare” (CJUE C-326/14, pe directiva veche: spune asta).
-- **De spus:** pentru aparatul păstrat plătești o despăgubire cu plafon (art. 59^11 alin. (7), 59^12); contract prelungit automat: pleci oricând, cu preaviz de cel mult 30 de zile
-  (art. 59^10); perioada inițială și serviciile noi cu plată nu se pot impune (art. 59^11 alin. (8)).
+- Capcane: nu poți pleca așa dacă schimbarea e doar în folosul tău, pur administrativă și fără efect negativ ori impusă de lege (alin. (1)). Scumpirea după
+  indicele prețurilor de consum făcut de o instituție publică, scrisă dinainte în contract, nu e „modificare” (CJUE C-326/14, pe directiva veche: spune asta).
+- **De spus:** dacă pleci în perioada inițială și păstrezi aparatul subvenționat, plătești o despăgubire cu
+  plafon; dacă îl dai înapoi, nimic (art. 59^11 alin. (7), 59^12); contract prelungit automat: pleci oricând, cu preaviz de cel mult 30 de zile
+  (art. 59^10); operatorul nu-ți poate schimba singur perioada inițială și nu-ți poate adăuga servicii noi cu plată (art. 59^11 alin. (8)).
 
 ## Pensii
-**Întreabă întâi:** ce decizie ai (pensie, recalculare, decizie medicală, sume de dat înapoi) și ziua **comunicării**. · **Acte:** Legea 360/2023 (id 276927).
-- Decizia casei de pensii: contestație în **45 de zile** de la comunicare, direct la tribunal (art. 127-129), cel de la domiciliul tău (art. 130), fără taxă de timbru (art. 132); apoi doar
+**Întreabă întâi:** ce decizie ai (pensie, recalculare, decizie medicală, sume de dat înapoi) și ziua **comunicării**; cine a emis-o: casa
+teritorială sau cea militară (MApN, MAI, SRI). · **Acte:** Legea 360/2023 (id 276927); pensii militare: Legea 223/2015 (id 316887).
+- Decizia casei **teritoriale** de pensii: contestație în **45 de zile** de la comunicare, direct la tribunal (art. 127-129), cel de la domiciliul tău (art. 130), fără taxă de timbru (art. 132); apoi doar
   apel (art. 131).
+- **Pensie militară:** **30 de zile** de la comunicare, întâi la comisia de contestații, obligatoriu (Legea 223/2015 art. 97); fără răspuns în 45 de zile, direct la instanță
+  (art. 98 alin. (5)); hotărârea comisiei se atacă în 30 de zile (art. 99).
 - Decizia medicală (invaliditate): întâi contestație în **30 de zile** la cabinetul care a emis-o, apoi instanța, în 30 de zile de la răspuns (art. 64 alin. (7), (10)).
-- Capcane: necontestată la timp, decizia rămâne definitivă (art. 127 alin. (2), 64 alin. (11)); pensiile de serviciu plătite prin casa de pensii
-  se contestă la fel (art. 104).
+- Capcane: necontestată la timp, decizia rămâne definitivă (art. 127 alin. (2), 64 alin. (11)); pensiile de serviciu plătite de casa teritorială
+  se contestă la fel, dacă legea lor nu spune altfel (art. 104).
 - **De spus:** diferențele se pot cere și prin revizuire (art. 94 alin. (1)), iar pentru greșeli de calcul în dauna ta nu se aplică prescripția (alin. (4)); acte sau stagii nevalorificate:
   recalculare, cu răspuns în 45 de zile, dar banii vin din luna următoare cererii (alin. (5)-(9)); revizuirea nu oprește termenul de 45 de zile de contestare, așa că nu o aștepta.
 
@@ -221,13 +228,14 @@ Legea 190/2018 (id 203151), plângerea la autoritate: Legea 102/2005 (id 61409).
   (Legea 544 art. 7).
 - Tăcere sau refuz la o cerere pentru dreptul tău: acțiune în 6 luni de la expirarea termenului ori de la refuz (Legea 554 art. 8, 11), fără plângere prealabilă
   (art. 2 alin. (2), 7 alin. (5)). Act care te vatămă: întâi plângere prealabilă în 30 de zile de la comunicare (act adresat altcuiva: de la aflare), apoi 6 luni.
-  Ai depășit din motive temeinice: plângerea până la 6 luni de la emitere (art. 7), acțiunea până la un an (art. 11 alin. (2)).
+  Ai depășit din motive temeinice: plângerea până la 6 luni de la emitere sau, dacă actul e adresat altcuiva (autorizația vecinului), 6 luni de la aflare (art. 7 alin. (1), (3));
+  acțiunea până la un an de la comunicare ori aflare (art. 11 alin. (2)).
 - Instanța: tribunalul pentru autorități locale, curtea de apel pentru cele centrale (la taxe și impozite contează suma: până la 3.000.000 de lei, tribunalul), numai cea de la **domiciliul tău** (art. 10); recurs în 15 zile (art. 20); taxa: OUG 80/2013 art. 16.
 - Capcane: la informații publice, plângerea la tribunal are doar 30 de zile de la expirarea termenului și e fără taxă (Legea 544 art. 22); legea specială (fisc,
   construcții, pensii, amenzi) are calea și termenele ei.
 - **De spus:** numărul de înregistrare e dovada; petiția fără nume și adresă se clasează (OG 27 art. 7); instanța poate obliga autoritatea să emită actul
-  ori să facă operațiunea, iar despăgubiri dă doar dacă le ceri (Legea 554 art. 18); actul se poate suspenda în cazuri bine justificate, pentru o pagubă
-  iminentă, dar ceri și anularea în 60 de zile, altfel suspendarea cade (art. 14).
+  ori să facă operațiunea, iar despăgubiri dă doar dacă le ceri (Legea 554 art. 18); actul se poate suspenda după ce ai depus plângerea prealabilă, în cazuri
+  bine justificate și pentru o pagubă iminentă; ceri și anularea în cel mult 60 de zile, altfel suspendarea cade (art. 14).
 
 ## Zboruri
 **Întreabă întâi:** de unde pleci și cu ce companie; anulat, întârziat sau îmbarcare refuzată; când ai fost anunțat; ora sosirii finale.
@@ -238,7 +246,7 @@ Legea 190/2018 (id 203151), plângerea la autoritate: Legea 102/2005 (id 61409).
 - Instanța: locul plecării sau al sosirii ori domiciliul consumatorului (CPC art. 113 alin. (1) pct. 6, 8). Masa și băutura din timpul așteptării
   se cer separat (art. 6, 9).
 - Capcane:
-  - Zborul spre UE din afara ei e acoperit doar cu o companie din UE (art. 3 alin. (1) lit. b)).
+  - Zborul spre UE din afara ei e acoperit doar dacă îl operează efectiv o companie din UE și n-ai fost deja despăgubit acolo (art. 3 alin. (1) lit. b)).
   - Biletele gratuite sunt excluse, dar cele luate **pe puncte sau mile** nu (art. 3 alin. (3)).
   - Defecțiunea tehnică e împrejurare excepțională doar dacă vine din ceva străin de activitatea normală (C-402/07, pct. 3 din dispozitiv).
   - Termenul de a cere banii e cel din dreptul național (C-139/11). **De la 23.10.2027** se aplică alt text, cu cerere în nouă luni

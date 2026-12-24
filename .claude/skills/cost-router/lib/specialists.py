@@ -18,7 +18,7 @@ for one file must be able to see that it is missing.
 
 Order: literal trigger match (word-bounded, on the folded text and on the same text without Romanian clitics) ->
 task_class compatibility (a class the policy does not know, i.e. "unclassified", is compatible with everything) ->
-priority desc -> more trigger hits -> id. The first entry whose skill or agent file exists on this machine wins.
+priority desc (an entry met only through its stems counts as STEM_ONLY_PRIORITY) -> more trigger hits -> id. The first entry whose skill or agent file exists on this machine wins.
 `select` ignores a refused trigger ("fara X", "nu vreau X"); `local_only_hits` (privacy) never does.
 """
 from __future__ import annotations
@@ -36,6 +36,7 @@ from pathlib import Path
 REGISTRY = Path(__file__).resolve().parent.parent / "registry.json"
 MAX_REGISTRY_BYTES = 64 * 1024  # a larger file is not the compiler's output (24 KB at most): ignore it
 UNTRUSTED_PRIORITY_CAP = 10
+STEM_ONLY_PRIORITY = 12  # a stem is a broad word ("impozit"): alone it gives way to every specialist named directly
 POLICY_CLASSES = ("explore", "summarize", "implement", "review", "design", "frontier")
 ID_RE = re.compile(r"^[a-z0-9-]{1,40}$")
 MAX_PROMPT = 8000  # only the head of the prompt is matched: bounded work, and pasted bulk is not the request
@@ -438,6 +439,8 @@ def select(prompt: str, task_class: str, registry: dict | None = None) -> dict |
                 continue
             untrusted = bool(e.get("untrusted"))
             prio = min(e["priority"], UNTRUSTED_PRIORITY_CAP) if untrusted else e["priority"]
+            if e.get("stems") and not _hits(views, {**e, "stems": ()}):
+                prio = min(prio, STEM_ONLY_PRIORITY)
             key = (-prio, untrusted, -h, e["id"])  # trusted entries win a priority tie
             ranked["overlay" if e["kind"] == "overlay" else "other"].append((key, e))
         bases = _bases() if registry is None and any(ranked.values()) else None

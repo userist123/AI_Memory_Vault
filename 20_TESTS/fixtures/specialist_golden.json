@@ -285,6 +285,20 @@
   {"lang": "ro", "prompt": "contractul API-ului s-a schimbat, actualizează clientul", "skill": null},
   {"lang": "ro", "prompt": "procesul blochează portul 8080, oprește-l", "skill": null},
   {"lang": "ro", "prompt": "fă un tabel cu amenzile din joc și punctajul echipei", "skill": null},
-  {"lang": "ro", "prompt": "verifică dacă userul are dreptul de scriere în folder", "skill": null}
+  {"lang": "ro", "prompt": "verifică dacă userul are dreptul de scriere în folder", "skill": null},
+  {"lang": "ro", "prompt": "fa un threat model pentru aplicatia de concedii", "skill": "aplicatie-securizata"},
+  {"lang": "ro", "prompt": "fă un landing page pentru un cabinet juridic", "skill": "designer-ui"},
+  {"lang": "ro", "prompt": "citește amendamentul din documentul tehnic", "skill": null},
+  {"lang": "ro", "prompt": "prescrie-mi un plan de antrenament", "skill": null},
+  {"lang": "ro", "prompt": "rulează scriptul în instanța Docker", "skill": null},
+  {"lang": "ro", "prompt": "redu datoria tehnică", "skill": null},
+  {"lang": "en", "prompt": "cache eviction policy LRU explain", "skill": null},
+  {"lang": "en", "prompt": "my tenant id in Azure is wrong", "skill": null},
+  {"lang": "ro", "prompt": "cod civil articolul 1350", "skill": "analist-juridic"},
+  {"lang": "ro", "prompt": "codul muncii preaviz", "skill": "analist-juridic"},
+  {"lang": "ro", "prompt": "ordonanta de urgenta 195", "skill": "analist-juridic"},
+  {"lang": "en", "prompt": "Labour code notice period Romania", "skill": "analist-juridic"},
+  {"lang": "en", "prompt": "eur-lex regulation 261/2004", "skill": "analist-juridic"},
+  {"lang": "ro", "prompt": "vreau să fac plângere pentru amenda primită ieri", "skill": "analist-juridic"}
  ]
 }

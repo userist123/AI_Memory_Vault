@@ -45,7 +45,7 @@ UNTRUSTED_MAX_ENTRIES = 32
 UNTRUSTED_PRIORITY_CAP = 10
 TRIGGER_MIN = 4  # characters after folding
 STEM_MIN = 6
-STEMS_MAX = 26  # one entry may cover many areas of life (law); the size of the registry stays capped by MAX_BYTES
+STEMS_MAX = 48  # one entry may cover many areas of life (law); the size of the registry stays capped by MAX_BYTES
 # Common RO + EN words: a trigger made only of these would match almost every prompt.
 STOPWORDS = frozenset(w for w in """
 the and for with from this that these those have has had are was were been will would can could should may might
