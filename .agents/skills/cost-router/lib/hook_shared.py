@@ -17,10 +17,15 @@ from pathlib import Path
 from typing import Optional
 
 LOCK_STALE_SECONDS = 10.0  # a lock file older than this belongs to a hook process that was killed
-LOCK_WAIT_SECONDS = 3.0
+LOCK_WAIT_SECONDS = 3.0  # for one holder: while the lock goes from hand to hand the queue moves, and a call waits its turn
 # Twelve parallel tool calls on a slow disk need most of a second to take their turns. Only the lock of a hook that was
 # killed keeps a call waiting to the end.
 STATE_LOCK_WAIT_SECONDS = 1.5
+LOCK_QUEUE_SECONDS = 4.0  # for all queues of one hook together: it is stopped after 10 seconds
+_queued = 0.0  # the seconds of them that this process has used
+# Windows opens no file that another process is just replacing, and deletes none that another is just reading. Elsewhere a
+# refusal does not pass, and nobody waits for it.
+BUSY_SECONDS = 0.3 if os.name == "nt" else 0.0
 
 
 # What whoever changes something has to answer. The roles that change files carry the same text in their definition
@@ -57,6 +62,23 @@ def disabled_by_env() -> bool:
     return os.environ.get("COST_ROUTER_OFF", "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def when_free(action):
+    """action(), again for BUSY_SECONDS while the file it needs is in use. The last PermissionError is raised."""
+    deadline = time.monotonic() + BUSY_SECONDS
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.005)
+
+
+def read_text(path: Path) -> str:
+    """A state file. Read without patience, a file that is just being replaced looks like no state at all."""
+    return when_free(lambda: path.read_text(encoding="utf-8"))
+
+
 def write_json(path: Optional[Path], value) -> bool:
     """Atomic JSON write. On Windows os.replace raises PermissionError while another hook process holds
     the target, so it is retried with a short backoff (10 ms * 2**i, up to 8 tries, 0.3 s in total);
@@ -91,7 +113,8 @@ def write_json(path: Optional[Path], value) -> bool:
 
 class Locked:
     """Exclusive O_CREAT|O_EXCL lock file next to `path` for a read-modify-write across hook processes.
-    A stale lock (killed holder) is broken after LOCK_STALE_SECONDS; `acquired` is False on timeout."""
+    A stale lock (killed holder) is broken after LOCK_STALE_SECONDS; `acquired` is False when one holder kept it for
+    `wait` seconds, or the queues of this process took LOCK_QUEUE_SECONDS."""
 
     def __init__(self, path: Path, wait: float = LOCK_WAIT_SECONDS):
         self.lock = path.with_name(path.name + ".lock")
@@ -100,29 +123,40 @@ class Locked:
         self.acquired = False
 
     def __enter__(self):
-        deadline = time.monotonic() + self.wait
+        global _queued
+        start = time.monotonic()
+        self._take(start)
+        _queued += time.monotonic() - start
+        return self
+
+    def _take(self, start):
+        turn, holder = start, None
         try:
             self.lock.parent.mkdir(parents=True, exist_ok=True)
         except OSError:
-            return self
+            return
         while True:
             try:
                 self.fd = os.open(str(self.lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                 self.acquired = True
-                return self
+                return
             except (FileExistsError, PermissionError) as exc:  # Windows: PermissionError while a delete is pending
                 if os.name != "nt" and not isinstance(exc, FileExistsError):
-                    return self  # a directory we may not write to: waiting changes nothing
+                    return  # a directory we may not write to: waiting changes nothing
                 try:
-                    if time.time() - self.lock.stat().st_mtime > LOCK_STALE_SECONDS:
+                    held = self.lock.stat()
+                    if time.time() - held.st_mtime > LOCK_STALE_SECONDS:
                         self.lock.unlink(missing_ok=True)
                         continue
+                    if (held.st_ino, held.st_mtime_ns) != holder:
+                        holder, turn = (held.st_ino, held.st_mtime_ns), time.monotonic()
                 except OSError:
                     pass
             except OSError:
-                return self
-            if time.monotonic() >= deadline:
-                return self
+                return
+            now = time.monotonic()
+            if now - turn >= self.wait or _queued + now - start >= LOCK_QUEUE_SECONDS:
+                return
             time.sleep(0.003)
 
     def __exit__(self, *exc):
@@ -132,7 +166,7 @@ class Locked:
             except OSError:
                 pass
             try:
-                self.lock.unlink(missing_ok=True)
+                when_free(lambda: self.lock.unlink(missing_ok=True))
             except OSError:
                 pass
         return False

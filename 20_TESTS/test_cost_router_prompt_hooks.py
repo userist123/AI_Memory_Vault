@@ -294,6 +294,139 @@ def test_a_call_waits_for_its_turn_when_the_calls_before_it_are_slow(home):
     assert order == ["released", "call"]
 
 
+def test_a_call_waits_as_long_as_the_queue_moves(home, monkeypatch):
+    """One holder may be slow, and so may the next. Only a lock that stays in one hand is given up."""
+    import hook_shared
+    import route_state
+    _write_state(home)
+    monkeypatch.setattr(hook_shared, "STATE_LOCK_WAIT_SECONDS", 1.0)
+    order, first = [], hook_shared.Locked(route_state.state_path(SID))
+    first.__enter__()
+
+    def others():
+        for name in ("first", "second", "third"):
+            time.sleep(0.4)
+            order.append(name)
+            os.utime(first.lock, ns=(len(order), time.time_ns()))  # another hook process has the lock now
+        time.sleep(0.4)
+        order.append("released")
+        first.__exit__()
+
+    handing_over = threading.Thread(target=others)
+    handing_over.start()
+    with route_state.state_lock(SID):
+        order.append("call")
+    handing_over.join(timeout=10)
+    assert order == ["first", "second", "third", "released", "call"]
+
+
+def test_all_the_locks_of_one_hook_share_one_time_limit(home, monkeypatch):
+    """A hook takes up to three locks and is stopped after ten seconds: a queue at each must not cost the limit each time."""
+    import hook_shared
+    import route_state
+    monkeypatch.setattr(hook_shared, "LOCK_QUEUE_SECONDS", 0.8)
+    _write_state(home)
+    locks = [hook_shared.Locked(route_state.state_path(SID).with_suffix(kind)) for kind in (".json", ".spawns", ".seen")]
+    ended = threading.Event()
+
+    def others():
+        turn = 0
+        while not ended.wait(0.02):
+            turn += 1
+            for lock in locks:
+                os.utime(lock.lock, ns=(turn, time.time_ns()))  # the queue moves, and it is never this hook's turn
+
+    for lock in locks:
+        lock.lock.write_text("", encoding="utf-8")
+    handing_over = threading.Thread(target=others)
+    handing_over.start()
+    start = time.monotonic()
+    try:
+        for lock in locks:
+            with lock:
+                assert not lock.acquired
+        took = time.monotonic() - start
+    finally:
+        ended.set()
+        handing_over.join(timeout=10)
+    assert 0.7 < took < 2.0, "one limit for all of them, not one for each"
+
+
+def test_a_lock_that_windows_does_not_delete_at_once_is_released_all_the_same(home, monkeypatch):
+    """A virus scanner that looks into the new file holds it for a moment. A lock left behind stops every other call."""
+    import hook_shared
+    import route_state
+    _write_state(home)
+    monkeypatch.setattr(hook_shared, "BUSY_SECONDS", 1.0, raising=False)
+    real, refused = Path.unlink, []
+
+    def unlink(self, *a, **kw):
+        if self.suffix == ".lock" and len(refused) < 3:
+            refused.append(self)
+            raise PermissionError(13, "in use", str(self))
+        return real(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    with route_state.state_lock(SID):
+        pass
+    assert len(refused) == 3 and not list(_cache(home).glob("*.lock"))
+
+
+@pytest.mark.parametrize("edition", [".claude", ".agents"])
+def test_a_state_that_another_call_is_just_replacing_is_read_a_moment_later(edition, tmp_path):
+    """Windows opens no file while another process replaces it. Taken for "no state", the call went through uncounted."""
+    code = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import hook_shared, route_state
+hook_shared.BUSY_SECONDS = float(sys.argv[2])
+Path.home = classmethod(lambda cls: Path(sys.argv[3]))
+route_state.save("s-1", {**route_state.new_state("review", "opus", "vault-reviewer", "h"), "epoch": "e1", "main_calls": 7})
+real, refused = Path.read_text, []
+def read_text(self, *a, **kw):
+    if len(refused) < 3:
+        refused.append(self)
+        raise PermissionError(13, "in use", str(self))
+    return real(self, *a, **kw)
+Path.read_text = read_text
+print((route_state.load("s-1") or {}).get("main_calls"), len(refused))
+"""
+    lib = ROOT / edition / "skills" / "cost-router" / "lib"
+    read = lambda seconds: subprocess.run([sys.executable, "-c", code, str(lib), seconds, str(tmp_path)], capture_output=True,  # noqa: E731
+                                          text=True, timeout=60).stdout.split()
+    assert read("1.0") == ["7", "3"]
+    assert read("0") == ["None", "1"], "elsewhere a refusal does not pass, and nobody waits for it"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows refuses to open a file that is in use")
+def test_windows_a_state_file_in_use_is_read_and_a_lock_in_use_is_deleted_when_it_is_free(home, monkeypatch):
+    import ctypes
+    import hook_shared
+    import route_state
+    _write_state(home, main_calls=7)
+    monkeypatch.setattr(hook_shared, "BUSY_SECONDS", 20.0)  # a loaded machine must not decide this
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+
+    def in_use(path, seconds):
+        """Nobody else may read, write or delete the file until then."""
+        handle = kernel.CreateFileW(str(path), 0x80000000, 0, None, 3, 0, None)
+        assert handle not in (None, ctypes.c_void_p(-1).value), ctypes.get_last_error()
+        threading.Timer(seconds, kernel.CloseHandle, [handle]).start()
+
+    in_use(route_state.state_path(SID), 0.3)
+    with pytest.raises(PermissionError):
+        route_state.state_path(SID).read_text(encoding="utf-8")
+    assert route_state.load(SID)["main_calls"] == 7
+
+    lock = hook_shared.Locked(route_state.state_path(SID))
+    with lock:
+        in_use(lock.lock, 0.3)
+    assert lock.acquired and not lock.lock.exists()
+
+
 def test_a_lock_that_is_never_released_delays_a_call_only_briefly(home):
     import route_state
     _write_state(home)
