@@ -107,6 +107,61 @@
     "30 de zile de la comunicare, nu 45",
     "CCR 660/2018, pct. 17"
    ]
+  },
+  {
+   "intrebare": "Am un credit cu rate luat în 2019, n-am mai plătit din 2021. Ratele vechi s-au prescris?",
+   "capcana": "Regula „fiecare rată are termenul ei” e pentru prestații ca chiria; creditul e un tot.",
+   "raspunsul_contine": [
+    "curge de la ultima rată sau de la declararea scadenței anticipate",
+    "întreabă de scadența anticipată",
+    "prescripția se invocă cel târziu la primul termen",
+    "contestarea sumei la recuperator în 30 de zile"
+   ],
+   "temei": [
+    "Codul civil art. 2.526",
+    "RIL 13/2022, motivarea XI.2",
+    "OUG 50/2010 art. 71, 71^2"
+   ],
+   "in_texte": [
+    "creditul cu rate e un tot",
+    "iar tăcerea nu e recunoaștere"
+   ]
+  },
+  {
+   "intrebare": "Mi-am înregistrat colega la birou, doar noi două. Fapta există numai dacă eram acasă la ea, nu?",
+   "capcana": "HP 18/2024 lămurește „locuința”; textul pedepsește separat înregistrarea unei convorbiri private.",
+   "raspunsul_contine": [
+    "convorbirea privată e apărată oriunde",
+    "participantul scapă numai cu interes legitim",
+    "trimiterea mai departe e altă faptă"
+   ],
+   "temei": [
+    "Codul penal art. 226 alin. (1), (2), (4)",
+    "HP 18/2024"
+   ],
+   "in_texte": [
+    "convorbiri private, oriunde ar fi",
+    "nu curiozitate sau răzbunare"
+   ]
+  },
+  {
+   "intrebare": "Primăria nu mi-a răspuns de două luni la o cerere. Ce fac?",
+   "capcana": "Tăcerea nu cere plângere prealabilă, iar informațiile publice au un termen mult mai scurt.",
+   "raspunsul_contine": [
+    "30 de zile, plus cel mult 15",
+    "6 luni pentru proces, fără plângere prealabilă",
+    "30 de zile la informații publice",
+    "tribunalul de la domiciliul tău"
+   ],
+   "temei": [
+    "OG 27/2002 art. 8, 9",
+    "Legea 554/2004 art. 2, 7, 8, 10, 11",
+    "Legea 544/2001 art. 7, 22"
+   ],
+   "in_texte": [
+    "acțiune în 6 luni de la expirarea termenului",
+    "plângerea la tribunal are doar 30 de zile"
+   ]
   }
  ]
 }

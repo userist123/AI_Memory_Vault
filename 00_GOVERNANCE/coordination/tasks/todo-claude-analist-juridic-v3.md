@@ -4,7 +4,7 @@ title: "Checkpoint: Claude Code - analist-juridic v3"
 type: "project"
 lifecycle: "REVIEW"
 created: "2026-12-24T00:50:00Z"
-updated: "2026-12-24T01:50:00Z"
+updated: "2026-12-24T03:07:00Z"
 verification: "unverified"
 provenance:
   source_type: "execution"
@@ -14,7 +14,7 @@ tags:
   - "checkpoint"
 ---
 # todo-claude-analist-juridic-v3
-STATUS: IN_PROGRESS        UPDATED: 2026-12-24T01:50:00Z
+STATUS: IN_PROGRESS        UPDATED: 2026-12-24T03:07:00Z
 TASK: make the skill `analist-juridic` faster and more professional; make the router name it for every real legal question.
 BRANCH / PR: feat/analist-juridic-skill / PR #389    BASE: a922e510 (origin/main)
 DONE:
@@ -34,6 +34,15 @@ DONE:
   50-70 lines long; most calls go into finding the act and into HTTP 429 (partly caused by eight agents at once: same load for version 3).
 - Decision: add references/harta_domenii.md (per area of life: special law before general law, articles for time limit and court, official id,
   known trap). It is a pointer list, never a source. Built after the scripts, because retea.py paces all agents together.
+- Practice round (6 other questions, 9 agents): 6 of 6 conclusions right, 1 serious omission; each error became one rule plus one test.
+- Comparison, blind, same six questions, judge against a key built from official texts:
+  - Round 1 (a, b, c, f; 400-word cap): new version better on a, worse on b, c, f (it left points out). Criterion not met, so repaired:
+    list "De spus" per area of life, field "Ce urmează", cap 550 words.
+  - Round 2 (all six, fresh agents, fresh judges): new version better on 6 of 6; points 74 of 79 against 69 of 79; no serious error, but two
+    medium errors (d: recording a private talk is an offence anywhere, not only in a home; f: a credit paid in instalments is one whole).
+    Both rules corrected in the map with the official text and a practised case. Second attempt on the same questions: disclose.
+  - Round 3 (running): d and f again, plus three questions never used before (online return, unpaid child support, phone contract price rise).
+- `penal` regime of termen.py filled from CPP art. 269. Tax code id corrected in the map: 171280 (170005 is the tax procedure code).
 GAP TABLE (12 rows; "failed" = what went wrong with 2.1 on a real question):
 | # | Failed question | Source opened | Repair | Test | Cost per answer | Decision |
 |---|---|---|---|---|---|---|

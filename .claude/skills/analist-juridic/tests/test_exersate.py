@@ -26,5 +26,14 @@ class CazuriExersate(unittest.TestCase):
                 self.assertIn(f, self.texte, c["intrebare"][:60])
 
 
+    def test_every_domain_has_questions_and_points_to_mention(self):
+        harta = (ROOT / "references" / "harta_domenii.md").read_text(encoding="utf-8")
+        sectiuni = re.split(r"\n## ", harta)[1:]
+        self.assertGreaterEqual(len(sectiuni), 10)
+        for s in sectiuni:
+            self.assertIn("**De spus", s, s.splitlines()[0])
+            self.assertIn("**Acte:**", s, s.splitlines()[0])
+
+
 if __name__ == "__main__":
     unittest.main()

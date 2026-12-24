@@ -263,6 +263,7 @@ URL = "https://legislatie.just.ro/Public/DetaliiDocument/9"
 CHAT = """**Răspuns:** Da, poți contesta decizia.
 **Fă acum:** Scrie contestația și păstrează plicul.
 **Până când și unde:** 45 de zile, la instanță.
+**Ce urmează:** Dacă nu contești, decizia rămâne.
 **Temei:** art. 5 alin. (1) din Legea 9/2020, „Termenul este de 45 de zile”: {url}
 **Ce poate schimba răspunsul:** Data comunicării.
 **Neverificat:** art. 77 din altă lege.
@@ -299,7 +300,7 @@ class TestChat(Baza):
         self.rau("Răspuns:", CHAT + "Răspuns: încă o dată\n")
 
     def test_length(self):
-        self.rau("15", CHAT + "rând\n" * 10)
+        self.rau("19 rânduri", CHAT + "rând\n" * 12)
         self.assertEqual(self.chat(CHAT.replace("\n", "\n\n") + "rând\n" * 9).returncode, 0)
 
     def test_quote(self):
@@ -355,11 +356,11 @@ class TestChat(Baza):
             baza = CHAT.replace("{url}", f"[Legea 9/2020]({URL})")
             are = len(baza.replace(f"[Legea 9/2020]({URL})", "Legea 9/2020").replace("*", "").split())
             return baza.replace("Data comunicării.", "Data comunicării." + " vorbă" * (n - are))
-        self.assertEqual(self.chat(cu(400)).returncode, 0, self.chat(cu(400)).stdout)
-        self.rau("401 cuvinte; cel mult 400 de cuvinte", cu(401))
-        self.rau("420 de cuvinte", cu(420))
+        self.assertEqual(self.chat(cu(550)).returncode, 0, self.chat(cu(550)).stdout)
+        self.rau("551 de cuvinte; cel mult 550 de cuvinte", cu(551))
+        self.rau("601 cuvinte", cu(601))
         # a link counts as its visible text: neither the address nor its title adds words
-        self.assertEqual(self.chat(cu(400).replace(f"({URL})", f'({URL} "a b c d")')).returncode, 0)
+        self.assertEqual(self.chat(cu(550).replace(f"({URL})", f'({URL} "a b c d")')).returncode, 0)
 
     def test_model_text_in_italics_is_not_a_quote_from_law(self):
         for t in ("*„Vă rog să îmi comunicați decizia în scris”*", "*Vă scriu așa: „Vă rog să îmi comunicați decizia”, azi.*"):

@@ -14,8 +14,8 @@ Memo:
  6. Secțiunile „Cel mai puternic argument contrar”, „Procedură și termene”, „Probe și costuri” există și nu sunt goale;
     argumentul contrar numește fiecare concluzie A/B prin număr („#1”); orice dată din „Procedură și termene” are [Cn]
     sau [T] (calculată cu termen.py).
-Răspuns scurt (--chat --surse <dosar cu .txt + .manifest.json>): cel mult 15 rânduri și 400 de cuvinte (un link = textul lui
-vizibil); etichetele „Răspuns:”, „Fă acum:”, „Până când și unde:”, „Temei:”, „Ce poate schimba răspunsul:”, „Neverificat:”
+Răspuns scurt (--chat --surse <dosar cu .txt + .manifest.json>): cel mult 18 rânduri și 550 de cuvinte (un link = textul lui
+vizibil); etichetele „Răspuns:”, „Fă acum:”, „Până când și unde:”, „Ce urmează:”, „Temei:”, „Ce poate schimba răspunsul:”, „Neverificat:”
 o singură dată și cu text (merge și „Temei (forma de azi):”); citatele de ≥12 caractere apar literal într-o captură
 sănătoasă; linkurile din „Temei” sunt ale capturilor; orice articol numit apare și în „Temei” sau „Neverificat”.
 Un text-model pentru om se scrie cursiv, *…*, pe un rând: ghilimelele din el nu se verifică (în afară de „Temei”).
@@ -46,8 +46,8 @@ NORMA = re.compile(
     r"|\b\d+(?:[.,]\d+)*\s*(?:de\s+)?(?:lei|euro|EUR|zile|luni|ani|ore)\b", re.I)
 SEP = (r"(?<!art\.)(?<!Art\.)(?<!alin\.)(?<!nr\.)(?<!pct\.)(?<!par\.)(?<!lit\.)(?<=[.;!?])\s+(?=[A-ZĂÂÎȘȚ„\"(\[])")
 GRADE = {"A", "B", "C", "D"}
-ETICHETE = ("Răspuns:", "Fă acum:", "Până când și unde:", "Temei:", "Ce poate schimba răspunsul:", "Neverificat:")
-RANDURI_CHAT, CUVINTE_CHAT = 15, 400
+ETICHETE = ("Răspuns:", "Fă acum:", "Până când și unde:", "Ce urmează:", "Temei:", "Ce poate schimba răspunsul:", "Neverificat:")
+RANDURI_CHAT, CUVINTE_CHAT = 18, 550
 # *text* on one line; not **bold**, not a list bullet
 CURSIV = re.compile(r"(?<![*\w\\])\*(?![*\s])(?:[^*\n]|\*\*[^*\n]+\*\*)+?(?<![\s*])\*(?![*\w])")
 
