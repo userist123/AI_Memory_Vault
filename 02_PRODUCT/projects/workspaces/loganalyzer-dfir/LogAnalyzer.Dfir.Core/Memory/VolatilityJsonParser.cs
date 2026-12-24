@@ -43,7 +43,7 @@ public sealed class VolatilityJsonParser : EvidenceParserBase
         using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var doc = JsonDocument.Parse(fs, new JsonDocumentOptions { MaxDepth = 64 });
         if (doc.RootElement.ValueKind != JsonValueKind.Array) { result.MalformedRecords++; return; }
-        var rows = Flatten(doc.RootElement).ToList();
+        var rows = Flatten(doc.RootElement, result).ToList();
         if (rows.Count == 0) { result.Gaps.Add(NoRows(fullPath, "ieșirea JSON nu conține niciun rând")); return; }
         var plugin = Detect(rows[0]);
         if (plugin == Plugin.Unknown) { result.MalformedRecords++; return; }
@@ -74,14 +74,14 @@ public sealed class VolatilityJsonParser : EvidenceParserBase
         "Rulați din nou pluginul cu simbolurile potrivite versiunii de Windows a imaginii (sau un alt plugin echivalent, de exemplu psscan în loc de pslist)", "Da, prin rularea pluginului pe imaginea originală");
 
     /// <summary>Rows and their __children (pstree), depth-first.</summary>
-    private static IEnumerable<JsonElement> Flatten(JsonElement arr)
+    private static IEnumerable<JsonElement> Flatten(JsonElement arr, ParseResult result)
     {
         foreach (var r in arr.EnumerateArray())
         {
-            if (r.ValueKind != JsonValueKind.Object) continue;
+            if (r.ValueKind != JsonValueKind.Object) { result.Aside("fără formă de obiect JSON"); continue; }
             yield return r;
             if (r.TryGetProperty("__children", out var ch) && ch.ValueKind == JsonValueKind.Array)
-                foreach (var c in Flatten(ch)) yield return c;
+                foreach (var c in Flatten(ch, result)) yield return c;
         }
     }
 

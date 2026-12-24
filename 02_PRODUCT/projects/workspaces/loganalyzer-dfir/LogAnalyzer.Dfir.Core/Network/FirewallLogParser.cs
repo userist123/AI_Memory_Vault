@@ -99,6 +99,10 @@ public sealed class FirewallLogParser : EvidenceParserBase
         return tooLong ? "" : sb.ToString();
     }
 
+    /// <summary>The other directives of the W3C extended log format: they describe the file and hold no connection.</summary>
+    private static readonly string[] HeaderLines = ["#Version:", "#Software:", "#Date:", "#Start-Date:", "#End-Date:", "#Remark:"];
+    private static bool IsHeaderLine(string line) => Array.Exists(HeaderLines, h => line.StartsWith(h, StringComparison.OrdinalIgnoreCase));
+
     protected override void ParseCore(EvidenceItem item, string fullPath, IEventSink sink, ParseResult result, CancellationToken ct)
     {
         TimeZoneInfo zone;
@@ -120,6 +124,7 @@ public sealed class FirewallLogParser : EvidenceParserBase
             {
                 if (l.StartsWith("#Fields:", StringComparison.OrdinalIgnoreCase)) fields = l[8..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 else if (l.StartsWith("#Time Format:", StringComparison.OrdinalIgnoreCase)) localTime = !l.Contains("UTC", StringComparison.OrdinalIgnoreCase);
+                else if (!IsHeaderLine(l)) result.Aside("cu # în față");
                 continue;
             }
             var parts = l.Split(' ', StringSplitOptions.RemoveEmptyEntries);

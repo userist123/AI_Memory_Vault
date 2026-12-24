@@ -86,14 +86,14 @@ public sealed class AnyDeskTraceParser : EvidenceParserBase
                 break;
             }
             // cheap pre-filter before any regex: a line must name one of the markers
-            if (l.Length < 40) continue;
+            if (l.Length < 40) { if (!string.IsNullOrWhiteSpace(l)) result.Aside("sub lungimea unui rând de jurnal"); continue; }
             Match m;
             try { m = RemoteToolLogFormats.TraceRow.Match(l); }
             catch (RegexMatchTimeoutException) { result.MalformedRecords++; continue; }
-            if (!m.Success) continue;
+            if (!m.Success) { result.Aside("cu altă formă decât rândul de jurnal"); continue; }
             var msg = m.Groups["msg"].Value;
             var kind = Classify(msg);
-            if (kind is null) continue;
+            if (kind is null) { result.Aside("fără legătură cu sesiunile"); continue; }
             if (result.Records >= MaxRelevantLines)
             {
                 result.MalformedRecords++;

@@ -603,7 +603,7 @@ public static class InvestigationReportPdf
                             {
                                 $"{LogAnalyzer.Dfir.Language.SourceNames.WithId(g.Key.Parser)} {g.Key.ParserVersion}{ReadingNotes.ReadBy(g)}",
                                 g.Key.ParserStatus.Length > 0 ? InvestigationReportText.ParserStatusRomanian(g.Key.ParserStatus) : "—",
-                                RoText.Number(g.Count()), RoText.Number(g.Sum(p => p.Records)), string.Join(", ", g.Select(p => RoLabels.Source(p.Status)).Distinct()),
+                                RoText.Number(g.Count()), RoText.Number(g.Sum(p => p.Records)) + ParseResult.AsideText(g), string.Join(", ", g.Select(p => RoLabels.Source(p.Status)).Distinct()),
                             }));
                     foreach (var s in r.Parsing.Where(p => p.Status == EvidenceStatus.SkippedByDesign))
                         P(col, $"{s.EvidenceId} necitit (omis intenționat): {s.Error}").FontSize(7.5f).FontColor(Muted);

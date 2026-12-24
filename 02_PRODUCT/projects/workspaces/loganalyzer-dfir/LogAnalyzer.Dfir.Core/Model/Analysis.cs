@@ -189,6 +189,16 @@ public sealed class ParseResult
     public string ErrorType { get; set; } = "";
     public int Records { get; set; }
     public int MalformedRecords { get; set; }
+    /// <summary>Rows of the source that are neither kept nor counted as unreadable: the reason and how many. Read = Records + MalformedRecords + the sum of these.</summary>
+    public Dictionary<string, int> LeftAside { get; set; } = [];
+    public void Aside(string why) => LeftAside[why] = LeftAside.GetValueOrDefault(why) + 1;
+    /// <summary>„ (+3 lăsate deoparte: 2 fără Close, 1 cu # în față)”; empty when nothing was left aside.</summary>
+    public static string AsideText(IEnumerable<ParseResult> results)
+    {
+        var by = results.SelectMany(r => r.LeftAside).GroupBy(x => x.Key, StringComparer.Ordinal).Select(g => (Why: g.Key, N: g.Sum(x => x.Value))).OrderByDescending(x => x.N).ToList();
+        int n = by.Sum(x => x.N);
+        return n == 0 ? "" : $" (+{LogAnalyzer.Dfir.Language.RoText.Number(n)} {(n == 1 ? "lăsat" : "lăsate")} deoparte: {string.Join(", ", by.Select(x => $"{LogAnalyzer.Dfir.Language.RoText.Number(x.N)} {x.Why}"))})";
+    }
     public List<EvidenceGap> Gaps { get; } = [];
     /// <summary>Case-relative paths of derived files this parser produced (each hashed into custody).</summary>
     public List<string> DerivedOutputs { get; } = [];

@@ -98,6 +98,7 @@ public sealed class ZeekLogParser : EvidenceParserBase
                 else if (key == "#path") { kind = FromPath(val); unknownReported = false; }
                 else if (key == "#fields") cols = val.Split(sep);
                 else if (key == "#close") sawClose = true;
+                else if (key is not ("#set_separator" or "#open" or "#types")) result.Aside("cu # în față");
                 continue;
             }
 
