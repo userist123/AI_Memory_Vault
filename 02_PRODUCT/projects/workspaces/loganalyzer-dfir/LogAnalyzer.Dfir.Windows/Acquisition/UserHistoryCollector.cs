@@ -50,6 +50,11 @@ public sealed partial class UserHistoryCollector : ICollector
     private readonly Func<IReadOnlySet<string>?> _shadowIds;
     private readonly string _hostsPath;
     private readonly long _maxBrowserBytes;
+    internal static Stream OpenForReading(string path) => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+    /// <summary>How a file is opened (tests); by default <see cref="OpenForReading"/>.</summary>
+    internal Func<string, Stream> OpenShared { private get; init; } = OpenForReading;
+    /// <summary>How a file is opened whose permissions refuse the administrators too; null = it is not. Never for the files of a person: a refusal there may be meant.</summary>
+    internal Func<string, Stream>? OpenRefused { private get; init; }
 
     /// <param name="profiles">ProfileList rows (tests); by default read from the registry.</param>
     /// <param name="vssCopy">(source, destination, log folder, label, ct) → result (tests); by default esentutl /y /vss through <see cref="ToolRunner"/>.</param>
@@ -287,17 +292,28 @@ public sealed partial class UserHistoryCollector : ICollector
     /// </summary>
     private bool CopyOne(CollectorOutcome o, string label, string src, string dest, long cap, StrongBox<bool> vssUsed, string logDir, string vssLabel, CancellationToken ct, out string how)
     {
-        how = "copiat direct";
+        how = "";
+        var way = "copiat direct";
         long len;
         try { len = new FileInfo(src).Length; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { o.Errors.Add($"{label}: nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')})."); return false; }
         if (len == 0) { o.Commands.Add($"{label}: este gol, omis"); return false; }
         if (len > cap) { o.Errors.Add($"{label}: are {len} octeți, peste limita de {cap}; necopiat (lacună: conținutul lui nu este în caz)."); return false; }
         Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+        Stream Source()
+        {
+            try { return OpenShared(src); }
+            catch (UnauthorizedAccessException) when (OpenRefused is not null)
+            {
+                var s = OpenRefused(src);
+                way = "citit cu dreptul administratorului de a face copii de rezervă (SeBackupPrivilege); permisiunile fișierului nu au fost schimbate";
+                return s;
+            }
+        }
         try
         {
             bool tooBig;
-            using (var s = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var s = Source())
             using (var d = new FileStream(dest, FileMode.CreateNew, FileAccess.Write))
             {
                 var buf = new byte[81920]; long total = 0; int n;
@@ -309,7 +325,8 @@ public sealed partial class UserHistoryCollector : ICollector
         catch (UnauthorizedAccessException ex)
         {
             TryDelete(dest);
-            o.Errors.Add($"{label}: nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')}); accesul refuzat nu este ocolit prin copia de umbră.");
+            o.Errors.Add($"{label}: nu poate fi citit ({ErrorText.Of(ex).TrimEnd('.')}); " + (OpenRefused is null ? "accesul refuzat nu este ocolit prin copia de umbră."
+                : "Windows îl ține pentru un serviciu al lui și îl poate citi numai un administrator: porniți aplicația cu „Executare ca administrator” și colectați din nou"));
             return false;
         }
         catch (IOException ex) when (ex is not FileNotFoundException and not DirectoryNotFoundException && (ex.HResult & 0xFFFF) is 32 or 33)
@@ -325,7 +342,7 @@ public sealed partial class UserHistoryCollector : ICollector
                 return false;
             }
             if (new FileInfo(dest).Length > cap) { TryDelete(dest); o.Errors.Add($"{label}: din copia de umbră depășește limita de {cap} octeți; necopiat."); return false; }
-            how = "copiat din copia de umbră VSS (citirea directă a eșuat, fișier deschis de alt program)";
+            way = "copiat din copia de umbră VSS (citirea directă a eșuat, fișier deschis de alt program)";
         }
         catch (IOException ex)
         {
@@ -340,6 +357,7 @@ public sealed partial class UserHistoryCollector : ICollector
             return false;
         }
         try { File.SetLastWriteTimeUtc(dest, new FileInfo(src).LastWriteTimeUtc); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        how = way;
         return true;
     }
 

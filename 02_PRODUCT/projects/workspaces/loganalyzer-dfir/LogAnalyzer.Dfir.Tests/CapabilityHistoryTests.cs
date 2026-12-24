@@ -380,6 +380,48 @@ public sealed class CapabilityHistoryTests : IDisposable
         Assert.Contains(InvestigationPipeline.AllCollectors, c => c is CapabilityHistoryCollector);
     }
 
+    /// <summary>Customer run on Windows Server 2025, 24 December: Windows refuses the file to the administrators too, so the source was never read on a running station.</summary>
+    [Fact]
+    public void What_Windows_keeps_for_its_service_is_read_with_the_backup_right_of_the_administrator()
+    {
+        var live = Pair(Schema() + Use(Ft(T0), Ft(T0)), Use(Ft(T0.AddDays(1)), Ft(T0.AddDays(1).AddMinutes(4))));
+        var backup = new List<string>();
+        CollectorOutcome Go(Func<string, Stream> refused) => new CapabilityHistoryCollector(live, 26100, (_, _, _, _, _) => throw new InvalidOperationException("no shadow copy for a refusal"), () => new HashSet<string>(),
+            path => throw new UnauthorizedAccessException($"Access to the path '{path}' is denied."), refused).Collect(new CollectorContext { Case = Case(), IsElevated = true }, default);
+        var o = Go(path => { backup.Add(Path.GetFileName(path)); return File.OpenRead(path); });
+        Assert.Equal((EvidenceStatus.Success, 2, 0), (o.Status, o.Evidence.Count, o.Errors.Count));
+        Assert.Equal([Name + "-wal", Name], backup);
+        Assert.All(o.Evidence, e => Assert.Contains("SeBackupPrivilege", e.Notes));
+
+        // without the right (not started as an administrator) the person is told what to do
+        var not = Go(path => throw new UnauthorizedAccessException());
+        Assert.Equal((EvidenceStatus.Failed, 0, 2), (not.Status, not.Evidence.Count, not.Errors.Count));
+        Assert.All(not.Errors, e => Assert.Contains("porniți aplicația cu „Executare ca administrator”", e));
+    }
+
+    /// <summary>A file like the one of Windows: only SYSTEM is on its list. Runs only as an administrator of a Windows (the build machine).</summary>
+    [Fact]
+    public void On_Windows_the_backup_right_opens_a_file_that_refuses_the_administrators()
+    {
+        if (!OperatingSystem.IsWindows() || !new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)) return;
+        var path = Path.Combine(_dir, "pastrat.db");
+        File.WriteAllText(path, "conținut");
+        var info = new FileInfo(path);
+        var before = info.GetAccessControl();
+        var own = new System.Security.AccessControl.FileSecurity();
+        own.SetAccessRuleProtection(true, false);
+        own.AddAccessRule(new(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalSystemSid, null), System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+        info.SetAccessControl(own);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => File.OpenRead(path).Dispose());
+            using (var s = new StreamReader(LogAnalyzer.Dfir.IO.WindowsDataRootSystem.OpenForBackup(path))) Assert.Equal("conținut", s.ReadToEnd());
+            // the right was only used for that one opening
+            Assert.Throws<UnauthorizedAccessException>(() => File.OpenRead(path).Dispose());
+        }
+        finally { info.SetAccessControl(before); }
+    }
+
     [Fact]
     public void An_imported_database_takes_the_wal_beside_it_once()
     {
