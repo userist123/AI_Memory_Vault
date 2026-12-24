@@ -217,7 +217,9 @@ def _learn(fd: int) -> None:
     with os.fdopen(os.dup(fd), "rb") as f:
         data = f.read()
     for pattern, flags in json.loads(data or "[]"):
-        re.compile(pattern, flags)
+        with contextlib.suppress(Exception), warnings.catch_warnings():
+            warnings.simplefilter("error")  # a pattern with a remark is not kept: every call that has it shows the remark
+            re.compile(pattern, flags)
 
 
 def _tell(fd: int, known: set) -> None:

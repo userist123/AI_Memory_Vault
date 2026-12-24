@@ -104,6 +104,22 @@ def test_a_module_that_another_script_loaded_does_not_hide_a_missing_import(scri
     assert quick == real == (0, b"[False, False, False]\n", b"")
 
 
+def test_a_remark_on_a_pattern_is_shown_by_every_call_that_has_it(script):
+    for text in ("import re; re.compile('[[a]b')", "import re; re.compile('[[a]b'); print('another script')"):
+        quick, real = both(script(text))
+        assert quick == real and b"FutureWarning" in quick[2]
+
+
+def test_packages_of_the_user_who_runs_the_tests_stay_out_of_a_call_with_another_home(script, tmp_path, monkeypatch):
+    packages = tmp_path / start.OWN_PACKAGES
+    packages.mkdir(parents=True)
+    (packages / "only_of_this_user.py").touch()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    start.stop_helper()  # the next one is started with that home
+    quick, real = both(script("import only_of_this_user"), env={**os.environ, "HOME": str(tmp_path / "empty")})
+    assert quick[:2] == real[:2] == (1, b"") and b"ModuleNotFoundError" in quick[2]
+
+
 def test_text_is_read_like_a_real_start_reads_it(script):
     command = script(r"import sys; sys.stdout.buffer.write(sys.stdin.buffer.read() + b'\r\nb\rc')")
     for options in ({"text": True}, {"encoding": "utf-8"}, {"text": True, "encoding": "utf-8"}):
@@ -179,12 +195,14 @@ def test_a_home_with_packages_of_the_user_gets_a_real_start(monkeypatch, tmp_pat
 def test_every_file_with_quick_starts_also_runs_with_real_ones():
     """The workflow names the files of the family test_cost_router_* by a pattern, the others one by one."""
     workflow = (ROOT / ".github" / "workflows" / "router-hooks.yml").read_text(encoding="utf-8")
-    named = re.findall(r"20_TESTS/(test_[\w*]+\.py)", workflow[workflow.index("run: |"):])
     users = {path.name for path in (ROOT / "20_TESTS").glob("test_*.py")
              if "from cost_router_start import" in path.read_text(encoding="utf-8")}
     others = {name for name in users if not name.startswith("test_cost_router_")}
     assert "COST_ROUTER_TESTS_START: program" in workflow and others
-    assert {name for name in others if not any(fnmatch.fnmatch(name, pattern) for pattern in named)} == set()
+    a_push, a_pull_request, the_tests = re.split(r"pull_request:|run: \|", workflow)  # what starts it, twice, and what it runs
+    for part in (a_push, a_pull_request, the_tests):
+        named = re.findall(r"20_TESTS/(test_[\w*]+\.py)", part)
+        assert {name for name in others if not any(fnmatch.fnmatch(name, pattern) for pattern in named)} == set()
 
 
 @pytest.mark.parametrize("hook,payload", [
