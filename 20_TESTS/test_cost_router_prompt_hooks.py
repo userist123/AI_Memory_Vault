@@ -405,25 +405,35 @@ def test_windows_a_state_file_in_use_is_read_and_a_lock_in_use_is_deleted_when_i
     import hook_shared
     import route_state
     _write_state(home, main_calls=7)
-    monkeypatch.setattr(hook_shared, "BUSY_SECONDS", 20.0)  # a loaded machine must not decide this
+    state = route_state.state_path(SID)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateFileW.restype = ctypes.c_void_p
     kernel.CloseHandle.argtypes = [ctypes.c_void_p]
 
-    def in_use(path, seconds):
-        """Nobody else may read, write or delete the file until then."""
-        handle = kernel.CreateFileW(str(path), 0x80000000, 0, None, 3, 0, None)
+    def opened(path, others_may):
+        """The file, open in a program that lets others do only this with it: 0 nothing, 3 read and write, not delete."""
+        handle = kernel.CreateFileW(str(path), 0x80000000, others_may, None, 3, 0, None)
         assert handle not in (None, ctypes.c_void_p(-1).value), ctypes.get_last_error()
-        threading.Timer(seconds, kernel.CloseHandle, [handle]).start()
+        return handle
 
-    in_use(route_state.state_path(SID), 0.3)
+    def closed_soon(handle):
+        threading.Timer(0.3, kernel.CloseHandle, [handle]).start()
+
+    monkeypatch.setattr(hook_shared, "BUSY_SECONDS", 0.0)  # a hook that does not wait
+    reader = opened(state, 0)
     with pytest.raises(PermissionError):
-        route_state.state_path(SID).read_text(encoding="utf-8")
-    assert route_state.load(SID)["main_calls"] == 7
+        hook_shared.read_text(state)
+    with hook_shared.Locked(state) as lock:
+        holder = opened(lock.lock, 3)  # the lock is open for writing in this process
+    assert lock.acquired and lock.lock.exists(), "the next call waits for a lock that nobody holds"
 
-    lock = hook_shared.Locked(route_state.state_path(SID))
-    with lock:
-        in_use(lock.lock, 0.3)
+    monkeypatch.setattr(hook_shared, "BUSY_SECONDS", 20.0)  # one that waits; a loaded machine must not decide this
+    closed_soon(reader)
+    assert route_state.load(SID)["main_calls"] == 7
+    kernel.CloseHandle(holder)
+    hook_shared.when_free(lock.lock.unlink)
+    with hook_shared.Locked(state) as lock:
+        closed_soon(opened(lock.lock, 3))
     assert lock.acquired and not lock.lock.exists()
 
 
