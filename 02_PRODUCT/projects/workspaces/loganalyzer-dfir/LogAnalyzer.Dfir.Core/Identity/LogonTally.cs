@@ -12,7 +12,10 @@ namespace LogAnalyzer.Dfir.Identity;
 /// <param name="Address">The network address in one spelling („::ffff:10.0.0.1” is 10.0.0.1); empty when the log has none, or only that of the station itself.</param>
 /// <param name="Workstation">The name of the computer, only when there is no address. The computer that signs in writes it, so it can be invented.</param>
 /// <param name="Local">From the station itself.</param>
-public sealed record LogonCount(string EventId, string LogonType, string Sid, string Account, string Address, string Workstation, bool Local, int Count, string FirstUtc, string LastUtc);
+/// <param name="Host">The station whose log holds the records; empty when they do not say it.</param>
+/// <param name="Known">The case shows an account with this name (it has a SID, it signed in, or another record names it). A refused name that is not known can be a password typed in the wrong box.</param>
+public sealed record LogonCount(string EventId, string LogonType, string Sid, string Account, string Address, string Workstation, bool Local, int Count, string FirstUtc, string LastUtc,
+    string Host = "", bool Known = false);
 
 /// <summary>
 /// Counts the logons while the identities are rebuilt, so all of them are in the numbers, also those over the cap of the sessions. The names come from an attacker: at most <see cref="MaxRows"/>
@@ -21,9 +24,10 @@ public sealed record LogonCount(string EventId, string LogonType, string Sid, st
 internal sealed class LogonTally
 {
     public const int MaxRows = 10_000;
-    internal const int MaxAccount = 200, MaxPlace = 64, MaxType = 16;
+    /// <summary>MaxHost: a DNS name has at most 255 characters; one cut shorter could no longer be recognised by the mask of the exports.</summary>
+    internal const int MaxAccount = 200, MaxPlace = 64, MaxType = 16, MaxHost = 255;
 
-    private readonly record struct Key(string Identity, string EventId, string LogonType, string Address, string Workstation, bool Local);
+    private readonly record struct Key(string Identity, string EventId, string LogonType, string Address, string Workstation, bool Local, string Host);
 
     private sealed class Seen
     {
@@ -46,7 +50,7 @@ internal sealed class LogonTally
     {
         string F(string field) => e.Fields.GetValueOrDefault(field, "").Trim();
         var (address, workstation, local) = Place(F("IpAddress"), e.EventId == "4776" ? F("Workstation") : F("WorkstationName"), e.Host);
-        var key = new Key(identity, e.EventId, e.EventId is "4624" or "4625" ? Short(F("LogonType"), MaxType) : "", address, workstation, local);
+        var key = new Key(identity, e.EventId, e.EventId is "4624" or "4625" ? Short(F("LogonType"), MaxType) : "", address, workstation, local, Short(e.Host.Trim(), MaxHost).ToUpperInvariant());
         bool ok = e.EventId == "4624";
         var rows = ok ? _succeeded : _failed;
         if (!rows.TryGetValue(key, out var seen))
@@ -59,7 +63,8 @@ internal sealed class LogonTally
     }
 
     /// <summary>Writes the rows in the report. <paramref name="account"/> gives the account that a key stands for at the end, when the names seen without a SID have been joined to theirs.</summary>
-    public void Into(IdentityReport report, Func<string, IdentityRecord?> account)
+    /// <param name="known">Whether the case shows an account with this name, without its domain; nobody is known when it is not given.</param>
+    public void Into(IdentityReport report, Func<string, IdentityRecord?> account, Func<string, bool>? known = null)
     {
         var rows = new Dictionary<Key, Seen>();
         foreach (var (key, seen) in _succeeded.Concat(_failed))
@@ -72,7 +77,8 @@ internal sealed class LogonTally
         {
             var who = account(r.Key.Identity);
             return new LogonCount(r.Key.EventId, r.Key.LogonType, who?.Sid ?? "", Short(who?.DisplayName ?? "", MaxAccount), r.Key.Address, r.Key.Workstation, r.Key.Local, r.Value.Count,
-                r.Value.First?.ToString("o") ?? "", r.Value.Last?.ToString("o") ?? "");
+                r.Value.First?.ToString("o") ?? "", r.Value.Last?.ToString("o") ?? "", r.Key.Host,
+                who is not null && (who.Sid.Length > 0 || r.Key.EventId == "4624" || who.Names.Count > 0 && known?.Invoke(who.Names[^1].Name) == true));
         })];
         (report.LogonsOver, report.FailedLogonsOver) = (_succeededOver, _failedOver);
     }

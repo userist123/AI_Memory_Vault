@@ -70,7 +70,7 @@ namespace LogAnalyzer.UI.ViewModels
                 : $"{value.DisplayName} · SID {value.Sid}" + (value.SidHistory.Count > 0 ? $" · istoric SID: {string.Join(", ", value.SidHistory)}" : ""));
             if (value.Names.Count > 1) IdentityDetail.Add("Nume în timp (SID-ul rămâne cheia): " + string.Join(" → ", value.Names.Select(n => n.Name + (n.FirstSeenUtc.Length > 0 ? $" ({CaseClock.AtText(n.FirstSeenUtc)})" : ""))));
             if (value.Privileged) IdentityDetail.Add("Privilegiat: " + value.PrivilegedReason);
-            IdentityDetail.Add($"{RoText.Count(value.Logons, "autentificare reușită", "autentificări reușite")}, {RoText.Pronoun(value.FailedLogons, "eșuată", "eșuate")} · stații: {string.Join(", ", value.Hosts)} · {CaseClock.Between(Moment(value.FirstSeenUtc), Moment(value.LastSeenUtc))}");
+            IdentityDetail.Add($"{RoText.Capitalize(LogonSummary.Records(value.Logons, "reușită"))}, {LogonSummary.Records(value.FailedLogons, "eșuată")} · stații: {string.Join(", ", value.Hosts)} · {CaseClock.Between(Moment(value.FirstSeenUtc), Moment(value.LastSeenUtc))}");
             foreach (var s in rep.Sessions.Where(s => s.Sid == value.Key).Take(60))
                 IdentityDetail.Add($"Sesiune pe {s.Host} (LogonId {s.LogonId}, tip {s.LogonType}{(s.SourceIp.Length > 0 ? ", din " + s.SourceIp : "")}): {When(s.StartUtc, "început necunoscut")} → {When(s.EndUtc, "sfârșit necunoscut")}"
                     + (s.Elevated ? " · cu privilegii speciale" : "") + $" · încredere {s.Confidence}" + (s.Note.Length > 0 ? $" · {s.Note}" : ""));

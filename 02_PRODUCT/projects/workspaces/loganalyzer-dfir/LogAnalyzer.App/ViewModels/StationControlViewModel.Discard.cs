@@ -110,6 +110,7 @@ namespace LogAnalyzer.UI.ViewModels
                 }
             }
             _report = null;
+            foreach (var m in ManualItems) m.ControlDay = null;   // the day of the control that is gone: the date of the accreditation is judged again on today
             _anchorAfterSigning = "";
             _controlFinishAudited = false;
             SavedReportInfo = ""; OfficerInfo = ""; VerifyResult = "";

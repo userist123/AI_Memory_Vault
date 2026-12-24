@@ -60,12 +60,32 @@ public class NtfsVolumeLogTests
     }
 
     [Fact]
-    public void An_event_without_any_field_says_that_they_are_missing()
+    public void An_event_that_names_neither_the_letter_nor_the_label_says_so()
     {
-        Assert.StartsWith("Volum NTFS montat: un volum fără literă și fără etichetă în eveniment.", Meaning(NtfsLab.Row(4, 0)));
-        Assert.StartsWith("Spațiul liber al volumului NTFS: un volum fără literă și fără etichetă în eveniment.", Meaning(NtfsLab.Row(142, 0)));
+        Assert.StartsWith("Volum NTFS montat: un volum fără literă și fără etichetă în eveniment.", Meaning(NtfsLab.Row(4, 0, ("DeviceName", @"\Device\HarddiskVolume9"))));
+        Assert.StartsWith("Spațiul liber al volumului NTFS: un volum fără literă și fără etichetă în eveniment, între 100 MB și 200 MB.",
+            Meaning(NtfsLab.Row(142, 0, ("AvailabeSpaceMinStr", "100 MB"), ("AvailabeSpaceMaxStr", "200 MB"))));
         Assert.Null(NtfsVolumeLog.Meaning(NtfsLab.Row(98, 0)));                                                                    // another event of the same log
         Assert.Null(NtfsVolumeLog.Meaning(W11.Ev("System", 4, 0, "Microsoft-Windows-FilterManager")));
+    }
+
+    /// <summary>
+    /// The row of a reopened case has no fields (its file does not keep them), and neither has an event whose text could not be read: nothing is known of the volume, so nothing is said to be
+    /// missing from the event (R29-1, the same sentence on the other paths).
+    /// </summary>
+    [Fact]
+    public void An_event_whose_fields_are_not_at_hand_is_explained_by_its_kind()
+    {
+        foreach (var id in new[] { 4, 142, 300, 303, 305 })
+        {
+            var row = Meaning(NtfsLab.Row(id, 0));
+            var ofEvent = new List<string>();
+            EventMeaning.Explain(id, NtfsVolumeLog.Provider, new Dictionary<string, string>(), ofEvent);
+            var told = ForensicEventKnowledgeService.GetAssessment(new ParsedEvent { EventId = id, ProviderName = NtfsVolumeLog.Provider, MachineName = "LAB-PC", TimeCreated = W11.T0, Level = "Information" }).ThreatScenarioRo;
+            Assert.All([row, NtfsVolumeLog.Summary(id, _ => null)!, Assert.Single(ofEvent), told], text => { Assert.DoesNotContain("fără", text); Assert.DoesNotContain("în eveniment.", text); Assert.DoesNotContain("această oră", text.Split(" Windows a scris acest eveniment. ")[^1]); });
+        }
+        Assert.Contains("FAT32 sau exFAT", Meaning(NtfsLab.Row(4, 0)));
+        Assert.Contains("Nu arată cine", Meaning(NtfsLab.Row(303, 0)));
     }
 
     [Fact]

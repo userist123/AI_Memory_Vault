@@ -661,8 +661,8 @@
                             <DataGridTextColumn Header="Începută" Binding="{Binding StartLocalText}" Width="170" MinWidth="170"/>
                             <DataGridTextColumn Header="Încheiată" Binding="{Binding EndLocalText}" Width="170" MinWidth="170"/>
                             <DataGridTextColumn Header="Stare" Binding="{Binding StateText}" Width="90" MinWidth="90"/>
-                            <DataGridTextColumn Header="Operator" Binding="{Binding Operator}" Width="1.2*" MinWidth="90"/>
-                            <DataGridTextColumn Header="Stație" Binding="{Binding Station}" Width="1.2*" MinWidth="70"/>
+                            <DataGridTextColumn Header="Operator" Binding="{Binding Operator, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="1.2*" MinWidth="90"/>
+                            <DataGridTextColumn Header="Stație" Binding="{Binding Station, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="1.2*" MinWidth="70"/>
                             <DataGridTextColumn Header="Versiune" Binding="{Binding ApplicationVersion}" Width="90" MinWidth="90"/>
                             <DataGridTextColumn Header="Colectori" Binding="{Binding CollectorCount}" Width="100" MinWidth="100"/>
                             <DataGridTextColumn Header="Fișiere" Binding="{Binding ItemCount}" Width="80" MinWidth="80"/>
@@ -677,7 +677,7 @@
                                         <DataGridTextColumn Header="Stare" Binding="{Binding StatusText}" Width="90" MinWidth="90"/>
                                         <DataGridTextColumn Header="Fișiere" Binding="{Binding ItemCount}" Width="80" MinWidth="80"/>
                                         <DataGridTextColumn Header="Amprentă manifest" Binding="{Binding ManifestShort}" Width="160" MinWidth="160"/>
-                                        <DataGridTextColumn Header="Eroare" Binding="{Binding FirstError}" Width="3*" MinWidth="70"/>
+                                        <DataGridTextColumn Header="Eroare" Binding="{Binding FirstError, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="3*" MinWidth="70"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </DataTemplate>
@@ -710,9 +710,9 @@
                                         <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name" Value="{Binding Kind.EventId}"/></Style>
                                     </DataGrid.RowStyle>
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Jurnal" Binding="{Binding Kind.Log}" Width="1.4*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
-                                        <DataGridTextColumn Header="Cine scrie" Binding="{Binding Kind.Provider}" Width="1.4*" MinWidth="120" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
-                                        <DataGridTextColumn Header="Număr" Binding="{Binding Kind.EventId}" SortMemberPath="Kind.Number" Width="75" MinWidth="75"/>
+                                        <DataGridTextColumn Header="Jurnal" Binding="{Binding Kind.Log}" Width="1.4*" MinWidth="105" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                        <DataGridTextColumn Header="Cine scrie" Binding="{Binding Kind.Provider}" Width="1.4*" MinWidth="105" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                                        <DataGridTextColumn Header="Cod eveniment" Binding="{Binding Kind.EventId}" SortMemberPath="Kind.Number" Width="130" MinWidth="130"/>
                                         <DataGridTextColumn Header="Câte" Binding="{Binding Kind.CountText}" SortMemberPath="Kind.Count" Width="75" MinWidth="75"/>
                                         <DataGridTextColumn Header="Ce înseamnă" Binding="{Binding Meaning}" Width="2.4*" MinWidth="160">
                                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource TwoLineCellTextStyle}"><Setter Property="ToolTip" Value="{Binding WholeMeaning}"/></Style></DataGridTextColumn.ElementStyle>
@@ -940,7 +940,7 @@
                     <TextBlock DockPanel.Dock="Top" Text="{Binding UserActivityTimeNote, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <DataGrid AutomationProperties.Name="Activitatea utilizatorului" HorizontalScrollBarVisibility="Auto" ItemsSource="{Binding UserActivity}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" EnableRowVirtualization="True">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Relevanță" Binding="{Binding Relevance}" Width="1.6*" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
+                            <DataGridTextColumn Header="Relevanță" Binding="{Binding Relevance, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="1.6*" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Sursă" Binding="{Binding SourceLabel}" Width="1.3*" MinWidth="110" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Cale" Binding="{Binding Path, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="3*" MinWidth="170" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
                             <DataGridTextColumn Header="Ora" Binding="{Binding TimeText}" Width="180" MinWidth="180" ElementStyle="{StaticResource TwoLineCellTextStyle}"/>
@@ -1027,7 +1027,7 @@
                             <DataGridTextColumn Header="&#xE734;" Binding="{Binding Converter={x:Static local:BookmarkMarkConverter.Instance}}" Width="34" MinWidth="34"><DataGridTextColumn.HeaderTemplate><DataTemplate><TextBlock Text="{Binding}" FontFamily="{StaticResource IconFontFamily}" ToolTip="Marcat" AutomationProperties.HelpText="Marcaj"/></DataTemplate></DataGridTextColumn.HeaderTemplate><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource IconFontFamily}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                             <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime Time.Utc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="Time.Utc" Width="155" MinWidth="155"/>
                             <DataGridTextColumn Header="Sursă" Binding="{Binding Source, Converter={x:Static local:TimelineSourceConverter.Instance}}" SortMemberPath="Source" Width="Auto" MinWidth="70" MaxWidth="180" ElementStyle="{StaticResource TwoLineTextStyle}"/>
-                            <DataGridTextColumn Header="ID" Binding="{Binding EventId}" SortMemberPath="EventId" Width="Auto" MinWidth="55" MaxWidth="120"/>
+                            <DataGridTextColumn Header="ID" Binding="{Binding EventId, Converter={x:Static local:VisibleTextConverter.Instance}}" SortMemberPath="EventId" Width="Auto" MinWidth="55" MaxWidth="120"/>
                             <DataGridTextColumn Header="Proces" Binding="{Binding Converter={x:Static local:TimelineProgramConverter.Instance}}" SortMemberPath="Process" Width="Auto" MinWidth="80" MaxWidth="170" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="Utilizator" Binding="{Binding User, Converter={x:Static local:VisibleTextConverter.Instance}}" SortMemberPath="User" Width="Auto" MinWidth="90" MaxWidth="170" ElementStyle="{StaticResource TwoLineTextStyle}"/>
                             <DataGridTextColumn Header="Rezumat" Binding="{Binding Summary, Converter={x:Static local:SecretFreeConverter.Instance}}" Width="*" MinWidth="200" ElementStyle="{StaticResource TwoLineTextStyle}"/>
@@ -1074,8 +1074,8 @@
                                 <DataGridTextColumn Header="{local:ClockHeader Ora}" Binding="{local:TableTime TimeUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimeUtc" Width="150" MinWidth="150"/>
                                 <DataGridTextColumn Header="Tipul probei" Binding="{Binding Classification}" Width="130" MinWidth="130"/>
                                 <DataGridTextColumn Header="Încredere" Binding="{Binding Confidence}" Width="100" MinWidth="100"/>
-                                <DataGridTextColumn Header="Probă / derivare" Binding="{Binding Support}" Width="2*" MinWidth="150" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
-                                <DataGridTextColumn Header="Motiv" Binding="{Binding Reason}" Width="2*" MinWidth="70" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Probă / derivare" Binding="{Binding Support, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="2*" MinWidth="150" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
+                                <DataGridTextColumn Header="Motiv" Binding="{Binding Reason, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="2*" MinWidth="70" ElementStyle="{StaticResource OneLineCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock Grid.Column="2" Tag="{Binding GraphEdges.Count}" Style="{StaticResource EmptyTableHintStyle}"
@@ -1135,17 +1135,17 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Severitate" Binding="{Binding Severity, Converter={x:Static local:SeverityTextConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
                             <DataGridTextColumn Header="Ce s-a întâmplat" Binding="{Binding Converter={x:Static local:PlainStoryConverter.Instance}}" Width="460" MinWidth="320" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
-                            <DataGridTextColumn Header="Subcategorie" Binding="{Binding AirGap.Subcategory}" Width="120" MinWidth="120" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                            <DataGridTextColumn Header="Subcategorie" Binding="{Binding AirGap.Subcategory, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="120" MinWidth="120" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                             <DataGridTextColumn Header="Tehnic: regulă" Binding="{Binding RuleId}" Width="170" MinWidth="170" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
-                            <DataGridTextColumn Header="Canal" Binding="{Binding AirGap.Channel}" Width="150" MinWidth="150" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                            <DataGridTextColumn Header="Canal" Binding="{Binding AirGap.Channel, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="150" MinWidth="150" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                             <DataGridTextColumn Header="Autorizat?" Binding="{Binding AirGap.Authorized, Converter={x:Static local:AirGapAuthorizedConverter.Instance}}" Width="100" MinWidth="100" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                             <DataGridTextColumn Header="{local:ClockHeader Când}" Binding="{local:TableTime AirGap.WhenUtc, Format='yyyy-MM-dd HH:mm'}" SortMemberPath="AirGap.WhenUtc" Width="115" MinWidth="115" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
-                            <DataGridTextColumn Header="Cine" Binding="{Binding AirGap.Who}" Width="*" MinWidth="60" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
-                            <DataGridTextColumn Header="Obiect" Binding="{Binding AirGap.ObjectName}" Width="*" MinWidth="70" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
-                            <DataGridTextColumn Header="Clasificare (caz / registru)" Binding="{Binding AirGap.CaseClassification}" Width="*" MinWidth="240" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
-                            <DataGridTextColumn Header="Registru" Binding="{Binding AirGap.RegisterClassification}" Width="*" MinWidth="90" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
-                            <DataGridTextColumn Header="Direcție" Binding="{Binding AirGap.TransferDirection}" Width="*" MinWidth="90" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
-                            <DataGridTextColumn Header="Destinație" Binding="{Binding AirGap.Destination}" Width="*" MinWidth="100" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                            <DataGridTextColumn Header="Cine" Binding="{Binding AirGap.Who, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="*" MinWidth="60" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                            <DataGridTextColumn Header="Obiect" Binding="{Binding AirGap.ObjectName, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="*" MinWidth="70" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                            <DataGridTextColumn Header="Clasificare (caz / registru)" Binding="{Binding AirGap.CaseClassification, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="*" MinWidth="240" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                            <DataGridTextColumn Header="Registru" Binding="{Binding AirGap.RegisterClassification, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="*" MinWidth="90" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                            <DataGridTextColumn Header="Direcție" Binding="{Binding AirGap.TransferDirection, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="*" MinWidth="90" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                            <DataGridTextColumn Header="Destinație" Binding="{Binding AirGap.Destination, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="*" MinWidth="100" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                             <DataGridTextColumn Header="Tehnic: titlu" Binding="{Binding Title, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="2*" MinWidth="130" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                             <DataGridTextColumn Header="Tehnic: detalii" Binding="{Binding Description, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="3*" MinWidth="140" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                         </DataGrid.Columns>
@@ -1228,7 +1228,7 @@
                             </DataGrid.RowStyle>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Rezultat" Binding="{Binding Status, Converter={x:Static local:ChecklistStatusTextConverter.Instance}}" Width="90" MinWidth="90"/>
-                                <DataGridTextColumn Header="Condiție" Binding="{Binding Title}" Width="2*" MinWidth="90" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                                <DataGridTextColumn Header="Condiție" Binding="{Binding Title, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="2*" MinWidth="90" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                                 <DataGridTextColumn Header="Detalii" Binding="{Binding Detail, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="3*" MinWidth="80"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -1271,7 +1271,7 @@
                                 <DataGridTextColumn Header="Severitate" Binding="{Binding SeverityText}" Width="100" MinWidth="100" ElementStyle="{StaticResource SeverityCellStyle}"/>
                                 <DataGridTextColumn Header="Constatare" Binding="{Binding Title, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="2*" MinWidth="100" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
                                 <DataGridTextColumn Header="Decizie" Binding="{Binding DecisionText}" Width="2*" MinWidth="80" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
-                                <DataGridTextColumn Header="Revizor" Binding="{Binding Reviewer}" Width="110" MinWidth="110"/>
+                                <DataGridTextColumn Header="Revizor" Binding="{Binding Reviewer, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="110" MinWidth="110"/>
                                 <DataGridTextColumn Header="Cod" Binding="{Binding FindingId}" Width="110" MinWidth="110"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -1330,8 +1330,8 @@
                                     </DataGrid.RowStyle>
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Cod" Binding="{Binding TaskId}" Width="55" MinWidth="55"/>
-                                        <DataGridTextColumn Header="Sarcina" Binding="{Binding Title}" Width="3*" MinWidth="80" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
-                                        <DataGridTextColumn Header="Atribuită" Binding="{Binding Assignee}" Width="*" MinWidth="100"/>
+                                        <DataGridTextColumn Header="Sarcina" Binding="{Binding Title, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="3*" MinWidth="80" ElementStyle="{StaticResource ThreeLineTextStyle}"/>
+                                        <DataGridTextColumn Header="Atribuită" Binding="{Binding Assignee, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="*" MinWidth="100"/>
                                         <DataGridTextColumn Header="Stare" Binding="{Binding Status, Converter={x:Static local:TaskStatusTextConverter.Instance}}" Width="80" MinWidth="80"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
@@ -1358,8 +1358,8 @@
                             </DataGrid.RowStyle>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Când" Binding="{Binding WhenLocal}" Width="Auto" MinWidth="170"/>
-                                <DataGridTextColumn Header="Cine" Binding="{Binding Actor}" Width="110" MinWidth="110"/>
-                                <DataGridTextColumn Header="Ce" Binding="{Binding What}" Width="*" MinWidth="40"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                                <DataGridTextColumn Header="Cine" Binding="{Binding Actor, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="110" MinWidth="110"/>
+                                <DataGridTextColumn Header="Ce" Binding="{Binding What, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="*" MinWidth="40"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                             </DataGrid.Columns>
                         </DataGrid>
                     </StackPanel>
@@ -1496,9 +1496,9 @@
                         <DataGrid ItemsSource="{Binding RedactionPreviewRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" MaxHeight="180" Margin="0,0,0,6"
                                   AutomationProperties.Name="Previzualizarea redactării: înainte și după">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Unde" Binding="{Binding Where}" Width="*" MinWidth="60"/>
-                                <DataGridTextColumn Header="În caz" Binding="{Binding Before}" Width="2*" MinWidth="70"/>
-                                <DataGridTextColumn Header="În export" Binding="{Binding After}" Width="2*" MinWidth="100"/>
+                                <DataGridTextColumn Header="Unde" Binding="{Binding Where, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="*" MinWidth="60"/>
+                                <DataGridTextColumn Header="În caz" Binding="{Binding Before, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="2*" MinWidth="70"/>
+                                <DataGridTextColumn Header="În export" Binding="{Binding After, Converter={x:Static local:VisibleTextConverter.Instance}}" Width="2*" MinWidth="100"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <WrapPanel Margin="0,0,0,12">

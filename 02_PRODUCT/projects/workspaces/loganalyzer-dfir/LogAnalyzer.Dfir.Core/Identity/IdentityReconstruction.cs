@@ -381,10 +381,33 @@ public static class IdentityReconstruction
 
         report.Identities = ids.Values.OrderByDescending(r => r.Privileged).ThenBy(r => r.KnownByNameOnly).ThenBy(r => r.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
         report.Sessions = sessions;
-        tally.Into(report, key => ids.GetValueOrDefault(joined.GetValueOrDefault(key, key)));
+        tally.Into(report, key => ids.GetValueOrDefault(joined.GetValueOrDefault(key, key)), AccountNames(timeline, ids.Values).Contains);
         report.DomainControllers = events.Where(e => DcSideEvents.Contains(e.EventId)).Select(e => HostKey(e.Host)).Where(h => h.Length > 0).Distinct().Order().ToList();
         report.Gaps = Gaps(events, report);
         return report;
+    }
+
+    /// <summary>
+    /// The names, without a domain, that the case shows to be accounts: of an identity with a SID or with a logon that succeeded, beside the SID of an account in any event, in the list of the
+    /// local accounts, the computers of the case, and the two that every Windows has. A refused name that is none of them can be a password typed in the box of the name (R29-3).
+    /// </summary>
+    private static HashSet<string> AccountNames(IReadOnlyList<TimelineEvent> timeline, IEnumerable<IdentityRecord> identities)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Administrator", "Guest" };
+        void Add(string name) { if (SplitName(name, "").Name is { Length: > 0 } n && n != "-") names.Add(n); }
+        static bool OfAccount(string sid) => IsDomainSid(sid) || sid.StartsWith("S-1-12-1-", StringComparison.OrdinalIgnoreCase);
+        foreach (var name in identities.Where(i => i.Sid.Length > 0 || i.Logons > 0).SelectMany(i => i.Names)) Add(name.Name);
+        var host = "";
+        foreach (var e in timeline)
+        {
+            if (e.Locator.StartsWith("LocalAccounts[", StringComparison.Ordinal) || e.Locator.StartsWith("LocalAdministrators[", StringComparison.Ordinal)) Add(F(e, "Name"));
+            if (OfAccount(F(e, "SubjectUserSid"))) Add(F(e, "SubjectUserName"));
+            if (OfAccount(F(e, "TargetUserSid"))) Add(F(e, "TargetUserName"));
+            if (e.Host == host) continue;
+            host = e.Host;
+            if (host.Trim().Split('.')[0] is { Length: > 0 } h) Add((h.Length > 15 ? h[..15] : h) + "$");
+        }
+        return names;
     }
 
     private static readonly HashSet<string> LocalDomains = new(StringComparer.OrdinalIgnoreCase) { "", "-", "NT AUTHORITY", "Window Manager", "Font Driver Host", "NT SERVICE", "BUILTIN" };

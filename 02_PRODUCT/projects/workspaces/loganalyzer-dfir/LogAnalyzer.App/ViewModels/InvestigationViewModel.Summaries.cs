@@ -75,7 +75,7 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>All the rows, also those that the table has no room for.</summary>
         [RelayCommand]
-        private void ExportLogons() => LogonExportLine = ExportSummary("Autentificari", _result?.Identity is { } identity ? LogonSummary.Build(identity, CodeExplainer.LogonTypeWords, int.MaxValue) : null, s => s.Rows.Count, (s, path) => s.WriteCsv(path)) ?? LogonExportLine;
+        private void ExportLogons() => LogonExportLine = ExportSummary("Autentificari", _result?.Identity is { } identity ? LogonSummary.Build(identity, CodeExplainer.LogonTypeWords, int.MaxValue, byStation: true) : null, s => s.Rows.Count, (s, path) => s.WriteCsv(path)) ?? LogonExportLine;
 
         [RelayCommand]
         private void ExportEventCounts() => EventCountExportLine = ExportSummary("Feluri_de_evenimente", _eventCounts, c => c.Rows.Count, (c, path) => c.WriteCsv(path, k => EventInOneSentence.Of(k.Channel, k.Provider, k.EventId))) ?? EventCountExportLine;

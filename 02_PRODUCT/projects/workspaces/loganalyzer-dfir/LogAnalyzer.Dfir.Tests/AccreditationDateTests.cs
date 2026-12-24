@@ -262,6 +262,24 @@ public class AccreditationDateTests
         Assert.Equal(new DateOnly(2027, 1, 1), AccreditationDate.DayOf(midnight));
     }
 
+    /// <summary>The measures were judged on the day of Windows and the date on the day of the case: near midnight a valid accreditation was printed as a deviation without a measure (R29, 1.2).</summary>
+    [Fact]
+    public void The_measures_and_the_date_are_judged_on_the_same_day()
+    {
+        var at = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+        int otherDay = 0;
+        foreach (var hours in new[] { -14, -7, 0, 7, 14 })
+            foreach (var time in new[] { at, at.AddHours(11.5) })
+            {
+                using var _ = CaseClock.Use(TimeZoneInfo.CreateCustomTimeZone("test" + hours, TimeSpan.FromHours(hours), "test", "test"));
+                var day = AccreditationDate.DayOf(time);
+                if (day != DateOnly.FromDateTime(time.ToLocalTime().DateTime)) otherDay++;
+                Assert.DoesNotContain(Printed(Report(time, ("P01", ControlStatus.Conform)), [new("M01", ManualAnswer.Yes, "", ValidUntil: day)], []), l => l.Contains("(M01) nu este stabilită nicio măsură"));
+                Assert.Contains(Printed(Report(time, ("P01", ControlStatus.Conform)), [new("M01", ManualAnswer.Yes, "", ValidUntil: day.AddDays(-1))], []), l => l.Contains("(M01) nu este stabilită nicio măsură"));
+            }
+        Assert.True(otherDay > 0, "whatever the zone of this computer, one of the zones above has another day");
+    }
+
     // ---- the saved control ----
 
     private sealed record ResultOfAnOlderVersion(string Id, ManualAnswer Answer, string Note, string? By = null);

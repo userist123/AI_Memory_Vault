@@ -102,7 +102,7 @@ public static class ControlReportPdf
                         P(sc, "• " + W(box.NextSteps[i]) + (box.StepCodes.ElementAtOrDefault(i) is { Length: > 0 } code ? $" ({code})" : "")).FontSize(8);
                     if (box.MoreSteps.Length > 0) P(sc, box.MoreSteps).FontSize(8);
                     P(sc, "Măsuri, responsabili și termene").Bold().FontSize(8.5f);
-                    foreach (var s in MeasuresSummary(actions, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime), r.Checks, manual)) P(sc, "• " + W(s)).FontSize(8);
+                    foreach (var s in MeasuresSummary(actions, LogAnalyzer.Dfir.Flow.AccreditationDate.DayOf(f.CollectedUtc), r.Checks, manual)) P(sc, "• " + W(s)).FontSize(8);
                     P(sc, "Ce nu s-a putut verifica").Bold().FontSize(8.5f);
                     foreach (var s in box.NotChecked) P(sc, "• " + W(s)).FontSize(8);
                 });
@@ -255,7 +255,7 @@ public static class ControlReportPdf
                 Section(col, DeviceSectionTitle, DeviceSectionLines(r));
 
                 // matrix HG 585 rows 38 and 39: the measures with their deadlines and the difference from the previous control belong to the "document de constatare"
-                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime);
+                var today = LogAnalyzer.Dfir.Flow.AccreditationDate.DayOf(f.CollectedUtc);
                 TextObserver.Value?.Invoke(CorrectiveActions.SectionTitle);
                 var firstBlock = true;
                 foreach (var block in Blocks(CorrectiveActions.SectionLines(actions, today)))   // a non-conformity is not parted from its measure at a page end
@@ -360,7 +360,7 @@ public static class ControlReportPdf
         foreach (var a in r.Actions.Take(1500)) { A(a.Action); A(a.Detail); A(a.Source); }
         foreach (var (text, _, _) in ClassifiedSectionLines(r)) A(text);
         foreach (var (text, _, _) in DeviceSectionLines(r)) A(text);
-        foreach (var (text, _, _) in CorrectiveActions.SectionLines(actions, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime))) A(text);
+        foreach (var (text, _, _) in CorrectiveActions.SectionLines(actions, LogAnalyzer.Dfir.Flow.AccreditationDate.DayOf(f.CollectedUtc))) A(text);
         foreach (var (text, _, _) in ControlComparison.SectionLines(comparison)) A(text);
         foreach (var lim in Limitations(f)) A(lim);
         foreach (var line in OfficerSectionLines(r)) A(line);

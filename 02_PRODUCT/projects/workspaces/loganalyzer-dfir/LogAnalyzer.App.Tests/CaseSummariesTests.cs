@@ -84,7 +84,7 @@ public sealed class CaseSummariesTests : IDisposable
         var vm = await Shown(Result(Logon(1), Logon(2), Ev("4625", 3, ("TargetUserName", "ion"), ("TargetDomainName", "LAB"), ("LogonType", "3"), ("IpAddress", "10.66.0.66")), Ev("4688", 4)));
         Assert.Equal(["LAB\\ion | 203.0.113.7 | De la distanță (Remote Desktop) · tip 10 | reușită | 2", "LAB\\ion | 10.66.0.66 | Din rețea (de exemplu acces la un folder partajat) · tip 3 | eșuată | 1"],
             vm.LogonRows.Select(r => string.Join(" | ", r.Account, r.From, r.Kind, r.Result, r.CountText)));
-        Assert.StartsWith("2 autentificări reușite și o autentificare eșuată." + Environment.NewLine + "Se numără înregistrările din jurnale, nu persoanele.", vm.LogonLine);
+        Assert.StartsWith("2 înregistrări de autentificare reușită și o înregistrare de autentificare eșuată." + Environment.NewLine + "Se numără înregistrările din jurnale, nu persoanele.", vm.LogonLine);
         Assert.Equal(("4624", "2", "Autentificare reușită pe această stație."), (vm.EventCountRows[0].Kind.EventId, vm.EventCountRows[0].Kind.CountText, vm.EventCountRows[0].Meaning));
         Assert.Equal(["4624", "4625", "4688"], vm.EventCountRows.Select(r => r.Kind.EventId));
         Assert.Equal("4 evenimente dintr-un singur jurnal Windows, de 3 feluri.", vm.EventCountLine);
