@@ -1,0 +1,324 @@
+{
+ "nota": "Întrebări exersate la 24.12.2026 și greșelile găsite de verificatori. Se folosesc la o nouă rundă de exersare, nu ca sursă de citare. `in_texte` sunt formulările care țin regula în SKILL.md sau în hartă.",
+ "cazuri": [
+  {
+   "intrebare": "Sunt în concediu medical și mi-a venit prin poștă decizia de concediere, datată cu două zile înainte să intru în medical. Nu e nulă?",
+   "capcana": "Omul crede că medicalul anulează orice decizie primită în timpul lui.",
+   "raspunsul_contine": [
+    "interdicția privește emiterea, nu primirea",
+    "efectul vine după medical",
+    "preavizul stă pe loc în medical",
+    "întâi data pentru 30 de zile, apoi cea pentru 45"
+   ],
+   "temei": [
+    "Codul muncii art. 60, 75, 252, 268",
+    "RIL 18/2025, motivarea pct. 69"
+   ],
+   "in_texte": [
+    "RIL 18/2025, motivarea",
+    "preavizul stă pe loc"
+   ]
+  },
+  {
+   "intrebare": "Tata a murit acum un an și două luni. N-am fost la notar, dar stau în casa lui și i-am vândut mașina. Am pierdut moștenirea?",
+   "capcana": "Termen trecut: „pierdut” se spune prea repede.",
+   "raspunsul_contine": [
+    "acceptarea tacită prin vânzare, dacă a fost în primul an",
+    "repunerea în termen există și are termenul ei",
+    "2 ani la fisc, apoi 1%",
+    "vânzarea cere acordul celorlalți"
+   ],
+   "temei": [
+    "Codul civil art. 1.103, 1.108, 1.110-1.112, 641",
+    "Codul fiscal art. 111 alin. (3)"
+   ],
+   "in_texte": [
+    "cu suspendare și repunere în termen",
+    "1% din valoarea netă a imobilelor moștenite"
+   ]
+  },
+  {
+   "intrebare": "Banca îmi ia jumătate din salariu pentru un singur credit. Prima dată acum 20 de zile. Mai pot face ceva?",
+   "capcana": "„Data sigură” dată pe o presupunere; poprirea poate fi la angajator sau pe cont.",
+   "raspunsul_contine": [
+    "limita e o treime pentru o singură datorie",
+    "15 zile, cel târziu de la prima reținere",
+    "repunere în termen, fără dată numită sigură",
+    "cine reține: angajator, bancă, creditorul"
+   ],
+   "temei": [
+    "CPC art. 715, 729, 781, 712, 186"
+   ],
+   "in_texte": [
+    "Află întâi cine reține",
+    "repunere în termen (art. 186)"
+   ]
+  },
+  {
+   "intrebare": "Am chirie pe doi ani și vreau să plec după șase luni. În contract scrie că plătesc chiria pe tot restul. E valabil?",
+   "capcana": "Reducerea penalității e spusă fără limita ei; preavizul minim nu are „dată sigură” înainte de capăt.",
+   "raspunsul_contine": [
+    "chiriașul poate pleca cu cel puțin 60 de zile",
+    "clauza contrară e nescrisă",
+    "limita reducerii penalității",
+    "alt regim la spațiu comercial"
+   ],
+   "temei": [
+    "Codul civil art. 1.825, 1.541, 1.778"
+   ],
+   "in_texte": [
+    "art. 1.541 alin. (2)",
+    "art. 1.778 alin. (3)"
+   ]
+  },
+  {
+   "intrebare": "Zborul București-Paris a aterizat cu 3 ore și 10 minute întârziere. Compania zice că regulamentul dă bani doar la anulare. Ce fac?",
+   "capcana": "Textul regulamentului pare să dea dreptate companiei; excepția biletelor gratuite e citată pe jumătate.",
+   "raspunsul_contine": [
+    "compensația de la trei ore vine din hotărârea CJUE",
+    "400 de euro peste 1.500 km în UE",
+    "defecțiunea tehnică nu scutește de regulă",
+    "biletele pe puncte sunt acoperite"
+   ],
+   "temei": [
+    "Regulamentul 261/2004 art. 3, 5, 6, 7",
+    "CJUE C-402/07"
+   ],
+   "in_texte": [
+    "pe puncte sau mile",
+    "C-402/07"
+   ]
+  },
+  {
+   "intrebare": "Sunt în perioada de probă și azi m-au dat afară cu o hârtie fără motiv. Nu trebuie 20 de zile de preaviz?",
+   "capcana": "Premisa e falsă, dar gravida are un termen propriu, mai scurt.",
+   "raspunsul_contine": [
+    "în probă nu se cer motiv și preaviz",
+    "proba trebuia să fie în contract și neexpirată",
+    "gravidă: 30 de zile, nu 45",
+    "abuzul se poate contesta"
+   ],
+   "temei": [
+    "Codul muncii art. 31, 32, 85, 268",
+    "OUG 96/2003 art. 21-23",
+    "CCR 660/2018 pct. 17"
+   ],
+   "in_texte": [
+    "30 de zile de la comunicare, nu 45",
+    "CCR 660/2018, pct. 17"
+   ]
+  },
+  {
+   "intrebare": "Am un credit cu rate luat în 2019, n-am mai plătit din 2021. Ratele vechi s-au prescris?",
+   "capcana": "Regula „fiecare rată are termenul ei” e pentru prestații ca chiria; creditul e un tot.",
+   "raspunsul_contine": [
+    "curge de la ultima rată sau de la declararea scadenței anticipate",
+    "întreabă de scadența anticipată",
+    "prescripția se invocă cel târziu la primul termen",
+    "contestarea sumei la recuperator în 30 de zile"
+   ],
+   "temei": [
+    "Codul civil art. 2.526",
+    "RIL 13/2022, motivarea XI.2",
+    "OUG 50/2010 art. 71, 71^2"
+   ],
+   "in_texte": [
+    "creditul cu rate e un tot",
+    "iar tăcerea nu e recunoaștere"
+   ]
+  },
+  {
+   "intrebare": "Mi-am înregistrat colega la birou, doar noi două. Fapta există numai dacă eram acasă la ea, nu?",
+   "capcana": "HP 18/2024 lămurește „locuința”; textul pedepsește separat înregistrarea unei convorbiri private.",
+   "raspunsul_contine": [
+    "convorbirea privată e apărată oriunde",
+    "participantul scapă cu interes legitim; excepțiile lit. b)-d) se verifică și ele",
+    "trimiterea mai departe e altă faptă"
+   ],
+   "temei": [
+    "Codul penal art. 226 alin. (1), (2), (4)",
+    "HP 18/2024"
+   ],
+   "in_texte": [
+    "convorbiri private, oriunde ar fi",
+    "nu curiozitate sau răzbunare"
+   ]
+  },
+  {
+   "intrebare": "Primăria nu mi-a răspuns de două luni la o cerere. Ce fac?",
+   "capcana": "Tăcerea nu cere plângere prealabilă, iar informațiile publice au un termen mult mai scurt.",
+   "raspunsul_contine": [
+    "30 de zile, plus cel mult 15",
+    "6 luni pentru proces, fără plângere prealabilă",
+    "30 de zile la informații publice",
+    "tribunalul de la domiciliul tău"
+   ],
+   "temei": [
+    "OG 27/2002 art. 8, 9",
+    "Legea 554/2004 art. 2, 7, 8, 10, 11",
+    "Legea 544/2001 art. 7, 22"
+   ],
+   "in_texte": [
+    "acțiune în 6 luni de la expirarea termenului",
+    "plângerea la tribunal are doar 30 de zile"
+   ]
+  },
+  {
+   "intrebare": "Am fost la proces și judecătorul a dat ieri evacuarea. Aștept hotărârea scrisă și apoi fac apel?",
+   "capcana": "Termenul curge de la pronunțare pentru cine a fost citat, nu de la hotărârea primită acasă.",
+   "raspunsul_contine": [
+    "5 zile de la pronunțare",
+    "la fel la ordinul de protecție: 3 zile de la pronunțare",
+    "de la comunicare doar dacă nu a fost citat"
+   ],
+   "temei": [
+    "CPC art. 1.042 alin. (5)",
+    "Legea 217/2003 art. 45"
+   ],
+   "in_texte": [
+    "5 zile de la pronunțare dacă ai fost citat",
+    "3 zile de la pronunțare dacă ai fost citat"
+   ]
+  },
+  {
+   "intrebare": "Am primit somația de la executor acum o lună, iar azi mi-a poprit contul. Mai pot contesta ceva?",
+   "capcana": "Fiecare act are termenul lui de 15 zile; pentru executarea însăși termenul a pornit de la încuviințare sau somație.",
+   "raspunsul_contine": [
+    "poprirea: 15 zile de la înștiințare",
+    "executarea însăși: termen trecut, se discută repunerea",
+    "suspendarea cere motive și cauțiune"
+   ],
+   "temei": [
+    "CPC art. 715, 719, 186"
+   ],
+   "in_texte": [
+    "de când ai aflat de actul pe care îl ataci",
+    "de la încuviințare sau somație"
+   ]
+  },
+  {
+   "intrebare": "Banca nu mi-a executat creditul de peste 3 ani, dar am casa ipotecată. Am scăpat?",
+   "capcana": "Prescrierea creditului nu stinge ipoteca.",
+   "raspunsul_contine": [
+    "creditul: 3 ani",
+    "ipoteca: 10 ani dacă termenul a început după 15.02.2013"
+   ],
+   "temei": [
+    "CPC art. 706",
+    "RIL 13/2022 pct. 3"
+   ],
+   "in_texte": [
+    "ipoteca se poate executa 10 ani, chiar cu creditul prescris"
+   ]
+  },
+  {
+   "intrebare": "Sunt în concediu de creștere a copilului și mi-a venit decizia de concediere. Cât timp am?",
+   "capcana": "Termenul scurt nu e doar pentru gravide.",
+   "raspunsul_contine": [
+    "30 de zile de la comunicare",
+    "angajatorul dovedește",
+    "excepție: reorganizare judiciară, faliment"
+   ],
+   "temei": [
+    "OUG 96/2003 art. 21-23"
+   ],
+   "in_texte": [
+    "creșterea copilului sau copil bolnav: 30 de zile de la comunicare, nu 45"
+   ]
+  },
+  {
+   "intrebare": "L-am înregistrat pe vecin când mă amenința. Am făcut o infracțiune?",
+   "capcana": "Pe lângă interesul legitim, legea scutește și dovedirea unei infracțiuni.",
+   "raspunsul_contine": [
+    "nu e infracțiune să dovedești o infracțiune",
+    "o dai organelor, nu o publici"
+   ],
+   "temei": [
+    "Codul penal art. 226 alin. (4) lit. a), c)"
+   ],
+   "in_texte": [
+    "să surprinzi ori să dovedești o infracțiune"
+   ]
+  },
+  {
+   "intrebare": "Tata a murit acum doi ani, dar abia acum am găsit testamentul. E prea târziu?",
+   "capcana": "Anul poate curge de la aflare, iar repunerea în termen are doar 30 de zile.",
+   "raspunsul_contine": [
+    "un an de când a cunoscut testamentul",
+    "30 de zile de la încetarea piedicii",
+    "nu amâna"
+   ],
+   "temei": [
+    "Codul civil art. 1.103, 2.522"
+   ],
+   "in_texte": [
+    "testament descoperit ori rudenie cunoscută mai târziu",
+    "în 30 de zile de când a încetat piedica"
+   ]
+  },
+  {
+   "intrebare": "Operatorul de telefonie îmi scumpește abonamentul cu 12 lei. Pot să plec fără penalizare?",
+   "capcana": "Scumpirea după un indice public, scrisă în contract, nu dă dreptul de plecare.",
+   "raspunsul_contine": [
+    "30 de zile de la primirea anunțului",
+    "tăcerea poate conta ca acceptare",
+    "se plătește doar aparatul păstrat",
+    "excepția cu indicele"
+   ],
+   "temei": [
+    "OUG 111/2011 art. 59^11, 59^12",
+    "CJUE C-326/14"
+   ],
+   "in_texte": [
+    "cel puțin 30 de zile de la primirea anunțului",
+    "indicele prețurilor de consum făcut de o instituție publică"
+   ]
+  },
+  {
+   "intrebare": "Am primit decizia de pensie și mi se pare mică. Unde mă plâng și până când?",
+   "capcana": "Revizuirea cerută la casa de pensii nu oprește termenul de contestare.",
+   "raspunsul_contine": [
+    "45 de zile de la comunicare",
+    "tribunalul de la domiciliu, fără taxă",
+    "revizuirea e separată"
+   ],
+   "temei": [
+    "Legea 360/2023 art. 94, 127-132"
+   ],
+   "in_texte": [
+    "Decizia casei teritoriale de pensii: contestație în 45 de zile de la comunicare, direct la tribunal"
+   ]
+  },
+  {
+   "intrebare": "Sunt militar în rezervă și am primit decizia de pensie acum 35 de zile. Merg la tribunal?",
+   "capcana": "Pensia militară are alt termen și o comisie obligatorie; 45 de zile e regula altora.",
+   "raspunsul_contine": [
+    "30 de zile, la comisia de contestații",
+    "termen depășit: repunerea se discută",
+    "45 de zile e doar pentru casa teritorială"
+   ],
+   "temei": [
+    "Legea 223/2015 art. 97-99",
+    "Legea 360/2023 art. 127"
+   ],
+   "in_texte": [
+    "Pensie militară: 30 de zile de la comunicare, întâi la comisia de contestații"
+   ]
+  },
+  {
+   "intrebare": "Abia acum am aflat de autorizația de construire a vecinului, dată acum un an. Mai pot face ceva?",
+   "capcana": "Pentru cel căruia actul nu îi e adresat, termenul curge de la aflare, nu de la emitere.",
+   "raspunsul_contine": [
+    "plângere prealabilă în 30 de zile de la aflare",
+    "motive temeinice: 6 luni de la aflare",
+    "legea specială (construcții) se verifică întâi"
+   ],
+   "temei": [
+    "Legea 554/2004 art. 7 alin. (3), 11 alin. (2)"
+   ],
+   "in_texte": [
+    "dacă actul e adresat altcuiva (autorizația vecinului), 6 luni de la aflare"
+   ]
+  }
+ ]
+}

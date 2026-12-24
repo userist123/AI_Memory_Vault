@@ -3,6 +3,7 @@ No network: captura_act.py is driven with --din-fisier, fixtures are built in me
 import hashlib, json, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 SCR = ROOT / "scripts"
 sys.path.insert(0, str(SCR))
@@ -327,7 +328,11 @@ class TestRedirecturi(unittest.TestCase):
         self.assertEqual(seen, ["https://legislatie.just.ro/a"])
 
     def test_http_hop_never_requested(self):
-        res, seen = self.run_chain([self.redir("https://legislatie.just.ro/a", "http://legislatie.just.ro/b")])
+        # v3: the http URL is still never requested; on the same host its https form is (Cellar redirects this way).
+        res, seen = self.run_chain([self.redir("https://legislatie.just.ro/a", "http://legislatie.just.ro/b"),
+                                    FakeResp(b"<html>ok</html>")])
+        self.assertEqual(seen, ["https://legislatie.just.ro/a", "https://legislatie.just.ro/b"])
+        res, seen = self.run_chain([self.redir("https://legislatie.just.ro/a", "http://www.ccr.ro/b")])
         self.assertIsInstance(res, self.c.CapturaEroare)
         self.assertEqual(len(seen), 1)
 
@@ -359,6 +364,12 @@ Termenul este de 45 de zile [C1] (grad A).
 ## Analiză
 (TEXT) Textul prevede „Termenul este de 45 de zile de la publicare” [C1].
 {extra}
+## Cel mai puternic argument contrar
+Împotriva #1: data publicării ar putea fi alta.
+## Procedură și termene
+Cererea se depune la instanță.
+## Probe și costuri
+Dovada publicării.
 ## Concluzii
 | # | Concluzie | Grad | Temei |
 |---|---|---|---|
@@ -442,6 +453,14 @@ class TestVerificaMemo(unittest.TestCase):
         p.write_bytes(MEMO.format(f=self.act, extra="").replace("\n", "\r\n").encode("utf-8"))
         r = run("verifica_memo.py", p)
         self.assertEqual(r.returncode, 0, r.stdout)
+
+
+def load_tests(loader, tests, pattern):
+    """The v3 tests live in separate files; this file runs all of them."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    for modul in ("test_retea", "test_texte", "test_cautare", "test_termen", "test_exersate"):
+        tests.addTests(loader.loadTestsFromName(modul))
+    return tests
 
 
 if __name__ == "__main__":

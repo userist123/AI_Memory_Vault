@@ -45,6 +45,7 @@ UNTRUSTED_MAX_ENTRIES = 32
 UNTRUSTED_PRIORITY_CAP = 10
 TRIGGER_MIN = 4  # characters after folding
 STEM_MIN = 6
+STEMS_MAX = 48  # one entry may cover many areas of life (law); the size of the registry stays capped by MAX_BYTES
 # Common RO + EN words: a trigger made only of these would match almost every prompt.
 STOPWORDS = frozenset(w for w in """
 the and for with from this that these those have has had are was were been will would can could should may might
@@ -134,7 +135,7 @@ def _trigger_problem(folded_phrase: str) -> str:
 def _phrase_list(meta: dict, key: str, where: str, lo: int) -> list[str]:
     """An optional list of literal phrases, folded, sorted and de-duplicated."""
     out = set()
-    for p in _list_of(meta, key, where, 12, item_max=40):
+    for p in _list_of(meta, key, where, STEMS_MAX if key == "stems" else 12, item_max=40):
         f = fold(p)
         if any(c in TRIGGER_BAD for c in p):
             raise RegistryError(f"{where}.{key}: {p!r} looks like a pattern; literal phrases only")

@@ -22,7 +22,12 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 
 SKILL_SUITES = (
+    ".claude/skills/analist-juridic/tests/test_cautare.py",
+    ".claude/skills/analist-juridic/tests/test_exersate.py",
+    ".claude/skills/analist-juridic/tests/test_retea.py",
     ".claude/skills/analist-juridic/tests/test_scripts.py",
+    ".claude/skills/analist-juridic/tests/test_termen.py",
+    ".claude/skills/analist-juridic/tests/test_texte.py",
     ".claude/skills/animatie-3d/test_animatie3d.py",
     ".claude/skills/clips-kitty/test_hook_block_autopublish.py",
     ".claude/skills/designer-ui/test_hook_designer_ui.py",
