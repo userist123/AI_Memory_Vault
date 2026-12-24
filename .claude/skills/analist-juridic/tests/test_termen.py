@@ -24,12 +24,12 @@ class TestTermen(unittest.TestCase):
     def scrie(self):
         self.f.write_text(json.dumps(self.reguli), encoding="utf-8")
 
-    def cli(self, *arg):
+    def cli(self, *arg, azi=None):
         out = io.StringIO()
         cod = 0
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             try:
-                termen.main(list(arg), reguli=self.f)
+                termen.main(list(arg), reguli=self.f, **({"azi": azi} if azi else {}))
             except SystemExit as e:
                 cod = e.code or 0
         return cod, out.getvalue()
@@ -91,6 +91,31 @@ class TestTermen(unittest.TestCase):
                                 "--eveniment", "b")
             self.assertEqual(cod, 2, out)
             self.assertIn("zile lucrătoare", out)
+
+    def test_notice_recognised_from_the_event_and_the_article(self):
+        for temei, ev in (("art. 75 alin. (1) Codul muncii", "primirea preavizului"), ("art. 1", "primirea preavizului"),
+                          ("art. 75 alin. (1) Codul muncii", "comunicarea"), ("art. 81 C. muncii", "comunicarea"),
+                          ("art 81 din Legea nr. 53/2003", "comunicarea"), ("Codul muncii, art. 74-76", "comunicarea"),
+                          ("art. 5", "prima din cele 20 de zile lucrătoare")):
+            cod, out = self.cli("--de-la", "2026-12-01", "--durata", "20z", "--regim", "civil", "--temei", temei,
+                                "--eveniment", ev)
+            self.assertEqual(cod, 2, (temei, ev, out))
+            self.assertIn("preavizul din Codul muncii", out)
+        for temei in ("art. 268 alin. (1) Codul muncii", "art. 75 C. proc. civ.", "art. 281 Codul muncii"):
+            self.assertEqual(self.cli("--de-la", "2026-12-01", "--durata", "45z", "--regim", "procedural", "--temei", temei,
+                                      "--eveniment", "comunicarea")[0], 0, temei)
+        self.assertEqual(self.cu("--minim", eveniment="primirea preavizului de către chiriaș")[0], 0)
+        self.assertEqual(self.cu("--minim", temei="art 75 alin. (1) C. muncii")[0], 2)
+
+    def test_deadline_already_over(self):
+        arg = ("--de-la", "2026-10-01", "--durata", "45z", "--regim", "civil", "--temei", "art. 1", "--eveniment", "comunicarea")
+        cod, out = self.cli(*arg, azi=D(2026, 11, 17))      # 1 Oct + 46 days = Monday 16 Nov 2026
+        self.assertEqual(cod, 0, out)
+        self.assertIn("ATENȚIE: termenul calculat a trecut", out)
+        self.assertRegex(out, "repunerea în termen.* propriul ei termen, scurt")
+        for azi in (D(2026, 11, 16), D(2026, 10, 2)):
+            self.assertNotIn("a trecut", self.cli(*arg, azi=azi)[1])
+        self.assertNotIn("a trecut", self.cu("--minim", de_la="2026-01-05")[1])  # there the end is not a lost deadline
 
     def test_ue(self):
         self.t("2025-12-01", "15z", "ue", "2025-12-16")

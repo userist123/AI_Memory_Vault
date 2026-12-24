@@ -4,6 +4,7 @@
 - O redirecționare către http pe ACEEAȘI gazdă (așa răspunde Cellar) se cere direct pe https; adresa http nu se cere.
 - Cel puțin 1,5 s între două cereri către aceeași gazdă, și între procese diferite.
 - 429/503: așteaptă Retry-After (max. 60 s) sau 5, 15, 45 s; cel mult 4 încercări și 120 s de așteptare, apoi eroare.
+- Un răspuns mai scurt decât Content-Length (pagină tăiată pe drum) e eroare: nu se salvează și nu intră în cache.
 - Cache de 24 h pentru paginile sănătoase: $ANALIST_JURIDIC_CACHE sau <temp>/analist-juridic-cache.
 """
 import datetime as dt, email.utils, hashlib, http.client, json, os, re, sys, tempfile, time
@@ -93,12 +94,17 @@ def _citeste(r, tipuri, start, max_bytes, deadline_s, ceas):
                             "(references/acces_surse.md, rețeta D); scriptul acceptă doar HTML/XHTML")
     if ctype not in tipuri:
         raise CapturaEroare(f"Content-Type neacceptat: {ctype or '(lipsă)'}; doar {' sau '.join(tipuri)}")
-    buf = bytearray()
+    lung = r.headers.get("Content-Length") or ""
+    if r.headers.get("Content-Encoding") or r.headers.get("Transfer-Encoding") or not re.fullmatch(r"[0-9]{1,18}", lung.strip()):
+        lung = None  # unknown length
+    buf, citeste = bytearray(), getattr(r, "read1", r.read)  # read1 returns what has arrived, so a slow body meets the deadline
     while True:
         if ceas() - start > deadline_s:
             raise CapturaEroare(f"termen total depășit ({deadline_s} s)")
-        bucata = r.read(min(65536, max_bytes + 1 - len(buf)))
+        bucata = citeste(min(65536, max_bytes + 1 - len(buf)))
         if not bucata:
+            if lung and len(buf) != int(lung):
+                raise CapturaEroare(f"pagina a venit tăiată: {len(buf)} octeți din {int(lung)}; încearcă din nou")
             return bytes(buf)
         buf += bucata
         if len(buf) > max_bytes:

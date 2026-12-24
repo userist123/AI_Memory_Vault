@@ -4,8 +4,9 @@ Memo:
  1. Registrul de citări (rânduri C1, C2…): fișier local existent; coloana „Articol” se rezolvă la UN articol din copie
     (cifre arabe sau romane; pentru apariții multiple scrie „74 (apariția 2)”) sau, la hotărâri, la un punct („pct. 25”,
     „par. 25”). „268 alin. (1)” înseamnă că citatul trebuie găsit chiar în alineatul (1).
- 2. Citatele „…” și "…" (≥12 caractere, și pe mai multe rânduri): trimiterile [Cn] de pe rândurile citatului sunt
-    obligatorii; citatul apare literal în textul din registru; fragmentele separate de […] apar în ordine.
+ 2. Citatele de ≥12 caractere, cu orice ghilimele („…”, “…”, «…», "…", și pe mai multe rânduri): trimiterile [Cn] de pe rândurile citatului sunt
+    obligatorii; citatul apare literal în textul din registru; toate fragmentele separate de […] apar în ordine, iar unul sub
+    8 caractere trebuie să fie aproape de vecinii lui (dacă toate sunt atât de scurte, citatul nu se poate verifica: defect).
  3. În secțiunile analizate (toate, în afară de Registru, Fapte, Piste neverificate, Jurnal): orice frază cu normă
     (art., alin., lit., pct., decizie … nr., RIL/HP nr., termen, cuantum sau procent) are o trimitere [Cn].
     O normă susținută doar de [Pn] e defect: pistele stau numai în secțiunea lor.
@@ -17,22 +18,31 @@ Memo:
 Răspuns scurt (--chat --surse <dosar cu .txt + .manifest.json>): cel mult 18 rânduri și 550 de cuvinte (un link = textul lui
 vizibil); etichetele „Răspuns:”, „Fă acum:”, „Până când și unde:”, „Ce urmează:”, „Temei:”, „Ce poate schimba răspunsul:”, „Neverificat:”
 o singură dată și cu text (merge și „Temei (forma de azi):”); citatele de ≥12 caractere apar literal într-o captură
-sănătoasă; linkurile din „Temei” sunt ale capturilor; orice articol numit apare și în „Temei” sau „Neverificat”.
-Un text-model pentru om se scrie cursiv, *…*, pe un rând: ghilimelele din el nu se verifică (în afară de „Temei”).
+sănătoasă, iar cele cu […] într-un singur articol; „Temei” are cel puțin un link și toate sunt ale capturilor; orice articol
+numit apare și în „Temei” sau „Neverificat”, la același act dacă actul e scris lângă articol („art. 268 Codul penal”).
+O captură făcută cu legis.py text are forma publicată inițial, care poate fi abrogată: e defect dacă răspunsul nu scrie lângă
+act „forma publicată inițial”.
+Un text-model pentru om se scrie cursiv, *…*, pe un rând: ghilimelele din el nu se verifică (în afară de „Temei”); dacă are
+≥25 de caractere și nu e în nicio captură, se anunță cu ATENȚIE, fără să fie defect.
 Nu verifică dacă interpretarea e bună, doar că trimiterile și citatele sunt reale.
 Ieșire: lista defectelor; exit 1 dacă există defecte, 2 = argumente greșite sau dosar fără capturi.
 Utilizare: python -I -X utf8 verifica_memo.py memo.md [--baza <dosar pentru căi relative>]
            python -I -X utf8 verifica_memo.py raspuns.md --chat --surse <dosar>
 """
-import argparse, hashlib, json, re, sys
+import argparse, functools, hashlib, json, re, sys
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).parent))
-from articol import alineat, alineate, aparitii, articole_numite, extrage, paragrafe  # noqa: E402
+from acte import acte, acte_alaturate, actul_capturii, articole_cu_act, bucati_de_fraza  # noqa: E402
+from articol import (FARA, alineat, alineate, aparitii, articole_numite, bucati, exponenti, extrage, fara_marcaj,  # noqa: E402
+                     paragrafe)
+from citate import apare, citate, norm  # noqa: E402
 
 ROMAN = r"(?-i:[IVXLCDM]+\b)(?:\^\d+)?"
 NR = rf"(?:\d+(?:\.\d+)?(?:\^\d+)?|{ROMAN})"
-NR_ART = re.compile(rf"\b(?:art\.?|articolul)\s*({NR})", re.I)
+ART = r"\b(?:art\.?|articol(?:ul|ele|elor)?)[\s*_]*(?:nr\b\.?[\s*_]*)?"
+NR_ART = re.compile(rf"{ART}({NR})", re.I)
 NR_PUNCT = re.compile(r"\b(?:pct\.|punctul|par\.|paragraful)\s*(\d+)", re.I)
 SARITE = ("registr", "fapte", "piste", "jurnal")
 FARA_PISTE = ("răspuns", "raspuns", "concluz")
@@ -40,7 +50,7 @@ CONTRAR, PROCEDURA, PROBE = "cel mai puternic argument contrar", "procedură și
 LUNI = "ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie"
 DATA = re.compile(rf"\b\d{{4}}-\d\d-\d\d\b|\b\d{{1,2}}[./]\d{{1,2}}[./]\d{{2,4}}\b|\b\d{{1,2}}\s+(?:{LUNI})\b", re.I)
 NORMA = re.compile(
-    rf"\b(?:art\.|articol(?:ul|ele|elor)?)\s*(?:\d|{ROMAN})|\balin\.\s*\(\d|\blit\.\s*\w{{1,3}}\)|\b(?:pct|par)\.\s*\d"
+    rf"{ART}(?:\d|{ROMAN})|\balin\.\s*\(\d|\blit\.\s*\w{{1,3}}\)|\b(?:pct|par)\.\s*\d"
     r"|\bdecizi(?:a|ei|e|ile)\b[^.\n]{0,30}?\bnr\.\s*\d|\b(?:RIL|HP)\s+(?:nr\.\s*)?\d"
     r"|\b\d+(?:[.,]\d+)*\s*(?:%|la\s+sută\b)"
     r"|\b\d+(?:[.,]\d+)*\s*(?:de\s+)?(?:lei|euro|EUR|zile|luni|ani|ore)\b", re.I)
@@ -49,23 +59,9 @@ GRADE = {"A", "B", "C", "D"}
 ETICHETE = ("Răspuns:", "Fă acum:", "Până când și unde:", "Ce urmează:", "Temei:", "Ce poate schimba răspunsul:", "Neverificat:")
 RANDURI_CHAT, CUVINTE_CHAT = 18, 550
 # *text* on one line; not **bold**, not a list bullet
+CURSIV_LUNG = 25
+INITIAL = re.compile(r"\bpublicat\w*\s+initial", re.I)
 CURSIV = re.compile(r"(?<![*\w\\])\*(?![*\s])(?:[^*\n]|\*\*[^*\n]+\*\*)+?(?<![\s*])\*(?![*\w])")
-
-
-def norm(s):
-    s = re.sub(r"\s+", " ", s.replace("’", "'").replace("\xa0", " ")).strip().lower()
-    return re.sub(r" ([,.;:)])", r"\1", s)  # links in the captured text leave a space before punctuation
-
-
-def apare(citat, corp):
-    """The quote is literally in corp (both normalized); fragments around […] must come in order."""
-    poz = 0
-    for parte in (norm(x) for x in re.split(r"\[…\]|\[\.\.\.\]|\(…\)|\(\.\.\.\)|…", citat) if len(x.strip()) >= 8):
-        j = corp.find(parte, poz)
-        if j < 0:
-            return False
-        poz = j + len(parte)
-    return poz > 0
 
 
 def fara_cedila(s):
@@ -74,6 +70,7 @@ def fara_cedila(s):
 
 def text_din_registru(t, col, nume):
     """Text of the article, paragraph or judgment point named in the register column -> (text, defect)."""
+    col = exponenti(col)
     m = NR_ART.search(col)
     p = None if m else NR_PUNCT.search(col)
     if not m and not p:
@@ -152,11 +149,10 @@ def verifica_memo(text, baza):
         return not any(k in sect[i] for k in SARITE) and not linii[i - 1].startswith("#")
 
     # 2. citate (pe textul întreg, ca să prindă citatele pe mai multe rânduri și cu puncte în interior)
-    for mq in re.finditer(r"„([^”]{12,})”|\"([^\"\n]{12,}(?:\n[^\"\n]*)?)\"", text):
-        l0, l1 = (text.count("\n", 0, x) + 1 for x in (mq.start(), mq.end() - 1))
-        if not verificat(l0):
+    for start, sfarsit, citat in citate(text)[0]:
+        l0, l1 = (text.count("\n", 0, x) + 1 for x in (start, sfarsit - 1))
+        if len(citat) < 12 or not verificat(l0):
             continue
-        citat = mq.group(1) or mq.group(2)
         refs = re.findall(r"\[(C\d+)\]", "\n".join(linii[l0 - 1:l1]))
         if not refs:
             defecte.append(f"r.{l0}: citat fără [Cn]: „{norm(citat)[:60]}…”")
@@ -218,8 +214,16 @@ def verifica_memo(text, baza):
     return defecte, f"Citări valide în registru: {len(registru)}"
 
 
+class Sursa(NamedTuple):
+    url: str
+    corp: str         # normalized text
+    bucati: Callable  # () -> the same text cut at every article, normalized
+    act: str | None   # key from acte.py
+    initial: bool     # the originally published text (legis.py text), not the form in force
+
+
 def citeste_sursele(dosar, defecte):
-    """[(url, normalized text)] of the healthy captures whose text still has the hash from the manifest."""
+    """[Sursa] of the healthy captures whose text still has the hash from the manifest."""
     surse = []
     for f in sorted(dosar.glob("*.manifest.json")):
         try:
@@ -231,7 +235,10 @@ def citeste_sursele(dosar, defecte):
             corp = (dosar / m["fisier_txt"]).read_bytes()
             if hashlib.sha256(corp).hexdigest() != m["sha256_txt"]:
                 raise ValueError("SHA-256 diferit: textul a fost schimbat după captură")
-            surse.append((m["url"], norm(corp.decode("utf-8"))))
+            t = fara_cedila(corp.decode("utf-8"))
+            surse.append(Sursa(m["url"], norm(t), functools.cache(lambda t=t: [norm(x) for x in bucati(t)]),
+                               actul_capturii((m.get("titlu") or "").translate(FARA), m["url"]),
+                               bool(m.get("sursa_text")) or "publicată inițial" in m.get("clasa_sursei", "")))
         except (OSError, ValueError, KeyError, TypeError) as e:
             defecte.append(f"{f.name}: captură nefolosibilă: {e}")
     return surse
@@ -242,9 +249,44 @@ def cate_cuvinte(text):
     return sum(re.search(r"[^\W_]", c) is not None for c in vizibil.split())
 
 
-def verifica_chat(text, dosar):
+def acte_neanuntate(t, surse, spans, linkuri, folosite):
+    """URLs of the captures with the originally published text, used in the answer without saying so next to that act.
+
+    folosite: [(position, [captures])] of the quotes and links that rest only on such captures.
+    """
+    chei = {s.url: s.act for s in surse}
+    numite = [(a, b, k, None) for a, b, k in acte(t)] + [(p, p, chei.get(u), u) for p, u in linkuri.items()]
+    fraze = bucati_de_fraza(t, 0, len(t), spans)
+    anuntate, locuri = set(), []
+    for m in INITIAL.finditer(t):
+        a, b = next((x for x in fraze if x[0] <= m.start() < x[1]))
+        if not any(a <= x[0] < b for x in numite):
+            locuri.append((a, b))  # a sentence that names no act: the words are about the quote in it
+        rand = (t.rfind("\n", 0, a + 1) + 1, (t.find("\n", m.end()) + 1 or len(t) + 1) - 1)
+
+        def cel_mai_aproape(lista):
+            return min(lista, key=lambda x: max(x[0] - m.end(), m.start() - x[1]), default=None)
+        for c, d in ((a, b), rand):
+            aici = [x for x in numite if c <= x[0] < d]
+            nume, link = cel_mai_aproape([x for x in aici if not x[3]]), cel_mai_aproape([x for x in aici if x[3]])
+            if nume and link and link[2] and nume[2] != link[2]:
+                link = None  # the words stand by the name of another act
+            anuntate |= {x for x in (nume and nume[2], link and link[2], link and link[3]) if x}
+            if aici:
+                break
+    rele = []
+    for poz, capturi in folosite:
+        if not any(a <= poz < b for a, b in locuri) and not any(s.url in anuntate or s.act in anuntate for s in capturi):
+            rele += [s.url for s in capturi[:1]]
+    return list(dict.fromkeys(rele))
+
+
+def verifica_chat(text, dosar, avertismente=None):
+    """-> (defects, summary). Notes that are not defects are added to the list avertismente."""
     defecte, text = [], fara_cedila(text)
     surse = citeste_sursele(dosar, defecte)
+    if not surse:
+        defecte.append("nicio captură sănătoasă în dosarul de surse: niciun citat și niciun link nu poate fi verificat")
     linii = [l for l in text.split("\n") if l.strip()]
     if len(linii) > RANDURI_CHAT:
         defecte.append(f"{len(linii)} rânduri; cel mult {RANDURI_CHAT}")
@@ -253,49 +295,87 @@ def verifica_chat(text, dosar):
     if n > CUVINTE_CHAT:
         defecte.append(f"{n} {'de ' if n % 100 == 0 or n % 100 >= 20 else ''}cuvinte; cel mult {CUVINTE_CHAT} de cuvinte")
 
-    camp, curent, model, poz = {e: [] for e in ETICHETE}, None, [], 0
+    # zone = [label, start, end] in the text; the note in brackets is not part of it
+    zone, model, cursive, poz = [], [], [], 0
     for l in text.split("\n"):
-        curat = re.sub(r"^[\s>#*_-]+", "", l).replace("*", "").replace("__", "")
+        curat = re.sub(r"[*]|__", lambda m: " " * len(m.group()), l)
         for e in ETICHETE:  # a note in brackets may stand before the colon: „Temei (forma de azi):”
-            m = re.match(rf"{re.escape(e[:-1])}\s*(?:\((?:[^()]|\([^()]*\))*\)\s*)?:", curat, re.I)
+            eticheta = e[:-1].replace(" ", r"\s+")
+            m = re.match(rf"[\s>#_-]*{eticheta}\s*(?:\((?:[^()]|\([^()]*\))*\)\s*)?:", curat, re.I)
             if m:
-                camp[e].append("")
-                curent, curat = e, curat[m.end():]
+                zone.append([e, poz + m.end(), 0])
                 break
-        if curent:
-            camp[curent][-1] += curat + "\n"
-        if curent != "Temei:":  # there a quote is always from the law
-            model += [(poz + m.start(), poz + m.end()) for m in CURSIV.finditer(l)]
+        if zone:
+            zone[-1][2] = poz + len(l)
+        spans = [(poz + m.start(), poz + m.end()) for m in CURSIV.finditer(l)]
+        cursive += spans
+        if not zone or zone[-1][0] != "Temei:":  # there a quote is always from the law
+            model += spans
         poz += len(l) + 1
+    camp = {e: [(a, b) for x, a, b in zone if x == e] for e in ETICHETE}
     for e, v in camp.items():
         if len(v) != 1:
             defecte.append(f"eticheta „{e}” apare de {len(v)} ori (trebuie o dată)")
-        elif not re.search(r"[^\W_]", re.sub(r"\[[^\]]*\]", "", v[0])):
+        elif not re.search(r"[^\W_]", re.sub(r"\[[^\]]*\]", "", text[slice(*v[0])])):
             defecte.append(f"eticheta „{e}” nu are text")
-    temei, neverificat = "\n".join(camp["Temei:"]), "\n".join(camp["Neverificat:"])
 
-    if text.count("„") > len(re.findall(r"„[^„”\"]*[”\"]", text)):
-        defecte.append("ghilimele deschise cu „ și neînchise cu ”: citatul nu poate fi verificat")
-    for mq in re.finditer(r"„([^”\"]{12,})[”\"]|(?<!\w)\"([^\"„”]{12,})\"", text):
-        citat = mq.group(1) or mq.group(2)
-        if any(a <= mq.start() and mq.end() <= b for a, b in model):
+    ghilimele, neinchise = citate(text)
+    spans = [(a, b) for a, b, _ in ghilimele]
+    if neinchise:
+        defecte.append("ghilimele deschise și neînchise: citatul nu poate fi verificat")
+    folosite = []
+    for a, b, citat in ghilimele:
+        if len(citat) < 12 or any(x <= a and b <= y for x, y in model):
             continue
-        if not any(apare(citat, fara_cedila(corp)) for _, corp in surse):
+        gasit = [s for s in surse if apare(citat, s.corp, s.bucati)]
+        if not gasit:
             defecte.append(f"citatul nu apare literal în nicio captură: „{norm(citat)[:80]}” (ghilimelele „…” sunt doar pentru "
                            "citate din lege; un text-model se scrie cursiv, *așa*)")
-    urluri = {u for u, _ in surse}
-    for u in re.findall(r"https?://[^\s<>\"„”\])]+", temei):
-        if u.rstrip(".,;:") not in urluri:
+        elif all(s.initial for s in gasit):
+            folosite.append((a, gasit))
+    for a, b in cursive:
+        t = text[a:b].strip("*")
+        if avertismente is not None and len(t) >= CURSIV_LUNG and not any(apare(t, s.corp, s.bucati) for s in surse):
+            avertismente.append(f"text cursiv care nu e în nicio captură: „{norm(t)[:80]}”; e bine doar dacă e un model de scris "
+                                "de om, nu cuvintele legii")
+
+    t, linkuri = fara_marcaj(text)
+    urluri = {s.url for s in surse}
+    in_temei = {p: u for p, u in linkuri.items() if any(a <= p < b for a, b in camp["Temei:"])}
+    for u in dict.fromkeys(in_temei.values()):
+        if u not in urluri:
             defecte.append(f"link din Temei fără captură în dosarul de surse: {u}")
+    if camp["Temei:"] and not in_temei:
+        defecte.append("„Temei” nu are niciun link https către o captură")
+    for p, u in in_temei.items():
+        capturi = [s for s in surse if s.url == u]
+        if capturi and all(s.initial for s in capturi):
+            folosite.append((p, capturi))
+    for u in acte_neanuntate(t, surse, spans, linkuri, folosite):
+        defecte.append(f"{u}: captura are textul publicat inițial, care poate fi modificat sau abrogat; citează din forma "
+                       "consolidată sau scrie lângă act „forma publicată inițial”")
 
     def scris(k):
         return k if isinstance(k, str) else str(k[0]) + (f"^{k[1]}" if k[1] else "")
     if not camp["Temei:"] or not camp["Neverificat:"]:  # the missing label is the defect; every article would follow from it
         return defecte, f"Capturi folosite: {len(surse)}"
-    sustinute = articole_numite(temei) + articole_numite(neverificat)
+    chei = {p: k for p, u in linkuri.items() if (k := next((s.act for s in surse if s.url == u and s.act), None))}
+    baza = camp["Temei:"] + camp["Neverificat:"]
+    sustinute = [x for a, b in baza for x in articole_cu_act(t, a, b, spans, chei)]
+
+    def acopera(a, b, act=None):
+        return any(type(x) is type(a) and x <= a and b <= y and act in (None, k) for (x, y), k in sustinute)
+
+    def nume(a, b):
+        return f"art. {scris(a)}{'-' + scris(b) if a != b else ''}"
     for a, b in dict.fromkeys(articole_numite(text)):
-        if not any(type(x) is type(a) and x <= a and b <= y for x, y in sustinute):
-            defecte.append(f"art. {scris(a)}{'-' + scris(b) if a != b else ''} nu apare în „Temei” sau „Neverificat”")
+        if not acopera(a, b):
+            defecte.append(f"{nume(a, b)} nu apare în „Temei” sau „Neverificat”")
+    alt = [(x, k, act) for p, lista, k, act in acte_alaturate(t) if not any(a <= p < b for a, b in baza) for x in lista]
+    for (a, b), k, act in dict.fromkeys(alt):
+        if acopera(a, b) and not acopera(a, b, k):
+            defecte.append(f"{nume(a, b)} din „{' '.join(act.split()).rstrip('.')}”: „Temei” are acest număr doar la alt act sau "
+                           "fără numele actului; adaugă acolo articolul din actul numit aici")
     return defecte, f"Capturi folosite: {len(surse)}"
 
 
@@ -311,15 +391,17 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.chat != bool(a.surse):
         ap.error("--chat și --surse merg împreună")
-    memo = Path(a.memo)
+    memo, avertismente = Path(a.memo), []
     text = memo.read_text(encoding="utf-8")
     if a.chat:
         if not any(Path(a.surse).glob("*.manifest.json")):
             ap.error(f"nu există nicio captură (.manifest.json) în {a.surse}")
-        defecte, rezumat = verifica_chat(text, Path(a.surse))
+        defecte, rezumat = verifica_chat(text, Path(a.surse), avertismente)
     else:
         defecte, rezumat = verifica_memo(text, Path(a.baza) if a.baza else memo.parent)
     print(rezumat)
+    for x in avertismente:
+        print(f"ATENȚIE (nu e defect): {x}")
     print("\n".join(defecte) if defecte else "OK: niciun defect găsit")
     sys.exit(1 if defecte else 0)
 

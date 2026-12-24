@@ -1,5 +1,7 @@
 """Offline tests: retea.py (pace, retries, cache, redirects) and the history of captura_act.py."""
-import contextlib, email.message, email.utils, io, json, os, sys, tempfile, unittest, urllib.error
+import contextlib, email.message, email.utils, io, json, os, socket, sys, tempfile, threading, time
+import unittest, urllib.error
+from http.client import HTTPConnection
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -344,6 +346,153 @@ class TestLaData(CuDosar):
         m = json.loads((self.dir / "o" / "y.manifest.json").read_text(encoding="utf-8"))
         self.assertTrue(m["din_cache"])
         self.assertEqual(m["accesat_utc"], self.manifest()["accesat_utc"])
+
+
+class ServerLocal:
+    """A real socket server on 127.0.0.1: sends the given pieces, one every `pauza` seconds, then closes."""
+
+    def __init__(self, bucati, pauza=0.0):
+        self.bucati, self.pauza, self.gata = bucati, pauza, threading.Event()
+        self.s = socket.create_server(("127.0.0.1", 0))
+        self.fir = threading.Thread(target=self._raspunde, daemon=True)
+        self.fir.start()
+
+    def _raspunde(self):
+        while True:
+            try:
+                c, _ = self.s.accept()
+            except OSError:
+                return
+            with c, contextlib.suppress(OSError):
+                c.recv(65536)
+                for b in self.bucati:
+                    c.sendall(b)
+                    if self.gata.wait(self.pauza):
+                        break
+                c.shutdown(socket.SHUT_WR)
+                c.recv(1)  # let the client read everything before the close
+
+    def opener(self, req, timeout):
+        """A real HTTPResponse, as urllib gives it."""
+        c = HTTPConnection("127.0.0.1", self.s.getsockname()[1], timeout=timeout)
+        c.request("GET", "/", headers={"Connection": "close"})
+        r = c.getresponse()
+        r.url = req.full_url
+        return r
+
+    def opreste(self):
+        self.gata.set()
+        self.s.close()
+        self.fir.join(5)
+
+
+def antet(*linii, ctype="text/html; charset=utf-8"):
+    return "\r\n".join(["HTTP/1.1 200 OK", f"Content-Type: {ctype}", "Connection: close", *linii, "", ""]).encode("ascii")
+
+
+class TestPaginaTaiata(CuDosar):
+    """Findings of 24.12.2026: a page cut on the way was saved, and cached for 24 h, as healthy."""
+
+    def server(self, *bucati, pauza=0.0):
+        s = ServerLocal(bucati, pauza)
+        self.addCleanup(s.opreste)
+        return s
+
+    def cap(self, opener, *arg):
+        out, l = io.StringIO(), Lume(None)
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), self.assertRaises(SystemExit) as e:
+            captura_act.main(["--id", "9", "--nume", "x", "--out", str(self.dir / "o"), *arg], opener=opener, somn=l.somn,
+                             ceas=l.ceas, dosar=self.cache)
+        return e.exception.code or 0, out.getvalue()
+
+    def nimic_salvat(self):
+        self.assertFalse((self.dir / "o" / "x.txt").exists())
+        self.assertEqual(list(self.cache.glob("*.body")), [])
+
+    def test_shorter_than_content_length_refused(self):
+        p = pagina(extra=" text" * 4000)
+        s = self.server(antet(f"Content-Length: {len(p)}"), p[:len(p) // 2])
+        cod, out = self.cap(s.opener)
+        self.assertEqual(cod, 1, out)
+        self.assertIn("pagina a venit tăiată", out)
+        self.nimic_salvat()
+        bun = self.server(antet(f"Content-Length: {len(p)}"), p)
+        self.assertEqual(self.cap(bun.opener)[0], 0)
+        self.assertEqual((self.dir / "o" / "x.html").read_bytes(), p)
+
+    def test_content_length_of_an_encoded_body_is_not_compared(self):
+        for a in ("Content-Encoding: identity-x", "X-Nimic: 1"):
+            r = Resp()
+            r.headers.update({"Content-Length": "999", a.split(":")[0]: "gzip"})
+            if a.startswith("Content"):
+                self.assertEqual(retea.descarca(LJ, opener=lambda req, timeout: r), b"<html>ok</html>")
+            else:
+                with self.assertRaises(retea.CapturaEroare):
+                    retea.descarca(LJ, opener=lambda req, timeout: r)
+
+    def test_cut_chunked_answer_refused(self):
+        p = pagina()
+        s = self.server(antet("Transfer-Encoding: chunked"), b"%x\r\n" % len(p), p[:-50])
+        self.assertEqual(self.cap(s.opener)[0], 1)
+        self.nimic_salvat()
+        s = self.server(antet("Transfer-Encoding: chunked"), b"%x\r\n" % len(p), p, b"\r\n0\r\n\r\n")
+        self.assertEqual(self.cap(s.opener)[0], 0)
+
+    def test_no_length_and_no_end_of_html_refused(self):
+        p = pagina()
+        s = self.server(antet(), p[:len(p) * 3 // 4])
+        cod, out = self.cap(s.opener)
+        self.assertEqual(cod, 2, out)
+        self.assertIn("</html>", out)
+        self.nimic_salvat()
+        for coada in (b"\r\n" * 3000, b"\n<!-- pagina din cache, 24.12.2026 -->\n"):  # real pages end like this
+            self.assertEqual(self.cap(self.server(antet(), p + coada).opener, "--fara-cache", "--nume", f"y{len(coada)}")[0], 0)
+
+    def test_from_file_needs_the_end_only_when_it_is_html(self):
+        def din(corp, nume):
+            f = self.dir / "p.html"
+            f.write_bytes(corp)
+            return self.cap(None, "--din-fisier", str(f), "--nume", nume)
+        p = pagina()
+        cod, out = din(p.replace(b"</html>", b""), "a")
+        self.assertEqual(cod, 2, out)
+        self.assertIn("</html>", out)
+        self.assertEqual(din(p, "b")[0], 0)
+        self.assertEqual(din(p.replace(b"</html>", b"</HTML >"), "c")[0], 0)
+        self.assertEqual(din(p.replace(b"</html>", b"").replace(b"<html>", b""), "d")[0], 0)  # a saved fragment
+
+    def test_slow_body_stops_at_the_deadline(self):
+        s = self.server(antet("Content-Length: 40"), *[b"a"] * 40, pauza=0.3)
+        t = time.monotonic()
+        with self.assertRaises(retea.CapturaEroare) as e:
+            retea.descarca(LJ, opener=s.opener, deadline_s=1.2)
+        self.assertLess(time.monotonic() - t, 2.2)
+        self.assertIn("termen total depășit", str(e.exception))
+
+
+class TestTextDinHtml(unittest.TestCase):
+    def test_linear_on_hostile_pages(self):
+        for rau in (b"<script>", b"<", b"<script", b"<style><script>", b"<>", b"\n\xc2\xa0", b"<script>a</style>"):
+            t = time.monotonic()
+            captura_act.text_din_html(rau * (1_000_000 // len(rau)))
+            self.assertLess(time.monotonic() - t, 2, rau)
+
+    def test_same_text_as_the_old_expressions(self):
+        import html, re
+
+        def vechi(raw):
+            t = raw.decode("utf-8", "replace")
+            t = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", t)
+            t = html.unescape(re.sub(r"<[^>]+>", "\n", t))
+            t = re.sub(r"[ \t\r\f\v]+", " ", t)
+            return re.sub(r"\n\s*\n+", "\n", t).strip() + "\n"
+        import random
+        rnd = random.Random(7)
+        piese = ["<script>", "<SCRIPT src='a'>", "</script>", "</Script >", "<style>", "</style>", "<styled>", "<script", "<", ">",
+                 "<>", "<p>", "</p>", "a", " b ", "\n", "&lt;", "&nbsp;", "Art. 1", "<!-- x -->", "\t", "</"]
+        for _ in range(3000):
+            x = "".join(rnd.choices(piese, k=rnd.randint(1, 14))).encode("utf-8")
+            self.assertEqual(captura_act.text_din_html(x), vechi(x), x)
 
 
 if __name__ == "__main__":

@@ -173,6 +173,28 @@ class TestArticolV3(Baza):
         self.assertTrue(a("art. 268^1 și 7", "268^1"))
         self.assertTrue(a("art. II din", "II"))
 
+    def test_article_other_spellings(self):
+        for t in ("art 268", "Art 268 alin. (1)", "art. nr. 268", "art nr 268", "articolul nr. 268", "**art.** 268",
+                  "__art.__ 268", "art. **268**", "art. 5, 7 și **268**", "art.\xa0268"):
+            self.assertEqual(articol.numeste_articol(t, "268"), True, t)
+        for t in ("art. 268¹", "art 268¹ alin. (1)", "art. 268^1"):
+            self.assertEqual(articol.articole_numite(t), [((268, 1), (268, 1))], t)
+        self.assertEqual(articol.articole_numite("art. 59¹² din"), [((59, 12), (59, 12))])
+        for t in ("partea 268", "artă 268", "start 268", "arta 268", "[act](https://x.ro/art-268/art.268)"):
+            self.assertEqual(articol.articole_numite(t), [], t)
+
+    def test_heading_not_seen_as_heading_is_announced(self):
+        for nume, t in (("mic", "Articolul 1\nText unu.\nArticolul 1^1\nlitere mici la început.\nArticolul 2\nText.\n"),
+                        ("virgula", "Articolul 1\nText unu, neterminat,\nArticolul 1^1\nText nou.\nArticolul 2\nText.\n")):
+            r = run("articol.py", self.fisier(nume + ".txt", t), "1")
+            self.assertEqual(r.returncode, 0)
+            self.assertIn("ATENȚIE", r.stderr, nume)
+            self.assertIn("Articolul 1^1", r.stderr)
+            self.assertNotIn("ATENȚIE", r.stdout)
+            self.assertEqual(run("articol.py", self.dir / (nume + ".txt"), "2").stderr, "")
+        for nr in ("5", "6"):  # links inside a sentence or a note are not announced
+            self.assertEqual(run("articol.py", self.act, nr).stderr, "")
+
 
 MEMO = """# Memo
 ## Răspuns scurt
@@ -254,6 +276,18 @@ class TestMemoV3(Baza):
             self.rau("dată", proc=f"Ultima zi este {d}.")
             self.rau("dată", proc=f"### Contestație\nUltima zi este {d}.")
             self.bun(proc=f"Ultima zi este {d} [C1].")
+
+    def test_every_fragment_of_a_quote_counts(self):
+        self.bun(analiza="Textul spune „Termenul este de […] 45 […] zile, conform dispozițiilor” [C1].")
+        self.bun(analiza="Textul spune „Termenul este […] a) […] de la comunicare” [C1].")
+        for fals in ("„Termenul este de […] 90 zile […] conform dispozițiilor” [C1]", "„Termenul este de […] 5 […] zile, conform” [C1]",
+                     "„45 […] de […] zile […] la” [C1]", "“Termenul este de 90 de zile” [C1]", "«Termenul este de 90 de zile» [C1]"):
+            self.rau("nu se regăsește literal", analiza=f"Textul spune {fals}.")
+
+    def test_article_without_dot_needs_citation(self):
+        for t in ("Se aplică art 270 aici.", "Se aplică art. nr. 270 aici.", "Se aplică **art.** 270 aici."):
+            self.rau("fără trimitere [Cn]", analiza=t)
+        self.rau("5^1", art="5¹")
 
     def test_graded_sentence_without_citation(self):
         self.rau("grad", analiza="Contestația este admisibilă (grad B).")
@@ -376,6 +410,122 @@ class TestChat(Baza):
     def test_missing_quote_message_says_what_quotes_are_for(self):
         self.rau("ghilimelele „…” sunt doar pentru citate din lege; un text-model se scrie cursiv",
                  CHAT.replace("Scrie contestația", "Scrie „Vă rog să îmi comunicați decizia”"))
+
+    # --- false greens found by the review of 24.12.2026 ---
+
+    def adauga(self, t):
+        return CHAT.replace("Da, poți contesta decizia.", "Da, poți contesta decizia. " + t)
+
+    def test_every_kind_of_quote_mark_is_read(self):
+        for a, b in (("„", "”"), ("“", "”"), ("«", "»"), (",,", "''"), ("„", "“"), ("»", "«"), ("”", "”"), ('"', '"'), ("''", "''"),
+                     ("‘", "’"), ("‹", "›"), ("‟", "”"), ("„", '"')):
+            self.rau("nu apare literal", self.adauga(f"Legea spune {a}Termenul este de 90 de zile{b}."))
+            r = self.chat(self.adauga(f"Legea spune {a}Termenul este de 45 de zile{b}."))
+            self.assertEqual(r.returncode, 0, a + b + r.stdout)
+        self.rau("ghilimele", self.adauga("Legea spune “Termenul este de 45 de zile."))
+        self.rau("ghilimele", self.adauga("Legea spune «Termenul este de 45 de zile."))
+        r = self.chat(self.adauga("Un ecran de 24\" și s-a 'dus; „Termenul «este» de 45 de zile”."))
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_long_italic_text_absent_from_captures_is_announced(self):
+        r = self.chat(self.adauga("*Termenul este de 90 de zile de la comunicare*"))
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("ATENȚIE", r.stdout)
+        for t in ("*Termenul este de 45 de zile, conform*", "*recurs*"):
+            self.assertNotIn("ATENȚIE", self.chat(self.adauga(t)).stdout)
+
+    def test_every_fragment_counts_in_one_article(self):
+        for t in ("„Termenul este de […] 45 de zile, conform dispozițiilor”", "„Termenul este de […] 45 […] zile, conform dispozițiilor”",
+                  "„… de la comunicare; […] de la publicare …”"):
+            r = self.chat(self.adauga(t))
+            self.assertEqual(r.returncode, 0, t + r.stdout)
+        for t in ("„…Termenul este de […] 90 zile […] de la comunicare”",
+                  "„Termenul este de […] 90 […] de la comunicare”",      # the short piece is not in the article
+                  "„Termenul este de […] 5 de zile, conform dispozițiilor”",  # 45, not 5
+                  "„de la publicare […] Termenul este de”",
+                  "„Termenul este de […] Cererea se face în scris”",      # article 5, then article 6
+                  "„45 […] de […] zile […] la”"):                          # nothing long enough to check
+            self.rau("nu apare literal", self.adauga(t))
+        self.rau("nu apare literal", self.adauga("„5 de zile, conform dispozițiilor”"))
+
+    def test_short_fragment_must_be_near_its_neighbour(self):
+        self.act = self.fisier("act.txt", ACT.replace("(3)\nHotărârea", "(3)\n" + "Alte reguli de procedură. " * 40 + "\n90 zile.\nHotărârea"))
+        self.pune()
+        self.rau("nu apare literal", self.adauga("„Termenul este de […] 90 zile […] este definitivă”"))
+
+    def test_article_spellings_need_a_basis(self):
+        for t in ("art 270", "art. nr. 270", "**art.** 270", "Art 270 alin. (1)"):
+            self.rau("art. 270 nu apare în „Temei”", self.adauga(f"Vezi {t}."))
+        self.rau("art. 5^1 nu apare în „Temei”", self.adauga("Vezi art. 5¹."))
+        for t in ("art 5", "art. nr. 5", "**art.** 5"):
+            self.assertEqual(self.chat(self.adauga(f"Vezi {t}.")).returncode, 0, t)
+
+    TEMEI = "art. 5 alin. (1) din Legea 9/2020, „Termenul este de 45 de zile”: {url}"
+
+    def cu_temei(self, temei, t):
+        return self.chat(self.adauga(t).replace(self.TEMEI, temei))
+
+    def test_article_of_another_act_needs_its_own_basis(self):
+        muncii = "[Codul muncii]({url}), forma din 27.04.2026: art. 268 alin. (1), 270; art. 272."
+        doua = muncii + " [Codul penal]({url}): art. 226. [OUG 96/2003]({url}): art. 21-23."
+        for temei, t in (
+                (muncii, "art. 268 Codul muncii"), (muncii, "art. 268 alin. (1) lit. a) din Codul muncii"), (muncii, "art. 268"),
+                (muncii, "art. 268 C. muncii"), (muncii, "art. 268 din Legea nr. 53/2003"), (muncii, "Codul muncii, art. 272"),
+                (muncii, "art. 268 și 270 din Codul Muncii"), (muncii, "art. 268 (termenul), iar Codul penal nu se aplică"),
+                (doua, "art. 226 C. pen."), (doua, "art. 22 din Ordonanța de urgență a Guvernului nr. 96/2003"),
+                (doua, "art. 226 din [Codul penal]({url})"), (doua, "art. 226 din noul Cod penal"),
+                ("art. 268 din Codul muncii: {url}; art. 226 din Codul penal: {url}", "art. 226 Codul penal, art. 268 Codul muncii"),
+                ("art. 6 din GDPR: {url}", "art. 6 din Regulamentul (UE) 2016/679"),
+                ("[C. proc. civ.]({url}), art. 181-183", "art. 182 din Codul de procedură civilă"),
+                ("[C. proc. civ.]({url}), art. 181-183", "art. 182 CPC"),
+                ("art. 3 din Directiva 2011/83: {url}", "art. 3 din Directiva 2011/83/UE"),
+                ("art. 3 din Regulamentul 1182/71: {url}", "art. 3 din Regulamentul (CEE, Euratom) nr. 1182/71")):
+            r = self.cu_temei(temei, f"Se aplică {t}.")
+            self.assertEqual(r.returncode, 0, (temei, t, r.stdout))
+        for temei, t, nr in (
+                (muncii, "art. 268 Codul penal", "268"), (muncii, "art. 268 alin. (1) din Codul de procedură civilă", "268"),
+                (muncii, "**art. 268** din Codul **penal**", "268"), (muncii, "Codul penal, art. 268", "268"),
+                (muncii, "art. 268 și 270 C. pen.", "270"), (muncii, "art. 268 din Legea 9/2020", "268"),
+                (muncii, "art. 268 din [Codul penal](https://x.ro/a_b)", "268"), (muncii, "art. 268 CPP", "268"),
+                (doua, "art. 268 Codul penal", "268"), (doua, "art. 226 Codul muncii", "226"), (doua, "art. 21 din Codul penal", "21"),
+                (doua, "art. 268 din vechiul Cod al muncii, art. 226 din vechiul Cod penal", "226"),
+                ("art. 268 din Codul muncii: {url}; art. 226 din Codul penal: {url}", "art. 268 Codul penal", "268"),
+                ("[C. proc. civ.]({url}), art. 182", "art. 182 C. proc. pen.", "182")):
+            r = self.cu_temei(temei, f"Se aplică {t}.")
+            self.assertEqual(r.returncode, 1, (temei, t, r.stdout))
+            self.assertRegex(r.stdout, rf"art\. {nr} .*alt act", (temei, t))
+
+    def test_act_known_from_the_title_of_the_capture(self):
+        self.pune(titlu="CODUL MUNCII din 24 ianuarie 2003 (**republicat**)")
+        self.assertEqual(self.cu_temei("art. 5, „Termenul este de 45 de zile”: {url}", "Vezi art. 5 Codul muncii.").returncode, 0)
+        r = self.cu_temei("art. 5, „Termenul este de 45 de zile”: {url}", "Vezi art. 5 Codul penal.")
+        self.assertIn("alt act", r.stdout)
+
+    def test_basis_needs_a_captured_link_and_a_healthy_capture(self):
+        self.rau("niciun link", CHAT.replace(": {url}", ""))
+        self.rau("niciun link", CHAT.replace("{url}", "legislatie.just.ro"))
+        self.pune(test_sanatate="RESPINS: captcha")
+        fara = CHAT.replace("„Termenul este de 45 de zile”: ", "")
+        self.rau("nicio captură sănătoasă", fara)
+
+    def test_originally_published_text_must_be_named(self):
+        ini = dict(sursa_text="http://legislatie.just.ro/apiws/FreeWebService.svc/SOAP",
+                   clasa_sursei="serviciul SOAP oficial al portalului (http); forma publicată inițial, NU forma consolidată")
+        self.pune(**ini)
+        self.rau("forma publicată inițial", CHAT)
+        self.rau("forma publicată inițial", CHAT.replace("„Termenul este de 45 de zile”: ", ""))
+        for t in ("din Legea 9/2020 (forma publicată inițial),", "din Legea 9/2020, *forma publicată inițial*,"):
+            r = self.chat(CHAT.replace("din Legea 9/2020,", t))
+            self.assertEqual(r.returncode, 0, r.stdout)
+        # the words must be about that act, not about another one
+        alt = URL + "8"
+        self.fisier("alt.manifest.json", json.dumps({"url": alt, "fisier_txt": "act.txt", "test_sanatate": "OK", "sha256_txt":
+                    hashlib.sha256(self.act.read_bytes()).hexdigest(), **ini, "titlu": "LEGE nr. 8 din 1 mai 2019"}))
+        self.rau(URL + ":", CHAT.replace("{url}", "{url}; [Legea 8/2019](" + alt + "), forma publicată inițial, art. 6"))
+        self.rau(URL + ":", CHAT.replace("{url}", "{url}, [Legea 8/2019](" + alt + "), forma publicată inițial, art. 6"))
+        # the same text also captured in its consolidated form: nothing to say
+        self.pune()
+        self.assertEqual(self.chat(CHAT).returncode, 0)
 
     def test_chat_needs_surse(self):
         self.assertEqual(run("verifica_memo.py", self.fisier("r.md", CHAT), "--chat").returncode, 2)

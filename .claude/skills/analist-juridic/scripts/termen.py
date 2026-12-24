@@ -20,6 +20,9 @@ Durata: 45z = zile, 2s = săptămâni, 1l = luni, 3a = ani.
 import argparse, calendar, datetime as dt, json, re, sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from articol import numeste_articol  # noqa: E402
+
 REGULI = Path(__file__).resolve().parent.parent / "references" / "reguli_termene.json"
 REGIMURI = ("procedural", "penal", "civil", "ue")
 ANI = range(2024, 2036)
@@ -80,7 +83,8 @@ def text_zi(zi):
     return f"{ZILE[zi.weekday()]}, {zi.day} {LUNI[zi.month - 1]} {zi.year} ({zi.isoformat()})"
 
 
-def main(argv=None, reguli=REGULI):
+def main(argv=None, reguli=REGULI, azi=None):
+    """azi: the date of today (tests)."""
     for s in (sys.stdout, sys.stderr):
         if hasattr(s, "reconfigure"):
             s.reconfigure(encoding="utf-8")
@@ -99,7 +103,11 @@ def main(argv=None, reguli=REGULI):
         sys.exit(2)
     # the notice periods of the Labour Code are in working days, even when the user does not say so
     refuzat = r"lucr[ăa]toare|\bmuncii\b|\b53/2003\b" if a.minim else r"lucr[ăa]toare|preaviz"
-    if re.search(refuzat, f"{a.temei} {a.regim}", re.I):
+    # with --minim the event is searched only for working days: „preaviz” is expected there
+    din_eveniment = r"lucr[ăa]toare" if a.minim else refuzat
+    munca = re.search(r"\bmuncii\b|\b53/2003\b|\bC\.?\s?M\b", a.temei, re.I)
+    if re.search(refuzat, f"{a.temei} {a.regim}", re.I) or re.search(din_eveniment, a.eveniment, re.I) or \
+            munca and any(numeste_articol(a.temei, x) for x in ("75", "81")):
         ap.error("scriptul numără zile calendaristice; preavizul din Codul muncii și alte termene în zile lucrătoare se numără "
                  "separat, pe calendar, după textul legii" +
                  ("" if a.minim else ". Un preaviz minim în zile calendaristice se calculează cu --minim"))
@@ -153,6 +161,9 @@ def main(argv=None, reguli=REGULI):
               (f", doar dacă evenimentul nu a fost mai târziu de {text_zi(start)}" if a.data_aproximativa else ""))
     else:
         print(f"Ultima zi: {text_zi(ultima)}")
+        if ultima < (azi or dt.date.today()):
+            print("ATENȚIE: termenul calculat a trecut. Caută în lege dacă a fost suspendat sau întrerupt și dacă se poate cere "
+                  "repunerea în termen: cererea are propriul ei termen, scurt, deci verifică-l azi.")
         if sigura <= start:
             print("Data sigură: nu există o zi lucrătoare între eveniment și ultima zi; acționează imediat")
         elif a.data_aproximativa:

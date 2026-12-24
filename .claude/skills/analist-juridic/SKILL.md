@@ -83,7 +83,7 @@ vrea detalii, le dai la cerere sau treci la memo.
 | `… --celex 32016R0679` (hotărâri: `--fara-articol1`) | acte UE și hotărâri CJUE, prin Cellar |
 | `articol.py F.txt 268 [--alineat 1 \| --note]`, `--paragraf 25` | textul exact al articolului sau punctul unei hotărâri; exit 5 = text tăiat |
 | `legis.py cauta \| modificari \| decizii` | găsește id-ul unui act, actele care îl modifică, deciziile CCR/ÎCCJ pe articol; caută literal, poate dura 1-2 minute |
-| `legis.py text --nr N --an A --nume X --out DIR` | textul publicat inițial al unui act sau al unei decizii, când pagina refuză |
+| `legis.py text --nr N --an A --nume X --out DIR` | textul publicat inițial al unui act sau al unei decizii, când pagina refuză; poate fi modificat sau abrogat, deci scrii lângă act „forma publicată inițial” |
 | `ue.py versiuni \| hotarari --celex … [--articol 7]` | consolidări UE la o dată, hotărâri CJUE pe articol |
 | `termen.py --de-la … --durata 45z --regim … --temei … --eveniment …` | ultima zi, data sigură și regula; refuză dacă lipsește un fapt |
 | `verifica_memo.py memo.md` / `--chat --surse DIR` | citate literale, norme fără temei, secțiuni lipsă |

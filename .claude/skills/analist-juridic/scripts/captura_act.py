@@ -3,7 +3,7 @@
 Salvează: <nume>.html (brut), <nume>.txt (text extras, UTF-8, LF), <nume>.manifest.json
 (URL cerut și URL final, ora UTC a accesării, SHA-256 pe fișierele scrise, titlul, Monitorul Oficial, ultima modificare
 încorporată, forma: valabilă de la / înlocuită la, din_cache).
-Testul de sănătate respinge paginile goale, captcha sau eroare: acestea se salvează ca <nume>.RESPINS.*
+Testul de sănătate respinge paginile goale, tăiate (fără </html> la sfârșit), captcha sau eroare: acestea se salvează ca <nume>.RESPINS.*
 și NU suprascriu o copie bună existentă. O captură bună existentă nu se suprascrie cu alt conținut.
 
 --la-data AAAA-LL-ZZ (cu --id): alege din istoricul paginii forma cu cea mai mare dată <= data cerută și o descarcă pe
@@ -62,10 +62,27 @@ def clasa_sursei(url):
     return "de stabilit"
 
 
+def _fara_scripturi(t):
+    """re.sub(r"(?is)<(script|style)[^>]*>.*?</\\1>", " ", t) in linear time: a closing tag not found is not searched again."""
+    bucati, poz, neinchise = [], 0, set()
+    for m in re.finditer(r"(?i)<(script|style)", t):
+        nume = m.group(1).lower()
+        if m.start() < poz or nume in neinchise:
+            continue
+        capat = t.find(">", m.end())
+        inchis = re.compile(f"(?i)</{nume}>").search(t, capat + 1) if capat >= 0 else None
+        if inchis:
+            bucati += [t[poz:m.start()], " "]
+            poz = inchis.end()
+        else:
+            neinchise.add(nume)
+    return "".join(bucati) + t[poz:]
+
+
 def text_din_html(raw):
-    t = raw.decode("utf-8", "replace")
-    t = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", t)
-    t = html.unescape(re.sub(r"<[^>]+>", "\n", t))
+    t = _fara_scripturi(raw.decode("utf-8", "replace"))
+    capat = t.rfind(">") + 1  # after the last ">" there is no tag: without this cut, many "<" make the search quadratic
+    t = html.unescape(re.sub(r"<[^>]+>", "\n", t[:capat]) + t[capat:])
     t = re.sub(r"[ \t\r\f\v]+", " ", t)
     return re.sub(r"\n\s*\n+", "\n", t).strip() + "\n"
 
@@ -75,8 +92,15 @@ def scrie(p, date):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def probleme_pagina(txt, fara_articol1=False):
-    p = []
+def pagina_taiata(raw, din_fisier=False):
+    """No </html> at the end. A file saved by hand may be a fragment: there only a document that opens <html must close it."""
+    if re.search(rb"(?i)</html\s*>", raw.rstrip()[-2000:]):
+        return False
+    return not din_fisier or re.search(rb"(?i)<html[\s>]", raw) is not None
+
+
+def probleme_pagina(txt, fara_articol1=False, taiata=False):
+    p = ["pagină tăiată: lipsește </html> la sfârșit"] if taiata else []
     if len(txt) < 2000:
         p.append(f"text prea scurt ({len(txt)} caractere)")
     if not fara_articol1 and not re.search(r"Articolul 1\b|Art\. 1\b", txt):
@@ -188,7 +212,7 @@ def main(argv=None, **retea):
             ap.error(f"--nume iese din --out: {a.nume!r}")
 
     def ia(u):
-        return obtine(u, sanatos=lambda b: not probleme_pagina(text_din_html(b), a.fara_articol1),
+        return obtine(u, sanatos=lambda b: not probleme_pagina(text_din_html(b), a.fara_articol1, pagina_taiata(b)),
                       fara_cache=a.fara_cache, **retea)
     try:
         if a.din_fisier:
@@ -203,7 +227,7 @@ def main(argv=None, **retea):
     forma = {}
     if gazda_oficiala(url) == "legislatie.just.ro":
         strict = a.istoric or a.la_data
-        rele = probleme_pagina(text_din_html(pag["corp"]), fara_articol1=True)
+        rele = probleme_pagina(text_din_html(pag["corp"]), True, pagina_taiata(pag["corp"], bool(a.din_fisier)))
         if strict and rele:
             refuz(url, "pagina nu poate da istoricul: " + "; ".join(rele))
         try:
@@ -245,7 +269,7 @@ def main(argv=None, **retea):
 
     raw = pag["corp"]
     txt = text_din_html(raw)
-    probleme = probleme_pagina(txt, a.fara_articol1)
+    probleme = probleme_pagina(txt, a.fara_articol1, pagina_taiata(raw, bool(a.din_fisier)))
     baza = a.nume if not probleme else f"{a.nume}.RESPINS"
     txt_b = txt.encode("utf-8")
     if not probleme:
