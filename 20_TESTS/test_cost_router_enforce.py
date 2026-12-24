@@ -65,8 +65,12 @@ def test_agent_hook_sets_the_model_per_route(tmp_path, brief, given, expected, c
     assert upd["model"] == expected
     assert {k: v for k, v in upd.items() if k != "model"} == {k: v for k, v in ti.items() if k != "model"}, \
         "updatedInput replaces the whole input: every other field must survive unchanged"
-    assert "additionalContext" not in out  # allow: no extra model tokens
-    assert out["permissionDecisionReason"] == f"cost-router: subagent model {given or 'agent default'} -> {expected} (class {cls})"
+    # one line for the caller only when the model it asked for changes; otherwise an allow costs no tokens. Opus for a look-up is
+    # lowered like Opus for ordinary implementation work, with a second line that says how to keep it
+    line, _, how = out["permissionDecisionReason"].partition("; ")
+    assert line == f"cost-router: subagent model {given or 'agent default'} -> {expected} (class {cls})"
+    assert how.startswith("opus for this work takes a check that failed on sonnet") if cls == "explore" and given else not how
+    assert out.get("additionalContext") == (line + "." + (f"\n{how}" if how else "") if given else None)
 
 
 def test_agent_hook_works_for_any_subagent_type(tmp_path):

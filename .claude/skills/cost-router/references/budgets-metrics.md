@@ -2,6 +2,10 @@
 
 Status: guidance, not hook-enforced, except the items marked (hook).
 
+The saving is not proven in general. In the one finished comparison (Sonnet sessions, 2026-10-21, two runs per task and arm)
+the three tasks that were handed to a subagent on the same model cost 28, 65 and 74% more; no interval excludes zero. That is
+why equal tiers only get a note. An Opus session with a Sonnet worker has not been measured against direct work.
+
 ## Per-task envelopes
 
 | Envelope | Limit |
@@ -19,16 +23,21 @@ the checkpoint. Do not quietly continue past an envelope.
 
 ## Metrics
 
-Source: `python .claude/skills/cost-router/hook_agent_usage.py --report [session_id]` (read-only;
-per-subagent model, token split and estimated cost), plus the `lib/check.py` receipts.
+Source: `python .claude/skills/cost-router/hook_agent_usage.py --report [session]` (read-only; every
+agent's model, tokens and cost at list prices, from the transcripts), `lib/cache_report.py` (a whole session:
+references/context.md), plus the `lib/check.py` receipts.
+
+Read the report when a task passed an envelope or cost more than expected. Its lines by model, effort and agent type answer:
+did Opus do work of the implement class (`vault-worker` on opus), did a look-up run above `low`, did an agent run at `max`?
+
+No tool counts these four; note them in the checkpoint while you tune a rule:
 
 - **First-pass yield** per task class and tier: share of slices whose first attempt passed its check.
 - **Escalation waste:** tokens spent on failed attempts before the passing one.
 - **Classifier misroutes:** the route class the hook chose vs the class the work turned out to be.
 - **Cost per verified change:** total estimated cost / changes that passed their proving command.
 
-Review the metrics weekly. A tier with low first-pass yield on a class is a routing problem, not a
-reason to retry more.
+A tier with low first-pass yield on a class is a routing problem, not a reason to retry more.
 
 ## Changing policy
 

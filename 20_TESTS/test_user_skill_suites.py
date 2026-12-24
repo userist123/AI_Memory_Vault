@@ -25,6 +25,7 @@ SKILL_SUITES = (
     ".claude/skills/analist-juridic/tests/test_scripts.py",
     ".claude/skills/animatie-3d/test_animatie3d.py",
     ".claude/skills/clips-kitty/test_hook_block_autopublish.py",
+    ".claude/skills/designer-ui/test_hook_designer_ui.py",
     ".claude/skills/prompt-director/test_answer_page.py",
     ".claude/skills/prompt-director/test_brief_lint.py",
     ".claude/skills/prompt-director/test_capabilities.py",

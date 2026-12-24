@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compile the specialist registry for the cost-router skill (M5).
 
-Run by install.py (or by hand), NEVER inside a hook. Stdlib only, no network.
+Run by install.py (or by hand). A hook only ever calls compile_trusted(), which reads the shipped sidecars and writes
+nothing. Stdlib only, no network.
 
 Sources (fixed roots, nothing else is scanned). Trust split:
   TRUSTED (pinned with the release; any error is fatal):
@@ -12,14 +13,18 @@ Sources (fixed roots, nothing else is scanned). Trust split:
     <skills_dir>/*/route.meta.json   user-scope skills not shipped here (dirs whose name contains `.bak-` are skipped)
 Sidecars are never frontmatter: the consultant validator needs an exact frontmatter key set.
 
-Output: <S>/registry.json, deterministic (sorted keys, stable order), <= MAX_BYTES, and <S>/registry.hashes.json with
+Output: <S>/registry.json, deterministic (sorted keys, stable order), the shipped entries <= MAX_BYTES and the user-scope
+ones <= UNTRUSTED_ROOM on top of them (a longer shipped list takes nothing from them), and <S>/registry.hashes.json with
 the sha256 of every sidecar and of every artifact (SKILL.md / agent .md). A duplicate id is an error (two byte-identical copies of the
 same sidecar, e.g. the registry_src one and the installed one, count as one). An unknown key anywhere is an error.
 
 Schema v1 (all mandatory unless marked): schema_version, id, kind, domain, task_classes, triggers{ro,en}, summary,
 run_in, subagent_type (iff run_in == subagent), tier{min,default,max}, tools, authority{write,execute,network,spawn},
 acceptance, risk_ceiling, privacy, priority. Optional: not_for, uses, effort, escalates_to, cost{class,typical_usd},
-selectable (only `false`, trusted only, with empty triggers: never selected by text, e.g. the gated fable-executor).
+selectable (only `false`, trusted only, with empty triggers: never selected by text, e.g. the gated fable-executor);
+stems (>= 6 chars, matched with a short ending: Romanian inflection), except (phrases inside which a trigger does not
+count) and weak (triggers that are not enough alone when something is only being repaired). `except` and `weak` steer
+the hint only, never the privacy check. All three are dropped from user-scope sidecars.
 `approve` and `merge` are not fields: they are always false and a sidecar cannot name them.
 """
 from __future__ import annotations
@@ -33,11 +38,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 SCHEMA = 1
-MAX_BYTES = 16384
+MAX_BYTES = 16384  # the shipped entries
+UNTRUSTED_ROOM = 8192  # what the user-scope entries may add
 UNTRUSTED_META_MAX = 4096  # bytes: a user-scope sidecar larger than this is skipped, never read
 UNTRUSTED_MAX_ENTRIES = 32
 UNTRUSTED_PRIORITY_CAP = 10
 TRIGGER_MIN = 4  # characters after folding
+STEM_MIN = 6
 # Common RO + EN words: a trigger made only of these would match almost every prompt.
 STOPWORDS = frozenset(w for w in """
 the and for with from this that these those have has had are was were been will would can could should may might
@@ -51,14 +58,15 @@ PRIVILEGED_IDS = frozenset({"fable-consultant", "fable-executor", "vault-reviewe
 BAK_MARK = ".bak-"
 POLICY_CLASSES = ("explore", "summarize", "implement", "review", "design", "frontier")
 KINDS = ("agent", "skill", "overlay", "external")
-DOMAINS = ("code", "security", "legal", "research", "media-3d", "media-video", "prompts", "dfir", "docs", "data", "ops")
+DOMAINS = ("code", "design", "security", "legal", "research", "media-3d", "media-video", "prompts", "dfir", "docs", "data", "ops")
 TIERS = ("local", "haiku", "sonnet", "opus", "fable")
 RISKS = ("low", "medium", "high", "critical")
 ID_RE = re.compile(r"^[a-z0-9-]{1,40}$")
 TRIGGER_BAD = set("\\^$*+?()[]{}|<>")  # literal phrases only, no regex
 MANDATORY = ("schema_version", "id", "kind", "domain", "task_classes", "triggers", "summary", "run_in", "tier", "tools",
              "authority", "acceptance", "risk_ceiling", "privacy", "priority")
-OPTIONAL = ("subagent_type", "not_for", "uses", "effort", "escalates_to", "cost", "selectable")
+OPTIONAL = ("subagent_type", "not_for", "uses", "effort", "escalates_to", "cost", "selectable",
+            "stems", "except", "weak")
 
 
 class RegistryError(ValueError):
@@ -72,6 +80,8 @@ def fold(text: str) -> str:
     """Exactly specialists.fold (the hook's brief normalizer), so compiled triggers and matched text agree: NFKC,
     Unicode format chars (Cf: zero-width, soft hyphen, BOM, bidi marks) removed, cedilla s/t -> comma-below,
     casefold, diacritics stripped, whitespace collapsed: 'Șoferul' and 'soferul' compare equal."""
+    if isinstance(text, str) and text.isascii():
+        return " ".join(text.casefold().split())  # same result: none of the other steps changes an ASCII character
     s = unicodedata.normalize("NFKC", str(text))
     s = "".join(c for c in s if unicodedata.category(c) != "Cf")
     s = unicodedata.normalize("NFKD", " ".join(s.translate(_CEDILLA).casefold().split()))
@@ -119,6 +129,19 @@ def _trigger_problem(folded_phrase: str) -> str:
     if all(w in STOPWORDS for w in words):
         return "only common stopwords"
     return ""
+
+
+def _phrase_list(meta: dict, key: str, where: str, lo: int) -> list[str]:
+    """An optional list of literal phrases, folded, sorted and de-duplicated."""
+    out = set()
+    for p in _list_of(meta, key, where, 12, item_max=40):
+        f = fold(p)
+        if any(c in TRIGGER_BAD for c in p):
+            raise RegistryError(f"{where}.{key}: {p!r} looks like a pattern; literal phrases only")
+        if len(f) < lo or _trigger_problem(f):
+            raise RegistryError(f"{where}.{key}: {p!r} is too short (< {lo} chars) or only common stopwords")
+        out.add(f)
+    return sorted(out)
 
 
 def validate(meta: dict, where: str, untrusted: bool = False) -> dict:
@@ -215,6 +238,9 @@ def validate(meta: dict, where: str, untrusted: bool = False) -> dict:
             raise RegistryError(f"{where}.cost: class S|M|L and typical_usd number or null")
     entry = {k: v for k, v in meta.items() if k not in ("schema_version", "triggers")}
     entry["triggers"] = sorted(set(folded))
+    for key, lo in (("stems", STEM_MIN), ("except", TRIGGER_MIN), ("weak", TRIGGER_MIN)):
+        if key in meta:
+            entry[key] = _phrase_list(meta, key, where, lo)
     return entry
 
 
@@ -258,7 +284,7 @@ HASHES_NAME = "registry.hashes.json"
 
 
 def compact(e: dict) -> dict:
-    """The selection view that goes into registry.json (16 KB budget). Dropped on purpose: summary, run_in (subagent_type present means subagent), domain, tools, uses, not_for,
+    """The selection view that goes into registry.json (small on purpose). Dropped on purpose: summary, run_in (subagent_type present means subagent), domain, tools, uses, not_for,
     effort, escalates_to, cost (validated at compile time, read from the sidecar when needed) and the sha256 of every
     sidecar/artifact (those live in registry.hashes.json, checked by --verify). Authority lists only the non-default
     fields; privacy only when local_only. An untrusted (user-scope) entry carries `untrusted` and no acceptance text.
@@ -277,6 +303,7 @@ def compact(e: dict) -> dict:
         out["privacy"] = e["privacy"]
     if e.get("selectable") is False:
         out["selectable"] = False
+    out.update({k: e[k] for k in ("stems", "except", "weak") if e.get(k)})
     return out
 
 
@@ -485,9 +512,9 @@ def compile_full(s_dir: Path, skills_dir: Path | None = None, agents_dir: Path |
             art = d / "SKILL.md"
             clamped["artifact_sha256"] = _sha(art, lf=True) if art.is_file() else None
             found[d.name] = clamped
-            if len(_encode(found)) > max_bytes:
+            if len(_encode(found)) - size > UNTRUSTED_ROOM:
                 del found[d.name]
-                raise RegistryError(f"{label}: would exceed the registry cap")
+                raise RegistryError(f"{label}: no room left for user-scope sidecars ({UNTRUSTED_ROOM} bytes)")
             n_untrusted += 1
         except (RegistryError, OSError, UnicodeError) as exc:
             skipped.append(f"skipped {label}: {_clean(exc)}")
@@ -497,6 +524,12 @@ def compile_full(s_dir: Path, skills_dir: Path | None = None, agents_dir: Path |
     hdata = (json.dumps(hashes, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("ascii")
     reg = {"schema_version": SCHEMA, "entries": [compact(found[k]) for k in sorted(found)]}
     return Compiled(reg, _encode(found), hdata, skipped)
+
+
+def compile_trusted(s_dir: Path) -> dict:
+    """The registry of the shipped sidecars alone: no user-scope sidecar and no agent file is read, nothing is written."""
+    none = Path(s_dir) / "registry_src" / "none"
+    return compile_full(s_dir, none, none).registry
 
 
 def compile_registry(s_dir: Path, skills_dir: Path | None = None, agents_dir: Path | None = None,

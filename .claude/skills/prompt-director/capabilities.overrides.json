@@ -121,6 +121,12 @@
    "silent": true,
    "why": "subagent picked by the cost-router task class"
   },
+  "agent:workflow-step": {
+   "phrases": [],
+   "risk": "local-write",
+   "silent": true,
+   "why": "named by a Workflow script; never chosen by text"
+  },
   "mcp:agent-bridge": {
    "own_hook": true,
    "phrases": [
@@ -130,10 +136,18 @@
     "second opinion",
     "ask codex",
     "ask gemini",
-    "bridge"
+    "bridge",
+    "trimite la codex",
+    "trimite la gemini",
+    "send to codex",
+    "întreabă pe codex",
+    "întreabă pe gemini"
    ],
    "risk": "external-action",
-   "why": "broker local către Codex/Gemini/Ollama (rezultate = date neîncrezute)"
+   "why": "broker local către Codex/Gemini/Ollama (rezultate = date neîncrezute)",
+   "negative": [
+    "opinion architecture"
+   ]
   },
   "mcp:ai-website-studio": {
    "note": "deploy/computer_* numai dacă proprietarul le numește",
@@ -233,7 +247,10 @@
     "o clipă",
     "o clipa",
     "clipa",
-    "clipă"
+    "clipă",
+    "motion design",
+    "remotion",
+    "clip motion"
    ],
    "note": "fără publicare automată; publish doar prin plan, la cerere",
    "phrases": [
@@ -259,7 +276,9 @@
     "clip this stream",
     "export clip",
     "exportă clipul",
-    "long video to shorts"
+    "long video to shorts",
+    "into shorts",
+    "into clips"
    ],
    "priority": 2,
    "risk": "external-action",
@@ -407,15 +426,25 @@
     "second opinion",
     "ask codex",
     "ask gemini",
-    "întreabă ChatGPT"
+    "întreabă ChatGPT",
+    "trimite la codex",
+    "trimite la gemini",
+    "send to codex",
+    "întreabă pe codex",
+    "întreabă pe gemini"
    ],
    "risk": "external-action",
-   "why": "a doua opinie de la Codex/Gemini prin bridge-ul local"
+   "why": "a doua opinie de la Codex/Gemini prin bridge-ul local",
+   "negative": [
+    "opinion architecture"
+   ]
   },
   "skill:analist-juridic": {
    "phrases": [
     "e legal",
     "este legal",
+    "e ilegal",
+    "este ilegal",
     "ce spune legea",
     "ce prevede legea",
     "legea spune",
@@ -475,7 +504,10 @@
     "redactează",
     "fă un contract",
     "adresă către",
-    "tabel Excel"
+    "tabel Excel",
+    "bannerul GDPR",
+    "banner GDPR",
+    "GDPR banner"
    ]
   },
   "skill:animatie-3d": {
@@ -497,16 +529,30 @@
     "3D logo",
     "exploded view",
     "Blender",
-    "three.js"
+    "three.js",
+    "intro 3D",
+    "scenă 3D"
    ],
    "risk": "local-write",
-   "why": "animație 3D randată local (Blender/three.js)"
+   "why": "animație 3D randată local (Blender/three.js)",
+   "negative": [
+    "nu folosi blender",
+    "fără blender",
+    "without blender",
+    "no blender",
+    "fără animație 3D",
+    "nu vreau animație 3D",
+    "without 3D animation",
+    "repară scena three.js",
+    "fix the three.js scene"
+   ]
   },
   "skill:aplicatie-securizata": {
    "negative": [
     "testează aplicația",
     "testare aplicație",
-    "verifică aplicația"
+    "verifică aplicația",
+    "threat model parser"
    ],
    "phrases": [
     "fă-mi o aplicație",
@@ -527,7 +573,8 @@
     "harden the app",
     "threat model",
     "aplicație securizată",
-    "fă un bot"
+    "fă un bot",
+    "construiește o aplicație"
    ],
    "priority": 2,
    "risk": "local-write",
@@ -562,7 +609,10 @@
     "o clipă",
     "o clipa",
     "clipa",
-    "clipă"
+    "clipă",
+    "motion design",
+    "remotion",
+    "clip motion"
    ],
    "note": "publicarea doar la cererea explicită a proprietarului",
    "phrases": [
@@ -588,7 +638,9 @@
     "clip this stream",
     "export clip",
     "exportă clipul",
-    "long video to shorts"
+    "long video to shorts",
+    "into shorts",
+    "into clips"
    ],
    "priority": 3,
    "risk": "external-action",
@@ -624,6 +676,11 @@
   },
   "skill:designer-ui": {
    "negative": [
+    "redesign architecture",
+    "redesign schema",
+    "redesign cache",
+    "redesign api",
+    "redesign backend",
     "word",
     "docx",
     "excel",
@@ -648,10 +705,47 @@
     "tipografie",
     "să arate premium",
     "să nu pară făcut de AI",
-    "redesign",
+    "redesign page",
+    "redesign homepage",
+    "redesign site",
+    "redesign website",
+    "redesign screen",
+    "redesign dashboard",
+    "redesign header",
+    "redesign menu",
+    "redesign button",
+    "redesign form",
+    "redesign layout",
+    "redesign interface",
+    "redesign app",
+    "redesign logo",
+    "redesign pagină",
+    "redesign ecran",
+    "redesign meniu",
+    "redesign aplicație",
+    "redesign interfață",
+    "refă designul paginii",
+    "refă designul site",
+    "designul site",
+    "refă designul aplicației",
+    "refă designul ecranului",
+    "refă designul interfeței",
     "web design",
     "app design",
-    "onboarding"
+    "onboarding",
+    "vreau un site",
+    "a website for",
+    "build a website",
+    "make a website",
+    "pricing page",
+    "color palette",
+    "design pentru",
+    "online store",
+    "ecranul de login",
+    "ecran de login",
+    "îmi trebuie un site",
+    "faci un site",
+    "am nevoie de un site"
    ],
    "risk": "local-write",
    "why": "design web/app (tier T1-T4)",
@@ -709,7 +803,7 @@
     "ofertă pentru",
     "contract de prestări"
    ],
-   "priority": 2,
+   "priority": 1,
    "risk": "local-write",
    "why": "documente Word/Excel/PDF care par scrise de om (check_doc.py)",
    "words": [
@@ -827,7 +921,10 @@
     "research online",
     "fetch the page",
     "from web sources",
-    "read this link"
+    "read this link",
+    "uită-te pe internet",
+    "uită-te pe net",
+    "caută pe web"
    ],
    "priority": 2,
    "risk": "read",
@@ -875,24 +972,116 @@
     "vibecoded",
     "vibe coded",
     "stop looking AI generated",
-    "interfața arată a AI"
+    "interfața arată a AI",
+    "arată făcut de AI",
+    "pare făcut de AI",
+    "să nu mai pară făcut de AI",
+    "looks AI generated",
+    "purple gradient",
+    "pare făcută de AI",
+    "arată făcută de AI"
    ],
    "risk": "local-write",
    "suppressed_by": [
     "skill:designer-ui"
    ],
    "why": "scoate aspectul de UI generat de AI (terță parte, prioritate mică)"
+  },
+  "skill:creative-web-director": {
+   "phrases": [
+    "scrollytelling",
+    "site imersiv",
+    "experiență imersivă",
+    "site cinematic",
+    "site 3D",
+    "landing page 3D",
+    "poveste la scroll",
+    "site cu WebGL",
+    "immersive site",
+    "immersive website",
+    "immersive landing",
+    "awwwards",
+    "webgl site",
+    "3d website",
+    "scroll-driven story"
+   ],
+   "priority": 25,
+   "risk": "local-write",
+   "why": "site-uri imersive / scrollytelling, verificate în browser real"
+  },
+  "skill:motion-director": {
+   "phrases": [
+    "remotion",
+    "motion design",
+    "motion graphics",
+    "video promo",
+    "promo video",
+    "video de prezentare",
+    "video explicativ",
+    "explainer video",
+    "animație 2D",
+    "2d animation",
+    "logo animat 2D",
+    "logo reveal 2D",
+    "2d logo reveal",
+    "tipografie cinetică",
+    "kinetic typography",
+    "grafică animată"
+   ],
+   "priority": 8,
+   "risk": "local-write",
+   "why": "motion graphics 2D și tipografic în Remotion, randat MP4"
+  },
+  "skill:graph-orchestrator": {
+   "phrases": [
+    "clonează aplicația",
+    "clonează site-ul",
+    "clonează-o",
+    "clonă a aplicației",
+    "reconstruiește aplicația",
+    "reconstruiește site-ul",
+    "replică aplicația",
+    "auditează aplicația",
+    "fă ca aplicația",
+    "clone the app",
+    "clone this app",
+    "clone the site",
+    "rebuild the app",
+    "replicate the app",
+    "audit the app",
+    "clone of the app"
+   ],
+   "priority": 20,
+   "risk": "local-write",
+   "why": "audit, clonare sau reconstrucție de aplicație, ca graf de agenți"
+  },
+  "skill:security-lockdown": {
+   "phrases": [
+    "audit de securitate",
+    "auditul de securitate",
+    "verificare de securitate",
+    "gata de producție",
+    "gata de lansare",
+    "securitatea înainte de",
+    "securitate înainte de",
+    "security audit",
+    "pre-production security",
+    "pre-launch security",
+    "production readiness",
+    "ready for production",
+    "security gate",
+    "security lockdown"
+   ],
+   "priority": 18,
+   "risk": "local-write",
+   "why": "poarta de securitate înainte de producție (SECURITY_AUDIT.md)"
   }
  },
  "exclude": [
   "cost-router",
   "synced",
   "agent-integrity-guard",
-  "creative-web-director",
   "critical-review",
-  "graph-orchestrator",
-  "motion-director",
-  "security-lockdown",
   "vault-agent-contract"
  ],
  "schema": 1

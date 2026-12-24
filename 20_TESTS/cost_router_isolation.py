@@ -9,7 +9,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-BARE_NAMES = ("route_state", "transcript_usage", "route", "repo_map", "local_llm", "claude_model_router")
+BARE_NAMES = ("route_state", "hook_shared", "transcript_usage", "route", "repo_map", "local_llm", "claude_model_router",
+              "privacy_signals")
 
 
 def purge() -> None:

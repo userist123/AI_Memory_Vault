@@ -1,0 +1,65 @@
+{
+ "schema_version": 1,
+ "id": "graph-orchestrator",
+ "kind": "skill",
+ "domain": [
+  "code",
+  "research"
+ ],
+ "task_classes": [
+  "implement",
+  "design",
+  "review",
+  "frontier",
+  "explore"
+ ],
+ "triggers": {
+  "ro": [
+   "cloneaza aplicatia",
+   "cloneaza site-ul",
+   "cloneaza-o",
+   "clona a aplicatiei",
+   "reconstruieste aplicatia",
+   "reconstruieste site-ul",
+   "replica aplicatia",
+   "auditeaza aplicatia",
+   "auditeaza complet aplicatia",
+   "fa ca aplicatia"
+  ],
+  "en": [
+   "clone the app",
+   "clone this app",
+   "clone the site",
+   "rebuild the app",
+   "replicate the app",
+   "audit the app",
+   "clone of the app"
+  ]
+ },
+ "summary": "Audit, clone or rebuild an existing app as a graph of subagents; function only, never brand.",
+ "run_in": "main",
+ "tier": {
+  "min": "sonnet",
+  "default": "opus",
+  "max": "opus"
+ },
+ "tools": [
+  "Read",
+  "Edit",
+  "Write",
+  "Bash"
+ ],
+ "authority": {
+  "write": "workspace",
+  "execute": true,
+  "network": "fetch",
+  "spawn": true
+ },
+ "acceptance": "One synthesis from the recon nodes; first slice rebuilt and tested.",
+ "risk_ceiling": "high",
+ "privacy": "standard",
+ "priority": 74,
+ "not_for": [
+  "the vault repository itself"
+ ]
+}

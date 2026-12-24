@@ -581,7 +581,10 @@ def test_finding1_tampered_source_is_refused_and_home_unchanged(tmp_path, tamper
     r = _install_from(src, home)
     assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
     assert "not installed" in r.stderr and ("release pin" in r.stderr)
-    assert _snapshot(home) == before
+    after, report = _snapshot(home), ".claude/cost-router.status.json"  # the refusal is recorded; nothing else moves
+    assert json.loads(after.pop(report))["outcome"] == "refused"
+    before.pop(report)
+    assert after == before
 
 
 def test_finding1_explicit_release_pin_is_enforced_too(tmp_path):

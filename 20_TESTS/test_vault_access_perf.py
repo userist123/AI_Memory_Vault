@@ -462,6 +462,9 @@ def test_mcp_cold_start_over_stdio_serves_a_listing_and_a_resolve(vault, tmp_pat
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
+    sys.path.insert(0, str(REPO / "20_TESTS"))
+    import mcp_client_compat as compat
+
     root, cfg, priv = vault
     env = {**os.environ, "AI_MEMORY_VAULT_HOME": str(tmp_path / "state"), "MEMORY_VAULT_ROOT": str(root),
            "MEMORY_CONTROLLER_HMAC_SECRET": "test-secret-for-the-perf-test-" + "x" * 20,
@@ -477,10 +480,7 @@ def test_mcp_cold_start_over_stdio_serves_a_listing_and_a_resolve(vault, tmp_pat
                 await session.initialize()
                 out = {}
                 for name, args in (("vault_list", {"domain": "*"}), ("vault_resolve", {"query": "VAULT_STATE"})):
-                    res = await session.call_tool(name, args)
-                    assert not res.isError, res.content
-                    sc = res.structuredContent or {}
-                    out[name] = sc.get("result", sc)
+                    out[name] = compat.answer(await session.call_tool(name, args))
                 return out
 
     out = asyncio.run(asyncio.wait_for(go(), 120))

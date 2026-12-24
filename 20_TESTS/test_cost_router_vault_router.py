@@ -26,6 +26,7 @@ FAKE_CLI = '''
 import json, sys, time, os
 args = sys.argv[1:]
 open(os.path.join(os.path.dirname(__file__), "argv.json"), "w", encoding="utf-8").write(json.dumps(args))
+open(os.path.join(os.path.dirname(__file__), "goal.txt"), "wb").write(sys.stdin.buffer.read())
 open(os.path.join(os.path.dirname(__file__), "cwd.txt"), "w", encoding="utf-8").write(os.getcwd())
 if os.environ.get("FAKE_SLEEP"):
     time.sleep(float(os.environ["FAKE_SLEEP"]))
@@ -133,10 +134,102 @@ def test_goal_with_shell_metacharacters_is_passed_literally(tmp_path):
     goal = f'a; echo hi > "{sentinel}" && $(touch {sentinel}) | `id` "quoted" \'single\' --accept x -h %PATH%'
     r = _run(home, goal)
     assert r.returncode == 0, r.stdout + r.stderr
-    argv = json.loads((vault / "03_IMPLEMENTATION" / "packages" / "routing" / "argv.json").read_text(encoding="utf-8"))
-    assert argv == ["route", "--goal=" + goal]
+    pkg = vault / "03_IMPLEMENTATION" / "packages" / "routing"
+    assert json.loads((pkg / "argv.json").read_text(encoding="utf-8")) == ["route", "--goal-stdin"]
+    assert (pkg / "goal.txt").read_text(encoding="utf-8") == goal
     assert not sentinel.exists()
     assert goal not in r.stdout + r.stderr  # the goal is never echoed or logged
+
+
+@pytest.mark.parametrize("goal", ["Șterge baza de date din producție", "--help", "x" * 300_000 + " end", ""],
+                         ids=["romanian", "option", "long", "empty"])
+def test_a_goal_from_standard_input_reaches_the_router_unchanged(tmp_path, goal):
+    home = tmp_path / "home"
+    home.mkdir()
+    vault = _fake_vault(tmp_path)
+    _pin(home, vault)
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+    r = subprocess.run([sys.executable, "-I", str(WRAPPER), "route", "--goal-stdin", "--json"], input=goal.encode("utf-8"),
+                       capture_output=True, timeout=60, env=env, cwd=str(home))
+    assert r.returncode == 0 and json.loads(r.stdout)["status"] == "ROUTED", r.stderr
+    seen = vault / "03_IMPLEMENTATION" / "packages" / "routing" / "goal.txt"
+    assert seen.read_text(encoding="utf-8") == goal
+
+
+def test_the_goal_is_given_exactly_once(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    assert _run(home, "x", "--goal-stdin").returncode == 2
+    r = subprocess.run([sys.executable, "-I", str(WRAPPER), "route"], capture_output=True, timeout=60)
+    assert r.returncode == 2
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a Windows argument is Unicode whatever the locale")
+def test_a_typed_goal_keeps_its_letters_under_an_ascii_locale(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    vault = _fake_vault(tmp_path)
+    _pin(home, vault)
+    assert _run(home, "Șterge baza de date", LC_ALL="C", PYTHONCOERCECLOCALE="0", PYTHONUTF8="0").returncode == 0
+    seen = vault / "03_IMPLEMENTATION" / "packages" / "routing" / "goal.txt"
+    assert seen.read_text(encoding="utf-8") == "Șterge baza de date"
+    broken = "Șterge baza".encode("utf-8").decode("ascii", "surrogateescape")
+    assert _load_vault_router()._typed(broken) == "Șterge baza"
+
+
+def _route_cli(tmp_path, body: str) -> Path:
+    vault = _fake_vault(tmp_path)
+    (vault / "03_IMPLEMENTATION" / "packages" / "routing" / "route_cli.py").write_text(body, encoding="utf-8")
+    return vault
+
+
+SECRET = "token-4711-of-the-goal"
+
+
+@pytest.mark.parametrize("body,cause", [
+    ("import time; time.sleep(30)", "timeout 1s"), ("import sys; sys.exit(sys.stdin.read())", "exit 1"),
+    ("import sys; print(sys.stdin.read())", "no JSON output"), ("print('{')", "no status"),
+    ("print('{\"status\": \"ROUTED\"} {\"status\": \"BLOCKED\"}')", "more than one answer"),
+    ("print('x' * 2_000_000)", "output too long"),
+])
+def test_a_failed_call_names_a_short_cause_and_leaves_no_file(tmp_path, monkeypatch, body, cause):
+    import tempfile
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    router = _load_vault_router()
+    assert router.run_router(_route_cli(tmp_path, body), SECRET, timeout=1) == (None, cause)
+    assert list(temp.iterdir()) == []
+
+
+def test_an_error_before_the_child_starts_is_a_cause_and_not_an_exception(tmp_path, monkeypatch):
+    import tempfile
+    vault = _fake_vault(tmp_path)
+    router = _load_vault_router()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "gone"))
+    assert router.run_router(vault, SECRET) == (None, "FileNotFoundError")
+
+
+@pytest.mark.skipif(not Path("/proc/self/cmdline").exists(), reason="needs /proc")
+def test_the_goal_stands_in_no_command_line_of_the_child(tmp_path):
+    body = ("import json, os\n"
+            "seen = open(f'/proc/{os.getpid()}/cmdline', 'rb').read().decode() + json.dumps(dict(os.environ))\n"
+            "print(json.dumps({'status': 'ROUTED', 'seen': seen}))\n")
+    decision, err = _load_vault_router().run_router(_route_cli(tmp_path, body), SECRET, ["--host=claude_code"])
+    assert err is None and "--goal-stdin" in decision["seen"] and SECRET not in decision["seen"]
+
+
+def test_a_startup_file_or_a_module_of_the_project_is_never_loaded(tmp_path, monkeypatch):
+    ran = tmp_path / "ran.txt"
+    project = tmp_path / "project"
+    (project / "routing").mkdir(parents=True)
+    for name in ("startup.py", "json.py", "runpy.py", "routing/__init__.py", "routing/route_cli.py"):
+        (project / name).write_text(f"open({str(ran)!r}, 'w').close()\n", encoding="utf-8")
+    monkeypatch.setenv("PYTHONSTARTUP", str(project / "startup.py"))
+    monkeypatch.setenv("PYTHONPATH", str(project))
+    monkeypatch.chdir(project)
+    decision, err = _load_vault_router().run_router(_fake_vault(tmp_path), "x")
+    assert err is None and decision["status"] == "ROUTED" and not ran.exists()
 
 
 def test_project_local_route_cli_is_never_executed(tmp_path):
@@ -237,7 +330,9 @@ def test_enforce_hook_counts_the_wrapper_as_a_router_receipt(tmp_path, monkeypat
 def test_gate_is_not_called_outside_pinned_roots():
     """The automatic in-hook router gate stays inside pinned roots (M2); nothing here adds a caller outside them."""
     src = (SKILL / "hook_agent_model.py").read_text(encoding="utf-8")
-    assert "vault_router.py" not in src  # the hook gate keeps using pinned_vault_root(), never this wrapper
+    assert "vault_router.py" not in src  # the hook shares run_router(), never the command with its own choice of root
+    assert "route_state.pinned_vault_root(data)" in src and "from vault_router import run_router" in src
+    assert "pinned_root()" not in src and "run_module(" not in src
 
 
 

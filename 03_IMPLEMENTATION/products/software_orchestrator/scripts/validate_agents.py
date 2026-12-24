@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Validate the orchestrator agent set. Exit code 0 = ok, 1 = failures.
 
-Checks: the 12 agent files, frontmatter keys (only name, description, tools, model), tool and model
-values, no Agent tool, no Edit/Write for the read-only agents, CLAUDE.md doc references, and that no
-project .claude/settings.json (or settings.local.json) defines hooks (hooks come from cost-router).
+Checks: the 12 agent files, frontmatter keys (only name, description, tools, model), tool values, the model
+of each role (opus for review, security and architecture, sonnet for the rest, never inherit; a project that
+wants another model says so in scripts/agent_models.json, e.g. {"qa-engineer": "opus"}), no Agent tool, no
+Edit/Write for the read-only agents, CLAUDE.md doc references, and that the project itself defines no hooks
+(they come from cost-router).
 It deliberately does NOT check that docs hold non-placeholder content: the template docs are
 placeholders by design; that check belongs to the gates in CLAUDE.md.
 """
@@ -23,7 +25,9 @@ KNOWN_TOOLS = {
     "Read", "Edit", "Write", "Grep", "Glob", "Bash", "NotebookEdit", "WebFetch", "WebSearch",
     "TodoWrite", "Agent", "Task", "BashOutput", "KillShell",
 }
-MODELS = {"haiku", "sonnet", "opus", "inherit"}
+MODELS = {"haiku", "sonnet", "opus"}  # no "inherit": it takes whatever model the session happens to run
+EXPECTED_MODEL = dict.fromkeys(REQUIRED, "sonnet")
+EXPECTED_MODEL.update(dict.fromkeys(("code-reviewer", "security-engineer", "software-architect"), "opus"))
 ALLOWED_KEYS = {"name", "description", "tools", "model"}
 NO_WRITE = {"code-reviewer", "security-engineer"}
 
@@ -46,6 +50,26 @@ def parse(path):
             fm[k.strip()] = v.strip()
     return fm
 
+
+def apply_overrides(path):
+    if not path.exists():
+        return
+    try:
+        table = json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError as exc:
+        err(f"scripts/{path.name}: invalid JSON ({exc})")
+        return
+    if not isinstance(table, dict):
+        err(f"scripts/{path.name}: must be an object of role: model")
+        return
+    for role, model in table.items():
+        if role in EXPECTED_MODEL and isinstance(model, str) and model in MODELS:
+            EXPECTED_MODEL[role] = model
+        else:
+            err(f"scripts/{path.name}: {role!r}: {model!r} is not a known role with a model in {sorted(MODELS)}")
+
+
+apply_overrides(ROOT / "scripts" / "agent_models.json")
 
 found = {p.stem: p for p in AGENTS.glob("*.md")}
 for name in REQUIRED:
@@ -77,8 +101,8 @@ for name, path in sorted(found.items()):
         err(f"{name}: must not have the Agent tool")
     if name in NO_WRITE and ({"Edit", "Write", "NotebookEdit"} & set(tools)):
         err(f"{name}: must not have Edit/Write")
-    if fm.get("model") not in MODELS:
-        err(f"{name}: model {fm.get('model')!r} not in {sorted(MODELS)}")
+    if name in EXPECTED_MODEL and fm.get("model") != EXPECTED_MODEL[name]:
+        err(f"{name}: model {fm.get('model')!r}, expected {EXPECTED_MODEL[name]!r}")
 
 claude_md = ROOT / "CLAUDE.md"
 if not claude_md.exists():

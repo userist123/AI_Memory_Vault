@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (matcher "Edit|Write|NotebookEdit|Bash|Read|Grep|Glob") for the cost-router skill.
+"""PreToolUse hook (matcher "Edit|Write|NotebookEdit|Bash|Read|Grep|Glob") for the cost-router skill. It also
+judges PowerShell and Workflow calls; Claude Code sends those only where the matcher in the settings names them.
 
 Makes the route binding: when the current prompt's route (written by hook_prompt_route.py to
 ~/.claude/cache/cost-router/route-<session_id>.json) names a subagent and the main session has not
 delegated yet, the main session gets FREE_MAIN_CALLS (3) tool calls of its own (one-minute work);
 the next one is denied (read-only Read/Grep/Glob only get the reason as additionalContext once; COST_ROUTER_DENY_READS=1 denies them too) with a reason telling it to delegate with the Agent tool.
 
-Only the main session is bound: a call carrying a non-empty agent_id or agent_type comes from a
-subagent and is allowed without touching any state. Allowed silently as well: no state, route.subagent null (main-session classes, trivial prompts, "#direct"),
-state.delegated true (monotonic for the rest of the prompt once any Agent/Task spawn happened),
-COST_ROUTER_ENFORCE=0. A Bash command that is ONE plain command (no ; & | redirect, comment or substitution) running
-`python -m routing.route_cli route|dispatch` or the installed lib/vault_router.py route (see invokes_router) marks state.vault_routed and
-is always allowed; it also records the task class in the session's route receipt cache
+Only the main session is bound by the route; a subagent (see from_subagent) meets only the guards of its own role. Its
+first call that may take more than two minutes carries a note on the life of its prompt cache (see cache_note), and whoever
+is about to change a file gets four critical questions, once per subagent and once per job of the owner (see questions).
+A look-up route ends with the first edit of the session: the agent it names could not do that.
+Allowed silently as well: no state, route.subagent null (main-session classes, "#direct"), state.delegated true
+(for the rest of the prompt, once any Agent/Task spawn or Workflow call happened), COST_ROUTER_ENFORCE=0;
+needs_no_decision() answers these calls before anything is imported. PowerShell is counted, exempted and gated like
+Bash. A Bash command that is ONE plain command (no ; & | redirect, comment or substitution) running
+`python -m routing.route_cli route|dispatch` (or its launcher `cognitive_core.route_cli`) or the installed lib/vault_router.py
+route (see invokes_router) marks state.vault_routed and is always allowed; it also records the task class in the session's route receipt cache
 (route_state.add_routed_class), which hook_agent_model.py accepts for later prompts of the same
 class. Not counted (`exempt`): one single read-only or one-shot git/gh command (git status/log/diff,
 gh pr view/checks/merge/edit, ...; no chain, pipe or redirect) and a short Edit/Write of MEMORY.md,
@@ -30,21 +35,34 @@ import os
 import posixpath
 import re
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(HERE, "lib"))
+
+
+class _Lazy:
+    """A pattern compiled on first use (`re` keeps it): most runs end before any of them is needed."""
+
+    def __init__(self, pattern: str, flags: int = 0):
+        self.args = (pattern, flags)
+
+    def __getattr__(self, name):
+        return getattr(re.compile(*self.args), name)
+
 
 # A router RECEIPT counts only for a SINGLE command: no ; & | < > backtick $( newline or comment outside/inside quotes
 # (so nothing can ride along), whose interpreter is a recognised launcher (python/python3[.x][.exe] by name, `py [-3]`,
 # `uv run python`, optionally behind `env` and VAR=value assignments) and that runs EITHER
 #   - the INSTALLED lib/vault_router.py (absolute path, `~` and $HOME expanded, compared after realpath + normcase) with
 #     the sub-command `route`, OR
-#   - `-m routing.route_cli route|dispatch` (module form after -m only, never inside a -c string).
+#   - `-m routing.route_cli route|dispatch` or its launcher `-m cognitive_core.route_cli` (module form after -m only,
+#     never inside a -c string).
 # Anything else (echo, a comment, a project copy of the script, a path elsewhere, `-c`) is not a receipt.
 MAX_COMMAND = 2000
-_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-_PY_NAME = re.compile(r"^(?:python[0-9.]*|py)(?:\.exe)?$", re.I)
-_FLAGS = re.compile(r"^-[IEsSBdOqRuvb]+$")  # value-less interpreter flags; -c, -m and friends are handled explicitly
+ROUTER_MODULES = ("routing.route_cli", "cognitive_core.route_cli")
+_ASSIGN = _Lazy(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_PY_NAME = _Lazy(r"^(?:python[0-9.]*|py)(?:\.exe)?$", re.I)
+_FLAGS = _Lazy(r"^-[IEsSBdOqRuvb]+$")  # value-less interpreter flags; -c, -m and friends are handled explicitly
 
 
 def _tokens(command: str):
@@ -85,14 +103,13 @@ def _norm(path: str) -> str:
 
 
 def _installed_wrappers() -> set:
-    here = Path(__file__).resolve().parent / "lib" / "vault_router.py"
-    home = Path(os.path.expanduser("~")) / ".claude" / "skills" / "cost-router" / "lib" / "vault_router.py"
-    return {_norm(str(here)), _norm(str(home))}
+    home = os.path.join(os.path.expanduser("~"), ".claude", "skills", "cost-router")
+    return {_norm(os.path.join(base, "lib", "vault_router.py")) for base in (HERE, home)}
 
 
 # Exempt from the delegation counter (owner rule 2026-10-16): a single read-only or one-shot git/gh
 # command and a one-line memory/checkpoint note. A subagent for these costs more than the action.
-SINGLE_COMMAND = re.compile(
+SINGLE_COMMAND = _Lazy(
     r"^\s*(?:"
     r"git(?:\s+-C\s+[^\s\"']+)?\s+(?:status|log|diff|show|rev-parse|ls-files)"
     r"|git(?:\s+-C\s+[^\s\"']+)?\s+branch(?:\s+--show-current|\s+-[avr]+|\s+--list)?\s*$"
@@ -102,14 +119,19 @@ SINGLE_COMMAND = re.compile(
     r"|gh\s+issue\s+(?:view|list|comment)"
     r")(?:\s|$)")
 # Flags that make a "read-only" git/gh command run a program, write a file or bypass protection.
-UNSAFE_FLAG = re.compile(r"(?:^|\s)(?:-c(?=\s|$)|--(?:output|ext-diff|textconv|upload-pack|receive-pack|exec|config|admin)(?=[\s=]|$))")
-SHELL_CHAIN = re.compile(r"[;&|`\n<>]|\$\(")  # a chain, pipe, redirect or substitution is not single
-MEMORY_NOTE = re.compile(r"(?:^|[\\/])(?:MEMORY\.md|memory[\\/][^\\/]+\.md|todo-[^\\/]+\.md)$", re.I)
+UNSAFE_FLAG = _Lazy(r"(?:^|\s)(?:-c(?=\s|$)|--(?:output|ext-diff|textconv|upload-pack|receive-pack|exec|config|admin)(?=[\s=]|$))")
+SHELL_CHAIN = _Lazy(r"[;&|`\r\n<>]|\$\(")  # a chain, pipe, redirect or substitution is not single
+MEMORY_NOTE = _Lazy(r"(?:^|[\\/])(?:MEMORY\.md|memory[\\/][^\\/]+\.md|todo-[^\\/]+\.md)$", re.I)
+
+
+SHELL_TOOLS = ("Bash", "PowerShell")
 
 
 def exempt(tool_name, tool_input: dict) -> bool:
-    if tool_name == "Bash":
+    if tool_name in SHELL_TOOLS:
         cmd = str(tool_input.get("command") or "")
+        if tool_name == "PowerShell" and "(" in cmd:
+            return False  # PowerShell runs what stands in parentheses, also inside an argument
         return (len(cmd) <= 300 and not SHELL_CHAIN.search(cmd) and not UNSAFE_FLAG.search(cmd)
                 and bool(SINGLE_COMMAND.match(cmd)))
     if tool_name in ("Edit", "Write"):
@@ -150,7 +172,7 @@ def invokes_router(command: str) -> bool:
         if i >= len(toks):
             return False
         if toks[i] == "-m":
-            return i + 2 < len(toks) and toks[i + 1] == "routing.route_cli" and toks[i + 2] in ("route", "dispatch")
+            return i + 2 < len(toks) and toks[i + 1] in ROUTER_MODULES and toks[i + 2] in ("route", "dispatch")
         if toks[i].startswith("-"):
             return False
         script = os.path.expandvars(os.path.expanduser(toks[i]))
@@ -161,8 +183,111 @@ def invokes_router(command: str) -> bool:
 
 
 def from_subagent(data: dict) -> bool:
-    # Main-session payloads carry no agent_id/agent_type (probe-verified, Claude Code 2.1.304).
-    return any(str(data.get(k) or "").strip() for k in ("agent_id", "agent_type"))
+    """True for a call made inside a subagent: `agent_id` is set, or the transcript lies in a `subagents` directory
+    (a CLI that sends no id). `agent_type` alone proves nothing: a main session started with --agent carries it too."""
+    if str(data.get("agent_id") or "").strip():
+        return True
+    return "subagents" in str(data.get("transcript_path") or "").replace("\\", "/").split("/")[:-1]
+
+
+LONG_WAIT_MS = 120_000  # what Claude Code gives a command that names no `timeout`
+
+
+def long_shell_wait(data: dict) -> bool:
+    """True for a shell call that may hold its agent for more than two minutes."""
+    tool_input = data.get("tool_input")
+    if data.get("tool_name") not in SHELL_TOOLS or not isinstance(tool_input, dict) or tool_input.get("run_in_background"):
+        return False
+    try:
+        return float(tool_input.get("timeout") or os.environ.get("BASH_DEFAULT_TIMEOUT_MS") or 0) > LONG_WAIT_MS
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+GUARDED_ROLES = ("dfir-analyst", "test-author")  # see role_guard
+WRITE_TOOLS = ("Edit", "Write", "NotebookEdit")
+# The definition of the first three holds the questions; what a test author has to prove is the red and the green run.
+ASKED_ROLES = ("vault-worker", "workflow-step", "fable-executor", "test-author")
+_OFF = ("1", "true", "yes", "on")
+
+
+def _role(data: dict) -> str:
+    return str(data.get("agent_type") or "").strip().lower()
+
+
+def _was_told(base: str, note: str, who) -> bool:
+    """True when the note is recorded for this agent or job. One without an id is left to the full decision."""
+    try:
+        with open(base + ".seen", encoding="utf-8") as fh:
+            seen = json.load(fh)
+    except (OSError, ValueError, RecursionError):
+        return False
+    return bool(who) and isinstance(seen, dict) and f"{note}:{who}" in seen
+
+
+def needs_no_decision(data: dict) -> bool:
+    """True when the call is allowed with no output and no change of any state, so main() can return before it imports
+    anything. Runs right after the executor guard. These are the cases of main() that end in silence whether or not a
+    user-scope copy answers instead, so the shadowing check is not needed either. First match wins:
+
+      1. COST_ROUTER_OFF is 1, true, yes or on, any case                                  -> True
+      2. COST_ROUTER_ENFORCE is 0                                                         -> True
+      3. agent_type is dfir-analyst or test-author, any case (role guard)                 -> False
+      4. agent_id is not empty, or transcript_path has a parent directory `subagents`     -> True, unless
+         a note is due and route-<session_id>.seen, for a session_id as in 5, does not say that this subagent had it:
+         `ask` with an Edit, Write or NotebookEdit of a role that is not in ASKED_ROLES,
+         `cache` with a shell command that may take more than two minutes (long_shell_wait)
+      5. session_id is not 1-128 of [A-Za-z0-9_.-], or is `.` or `..`                     -> True
+      6. ~/.claude/cache/cost-router/route-<session_id>.json does not exist               -> True
+      7. that file is unreadable, not a JSON object, or has a `format` other than 1       -> False
+      8. a Bash or PowerShell command that, without its quotes, contains `route` and is
+         one plain command (_tokens): only such a command can be a router receipt         -> False
+      9. an Edit, Write or NotebookEdit of a role that is not in ASKED_ROLES, where
+         route-<session_id>.seen does not say `ask` for the job (`prompt_hash`)           -> False
+     10. the state has no `subagent`                                                      -> True
+     11. the state says `delegated`, or route-<session_id>.delegated holds its `epoch`    -> True
+     12. anything else (the call is counted)                                              -> False
+    """
+    if os.environ.get("COST_ROUTER_OFF", "").strip().lower() in _OFF:
+        return True
+    if os.environ.get("COST_ROUTER_ENFORCE", "").strip() == "0":
+        return True
+    if _role(data) in GUARDED_ROLES:
+        return False
+    subagent = from_subagent(data)
+    changes = data.get("tool_name") in WRITE_TOOLS and _role(data) not in ASKED_ROLES
+    if subagent and not changes and not long_shell_wait(data):
+        return True
+    sid = str(data.get("session_id") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", sid) or sid in (".", ".."):
+        return not subagent
+    base = os.path.join(os.path.expanduser("~"), ".claude", "cache", "cost-router", f"route-{sid}")
+    if subagent:
+        return _was_told(base, "ask" if changes else "cache", data.get("agent_id"))
+    try:
+        with open(base + ".json", encoding="utf-8") as fh:
+            state = json.load(fh)
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError, RecursionError):
+        return False
+    if not isinstance(state, dict) or type(state.get("format", 1)) is not int or state.get("format", 1) != 1:
+        return False
+    tool_input = data.get("tool_input")
+    if data.get("tool_name") in SHELL_TOOLS and isinstance(tool_input, dict):
+        command = str(tool_input.get("command") or "")
+        if "route" in command.replace('"', "").replace("'", "") and _tokens(command) is not None:
+            return False
+    if changes and not _was_told(base, "ask", state.get("prompt_hash")):
+        return False
+    if not state.get("subagent") or state.get("delegated"):
+        return True
+    epoch = str(state.get("epoch") or "")
+    try:
+        with open(base + ".delegated", encoding="utf-8") as fh:
+            return bool(epoch) and fh.read().strip() == epoch
+    except (OSError, ValueError):
+        return False
 
 
 BREAKER_EXTRA_CALLS = 6  # direct calls allowed past the free ones after a refused spawn
@@ -222,19 +347,22 @@ def _advisory_note(sid, state: dict):
 # Both roles have Bash, so their limits are DECLARED in the agent file; this guard denies the obvious violations when
 # the payload carries agent_type. Bash is Turing-complete (python -c, encoded commands, aliases): this is a speed bump,
 # not a sandbox. It fails open on any error; only the explicit denials below are enforced.
-_CMDPOS = (r"(?:^|[;&|(`]|\$\()\s*(?:(?:sudo|env|time|command|call|start|&)\s+|[A-Za-z_]\w*=\S*\s+)*")
+_CMDPOS = r"(?:^|[;&|(`\n\r]|\$\()[ \t]*(?:(?:sudo|env|time|command|call|start|&)\s+)*"
+_ASSIGNED = _Lazy(r"(?<![^\s;&|(`])[A-Za-z_]\w*=\S*(?:\s+|\Z)")  # `VAR=x ` in front of a command
 _DFIR_CMDS = (
     r"curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|ssh|scp|sftp|ftp|nc|ncat|npm|npx|pnpm|yarn|"
     r"pip3?\s+install|python[\d.]*(?:\.exe)?\s+(?:-\w+\s+)*-m\s+(?:http\.server|pip\s+install|ensurepip)|py\s+(?:-[\d.]+\s+)?-m\s+(?:http\.server|pip\s+install)|"
     r"git(?:\s+-C\s+\S+)?\s+(?:push|fetch|clone|pull)|"
     r"out-file|set-content|add-content|tee|cp|mv|rm|del|erase|rmdir|copy|move|remove-item|new-item")
-_DFIR_RE = re.compile(_CMDPOS + r"(?:" + _DFIR_CMDS + r")(?![\w.-])", re.I)
+_DFIR_RE = _Lazy(_CMDPOS + r"(?:" + _DFIR_CMDS + r")(?![\w.-])", re.I)
 _BS = chr(92)
-_QUOTED = re.compile('"(?:' + _BS * 2 + '.|[^"' + _BS * 2 + '])*"' + "|'[^']*'")
-_SAFE_REDIR = re.compile(r"\d?>&\d|\d?>>?\s*(?:/dev/null|nul|\$null)(?![\w./-])", re.I)
-_REDIR = re.compile(r"(?<![<-])>")
+_QUOTED = _Lazy('"(?:' + _BS * 2 + '.|[^"' + _BS * 2 + '])*"' + "|'[^']*'")
+_PS_QUOTED = _Lazy(r'"(?:`.|[^"`])*"' + "|'[^']*'", re.S)  # PowerShell escapes with a backtick, not a backslash
+_SAFE_REDIR = _Lazy(r"\d?>&\d|\d?>>?\s*(?:/dev/null|nul|\$null)(?![\w./-])", re.I)
+_REDIR = _Lazy(r"(?<![<-])>")
+MAX_QUOTED = 4000
 _TEST_DIRS = {"20_tests", "tests", "test"}
-_TEST_FILE = re.compile(r"(?:^test_.*\.py$|_test\.py$|Tests\.cs$)", re.I)
+_TEST_FILE = _Lazy(r"(?:^test_.*\.py$|_test\.py$|Tests\.cs$)", re.I)
 
 
 def _deny(reason: str):
@@ -248,13 +376,15 @@ def role_guard(data: dict):
         role = str(data.get("agent_type") or "").strip().lower()
         tool = data.get("tool_name")
         ti = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-        if role == "dfir-analyst" and tool == "Bash":
+        if role == "dfir-analyst" and tool in SHELL_TOOLS:
             cmd = ti.get("command")
             if not isinstance(cmd, str):
                 return None
-            flat = _SAFE_REDIR.sub(" ", _QUOTED.sub('""', cmd))
-            if _DFIR_RE.search(flat) or _REDIR.search(flat):
-                return _deny("cost-router: dfir-analyst is read-only and offline (network none, write none); this Bash"
+            quoted = _PS_QUOTED if tool == "PowerShell" else _QUOTED
+            # a long command is read with its quoted text: finding the quotes in it could take longer than the hook has
+            flat = _SAFE_REDIR.sub(" ", quoted.sub('""', cmd) if len(cmd) <= MAX_QUOTED else cmd)
+            if _DFIR_RE.search(flat) or _DFIR_RE.search(_ASSIGNED.sub("", flat)) or _REDIR.search(flat):
+                return _deny("cost-router: dfir-analyst is read-only and offline (network none, write none); this shell"
                              " command reaches the network or writes a file. Report what you need instead.")
         elif role == "test-author" and tool in ("Write", "Edit", "NotebookEdit", "MultiEdit"):
             path = ti.get("file_path") or ti.get("notebook_path")
@@ -282,18 +412,18 @@ _EX = "cost-router: fable-executor "
 _EX_MAX = 2000
 _EX_READ_ONLY = frozenset({"ls", "dir", "cat", "type", "get-content", "select-string", "rg", "grep", "find", "head",
                            "tail", "wc", "pwd"})
-_EX_PY = re.compile(r"^(?:python(?:3(?:\.\d{1,2})?)?|py)$")
-_EX_PY_FLAGS = re.compile(r"^-[IBuEsSOq]+$")
+_EX_PY = _Lazy(r"^(?:python(?:3(?:\.\d{1,2})?)?|py)$")
+_EX_PY_FLAGS = _Lazy(r"^-[IBuEsSOq]+$")
 _EX_PY_X = frozenset({"utf8", "utf8=1", "utf8=0", "dev"})
 _EX_GIT_READ = frozenset({"status", "diff", "log", "show", "blame", "rev-parse", "ls-files"})
-_EX_GIT_BAD_FLAG = re.compile(r"^-O")
+_EX_GIT_BAD_FLAG = _Lazy(r"^-O")
 # Finding 4: git accepts any unambiguous prefix of a long option (`--amen` is `--amend`), so a `--x` argument is denied
 # when x (>= 2 characters, before any `=`; `--am` is unambiguous for commit) is a prefix of one of these.
 _EX_GIT_BAD_LONG = ("output", "ext-diff", "textconv", "exec", "upload-pack", "receive-pack", "config", "config-env",
                     "amend", "open-files-in-pager", "force", "force-with-lease", "force-if-includes", "hard",
                     "delete", "mirror")
 # Finding 2: pytest network/plugin loading. `-p no:<name>` only disables a plugin and stays allowed.
-_EX_PYTEST_PLUGIN_OFF = re.compile(r"^no:[A-Za-z0-9_.\-]+$")
+_EX_PYTEST_PLUGIN_OFF = _Lazy(r"^no:[A-Za-z0-9_.\-]+$")
 # Finding 3: agent configuration a write must never touch (compared per path part, case-insensitively, after realpath)
 _EX_PROTECTED_DIRS = frozenset({".claude", ".agents", ".gemini", ".codex", ".vscode", ".husky", ".idea",
                                 ".devcontainer"})
@@ -304,14 +434,14 @@ _EX_PYTEST_VALUE_SHORT = frozenset("kmrW")
 # Review round 2 (F2): the only dotnet build/test options; every other option (-p:, -t:, -restore, @file, ...) is denied.
 _EX_DOTNET_FLAGS = frozenset({"--no-restore", "--no-build", "--nologo"})
 _EX_DOTNET_VALUE = {
-    "-c": re.compile(r"^[A-Za-z0-9_.\-]{1,40}$"), "--configuration": re.compile(r"^[A-Za-z0-9_.\-]{1,40}$"),
-    "-f": re.compile(r"^[A-Za-z0-9_.\-]{1,40}$"), "--framework": re.compile(r"^[A-Za-z0-9_.\-]{1,40}$"),
-    "-v": re.compile(r"^(?:q|quiet|m|minimal|n|normal|d|detailed|diag|diagnostic)$", re.I),
-    "--verbosity": re.compile(r"^(?:q|quiet|m|minimal|n|normal|d|detailed|diag|diagnostic)$", re.I),
-    "--logger": re.compile(r"^(?:console|trx)$", re.I),
-    "--filter": re.compile(r"^[^-/@][^;]{0,300}$"),
+    "-c": _Lazy(r"^[A-Za-z0-9_.\-]{1,40}$"), "--configuration": _Lazy(r"^[A-Za-z0-9_.\-]{1,40}$"),
+    "-f": _Lazy(r"^[A-Za-z0-9_.\-]{1,40}$"), "--framework": _Lazy(r"^[A-Za-z0-9_.\-]{1,40}$"),
+    "-v": _Lazy(r"^(?:q|quiet|m|minimal|n|normal|d|detailed|diag|diagnostic)$", re.I),
+    "--verbosity": _Lazy(r"^(?:q|quiet|m|minimal|n|normal|d|detailed|diag|diagnostic)$", re.I),
+    "--logger": _Lazy(r"^(?:console|trx)$", re.I),
+    "--filter": _Lazy(r"^[^-/@][^;]{0,300}$"),
 }
-_EX_BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
+_EX_BRANCH = _Lazy(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
 _EX_BRANCH_LIST = frozenset({"--show-current", "--list", "-a", "-v", "-vv", "-r", "-av", "-avv", "-l"})
 _EX_PKG_FORMS = (("test",), ("run", "test"), ("run", "build"), ("run", "lint"))
 _EX_FIND_BAD = frozenset({"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fls"})
@@ -766,7 +896,7 @@ def is_fable_executor(data: dict) -> bool:
     return role == FABLE_EXECUTOR_ROLE or role.endswith(":" + FABLE_EXECUTOR_ROLE)
 
 
-_EXECUTOR_TEXT = re.compile(r"""agent_type["'\s:=]*[^,}\n]{0,80}fable-executor""", re.I)
+_EXECUTOR_TEXT = _Lazy(r"""agent_type["'\s:=]*[^,}\n]{0,80}fable-executor""", re.I)
 
 
 def looks_like_executor(raw) -> bool:
@@ -822,38 +952,114 @@ def route_state_free() -> int:
     return route_state.FREE_MAIN_CALLS
 
 
-def decide(data: dict):
-    """Return a deny reason, an AllowNote (allow + context), or None to allow. Updates the session state as a side effect."""
+CACHE_NOTE = AllowNote("cost-router: your prompt cache ends five minutes after your last request started, and a longer wait"
+                       " makes the next request many times dearer. From now on let the shell commands of one message wait"
+                       " at most 240 seconds together (`timeout`). Skip no check for this: a command that needs longer goes"
+                       " on in the background and writes its output to a file. Wait for its end, at most 240 seconds at a"
+                       " time, before your final answer: that answer may stop it.")
+
+
+def _cache_lives_five_minutes() -> bool:
+    """For a subagent, as the environment has it, in Claude Code's order. The setting subagentPromptCacheTtl is not seen."""
+    env = {name: os.environ.get(name, "").strip().lower() for name in (
+        "DISABLE_PROMPT_CACHING", "FORCE_PROMPT_CACHING_5M", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL", "ENABLE_PROMPT_CACHING_1H")}
+    if env["DISABLE_PROMPT_CACHING"] in _OFF:
+        return False
+    if env["FORCE_PROMPT_CACHING_5M"] in _OFF:
+        return True
+    chosen = env["CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL"]
+    return chosen == "5m" if chosen in ("5m", "1h") else env["ENABLE_PROMPT_CACHING_1H"] not in _OFF
+
+
+def cache_note(data: dict):
+    """CACHE_NOTE with the first long shell call of a subagent, then never again (where nothing can be stored under
+    ~/.claude/cache: with each of them). The call itself stays as it is: in auto mode Claude Code may refuse a call that a
+    hook changed after its review."""
     import route_state  # noqa: E402
-    if route_state.enforcement_disabled() or from_subagent(data):
+    if not _cache_lives_five_minutes():
+        return None
+    if os.environ.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "").strip().lower() in _OFF:
+        return None  # a command that reaches its limit would be stopped
+    return None if route_state.seen_event(data.get("session_id"), f"cache:{_agent(data)}") else CACHE_NOTE
+
+
+def _agent(data: dict) -> str:
+    return str(data.get("agent_id") or re.split(r"[/\\]", str(data.get("transcript_path")))[-1])
+
+
+def questions(data: dict):
+    """The critical questions with the first edit of a subagent, and in short form with the first edit of the main session
+    for each job of the owner (a follow-up such as "continua" is the same job, and so is an order given again in the same
+    words). Nothing is refused and nothing is checked here: in the trial every agent answered them. Memory notes and
+    checkpoints are no change to ask about."""
+    import route_state  # noqa: E402
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    if data.get("tool_name") not in WRITE_TOOLS or _role(data) in ASKED_ROLES or exempt(data.get("tool_name"), tool_input):
         return None
     sid = data.get("session_id")
     state = route_state.load(sid)
     if state is None:
+        return None  # the cost-router does not route this session
+    from hook_shared import QUESTIONS, QUESTIONS_FOR_THE_SESSION  # noqa: E402
+    subagent = from_subagent(data)
+    who = _agent(data) if subagent else state.get("prompt_hash") or state.get("epoch")
+    return None if route_state.seen_event(sid, f"ask:{who}") else AllowNote(QUESTIONS if subagent else QUESTIONS_FOR_THE_SESSION)
+
+
+def decide(data: dict):
+    """Return a deny reason, an AllowNote (allow + context), or None to allow. Updates the session state as a side effect."""
+    import route_state  # noqa: E402
+    if route_state.enforcement_disabled():
         return None
+    if from_subagent(data):
+        return cache_note(data) if long_shell_wait(data) else questions(data)
+    answer = _by_the_route(data)
+    if answer and not isinstance(answer, AllowNote):
+        return answer  # refused: the questions come with the edit that goes through
+    asked = questions(data)
+    return AllowNote(f"{answer} {asked}") if answer and asked else asked or answer
+
+
+def _by_the_route(data: dict):
+    """decide() for the main session, as far as the route binds it."""
+    import route_state  # noqa: E402
+    sid = data.get("session_id")
+    state = route_state.load(sid)
+    if state is None:
+        return None
+    tool = data.get("tool_name")
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-    if data.get("tool_name") == "Bash" and invokes_router(str(tool_input.get("command") or "")):
+    if tool in SHELL_TOOLS and invokes_router(str(tool_input.get("command") or "")):
         if not state.get("vault_routed"):
             route_state.mark(sid, "vault_routed")
         route_state.add_routed_class(sid, state.get("task_class"))  # receipt reused for this class
         return None
     if not state.get("subagent") or state.get("delegated"):
         return None
-    if exempt(data.get("tool_name"), tool_input):
+    if tool == "Workflow":  # its agents do the work: the session may now integrate what they return
+        route_state.mark(sid, "delegated")
+        return None
+    if exempt(tool, tool_input):
+        return None
+    if tool in WRITE_TOOLS and state.get("task_class") in ("explore", "summarize"):
+        with route_state.state_lock(sid):  # the work has moved on, and a look-up agent changes no file
+            route_state.save(sid, {**(route_state.load(sid) or state), "subagent": None})
         return None
     tid = str(data.get("tool_use_id") or "")
-    prior = route_state.seen_get(sid, "pre:" + tid) if tid else None
-    if prior is not None:  # replay of an already counted call: same decision, no second count
-        calls = int(prior) if str(prior).isdigit() else 1
-    else:
-        try:
-            calls = int(state.get("main_calls") or 0) + 1
-        except (TypeError, ValueError):
-            calls = 1
-        state["main_calls"] = calls
-        route_state.save(sid, state)
-        if tid:
-            route_state.seen_event(sid, "pre:" + tid, calls)
+    with route_state.state_lock(sid):
+        state = route_state.load(sid) or state  # another call of the same batch may have counted meanwhile
+        prior = route_state.seen_get(sid, "pre:" + tid) if tid else None
+        if prior is not None:  # replay of an already counted call: same decision, no second count
+            calls = int(prior) if str(prior).isdigit() else 1
+        else:
+            try:
+                calls = int(state.get("main_calls") or 0) + 1
+            except (TypeError, ValueError):
+                calls = 1
+            state["main_calls"] = calls
+            route_state.save(sid, state)
+            if tid:
+                route_state.seen_event(sid, "pre:" + tid, calls)
     if calls <= route_state.FREE_MAIN_CALLS:
         return None
     advisory = _advisory_note(sid, state)
@@ -863,11 +1069,15 @@ def decide(data: dict):
         cap = route_state.FREE_MAIN_CALLS + BREAKER_EXTRA_CALLS
         if calls > cap:
             return _soften(data, calls, f"cost-router: direct-work allowance after a refused dispatch is used up ({cap} calls);"
-                           " fix the blocker named by the Agent gate or put #direct in the prompt")
+                           " fix the blocker named by the Agent gate or put #direct on the first line of the prompt")
         return ALLOW_NOTE if calls == route_state.FREE_MAIN_CALLS + 1 else None
-    return _soften(data, calls, f"cost-router: route is {state.get('task_class')} -> delegate to {state.get('subagent')}"
+    target = str(state.get("subagent"))
+    own = str(data.get("agent_type") or "").strip().rsplit(":", 1)[-1]
+    if own.lower() == target.lower():  # started with --agent <target>: a copy of itself is no delegation
+        target = f"a subagent of another type than {own}, which this session itself runs as"
+    return _soften(data, calls, f"cost-router: route is {state.get('task_class')} -> delegate to {target}"
                    f" ({state.get('model')}) with the Agent tool; the main session dispatches, it does not do"
-                   " this work itself. Owner override: put #direct in the prompt.")
+                   " this work itself. Owner override: put #direct on the first line of the prompt.")
 
 
 def _fail_closed_for_executor(raw) -> int:
@@ -880,10 +1090,19 @@ def _fail_closed_for_executor(raw) -> int:
     return 0
 
 
+def _read_stdin() -> str:
+    """The payload text, decoded like route_state.read_payload(). Kept here because the executor guard has to work
+    when lib/ cannot be imported, and because most calls end before that import."""
+    stream = getattr(sys.stdin, "buffer", None)
+    if stream is None:
+        return sys.stdin.read().removeprefix("\ufeff")
+    return stream.read().removeprefix(b"\xef\xbb\xbf").decode("utf-8", "replace")
+
+
 def main() -> int:
     raw = ""
     try:
-        raw = sys.stdin.read()
+        raw = _read_stdin()
         _RAW_HOLDER[0] = raw
         data = json.loads(raw)
     except Exception:  # malformed JSON / unreadable stdin: unknown caller -> only the executor is denied
@@ -894,6 +1113,10 @@ def main() -> int:
     if ex:
         print(json.dumps(ex))
         return 0
+    if needs_no_decision(data):
+        if __name__ == "__main__":
+            os._exit(0)  # nothing was printed or opened: skip the interpreter teardown (about 4 ms per tool call)
+        return 0
     try:  # COST_ROUTER_OFF=1: equal-arm benchmarks / owner kill switch; no output, no state
         import route_state as _rs  # noqa: E402
         if _rs.disabled_by_env():
@@ -902,7 +1125,7 @@ def main() -> int:
         pass
     try:
         from route import is_shadowed  # noqa: E402
-        if is_shadowed(Path(__file__)):
+        if is_shadowed(__file__):
             return 0
         guard = None
         try:

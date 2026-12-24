@@ -222,10 +222,11 @@ class DomainRouter:
                 continue
             if not start.is_dir() or start.is_symlink():
                 continue
+            resolved_base = base_dir.resolve()
             for dirpath, dirnames, filenames in os.walk(start, followlinks=False):
                 dirnames[:] = sorted(d for d in dirnames if d not in (".git", "node_modules", "__pycache__")
                                      and not os.path.islink(os.path.join(dirpath, d)))
-                rel_dir = Path(dirpath).relative_to(base_dir.resolve()).as_posix()
+                rel_dir = Path(dirpath).relative_to(resolved_base).as_posix()
                 for name in sorted(filenames):
                     rel = name if rel_dir == "." else f"{rel_dir}/{name}"
                     if pattern is None or glob_match(rel, pattern):

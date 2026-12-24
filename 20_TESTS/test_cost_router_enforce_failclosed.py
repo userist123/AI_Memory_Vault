@@ -140,11 +140,11 @@ def test_registration_template_is_fail_closed_for_both_enforcement_hooks():
     for script in ("hook_agent_model.py", "hook_enforce_route.py"):
         h = inst.hook_entry(Path("/s"), script, "x")["hooks"][0]
         assert h["onFailure"] == "block"
-        assert 'exit $?; fi; done;' in h["command"]
         if script == "hook_agent_model.py":  # spawns need Python: no Python -> block
+            assert 'exit $?; fi; done;' in h["command"]
             assert h["command"].endswith("exit 2") and ">&2" in h["command"]
         else:  # covers Read/Bash/...: no Python must not brick every session; fable-executor cannot spawn without it
-            assert h["command"].endswith("done; exit 0") and "exit 2" not in h["command"]
+            assert "exit $r; fi; done; exit 0" in h["command"] and "exit 2" not in h["command"]
     assert "onFailure" not in inst.hook_entry(Path("/s"), "hook_prompt_route.py")["hooks"][0]
 
 

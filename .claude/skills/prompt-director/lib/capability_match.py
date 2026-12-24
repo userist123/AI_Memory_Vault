@@ -15,12 +15,17 @@ to the prompt compiler (SKILL.md section 6); it grants nothing and invokes nothi
 * a negative phrase (owner override) never zeroes an entry: each distinct one that occurs subtracts NEG_PENALTY and
   its words stop counting as positive evidence ('o clipă' is not a 'clip'), so a real trigger elsewhere still wins;
   only a veto phrase (an owner hard rule from the overrides file) drops the entry outright;
-* entries marked silent are scored (they may suppress a sibling) but never returned.
+* entries marked silent are scored (they may suppress a sibling) but never returned;
+* the block names only skills and agents whose file exists on this machine (project, home, or next to this skill), so
+  a registry written for another machine cannot promise a missing one. Whether an MCP server is connected cannot be
+  known here (user config, plugins, connectors): its entry says so. The own-hook note is printed only when a loaded
+  settings file really registers that hook. Looked up at every prompt, never stored in capabilities.json.
 Fail-open: any error means no candidates.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import unicodedata
 from pathlib import Path
@@ -36,6 +41,9 @@ SUFFIXES = frozenset((
     "ei", "ea", "ului", "lui", "ata", "atul", "ati", "at", "ul", "ilor", "s", "es", "ed", "er", "ers", "ing",
 ))
 EXTERNAL_NOTE = "[external action: needs the owner's confirmation]"
+MCP_NOTE = "[connection not checked]"
+MAX_PARENTS = 8
+MAX_SETTINGS_BYTES = 1024 * 1024
 _CEDILLA = str.maketrans({"ş": "ș", "Ş": "Ș", "ţ": "ț", "Ţ": "Ț"})
 _FENCE = re.compile(r"(```|~~~).*?(\1|\Z)", re.S)
 _INLINE = re.compile(r"`[^`\n]*`")
@@ -158,8 +166,49 @@ def load(path) -> dict:
     return data
 
 
-def match(prompt: str, data: dict, limit: int = MAX_HINTS, veto_text: str | None = None) -> list[dict]:
+def bases() -> list[Path]:
+    """Folders that may hold `.claude/` or `.agents/`: the project with its parents up to the repository root, then the
+    user's home."""
+    here = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    out = []
+    for p in (here, *here.parents)[:MAX_PARENTS]:
+        out.append(p)
+        if (p / ".git").exists():
+            break
+    return list(dict.fromkeys([*out, Path.home()]))
+
+
+def is_present(entry: dict, roots: list[Path]) -> bool:
+    """False only for a skill or agent whose file is in none of the known folders."""
+    kind, name = entry["kind"], entry["name"]
+    if kind == "skill":
+        own = Path(__file__).resolve().parents[2]  # the folder that holds this skill and its siblings
+        extra = os.environ.get("PROMPT_DIRECTOR_SKILLS_DIR")
+        dirs = [own, *([Path(extra)] if extra else []), *(r / d / "skills" for r in roots for d in (".claude", ".agents"))]
+        return any(os.path.isfile(d / name / "SKILL.md") for d in dirs)
+    if kind == "agent":
+        extra = os.environ.get("PROMPT_DIRECTOR_AGENTS_DIR")
+        dirs = [*([Path(extra)] if extra else []), *(r / ".claude" / "agents" for r in roots)]
+        return any(os.path.isfile(d / f"{name}.md") for d in dirs)
+    return True
+
+
+def hook_commands(roots: list[Path]) -> str:
+    """The UserPromptSubmit hook commands of the project and user settings files, as one text; '' when there are none."""
+    out = []
+    for f in (r / ".claude" / n for r in roots for n in ("settings.json", "settings.local.json")):
+        try:
+            if f.stat().st_size <= MAX_SETTINGS_BYTES:
+                groups = json.loads(f.read_text(encoding="utf-8-sig"))["hooks"]["UserPromptSubmit"]
+                out += [json.dumps(h, ensure_ascii=False) for g in groups for h in g["hooks"]]
+        except Exception:
+            continue  # no such file, or no such hook in it
+    return "\n".join(out).replace("\\\\", "/")
+
+
+def match(prompt: str, data: dict, limit: int = MAX_HINTS, veto_text: str | None = None, present=None) -> list[dict]:
     """Top `limit` non-silent candidates above the threshold, best first: entry fields plus score and reason.
+    `present(entry)` false drops the entry before ranking, so it neither takes a place nor suppresses a sibling.
     Triggers are scored on the owner's own words; vetoes are checked on the raw prompt (code, fences, quotes and,
     via `veto_text`, pasted text included) so a quoted or code-wrapped forbidden target still vetoes."""
     words = tokens(owner_text(prompt))
@@ -172,7 +221,7 @@ def match(prompt: str, data: dict, limit: int = MAX_HINTS, veto_text: str | None
     scored = []
     for e in data["entries"]:
         s, why = score_entry(e, words, veto_words)
-        if s >= THRESHOLD:
+        if s >= THRESHOLD and (present is None or e.get("silent") or present(e)):
             scored.append((s + 0.1 * float(e.get("priority") or 0), e["id"], e, s, why))
     scored.sort(key=lambda t: (-t[0], t[1]))
     hit_ids = {t[1] for t in scored}
@@ -204,6 +253,8 @@ def format_block(cands: list[dict]) -> str:
         part = f"{e['kind']} {e['name']} ({_plain(e['why'])})"
         if e.get("own_hook"):
             part += " [own hook line also present]"
+        if e["kind"] == "mcp":
+            part += " " + MCP_NOTE
         if e.get("risk") == "external-action":
             part += " " + EXTERNAL_NOTE
         if e.get("note"):
@@ -223,7 +274,11 @@ def format_block(cands: list[dict]) -> str:
 def candidates_block(prompt: str, path, veto_text: str | None = None) -> str:
     """The block for `prompt`, or '' (no match, missing/bad registry, any error)."""
     try:
-        found = match(prompt, load(path), veto_text=veto_text)
+        roots = bases()
+        found = match(prompt, load(path), veto_text=veto_text, present=lambda e: is_present(e, roots))
+        if any(e.get("own_hook") for e in found):
+            commands = hook_commands(roots)
+            found = [dict(e, own_hook=f"/{e['name']}/" in commands) if e.get("own_hook") else e for e in found]
         return format_block(found) if found else ""
     except Exception:
         return ""

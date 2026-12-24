@@ -9,7 +9,8 @@
  "task_classes": [
   "implement",
   "design",
-  "summarize"
+  "summarize",
+  "frontier"
  ],
  "triggers": {
   "ro": [
@@ -17,7 +18,13 @@
    "logo 3d",
    "logo animat",
    "intro animat",
-   "turntable"
+   "turntable",
+   "animatii 3d",
+   "intro 3d",
+   "text 3d",
+   "video 3d",
+   "scena 3d",
+   "vedere explodata"
   ],
   "en": [
    "3d animation",
@@ -26,7 +33,8 @@
    "3d intro",
    "3d scene",
    "blender",
-   "three.js"
+   "three.js",
+   "exploded view"
   ]
  },
  "summary": "New 3D animation rendered locally to MP4 or three.js.",
@@ -50,5 +58,14 @@
  "acceptance": "Rendered frames inspected before delivery.",
  "risk_ceiling": "medium",
  "privacy": "standard",
- "priority": 60
+ "priority": 60,
+ "weak": [
+  "three.js",
+  "scena 3d",
+  "3d scene"
+ ],
+ "except": [
+  "logo reveal 2d",
+  "2d logo reveal"
+ ]
 }

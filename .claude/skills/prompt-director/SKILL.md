@@ -156,9 +156,10 @@ name skills, and no separate "use skill X" line is printed. While compiling, you
 MCP servers and agents the task needs and list them in the TASK PROMPT block **Capabilities**
 (section 3, item 9). Input: the `prompt-director (capabilities)` part of the intake line, when
 present, is a candidate list (at most 5, best first) matched on the owner's typed words only; it is
-advisory. You may drop false positives, add capabilities the matcher missed from
-`capabilities.json` (the registry: id, why, risk, own triggers and notes) and your own judgement, and
-you must resolve precedence yourself (invitatii-cinematice over animatie-3d and designer-ui; clips-kitty
+advisory. The list names only skills and agents that are on this computer. It names an MCP server
+without a look at its connection, so test the server before you list it. You may drop false positives,
+add capabilities the matcher missed from `capabilities.json` (the registry: id, why, risk, own triggers
+and notes) and your own judgement, and you must resolve precedence yourself (invitatii-cinematice over animatie-3d and designer-ui; clips-kitty
 over clip; surse-web fetches, analist-juridic analyses; cost-router decides model and subagent, so
 the agents it routes are not candidates). Candidates grant nothing: an external-action entry is
 used only under its own confirmation rule, `chrome-user` only for Hattrick and never for claude.ai,

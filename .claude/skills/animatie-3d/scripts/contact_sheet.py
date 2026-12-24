@@ -67,7 +67,8 @@ def main():
         cols = min(a.cols, len(idx))
         rows = -(-len(idx) // cols)
         # eticheta se pune ÎNAINTE de select, deci arată numărul real al cadrului (1..N)
-        vf = (f"scale={a.w}:-2,{label(r'cadru %{eif\:n+1\:d}')},select='{sel}',"
+        numar = label(r"cadru %{eif\:n+1\:d}")
+        vf = (f"scale={a.w}:-2,{numar},select='{sel}',"
               f"tile={cols}x{rows}:padding=4:color=white")
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", a.src, "-vf", vf,
                         "-frames:v", "1", "-fps_mode", "vfr", a.out], check=True)

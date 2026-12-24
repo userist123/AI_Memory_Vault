@@ -11,27 +11,49 @@
   "design",
   "review",
   "explore",
-  "summarize"
+  "summarize",
+  "frontier"
  ],
  "triggers": {
   "ro": [
    "ce spune legea",
    "analizeaza legea",
-   "speta juridica",
    "memoriu juridic",
    "conformitate cu legea",
    "ordonanta de urgenta",
    "analizeaza oug",
    "legislatie",
    "cod civil",
-   "gdpr"
+   "gdpr",
+   "e legal",
+   "este legal",
+   "e legala",
+   "este legala",
+   "e ilegal",
+   "ce prevede legea",
+   "ce zice legea",
+   "codul muncii",
+   "cod penal",
+   "analizeaza contractul",
+   "contract de inchiriere",
+   "contract de munca",
+   "clauzele contractului",
+   "contractul de inchiriere",
+   "contractul de munca"
   ],
   "en": [
    "what does the law say",
    "legal analysis",
    "legal memo",
    "compliance with the law",
-   "eur-lex"
+   "eur-lex",
+   "is it legal",
+   "gdpr clause",
+   "gdpr clauses",
+   "gdpr policy",
+   "labor law",
+   "labour code",
+   "romanian law"
   ]
  },
  "summary": "Romanian and EU law analyst: official texts, citation register.",
@@ -60,5 +82,30 @@
  ],
  "not_for": [
   "legal advice to third parties"
+ ],
+ "except": [
+  "analizeaza contractul de interfata",
+  "analizeaza contractul api",
+  "analizeaza contractul modulului",
+  "analizeaza contractul functiei",
+  "analizeaza contractul dintre module"
+ ],
+ "stems": [
+  "legislati",
+  "contestatie la",
+  "contestarea amenzi",
+  "contest amend",
+  "contesta amend",
+  "amenda de circulati",
+  "amenda de parcar",
+  "amenzi risc",
+  "verbal de contraventi",
+  "ce amend",
+  "o amend",
+  "decizie de amend"
+ ],
+ "weak": [
+  "gdpr",
+  "o amend"
  ]
 }

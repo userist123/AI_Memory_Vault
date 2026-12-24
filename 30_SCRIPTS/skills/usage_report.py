@@ -217,7 +217,8 @@ def summarize(counts: dict, today: dt.date) -> dict:
 def installed_skills(home: Path) -> dict:
     """Skill names found on disk per agent folder (name from frontmatter, else folder name)."""
     roots = {"claude": home / ".claude" / "skills", "codex": home / ".codex" / "skills",
-             "gemini": home / ".gemini" / "config" / "skills"}
+             "gemini": home / ".gemini" / "skills",
+             "antigravity": home / ".gemini" / "config" / "skills"}
     found = {}
     for agent, root in roots.items():
         names = set()
@@ -377,4 +378,6 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):  # redirected on Windows they refuse a folder such as "Ștefan"
+        stream.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())

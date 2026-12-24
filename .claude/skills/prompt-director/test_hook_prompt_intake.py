@@ -46,6 +46,19 @@ TASKS = [
     "Poți verifica serverul și ce eroare dă?",
     "Ai putea să muți fișierele pe discul E?",
     "Puteți să trimiteți raportul diseară?",
+    # command verbs in imperative position
+    "Auditează tot repo-ul și raportează",
+    "Auditeaza hookurile si valideaza configul",
+    "auditează complet aplicația mea bancară",
+    "clonează aplicația Notion în Flutter",
+    "reconstruiește aplicația asta de la zero",
+    "proiecteaza ecranul de login al aplicatiei",
+    "Acum îmbunătățește textul din antet",
+    "cere o a doua opinie de la Codex despre plan",
+    "audit de securitate pe aplicația mea",
+    "redesign the dashboard so it is modern",
+    "Review the installer changes from yesterday",
+    "The build is green. Now validate the release notes",
 ]
 NOT_TASKS = [
     "Am skill care face prompturi instalat si este prins in skillul cost-router?",
@@ -80,6 +93,16 @@ NOT_TASKS = [
     "<command-name>/clip</command-name> fă clipuri",
     "!git status și verifică ramura",
     "Poți fi sigur că testele au trecut toate?",
+    # the same words as nouns or third person: not an order
+    "am primit un review bun de la client",
+    "Clientul evalueaza oferta si replica maine",
+    "clientul cere o reducere de preț",
+    "review-ul a fost bun de data asta",
+    "Audit-ul s-a terminat ieri fără probleme",
+    "auditul de anul trecut a fost lung",
+    "their redesign was a big success overall",
+    "clientul a sunat și cere o reducere",
+    "am citit raportul de audit de ieri",
 ]
 
 
@@ -121,9 +144,26 @@ class IntakeTests(unittest.TestCase):
     def test_hostile_paste_is_fast(self):
         import time
         prompt = "<pasted_content id=\"a\">\n" * 200000 + "fă-mi un raport"
-        t = time.perf_counter()
+        t = time.process_time()  # the work itself, whatever else the machine is doing
         mod.is_task(prompt)
-        self.assertLess(time.perf_counter() - t, 1.0)
+        self.assertLess(time.process_time() - t, 1.0)
+
+    def test_many_blank_lines_are_fast(self):
+        import time
+        for pattern in (mod.COMMAND, mod.QUESTION_END):
+            for unit in ("\n", "\n\t", "\r\n", "\n \n", "\t", "; \n", ". ", "?", "? ", "\nnow ", "\u2028\n"):
+                with self.subTest(pattern=pattern.pattern[:12], unit=unit):
+                    text = (unit * 5000)[:5000] + "x"  # small, so that a slow pattern fails in seconds, not in hours
+                    t = time.process_time()
+                    self.assertIsNone(pattern.search(text))
+                    self.assertLess(time.process_time() - t, 0.05)
+
+    def test_blank_lines_and_tabs_before_an_order_change_nothing(self):
+        for blank in ("\n", "\n\n\n", "\n\t", "\n \n\t \n", "\r\n\r\n", ".\n\n", "; \t", "\n\u2028\n", "\n\x0b\x0c"):
+            with self.subTest(blank=blank):
+                self.assertTrue(mod.COMMAND.search("textul de sus" + blank + "redesign the page"))
+                self.assertTrue(mod.COMMAND.search("textul de sus" + blank + "acum" + blank[-1] + " auditeaza codul"))
+                self.assertFalse(mod.COMMAND.search("textul de sus" + blank + "their redesign the page"))
 
 
 if __name__ == "__main__":

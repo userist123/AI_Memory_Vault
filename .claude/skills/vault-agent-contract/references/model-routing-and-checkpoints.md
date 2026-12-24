@@ -1,12 +1,13 @@
 # Model routing inside Claude Code; agent checkpoints and token economy
 
-Verbatim text from the former single `SKILL.md` (split 2026-12-13, no wording change). Entry: `../SKILL.md`.
+Text of the former single `SKILL.md` (split 2026-12-13), with model and enforcement statements brought in line with
+the policy file and the hooks. Entry: `../SKILL.md`.
 
 ## Model routing inside Claude Code (cost-aware)
 
 Policy: `04_CONFIG/claude_model_routing.json`, explained in
-`00_GOVERNANCE/protocols/Claude_Model_Routing_Policy_V1.md`. Rate card as of 2026-10-06:
-Fable 5.1 $10/$50, Opus 5.5 $4/$20, Sonnet 5.5 $2/$10, Haiku 5.5 $0.10/$0.50 per MTok in/out.
+`00_GOVERNANCE/protocols/Claude_Model_Routing_Policy_V1.md`. For model ids and prices the
+policy file is the source; a copy elsewhere may be stale.
 
 - **Dispatcher rule:** for every task, first decide whether it needs this session's model. If not,
   hand it to a subagent of any type; a `PreToolUse` hook on `Agent` sets its model from the route
@@ -20,7 +21,9 @@ Fable 5.1 $10/$50, Opus 5.5 $4/$20, Sonnet 5.5 $2/$10, Haiku 5.5 $0.10/$0.50 per
   escalate one tier, not to Fable.
 - Verification, diff review, security review → `vault-reviewer` (opus, high), in its own context.
 - Design, root cause, multi-file plans → main session, Opus at `xhigh`.
-- Fable only for the main session on ambiguous, long-horizon orchestration; never as a subagent.
+- Ambiguous, long-horizon orchestration stays on Opus. Fable is never a main-session model; its usual use is the
+  read-only `fable-consultant` subagent (one bounded second opinion). The policy file also enables a gated
+  `fable-executor` (`rules.fable_executor`, cost-router §4G); `CLAUDE.md` names the consultant only and prevails.
 - Risk `high`/`critical` (detected from the task text, EN/RO) never below Opus for design and verification,
   `vault-reviewer` before DONE; the implementer of risky code is the exception (Sonnet, see the hard rules below). Keep tools and system prompt stable in a session
   (cache), lower `effort` before changing model, switch models between tasks, not inside one.
@@ -43,7 +46,8 @@ Read excerpts rather than whole files, run the full suite once before the final 
 time. Full protocol and template: `00_GOVERNANCE/coordination/tasks/README.md`.
 
 Hard rules (owner, 2026-10-16; measured: 1.9 B cache-read tokens for 0.75 M output, 78% inside resumed subagents;
-enforced by the cost-router hooks, see `.claude/skills/cost-router/SKILL.md` §2A):
+see `.claude/skills/cost-router/SKILL.md` §2A). Claude Code hooks enforce part of them (the resume limit, the model
+floor of a spawned agent); no hook counts review rounds or concurrent writers, so keep those yourself:
 - A subagent is resumed at most once. Any further round starts a NEW agent seeded with a checkpoint of at most
   40 lines (task, branch/PR, head SHA, findings to fix, files, test commands). `hook_resume_guard.py` denies a
   second `SendMessage` resume and warns on a first one above 150k context tokens.

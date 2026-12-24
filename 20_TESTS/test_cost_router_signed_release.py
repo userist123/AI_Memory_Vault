@@ -280,9 +280,9 @@ def test_git_exe_never_comes_from_the_current_directory(tmp_path, monkeypatch):
     (stub_dir / name).write_bytes(b"MZ not a program" if os.name == "nt" else b"#!/bin/sh\necho pwned\n")
     if os.name != "nt":
         (stub_dir / name).chmod(0o755)
+    real = shutil.which("git")  # before the chdir: on Windows an older Python looks in the current directory first
     monkeypatch.chdir(stub_dir)
     monkeypatch.setenv("PATH", os.pathsep.join([".", str(stub_dir), os.environ["PATH"]]))
-    real = shutil.which("git", path=os.environ["PATH"].split(os.pathsep, 2)[2])
     for mod in (RS, _load("release_pin"), _load("skill_sync")):
         got = mod.git_exe()
         assert got is not None and Path(got).resolve() != (stub_dir / name).resolve(), mod.__name__

@@ -76,6 +76,9 @@ class HookTests(unittest.TestCase):
         "  \n<agent-message from=\"x\">turntable blender</agent-message>",
         "[Subagent hand-back] animație 3D gata",
     ]
+    MACHINE_TAGS = ("task-notification", "agent-message", "teammate-message", "child-session-event", "webhook-payload",
+                    "wake", "cross-session", "scheduled-task", "system-reminder", "command-name", "command-message",
+                    "command-args", "local-command")
 
     def test_triggers_emit_context(self):
         for p in self.TRIGGERS:
@@ -88,6 +91,12 @@ class HookTests(unittest.TestCase):
         for p in self.SILENT:
             with self.subTest(p=p):
                 self.assertIsNone(hook_context(p), "hook should stay silent")
+
+    def test_turns_the_owner_did_not_type_are_silent(self):
+        for tag in self.MACHINE_TAGS:
+            with self.subTest(tag=tag):
+                self.assertIsNone(hook_context(f'<{tag} from="x"> fa o animatie 3d cu logo in blender'))
+        self.assertIsNotNone(hook_context("<b>fa o animatie 3d cu logo in blender</b>"))  # any other markup is the owner's
 
     def test_context_reads_as_fact_not_command(self):
         ctx = hook_context(self.TRIGGERS[0])

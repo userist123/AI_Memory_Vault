@@ -8,13 +8,13 @@ cheaper models. Nothing here calls a provider.
 **Owner question answered:** "Which model should Claude Code use for what, so the session
 spends fewer tokens-dollars without losing the result?"
 
-## 1. Rate card (Anthropic first-party API, as of 2026-11-09; `04_CONFIG/claude_model_routing.json`)
+## 1. Rate card (Anthropic first-party API, as of 2026-12-10; `04_CONFIG/claude_model_routing.json`)
 
 | Alias | Model | $/MTok in | $/MTok out | cache read | relative to Opus |
 |---|---|---:|---:|---:|---:|
 | `fable` | Claude Fable 5.2 | 8.00 | 40.00 | 0.20 | 2x |
-| `opus` | Claude Opus 5.5 (main Advisor) | 4.00 | 20.00 | 0.20 | 1x |
-| `sonnet` | Claude Sonnet 5.5 | 2.00 | 10.00 | 0.10 | 0.5x |
+| `opus` | Claude Opus 5.6 (main Advisor) | 4.00 | 20.00 | 0.20 | 1x |
+| `sonnet` | Claude Sonnet 5.6 | 2.00 | 10.00 | 0.10 | 0.5x |
 | `haiku` | Claude Haiku 5.5 (tiered above 100K input tokens) | 0.10 | 0.50 | 0.01 | 0.025x |
 
 Fable 5.2 cache writes cost $10/MTok (5m) and $16/MTok (1h); cache reads cost $0.20/MTok.
@@ -22,7 +22,7 @@ It has a 1M-token context and 128K max output. Claude Code requires version 2.1.
 Fable 5.2 requires 30-day data retention and is unavailable under zero data retention unless
 Anthropic expressly authorizes it. Plan usage and usage-credit treatment depends on the account.
 All current models use adaptive thinking; effort controls depth where the model supports it.
-Fable 5.2 and Sonnet 5.5 default to high effort; Opus 5.5 and Haiku 5.5 to medium. The routing table may set a lower task-specific effort, such as Sonnet/medium for bounded implementation.
+Default effort in the policy file: Fable and Sonnet high, Opus and Haiku medium. The routing table may set a lower task-specific effort, such as Sonnet/medium for bounded implementation.
 
 ## 2. What the research says (claude-api skill, cost-optimization guide; Claude Code docs)
 
@@ -68,6 +68,16 @@ Rules applied after classification (`rules` in the policy; can only raise a tier
   credentials, secrets, auth, trust boundaries, deletes, git history, ...); a detected `high`/
   `critical` risk raises the route to Opus at `high` effort, keeps it in the main session (the
   cheaper-model subagents are not used) and names an independent verifier;
+- **risk stems, pairs, amounts and exempt phrases** (`rules.risk_stems`, `risk_pairs`, `risk_amounts`, `risk_exempt_phrases`): a
+  stem counts with any ending; an action near its object ("drop" + "table", "migrate" + "schema") counts as a live operation,
+  `not_across` lists the words that separate the two, `not_after` those that right before the object make it something else ("push
+  a commit to force a build"); "token" is a secret unless the words beside it name an amount ("token count", "limita de token");
+  an exempt phrase ("memory leak", "delete button") only sounds dangerous;
+- **orders** (`task_classes.<class>.orders`, `rules.intent`): a verb or question opening that starts a sentence or clause decides
+  the class ("find the build script" builds nothing). Words of design, review or change elsewhere can only keep the answer or
+  raise it. A question whether to change something ("ar trebui sa mutam lista?", "does it make sense to move it?") orders nothing
+  and is not left to the read-only classes, nor is a reading order behind a condition ("daca lista e goala sa cauti in arhiva":
+  what the program should do) or the rewording of a part of the interface ("shorten the title");
 - **the verifier is always `vault-reviewer` (Opus, fresh context)**, for every high/critical or
   security task that is not itself a review; Fable is never a verifier;
 - **escalation order on failure**: haiku → sonnet → opus, one notch, after the tests say the
@@ -171,44 +181,54 @@ install now adds, for every project on the machine (and every cloud session via 
 
 ## 4. How to use it
 
-**One install per surface, then it runs and stays current** (owner rule, 2026-10-10):
+**One install per surface** (owner rule, 2026-10-10). Automatic refresh is OFF until the owner opts in
+on that machine (2026-10-22): `~/.claude/cost-router.auto-refresh` or `COST_ROUTER_SELF_INSTALL=1`.
 
 | Surface | Install once | Takes effect | Stays current |
 |---|---|---|---|
-| PC (Claude Code CLI/desktop, every project) | `install.py` below, or the bootstrap line in any shell | next session | `SessionStart` hook `hook_self_update.py`: at most hourly, sparse clone of `main` + its `install.py` |
-| Cloud sessions (any repository, or none) | bootstrap line in the environment *Setup script* | next new session | every new session runs it |
+| PC (Claude Code CLI/desktop, every project) | `install.py` below, or the bootstrap line in any shell | next session | only after the opt-in: `hook_self_update.py`, at most hourly, follows signed releases |
+| Cloud sessions (any repository, or none) | bootstrap line in the environment *Setup script* | next new session | every new session runs the setup script again |
 | claude.ai chat | zip `.claude/skills/cost-router/chat/` (folder `cost-router` with `SKILL.md`) and upload it under Settings > Capabilities > Skills | next chat | re-upload when it changes (rare); chat has no hooks |
 
 ```text
-python3 .claude/skills/cost-router/install.py            # skill + agents + 3 hooks into ~/.claude
+python3 .claude/skills/cost-router/install.py            # skill + agents + hooks into ~/.claude
 python3 .claude/skills/cost-router/install.py --no-hook  # skill + agents only, no hooks, no self-update
+python3 .claude/skills/cost-router/install.py --doctor   # read-only: what is wrong and the remedy (--json)
 python3 .claude/skills/cost-router/install.py --uninstall
 ```
 
-The self-update fetches only from the canonical repository URL fixed in the hook, prints nothing,
-gives up silently offline (the installed copy keeps working), never runs after `--uninstall`, writes
-the source commit to `~/.claude/skills/cost-router/VERSION`, and replaces an agent file only while it
-is still the copy an install wrote (owner edits are kept). Every install holds
-`~/.claude/cost-router.lock` and swaps the skill directory in by rename, so two sessions starting at
-once or a run killed by the 60 s hook timeout never leave a half-deleted skill; an update never undoes
-`--uninstall`. Tests: `20_TESTS/test_cost_router_self_update.py` (including the concurrency race the
-independent review reproduced on the first draft).
+**Install and uninstall.** Every file to be copied must match `release_pin.json`, and every pinned file
+must be there. Skill directory, agents, user settings and rules are replaced together and put back if any
+step fails; `~/.claude/cost-router.lock` keeps two runs apart. `VERSION` line 1 is the pinned release
+commit just verified (`SOURCE_HEAD` records the checkout HEAD). Only cost-router's own hook handlers are
+replaced in `~/.claude/settings.json` (a handler of yours in the same entry stays); the previous file is
+kept as `settings.json.cost-router.bak`. A settings file that is not strict JSON (a UTF-8 BOM is accepted)
+or is read-only stops install and uninstall before anything changes. Uninstall removes the hooks first and
+the skill directory last.
+
+**Updates.** The self-update fetches only from the canonical repository URL fixed in the hook, prints
+nothing and never runs after `--uninstall`. It re-syncs to the installed pin and moves to a newer release
+only when the tag `rel/<seq>` verifies against `~/.claude/trust/allowed_signers` (needs `ssh-keygen`).
+The outcome of each manual or opted-in run is in `~/.claude/cost-router.status.json`
+(`schema, time, outcome, reason, remedy`); `--doctor` shows it. Tests:
+`20_TESTS/test_cost_router_self_update.py`, `20_TESTS/test_cost_router_install_robustness.py`.
 Chat cannot switch its own model or spawn model-pinned subagents: the chat skill only names the
 cheaper model in one line and keeps the conversation short.
 
-Inside this repository nothing needs installing: the project skill, agents and the hook in
-`.claude/settings.json` are versioned, and a `SessionStart` hook (startup and resume) runs
-`install.py --session-start` so the skill and agents also land in the session's user scope
-(`~/.claude`), which is what an ephemeral cloud container needs. It adds no user-scope hook and it
-does nothing after an `--uninstall` on that machine (marker `~/.claude/cost-router.disabled`; an
-explicit `install.py` clears it). The installer refuses a user `settings.json` it cannot parse as
-strict JSON before copying anything. Hook commands are `bash` lines: on Windows they need Claude
-Code's Git Bash (unverified here). Another repository, or every cloud session at once, gets the same with the **bootstrap** below: a
-sparse clone of just the skill's files (9 files, about 2 seconds, measured 2026-10-10 from a cloud
-container), the installer, then cleanup. It never touches the current project's git state.
+**Inside this repository** the project skill, agents and hooks in `.claude/settings.json` work without any
+install. A `SessionStart` hook also runs `install.py --session-start`, which writes nothing without the
+opt-in. With it, it does nothing when the installed release is current and intact, and installs into
+`~/.claude` only a release whose signed tag is present in the checkout and verifies on this machine. A
+fresh cloud container has neither the opt-in nor a trust anchor, so **this hook installs nothing there**;
+use the bootstrap. Hook commands are `bash` lines: on Windows they need Claude Code's Git Bash
+(unverified here).
+
+**Bootstrap** (another repository, or every cloud session): a sparse clone of the skill's files, a manual
+install, then cleanup. It never touches the current project's git state, prints a
+`cost-router bootstrap failed` line when something went wrong and always exits 0 so a session still starts.
 
 ```bash
-d=$(mktemp -d) && git clone -q --filter=blob:none --sparse --depth 1 https://github.com/userist123/AI_Memory_Vault_CODEX_READY "$d" && git -C "$d" sparse-checkout set --no-cone .claude/skills/cost-router .claude/agents 03_IMPLEMENTATION/packages/routing/claude_model_router.py 04_CONFIG/claude_model_routing.json >/dev/null 2>&1 && for py in python3 python; do if "$py" -c "import sys" >/dev/null 2>&1; then "$py" "$d/.claude/skills/cost-router/install.py"; break; fi; done; rm -rf "$d"; exit 0
+d=$(mktemp -d) && git clone -q --filter=blob:none --sparse --depth 1 https://github.com/userist123/AI_Memory_Vault.git "$d" && git -C "$d" sparse-checkout set --no-cone .claude/skills/cost-router .claude/agents 03_IMPLEMENTATION/packages/routing/claude_model_router.py 04_CONFIG/claude_model_routing.json >/dev/null 2>&1 && { for py in python3 python; do "$py" -c "import sys" >/dev/null 2>&1 && break; done; "$py" "$d/.claude/skills/cost-router/install.py"; } || echo "cost-router bootstrap failed: not installed or not updated (see the lines above)" >&2; rm -rf "$d"; exit 0
 ```
 
 The patterns carry no leading `/`: Git Bash (MSYS) rewrites an argument that starts with `/` into a
@@ -241,7 +261,7 @@ and what the same tokens cost on Fable. `report` reads the local Claude Code tra
 model, with the counterfactual cost on every other model (equal-token assumption: an upper
 bound on savings).
 
-The project `.claude/settings.json` sets `"model": "opus"`, so the session starts on Opus 5.5
+The project `.claude/settings.json` sets `"model": "opus"`, so the session starts on Opus
 unless the owner explicitly overrides it. Opus remains the main Advisor and final authority;
 Fable is not selected for the main session or as a generic escalation. Opus may invoke
 `fable-consultant` for a bounded second opinion on a difficult, high-impact architecture decision.

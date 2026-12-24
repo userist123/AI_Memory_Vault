@@ -31,6 +31,10 @@ from vault_access.router import DomainRouter  # noqa: E402
 
 PRINCIPAL = "cloud_web.export"
 
+# Readable by the principal but left out: written for one coding runtime's tools and paths, so a chat app that
+# loaded it would follow instructions it cannot carry out. Chat apps get 10_DOCUMENTATION/portable/ instead.
+RUNTIME_SPECIFIC = frozenset({".agents/skills/cost-router/SKILL.md"})
+
 
 def export(out: Path, repo: Path = REPO, domains=None) -> dict:
     policy = AccessPolicy.load(repo / "04_CONFIG" / "access_policy.yaml")
@@ -46,7 +50,7 @@ def export(out: Path, repo: Path = REPO, domains=None) -> dict:
     for route in sorted(router.routes.values(), key=lambda r: r.uri):
         if domains and not any(route.domain == d or route.domain.startswith(d + ".") for d in domains):
             continue
-        if not policy.domain_allowed(principal.domains, route.domain):
+        if not policy.domain_allowed(principal.domains, route.domain) or route.path in RUNTIME_SPECIFIC:
             continue
         router.load_meta(route)
         decision = policy.decide(principal, domain=route.domain, rel_path=route.path,

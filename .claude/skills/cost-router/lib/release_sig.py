@@ -61,6 +61,14 @@ def _under(path: Path, base: Path) -> bool:
     return p == b or b in p.parents
 
 
+def _which(name: str, dirs: list[str]) -> str | None:
+    """shutil.which() without its look into the current directory: on Windows it starts there, so a git.exe planted in a
+    project would hide the real one."""
+    names = [name + ext for ext in os.environ.get("PATHEXT", ".EXE").split(os.pathsep) if ext] if os.name == "nt" else [name]
+    return next((path for path in (os.path.join(d, n) for d in dirs for n in names)
+                 if os.path.isfile(path) and os.access(path, os.X_OK)), None)
+
+
 def git_exe() -> str | None:
     """Absolute path of git from PATH. Refused: PATH entries that are relative (including ".") or that ARE the
     current directory (CreateProcess and shutil.which on Windows consult the current directory first, so a git.exe
@@ -81,7 +89,7 @@ def git_exe() -> str | None:
             continue
         if here != cwd:
             dirs.append(d)
-    found = shutil.which("git", path=os.pathsep.join(dirs)) if dirs else None
+    found = _which("git", dirs)
     if not found:
         return None
     p = Path(found)

@@ -22,6 +22,13 @@ A persistent external memory substrate for AI agents: provenance-aware memory, s
 
 ---
 
+## 🔌 Install it on your AI
+
+- Agents with a terminal (Claude Code, Codex, Gemini CLI, Antigravity): [`INSTALL_FOR_AGENTS.md`](10_DOCUMENTATION/procedures/INSTALL_FOR_AGENTS.md)
+- Chat apps (claude.ai, ChatGPT, Gemini, Perplexity), in Romanian: [`INSTALL_FOR_CHAT.md`](10_DOCUMENTATION/procedures/INSTALL_FOR_CHAT.md)
+
+---
+
 ## ✦ At a glance
 
 | Layer | What is here | Reality status |
@@ -658,12 +665,13 @@ The workflows in [`.github/workflows/`](.github/workflows/), grouped by what the
 | imported material, scanned for injected instructions | `untrusted-content-guard.yml` |
 | owner approval for PRs (GitHub environment; effective only once the owner sets its reviewers) | `owner-approval-gate.yml` |
 | central agent router, dispatcher and secure bridge | `agent-routing-tests.yml` |
+| routers and hooks, on Linux and Windows | `router-hooks.yml` |
 | direct `vault://` routes, per-channel read policy, MCP/CLI/Ollama/Telegram adapters | `vault-access.yml` |
 | ACTIVE notes, checked against their recorded digests | `active-note-integrity.yml` |
 | architectural layer boundaries (import ratchet) | `architecture-boundaries.yml` |
 | the paths gitleaks skips, scanned for high-confidence secrets | `exempt-area-secret-scan.yml` |
 | runtime write paths | `write-path-audit.yml` |
-| security: secrets, static analysis | `secret-scan.yml`, `codeql.yml`, `codeql-csharp.yml`, `codeql-config-cleanup.yml`, `fortify.yml`, `apisec-scan.yml` |
+| security: secrets, static analysis | `secret-scan.yml`, `git-history-scan.yml` (daily, the history of every branch), `codeql.yml`, `codeql-csharp.yml`, `codeql-config-cleanup.yml`, `fortify.yml`, `apisec-scan.yml` |
 | research: Planning Influence V3 and the Polymarket phases | `planning-influence-mve.yml`, `polymarket-phase*.yml` (one per phase) |
 | research: H1 associative recall experiment | `h1-associative-experiment.yml` |
 | scheduled runs and ingestion | `memory-consolidation.yml` (the nightly consolidation), `import-external-skills.yml`, `jarvis-command-center.yml` |

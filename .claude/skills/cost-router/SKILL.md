@@ -40,15 +40,20 @@ entrepreneur does:
 
 ## 1. Classify before you act (10 seconds, no tools)
 
-| Class | Signals | Run it as | Why it is the cheapest adequate path |
-|---|---|---|---|
-| explore | where is X, who imports Y, list every Z, inventory | subagent on haiku (`Explore` fits) | answer is a location, not a judgment |
-| summarize | summarize, extract, classify, convert | local LLM on the PC, else subagent on haiku | checkable mechanical output |
-| implement | spec is clear and tests/lint are the failure signal | subagent on sonnet (`vault-worker` fits) | run cheap first; escalate only failures |
-| review | verify a DONE claim, review a diff, security check | subagent on opus (`vault-reviewer` fits) | edge cases; independent context |
-| design | architecture, root cause unknown, multi-file plan | you, at `high`/`xhigh` effort | a wrong plan costs more than tokens |
-| frontier | ambiguous, long-horizon, end-to-end orchestration | you, on Opus at xhigh; consult Fable selectively | Opus owns the plan; Fable supplies only a bounded second opinion |
-| unclear | keywords don't match | you, session default | say so; never guess cheaper |
+| Class | Signals | Run it as | Model, effort | Why |
+|---|---|---|---|---|
+| explore | where is X, who imports Y, list every Z, inventory | subagent (`Explore`) | haiku, low | the answer is a place, not a judgment |
+| summarize | summarize, extract, classify, convert | local LLM on the PC, else a subagent | haiku, low | mechanical output, easy to check |
+| implement | spec is clear and tests/lint are the failure signal | subagent (`vault-worker`) | sonnet, medium | escalate only what fails |
+| review | verify a DONE claim, review a diff, security check | subagent (`vault-reviewer`) | opus, high | edge cases; independent context |
+| design | architecture, root cause unknown, multi-file plan | you | opus, xhigh | a wrong plan costs more than tokens |
+| frontier | ambiguous, long-horizon, end-to-end orchestration | you; consult Fable selectively | opus, xhigh | one head keeps the plan |
+| unclear | keywords don't match | you | session default | say so; never guess cheaper |
+
+**Name the model and the effort of every agent** (owner's rule, 2026-12-23). One that names no effort runs at the level of
+your session, up to `max`. The Agent hook writes the level of the work into each direct call; a Workflow starts its agents
+without that hook, so name `model`, `effort` and `agentType` in every `agent()` call. Opus does ordinary code only after a
+failed check on Sonnet, or with a line of its own in the brief: `Opus because: <what Sonnet cannot do here>`.
 
 Risk `high`/`critical` (production, credentials, secrets, deletes, auth, trust boundaries, git
 history): design, root cause and verification never below Opus, and always an independent
@@ -56,41 +61,21 @@ history): design, root cause and verification never below Opus, and always an in
 Romanian). Owner rule 2026-10-16: the *implementer* of risky code stays on Sonnet (high effort)
 because that Opus review is mandatory afterwards; the floor binds the reviewer, not the worker
 (policy `rules.implementer_risk_floor`). Critical risk and live operations (production, deploy,
-delete, rotate, leaks) keep Opus: a review after the fact cannot undo them. Fable 5.2 is allowed only as the exact read-only `fable-consultant` agent; it is never an implementer, verifier, approver or final decision-maker. Escalation order on a failed check: local → haiku → sonnet → opus, one notch, only after the check actually failed.
+delete, rotate, leaks) keep Opus: a review after the fact cannot undo them.
+Escalation order on a failed check: local → haiku → sonnet → opus, one notch, only after the check actually failed.
 
 Optional precise answer: `python3 "<this dir>/lib/route.py" "<task>"` prints class, model, effort,
 subagent and estimated cost. Do not run it for trivial prompts.
 
-**You are the dispatcher.** Opus remains the main Advisor and owns every decision. For every task,
-decide first whether it needs the main session's model. Delegate bounded exploration to Haiku and
-spec'd implementation to Sonnet; keep design, root cause, risky decisions, integration and final
-verification on Opus. A PreToolUse hook routes every spawn from its brief. Fable is permitted only
-through the exact `fable-consultant` agent, invoked explicitly by Opus for a difficult or high-impact
-architecture decision, and only after confirming Claude Code is version 2.1.321 or later and
-the account exposes Fable 5.2. If either prerequisite is missing, do not invoke it; continue on Opus.
-The Agent hook resolves the selected agent by its frontmatter `name` (not its filename) and fails
-closed unless the exact consultant definition is pinned to `claude-fable-5-2`, exposes exactly
-Read/Grep/Glob, denies execution/delegation/write/MCP/web tools, uses high effort and plan mode,
-and has no extra frontmatter capability fields. Missing, ambiguous, unreadable, malformed or modified
-definitions block the spawn; unexpected hook errors and malformed hook payloads exit 2. With no
-explicit model override, the exact model ID in frontmatter is preserved; explicit non-Fable overrides
-are respected. Provider-prefixed Fable IDs are detected, while `inherit` on any other subagent is
-forced to Opus, and so is `inherit` (tool input or agent frontmatter) or NO model at all (no tool-input model, none in
-the agent frontmatter: general-purpose, built-ins, project agents without `model:`) in a Fable session: all of these count
-as Fable-sensitive even with `COST_ROUTER_OFF=1`. `CLAUDE_CODE_SUBAGENT_MODEL` resolving to a Fable model is DENIED
-(exit 2) for every spawn except the pinned `fable-consultant` and the gated `fable-executor` (4G), because the variable may override any model key, so a
-rewritten `model` would not hold. Privileged definitions (`fable-consultant`, `fable-executor`, `vault-reviewer`) must match the sha256 in
-`agents.pinned.json` (written at install; line endings normalized to LF before hashing, so CRLF checkouts match). Every
-file in a project `.claude/agents/` must carry exactly one plain `name: <[A-Za-z0-9_-]+>` line (trailing `# comment`
-allowed; no quotes, escapes, tags, anchors, block scalars, flow mappings, `? name`); a file that does not may claim a
-privileged name and blocks a Fable-sensitive spawn, naming the file. Only files whose name or stem equals the spawned
-agent (plus `fable-consultant` on a Fable-sensitive spawn) are compared with the pins; a differing file blocks a
-Fable-sensitive spawn and adds a note to an Opus reviewer; a missing `agents.pinned.json` blocks the consultant. A user-scope hook shadows the project hook only when the actual blocking
-`PreToolUse`/`Agent|Task` registration is present; a project copy whose release-pin `seq` is above the installed one
-is a stale install (exit 2), otherwise the installed copy answers (shadow by `seq`, never by bytes). The consultant's
-recommendation is not verification or approval. Pass a model yourself only to escalate one notch
-after a failed check.
-Do it yourself when the work is a one-minute edit or answer: a subagent starts empty and re-reads.
+**You are the dispatcher.** Opus remains the main Advisor and owns every decision. Delegate bounded exploration to Haiku
+and spec'd implementation to Sonnet; keep design, root cause, risky decisions, integration and final verification on Opus.
+Do it yourself when the work is a one-minute edit or answer: a subagent starts empty and re-reads. Pass a stronger model
+yourself only to escalate one notch after a failed check.
+
+**Fable 5.2** runs only as the exact read-only `fable-consultant` agent: one bounded second opinion on a hard or high-impact
+design decision, on Claude Code 2.1.321 or later, where the account offers it; otherwise go on with Opus. It never
+implements, verifies, approves or decides, and its recommendation is no verification. A hook blocks everything else
+(references/enforcement.md#fable-guard; the one gated exception is 4G).
 
 **Local tier (owner's PC only, free).** For text in, short text out (summarize, extract, classify,
 translate) try the local model first: `python "<this dir>/lib/local_llm.py" --file <path> "<instruction>"`
@@ -110,6 +95,8 @@ for multi-step code, design, risky work or verification. Cloud sessions have no 
   Agent reports are not verification; only what was run counts.
 - Launch independent subagents in one message, not serially. Each subagent is a fresh prefix: give
   it everything it needs in the brief; it cannot see your conversation.
+- In a Workflow, name `agentType`, `model` and `effort` for every agent (`workflow-step` when no other role fits).
+  Agents with one identical brief share their start: references/fan-out.md.
 
 ## 2A. Agent lifecycle and review rounds (hard rules, measured 2026-10-14..16)
 
@@ -140,6 +127,19 @@ context, 78% of it inside long-lived subagents. Therefore:
    `00_GOVERNANCE/coordination/tasks/todo-claude-<task>.md` and start the next phase in a new
    session with /clear from it; the prompt hook reminds you once the main transcript passes 250k.
 
+## 2B. Four questions for whoever changes something (owner's rule, 2026-12-23)
+
+Answered with proof, before the change, and written as four lines at the end of the report:
+
+- **USED**: who runs, opens or calls it, and does the change reach them?
+- **SEEN**: what can others see or reach afterwards that they could not before?
+- **LOST**: what can stop working or be deleted, and what is the way back?
+- **PROVEN**: which command showed it working where it is used, and what was not checked?
+
+A bad answer is no reason to stop: build the version that has a good one, and say what was left out. The roles that write
+code carry these questions, any other agent gets them with its first edit, you get them once per job. Send back a report
+that lacks the four lines, and check one of its proofs yourself. (details: references/enforcement.md#questions)
+
 ## 3. Token hygiene (the free wins; apply always)
 
 1. **Read excerpts**: `grep -n`, `sed -n a,bp`, `Read` with offset/limit. Never dump whole large
@@ -151,7 +151,7 @@ context, 78% of it inside long-lived subagents. Therefore:
 4. **Keep the cache warm**: do not change the main-session model, top-level effort or tool set
    mid-task (each change cold-starts the prompt cache and resends the whole conversation at full
    price). Switch between tasks, not inside one.
-5. **Effort**: `medium` for routine work on Opus/Sonnet/Haiku, `high` where edge cases matter,
+5. **Effort**: `low` for a look-up, `medium` for routine work, `high` where edge cases matter,
    `xhigh` for the hard tail only; `max` overthinks. Lower effort before changing model.
 6. **Write less**: no narration between tool calls, no restating the plan, final report in facts
    and numbers. Subagent briefs: goal, what is ruled out, files to read, scope, output contract.
@@ -178,12 +178,18 @@ Opus is the top of the ladder; Fable 5.2 is only the read-only `fable-consultant
 executor of 4G). When the route names a subagent, `hook_enforce_route.py` allows 3 direct calls, then
 denies until you delegate; same-tier routes get one advisory note instead. `hook_resume_guard.py`
 denies a second resume. `#direct` / `COST_ROUTER_ENFORCE=0` bypass only the Vault router gate;
-`COST_ROUTER_OFF=1` never makes the Fable guard inert. (details: references/enforcement.md#4a-enforcement)
+`COST_ROUTER_OFF=1` never makes the Fable guard inert.
+The mark `#local`, first or last word of the first line of a prompt, goal, brief or message, stops the helpers: no
+subagent starts, none gets a message, no cloud model is advised. **The session itself still runs in the cloud**, so whatever
+must not leave the PC goes to the local model (`lib/local_llm.py`) and never into this conversation. Typed by the owner,
+the mark holds for the session. The owner ends it with `#cloud`, which also lifts a wrong private reading for one prompt and
+its short follow-ups. Only the owner types that mark. Where both stand, `#local` wins.
+(details: references/enforcement.md#4a-enforcement)
 
-### 4A.1. Subagent usage telemetry and idempotency
+### 4A.1. Subagent usage and idempotency
 
-`hook_agent_usage.py` records per-subagent tokens and estimated cost (never content); replayed tool ids
-count once; these hooks fail open. Report: `hook_agent_usage.py --report [session_id]`.
+`hook_agent_usage.py --report [session]` sums every agent's tokens and list-price cost by model, effort and
+agent type, from the transcripts (never content). Replayed tool ids count once; these hooks fail open.
 (details: references/enforcement.md#4a1-telemetry)
 
 ## 4A.2. Context-size switches (environment)
@@ -195,7 +201,9 @@ Repo map cap/off (`COST_ROUTER_REPO_MAP_MAX_CHARS`, `COST_ROUTER_NO_REPO_MAP=1`)
 
 Review/verify, critical risk and live operations need Opus; a risk-high implementer stays on Sonnet
 because the Opus review is mandatory. Below the required tier the spawn is denied unless the owner's own
-prompt says `#escalate`; normal work and explicit models are capped at the session tier.
+prompt says `#escalate`; normal work and explicit models are capped at the session tier. Opus for ordinary code
+takes a failed check or the line `Opus because:`; without either the call goes to Sonnet with a note. The effort
+follows the work too: at most one step above it, `max` only with `#escalate`, never below what a review needs.
 (details: references/enforcement.md#4c-escalation-policy)
 
 ### Pinned release (HIGH-2)
@@ -248,7 +256,8 @@ Load one only when the task needs it (progressive disclosure):
 - `references/enforcement.md`: exact hook behaviour, env switches, release/install, registry, 4F/4G gates.
 - `references/fan-out.md`: before running agents in parallel (ownership table, worktrees, tier per slice).
 - `references/escalation.md`: after a failed attempt, or when choosing reviewers.
-- `references/budgets-metrics.md`: when a task grows past a few agents or retries; weekly metrics review.
+- `references/budgets-metrics.md`: when a task grows past a few agents or retries, or cost more than expected.
 - `references/checkpoint.md`: before seeding a new agent or starting a new session from a checkpoint.
-- `references/context.md`: when outputs get bulky or a session approaches its context thresholds.
+- `references/context.md`: when outputs get bulky or a session approaches its context thresholds. It also
+  says how long a cache lives and shows what a session paid for it.
 

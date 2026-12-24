@@ -19,10 +19,21 @@ def load_sig(name: str = "release_sig_t"):
     return mod
 
 
+def keygen(module_name: str) -> str:
+    """Absolute path of the OpenSSH key tool. Without it the signature tests cannot prove anything, so they fail
+    (never skip: the release gate must not silently lose its coverage) with a message that says what to install."""
+    sig = load_sig(module_name)
+    ssh = sig.ssh_keygen_exe(sig.git_exe())
+    if ssh is None:
+        import pytest
+        pytest.fail("ssh-keygen not found: these release-signature tests need the OpenSSH client (Debian/Ubuntu: "
+                    "package openssh-client; Windows: Git for Windows or the OpenSSH Client feature)", pytrace=False)
+    return ssh
+
+
 def make_key(directory: Path, name: str = "k") -> tuple[Path, str]:
     """(private key path, 'ssh-ed25519 <b64>') of a fresh passphrase-less ed25519 key."""
-    sig = load_sig("release_sig_keygen")
-    ssh = sig.ssh_keygen_exe(sig.git_exe())
+    ssh = keygen("release_sig_keygen")
     directory.mkdir(parents=True, exist_ok=True)
     key = directory / name
     subprocess.run([ssh, "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", str(key)], check=True,
@@ -45,8 +56,7 @@ def write_anchor(home: Path, *lines: str, raw: bytes | None = None) -> Path:
 def raw_tag(object_sha: str, tag: str, message: str, *, key: Path, headers: str | None = None, ns: str = "git",
             when: int = 1_700_000_000, otype: str = "commit") -> bytes:
     """Hand-built signed tag bytes (for the hostile variants); `headers` replaces the default header block."""
-    sig = load_sig("release_sig_raw")
-    ssh = sig.ssh_keygen_exe(sig.git_exe())
+    ssh = keygen("release_sig_raw")
     head = headers if headers is not None else (
         f"object {object_sha}\ntype {otype}\ntag {tag}\ntagger t <t@t> {when} +0000\n")
     payload = (head + "\n" + message).encode("utf-8")

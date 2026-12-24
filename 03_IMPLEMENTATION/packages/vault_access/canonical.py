@@ -69,6 +69,8 @@ def parse_uri(value: object) -> VaultUri:
 
 def fold(text: str) -> str:
     """casefold + strip diacritics (ș→s, ț→t, ă→a, î→i, â→a)."""
+    if text.isascii():  # nothing to decompose: most paths and headings, on every route of every lookup
+        return text.lower()
     decomposed = unicodedata.normalize("NFKD", text.casefold())
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 

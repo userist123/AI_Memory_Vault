@@ -85,5 +85,15 @@
  "cost": {
   "class": "M",
   "typical_usd": null
- }
+ },
+ "except": [
+  "dns prefetch",
+  "dns-prefetch",
+  "link prefetch",
+  "route prefetch",
+  "prefetch link tag",
+  "rel=prefetch",
+  "prefetch in next.js",
+  "prefetch in react"
+ ]
 }

@@ -132,7 +132,7 @@ Pentru fiecare afirmație din document: `[n]` în text, iar în lista de surse:
 4. **Documentul**: implicit `.docx`, prin skill-ul `document-uman` (cu verificarea `check_doc.py`
    înainte de livrare). Structură: rezumat, secțiuni cu trimiteri [n], lista de surse (§6), secțiunea
    „Limite / ce n-am putut verifica”. Corectarea unui .docx existent cu păstrarea formatării: editarea
-   paragrafelor din `word/document.xml` (exemplu: `D:\claude-work\arhivare-mapn-2026\verificare\apply_edits.py`).
+   paragrafelor din `word/document.xml`.
 5. **Curățenie** (§8).
 
 ## 8. Curățenie

@@ -23,6 +23,7 @@ HEAVY_FILES = 300          # a directory with more tracked files than this is ne
 HEAVY_MB = 50              # ... or more megabytes than this
 MAX_SUBDIRS = 6
 ROOT_FILES_SHOWN = 14
+MAP_FORMAT = 3             # part of the cache key: raise it when build() writes something else
 TEST_HINTS = (             # (marker file at the root, command shown)
     ("pytest.ini", "pytest"), ("pyproject.toml", "pytest"), ("setup.cfg", "pytest"),
     ("package.json", "npm test"), ("Cargo.toml", "cargo test"), ("go.mod", "go test ./..."),
@@ -108,11 +109,15 @@ def build(root: Path, max_chars: int = 4000, listing: str | None = None) -> str:
             tests.append(cmd)
     if tests:
         out.append("Tests: " + " | ".join(tests) + " (run only the changed area's tests until the final check)")
-    out.append("Directories (files, size, main types; ⚠ = heavy, never scan whole):")
+    size = {top: size_mb(paths) for top, paths in by_top.items()}
+    heavies = {top for top, paths in by_top.items() if len(paths) > HEAVY_FILES or size[top] > HEAVY_MB}
+    if by_top:
+        out.append(_names_line([("⚠ " if t in heavies else "") + t + "/" for t in sorted(by_top)], max_chars // 2))
+    out.append("Details (files, size, main types; ⚠ = heavy, never scan whole):")
     lines = []
-    for top, paths in sorted(by_top.items(), key=lambda kv: (-len(kv[1]), kv[0])):
-        mb = size_mb(paths)
-        heavy = len(paths) > HEAVY_FILES or mb > HEAVY_MB
+    # the heavy ones last: they are not to be read whole, so their detail is worth the least
+    for top, paths in sorted(by_top.items(), key=lambda kv: (kv[0] in heavies, -len(kv[1]), kv[0])):
+        mb, heavy = size[top], top in heavies
         types = ", ".join(f".{e} {n}" for e, n in Counter(_ext(p) for p in paths).most_common(3))
         subs = Counter(p.split("/")[1] for p in paths if p.count("/") >= 2)
         sub_txt = ", ".join(f"{s}/ {n}" for s, n in subs.most_common(MAX_SUBDIRS))
@@ -122,23 +127,34 @@ def build(root: Path, max_chars: int = 4000, listing: str | None = None) -> str:
         line = f"- {'⚠ ' if heavy else ''}{top}/ {len(paths)} files, {mb:.0f} MB ({types})"
         if desc:
             line += f" — {desc}"
-        if sub_txt:
-            line += f"\n  sub: {sub_txt}"
-        lines.append(line)
+        lines.append((line, f"\n  sub: {sub_txt}" if sub_txt else ""))
     body = "\n".join(out)
-    for i, line in enumerate(lines):
-        if len(body) + len(line) + 80 > max_chars:
-            body += f"\n- … {len(lines) - i} smaller directories omitted (list one with `git ls-files <dir>`)"
+    omitted = "⚠ or smaller" if heavies else "smaller"  # the heavy ones come last, so they are omitted first
+    for i, (line, sub) in enumerate(lines):
+        if len(body) + len(line) + len(sub) + 80 <= max_chars:
+            line += sub
+        elif len(body) + len(line) + 80 > max_chars:
+            body += f"\n- … {len(lines) - i} {omitted} directories omitted (list one with `git ls-files <dir>`)"
             break
         body += "\n" + line
     return body[:max_chars]
 
 
+def _names_line(names: list[str], limit: int) -> str:
+    """Every top-level directory on one line, before any detail can use up the space."""
+    line = "All directories: "
+    for i, name in enumerate(names):
+        if len(line) + len(name) + 16 > limit:
+            return line + f"(+{len(names) - i} more)"
+        line += name + (", " if i < len(names) - 1 else "")
+    return line
+
+
 def cache_path(root: Path, max_chars: int, state: str) -> Path:
     """One entry per (repository, max_chars); `state` = HEAD + tracked-file listing, so a commit,
-    a staged add/remove or a first commit all rebuild the map."""
+    a staged add/remove or a first commit all rebuild the map; so does a new MAP_FORMAT."""
     key = hashlib.sha256(str(root.resolve()).encode("utf-8")).hexdigest()[:16]
-    digest = hashlib.sha256(state.encode("utf-8", "replace")).hexdigest()[:16]
+    digest = hashlib.sha256(f"{MAP_FORMAT}\0{state}".encode("utf-8", "replace")).hexdigest()[:16]
     return Path.home() / ".claude" / "cache" / "repo-map" / f"{key}-{max_chars}-{digest}.md"
 
 

@@ -9,7 +9,7 @@ Decision cascade (precision first; when unsure, stay silent - the skill still ap
   2. stop orders, acknowledgements and "continue" follow-ups -> silent;
   3. explicit request phrase ("poți să", "te rog", "vreau", "fă-mi", imperative + clitic) -> task;
   4. question (ends with '?', or starts with a question word) -> silent;
-  5. request verb present -> task; otherwise silent.
+  5. request verb present, or a command word in imperative position -> task; otherwise silent.
 Pasted blocks are ignored when the owner also typed words; a paste alone is classified on the paste.
 
 Design notes (sources in SKILL.md section 7): a prompt-type hook cannot add context on this event, only
@@ -65,6 +65,24 @@ REQUEST = re.compile(
     re.IGNORECASE,
 )
 
+# Command words that are also nouns or third person ("am primit un review bun", "clientul cere"): they count only where
+# an order stands. Verbs with one reading may also follow a comma or a connector; the ambiguous ones must open a
+# sentence and carry an object. Of several line feeds only the last one opens a line: each one trying all the blanks
+# behind it took time with the square of their number. A hyphen after the word makes it a noun ("review-ul").
+_OPENING = r"(?:(?:^|[.!?;:])\s*|\n[^\S\n]*)(?:(?:acum|apoi|(?:mai\s+)?[îi]nt[âa]i|now|then|also|next)\s+)?"
+COMMAND = re.compile(
+    r"(?:" + _OPENING + r"|,\s*|\b(?:[șs]i|apoi|and|then)\s+)"
+    r"(?:auditeaz[ăa]|valideaz[ăa]|proiecteaz[ăa]|[îi]mbun[ăa]t[ăa][țt]e[șs]te|mic[șs]oreaz[ăa]|cloneaz[ăa]|"
+    r"reconstruie[șs]te|evalueaz[ăa]|reproiecteaz[ăa]|recenzeaz[ăa])\b(?!-(?:ul|urile)\b)"
+    r"|" + _OPENING +
+    r"(?:(?:analy[sz]e|validate|improve|redesign|rebuild|replicate|clone|optimi[sz]e|review)\s+"
+    r"(?:the|this|that|these|my|our|all|every|each|your|its|a|an|pr|la|pe|#?\d)\b"
+    r"|replic[ăa]\s+\w"
+    r"|audit\b(?=\s[^.\n]{0,40}\b(?:pe|la|pentru|the|this|my|our|all|whole)\b)"
+    r"|cere\s+(?:o|un|de\s+la|lui|p[ăa]rerea|acces|aprobare)\b)",
+    re.IGNORECASE,
+)
+
 STOP_ORDER = re.compile(
     r"^\s*(?:stai|stop|wait|don'?t|do\s+not|nu\s*[,.!]?\s*(?:nu|f[ăa]|mai|vreau|[șs]terge|face|acum|[îi]nc[ăa]))\b",
     re.IGNORECASE,
@@ -77,7 +95,7 @@ CONTINUE_FOLLOWUP = re.compile(
     r"^\s*(?:(?:da|ok|bine|gata|perfect)[\s,.!]+)?(?:continu[ăa]|mergi\s+mai\s+departe|mai\s+departe|go\s+on|continue)\b",
     re.IGNORECASE,
 )
-QUESTION_END = re.compile(r"\?[\W_]*$")
+QUESTION_END = re.compile(r"\?(?:[^\w?]|_)*$")  # from the last question mark only
 QUESTION_START = re.compile(
     r"^\s*(?:(?:[șs]i|dar|oare)\s+)?(ce|cum|de\s+ce|unde|c[âa]nd|cine|care|c[âa]t|c[âa]te|oare|am|ai|avem|are|"
     r"este|e|exist[ăa]|se|pot|trebuie|what|how|why|where|when|who|which|is|are|do|does|did|was|were|will|has|"
@@ -140,7 +158,7 @@ def is_task(prompt) -> bool:
         return True
     if QUESTION_END.search(text) or opens_with_question:
         return False
-    return bool(REQUEST.search(text))
+    return bool(REQUEST.search(text) or COMMAND.search(text))
 
 
 def capability_block(prompt) -> str:

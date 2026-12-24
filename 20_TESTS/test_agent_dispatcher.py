@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 pytestmark = pytest.mark.mock_transport
@@ -7,7 +9,7 @@ from routing.models import DispatchResult, DispatchStatus, TaskRequest, RouteSta
 from routing.agent_router import AgentRouter
 from routing.registry import RouteRegistry
 from pathlib import Path
-from routing.dispatcher import CommandAdapter, WorkPacket
+from routing.dispatcher import CommandAdapter, ProgramRun, WorkPacket
 
 
 class FakeAdapter:
@@ -149,37 +151,31 @@ def test_local_llm_uses_registry_binary_and_model(monkeypatch, tmp_path):
     reg = RouteRegistry.from_file(root / "04_CONFIG" / "agent_router.json")
     runtime = reg.runtimes["local_llm"]
     assert runtime.adapter_ref == "ollama"
-    assert runtime.model == "llama3.2"
+    assert runtime.model == json.loads((root / "04_CONFIG" / "local_llm.json").read_text(encoding="utf-8"))["model"]
     captured = {}
-    class Proc:
-        returncode = 0
-        stdout = "local result"
-        stderr = ""
-    monkeypatch.setattr("routing.dispatcher.shutil.which", lambda name: "/mock/" + name)
-    def fake_run(cmd, **kwargs):
-        captured["cmd"] = cmd; captured["input"] = kwargs["input"]; return Proc()
-    monkeypatch.setattr("routing.dispatcher.subprocess.run", fake_run)
-    adapter = CommandAdapter("local_llm", runtime.adapter_ref, runtime.model, working_directory=tmp_path)
+    monkeypatch.setattr("routing.dispatcher.shutil.which", lambda name: str(tmp_path / name))
+    def fake_run(cmd, text, timeout, cwd, env=None):
+        captured["cmd"] = cmd; captured["input"] = text; return ProgramRun(0, "local result", "")
+    monkeypatch.setattr("routing.dispatcher.run_program", fake_run)
+    adapter = CommandAdapter("local_llm", runtime.adapter_ref, runtime.model, artifact_root=tmp_path, working_directory=tmp_path)
     packet = WorkPacket("local-task","local-route","router","local_ai_engineer","local_llm","local-ai","command","LOCAL GOAL")
     result = adapter.dispatch(packet)
     assert result.status is DispatchStatus.COMPLETED
-    assert captured["cmd"] == ["ollama", "run", "llama3.2"]
+    assert captured["cmd"] == [str(tmp_path / "ollama"), "run", runtime.model]
 
 
 def test_command_adapters_never_put_goal_in_argv(monkeypatch, tmp_path):
     captured = {}
-    class Proc:
-        returncode = 0
-        stdout = '{"event":"result","result":{"response":"agy ok"}}\n'
-        stderr = ""
-    monkeypatch.setattr("routing.dispatcher.shutil.which", lambda name: "/mock/" + name)
-    def fake_run(cmd, **kwargs):
-        captured["cmd"] = cmd; captured["input"] = kwargs["input"]; return Proc()
-    monkeypatch.setattr("routing.dispatcher.subprocess.run", fake_run)
-    for runtime_id, adapter_ref, model in (("claude_code","claude",None),("codex","codex",None),("antigravity","agy",None),("local_llm","ollama","registry-model")):
+    answers = {"agy": '{"event":"result","result":{"response":"agy ok"}}\n', "gemini": '{"response":"gemini ok"}',
+               "codex": '{"type":"item.completed","item":{"type":"agent_message","text":"codex ok"}}\n'}
+    monkeypatch.setattr("routing.dispatcher.shutil.which", lambda name: str(tmp_path / name))
+    def fake_run(cmd, text, timeout, cwd, env=None):
+        captured["cmd"] = cmd; captured["input"] = text; return ProgramRun(0, answers.get(Path(cmd[0]).name, "ok"), "")
+    monkeypatch.setattr("routing.dispatcher.run_program", fake_run)
+    for runtime_id, adapter_ref, model in (("claude_code","claude",None),("codex","codex",None),("antigravity","agy",None),("gemini_cli","gemini",None),("local_llm","ollama","registry-model")):
         goal=f"UNIQUE SECRET GOAL {runtime_id}"
         packet=WorkPacket("task-"+runtime_id,"route-"+runtime_id,"router","agent",runtime_id,"profile","command",goal)
-        result=CommandAdapter(runtime_id,adapter_ref,model,working_directory=tmp_path).dispatch(packet)
+        result=CommandAdapter(runtime_id,adapter_ref,model,artifact_root=tmp_path,working_directory=tmp_path).dispatch(packet)
         assert result.status is not DispatchStatus.FAILED
         assert all(goal not in str(arg) for arg in captured["cmd"])
         assert goal in captured["input"]

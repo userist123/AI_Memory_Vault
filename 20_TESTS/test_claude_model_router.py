@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -131,6 +134,12 @@ def test_risk_floor_only_raises():
     assert any(r.startswith("risk_floor:high") for r in raised.applied_rules)
     top = route(POLICY, "orchestrate the whole repository migration", risk="critical")
     assert top.model == "opus", "critical risk stays on the Opus main session"
+
+
+def test_a_live_operation_counts_only_where_a_word_starts():
+    d = route(POLICY, "fix the authentication bug, reproduction steps attached")
+    assert (d.model, d.verifier_model) == ("sonnet", "opus"), "'reproduction' names no product or production"
+    assert route(POLICY, "fix the authentication bug, productia e afectata").model == "opus"
 
 
 def test_fable_is_not_a_main_session_or_generic_subagent_route():
@@ -322,10 +331,14 @@ def test_cli_report_on_fixture(tmp_path, capsys):
     proj.mkdir()
     folder = tmp_path / "projects" / project_slug(proj)
     folder.mkdir(parents=True)
-    (folder / "s.jsonl").write_text(_line("r1", "claude-sonnet-5-5", {"input_tokens": 100, "output_tokens": 10}) + "\n")
+    (folder / "s.jsonl").write_text(_line("r1", POLICY.models["sonnet"].model_id, {"input_tokens": 100, "output_tokens": 10}) + "\n")
     assert cli_main(["report", "--project-dir", str(proj), "--projects-dir", str(tmp_path / "projects"), "--json"]) == 0
     rep = json.loads(capsys.readouterr().out)
     assert rep["transcripts"] == 1 and rep["models"][0]["alias"] == "sonnet"
+    (folder / "s.jsonl").write_text(_line("r1", "claude-sonnet-5-5", {"input_tokens": 1_000_000, "output_tokens": 0}) + "\n")
+    assert cli_main(["report", "--project-dir", str(proj), "--projects-dir", str(tmp_path / "projects"), "--json"]) == 0
+    former = json.loads(capsys.readouterr().out)["models"][0]  # a version that has left the table keeps its price
+    assert former["alias"] == "sonnet_5_5" and former["usd"] == pytest.approx(2.0)
     assert cli_main(["report", "--project-dir", str(tmp_path / "nope"), "--projects-dir", str(tmp_path / "projects")]) == 1
 
 
@@ -346,7 +359,7 @@ def test_usage_report_preserves_historical_fable_51_rates_and_current_fable_52_r
 @pytest.mark.parametrize("goal,task_class,model", [
     ("fa-mi un review la PR", "review", "opus"),
     ("fă-mi un rezumat al documentului", "summarize", "haiku"),
-    ("fă-mi o recenzie a codului", "unclassified", "opus"),
+    ("fă-mi o recenzie a codului", "review", "opus"),
     ("fă-mi o aplicație de notițe", "implement", None),
     ("fa-mi un joc de snake", "implement", None),
 ])
@@ -355,3 +368,13 @@ def test_bare_fa_mi_no_longer_forces_implement(goal, task_class, model):
     assert d.task_class == task_class, (d.task_class, d.matched_keywords)
     if model:
         assert d.model == model
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "cp852"])
+def test_the_command_line_answers_on_a_windows_console(encoding):
+    """The matched words can hold letters that the console's code page lacks."""
+    p = subprocess.run([sys.executable, "-m", "routing.claude_model_cli", "route", "--goal", "sterge fisierele vechi, fa deploy in productie"],
+                       cwd=ROOT / "03_IMPLEMENTATION" / "packages", env={**os.environ, "PYTHONIOENCODING": encoding},
+                       capture_output=True, timeout=60)
+    assert p.returncode == 0, p.stderr.decode("utf-8", "replace")
+    assert "\u0219terge" in p.stdout.decode("utf-8")

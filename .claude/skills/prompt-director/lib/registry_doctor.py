@@ -14,7 +14,8 @@ Checks (E = error, W = warning):
     because user-scope skills live only there).
   W/E route sidecar: a skill folder in the repo without cost-router/registry_src/skills/<name>/route.meta.json is a
     WARNING by default (documented default: no sidecar = cost-router does not route the skill by text; the
-    prompt-director registry still lists it). --strict-route-meta makes it an error. A sidecar without a folder is an error.
+    prompt-director registry still lists it), unless cost-router/registry_src/not_routed.json names it with a reason
+    (then it is information). --strict-route-meta makes it an error. A sidecar without a folder is an error.
   E mcp:* entry with no configured server, only with --home (reads names from ~/.claude.json incl. claudeAiMcpEverConnected and the repo .mcp.json;
     never values). claude.ai connectors are matched by name ("claude.ai Figma" -> figma). Report-only for local config.
   I .agents/skills holds vendored library skills (hundreds): counted, never required in the registry.
@@ -137,7 +138,14 @@ def diagnose(skill_dir: Path, repo_root: Path, home: Path | None = None, strict_
     # a sidecar may belong to a user-scope skill (e.g. agent-bridge): it is orphaned only if home was checked too
     for name in sorted(sidecars - repo_skills - home_skills if home else set()):
         errors.append(f"route.meta.json without a skill folder: {name}")
-    missing_meta = sorted(repo_skills - sidecars)
+    try:
+        not_routed = json.loads((meta_root.parent / "not_routed.json").read_text(encoding="utf-8"))["skills"]
+        not_routed = {k for k, why in not_routed.items() if isinstance(why, str) and why.strip()}
+    except (OSError, ValueError, KeyError, AttributeError):
+        not_routed = set()
+    if not_routed & repo_skills:
+        info.append(f"not routed by text, with a reason: {', '.join(sorted(not_routed & repo_skills))}")
+    missing_meta = sorted(repo_skills - sidecars - not_routed)
     for name in missing_meta:
         (errors if strict_route_meta else warnings).append(f"skill without route.meta.json (cost-router does not route it by text): {name}")
 

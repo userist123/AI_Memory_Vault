@@ -160,7 +160,7 @@ def test_project_settings_register_the_same_hook():
     assert cmd.rstrip().endswith("exit 0") and "exit 2" not in cmd
 
 
-def test_session_start_command_runs_quietly_and_installs(tmp_path, monkeypatch):
+def test_session_start_command_runs_quietly_and_installs_only_a_signed_release(tmp_path, monkeypatch):
     """Run the SessionStart command exactly as settings.json spells it, against a scratch HOME."""
     for k in ("COST_ROUTER_NO_SELF_INSTALL", "COST_ROUTER_OFF", "COST_ROUTER_SELF_INSTALL"):  # hermetic switches
         monkeypatch.delenv(k, raising=False)
@@ -177,8 +177,11 @@ def test_session_start_command_runs_quietly_and_installs(tmp_path, monkeypatch):
     env["COST_ROUTER_SELF_INSTALL"] = "1"  # the owner opted in
     r = subprocess.run([bash, "-c", cmd], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and r.stdout == "", (r.stdout, r.stderr)
-    assert (tmp_path / ".claude" / "skills" / "cost-router" / "SKILL.md").exists()
-    assert (tmp_path / ".claude" / "agents" / "Explore.md").exists()
+    # opted in, but this home trusts no release key: a session start installs signed releases only, and says so
+    assert not (tmp_path / ".claude" / "skills" / "cost-router").exists()
+    assert not (tmp_path / ".claude" / "agents").exists()
+    status = json.loads((tmp_path / ".claude" / "cost-router.status.json").read_text(encoding="utf-8"))
+    assert (status["outcome"], status["reason"]) == ("refused", "sig-no-trust")
     assert not (tmp_path / ".claude" / "settings.json").exists(), "--session-start writes no user settings"
 
 

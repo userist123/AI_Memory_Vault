@@ -19,13 +19,21 @@
    "securizeaza aplicatia",
    "hardening",
    "echipa de agenti pentru aplicatie",
-   "aplicatie cap coada"
+   "aplicatie cap coada",
+   "fa o aplicatie",
+   "construieste o aplicatie",
+   "fa un joc",
+   "construieste un agent",
+   "inginerie inversa",
+   "sa fie protejata"
   ],
   "en": [
    "secure app",
    "build a secure",
    "harden the app",
-   "agent team app"
+   "agent team app",
+   "build an app",
+   "reverse engineering"
   ]
  },
  "summary": "Secure-by-design app: threat model, tests first, independent review.",
@@ -57,5 +65,12 @@
   "vault-reviewer",
   "vault-worker"
  ],
- "escalates_to": "vault-reviewer"
+ "escalates_to": "vault-reviewer",
+ "weak": [
+  "hardening",
+  "threat model"
+ ],
+ "except": [
+  "threat model parser"
+ ]
 }
