@@ -205,6 +205,7 @@ public sealed partial class PiiMasker
     public PiiMasker KnownSerial(string serial)
     {
         ReserveName((serial ?? "").Trim());
+        KnownByPlace(PortSuffix.Replace((serial ?? "").Trim(), ""));
         return LearnSerial(serial ?? "");
     }
 
@@ -625,6 +626,7 @@ public sealed partial class PiiMasker
     /// </summary>
     private void LearnNamesIn(string text)
     {
+        foreach (var m in SerialPlacesIn(text)) KnownSerial(m.Groups["s"].Value);
         if (!SpokenSigns.Any(sign => text.Contains(sign, StringComparison.Ordinal))) return;
         foreach (Match m in SpokenName.Matches(text))
             if (m.Groups["host"].Success) KnownHost(m.Groups["host"].Value);
@@ -673,7 +675,7 @@ public sealed partial class PiiMasker
             if (s.Contains('{')) s = PrefetchVolume.Replace(s, m => _serials.TryGetValue(m.Groups["s"].Value, out var v) ? m.Groups["pre"].Value + v : m.Value);
             if (s.Contains("volum", StringComparison.OrdinalIgnoreCase)) s = VolumeIdentity.Replace(s, m => _serials.TryGetValue(m.Groups["s"].Value, out var v) ? v : m.Value);
         }
-        s = MaskKnownSerials(s);
+        s = MaskKnownSerials(MaskSerialPlaces(s));
         if (s.Contains(':') || s.Contains('-')) s = Mac.Replace(s, m => Pseudo(_macs, MacKey(m.Value), "MAC"));
         if (s.Contains('.')) s = MacDotted.Replace(s, m => Pseudo(_macs, MacKey(m.Value), "MAC"));
         if (s.Contains(':'))
