@@ -456,6 +456,22 @@ public sealed class WindowsDeletionCountsTests : IDisposable
     // ---- the reopened case ----
 
     [Fact]
+    public void A_reopened_case_keeps_what_the_journal_showed_and_for_how_many_files_the_program_is_written()
+    {
+        TimelineEvent[] live = [.. Around, Usn(10, @"…\Users\user\Desktop\a.docx"), Eleven(60, "2", "a.exe,b.exe", desktop: "1,1", logged: "1")];
+        var path = Path.Combine(_dir, "deletions.json");
+        SavedDeletions.From(Deletions.Of(live), live, _ => null)!.Write(path);
+        string Reopened() => string.Join("\n", DeletionsText.Lines(SavedDeletions.ReadFile(path)!.Over(live)!, [], TimeZoneInfo.Utc));
+        var said = All(live);
+        Assert.Contains("înregistrarea spune programul numai pentru unul dintre ele (scris astfel: „a.exe, b.exe”), iar pentru celălalt nu îl spune.", said);
+        Assert.Contains("care acoperă tot acest interval, arată o ștergere din aceste foldere. Diferența singură nu arată că s-a ascuns o ștergere", said);
+        Assert.Equal(said, Reopened());
+        // a number kept by a version that did not check whether the journal holds the interval is not told
+        File.WriteAllText(path, File.ReadAllText(path).Replace("\"InJournal\"", "\"Elsewhere\""));
+        Assert.DoesNotContain("acoperă tot acest interval", Reopened());
+    }
+
+    [Fact]
     public void A_reopened_case_says_the_same()
     {
         TimelineEvent[] live = [Eleven(60, "150", "sterge.exe", desktop: "150"), Ten(120, "30", "svchost.exe", "20"), Eleven(200, "3", "x", desktop: "9")];
