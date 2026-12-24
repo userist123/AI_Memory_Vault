@@ -34,6 +34,7 @@ import threading
 import time
 import unicodedata
 import uuid
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -419,6 +420,22 @@ def _snippet(text: str) -> str:
     return flat[:MAX_SNIPPET]
 
 
+def _day(value: Any) -> Optional[str]:
+    """YYYY-MM-DD of a front matter date, or None.
+
+    The field is written by whoever wrote the note, so only a real calendar date goes to the
+    agent; any other text in it is dropped, never passed on.
+    """
+    if isinstance(value, date):  # datetime is a date too
+        return value.isoformat()[:10]
+    if not isinstance(value, str) or not value.isascii():
+        return None
+    try:
+        return datetime.fromisoformat(value.strip().replace("Z", "+00:00")).date().isoformat()
+    except ValueError:
+        return None
+
+
 def _verification_status(note: Dict[str, Any]) -> str:
     ver = note.get("verification", "")
     if isinstance(ver, dict):
@@ -518,6 +535,8 @@ def search(controller, query: str, limit: int = 5, principal: Principal = Princi
             "type": item.get("type"),
             "lifecycle": item.get("lifecycle"),
             "verification": str(ver),
+            "created": _day((stored or item).get("created")),
+            "updated": _day((stored or item).get("updated")),
             **review_flags(raw_snippet_text, str(note_id)),
         })
     return {"query_results": results, "count": len(results), "notice": NOTICE}
@@ -544,6 +563,8 @@ def get(controller, note_id: str, principal: Principal = Principal.AI_AGENT) -> 
         "type": note.get("type"),
         "lifecycle": note.get("lifecycle"),
         "verification": str(ver),
+        "created": _day(note.get("created")),
+        "updated": _day(note.get("updated")),
         "unverified": bool(note.get("_cognitive_unverified")) or str(ver) != "verified",
         "provenance": {"source_type": prov.get("source_type"), "source_ref": prov.get("source_ref")},
         "content": note.get("content", ""),

@@ -192,7 +192,10 @@ def _ids_and_count(tool: str, result: Dict[str, Any]):
 
 @mcp.tool(annotations=_READS)
 def memory_search(query: str, limit: int = 5, ctx: Context = None) -> Dict[str, Any]:
-    """Search the vault's memory. Returns id, title, path, snippet and score per note.
+    """Search the vault's memory. Returns id, title, path, snippet, score and dates per note.
+
+    The order is by relevance, not by age: when notes disagree, compare `updated` (the date the
+    note itself states, or null).
 
     Runs MemoryController.search() as an AI agent with the production defaults.
     """
