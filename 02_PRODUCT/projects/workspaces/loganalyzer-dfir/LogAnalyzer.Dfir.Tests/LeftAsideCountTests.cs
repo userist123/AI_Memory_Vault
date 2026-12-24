@@ -312,7 +312,7 @@ public sealed class LeftAsideCountTests : IDisposable
     [Fact]
     public void AnyDesk_short_lines_are_counted_without_a_copy_of_each()
     {
-        Assert.Equal(1, Parse(new AnyDeskTraceParser(), " x", "   ", "").LeftAside.Values.Sum());
+        Assert.Equal(1, Parse(new AnyDeskTraceParser(), " x", "   ", "", new string(' ', 60)).LeftAside.Values.Sum());
         const int n = 50_000;
         long Allocated(string line)
         {

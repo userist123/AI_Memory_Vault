@@ -39,6 +39,15 @@ public sealed class CoverageSkippedEvidenceTests
     }
 
     [Fact]
+    public void Two_failures_with_different_reasons_tell_both()
+    {
+        Assert.Equal("toate parsările au eșuat (2): pentru 1: antet corupt; pentru 1: acces refuzat",
+            Row(2, Pr("E1", EvidenceStatus.Failed, "antet corupt"), Pr("E2", EvidenceStatus.Failed, "acces refuzat")).Reason);
+        Assert.Equal("toate parsările au eșuat (2): antet corupt",
+            Row(2, Pr("E1", EvidenceStatus.Failed, "antet corupt"), Pr("E2", EvidenceStatus.Failed, "antet corupt")).Reason);
+    }
+
+    [Fact]
     public void An_empty_evidence_beside_a_skipped_one_is_not_a_family_read_and_empty()
     {
         var r = Row(2, Pr("E1", EvidenceStatus.Empty), Skip("E2", "motiv A"));

@@ -219,7 +219,7 @@ public sealed class CoverageMatrix
             int parsedEvidence = prs.Select(p => p.EvidenceId).Distinct(StringComparer.Ordinal).Count(id => ev.Any(e => e.EvidenceId == id));
             int unparsed = Math.Max(0, ev.Count - parsedEvidence - skipped.Count);
             bool every = unparsed == 0 && skipped.Count == 0;   // every evidence of the family has a result: only then can one sentence speak for all of them
-            string error = Trim(prs.Select(p => p.Error).FirstOrDefault(e => e.Length > 0) ?? "");
+            string error = Reasons(prs.Where(p => p.Error.Trim().Length > 0).ToList());
             if (failed == prs.Count && every)
                 Result = R(CoverageState.Unavailable, $"toate parsările au eșuat ({failed}): {(error.Length > 0 ? error : "fără detaliu")}");
             else if (empty == prs.Count && every)
@@ -257,10 +257,10 @@ public sealed class CoverageMatrix
     /// <summary>The Parser that InvestigationPipeline writes for an evidence it left unread itself, before any parser was chosen.</summary>
     private const string PipelineItself = "-";
 
-    /// <summary>Every distinct reason of the skipped evidence; with more than one, for how many each stands, so that no reason is lent to an evidence that does not have it.</summary>
-    private static string Reasons(List<ParseResult> skipped)
+    /// <summary>Every distinct reason of the skipped or failed evidence; with more than one, for how many each stands, so that no reason is lent to an evidence that does not have it.</summary>
+    private static string Reasons(List<ParseResult> results)
     {
-        var by = skipped.GroupBy(p => Trim(p.Error.Trim()), StringComparer.Ordinal).OrderBy(g => g.Key.Length == 0).ToList();
+        var by = results.GroupBy(p => Trim(p.Error.Trim()), StringComparer.Ordinal).OrderBy(g => g.Key.Length == 0).ToList();
         if (by.Count <= 1) return by.Count == 0 ? "" : by[0].Key;
         return string.Join("; ", by.Select(g => g.Key.Length > 0 ? $"pentru {g.Count()}: {g.Key}" : $"pentru {g.Count()} nu este scris motivul"));
     }

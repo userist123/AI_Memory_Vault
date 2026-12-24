@@ -86,7 +86,8 @@ public sealed class AnyDeskTraceParser : EvidenceParserBase
                 break;
             }
             // cheap pre-filter before any regex: a line must name one of the markers
-            if (l.Length < 40) { if (!string.IsNullOrWhiteSpace(l)) result.Aside("sub lungimea unui rând de jurnal"); continue; }
+            if (string.IsNullOrWhiteSpace(l)) continue;
+            if (l.Length < 40) { result.Aside("sub lungimea unui rând de jurnal"); continue; }
             Match m;
             try { m = RemoteToolLogFormats.TraceRow.Match(l); }
             catch (RegexMatchTimeoutException) { result.MalformedRecords++; continue; }
