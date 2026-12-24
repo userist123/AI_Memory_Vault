@@ -9,7 +9,7 @@ Surse noi de probă. Cazurile făcute cu 1.0.0 se deschid ca înainte. „Reanal
 - Pe o stație declarată izolată, raportul pune lângă declarație calculatoarele la care s-a pornit o conexiune.
 - Istoricul unui stick arată, din jurnalul volumelor NTFS, litera, eticheta, cât a stat montat, cum a fost eliberat și cum s-a schimbat spațiul liber. Un suport FAT32 sau exFAT nu apare în acest jurnal.
 - Constatarea despre cine a folosit un suport spune și eticheta volumului, când registrul Windows o leagă de suport prin seria lui.
-- Driverele cunoscute ca vulnerabile sau rău intenționate sunt recunoscute după amprentă (lista LOLDrivers), iar alte unelte de acces de la distanță după numele fișierului (o parte din lista LOLRMM), fără internet.
+- Driverele vulnerabile, rău intenționate sau legitime, dar folosite și de atacatori, sunt recunoscute după amprentă (lista LOLDrivers), iar alte unelte de acces de la distanță după numele fișierului (o parte din lista LOLRMM), fără internet.
 - Autentificările și evenimentele Windows sunt numărate în două tabele noi, cu export CSV; autentificările apar și în raport.
 - Cronologia arată ce a citit și a scris pe disc fiecare program, adunat pe cont și pe zi (SRUM).
 - Cronologia arată ecranele legate la stație, istoricul camerei, microfonului, locației și capturii de ecran (Windows 11), profilurile cu un telefon legat și programele folosite de pe bara de activități.
@@ -20,6 +20,10 @@ Surse noi de probă. Cazurile făcute cu 1.0.0 se deschid ca înainte. „Reanal
 ### Reparat
 - Un rând din baza SRUM cu o dată care nu poate fi adevărată (nu este în calendar, este dinaintea anului 2012, când SRUM nu exista, sau cu peste o zi după colectare) nu mai oprește citirea bazei și nu mai ajunge în constatări: este lăsat deoparte, iar raportul spune câte sunt și ce fel de dată au.
 - Traficul în rețea din ultima oră a unei zile (UTC) nu mai este socotit în ziua următoare.
+- Ieșirile documentelor clasificate nu mai numesc un stick când jurnalul volumelor NTFS arată că litera era a altui volum sau că stickul fusese eliberat; textul spune de ce.
+- Dacă fișierul `-wal` de lângă o bază de date (istoricul unui browser, indexul Windows Search) este deteriorat, analiza spune că ultimele înregistrări pot lipsi.
+- Raportul mascat ascunde și etichetele volumelor, numele partajărilor și ale sesiunilor salvate, precum și seriile ecranelor și ale stickurilor, oricum ar fi scrise.
+- La „Rulări și diferențe”, aceeași constatare care se sprijină pe alte înregistrări apare ca modificată, nu ca dispărută și apărută din nou. Prima pagină a raportului spune cu ce versiune s-a făcut analiza, dacă nu este cea a programului.
 - Un fișier al cărui nume conține caractere ascunse, care pe ecran l-ar arăta altfel decât este, apare în tabelele investigației și în fișa de detalii cu acele caractere scrise, de exemplu `raport⟨U+202E⟩fdp.exe`.
 
 ## 1.0.0

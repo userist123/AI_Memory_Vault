@@ -212,7 +212,7 @@
 - **De ce contează:** Recall păstrează pe disc imagini ale ecranului, adică copii ale documentelor care nu sunt în nicio evidență.
 - **Cum verifică aplicația:** A citit politicile care opresc Recall și Copilot (pentru Copilot și valoarea utilizatorului care a pornit aplicația). În fiecare profil a privit numai dacă folderul Windows Recall și folderul de poze din el (ImageStore) există și dacă sunt goale: nicio poză și nicio bază de date nu este deschisă sau copiată. Un profil la care nu a avut acces este numit.
 - **Sursa tehnică:** `HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI → DisableAIDataAnalysis, AllowRecallEnablement; WindowsCopilot → TurnOffWindowsCopilot; AppData\Local\CoreAIPlatform.00\UKP din fiecare profil`
-- **Cum se citește rezultatul:** Conform = ambele oprite și niciun folder Recall cu conținut. Neconform = cel puțin una permisă explicit sau un folder Recall care nu este gol, oricare ar fi politicile. De verificat = nesetat; funcția poate lipsi pe această versiune de Windows. Calea politicii Copilot nu are încă o sursă oficială citată.
+- **Cum se citește rezultatul:** Conform = ambele oprite, toate profilurile privite și niciun folder Recall cu conținut (sau o versiune de Windows fără Recall, mai veche de Windows 11 24H2, build 26100). Neconform = cel puțin una permisă explicit sau un folder Recall care nu este gol, oricare ar fi politicile. De verificat = politici nesetate sau profiluri care nu au putut fi privite (porniți aplicația ca administrator); funcția poate lipsi pe această versiune de Windows. Calea politicii Copilot nu are încă o sursă oficială citată.
 
 ### P21
 
@@ -1123,7 +1123,7 @@
 | PowerShell 4104 | eveniment Windows | Textul unui script PowerShell care a rulat pe stație. | PowerShell este folosit și de atacatori; anumite comenzi (descărcare, cod ascuns în Base64, dezactivarea antivirusului) merită verificate. | Apare doar dacă „Script Block Logging” este activ. |
 | Win32_UserAccount | interogare Windows (WMI) | Lista conturilor locale ale stației, cu starea lor (activ, dezactivat, parolă obligatorie, expirare). | Este lista reală a conturilor, chiar dacă unele sunt ascunse din ecranul de pornire. |  |
 | S-1-5-32-544 | identificator de securitate (SID) | Administrators: grupul administratorilor locali: control total. | SID-ul identifică sigur contul sau grupul, chiar dacă a fost redenumit. |  |
-| Win32_Group | interogare Windows (WMI) | Grupurile locale ale stației și membrii lor. | Arată cine are drepturi de administrator sau de acces la distanță. |  |
+| Win32_Group | interogare Windows (WMI) | Grupurile locale ale stației și membrii lor. | Arată cine are drepturi de administrator sau de acces de la distanță. |  |
 | S-1-5-32-555 | identificator de securitate (SID) | Remote Desktop Users: cine are voie să lucreze de la distanță. | SID-ul identifică sigur contul sau grupul, chiar dacă a fost redenumit. |  |
 | Enum\\USBSTOR | cheie de registru | Lista tuturor dispozitivelor de stocare USB conectate vreodată la stație, cu seria lor. | Arată ce stick-uri au fost folosite, chiar dacă jurnalele s-au pierdut. | Ștergerea acestei liste este o urmă de ascundere. |
 | FVE\\RDVDenyWriteAccess | valoare de registru | Politica BitLocker care interzice scrierea pe suporturi amovibile necriptate. | Datele pot ieși de pe stație doar pe suporturi criptate. | 1 = scrierea pe suporturi necriptate este blocată (de pe ele se poate doar citi). |

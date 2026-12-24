@@ -150,7 +150,7 @@ public static partial class Wp11Rules
                 SupportingEvidence = g.Take(10).Select(e => Ref(e, $"{e.EventId} {group}")).ToList(),
                 AlternativeExplanations = DomainGroupOfSid(sid) == "Domain Admins" && group.Equals("Administrators", StringComparison.OrdinalIgnoreCase)
                     ? ["La alăturarea stației în domeniu, Windows adaugă singur Domain Admins în grupul local Administrators; verificați dacă momentul coincide cu alăturarea.", "Administrare planificată."]
-                    : ["Administrare planificată (cont de serviciu, administrator nou, grup de acces la distanță).", "Subiectul evenimentului poate fi un administrator autorizat."],
+                    : ["Administrare planificată (cont de serviciu, administrator nou, grup de acces de la distanță).", "Subiectul evenimentului poate fi un administrator autorizat."],
             });
         }
 

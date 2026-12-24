@@ -572,7 +572,7 @@ public static class RuleContracts
             ["Prima apariție este prima din artefactele colectate, nu dovada că programul nu exista înainte; Amcache arată prezență, nu execuție.", "Dimensiunea arhivei se știe doar când o sursă o conține; fără ea arhiva se raportează cu dimensiune necunoscută.",
              "Legătura program → arhivă → mediu este temporală; numele de fișier egale nu dovedesc același conținut."],
             ["Hash-urile arhivei și ale fișierelor de pe suport, jurnalele programului, contul care a pornit programul (Prefetch nu îl conține)."],
-            ["Examinați constatările componente: cele despre suport și despre programele de acces la distanță.", "Verificați arhiva și conținutul ei dacă mai există."]),
+            ["Examinați constatările componente: cele despre suport și despre programele de acces de la distanță.", "Verificați arhiva și conținutul ei dacă mai există."]),
         // ---- P1 payload rules (research 2026-10-11 §4) ----
         R("MEDIA-LNK-PAYLOAD", W14, SemanticType.Presence, "Pe un suport amovibil se află o scurtătură care, în loc să deschidă un document, pornește un program de sistem (interpretor sau program care rulează cod din alt fișier) ori un program dintr-un folder ascuns al suportului.",
             ["Scurtătura arată ce ar porni, nu că a fost deschisă pe această stație.", "Ținta este decodată din fișierul .lnk fără a-l deschide; o scurtătură deteriorată nu poate fi decodată și nu apare.", "Un suport infectat pe altă stație arată la fel."],

@@ -25,7 +25,7 @@ public static class SourceNames
         ["SrumCollector"] = "consumul de rețea pe programe (SRUM)",
         ["AirGapFactsCollector"] = "rețelele, adaptoarele și dispozitivele stației",
         ["FirewallLogCollector"] = "jurnalul firewall-ului (pfirewall.log)",
-        ["RemoteToolLogs"] = "jurnalele programelor de acces la distanță",
+        ["RemoteToolLogs"] = "jurnalele programelor de acces de la distanță",
         ["UserHistoryCollector"] = "istoricul browserelor și al PowerShell, fișierul hosts",
         ["CapabilityHistoryCollector"] = "istoricul camerei, al microfonului și al locației",
         ["PhoneLinkCollector"] = "telefoanele legate prin „Legătura cu telefonul”",

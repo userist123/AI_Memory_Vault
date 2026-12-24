@@ -559,7 +559,7 @@ public sealed class UserArtifactsCollector : ICollector
             }
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
-        { o.Errors.Add("Jurnalele uneltelor de acces la distanță: lista profilurilor nu a putut fi citită (" + ErrorText.Of(ex).TrimEnd('.') + "); jurnalele din profiluri nu au fost colectate."); }
+        { o.Errors.Add("Jurnalele uneltelor de acces de la distanță: lista profilurilor nu a putut fi citită (" + ErrorText.Of(ex).TrimEnd('.') + "); jurnalele din profiluri nu au fost colectate."); }
         work.AddRange(_remoteToolFolders());
         // the transcripts come last: the remote-tool logs are taken first when the file count cap is reached
         if (includeTranscripts) { transcriptWork.InsertRange(0, TranscriptPolicyFolders(o)); work.AddRange(transcriptWork); }

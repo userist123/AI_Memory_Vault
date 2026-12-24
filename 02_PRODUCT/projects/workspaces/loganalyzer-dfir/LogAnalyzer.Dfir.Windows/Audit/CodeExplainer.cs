@@ -223,7 +223,7 @@ public static class CodeExplainer
         // the technical sources named in the check guides
         ["auditpol"] = E("auditpol", "comandă Windows", "Comanda Windows care arată ce categorii de activitate înregistrează stația în jurnalul Security.", "Este sursa oficială a politicii de audit efective.", "Necesită drepturi de administrator."),
         ["Win32_UserAccount"] = E("Win32_UserAccount", "interogare Windows (WMI)", "Lista conturilor locale ale stației, cu starea lor (activ, dezactivat, parolă obligatorie, expirare).", "Este lista reală a conturilor, chiar dacă unele sunt ascunse din ecranul de pornire.", ""),
-        ["Win32_Group"] = E("Win32_Group", "interogare Windows (WMI)", "Grupurile locale ale stației și membrii lor.", "Arată cine are drepturi de administrator sau de acces la distanță.", ""),
+        ["Win32_Group"] = E("Win32_Group", "interogare Windows (WMI)", "Grupurile locale ale stației și membrii lor.", "Arată cine are drepturi de administrator sau de acces de la distanță.", ""),
         ["NetUserModalsGet"] = E("NetUserModalsGet", "funcție Windows", "Citește politica de parole a stației (aceeași pe care o arată comanda „net accounts”).", "Arată regulile efective pentru parole și blocarea conturilor.", ""),
         ["MSFT_MpComputerStatus"] = E("MSFT_MpComputerStatus", "interogare Microsoft Defender", "Starea antivirusului Defender: pornit, protecție în timp real, data semnăturilor.", "Arată dacă stația este protejată acum.", "Dacă există alt antivirus, Defender poate apărea oprit; se verifică vizual."),
         ["MSFT_MpPreference"] = E("MSFT_MpPreference", "interogare Microsoft Defender", "Setările Defender, inclusiv excluderile.", "Excluderile sunt locuri pe care antivirusul nu le verifică.", ""),

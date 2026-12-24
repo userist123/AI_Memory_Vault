@@ -4,9 +4,9 @@ Aplicație Windows pentru controlul stațiilor și analiza probelor digitale. Ai
 
 ## 1. Ce este nou în 1.1.0
 
-- **De pe stație spre alte calculatoare:** la ce calculatoare s-a pornit o conexiune (Remote Desktop, unități de rețea, PuTTY) și ce s-a căutat în File Explorer, pe fiecare cont.
+- **Conexiuni spre alte calculatoare:** la ce calculatoare s-a pornit o conexiune (Remote Desktop, unități de rețea, PuTTY) și ce s-a căutat în File Explorer, pe fiecare cont.
 - **Istoricul unui stick,** mai complet: litera, eticheta, cât a stat montat, cum a fost eliberat și cum s-a schimbat spațiul liber (numai pentru suporturi NTFS).
-- **Drivere și unelte cunoscute:** driverele sunt comparate, după amprentă, cu o listă publică de drivere vulnerabile sau folosite de atacatori, iar programele, după numele fișierului, cu o parte dintr-o listă publică de unelte de acces de la distanță. Listele sunt în program; nu este nevoie de internet.
+- **Drivere și unelte cunoscute:** driverele sunt comparate, după amprentă, cu o listă publică de drivere vulnerabile, rău intenționate sau legitime, dar folosite și de atacatori, iar programele, după numele fișierului, cu o parte dintr-o listă publică de unelte de acces de la distanță. Listele sunt în program; nu este nevoie de internet.
 - **Două tabele cu numărători,** cu export CSV: câte înregistrări de autentificare, reușite și eșuate, are fiecare cont, de unde și cum; câte evenimente din fiecare fel are fiecare jurnal Windows.
 - **Urme noi în cronologie:** ce a citit și a scris pe disc fiecare program, ecranele legate la stație, istoricul camerei și al microfonului pe aproximativ 30 de zile (Windows 11), telefoanele legate prin „Legătura cu telefonul”, programele folosite de pe bara de activități.
 - **„Ce s-a șters și de cine?”** ține seama și de numărătoarea ștergerilor făcută de Windows și de urma uneltei SDelete.
