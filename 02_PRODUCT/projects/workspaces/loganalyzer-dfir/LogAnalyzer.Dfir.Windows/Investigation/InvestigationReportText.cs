@@ -75,8 +75,11 @@ public static class InvestigationReportText
         // the last run is the one whose results the case holds
         var made = r.Run?.ApplicationVersion ?? LogAnalyzer.Dfir.Case.AnalysisRuns.List(r.Case).LastOrDefault()?.ApplicationVersion ?? "";
         if (made.Length == 0 || made == Now) return "";
+        // a text from the folder of the case: short, on one line, and nothing is concluded from one that is no version
+        made = LogAnalyzer.Dfir.FileSystem.MftParser.SafeText(made.Length > 40 ? made[..40] + "…" : made);
         var by = $"Analiza a fost făcută cu LogAnalyzer {made}, iar raportul este scris cu ";
-        return Version.TryParse(made, out var older) && older > Version.Parse(Now) ? by + $"o versiune mai veche, LogAnalyzer {Now}."
+        return !Version.TryParse(made.Split('-', '+')[0], out var version) ? by + $"LogAnalyzer {Now}."
+            : version > Version.Parse(Now) ? by + $"o versiune mai veche, LogAnalyzer {Now}."
             : by + $"LogAnalyzer {Now}. Ce caută în plus în probe versiunea {Now} nu a fost încă căutat: apare numai după „Reanalizează cazul deschis”.";
     }
 

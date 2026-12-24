@@ -27,7 +27,7 @@ public sealed class AnalysisVersionLineTests : IDisposable
     /// <summary>A case analysed by this version, then recorded as analysed by <paramref name="version"/> (the last run is the one whose results the case holds), and opened again.</summary>
     private InvestigationResult Opened(string? version)
     {
-        var ws = CaseWorkspace.Create(Path.Combine(_dir, "caz-" + (version ?? "acum")), new CaseInfo
+        var ws = CaseWorkspace.Create(Path.Combine(_dir, "caz"), new CaseInfo
         {
             CaseId = "CAZ-VERSIUNE", Name = "Verificare", Host = "LAB-WS02", User = "", Investigator = "", Timezone = "GTB Standard Time", CreatedAtUtc = new DateTimeOffset(2026, 11, 12, 8, 0, 0, TimeSpan.Zero), Scope = TestScopes.Valid(),
         });
@@ -57,6 +57,7 @@ public sealed class AnalysisVersionLineTests : IDisposable
     [Theory]
     [InlineData("1.0.0", "Analiza a fost făcută cu LogAnalyzer 1.0.0, iar raportul este scris cu LogAnalyzer " + Now + ". Ce caută în plus în probe versiunea " + Now + " nu a fost încă căutat: apare numai după „Reanalizează cazul deschis”.")]
     [InlineData("99.0.0", "Analiza a fost făcută cu LogAnalyzer 99.0.0, iar raportul este scris cu o versiune mai veche, LogAnalyzer " + Now + ".")]
+    [InlineData("x\n\u202Ey", "Analiza a fost făcută cu LogAnalyzer x\\u000A\\u202Ey, iar raportul este scris cu LogAnalyzer " + Now + ".")]
     public void The_report_of_a_case_analysed_by_another_version_says_which(string version, string line)
     {
         var r = Opened(version);

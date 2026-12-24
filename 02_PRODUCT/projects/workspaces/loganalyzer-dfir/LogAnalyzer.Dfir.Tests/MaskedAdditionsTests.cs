@@ -279,6 +279,21 @@ public sealed class MaskedAdditionsTests(ITestOutputHelper output) : IDisposable
     [InlineData("Ecranul „DELL” (producător DEL, cod de produs 41A4, seria „N/A”, fabricat în 2019), notat de Windows", "Ecranul „DELL” (producător DEL, cod de produs 41A4, seria „N/A”, fabricat în 2019), notat de Windows")]
     [InlineData("USB Acme (T5) USB Device (QWERTASDFG): prima instalare; comparați seria QWERTASDFG, nu seria volumului", "USB Acme (T5) USB Device (Serial-1): prima instalare; comparați seria Serial-1, nu seria volumului")]
     [InlineData("Volum NTFS montat: volumul E:, pe discul „Acme Stick”, seria QWERTASDFG, legătura USB", "Volum NTFS montat: volumul E:, pe discul „Acme Stick”, seria Serial-1, legătura USB")]
+    // the commands of the manual checks, and the lines of evidence with a quote after the place
+    [InlineData(@"reg query ""HKCU\Network\Concediu Elena"" /v RemotePath", @"reg query ""HKCU\Network\[ascuns]"" /v RemotePath")]
+    [InlineData(@"reg query ""HKCU\Network\Z"" /v RemotePath", @"reg query ""HKCU\Network\Z"" /v RemotePath")]
+    [InlineData(@"if ($?) { reg query ""HKLM\LA_VERIFY\Software\SimonTatham\PuTTY\SshHostKeys"" /v ""rsa2@22:parola Elenei""; reg unload HKLM\LA_VERIFY }",
+        @"if ($?) { reg query ""HKLM\LA_VERIFY\Software\SimonTatham\PuTTY\SshHostKeys"" /v ""rsa2@22:[ascuns]""; reg unload HKLM\LA_VERIFY }")]
+    [InlineData(@"reg query ""HKCU\Software\SimonTatham\PuTTY\SshHostKeys"" /v ""rsa2@22:srv01""", @"reg query ""HKCU\Software\SimonTatham\PuTTY\SshHostKeys"" /v ""rsa2@22:srv01""")]
+    [InlineData(@"reg query ""HKCU\Software\SimonTatham\PuTTY\Sessions\laptop%20Elena"" /v HostName", @"reg query ""HKCU\Software\SimonTatham\PuTTY\Sessions\[ascuns]"" /v HostName")]
+    [InlineData(@"reg query ""HKCU\Software\Microsoft\Terminal Server Client\Servers\Elena Barbulescu"" /v UsernameHint", @"reg query ""HKCU\Software\Microsoft\Terminal Server Client\Servers\[ascuns]"" /v UsernameHint")]
+    [InlineData(@"reg query ""HKCU\Software\Microsoft\Terminal Server Client\Servers\srv01"" /v UsernameHint", @"reg query ""HKCU\Software\Microsoft\Terminal Server Client\Servers\srv01"" /v UsernameHint")]
+    [InlineData(@"reg query ""HKLM\" + Key + @"WE_Q__CHIRIAC ELENA_3565214542"" /v LastTestedTime", @"reg query ""HKLM\" + Key + @"[ascuns]"" /v LastTestedTime")]
+    [InlineData(@"  EV-000001 · NTUSER\Software\SimonTatham\PuTTY\SshHostKeys\rsa2@22:srv01 · Citat: „Tool=PuTTY”", @"  EV-000001 · NTUSER\Software\SimonTatham\PuTTY\SshHostKeys\rsa2@22:srv01 · Citat: „Tool=PuTTY”")]
+    [InlineData(@"  EV-000001 · NTUSER\Software\SimonTatham\PuTTY\SshHostKeys\rsa2@22:parola Elenei · Citat: „Tool=PuTTY”", @"  EV-000001 · NTUSER\Software\SimonTatham\PuTTY\SshHostKeys\rsa2@22:[ascuns] · Citat: „Tool=PuTTY”")]
+    [InlineData(@"  EV-000001 · NTUSER\Software\SimonTatham\PuTTY\Sessions\laptop%20Elena · Citat: „Tool=PuTTY”", @"  EV-000001 · NTUSER\Software\SimonTatham\PuTTY\Sessions\[ascuns] · Citat: „Tool=PuTTY”")]
+    [InlineData("  EV-000001 · " + Key + "WE_Q__CHIRIAC ELENA_3565214542 · Citat: „DriveLetter=E_77”", "  EV-000001 · " + Key + "[ascuns] · Citat: „DriveLetter=E_77”")]
+    [InlineData("  EV-000001 · " + Key + "CHIRIAC ELENA · Valoare potrivită: „x#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}y”", "  EV-000001 · " + Key + "[ascuns] · Valoare potrivită: „x#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}y”")]
     public void Only_the_typed_text_and_the_serial_are_hidden_in_a_sentence(string text, string expected)
     {
         var masker = new PiiMasker();
@@ -300,7 +315,7 @@ public sealed class MaskedAdditionsTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void The_notice_names_what_stays_readable()
     {
-        foreach (var words in new[] { "numele programelor și ale aplicațiilor", "modelul unui dispozitiv sau al unui ecran" }) Assert.Contains(words, RedactionPolicy.NotSeen);
+        foreach (var words in new[] { "numele programelor și ale aplicațiilor", "modelul unui dispozitiv sau al unui ecran", "unui telefon sau unui dispozitiv Bluetooth" }) Assert.Contains(words, RedactionPolicy.NotSeen);
         foreach (var words in new[] { "etichetele volumelor", "numele partajărilor", "sesiunilor salvate", PiiMasker.TypedHidden }) Assert.Contains(words, RedactionPolicy.NotSeen);
     }
 }
