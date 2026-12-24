@@ -219,7 +219,7 @@ public static partial class Wp14Rules
     /// <summary>The same, in words that follow a colon; empty when nothing speaks against the letter.</summary>
     internal static string LetterWhy(Observed m, string letter, DateTimeOffset at) => m.Letters.Doubt(m, letter, at) switch
     {
-        LetterDoubt.Released => "jurnalul volumelor NTFS arată că suportul conectat înainte fusese deja eliberat",
+        LetterDoubt.Released => "jurnalul volumelor NTFS arată că eliberarea suportului conectat înainte începuse deja",
         LetterDoubt.OtherLetter => "jurnalul volumelor NTFS arată altă literă pentru suportul conectat înainte",
         LetterDoubt.OtherVolume => $"jurnalul volumelor NTFS arată litera {letter}: la alt volum",
         LetterDoubt.OtherMedium => $"litera {letter}: putea fi atunci a altui suport",
@@ -282,7 +282,8 @@ public static partial class Wp14Rules
                 if (!summary && r.Stay.Length > 0) disk = disks[(host, r.Stay)];
                 var what = disk.Row.What;
                 var key = (host, r.Stay.Length > 0 ? r.Stay : $"{r.Serial}|{r.Model}|{r.Bus}", r.Letter);
-                if (!holds.TryGetValue(key, out var h) || r.Stay.Length == 0 && (mount || h.Released is not null))
+                // a mount later than its own end was written with a wrong clock: a hold of its own, which does not keep the letter from one to the other
+                if (!holds.TryGetValue(key, out var h) || mount && h.Released is not null || r.Stay.Length == 0 && (mount || h.Released is not null))
                 {
                     // a disk image is mounted without a letter and gets it a moment later, which no record says
                     bool given = !disk.Told && what.Id == NtfsVolumeLog.Mounted && T(disk.Row.Event) < at;
@@ -292,8 +293,7 @@ public static partial class Wp14Rules
                     if (h.Medium is { } m) (_own.TryGetValue(m, out var own) ? own : _own[m] = []).Add(h);
                 }
                 h.Last = at;
-                if (mount) h.Released = null;                       // the clock was set back between the end and the mount
-                else if (!summary) h.Released = at;
+                if (!mount && !summary) h.Released = at;
                 else if (at > h.Released + OneArrival) h.Released = null;   // still counted long after the dismount began: it did not end
             }
             foreach (var own in _own.Values) own.Sort((a, b) => a.First.CompareTo(b.First));
@@ -307,13 +307,32 @@ public static partial class Wp14Rules
             }
         }
 
+        /// <summary>
+        /// True when the log shows the letter on this medium since it came, and not its release by then. It is no answer to who else had the letter: that is asked of <see cref="Doubt"/>.
+        /// </summary>
+        public bool Shows(Observed m, string letter, DateTimeOffset at)
+        {
+            if (letter.Length == 0 || !_own.TryGetValue(m, out var own)) return false;
+            letter = char.ToUpperInvariant(letter[0]) + ":";
+            var (_, _, near) = Came(m, at);
+            for (int i = UpTo(own, at), n = 0; i >= 0 && n < MaxBack; i--, n++)
+                if (own[i].Letter == letter && !(own[i].Released <= at) && own[i].Last >= near) return true;
+            return false;
+        }
+
+        /// <summary>The arrivals of a medium, its last one by then, and the hour from which a record is of that arrival.</summary>
+        private (List<DateTimeOffset> Arrivals, DateTimeOffset Came, DateTimeOffset Near) Came(Observed m, DateTimeOffset at)
+        {
+            if (!_arrivals.TryGetValue(m, out var arrivals)) _arrivals[m] = arrivals = ConnectionTimes(m);
+            var came = arrivals.LastOrDefault(t => t <= at);
+            return (arrivals, came, came == default ? came : came - OneArrival);
+        }
+
         /// <param name="letter">„E” or „E:”; empty when the place names no letter, so that only the release of the medium can be seen.</param>
         public LetterDoubt Doubt(Observed m, string letter, DateTimeOffset at)
         {
             letter = letter.Length > 0 ? char.ToUpperInvariant(letter[0]) + ":" : "";
-            if (!_arrivals.TryGetValue(m, out var arrivals)) _arrivals[m] = arrivals = ConnectionTimes(m);
-            var came = arrivals.LastOrDefault(t => t <= at);
-            var near = came == default ? came : came - OneArrival;
+            var (arrivals, came, near) = Came(m, at);
 
             // what the log shows of the medium itself: with this letter for the last time, released with it, and with another letter since it came
             DateTimeOffset seen = default, freed = default, other = default;

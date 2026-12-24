@@ -198,6 +198,10 @@ public sealed class KnownDriversTests(ITestOutputHelper output) : IDisposable
         Assert.Equal($"Windows a încărcat driverul „{name}”, care are amprenta unuia legitim, folosit și de atacatori ({does}; lista LOLDrivers din 18 decembrie 2026)", f.PlainWhat);
         Assert.Contains("Descrierea din listă arată însă un driver legitim, al unui program care " + does, f.Description);
         Assert.Contains("Contează cine l-a pus pe stație și cu ce program.", f.Description);
+        // what records the keys and the screen is never told as nothing (review R37-2)
+        bool watches = does.StartsWith("înregistrează tastele", StringComparison.Ordinal);
+        Assert.Equal(!watches, f.Description.Contains("nu arată singur nimic rău"));
+        Assert.Equal(watches, f.Description.Contains("care poate înregistra parole și texte din documente") && f.Description.Contains("Dacă nu a fost aprobat în scris, anunțați imediat structura de securitate."));
         foreach (var text in new List<string>([f.Title, f.PlainWhat, f.Description, .. f.AlternativeExplanations]))
         {
             Assert.DoesNotContain("cu o greșeală", text);
@@ -265,7 +269,7 @@ public sealed class KnownDriversTests(ITestOutputHelper output) : IDisposable
         var rule = RuleContracts.All.Single(c => c.RuleId == "DRIVER-KNOWN-MALICIOUS");
         foreach (var action in new[] { rule.NextSteps[0], OwnerActions.ForRule("DRIVER-KNOWN-MALICIOUS")! })
         {
-            Assert.StartsWith("Nu ștergeți și nu dezinstalați nimic până când un specialist nu a păstrat o copie a fișierului și cazul", action);
+            Assert.StartsWith("Nu ștergeți și nu dezinstalați nimic până când un specialist nu a păstrat o copie a fișierului și a cazului", action);
             Assert.DoesNotMatch("(?<!nu )(?<!Nu )dezinstalați", action);
         }
         var bad = Assert.Single(Evaluate([Loaded(@"C:\a\x.sys", "SHA256=" + B2)]).Findings);

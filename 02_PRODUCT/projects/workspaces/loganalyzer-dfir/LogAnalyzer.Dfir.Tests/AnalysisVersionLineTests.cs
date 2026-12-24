@@ -55,7 +55,7 @@ public sealed class AnalysisVersionLineTests : IDisposable
     private static string[] About(string text) => text.Split('\n').Select(l => l.Trim()).Where(l => l.Contains("Analiza a fost făcută cu LogAnalyzer", StringComparison.Ordinal)).ToArray();
 
     [Theory]
-    [InlineData("1.0.0", "Analiza a fost făcută cu LogAnalyzer 1.0.0, iar raportul este scris cu LogAnalyzer " + Now + ". Ce caută în plus în probe versiunea " + Now + " nu a fost încă căutat: apare numai după „Reanalizează cazul deschis”.")]
+    [InlineData("1.0.0", "Analiza a fost făcută cu LogAnalyzer 1.0.0, iar raportul este scris cu LogAnalyzer " + Now + ". Ce caută în plus versiunea " + Now + " nu a fost încă căutat în probele acestui caz. Este nevoie de „Reanalizează cazul deschis”, iar pentru unele urme și de o colectare nouă.")]
     [InlineData("99.0.0", "Analiza a fost făcută cu LogAnalyzer 99.0.0, iar raportul este scris cu o versiune mai veche, LogAnalyzer " + Now + ".")]
     [InlineData("x\n\u202Ey", "Analiza a fost făcută cu LogAnalyzer x\\u000A\\u202Ey, iar raportul este scris cu LogAnalyzer " + Now + ".")]
     public void The_report_of_a_case_analysed_by_another_version_says_which(string version, string line)

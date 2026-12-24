@@ -849,7 +849,8 @@ public sealed class InvestigationPipeline
         r.FactsRemovableLetters.AddRange(airGapFacts?.RemovableLetters ?? []);
         Optional(r, ws, "Suporturi de stocare amovibile", "Constatările despre suporturile amovibile și izolarea stației lipsesc", () =>
         {
-            var wp14 = Wp14Analysis.Run(ws, r.Timeline, () => $"F-{++wp14No:D4}", mediaRegister, usersRegister, procedureProfile, systemZone, facts: airGapFacts);
+            var wp14 = Wp14Analysis.Run(ws, r.Timeline, () => $"F-{++wp14No:D4}", mediaRegister, usersRegister, procedureProfile, systemZone, facts: airGapFacts,
+                srumLeftOut: string.Join("; ", r.Gaps.Where(g => g.Artifact == SrumNetworkParser.UndatedArtifact).Select(g => g.Reason).Distinct()));
             found.AddRange(wp14.Findings);
             r.MediaRegisterSha256 = wp14.MediaSha256; r.UsersRegisterSha256 = wp14.UsersSha256; r.RegisterLine = wp14.Line;
         });

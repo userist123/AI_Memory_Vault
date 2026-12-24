@@ -129,8 +129,8 @@ def test_a_correction_that_no_longer_fits_the_list_stops_the_generator(tmp_path,
 # ---------------------------------------------------------------- the names of remote-access tools
 
 REMOTE = runpy.run_path(str(ROOT / "eng/data/New-RemoteAccessNames.py"))
-CHOSEN, ATTACKS = {k: v.split() for k, v in REMOTE["CHOSEN"].items()}, REMOTE["ATTACKS"]
-TABLES = {entry: f"Tabletool{n:02}" for n, entry in enumerate(sorted(CHOSEN.keys() | ATTACKS.keys()))}
+CHOSEN, ATTACKS, UNSAID = {k: v.split() for k, v in REMOTE["CHOSEN"].items()}, REMOTE["ATTACKS"], REMOTE["UNSAID"]
+TABLES = {entry: f"Tabletool{n:02}" for n, entry in enumerate(sorted(CHOSEN.keys() | ATTACKS.keys() | UNSAID.keys()))}
 
 
 def tool(folder, file, name, files=(), paths=(), description=""):
@@ -141,10 +141,10 @@ def tool(folder, file, name, files=(), paths=(), description=""):
 
 
 def tables(folder):
-    """The entries of the tables CHOSEN and ATTACKS as the generator expects them, under names made up here: without them it stops."""
+    """The entries of the tables CHOSEN, ATTACKS and UNSAID as the generator expects them, under names made up here: without them it stops."""
     for entry, name in TABLES.items():
         if not (folder / entry).exists():
-            tool(folder, entry, name, [name + ".exe"], CHOSEN.get(entry, ()), ATTACKS.get(entry, ""))
+            tool(folder, entry, name, [name + ".exe"], CHOSEN.get(entry, ()), ATTACKS.get(entry, UNSAID.get(entry, "")))
 
 
 def names(tmp_path, folder):
@@ -173,10 +173,11 @@ def test_the_names_chosen_by_a_person_are_kept_and_the_tools_known_from_attacks_
     assert data["tools"]["RAdmin"] == ["rserver3.exe"] and data["tools"]["NoMachine"] == ["nxservice.exe", "nxservice32.exe", "nxservice64.exe"]
     for entry, files in CHOSEN.items():
         assert set(files) <= set(data["tools"][{"radmin.yaml": "RAdmin", "nomachine.yaml": "NoMachine"}.get(entry, TABLES[entry])]), entry
-    assert data["knownFromAttacks"] == sorted(TABLES[e] for e in ATTACKS)
+    assert data["knownFromAttacks"] == sorted(TABLES[e] for e in ATTACKS) and data["knownFromAttacksNotInList"] == sorted(TABLES[e] for e in UNSAID) and not ATTACKS.keys() & UNSAID.keys()
     # the list of the program is made with these tables, not with older ones
     shipped = json.loads((ROOT / "LogAnalyzer.Dfir.Core/Analysis/Data/remote_access_names.json").read_text(encoding="utf-8"))
     assert {f for files in CHOSEN.values() for f in files} <= {f for files in shipped["tools"].values() for f in files} and len(shipped["knownFromAttacks"]) == len(ATTACKS)
+    assert shipped["knownFromAttacksNotInList"] == ["Remcos", "Sorillus"]
 
 
 @pytest.mark.parametrize("entry, files, description, said", [
@@ -185,6 +186,7 @@ def test_the_names_chosen_by_a_person_are_kept_and_the_tools_known_from_attacks_
     ("radmin.yaml", ["*.exe", "C:\\Windows\\*", "r*.exe"], "", "rserver3.exe"),   # a wildcard that would fit any program is not the name
     ("trustconnect.yaml", ["docconnect.agent.exe", "trustconnectagent.exe"], "A product of remote support.", "ATTACKS"),
     ("light_rmm_agent.yaml", ["agent.exe"], ATTACKS["light_rmm_agent.yaml"], "ATTACKS"),   # no file of it is recognised any more: the mark would be lost
+    ("sorillus.yaml", ["sorillus launcher.exe"], "A trojan.", "UNSAID"),                    # the entry says it now: the sentence „the list does not say it” would be false
 ])
 def test_a_table_of_names_that_no_longer_fits_the_list_stops_the_generator(tmp_path, entry, files, description, said):
     folder = tmp_path / "yaml"

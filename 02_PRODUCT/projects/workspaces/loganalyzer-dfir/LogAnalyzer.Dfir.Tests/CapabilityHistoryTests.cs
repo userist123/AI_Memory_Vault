@@ -243,6 +243,8 @@ public sealed class CapabilityHistoryTests : IDisposable
     [InlineData("conținutul primului cadru", 1)]
     [InlineData("conținutul ultimului cadru", 3)]     // what is before it is applied
     [InlineData("ultimul cadru tăiat", 3)]
+    [InlineData("zerouri după ultimul cadru", 4)]
+    [InlineData("zerouri în locul ultimului cadru", 3)]
     public void A_damaged_wal_is_said(string what, int rows)
     {
         var pair = Pair(Schema() + Use(Ft(T0), Ft(T0)), string.Concat(Enumerable.Range(1, 3).Select(i => Use(Ft(T0.AddDays(i)), Ft(T0.AddDays(i))))));
@@ -259,13 +261,15 @@ public sealed class CapabilityHistoryTests : IDisposable
             case "sarea primului cadru": wal[32 + 9] ^= 1; break;
             case "conținutul primului cadru": wal[32 + 24 + 100] ^= 1; break;
             case "conținutul ultimului cadru": wal[^100] ^= 1; break;
+            case "zerouri după ultimul cadru": wal = [.. wal, .. new byte[2 * Frame]]; break;   // whole frames that were never written, as after a power cut
+            case "zerouri în locul ultimului cadru": wal.AsSpan(wal.Length - Frame).Clear(); break;
             default: wal = wal[..^100]; break;
         }
         File.WriteAllBytes(pair + "-wal", wal);
         var (read, r) = Parse(pair);
         Assert.Equal((rows, EvidenceStatus.Partial), (read.Count, r.Status));
         var gap = Assert.Single(r.Gaps, g => g.Artifact == Name + "-wal");
-        Assert.Contains("deteriorat", gap.Reason);
+        Assert.Contains(rows > 1 ? "date care nu se leagă de cele dinainte: resturile unei scrieri abandonate, o copie făcută în timpul scrierii sau o deteriorare; bazei i s-a aplicat numai partea dinainte" : "deteriorat", gap.Reason);
         Assert.Contains("Ultimele înregistrări", gap.Impact);
         Assert.Equal(wal, File.ReadAllBytes(pair + "-wal"));                            // the evidence stays as it was
     }

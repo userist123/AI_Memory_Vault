@@ -250,6 +250,9 @@ public sealed class WindowsDeletionCountsTests : IDisposable
         Assert.DoesNotContain("numărat", Said(@"""D:\Arhiva 2026\oferta.pdf""", desk));
         Assert.DoesNotContain("numărat", Said(@"""D:\Arhiva 2026\oferta.pdf""", Ten(60, "9", "cmd.exe", "9")));
         Assert.DoesNotContain("numărat", Said(@"""\\srv01\date\oferta.pdf""", desk));                                   // the server counts what is deleted on it
+        Assert.DoesNotContain("numărat", Said(@"""D:\Arhiva 2026\oferta, final.pdf""", desk));                            // the name has a comma in it (R36-2)
+        Assert.DoesNotContain("numărat", Said(@"""\\srv01\date\oferta, final.pdf""", desk));
+        Assert.Contains("de pe unitatea C:", Said(@"""C:\Acte\oferta, final.pdf""", desk));
         Assert.DoesNotContain("numărat", Said(@"""C:\Acte\oferta.pdf""", Eleven(60, "9", "cmd.exe", desktop: "9", volume: "E:")));
         Assert.Contains("numărătoarea este despre Desktop de pe unitatea C: și nu spune ce fișiere (EV-1).", Said(@"""C:\Acte\oferta.pdf""", desk));
         Assert.Contains("numărătoarea este despre Desktop de pe unitatea C: și nu spune ce fișiere (EV-1).", Said("oferta.pdf", desk));   // the text does not say the disk
@@ -275,6 +278,12 @@ public sealed class WindowsDeletionCountsTests : IDisposable
         var two = All(Eleven(60, "500", "a.exe,b.exe", desktop: "300,200", logged: "3"));
         Assert.Contains("500 de fișiere au fost șterse din Desktop; înregistrarea spune programul numai pentru 3 dintre ele (scris astfel: „a.exe, b.exe”), iar pentru celelalte 497 nu îl spune.", two);
         Assert.DoesNotContain("verificați ce program", two);
+        // however the ten files that are over are divided, most of them are of one program (R36-3)
+        var most = All(Eleven(60, "500", "sterge.exe,b.exe", desktop: "480,20", logged: "490"));
+        Assert.Contains("înregistrarea spune programul numai pentru 490 dintre ele (scris astfel: „sterge.exe, b.exe”)", most);
+        Assert.Contains("Programul „sterge.exe” a șters astfel cel puțin 470 de fișiere din folderele utilizatorului: verificați ce program este și cine l-a pornit.", most);
+        Assert.DoesNotContain("verificați ce program", All(Eleven(60, "500", "explorer.exe,b.exe", desktop: "480,20", logged: "490")));
+        Assert.DoesNotContain("verificați ce program", All(Eleven(60, "300", "sterge.exe,b.exe", desktop: "150,150", logged: "240")));   // 90 of each
         Assert.Contains("numai pentru 3 dintre ele (scris astfel: „a.exe,b.exe”)", All(Eleven(60, "500", "a.exe,b.exe", desktop: "500", documents: "0,0", logged: "3")));   // lists of two lengths
         Assert.Contains("de 2 programe: „a.exe” (3) și „b.exe” (1); pentru 6 fișiere programul nu este scris", All(Eleven(60, "10", "a.exe,b.exe", desktop: "3,1", logged: "4")));
 
@@ -474,15 +483,16 @@ public sealed class WindowsDeletionCountsTests : IDisposable
     [Fact]
     public void A_reopened_case_says_the_same()
     {
-        TimelineEvent[] live = [Eleven(60, "150", "sterge.exe", desktop: "150"), Ten(120, "30", "svchost.exe", "20"), Eleven(200, "3", "x", desktop: "9")];
+        TimelineEvent[] live = [Eleven(60, "150", "sterge.exe", desktop: "150"), Ten(120, "30", "svchost.exe", "20"), Eleven(200, "3", "x", desktop: "9"), Eleven(260, "500", "sterge.exe,b.exe", desktop: "480,20", logged: "490")];
         var path = Path.Combine(_dir, "deletions.json");
         SavedDeletions.From(Deletions.Of(live), live, _ => null)!.Write(path);
         var bare = live.Select(e => new TimelineEvent { Time = e.Time, Source = e.Source, EvidenceId = e.EvidenceId, EventId = e.EventId, Locator = e.Locator, Summary = e.Summary }).ToList();
         var said = All(live);
         Assert.Contains("„sterge.exe”", said);
+        Assert.Contains("cel puțin 470 de fișiere", said);
         Assert.Equal(said, string.Join("\n", DeletionsText.Lines(SavedDeletions.ReadFile(path)!.Over(bare)!, [], TimeZoneInfo.Utc)));
         Assert.Null(SavedDeletions.ReadFile(path)!.Over([.. bare.AsEnumerable().Reverse()]));   // never over another timeline
-        Assert.Contains("Cazul păstrează 3 înregistrări", string.Join("\n", DeletionsText.Lines(Deletions.Of(bare), [], TimeZoneInfo.Utc)));
+        Assert.Contains("Cazul păstrează 4 înregistrări", string.Join("\n", DeletionsText.Lines(Deletions.Of(bare), [], TimeZoneInfo.Utc)));
 
         var json = File.ReadAllText(path);
         foreach (var (from, to) in new[] { ("\"total\": 150", "\"total\": -150"), ("\"name\": \"sterge.exe\"", "\"name\": null"), ("\"counted_unusable\": 1", "\"counted_unusable\": -1"), ("\"countedUnusable\": 1", "\"countedUnusable\": -1") })

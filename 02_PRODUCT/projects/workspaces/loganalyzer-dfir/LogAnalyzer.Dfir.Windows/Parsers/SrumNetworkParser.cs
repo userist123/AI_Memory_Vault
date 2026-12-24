@@ -26,7 +26,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
             "Application Resource Usage intră în cronologie adunată: un rând pentru fiecare program, cont și zi (UTC), cu numărul de ore; o oră este socotită în ziua în care a început; nu spune ce fișiere au fost citite sau scrise și nici când a pornit programul.",
             "Prim-planul și fundalul sunt împărțirea făcută de Windows și nu arată singure că o persoană a folosit programul; pe unele servere (2019, 2022) contoarele de octeți sunt toate 0.",
             "Ora unui rând este sfârșitul intervalului de agregare (aproximativ 1 h), nu momentul transferului.",
-            $"Un rând cu o dată imposibilă (dinaintea anului {SrumDates.MinYear}, când SRUM nu exista, sau de după colectare) nu este folosit; raportul spune câte sunt și ce date au.",
+            $"Un rând cu o dată imposibilă (dinaintea anului {SrumDates.MinYear}, când SRUM nu exista, sau cu peste o zi după colectare și după analiză) nu este folosit; raportul spune câte sunt și ce date au.",
             "O bază „murdară” fără jurnalele ESE poate pierde ultimele înregistrări.",
             "O bază fără tabela Network Data Usage (de exemplu cea de pe Windows Server 2025) este raportată ca lacună cu motiv, nu ca eșec.",
         ],
@@ -58,7 +58,7 @@ public sealed class SrumNetworkParser : EvidenceParserBase
     /// <summary>
     /// As <see cref="ReadAll"/>, plus <c>NetworkError</c>: "" when the Network Data Usage table was read, else why it is absent
     /// (JET -1305, the table does not exist in this database: lab 2026-11-16, a Windows Server 2025 SRUDB.dat has no such table).
-    /// Any other error opening it still fails the read. <c>Dates</c>: the rows of the two network tables whose date cannot be true for a file collected at <paramref name="collectedUtc"/>; they are not
+    /// Any other error opening it still fails the read. <c>Dates</c>: the rows of the two network tables whose date cannot be true for a file collected at <paramref name="collectedUtc"/> and read now; they are not
     /// among the rows returned. The database is evidence that anyone could have written: such a row is left out and counted, it does not lose the rest of the table.
     /// </summary>
     internal static (List<SrumNetRow> Network, List<SrumConnRow> Connectivity, string ConnectivityError, string NetworkError, SrumDates Dates) ReadAllWithTables(string srudbPath, CancellationToken ct = default, SrumResourceUse? resources = null, DateTimeOffset collectedUtc = default)
@@ -90,10 +90,13 @@ public sealed class SrumNetworkParser : EvidenceParserBase
     internal static DateTime? StartOf(long fileTime, SrumDates dates) =>
         fileTime > 0 && fileTime < DateTime.MaxValue.ToFileTimeUtc() && DateTime.FromFileTimeUtc(fileTime) is var start && dates.CanBe(start) ? start : null;
 
+    /// <summary>The gap of <see cref="UndatedGap"/>, by which the rules learn that rows were left out (<see cref="LogAnalyzer.Dfir.Analysis.Wp14Input.SrumLeftOut"/>).</summary>
+    internal const string UndatedArtifact = "SRUM (date imposibile)";
+
     /// <summary>What is said when rows of the network tables were left out for their date: how many and with what kind of date. Null when none was.</summary>
-    internal static EvidenceGap? UndatedGap(SrumDates dates) => dates.Refused == 0 ? null : new("SRUM (date imposibile)", EvidenceStatus.Partial,
+    internal static EvidenceGap? UndatedGap(SrumDates dates) => dates.Refused == 0 ? null : new(UndatedArtifact, EvidenceStatus.Partial,
         $"{LogAnalyzer.Dfir.Language.RoText.Count(dates.Refused, "rând", "rânduri")} din tabelele de rețea {(dates.Refused == 1 ? "are o dată imposibilă și nu a fost folosit" : "au o dată imposibilă și nu au fost folosite")}: {dates.Kinds}",
-        "Volumul de date trimis sau primit și durata conectărilor pot fi mai mari decât arată aplicația; dacă ceasul stației a fost greșit, rândurile pot arăta trafic real, dar din altă zi",
+        "Volumul de date trimis sau primit și durata conectărilor pot fi mai mari decât arată aplicația; dacă ceasul stației a fost greșit, rândurile pot arăta trafic real, dar din altă zi; dacă era dat înapoi la colectare, datele lor pot fi cele bune",
         "fișierul SRUDB.dat din caz, citit cu alt instrument, sau o altă copie SRUDB.dat a aceleiași stații", "Posibil");
 
     /// <summary>True only for "the table does not exist" (JET_errObjectNotFound, -1305), as <see cref="EseReadOnlyDatabase.OpenTable"/> words it.</summary>

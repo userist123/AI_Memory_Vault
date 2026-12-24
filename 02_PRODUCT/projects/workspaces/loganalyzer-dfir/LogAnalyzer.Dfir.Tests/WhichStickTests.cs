@@ -127,6 +127,30 @@ public class WhichStickTests
         Assert.DoesNotContain(A, Told(Exit(null, [.. sticks, On("LAB-A", NtfsLab.Dismount(A, 30)), On("LAB-A", Copy(90))])));
     }
 
+    /// <summary>Two sticks that take turns: the registry keeps the letter for the one that came last, days after the act, and the volume log shows it on the one that was there (review R33-1).</summary>
+    [Fact]
+    public void The_stick_that_the_volume_log_shows_with_the_letter_is_named_although_another_one_got_it_later()
+    {
+        const string named = "(SN DEMO0001)";
+        const double Days = 24 * 60;
+        // B before and after, with the letter E: in the registry; A only on the day of the act
+        TimelineEvent[] other = [Usb(B, 3 * Days, "E"), Part1006(B, -3 * Days), NtfsLab.Mount(B, -3 * Days, 2), NtfsLab.Dismount(B, -3 * Days + 60, 2), NtfsLab.Mount(B, 3 * Days, 3)];
+        foreach (TimelineEvent[] act in new[] { [Copy(90)], Written(90) })
+        {
+            TimelineEvent[] events = [.. other, Usb(A, 0), NtfsLab.Mount(A, 0), NtfsLab.Dismount(A, 200), .. act];
+            Assert.Contains(named, Exit(null, events).Description);
+            Assert.Equal("CLASSIFIED-EXPORT-APPROVED", Exit(Allows(A, 90), events).RuleId);
+            var wrong = Exit(Allows(B, 90), events);
+            Assert.Equal("CLASSIFIED-EXPORT-UNJUSTIFIED", wrong.RuleId);
+            Assert.Contains("suportul diferă", wrong.Description);
+            // the end of the mount is often not in the log
+            Assert.Contains(named, Exit(null, [.. other, Usb(A, 0), NtfsLab.Mount(A, 0), .. act]).Description);
+            // the log shows A without the letter, released before the act, or not at all: B could still have been there
+            foreach (TimelineEvent[] less in new TimelineEvent[][] { [NtfsLab.Mount(A, 0, letter: "F:")], [NtfsLab.Mount(A, 0), NtfsLab.Dismount(A, 30)], [NtfsLab.Mount(A, 120)], [] })
+                Assert.Contains("Din probe nu se știe pe care suport", Exit(null, [.. other, Usb(A, 0), .. less, .. act]).Description);
+        }
+    }
+
     // ---- a file, a command and a program on the letter (R27-5) ----
 
     private static bool Given(params TimelineEvent[] events) => NtfsLab.Rules([.. events, Lnk(@"E:\plan.docx", 5)]).Any(f => f.RuleId == "MEDIA-FILE-ACTIVITY");
@@ -179,6 +203,22 @@ public class WhichStickTests
         Assert.True(Given(stick, NtfsLab.Mount(A, 0), NtfsLab.Mount(B, 1, 2, letter: "F:")));
         // formatted before the file: released and mounted again
         Assert.True(Given(stick, NtfsLab.Mount(A, 0), NtfsLab.Dismount(A, 2), NtfsLab.Mount(A, 2.02, 3)));
+    }
+
+    /// <summary>
+    /// The clock was ahead when B was mounted and right again when it was released, so the mount comes in time long after its own end. It does not keep the letter from one to the other (review R33-2).
+    /// </summary>
+    [Theory]
+    [InlineData(-10 * 24 * 60, 20 * 24 * 60)]
+    [InlineData(-1, 9)]
+    public void A_mount_written_with_a_wrong_clock_after_its_own_end_does_not_keep_the_letter(double released, double mounted)
+    {
+        TimelineEvent[] wrong = [NtfsLab.Dismount(B, released, 2), NtfsLab.Mount(B, mounted, 2)];
+        Assert.True(Given([Usb(A, 0, "E"), NtfsLab.Mount(A, 0), .. wrong]));
+        Assert.True(Given([Usb(A, 0, "E"), .. wrong]));
+        Assert.Contains("(SN DEMO0001)", Exit(null, [Usb(A, 0, "E"), NtfsLab.Mount(A, 0), .. wrong, .. Written(8)]).Description);
+        // mounted again, and still there: from then on the letter is of B
+        Assert.False(Given([Usb(A, 0, "E"), NtfsLab.Dismount(B, -20, 2), NtfsLab.Mount(B, 2, 2)]));
     }
 
     [Fact]

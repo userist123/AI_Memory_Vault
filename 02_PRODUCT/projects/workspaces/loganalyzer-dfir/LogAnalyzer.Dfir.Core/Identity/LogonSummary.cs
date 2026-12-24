@@ -67,7 +67,7 @@ public sealed class LogonSummary
         if (over + failedOver > 0) rows.Add(Together(Others, over, failedOver, [], MftParser.SafeText(every)));
 
         var notes = new List<string>();
-        if (unknown.Count > 0) notes.Add("„Nume necunoscut în caz”: niciun cont din caz nu are numele încercat (s-au căutat autentificările reușite, evenimentele care au și identificatorul contului și lista conturilor locale, dacă a " +
+        if (unknown.Count > 0) notes.Add("„Nume necunoscut în caz”: niciun cont din caz nu are numele încercat (s-au căutat autentificările reușite, motivul refuzului, evenimentele care au și identificatorul contului și lista conturilor locale, dacă a " +
             "fost colectată). Nu este tipărit aici, pentru că poate fi o parolă tastată în locul numelui; textul exact este în cronologie. Multe nume diferite din același loc pot arăta că cineva caută un cont existent.");
         if (system.Count > 0) notes.Add($"„{SystemAccounts}” adună conturile Windows (SYSTEM, LOCAL SERVICE, NETWORK SERVICE, DWM, UMFD) și conturile de calculator (nume terminate în $).{NotStations(system, report)}");
         if (over + failedOver > 0) notes.Add($"„{Others}” adună înregistrările care nu au mai încăput în rândurile păstrate (cel mult {RoText.Number(LogonTally.MaxRows)} pentru reușite și tot atâtea pentru eșecuri): sunt numărate, fără cont și adresă.");

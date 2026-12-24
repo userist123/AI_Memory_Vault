@@ -20,7 +20,7 @@ public sealed class RemoteAccessNames
     private static readonly Lazy<RemoteAccessNames> Shipped = new(() => Parse(ShippedData.Read(FileName)));
 
     private readonly Dictionary<string, string> _toolOf = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _fromAttacks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _fromAttacks = new(StringComparer.Ordinal);   // true: the list itself says so
 
     /// <summary>The list in use (the installed data pack, else the one shipped). Throws, each time, when it cannot be read.</summary>
     public static RemoteAccessNames Default => Shipped.Value;
@@ -33,8 +33,11 @@ public sealed class RemoteAccessNames
     /// <summary>The tool this file (a name or a whole path) belongs to by its name, or null.</summary>
     public string? ToolOf(string path) => path.Length == 0 ? null : _toolOf.GetValueOrDefault(WinPath.GetFileName(path.Trim().Trim('"')));
 
-    /// <summary>True for a tool that its own entry in the list does not describe as an honest product, but as one known from attacks.</summary>
-    public bool KnownFromAttacks(string tool) => _fromAttacks.Contains(tool);
+    /// <summary>True for a tool that is no honest product, or is known mainly from attacks. Whether its own entry in the list says it: <see cref="ListSaysSo"/>.</summary>
+    public bool KnownFromAttacks(string tool) => _fromAttacks.ContainsKey(tool);
+
+    /// <summary>True for a tool that its own entry in the list describes as known from attacks. A few trojans have there one line that says nothing of it (review R34-2).</summary>
+    public bool ListSaysSo(string tool) => _fromAttacks.GetValueOrDefault(tool);
 
     /// <summary>What to say when the list in use cannot be read; null when it can.</summary>
     public static EvidenceGap? Gap(Func<RemoteAccessNames>? read = null)
@@ -74,10 +77,13 @@ public sealed class RemoteAccessNames
                 if (list._toolOf.Count > MaxFiles) throw new FormatException("lista are prea multe intrări");
             }
         }
-        if (!root.TryGetProperty("knownFromAttacks", out var attacks) || attacks.ValueKind != JsonValueKind.Array) throw new FormatException("uneltele cunoscute din atacuri lipsesc din listă");
-        foreach (var tool in attacks.EnumerateArray())
-            if (tool.ValueKind != JsonValueKind.String || !list._toolOf.ContainsValue(tool.GetString()!) || !list._fromAttacks.Add(tool.GetString()!))
-                throw new FormatException("o unealtă cunoscută din atacuri nu este între uneltele listei");
+        foreach (var said in new[] { true, false })
+        {
+            if (!root.TryGetProperty(said ? "knownFromAttacks" : "knownFromAttacksNotInList", out var attacks) || attacks.ValueKind != JsonValueKind.Array) throw new FormatException("uneltele cunoscute din atacuri lipsesc din listă");
+            foreach (var tool in attacks.EnumerateArray())
+                if (tool.ValueKind != JsonValueKind.String || !list._toolOf.ContainsValue(tool.GetString()!) || !list._fromAttacks.TryAdd(tool.GetString()!, said))
+                    throw new FormatException("o unealtă cunoscută din atacuri nu este între uneltele listei sau apare de două ori");
+        }
         return list.Count > 0 ? list : throw new FormatException("lista nu conține nicio unealtă");
     }
 }

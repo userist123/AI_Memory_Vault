@@ -86,6 +86,11 @@ public sealed class ClassifiedInput
     /// </summary>
     public Func<MediumSeen, string, DateTimeOffset, string>? NotItsLetter { get; init; }
     /// <summary>
+    /// The other way round: true when a record shows the letter on a medium at an hour. A medium whose letter the registry does not keep is then named although the registry gives the letter to another
+    /// one, which may have got it days later. Null = not supplied.
+    /// </summary>
+    public Func<MediumSeen, string, DateTimeOffset, bool>? ShowsLetter { get; init; }
+    /// <summary>
     /// The computer of a record, by its origin, in a case with the records of several ("" = the record does not say it): a medium is named only for what was done on its own computer
     /// (review R19B, 1). Null = everything is of one computer, as on the control of the station.
     /// </summary>
@@ -641,8 +646,8 @@ public static class ClassifiedAccess
             return Removed(same) || near.Any(m => m.Letter.Length == 0 && m.TimeUtc > same.TimeUtc && !m.Serial.Equals(same.Serial, StringComparison.OrdinalIgnoreCase)) ? (null, "") : Unless(same);
         var other = near.Where(m => letter.Length == 0 || m.Letter.Length == 0).ToList();
         if (other.Select(m => m.Serial).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1 || Removed(other[0])) return (null, "");
-        // the last letter given is that of a medium that had come before that day: this one did not take it
-        return there.Any(WithLetter) ? (null, $"în registru, litera {letter}: este a altui suport") : Unless(other[0]);
+        // the registry gives the letter to a medium that had come before that day, so this one did not take it; unless a record shows it here: the other one can have come back with it later
+        return there.Any(WithLetter) && input.ShowsLetter?.Invoke(other[0], letter, at) != true ? (null, $"în registru, litera {letter}: este a altui suport") : Unless(other[0]);
     }
 
     private static string WhichUnknown(string why) => " Din probe nu se știe pe care suport" + (why.Length > 0 ? ": " + why : "") + ".";

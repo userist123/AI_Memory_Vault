@@ -94,7 +94,7 @@ public static class KnownDriverFindings
         var path = Clean(cited.Select(s => s.Path).FirstOrDefault(p => p.Length > 0) ?? "");
         var name = PlainPhrases.Leaf(path) is { Length: > 0 } leaf ? leaf : d.Name.Length > 0 ? d.Name : "fără nume";
         var known = d.Kind switch { KnownDriverKind.Malicious => "cunoscut ca rău intenționat", KnownDriverKind.Legitimate => "legitim, folosit și de atacatori", _ => "cunoscut ca vulnerabil" };
-        var (does, abused) = d.Kind == KnownDriverKind.Legitimate ? Purpose(d.Name) : ("", "");
+        var (does, abused, watches) = d.Kind == KnownDriverKind.Legitimate ? Purpose(d.Name) : ("", "", false);
         var from = $"{(does.Length > 0 ? does + "; " : "")}lista LOLDrivers din {list.DateText}";
         var where = new List<string>();
         if (loads.Count > 0) where.Add($"Windows l-a încărcat {(loads.Count > 1 ? "de " : "")}{RoText.Times(loads.Count)} ({CaseClock.Span(first, until)}; Sysmon 6)");
@@ -127,7 +127,10 @@ public static class KnownDriverFindings
                               KnownDriverKind.Vulnerable => "Un driver vulnerabil este de obicei un produs legitim cu o greșeală, lăsat adesea de un program al producătorului calculatorului sau rămas dintr-o versiune neactualizată; " +
                                   "de greșeală se poate folosi cine are deja drepturi de administrator, iar la unele drivere și un cont obișnuit, de exemplu ca să oprească antivirusul. " +
                                   "Dacă fișierul este o componentă Windows, greșeala se repară prin instalarea actualizărilor Windows, nu prin dezinstalare; pe o stație izolată, administratorul le instalează de pe un suport aprobat. ",
-                              _ => $"Un astfel de driver nu arată singur nimic rău, dar îl folosesc și atacatorii{(abused.Length > 0 ? ", " + abused : "")}. Contează cine l-a pus pe stație și cu ce program. ",
+                              // on a station with classified documents what records the keys and the screen is never nothing (review R37-2)
+                              _ => (watches ? $"Driverul ține de un program de supraveghere, care poate înregistra parole și texte din documente; îl folosesc și atacatorii, {abused}. Prezența lui nu arată dacă a înregistrat ceva. " +
+                                      "Dacă nu a fost aprobat în scris, anunțați imediat structura de securitate. "
+                                  : $"Un astfel de driver nu arată singur nimic rău, dar îl folosesc și atacatorii{(abused.Length > 0 ? ", " + abused : "")}. ") + "Contează cine l-a pus pe stație și cu ce program. ",
                           } +
                           (d.Verified ? "" : "Chiar autorii listei notează că intrarea nu este verificată. ") +
                           "De verificat: potrivirea arată care este fișierul, nu că a fost folosit la un atac și nici cine l-a pus pe stație.",
@@ -142,13 +145,16 @@ public static class KnownDriverFindings
         };
     }
 
-    /// <summary>What the honest program of a driver does and what attackers use it for, by the name the list gives the driver, from the list's own entries; "" for one that this version does not know.</summary>
-    private static (string Does, string Abused) Purpose(string name) => name.ToLowerInvariant() switch
+    /// <summary>
+    /// What the honest program of a driver does and what attackers use it for, by the name the list gives the driver, from the list's own entries; "" for one that this version does not know. <c>Watches</c>: the
+    /// program records what the user of the station types and sees.
+    /// </summary>
+    private static (string Does, string Abused, bool Watches) Purpose(string name) => name.ToLowerInvariant() switch
     {
-        "windivert.sys" => ("captează și filtrează traficul de rețea", "ca să taie legătura antivirusului cu rețeaua"),
-        "gmer64.sys" => ("caută programe ascunse (rootkit)", "ca să oprească antivirusul"),
-        "tm_filter.sys" or "tmfsdrv2.sys" => ("înregistrează tastele apăsate și ecranul, pentru supravegherea calculatorului", "ca să supravegheze pe ascuns"),
-        _ => ("", ""),
+        "windivert.sys" => ("captează și filtrează traficul de rețea", "ca să taie legătura antivirusului cu rețeaua", false),
+        "gmer64.sys" => ("caută programe ascunse (rootkit)", "ca să oprească antivirusul", false),
+        "tm_filter.sys" or "tmfsdrv2.sys" => ("înregistrează tastele apăsate și ecranul, pentru supravegherea calculatorului", "ca să supravegheze pe ascuns", true),
+        _ => ("", "", false),
     };
 
     private static readonly string[] Single = ["SHA256", "SHA1"], Several = ["Hashes", "Hash"];

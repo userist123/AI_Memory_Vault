@@ -6,7 +6,8 @@ namespace LogAnalyzer.Dfir.FileSystem;
 
 /// <summary>
 /// The dates that a row of the SRUM database can have, for both of its readers (the network tables and <see cref="SrumResourceUse"/>): from the year in which SRUM appeared to one day after the file was
-/// collected. The collection, not the moment of the analysis, is the „now” of the evidence: a case brought from elsewhere, or analysed again years later, gives the same rows.
+/// collected or read, whichever is later. The clock of the collection is that of the station: one that was ahead is the clock of the rows too, and one that was behind (a dead battery, or set back before
+/// the control) says nothing against rows that are newer than it (review R34-1).
 /// A date outside comes from a damaged or forged database, or from a clock that was wrong. Such a row is never placed in time and never lost without a word: it is counted here by the kind of its date.
 /// </summary>
 public sealed class SrumDates
@@ -19,9 +20,13 @@ public sealed class SrumDates
     private long _none, _early, _late;
     private DateTime _lateFrom = DateTime.MaxValue, _lateTo = DateTime.MinValue;
 
-    /// <param name="collectedUtc">When the file was collected. One that is missing or cannot be true (before SRUM existed, the end of the calendar) is replaced by the clock of this computer.</param>
-    public SrumDates(DateTimeOffset collectedUtc = default) =>
-        _to = (collectedUtc.UtcDateTime.Year is >= MinYear and < 9999 ? collectedUtc.UtcDateTime : DateTime.UtcNow) + RemoteToolLogText.FutureTolerance;
+    /// <param name="collectedUtc">When the file was collected. One that is missing or cannot be true (before SRUM existed, the end of the calendar) counts for nothing.</param>
+    /// <param name="analysedUtc">When it is read; null = now, by the clock of this computer.</param>
+    public SrumDates(DateTimeOffset collectedUtc = default, DateTimeOffset? analysedUtc = null)
+    {
+        DateTime read = (analysedUtc ?? DateTimeOffset.UtcNow).UtcDateTime, taken = collectedUtc.UtcDateTime;
+        _to = (taken.Year < 9999 && taken > read ? taken : read) + RemoteToolLogText.FutureTolerance;
+    }
 
     /// <summary>The time written in a row, or null when it cannot be one; a row refused is counted.</summary>
     public DateTime? Of(double? ole)

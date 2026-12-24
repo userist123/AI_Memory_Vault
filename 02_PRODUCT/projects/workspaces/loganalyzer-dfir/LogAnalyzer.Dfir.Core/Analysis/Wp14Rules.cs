@@ -36,6 +36,11 @@ public sealed class Wp14Input
     public IReadOnlyList<string>? AppInstallToVerify { get; init; }
     /// <summary>The sources present in the case ("EventLog:&lt;channel&gt;", "SRUM", "Firewall:pfirewall.log", "AirGapFacts"); null = not known, then a source counts as present when the timeline has a row from it.</summary>
     public IReadOnlyCollection<string>? CollectedSources { get; init; }
+    /// <summary>
+    /// What was said about the rows of the network tables of SRUM that were left out for their date („700 de rânduri din tabelele de rețea au o dată imposibilă …”); "" = none. Without it, the absence of
+    /// traffic in the other rows would be told as the absence of traffic.
+    /// </summary>
+    public string SrumLeftOut { get; init; } = "";
 }
 
 /// <summary>

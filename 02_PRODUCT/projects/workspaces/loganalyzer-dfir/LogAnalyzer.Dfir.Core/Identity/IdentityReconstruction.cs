@@ -389,7 +389,8 @@ public static class IdentityReconstruction
 
     /// <summary>
     /// The names, without a domain, that the case shows to be accounts: of an identity with a SID or with a logon that succeeded, beside the SID of an account in any event, in the list of the
-    /// local accounts, the computers of the case, and the two that every Windows has. A refused name that is none of them can be a password typed in the box of the name (R29-3).
+    /// local accounts, refused for a reason that Windows has only for an account that exists, the computers of the case, and the two that every Windows has. A refused name that is none of them can be a
+    /// password typed in the box of the name (R29-3).
     /// </summary>
     private static HashSet<string> AccountNames(IReadOnlyList<TimelineEvent> timeline, IEnumerable<IdentityRecord> identities)
     {
@@ -402,13 +403,20 @@ public static class IdentityReconstruction
         {
             if (e.Locator.StartsWith("LocalAccounts[", StringComparison.Ordinal) || e.Locator.StartsWith("LocalAdministrators[", StringComparison.Ordinal)) Add(F(e, "Name"));
             if (OfAccount(F(e, "SubjectUserSid"))) Add(F(e, "SubjectUserName"));
-            if (OfAccount(F(e, "TargetUserSid"))) Add(F(e, "TargetUserName"));
+            if (OfAccount(F(e, "TargetUserSid")) || e.EventId is "4625" or "4776" && (OfExistingAccount.Contains(F(e, "SubStatus")) || OfExistingAccount.Contains(F(e, "Status")))) Add(F(e, "TargetUserName"));
             if (e.Host == host) continue;
             host = e.Host;
             if (host.Trim().Split('.')[0] is { Length: > 0 } h) Add((h.Length > 15 ? h[..15] : h) + "$");
         }
         return names;
     }
+
+    /// <summary>
+    /// The reasons of a refused logon (4625, 4776) that say the account exists (review R35-3): wrong password; a restriction of the account, of the hours or of the station; expired password; disabled; this
+    /// kind of logon not granted; account expired; password to be changed; locked; refused by the authentication firewall. For a name that no account has, Windows writes 0xC0000064.
+    /// </summary>
+    private static readonly HashSet<string> OfExistingAccount = new(StringComparer.OrdinalIgnoreCase)
+        { "0xC000006A", "0xC000006E", "0xC000006F", "0xC0000070", "0xC0000071", "0xC0000072", "0xC000015B", "0xC0000193", "0xC0000224", "0xC0000234", "0xC0000413" };
 
     private static readonly HashSet<string> LocalDomains = new(StringComparer.OrdinalIgnoreCase) { "", "-", "NT AUTHORITY", "Window Manager", "Font Driver Host", "NT SERVICE", "BUILTIN" };
 

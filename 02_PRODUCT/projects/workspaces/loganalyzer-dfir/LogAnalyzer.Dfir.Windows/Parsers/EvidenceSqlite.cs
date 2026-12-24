@@ -61,6 +61,9 @@ internal static class EvidenceSqlite
 
     internal const string LastRecords = "Ultimele înregistrări, aflate numai în acest fișier, pot lipsi";
 
+    /// <summary>A program stopped in the middle of a write, or one that gave a write up, leaves such frames in a sound file too (review R36-1): the sentence does not choose between the causes.</summary>
+    private const string NotLinked = "conține, de la un punct încolo, date care nu se leagă de cele dinainte: resturile unei scrieri abandonate, o copie făcută în timpul scrierii sau o deteriorare";
+
     /// <summary>
     /// What SQLite would leave out of the -wal beside this copy without saying it: the database then opens as if nothing had been written after it. Null when all of it is applied, when there is no
     /// -wal, and for an empty one, which is ordinary. <c>Partly</c>: the writes before the damage are applied. The frames of an earlier round that stay at the end of the file, with other salts than the header, are
@@ -87,7 +90,8 @@ internal static class EvidenceSqlite
         bool first = true, ended = false, written = false;
         while (f.ReadAtLeast(frame, frame.Length, throwOnEndOfStream: false) is var n && n > 0)
         {
-            bool ofThisRound = n < 16 ? !ended : frame.AsSpan(8, 8).SequenceEqual(head.AsSpan(16, 8));
+            // a frame of zeros was never written, as after a power cut: no earlier round leaves one
+            bool ofThisRound = n < 16 ? !ended : frame.AsSpan(8, 8).SequenceEqual(head.AsSpan(16, 8)) || !ended && !frame.AsSpan(8, 8).ContainsAnyExcept((byte)0);
             if (!ended && ofThisRound && n == frame.Length && At(frame, 0) != 0)
             {
                 sum = Checksum(frame.AsSpan(24), Checksum(frame.AsSpan(0, 8), sum, big), big);
@@ -98,7 +102,7 @@ internal static class EvidenceSqlite
                     continue;
                 }
             }
-            if (ofThisRound || first) return written ? ("este deteriorat de la un punct încolo sau a fost copiat în timp ce se scria în el", true) : Damaged("datele de după antet nu se potrivesc cu suma lor de control");
+            if (ofThisRound || first) return written ? (NotLinked, true) : Damaged("datele de după antet nu se potrivesc cu suma lor de control");
             ended = true;
         }
         return null;

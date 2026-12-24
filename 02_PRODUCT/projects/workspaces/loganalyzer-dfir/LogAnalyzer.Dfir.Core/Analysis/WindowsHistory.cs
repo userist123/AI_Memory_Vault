@@ -160,7 +160,7 @@ public sealed record WindowsRefresh(DateTimeOffset At, bool Updated, string? Sup
     /// <param name="what">What the update rebuilds, with the article: „jurnalele Windows”.</param>
     public string Because(string what) => Updated
         ? $"Windows a fost actualizat pe {CaseClock.At(At)}; o astfel de actualizare reface {what}, deci lipsa de dinainte nu arată o curățare. {Origin}"
-        : $"Windows a fost instalat pe {CaseClock.At(At)}; o instalare începe din nou {what}, deci lipsa de dinainte se explică prin instalare, dar {WhoUnknown}. {Origin}";
+        : $"Windows a fost instalat pe {CaseClock.At(At)}; la o instalare, {what} se fac din nou, deci lipsa de dinainte se explică prin instalare, dar {WhoUnknown}. {Origin}";
 
     /// <summary>What is always said beside an installation.</summary>
     internal const string WhoUnknown = "nu se vede aici cine a instalat Windows atunci și de ce";

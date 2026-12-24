@@ -18,11 +18,11 @@ Surse noi de probă. Cazurile făcute cu 1.0.0 se deschid ca înainte. „Reanal
 - Controlul stației spune dacă au rămas poze Windows Recall (poze ale ecranului, făcute de Windows) în profiluri, câte zile au rămas până la data acreditării scrisă de ofițer și că Microsoft recomandă parole de cel puțin 14 caractere (minimul cerut de aplicație rămâne 12).
 
 ### Reparat
-- Un rând din baza SRUM cu o dată care nu poate fi adevărată (nu este în calendar, este dinaintea anului 2012, când SRUM nu exista, sau cu peste o zi după colectare) nu mai oprește citirea bazei și nu mai ajunge în constatări: este lăsat deoparte, iar raportul spune câte sunt și ce fel de dată au.
+- Un rând din baza SRUM cu o dată care nu poate fi adevărată (nu este în calendar, este dinaintea anului 2012, când SRUM nu exista, sau cu peste o zi după colectare și după analiză) nu mai oprește citirea bazei și nu mai ajunge în constatări: este lăsat deoparte, iar raportul spune câte sunt și ce fel de dată au.
 - Traficul în rețea din ultima oră a unei zile (UTC) nu mai este socotit în ziua următoare.
-- Ieșirile documentelor clasificate nu mai numesc un stick când jurnalul volumelor NTFS arată că litera era a altui volum sau că stickul fusese eliberat; textul spune de ce.
-- Dacă fișierul `-wal` de lângă o bază de date (istoricul unui browser, indexul Windows Search) este deteriorat, analiza spune că ultimele înregistrări pot lipsi.
-- Raportul mascat ascunde și etichetele volumelor, numele partajărilor și ale sesiunilor salvate, precum și seriile ecranelor și ale stickurilor, oricum ar fi scrise.
+- Ieșirile documentelor clasificate nu mai numesc un stick când jurnalul volumelor NTFS arată că litera era a altui volum sau că eliberarea stickului începuse deja; textul spune de ce.
+- Dacă fișierul `-wal` de lângă o bază de date (istoricul unui browser, indexul Windows Search) nu se poate citi până la capăt, analiza spune că ultimele înregistrări pot lipsi și de ce.
+- Raportul mascat ascunde și etichetele volumelor, numele partajărilor din lista unităților de rețea ale unui cont, numele sesiunilor salvate și seriile ecranelor și ale stickurilor. O serie foarte scurtă sau scrisă altfel decât în probe poate rămâne vizibilă.
 - La „Rulări și diferențe”, aceeași constatare care se sprijină pe alte înregistrări apare ca modificată, nu ca dispărută și apărută din nou. Prima pagină a raportului spune cu ce versiune s-a făcut analiza, dacă nu este cea a programului.
 - Un fișier al cărui nume conține caractere ascunse, care pe ecran l-ar arăta altfel decât este, apare în tabelele investigației și în fișa de detalii cu acele caractere scrise, de exemplu `raport⟨U+202E⟩fdp.exe`.
 

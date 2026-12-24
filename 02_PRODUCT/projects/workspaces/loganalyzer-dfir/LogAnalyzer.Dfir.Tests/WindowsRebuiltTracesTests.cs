@@ -62,7 +62,7 @@ public sealed class WindowsRebuiltTracesTests : IDisposable
         Assert.Equal((Severity.Low, "Dispozitive USB fără cheie în registru: lipsa se explică prin instalarea de mai târziu a Windows"), (f.Severity, f.Title));
         Assert.Null(f.Signals);
         Assert.EndsWith("doar înainte de 2026-10-14 09:15 UTC, când Windows a fost instalat și cheile au fost făcute din nou; lipsa ei " + who, f.PlainWhat);
-        Assert.Contains("Windows a fost instalat pe 2026-10-14 09:15 UTC; o instalare începe din nou cheile dispozitivelor USB din registru, deci lipsa de dinainte " + who + ". Data este din registru", f.Description);
+        Assert.Contains("Windows a fost instalat pe 2026-10-14 09:15 UTC; la o instalare, cheile dispozitivelor USB din registru se fac din nou, deci lipsa de dinainte " + who + ". Data este din registru", f.Description);
         Assert.Contains(f.AlternativeExplanations, a => a.Contains("lucrare obișnuită de întreținere sau un mod de a îndepărta urmele"));
         Assert.Empty(AntiOverclaim.Violations(f));
         // on every path that reaches the sentence

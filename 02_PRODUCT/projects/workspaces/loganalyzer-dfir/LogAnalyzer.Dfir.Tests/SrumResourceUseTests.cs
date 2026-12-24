@@ -42,7 +42,7 @@ public sealed class SrumResourceUseTests
 
     private static (List<TimelineEvent> Rows, ParseResult Result) Sum(Dictionary<int, string>? names, params SrumResourceUse.Hour[] hours)
     {
-        var use = new SrumResourceUse(SrumResourceUse.MaxGroups, Now);
+        var use = new SrumResourceUse(SrumResourceUse.MaxGroups, Now, Now);
         foreach (var h in hours) use.Add(h);
         return Emit(use, names);
     }
@@ -106,7 +106,7 @@ public sealed class SrumResourceUseTests
     [Fact]
     public void A_table_that_is_missing_empty_or_read_in_part_is_said_with_its_reason()
     {
-        var missing = new SrumResourceUse(10, Now) { Error = "JetOpenTable failed (JET error -1305)." };
+        var missing = new SrumResourceUse(10, Now, Now) { Error = "JetOpenTable failed (JET error -1305)." };
         var (rows, r) = Emit(missing);
         Assert.Empty(rows);
         var gap = Assert.Single(r.Gaps);
@@ -116,7 +116,7 @@ public sealed class SrumResourceUseTests
 
         Assert.EndsWith("există, dar nu are nicio înregistrare", Assert.Single(Sum().Result.Gaps).Reason);
 
-        var part = new SrumResourceUse(10, Now);
+        var part = new SrumResourceUse(10, Now, Now);
         part.Add(H(At(1, 8), bgRead: 5));
         part.Error = "JetMove failed (JET error -1206).";
         (rows, r) = Emit(part);
@@ -231,7 +231,7 @@ public sealed class SrumResourceUseTests
     [Fact]
     public void A_million_records_are_kept_only_as_their_sums()
     {
-        var use = new SrumResourceUse(SrumResourceUse.MaxGroups, Now);
+        var use = new SrumResourceUse(SrumResourceUse.MaxGroups, Now, Now);
         var start = At(1, 1, 0);
         for (int i = 0; i < 1_000_000; i++) use.Add(H(start.AddHours(i % 48), app: i % 5, bgRead: 1));
         var (rows, r) = Emit(use);
@@ -243,7 +243,7 @@ public sealed class SrumResourceUseTests
     [Fact]
     public void What_does_not_fit_in_the_limit_of_groups_is_summed_apart_and_said()
     {
-        var use = new SrumResourceUse(3, Now);
+        var use = new SrumResourceUse(3, Now, Now);
         for (int app = 0; app < 100; app++) use.Add(H(At(1 + app % 2, 8), app: app, bgRead: 10));
         use.Add(H(At(1, 9), app: 0, bgRead: 10));                       // a group that exists still grows
         var (rows, r) = Emit(use);

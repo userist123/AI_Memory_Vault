@@ -53,6 +53,7 @@ public static partial class Wp14Rules
             Folders = folders, Records = ClassifiedRecords(c.Events), Transfers = c.Input.Transfers,
             RemovableDrives = letters.Select(l => l.Key).ToHashSet(StringComparer.OrdinalIgnoreCase), RemovableOn = letters,
             Media = media.Select(x => x.Seen).ToList(), NotItsLetter = (seen, letter, at) => mediumOf.TryGetValue(seen, out var m) ? LetterWhy(m, letter, at) : "",
+            ShowsLetter = (seen, letter, at) => mediumOf.TryGetValue(seen, out var m) && m.Letters.Shows(m, letter, at),
             StationOf = c.Stations.Several ? o => o is TimelineEvent e ? c.Stations.Name(RecordStations.Of(e)) : "" : null, SameStation = (a, b) => c.Stations.Same(a, b),
             NetworkApplies = c.Scope.Network != NetworkCategory.StandalonePc,
             RegisterZone = StationClock.Romania,   // the page of transfers writes Romania's time, on any station

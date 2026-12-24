@@ -66,7 +66,7 @@ public sealed partial class PiiMasker
         @"|(?<pre>^USB [^\r\n]{0,300}\()(?<s>[^()\r\n]{1,200})(?=\): )" +
         @"|(?<pre>Volumul \S{1,80} pe disc )(?<s>[^()\r\n]{1,200}?)(?= \(MountedDevices\))" +
         @"|(?<pre>, pe (?:discul „[^”\r\n]{1,200}”, |un disc cu )seria )(?<s>[^,;\r\n]{1,128}?)(?=[,;]|\.?$)" +
-        @"|(?<pre>(?<![\p{L}\p{N}_])[A-Za-z]{0,24}Serial(?:Number)?=)(?<s>[^;,…\r\n]{1,200})(?=[;,]|[\r\n]|$)");
+        @"|(?<pre>(?<![\p{L}\p{N}_])[A-Za-z]{0,24}Serial(?:Number)?=)(?<s>[^;,”…\r\n]{1,200})(?=[;,”]|[\r\n]|$)");
 
     /// <summary>The serials that no text can be searched for (without a digit, or under four characters, they are also words): hidden only after a word that announces a serial.</summary>
     private readonly HashSet<string> _announcedSerials = new(StringComparer.Ordinal);

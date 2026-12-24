@@ -80,7 +80,7 @@ public static class InvestigationReportText
         var by = $"Analiza a fost făcută cu LogAnalyzer {made}, iar raportul este scris cu ";
         return !Version.TryParse(made.Split('-', '+')[0], out var version) ? by + $"LogAnalyzer {Now}."
             : version > Version.Parse(Now) ? by + $"o versiune mai veche, LogAnalyzer {Now}."
-            : by + $"LogAnalyzer {Now}. Ce caută în plus în probe versiunea {Now} nu a fost încă căutat: apare numai după „Reanalizează cazul deschis”.";
+            : by + $"LogAnalyzer {Now}. Ce caută în plus versiunea {Now} nu a fost încă căutat în probele acestui caz. Este nevoie de „Reanalizează cazul deschis”, iar pentru unele urme și de o colectare nouă.";
     }
 
     // ---- Repeated collector errors ----

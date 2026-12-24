@@ -1,5 +1,5 @@
 {
-"_comment":"REMOTE-TOOL-LISTED: programs of the public list LOLRMM (remote access and remote administration tools) that the curated catalogue remote_access_tools.json does not have, recognised only by file name; knownFromAttacks = tools that their own entry does not describe as an honest product. Made by eng/data/New-RemoteAccessNames.py, not written by hand. Licence and notice: THIRD_PARTY_NOTICES.md.",
+"_comment":"REMOTE-TOOL-LISTED: programs of the public list LOLRMM (remote access and remote administration tools) that the curated catalogue remote_access_tools.json does not have, recognised only by file name; knownFromAttacks = tools that their own entry does not describe as an honest product; knownFromAttacksNotInList = tools known mainly from attacks, about which their entry says nothing of it. Made by eng/data/New-RemoteAccessNames.py, not written by hand. Licence and notice: THIRD_PARTY_NOTICES.md.",
 "source":"https://github.com/magicsword-io/LOLRMM",
 "commit":"080b33950dfcbb52fcbcc107d3db60cd392326f0",
 "date":"2026-12-20",
@@ -447,5 +447,9 @@
 "RemoteAgentAgent",
 "Rodex RMM",
 "TrustConnect"
+],
+"knownFromAttacksNotInList":[
+"Remcos",
+"Sorillus"
 ]
 }

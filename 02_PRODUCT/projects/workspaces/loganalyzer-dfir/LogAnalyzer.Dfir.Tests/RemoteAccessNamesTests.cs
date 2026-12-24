@@ -16,8 +16,8 @@ public class RemoteAccessNamesTests(ITestOutputHelper output)
 
     private static List<Finding> Remote(ProcedureProfile? profile, params TimelineEvent[] rows) => Run(rows, profile).Where(f => f.RuleId.StartsWith("REMOTE-TOOL-", StringComparison.Ordinal)).ToList();
     private static List<Finding> Remote(params TimelineEvent[] rows) => Remote(null, rows);
-    private static string List(string tools, string commit = Commit, string date = "2026-12-20", string attacks = "[]") =>
-        "{\"commit\":\"" + commit + "\",\"date\":\"" + date + "\",\"tools\":{" + tools + "},\"knownFromAttacks\":" + attacks + "}";
+    private static string List(string tools, string commit = Commit, string date = "2026-12-20", string attacks = "[]", string unsaid = "[]") =>
+        "{\"commit\":\"" + commit + "\",\"date\":\"" + date + "\",\"tools\":{" + tools + "},\"knownFromAttacks\":" + attacks + ",\"knownFromAttacksNotInList\":" + unsaid + "}";
     private static string Tool(string name, params string[] files) => $"{JsonSerializer.Serialize(name)}:{JsonSerializer.Serialize(files)}";
 
     [Fact]
@@ -116,6 +116,22 @@ public class RemoteAccessNamesTests(ITestOutputHelper output)
         Assert.EndsWith("(aprobat în profil)", approved.Title);
     }
 
+    /// <summary>Two trojans sold as tools of remote control stand in the list with one line that says nothing of attacks: they are not told as honest products either (review R34-2).</summary>
+    [Theory]
+    [InlineData("remcos.exe", "Remcos")]
+    [InlineData("Sorillus Launcher.exe", "Sorillus")]
+    public void A_tool_known_from_attacks_is_never_told_as_an_honest_one_although_the_list_says_nothing(string file, string tool)
+    {
+        var row = Row("Prefetch", 0, file, @"C:\ProgramData\Kit\" + file);
+        var f = Assert.Single(Remote(row));
+        Assert.Equal((Severity.Medium, $"Program cu numele unei unelte cunoscute din atacuri (lista publică LOLRMM): {file.ToLowerInvariant()}"), (f.Severity, f.Title));
+        Assert.Contains($"la unealta „{tool}”; alt program poate avea același nume. Unealta cu acest nume este cunoscută mai ales din atacuri, deși lista nu o spune; numele singur nu arată că este chiar ea.", f.Description);
+        foreach (var other in new[] { "de obicei legitime", "nu spune că programul este dăunător", "Descrierea din listă nu arată un produs legitim" }) Assert.DoesNotContain(other, f.Description);
+        Assert.DoesNotContain(f.AlternativeExplanations, a => a.Contains("legitim"));
+        Assert.StartsWith("Nu ștergeți nimic", OwnerActions.For(f));
+        Assert.Equal(Severity.Medium, Assert.Single(Remote(ProfileWithSoftware((tool, "Exemplu SRL", "", "")), row)).Severity);
+    }
+
     [Fact]
     public void A_service_is_read_with_its_wrapper_and_other_rows_with_the_name_say_nothing()
     {
@@ -176,6 +192,9 @@ public class RemoteAccessNamesTests(ITestOutputHelper output)
         { List(Tool("A", "anyviewer.exe"), attacks: "[\"A\",\"A\"]"), "nu este între uneltele listei" },
         { List(Tool("A", "anyviewer.exe"), attacks: "[1]"), "nu este între uneltele listei" },
         { List(Tool("A", "anyviewer.exe"), attacks: "{}"), "cunoscute din atacuri lipsesc" },
+        { List(Tool("A", "anyviewer.exe"), unsaid: "{}"), "cunoscute din atacuri lipsesc" },
+        { List(Tool("A", "anyviewer.exe"), unsaid: "[\"B\"]"), "nu este între uneltele listei" },
+        { List(Tool("A", "anyviewer.exe"), attacks: "[\"A\"]", unsaid: "[\"A\"]"), "apare de două ori" },
         { List(Tool("A", "anyviewer.exe"), commit: "main"), "versiunea listei" },
         { List(Tool("A", "anyviewer.exe"), date: "20.12.2026"), "data listei" },
         { "{\"commit\":\"" + Commit + "\",\"date\":\"2026-12-20\"}", "uneltele lipsesc" },

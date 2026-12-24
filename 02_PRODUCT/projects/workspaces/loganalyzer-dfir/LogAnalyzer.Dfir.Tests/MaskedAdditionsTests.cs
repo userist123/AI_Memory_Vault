@@ -302,6 +302,21 @@ public sealed class MaskedAdditionsTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(expected, masker.Mask(expected));
     }
 
+    /// <summary>One serial has one pseudonym in the sentence and in the quote of the evidence, also when the quote ends with it, and what follows the quote stays (review R35-1).</summary>
+    [Theory]
+    [InlineData("Seria volumului 0001E240 este pe un suport. · Citat: „DriveType=REMOVABLE; VolumeSerial=0001E240”", "Seria volumului Serial-1 este pe un suport. · Citat: „DriveType=REMOVABLE; VolumeSerial=Serial-1”")]
+    [InlineData("„VolumeSerial=0001E240; DriveType=REMOVABLE”, apoi seria volumului 0001E240", "„VolumeSerial=Serial-1; DriveType=REMOVABLE”, apoi seria volumului Serial-1")]
+    [InlineData("„Serial=SN90ZX4411” · lipsește: Evidența suporturilor ținută de unitate, în care să căutați seria SN90ZX4411", "„Serial=Serial-1” · lipsește: Evidența suporturilor ținută de unitate, în care să căutați seria Serial-1")]
+    [InlineData("„Vendor=Acme; SerialNumber=SN90ZX4411” (EV-1), seria SN90ZX4411", "„Vendor=Acme; SerialNumber=Serial-1” (EV-1), seria Serial-1")]
+    [InlineData("VolumeSerial=0001E240", "VolumeSerial=Serial-1")]
+    public void A_serial_at_the_end_of_a_quote_has_the_same_pseudonym_as_everywhere(string text, string expected)
+    {
+        var masker = new PiiMasker();
+        masker.LearnFrom(text);
+        Assert.Equal(expected, masker.Mask(text));
+        Assert.Equal(expected, masker.Mask(expected));
+    }
+
     /// <summary>A label cannot close the quote of the sentence and write another one.</summary>
     [Fact]
     public void A_label_with_quotes_does_not_end_the_quote_of_the_sentence()
@@ -316,6 +331,8 @@ public sealed class MaskedAdditionsTests(ITestOutputHelper output) : IDisposable
     public void The_notice_names_what_stays_readable()
     {
         foreach (var words in new[] { "numele programelor și ale aplicațiilor", "modelul unui dispozitiv sau al unui ecran", "unui telefon sau unui dispozitiv Bluetooth" }) Assert.Contains(words, RedactionPolicy.NotSeen);
-        foreach (var words in new[] { "etichetele volumelor", "numele partajărilor", "sesiunilor salvate", PiiMasker.TypedHidden }) Assert.Contains(words, RedactionPolicy.NotSeen);
+        foreach (var words in new[] { "etichetele volumelor", "numele partajărilor din lista unităților de rețea ale unui cont", "sesiunilor salvate", PiiMasker.TypedHidden }) Assert.Contains(words, RedactionPolicy.NotSeen);
+        // the name of a share in the path of a document or in an event of access is not hidden: it must not seem so (review R35-2)
+        Assert.Contains("numele partajărilor din căile documentelor și din evenimentele de acces", RedactionPolicy.NotSeen[..RedactionPolicy.NotSeen.IndexOf("Apar ca „", StringComparison.Ordinal)]);
     }
 }

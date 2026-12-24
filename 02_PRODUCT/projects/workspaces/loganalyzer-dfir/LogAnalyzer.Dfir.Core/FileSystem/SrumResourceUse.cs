@@ -52,13 +52,14 @@ public sealed class SrumResourceUse
     private long _badCounters;
     private bool _anyBytes;
 
-    /// <param name="collectedUtc">When the database was collected: no row can be of a later day (<see cref="SrumDates"/>).</param>
+    /// <param name="collectedUtc">When the database was collected (<see cref="SrumDates"/>).</param>
     public SrumResourceUse(DateTimeOffset collectedUtc = default) : this(MaxGroups, collectedUtc) { }
 
-    internal SrumResourceUse(int maxGroups, DateTimeOffset collectedUtc)
+    /// <param name="analysedUtc">When it is read; null = now (<see cref="SrumDates"/>).</param>
+    internal SrumResourceUse(int maxGroups, DateTimeOffset collectedUtc, DateTimeOffset? analysedUtc = null)
     {
         _maxGroups = maxGroups;
-        _dates = new SrumDates(collectedUtc);
+        _dates = new SrumDates(collectedUtc, analysedUtc);
     }
 
     /// <summary>Records given to <see cref="Add"/>, with a usable time or not.</summary>
@@ -209,7 +210,7 @@ public sealed class SrumResourceUse
         else if (Records == 0) Gap($"tabela {Provider} {Table} există, dar nu are nicio înregistrare", Lost, Alternative, "Nu");
         if (_dates.Refused > 0)
             Gap($"{RoText.Count(_dates.Refused, "înregistrare are", "înregistrări au")} o oră care nu poate fi reală și nu {(_dates.Refused == 1 ? "a fost numărată" : "au fost numărate")}: {_dates.Kinds}",
-                "Orele și volumele acelor înregistrări lipsesc din totalurile pe zi; dacă ceasul stației a fost greșit, ele pot fi reale, dar din altă zi", "Fișierul SRUDB.dat din caz, citit cu alt instrument; " + Alternative, "Posibil");
+                "Orele și volumele acelor înregistrări lipsesc din totalurile pe zi; dacă ceasul stației a fost greșit, ele pot fi reale, dar din altă zi; dacă era dat înapoi la colectare, datele lor pot fi cele bune", "Fișierul SRUDB.dat din caz, citit cu alt instrument; " + Alternative, "Posibil");
         if (_badCounters > 0)
             Gap($"{RoText.Count(_badCounters, "contor este negativ sau lipsește", "contoare sunt negative sau lipsesc")} din înregistrări și nu {(_badCounters == 1 ? "a fost adunat" : "au fost adunate")}",
                 "La programele lor volumul real poate fi mai mare decât cel scris în cronologie", "O copie SRUDB.dat dintr-o copie de umbră din aceeași perioadă", "Posibil");

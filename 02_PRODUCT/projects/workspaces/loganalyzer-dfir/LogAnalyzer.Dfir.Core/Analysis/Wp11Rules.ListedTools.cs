@@ -8,7 +8,7 @@ namespace LogAnalyzer.Dfir.Analysis;
 public static partial class Wp11Rules
 {
     /// <summary>
-    /// REMOTE-TOOL-LISTED (Low, „de verificat”; Medium for the few tools that the list itself describes as known from attacks): a program whose file name is in the public list LOLRMM (<see cref="RemoteAccessNames"/>) and that the curated catalogue of <see cref="Tools"/>
+    /// REMOTE-TOOL-LISTED (Low, „de verificat”; Medium for the few tools known from attacks, whether the list itself says it or not): a program whose file name is in the public list LOLRMM (<see cref="RemoteAccessNames"/>) and that the curated catalogue of <see cref="Tools"/>
     /// does not have. The same traces are read, with one lookup for each row, and one finding is made for each tool. A name is all there is to go on, so a run does not raise it, it never
     /// counts in the rule about two tools on one station, and every sentence speaks of the name of the file: the tool is named once, as what the list says. A program the curated catalogue
     /// knows is left to it.
@@ -69,7 +69,8 @@ public static partial class Wp11Rules
                 Description = $"Urme: {string.Join(", ", hits.GroupBy(h => h.Hit.Kind).Select(g => $"{g.Count()} × {g.Key}"))}; {CaseClock.Span(times.FirstOrDefault(), times.LastOrDefault())}." +
                               (paths.Count > 0 ? $" Căi: {Join(paths.Select(ToolSafe), 4)}." : "") +
                               $" De verificat: programul este recunoscut numai după numele fișierului ({Join(files, 3)}), trecut în lista publică LOLRMM din {list.DateText} la unealta {PlainPhrases.Q(tool)}; alt program poate avea același nume. " +
-                              (attacks ? "Descrierea din listă nu arată un produs legitim, ci o unealtă cunoscută din atacuri; numele singur nu arată că este chiar ea. Urmele nu arată o sesiune sau cine s-a conectat."
+                              (attacks ? (list.ListSaysSo(tool) ? "Descrierea din listă nu arată un produs legitim, ci o unealtă cunoscută din atacuri" : "Unealta cu acest nume este cunoscută mai ales din atacuri, deși lista nu o spune") +
+                                         "; numele singur nu arată că este chiar ea. Urmele nu arată o sesiune sau cine s-a conectat."
                                        : "Uneltele din listă sunt de obicei legitime (suport tehnic, administrare), dar le folosesc și atacatorii; lista nu spune că programul este dăunător, iar urmele nu arată o sesiune sau cine s-a conectat.") +
                               (approved is not null ? $" Software aprobat în profil: {ToolSafe(approved.Name)}." : ""),
                 ClassificationReason = "Numele fișierului este în lista publică LOLRMM din program și nu este în catalogul propriu al uneltelor de acces de la distanță.",

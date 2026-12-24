@@ -22,6 +22,8 @@ public sealed record CountedDeletions(DateTimeOffset? At, long Seconds, long Tot
     public string Names { get; init; } = "";
     /// <summary>With <see cref="Names"/>: for how many of the files the record says that it wrote the program, when that is not all of them.</summary>
     public long? Named { get; init; }
+    /// <summary>With <see cref="Names"/>: the program that surely deleted this many files, however the numbers are divided, when that is enough to ask for it to be checked.</summary>
+    public CountedPart? AtLeast { get; init; }
     /// <summary>„D:” when the files were on another volume than C:, else "".</summary>
     public string Volume { get; init; } = "";
     /// <summary>„C:”, „D:”; "" when the record does not name a drive letter.</summary>
@@ -43,7 +45,7 @@ public sealed record CountedDeletions(DateTimeOffset? At, long Seconds, long Tot
     [JsonIgnore] public bool OfFolders => Folders.Count > 0;
 
     /// <summary>For an answer read back from a file.</summary>
-    internal static bool Whole(CountedDeletions? c) => c is { Programs: not null, Folders: not null, Names: not null, Volume: not null, Station: not null, Total: >= 0, Seconds: >= 0, ProgramCount: >= 0, Elsewhere: null or >= 0, Named: null or >= 0 }
+    internal static bool Whole(CountedDeletions? c) => c is { Programs: not null, Folders: not null, Names: not null, Volume: not null, Station: not null, Total: >= 0, Seconds: >= 0, ProgramCount: >= 0, Elsewhere: null or >= 0, Named: null or >= 0, AtLeast: null or { Name: not null, Files: >= 0 } }
         && c.Programs.Concat(c.Folders).All(p => p is { Name: not null, Files: >= 0 });
 }
 
@@ -192,14 +194,20 @@ public static class WindowsDeletionCounts
     {
         var all = programs.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Select(g => new CountedPart(g.Key, g.Sum(p => p.Files))).OrderByDescending(p => p.Files).ToList();
         var names = r.Names;
-        if (all.Sum(p => p.Files) > r.Logged)
+        CountedPart? least = null;
+        if (all.Sum(p => p.Files) - r.Logged is > 0 and var over)
         {
             if (all.Count == 1 && r is { OfOneProgram: false, Logged: > 0 }) all = [all[0] with { Files = r.Logged }];
-            else { names = NameOf(string.Join(", ", all.Select(p => p.Name)), 160); all = []; }
+            else
+            {
+                names = NameOf(string.Join(", ", all.Select(p => p.Name)), 160);
+                least = Suspect(all.Select(p => p with { Files = p.Files - over }));   // even if all that is over were of this program (review R36-3)
+                all = [];
+            }
         }
         var drive = DriveOf(volume);
         return new(at, r.Seconds, r.Total, [.. all.Take(MaxPrograms)], all.Count, r.Folders)
-            { Names = names, Named = names.Length > 0 && r.Logged < r.Total ? r.Logged : null, Drive = drive, Volume = drive == "C:" ? "" : drive };
+            { Names = names, Named = names.Length > 0 && r.Logged < r.Total ? r.Logged : null, AtLeast = least, Drive = drive, Volume = drive == "C:" ? "" : drive };
     }
 
     // ---- the counts of a case ----
@@ -394,7 +402,9 @@ public static class WindowsDeletionCounts
     private static string NotSaid(CountedDeletions c) => c.OfFolders ? "Înregistrarea nu spune ce fișiere și nici ce cont" : "Înregistrarea nu spune ce fișiere, din ce foldere și nici ce cont; pot fi și fișiere temporare ale Windows sau ale programelor";
 
     /// <summary>The program that deleted many files of the user and is not one with which people and Windows delete every day; the name is what Windows wrote, it does not prove what the program is.</summary>
-    private static CountedPart? Unusual(CountedDeletions c) => c.OfFolders ? c.Programs.Where(p => p.Files >= Many && !Usual.Contains(Cut(p.Name))).MaxBy(p => p.Files) : null;
+    private static CountedPart? Unusual(CountedDeletions c) => c.OfFolders ? Suspect(c.Programs) ?? c.AtLeast : null;
+
+    private static CountedPart? Suspect(IEnumerable<CountedPart> programs) => programs.Where(p => p.Files >= Many && !Usual.Contains(Cut(p.Name))).MaxBy(p => p.Files);
 
     /// <summary>The paragraph of the report; the short one tells only a count of the user's folders.</summary>
     /// <param name="others">The report names deleted files too, and these can be the same.</param>
@@ -405,7 +415,7 @@ public static class WindowsDeletionCounts
         {
             var text = Counted(c, Interval(c, zone), brief ? 2 : 5) + (o.Count == 0 && c.ProgramCount + c.Names.Length > 0 ? " Windows scrie numele programelor scurtat la 14 litere." : "")
                 + $" {NotSaid(c)}{(brief || c.Event is not { EvidenceId.Length: > 0 } e ? "" : $" (jurnalul Ntfs, evenimentul {Id}, {e.EvidenceId})")}.";
-            if (Unusual(c) is { } p) text += $" Programul „{p.Name}” a șters astfel {Files(p.Files)} din folderele utilizatorului: verificați ce program este și cine l-a pornit.";
+            if (Unusual(c) is { } p) text += $" Programul „{p.Name}” a șters astfel {(c.AtLeast is null ? "" : "cel puțin ")}{Files(p.Files)} din folderele utilizatorului: verificați ce program este și cine l-a pornit.";
             if (!brief) text += Compared(c, others);
             o.Add(text);
         }
@@ -437,20 +447,24 @@ public static class WindowsDeletionCounts
 
     // ---- beside a command that deletes ----
 
-    /// <summary>The disks that the text of a command names, none of them for a folder of another computer; null when a part of the text does not say its disk.</summary>
+    /// <summary>
+    /// The disks that the text of a command names, none of them for a folder of another computer; null when no part of the text says a disk. A part that does not say it is passed over when another one
+    /// does: „, ” stands between two files, but also in the name of one (review R36-2).
+    /// </summary>
     private static HashSet<string>? DisksOf(string target)
     {
         var disks = new HashSet<string>();
-        var parts = target.Split(", ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        foreach (var part in parts)
+        bool said = false;
+        foreach (var part in target.Split(", ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
             var path = part.Trim('"', '\'');
             bool device = path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal);
             if (device) path = path[4..];
-            if (path.Length > 1 && DriveOf(path[..2]) is { Length: > 0 } drive) disks.Add(drive);
-            else if (!(device ? path.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase) : path.StartsWith(@"\\", StringComparison.Ordinal))) return null;
+            var drive = path.Length > 1 ? DriveOf(path[..2]) : "";
+            if (drive.Length > 0) disks.Add(drive);
+            said |= drive.Length > 0 || (device ? path.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase) : path.StartsWith(@"\\", StringComparison.Ordinal));
         }
-        return parts.Length == 0 ? null : disks;
+        return said ? disks : null;
     }
 
     /// <summary>„Desktop și Documente de pe unitatea C:”: of what the count is, because the file of the command can be elsewhere.</summary>

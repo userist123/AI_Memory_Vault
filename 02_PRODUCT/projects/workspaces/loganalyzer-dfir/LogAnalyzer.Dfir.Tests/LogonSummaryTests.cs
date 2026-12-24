@@ -302,6 +302,35 @@ public sealed class LogonSummaryTests
         finally { File.Delete(path); }
     }
 
+    /// <summary>
+    /// Windows gives another reason for a name that no account has (0xC0000064) than for an account that exists and was refused: wrong password, disabled, locked, expired, not allowed at that hour or
+    /// place. The attacked account is then printed, and only the first kind can be a password typed in the box of the name (review R35-3).
+    /// </summary>
+    [Theory]
+    [InlineData("0xc000006d", "0xc000006a", true)]
+    [InlineData("0xc000006e", "0xc0000072", true)]
+    [InlineData("0xc000006e", "0xC000006F", true)]
+    [InlineData("0xc0000234", "0x0", true)]           // Windows writes some reasons only in Status
+    [InlineData("0xc000015b", "0x0", true)]
+    [InlineData("0xc0000193", "0x0", true)]
+    [InlineData("0xc000006d", "0xc0000064", false)]
+    [InlineData("0xc000006d", "0x0", false)]
+    [InlineData("", "", false)]
+    public void The_account_that_Windows_confirms_when_it_refuses_it_is_printed(string status, string sub, bool printed)
+    {
+        TimelineEvent[] tries = [.. Enumerable.Range(0, 50).Select(i => Ev("4625", Start.AddMinutes(i), "WS01", ("TargetUserSid", "S-1-0-0"), ("TargetUserName", "maria.pop"), ("TargetDomainName", "LAB"), ("LogonType", "3"),
+            ("IpAddress", "10.66.0.66"), ("Status", status), ("SubStatus", sub)))];
+        var row = Assert.Single(Of(tries).Rows);
+        Assert.Equal((printed ? "LAB\\maria.pop" : "nume necunoscut în caz (poate fi o parolă tastată în locul numelui)", 50L), (row.Account, row.Count));
+    }
+
+    [Fact]
+    public void The_account_that_the_check_of_a_password_confirms_is_printed()
+    {
+        TimelineEvent Check(string name, string status, int minute) => Ev("4776", Start.AddMinutes(minute), "WS01", ("TargetUserName", name), ("Workstation", "KALI"), ("Status", status));
+        Assert.Equal(["maria.pop", "nume necunoscut în caz (poate fi o parolă tastată în locul numelui)"], Of(Check("maria.pop", "0xc000006a", 0), Check("Vara2026!", "0xc0000064", 1)).Rows.Select(r => r.Account).Order(StringComparer.Ordinal));
+    }
+
     /// <summary>„Necunoscut în caz” would be false for a name that the case shows as an account anywhere: beside its SID in another event, in the list of local accounts, or given by Windows itself.</summary>
     [Fact]
     public void A_refused_name_that_the_case_knows_as_an_account_is_printed()

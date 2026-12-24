@@ -79,6 +79,12 @@ ATTACKS = {
     "rodexrmm.yaml": "tracks closer to the TrustConnect / fake-RMM-as-a-service pattern",
     "trustconnect.yaml": "is a commodity Remote Access Trojan distributed as Malware-as-a-Service",
 }
+# Tools known mainly from attacks although their own entry calls them only tools of administration, with those words: when an entry says something else, somebody must read it again.
+# Remcos is sold as a program of remote control and is described as a trojan by, among others, MITRE ATT&CK (software S0332); Sorillus is described so by eSentire, Orange Cyberdefense and Abnormal.
+UNSAID = {
+    "remcos.yaml": "Remcos is a remote monitoring and management (RMM) tool. More information will be added as it becomes available.",
+    "sorillus.yaml": "Sorillus is a remote monitoring and management (RMM) tool. More information will be added as it becomes available.",
+}
 NOT_TOLD = "numele fișierului nu spune unealta"
 
 
@@ -182,10 +188,10 @@ def main(folder, commit, date, output, curated):
         catalogue = json.load(f)["tools"]
     curated_files = {x.lower() for t in catalogue for k in ("executables", "conditionalExecutables") for x in t.get(k, [])}
     curated_words = {squeezed(x) for t in catalogue for x in [t["name"], *t["aliases"]]}
-    owner, left_out, attacks = {}, {}, set()
+    owner, left_out, marked = {}, {}, {"ATTACKS": set(), "UNSAID": set()}
     entries = sorted(f for f in os.listdir(folder) if f.endswith((".yaml", ".yml")))
-    if gone := sorted((CHOSEN.keys() | ATTACKS.keys()) - set(entries)):
-        raise SystemExit(f"intrări din tabelele CHOSEN și ATTACKS care nu mai sunt în listă: {', '.join(gone)}; citiți din nou tabelele")
+    if gone := sorted((CHOSEN.keys() | ATTACKS.keys() | UNSAID.keys()) - set(entries)):
+        raise SystemExit(f"intrări din tabelele CHOSEN, ATTACKS și UNSAID care nu mai sunt în listă: {', '.join(gone)}; citiți din nou tabelele")
     for entry in entries:
         tool, files, text = read(os.path.join(folder, entry))
         chosen = CHOSEN.get(entry, "").split()
@@ -193,10 +199,11 @@ def main(folder, commit, date, output, curated):
             if not given(file, files) or reason(file, tool, curated_files, curated_words) not in ("", NOT_TOLD):
                 raise SystemExit(f"{entry}: numele {file} din tabelul CHOSEN nu mai este în intrare sau nu mai poate fi folosit; citiți din nou intrarea")
             owner.setdefault(file, []).append(tool)
-        if entry in ATTACKS:
-            if ATTACKS[entry] not in text:
-                raise SystemExit(f"{entry}: descrierea nu mai spune „{ATTACKS[entry]}” (tabelul ATTACKS); citiți din nou intrarea")
-            attacks.add(tool)
+        for table, words in (("ATTACKS", ATTACKS), ("UNSAID", UNSAID)):
+            if entry in words:
+                if words[entry] not in text:
+                    raise SystemExit(f"{entry}: descrierea nu mai spune „{words[entry]}” (tabelul {table}); citiți din nou intrarea")
+                marked[table].add(tool)
         if any(unicodedata.category(c)[0] == "C" for c in tool) or len(tool) > MAX_NAME:
             left_out.setdefault("caractere ascunse sau nume prea lung", set()).add(entry)
             continue
@@ -209,15 +216,17 @@ def main(folder, commit, date, output, curated):
     tools = {}
     for file, named in owner.items():
         tools.setdefault(min(named, key=lambda n: (len(n), n)), []).append(file)
-    if lost := sorted(attacks - tools.keys()):
-        raise SystemExit(f"unelte din tabelul ATTACKS fără niciun fișier recunoscut: {', '.join(lost)}; citiți din nou intrările")
+    if lost := sorted((marked["ATTACKS"] | marked["UNSAID"]) - tools.keys()):
+        raise SystemExit(f"unelte din tabelele ATTACKS și UNSAID fără niciun fișier recunoscut: {', '.join(lost)}; citiți din nou intrările")
     data = {
         "_comment": "REMOTE-TOOL-LISTED: programs of the public list LOLRMM (remote access and remote administration tools) that the curated catalogue remote_access_tools.json does not have, "
-                    "recognised only by file name; knownFromAttacks = tools that their own entry does not describe as an honest product. "
+                    "recognised only by file name; knownFromAttacks = tools that their own entry does not describe as an honest product; knownFromAttacksNotInList = tools known mainly from attacks, "
+                    "about which their entry says nothing of it. "
                     "Made by eng/data/New-RemoteAccessNames.py, not written by hand. Licence and notice: THIRD_PARTY_NOTICES.md.",
         "source": SOURCE, "commit": commit, "date": date, "licence": "Apache-2.0",
         "tools": {t: sorted(tools[t]) for t in sorted(tools, key=lambda t: (t.lower(), t))},
-        "knownFromAttacks": sorted(attacks, key=lambda t: (t.lower(), t)),
+        "knownFromAttacks": sorted(marked["ATTACKS"], key=lambda t: (t.lower(), t)),
+        "knownFromAttacksNotInList": sorted(marked["UNSAID"], key=lambda t: (t.lower(), t)),
     }
     with open(output, "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(data, ensure_ascii=False, indent=0, separators=(",", ":")) + "\n")

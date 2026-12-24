@@ -152,16 +152,28 @@ public sealed class SrumRecoveryTests : IDisposable
                      "17 de după colectare (2064-01-03 – 2064-01-19, UTC)", SrumNetworkParser.UndatedGap(dates)!.Reason);
     }
 
+    /// <summary>
+    /// The clock that dates the collection is that of the station, and it can be wrong. Set back (a dead battery, or on purpose before the control), it would refuse the newest rows of the database, the ones
+    /// that tell what happened last (review R34-1): so the limit is the later of the collection and the analysis.
+    /// </summary>
     [Fact]
-    public void The_limit_is_the_day_of_the_collection_not_that_of_the_analysis()
+    public void The_limit_is_the_later_of_the_collection_and_the_analysis()
     {
         static double Ole(int year, int month, int day) => new DateTime(year, month, day).ToOADate();
+        static DateTimeOffset Day(int year, int month, int day) => new(year, month, day, 0, 0, 0, TimeSpan.Zero);
         // a station whose clock was years ahead when it was collected: its rows have the time of that clock, whatever the clock of the computer that reads the case says
-        Assert.NotNull(new SrumDates(new DateTimeOffset(2064, 3, 1, 0, 0, 0, TimeSpan.Zero)).Of(Ole(2064, 2, 1)));
-        // a case analysed again later: a row of a day after the collection is not true because that day has passed in the meantime
-        var old = new SrumDates(new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero));
-        Assert.Null(old.Of(Ole(2020, 6, 1)));
-        Assert.Equal("1 de după colectare (2020-06-01, UTC)", old.Kinds);
+        Assert.NotNull(new SrumDates(Day(2064, 3, 1), Day(2026, 12, 24)).Of(Ole(2064, 2, 1)));
+        // a station whose clock was years behind, read on another computer
+        var behind = new SrumDates(Day(2019, 1, 1), Day(2026, 12, 24));
+        Assert.NotNull(behind.Of(Ole(2026, 12, 1)));
+        Assert.True(behind.CanBe(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(0, behind.Refused);
+        Assert.Null(behind.Of(Ole(2064, 2, 1)));
+        // read on that station, with that clock: nothing says which of the two is right, and the gap says it
+        var there = new SrumDates(Day(2019, 1, 1), Day(2019, 1, 2));
+        Assert.Null(there.Of(Ole(2026, 12, 1)));
+        Assert.Equal("1 de după colectare (2026-12-01, UTC)", there.Kinds);
+        Assert.Contains("dacă era dat înapoi la colectare, datele lor pot fi cele bune", SrumNetworkParser.UndatedGap(there)!.Impact);
         Assert.Null(new SrumDates().Of(DateTime.UtcNow.AddDays(3).ToOADate()));
         // a time of collection that is missing or cannot be true is no limit: the clock of this computer is
         foreach (var unknown in new[] { default, new DateTimeOffset(2009, 1, 1, 0, 0, 0, TimeSpan.Zero), DateTimeOffset.MaxValue })
