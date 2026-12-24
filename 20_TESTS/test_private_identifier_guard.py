@@ -110,14 +110,14 @@ CARRIERS = {
     "forward slashes": b"see C:/Users/Qwv Home/x",  # hygiene: intentional-absolute-path
     "json escaped": json.dumps({"p": PATH_ONLY + "\\x"}).encode(),
     "git bash drive": b"cd '/c/Users/Qwv Home/x'",
-    "wsl drive": b"cd '/mnt/c/Users/Qwv Home/x'",
+    "wsl drive": b"cd '/mnt/c/Users/Qwv Home/x'",  # hygiene: intentional-absolute-path
     "url encoded separators": b"file:///C%3A%5CUsers%5CQwv Home%5Cx",
     "utf-16 with a mark": ("log\n" + PATH_ONLY).encode("utf-16"),
     "utf-16 little endian, no mark": ("log\n" + PATH_ONLY).encode("utf-16-le"),
     "utf-16 big endian, no mark": ("log\n" + PATH_ONLY).encode("utf-16-be"),
     "inside a binary file": b"MZ\x00\x01" + PATH_ONLY.encode() + b"\x00\xff",
     "member of a zip": _zip({"docProps/app.xml": PATH_ONLY}),
-    "name of a zip member": _zip({"C/Users/Qwv Home.txt": "x", "a/C:/Users/Qwv Home/b": "x"}),
+    "name of a zip member": _zip({"C/Users/Qwv Home.txt": "x", "a/C:/Users/Qwv Home/b": "x"}),  # hygiene: intentional-absolute-path
     "zip in a zip": _zip({"inner.docx": _zip({"word/document.xml": PATH_ONLY})}),
     "after a line that looks like a diff header": b"++ plus\n" + PATH_ONLY.encode(),
     "after a form feed": b"page one\x0c" + PATH_ONLY.encode(),
