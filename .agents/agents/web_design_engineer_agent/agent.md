@@ -1,6 +1,7 @@
 ---
 name: web_design_engineer_agent
 description: Web design engineering specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Web Design Engineer Agent

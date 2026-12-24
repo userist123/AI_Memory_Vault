@@ -1,6 +1,7 @@
 ---
 name: compiler_and_tooling_engineer
 description: Compiler and tooling specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Compiler & Tooling Engineer

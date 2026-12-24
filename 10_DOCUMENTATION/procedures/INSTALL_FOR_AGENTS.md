@@ -203,6 +203,8 @@ Do not:
 | Codex shows skill names without descriptions | its default | name the skill: `$designer-ui` |
 
 Tried on 2026-12-22 on Linux with Claude Code 2.1.354, Codex 0.179.0 and Gemini CLI 0.74.1; the five helper agents of
-`.codex/` and `.gemini/` started there, each on its model. Antigravity is written from
-its documentation (<https://antigravity.google/docs/skills>, <https://antigravity.google/docs/mcp>,
-<https://antigravity.google/docs/rules>), and nothing here was tried on Windows or macOS yet: check there with section 5.
+`.codex/` and `.gemini/` started there, each on its model. Tried on 2026-12-24 on Windows: the installer of `cost-router`,
+the skills of Claude Code, Codex and Antigravity, and one question from the dispatcher to Antigravity CLI 1.6.3. The rest
+about Antigravity is written from its documentation (<https://antigravity.google/docs/skills>,
+<https://antigravity.google/docs/mcp>, <https://antigravity.google/docs/rules>), and nothing was tried on macOS yet: check
+there with section 5.

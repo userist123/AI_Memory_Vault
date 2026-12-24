@@ -191,10 +191,13 @@ def _gemini_answer(out: str) -> tuple[str,str|None,dict]:
 
 
 def _antigravity_answer(out: str) -> tuple[str,str|None,dict]:
+    """The last line of agy 1.6.3: {"event":"result","result":{"status":"SUCCESS","response":"...","usage":{...}}}."""
     try:
         events=[json.loads(line) for line in out.splitlines() if line.strip()]
-        last=next(event for event in reversed(events) if event.get("event")=="result")
-        return str(last.get("result",{}).get("response","")).strip(), None, {}
+        result=next(event for event in reversed(events) if event.get("event")=="result").get("result",{})
+        status,usage=str(result.get("status") or "SUCCESS"),result.get("usage")
+        return (str(result.get("response") or "").strip(), None if status=="SUCCESS" else f"antigravity ended with status {status}",
+                usage if isinstance(usage,dict) else {})
     except (ValueError, StopIteration, TypeError, AttributeError): return "", "invalid antigravity stream-json response", {}
 
 
@@ -203,7 +206,7 @@ class RuntimeAdapter(Protocol):
 
 _MODEL_RE=re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
 EFFORTS=("low","medium","high","xhigh")  # what may reach a command line
-# gemini_cli and antigravity have no option for the effort (an Antigravity model name carries it), ollama none either
+# gemini_cli and ollama have no option for the effort; an Antigravity model name already carries it
 EFFORT_RUNTIMES=("claude_code","codex")
 
 class CommandAdapter:

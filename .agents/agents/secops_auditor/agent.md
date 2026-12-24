@@ -1,6 +1,7 @@
 ---
 name: secops_auditor
 description: Security operations specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: SecOps Auditor

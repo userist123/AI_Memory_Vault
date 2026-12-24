@@ -31,7 +31,11 @@ open(sys.argv[sys.argv.index("-o") + 1], "w", encoding="utf-8").write("answer: "
 print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 5, "output_tokens": 2}}))""",
           "claude": 'print("answer: " + goal)',
           "gemini": 'print(json.dumps({"response": "answer: " + goal, "stats": {"models": {"flash": {"tokens": {"total": 7}}}}}))',
-          "agy": 'print(json.dumps({"event": "result", "result": {"response": "answer: " + goal}}))',
+          # as agy 1.6.3 answered on 2026-12-24
+          "agy": """print(json.dumps({"event": "init", "init": {"model": "gemini-helium-low"}}))
+print(json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "ans"}}))
+print(json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "answer: " + goal, "num_turns": 1,
+                                                "usage": {"input_tokens": 9, "output_tokens": 3}}}))""",
           "ollama": 'print("answer: " + goal)'}
 PROGRAM = {"codex": "codex", "claude_code": "claude", "gemini_cli": "gemini", "antigravity": "agy", "local_llm": "ollama"}
 
@@ -139,6 +143,8 @@ def test_exit_zero_alone_is_not_a_result(program, tmp_path, body, reason):
     ("gemini_cli", "print('not json')", "invalid gemini json"),
     ("gemini_cli", "print(json.dumps({'response': ''}))", "empty answer"),
     ("antigravity", "print('[]')", "invalid antigravity"),
+    ("antigravity", "print(json.dumps({'event': 'result', 'result': {'status': 'ERROR', 'response': 'half'}}))", "status ERROR"),
+    ("antigravity", "print(json.dumps({'event': 'result', 'result': {'status': 'SUCCESS', 'response': None}}))", "empty answer"),
 ])
 def test_a_failure_inside_the_programs_own_format_is_a_failure(program, tmp_path, runtime_id, body, reason):
     program(PROGRAM[runtime_id], body)
@@ -148,7 +154,8 @@ def test_a_failure_inside_the_programs_own_format_is_a_failure(program, tmp_path
 
 @posix_only
 def test_usage_and_answer_come_from_the_programs_own_format(program, tmp_path):
-    for runtime_id, usage in (("codex", {"input_tokens": 5, "output_tokens": 2}), ("gemini_cli", {"flash": {"total": 7}})):
+    for runtime_id, usage in (("codex", {"input_tokens": 5, "output_tokens": 2}), ("gemini_cli", {"flash": {"total": 7}}),
+                              ("antigravity", {"input_tokens": 9, "output_tokens": 3})):
         program(PROGRAM[runtime_id], ANSWER[PROGRAM[runtime_id]])
         result, stored = run(tmp_path, runtime_id)
         assert result.final_message.startswith("answer: ") and stored["usage"] == usage

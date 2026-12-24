@@ -95,7 +95,7 @@ def _state(home: Path, *, epoch: str = EPOCH, risk: str = "", spec=(), task_clas
 def _env(home: Path, **extra) -> dict:
     env = dict(os.environ)
     env.update({"HOME": str(home), "USERPROFILE": str(home), "CLAUDE_PROJECT_DIR": str(ROOT)})
-    for k in ("COST_ROUTER_ENFORCE", "ANTHROPIC_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "COST_ROUTER_OFF",
+    for k in ("COST_ROUTER_ENFORCE", "ANTHROPIC_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "COST_ROUTER_OFF",
               "CLAUDE_SESSION_ID", "COST_ROUTER_VERBOSE_ROUTE"):
         env.pop(k, None)
     env.update({k: str(v) for k, v in extra.items()})

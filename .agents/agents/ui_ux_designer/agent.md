@@ -1,6 +1,7 @@
 ---
 name: ui_ux_designer
 description: UI/UX specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: UI/UX Designer

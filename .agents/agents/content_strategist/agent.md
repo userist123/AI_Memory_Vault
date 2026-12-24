@@ -1,6 +1,7 @@
 ---
 name: content_strategist
 description: Content strategy specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Content Strategist

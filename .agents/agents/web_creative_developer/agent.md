@@ -1,6 +1,7 @@
 ---
 name: web_creative_developer
 description: Creative web development specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Web Creative Developer

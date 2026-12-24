@@ -43,7 +43,7 @@ def _run(hook: str, payload: dict, home: Path, proj: Path, extra_env: dict | Non
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(home), CLAUDE_PROJECT_DIR=str(proj),
                COST_ROUTER_NO_SELF_INSTALL="1")
     for k in ("COST_ROUTER_OFF", "COST_ROUTER_ENFORCE", "ANTHROPIC_MODEL", "COST_ROUTER_VERBOSE_ROUTE",
-              "COST_ROUTER_READONLY_FLOOR"):
+              "COST_ROUTER_READONLY_FLOOR", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"):
         env.pop(k, None)
     env.update(extra_env or {})
     payload = dict(payload, cwd=str(proj))
@@ -463,6 +463,48 @@ def _agent_md(d: Path, name: str, model: str | None):
     d.mkdir(parents=True, exist_ok=True)
     line = f"model: {model}\n" if model is not None else ""
     (d / f"{name}.md").write_text(f"---\nname: {name}\n{line}tools: Read\n---\nbody\n", encoding="utf-8")
+
+
+def test_the_default_of_agents_without_a_model_hides_no_model_of_a_definition(env):
+    """CLAUDE_CODE_SUBAGENT_MODEL is for agents that name none; only with ..._FORCE it is the model of all of them."""
+    _agent_md(env[0] / ".claude" / "agents", "pricey", "opus")
+
+    def start(sid, **variables):
+        return _spawn_raw(env, "sonnet", UNCLASSIFIED_BRIEFS[1], stype="pricey", sid=sid,
+                          extra_env={"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet", **variables})
+
+    out = start("s1")
+    assert final_model(out) == "sonnet" and "not escalated: agent default opus above session sonnet" in note(out), out
+    assert final_model(start("s2", CLAUDE_CODE_SUBAGENT_MODEL_FORCE="1")) is None
+
+
+def test_the_default_of_agents_without_a_model_does_not_take_over_a_look_up(env):
+    """A look-up without a class runs on the cheaper of Sonnet and that default, unless its definition names a model."""
+    def look_up(sid, model, **over):
+        variables = {"CLAUDE_CODE_SUBAGENT_MODEL": model, **over.pop("also", {})}
+        return final_model(_spawn_raw(env, "opus", "Which port does the server listen on?", sid=sid, extra_env=variables, **over))
+
+    _agent_md(env[0] / ".claude" / "agents", "pricey", "opus")
+    assert look_up("s1", "opus") == "sonnet" and look_up("s2", "haiku") == "haiku"
+    assert look_up("s3", "opus", stype="pricey") is None
+    assert look_up("s4", "opus", also={"CLAUDE_CODE_SUBAGENT_MODEL_FORCE": "1"}) is None, "forced: nothing written here counts"
+
+
+@pytest.mark.parametrize("stype", ["Plan", "stays-with-the-session"])
+def test_the_default_of_agents_without_a_model_hides_no_fable_session(env, stype):
+    """It moves neither Claude Code's own Plan nor a definition with `model: inherit`: both run on the model of the session."""
+    _agent_md(env[0] / ".claude" / "agents", "stays-with-the-session", "inherit")
+    out = _spawn_raw(env, "claude-fable-5-2", UNCLASSIFIED_BRIEFS[1], stype=stype, extra_env={"CLAUDE_CODE_SUBAGENT_MODEL": "haiku"})
+    assert final_model(out) == "opus", out
+
+
+@pytest.mark.parametrize("usual,expected", [("haiku", "haiku"), ("sonnet", "sonnet"), ("opus", "opus"), ("inherit", "opus")])
+def test_an_agent_with_an_unknown_definition_is_no_dearer_than_the_default_the_owner_set(env, usual, expected):
+    variable = {"CLAUDE_CODE_SUBAGENT_MODEL": usual}
+    out = _spawn_raw(env, "opus", "Fun facts about the harbour", stype="plugin:agent", extra_env=variable)
+    assert final_model(out) == expected and "agent default unknown; capped to" in note(out), out
+    judges = _spawn_raw(env, "opus", UNCLASSIFIED_BRIEFS[1], stype="plugin:agent", sid="s2", extra_env=variable)
+    assert final_model(judges) == max("sonnet", expected, key=["haiku", "sonnet", "opus"].index), judges
 
 
 @pytest.mark.parametrize("session", ["haiku", "sonnet"])

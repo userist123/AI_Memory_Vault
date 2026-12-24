@@ -501,6 +501,14 @@ def _is_inherit(value) -> bool:
     return str(value or "").strip().lower() == "inherit"
 
 
+def _model_variable():
+    """(the model in CLAUDE_CODE_SUBAGENT_MODEL or None, whether CLAUDE_CODE_SUBAGENT_MODEL_FORCE holds). `inherit` is the same
+    as unset. Forced, agents run on that model, or without one on the model of the session, whatever a call names."""
+    name = os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL", "").strip()
+    forced = os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "").strip().lower() in ("1", "true", "yes", "on")
+    return (None if _is_inherit(name) else name or None), forced
+
+
 def _session_is_fable(data: dict) -> bool:
     """Read-only (no state written, so COST_ROUTER_OFF stays inert): does the session run Fable? Payload model, then
     the transcript's last assistant model, then the stored session model, then ANTHROPIC_MODEL."""
@@ -1100,7 +1108,10 @@ def apply_session_policy(policy, d, reviewer: bool, target, tool_input: dict, se
         cap = f"not escalated: session {s_name}; #escalate allows {target}"
         return s_tier, None, cap + (f"; {note}" if note else "")
     if not target and raw is None:
-        if agent_default is UNKNOWN_DEFAULT:  # R2-1: plugin / unresolvable agent default -> the session tier
+        if agent_default is UNKNOWN_DEFAULT:  # R2-1: plugin / unresolvable agent default -> the session tier, or less
+            usual = _tier(policy, _model_variable()[0])
+            if usual and policy.rank(usual) < policy.rank(top):
+                top, capped = usual, f"capped to CLAUDE_CODE_SUBAGENT_MODEL ({usual})"
             cap = f"agent default unknown; {capped}"
             return top, None, cap + (f"; {note}" if note else "")
         if agent_default is not None:
@@ -1139,8 +1150,9 @@ def _never_fable(policy, stype: str, target, given, agent_default, session, pin:
 
 UNKNOWN_DEFAULT = object()  # the agent default model cannot be resolved: capped to the session tier
 # Claude Code's own agents and the model each runs on when nobody names one (its documentation, "Built-in subagents");
-# None: the model of the session.
-BUILTIN_AGENTS = {"general-purpose": None, "claude": None, "explore": None, "plan": None, "output-style-setup": None,
+# None: CLAUDE_CODE_SUBAGENT_MODEL, else the model of the session. INHERIT: the model of the session whatever the variable says.
+INHERIT = "inherit"
+BUILTIN_AGENTS = {"general-purpose": None, "claude": None, "explore": INHERIT, "plan": INHERIT, "output-style-setup": None,
                   "statusline-setup": "sonnet", "claude-code-guide": "haiku", "web-fetch": "haiku"}
 PAGE_READER = "web-fetch"  # it has one tool, WebFetch
 
@@ -1154,13 +1166,18 @@ def _agent_file(d: Path, stype: str):
 
 
 def _agent_default_model(stype: str, data: dict | None):
-    """Model a spawn without tool_input.model would run on: CLAUDE_CODE_SUBAGENT_MODEL, else the `model:` of the
-    project agent file, else of the user agent file (~/.claude/agents), else of the built-in agent; None (empty type,
-    inherit, no `model:`) means the session model, which needs no cap. UNKNOWN_DEFAULT: a plugin type (`a:b`), an invalid type
-    name, a non-built-in type with no agent file, or an unreadable file."""
-    env = os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL", "").strip()
-    if env and env.lower() != "inherit":
-        return env
+    """Model a spawn without tool_input.model would run on: what its definition names, else CLAUDE_CODE_SUBAGENT_MODEL,
+    the default of agents that name none (Claude Code 2.1.251 and later; forced, it wins over every model). None: the session
+    model, which needs no cap. UNKNOWN_DEFAULT: see _defined_model."""
+    usual, forced = _model_variable()
+    named = None if forced else _defined_model(stype, data)
+    return None if named == INHERIT else named or usual
+
+
+def _defined_model(stype: str, data: dict | None):
+    """The `model:` of the project agent file, else of the user agent file (~/.claude/agents), else of the built-in agent;
+    None for an empty type or no `model:`. INHERIT: the session model, before any variable. UNKNOWN_DEFAULT: a plugin type
+    (`a:b`), an invalid type name, a non-built-in type with no agent file, or an unreadable file."""
     if not stype:
         return None  # no subagent_type: general-purpose
     if not re.fullmatch(r"[a-z0-9_-][a-z0-9_.-]*", stype):
@@ -1180,7 +1197,7 @@ def _agent_default_model(stype: str, data: dict | None):
         fm = chr(10).join(lines[1:end])
         m = re.search(r"^model[ \t]*:[ \t]*(.*?)[ \t]*$", fm, re.MULTILINE)
         val = m.group(1).split(" #")[0].strip().strip("'\"").strip() if m else ""
-        return None if not val or val.lower() == "inherit" else val
+        return INHERIT if _is_inherit(val) else val or None
     except Exception:
         return UNKNOWN_DEFAULT
 
@@ -1393,11 +1410,12 @@ def _look_up_choice(policy, mod, stype: str, data, reading, d, explicit):
     """(target, decision) for a brief that only asks for facts, whatever it is about: "check which test covers the login"
     is no review, and "where are users deleted" deletes nothing. It runs on haiku when its words say so too, else on sonnet
     at medium effort. None: critical risk, a risky action beside the question, or an agent whose own definition names the
-    model for what has no class."""
+    model for what has no class (a cheaper CLAUDE_CODE_SUBAGENT_MODEL stays too)."""
     risk = _risk_label(d)
     if risk == "critical" or _by_words_alone() or risk and _opens_with_a_risk(policy, mod, reading.text):
         return None
-    if d.task_class == "unclassified" and not risk and explicit is None and _agent_default_model(stype, data) is not None:
+    no_class = d.task_class == "unclassified" and not risk and explicit is None
+    if no_class and (_model_variable()[1] or _defined_model(stype, data) not in (None, INHERIT)):
         return None
     import dataclasses
     low = policy.task_classes["explore"].model
@@ -1409,6 +1427,8 @@ def _look_up_choice(policy, mod, stype: str, data, reading, d, explicit):
     if explicit == "opus":
         most = "opus"  # it stays where the brief gives a reason; without one _opus_without_reason() says how to keep it
     target = max(least, min(explicit or usual, most, key=policy.rank), key=policy.rank)
+    if no_class:
+        target = min(target, _tier(policy, _agent_default_model(stype, data)) or target, key=policy.rank)
     return target, dataclasses.replace(d, task_class=d.task_class if looks else "explore", applied_rules=(rule,))
 
 
@@ -1417,7 +1437,7 @@ def _names_less(policy, explicit, stype: str, data, least: str) -> bool:
     named = explicit
     if named is None:
         default = _agent_default_model(stype, data)
-        named = None if default is UNKNOWN_DEFAULT else _alias(policy, default)
+        named = _alias(policy, _model_variable()[0] if default is UNKNOWN_DEFAULT else default)
     return named in policy.models and policy.rank(named) < policy.rank(least)
 
 
@@ -2060,12 +2080,15 @@ def _main() -> int:
         print("cost-router: malformed Agent tool input; blocking spawn", file=sys.stderr)
         return 2
     stype = str(tool_input.get("subagent_type") or "").strip().lower()
-    if stype not in (FABLE_CONSULTANT, FABLE_EXECUTOR) and _requests_fable(os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL")):
-        # CLAUDE_CODE_SUBAGENT_MODEL may override ANY model key (tool_input.model, frontmatter, our own rewrite), so
-        # rewriting `model` cannot keep a non-consultant spawn off Fable: deny it, also under COST_ROUTER_OFF
-        print("cost-router: CLAUDE_CODE_SUBAGENT_MODEL resolves to a Fable model and overrides every model setting; "
-              "only the pinned fable-consultant and the gated fable-executor may run on Fable. Unset CLAUDE_CODE_SUBAGENT_MODEL (or set it to a "
-              "non-Fable model); blocking spawn", file=sys.stderr)
+    usual, forced = _model_variable()
+    if stype not in (FABLE_CONSULTANT, FABLE_EXECUTOR) and (
+            _requests_fable(usual) or forced and usual is None and _session_is_fable(data)):
+        # The default of every agent that names no model. Before Claude Code 2.1.251, and with ..._MODEL_FORCE, it also wins
+        # over a `model` written here, so rewriting cannot keep a start off Fable: refused, also under COST_ROUTER_OFF
+        print("cost-router: " + ("CLAUDE_CODE_SUBAGENT_MODEL resolves to a Fable model, the default of every agent that names none"
+                                 if usual else "CLAUDE_CODE_SUBAGENT_MODEL_FORCE without a model puts the agents on the Fable model of the session")
+              + "; only the pinned fable-consultant and the gated fable-executor may run on Fable. Unset it, or set "
+              "CLAUDE_CODE_SUBAGENT_MODEL to a non-Fable model; blocking spawn", file=sys.stderr)
         return 2
     agent_frontmatter = (
         _agent_frontmatter(stype)
@@ -2079,7 +2102,7 @@ def _main() -> int:
         stype in (FABLE_CONSULTANT, FABLE_EXECUTOR)  # the executor gate below also runs under COST_ROUTER_OFF
         or _requests_fable(tool_input.get("model"))
         or _requests_fable(frontmatter_model)
-        or _requests_fable(os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL"))  # the env override beats every model key
+        or _requests_fable(os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL"))  # the default of agents that name none
         or ((_is_inherit(tool_input.get("model")) or _is_inherit(frontmatter_model)) and _session_is_fable(data))
         # no model in tool_input and none in the agent frontmatter (general-purpose, built-ins, project agents without
         # `model:`): the subagent inherits the session model, exactly like `inherit`

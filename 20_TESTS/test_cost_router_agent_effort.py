@@ -29,7 +29,8 @@ LOOK_UP, WORK = "find where the prices are stored", "implement the export button
 REVIEW, DESIGN = "review the diff for wrong results", "design the architecture of the sync service"
 RISKY = "fix the authentication bypass in the login code"
 SWITCHES = ("COST_ROUTER_OFF", "COST_ROUTER_ENFORCE", "ANTHROPIC_MODEL", "COST_ROUTER_VERBOSE_ROUTE",
-            "COST_ROUTER_READONLY_FLOOR", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_EFFORT_LEVEL")
+            "COST_ROUTER_READONLY_FLOOR", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE",
+            "CLAUDE_CODE_EFFORT_LEVEL")
 
 
 @pytest.fixture(autouse=True)

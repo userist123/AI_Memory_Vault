@@ -1,6 +1,7 @@
 ---
 name: frontend_saas_engineer
 description: Frontend SaaS specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Frontend SaaS Engineer

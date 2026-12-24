@@ -1,6 +1,7 @@
 ---
 name: local_ai_engineer
 description: Local AI specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Local AI Engineer

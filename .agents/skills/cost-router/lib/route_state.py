@@ -26,6 +26,7 @@ from typing import Optional
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hook_shared import Locked, disabled_by_env, short_lock  # noqa: E402,F401
+from hook_shared import read_text as _read_text  # noqa: E402
 from hook_shared import write_json as _write_json  # noqa: E402
 
 VAULT_GATED_CLASSES = {"implement", "review", "design", "frontier"}
@@ -72,7 +73,7 @@ def mark(session_id, name: str) -> bool:
 def _marker_valid(session_id, name: str, epoch: str) -> bool:
     try:
         path = marker_path(session_id, name)
-        return bool(epoch) and path is not None and path.read_text(encoding="utf-8").strip() == epoch
+        return bool(epoch) and path is not None and _read_text(path).strip() == epoch
     except Exception:
         return False
 
@@ -82,7 +83,7 @@ def load(session_id) -> Optional[dict]:
     if path is None:
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(_read_text(path))
     except (OSError, ValueError):
         return None
     if not isinstance(data, dict) or data.get("format", STATE_FORMAT) != STATE_FORMAT:
@@ -141,7 +142,7 @@ def _session_json(session_id, suffix: str) -> Optional[Path]:
 
 def _read_json(path: Optional[Path], default):
     try:
-        value = json.loads(path.read_text(encoding="utf-8")) if path is not None else default
+        value = json.loads(_read_text(path)) if path is not None else default
         return value if isinstance(value, type(default)) else default
     except Exception:
         return default

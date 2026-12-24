@@ -1,6 +1,7 @@
 ---
 name: agentic_workflow_orchestrator
 description: Sparse-context orchestrator for routing agents, skills and memory without unnecessary council fan-out.
+model: flash
 ---
 
 # Agent Profile: Agentic Workflow Orchestrator

@@ -1,6 +1,7 @@
 ---
 name: site_reliability_and_devops_architect
 description: Site reliability and DevOps specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Site Reliability & DevOps Architect

@@ -32,7 +32,7 @@ SONNET = "claude-sonnet-5-9"
 HAIKU = "claude-haiku-5-5"
 UNCLASSIFIED = "Translate this paragraph into Romanian for the release page"
 SWITCHES = ("COST_ROUTER_OFF", "COST_ROUTER_ENFORCE", "ANTHROPIC_MODEL", "COST_ROUTER_VERBOSE_ROUTE",
-            "COST_ROUTER_READONLY_FLOOR", "CLAUDE_CODE_SUBAGENT_MODEL")
+            "COST_ROUTER_READONLY_FLOOR", "CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE")
 
 
 @pytest.fixture(autouse=True)

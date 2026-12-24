@@ -142,7 +142,7 @@ def test_native_catalogue_has_one_map_per_runtime_without_local_llms():
     assert by_tier["codex"] == ["gpt-6-luna", "gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.3-astra"]
     assert by_tier["gemini_cli"] == ["flash-lite", "flash", "pro", "pro"]
     assert by_tier["antigravity"] == [
-        "gemini-3.8-flash-medium", "gemini-4-hydrogen-high", "gemini-4-neon-high", "gemini-4-argon-high"]
+        "gemini-helium-low", "gemini-4-hydrogen-high", "gemini-4-neon-high", "gemini-4-neon-high"]
 
 
 @pytest.mark.parametrize("rt", bps.RUNTIMES)

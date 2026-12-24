@@ -1,6 +1,7 @@
 ---
 name: wpf_engineer
 description: WPF desktop engineering specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: WPF Engineer
