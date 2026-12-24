@@ -601,9 +601,9 @@ function Read-Page([string] $Name, $Main) {
 }
 
 # How many findings a machine nobody attacked may show. Twelve measurements on 2026-12-24 (three runs): critical always 0; high 12-13 on Windows Server and
-# 7 on Windows 11; medium 25-52; 87-114 in all (247 on 2026-12-22, before one fact was told once). The high ones are true facts of the GitHub image (whole
-# disks excluded from the antivirus, logs cleared when it was made, automatic logon with the password in clear), so the limits do not say "all the rest is
-# false": they stop the noise from growing unnoticed. Raise one only after reading the findings that are new.
+# 7 on Windows 11; medium 25-52; 87-114 in all (247 on 2026-12-22, before one fact was told once). The titles of the high ones, read in
+# two reports, describe how GitHub makes and runs its image (whole disks excluded from the antivirus, logs cleared, automatic logon with the password in clear,
+# its agent started from a writable folder), so the limits do not count false findings: they stop the noise from growing unnoticed. Raise one only after reading the findings that are new.
 function Get-FindingLimits([bool] $Desktop) {
     return [ordered]@{ 'critice' = 0; 'ridicate' = $(if ($Desktop) { 9 } else { 15 }); 'medii' = 60; 'în total' = 130 }
 }
