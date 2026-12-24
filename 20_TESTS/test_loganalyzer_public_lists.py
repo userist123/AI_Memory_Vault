@@ -167,7 +167,7 @@ def remote(tmp_path, folder):
 
 def test_the_names_chosen_by_a_person_are_kept_and_the_tools_known_from_attacks_are_marked(tmp_path):
     folder = tmp_path / "yaml"
-    tool(folder, "radmin.yaml", "RAdmin", [], ["C:\\Windows\\SysWOW64\\rserver30\\RServer3.exe"])          # only at the end of a path
+    tool(folder, "radmin.yaml", "RAdmin", [], ["C:\\Windows\\SysWOW64\\rserver30\\RServer3.exe"])          # only at the end of a path  # hygiene: intentional-absolute-path
     tool(folder, "nomachine.yaml", "NoMachine", [], ["nxservice*.exe", "nxd.exe"])                            # only by a wildcard
     _, data = remote(tmp_path, folder)
     assert data["tools"]["RAdmin"] == ["rserver3.exe"] and data["tools"]["NoMachine"] == ["nxservice.exe", "nxservice32.exe", "nxservice64.exe"]
@@ -183,7 +183,7 @@ def test_the_names_chosen_by_a_person_are_kept_and_the_tools_known_from_attacks_
 @pytest.mark.parametrize("entry, files, description, said", [
     ("radmin.yaml", None, "", "CHOSEN"),                                          # the entry is gone
     ("radmin.yaml", ["radmin.exe"], "", "rserver3.exe"),                          # the entry no longer gives the name
-    ("radmin.yaml", ["*.exe", "C:\\Windows\\*", "r*.exe"], "", "rserver3.exe"),   # a wildcard that would fit any program is not the name
+    ("radmin.yaml", ["*.exe", "C:\\Windows\\*", "r*.exe"], "", "rserver3.exe"),   # a wildcard that would fit any program is not the name  # hygiene: intentional-absolute-path
     ("trustconnect.yaml", ["docconnect.agent.exe", "trustconnectagent.exe"], "A product of remote support.", "ATTACKS"),
     ("light_rmm_agent.yaml", ["agent.exe"], ATTACKS["light_rmm_agent.yaml"], "ATTACKS"),   # no file of it is recognised any more: the mark would be lost
     ("sorillus.yaml", ["sorillus launcher.exe"], "A trojan.", "UNSAID"),                    # the entry says it now: the sentence „the list does not say it” would be false
@@ -206,7 +206,7 @@ def test_a_table_of_names_that_no_longer_fits_the_list_stops_the_generator(tmp_p
 
 def test_only_a_file_name_that_says_its_tool_is_kept(tmp_path):
     folder = tmp_path / "yaml"
-    tool(folder, "a.yaml", "HelpTool (Example)", ["HelpTool.exe", "helptool_service.exe", "HTsvc.exe", "ht64.exe"], ["helptool-x64.exe", "C:\\Program Files\\HelpTool\\HelpToolTray.exe", "helptool*.exe", "helptool.dll"])
+    tool(folder, "a.yaml", "HelpTool (Example)", ["HelpTool.exe", "helptool_service.exe", "HTsvc.exe", "ht64.exe"], ["helptool-x64.exe", "C:\\Program Files\\HelpTool\\HelpToolTray.exe", "helptool*.exe", "helptool.dll"])  # hygiene: intentional-absolute-path
     data, said = names(tmp_path, folder)
     assert data["tools"] == {"HelpTool (Example)": ["helptool-x64.exe", "helptool.exe", "helptool_service.exe"]}
     assert (data["commit"], data["date"], data["source"]) == (COMMIT, DATE, "https://github.com/magicsword-io/LOLRMM")
