@@ -6,12 +6,14 @@ on:
     paths:
       - '03_IMPLEMENTATION/**'
       - '20_TESTS/memory_controller/**'
+      - '20_TESTS/test_no_lost_note_updates.py'
       - 'requirements-memory-v6.txt'
       - '.github/workflows/memory-v6-tests.yml'
   pull_request:
     paths:
       - '03_IMPLEMENTATION/**'
       - '20_TESTS/memory_controller/**'
+      - '20_TESTS/test_no_lost_note_updates.py'
       - 'requirements-memory-v6.txt'
       - '.github/workflows/memory-v6-tests.yml'
   workflow_dispatch:
@@ -51,4 +53,5 @@ jobs:
       - name: Run Memory V6 controller tests
         env:
           PYTHONPATH: .
-        run: pytest 20_TESTS/memory_controller -v
+        # The write lock has its own code path on Linux (flock), so its tests must run here too.
+        run: pytest 20_TESTS/memory_controller 20_TESTS/test_no_lost_note_updates.py -v -rs
