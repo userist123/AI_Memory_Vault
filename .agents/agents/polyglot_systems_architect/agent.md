@@ -1,6 +1,7 @@
 ---
 name: polyglot_systems_architect
 description: Polyglot systems architecture specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Polyglot Systems Architect

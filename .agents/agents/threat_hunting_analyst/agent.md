@@ -1,6 +1,7 @@
 ---
 name: threat_hunting_analyst
 description: Threat hunting specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Threat Hunting Analyst

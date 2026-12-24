@@ -1,6 +1,7 @@
 ---
 name: system_architecture_agent
 description: Systems architecture specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: System Architecture Agent

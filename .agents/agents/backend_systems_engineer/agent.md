@@ -1,6 +1,7 @@
 ---
 name: backend_systems_engineer
 description: Backend systems specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Backend Systems Engineer

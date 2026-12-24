@@ -1,6 +1,7 @@
 ---
 name: memory_controller_architect
 description: Memory architecture specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Memory Controller Architect

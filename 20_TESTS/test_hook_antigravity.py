@@ -882,15 +882,34 @@ def _model_after(model, prompt="Find all callers of symbol Q", hook=HOOK_PATH):
 
 @pytest.mark.parametrize("model", ["inherit", "INHERIT", "pro", "Pro", " pro ", "", None, "gemini-3-pro",
                                    "gemini-4-neon-high", "Gemini-4-Argon-High", "gemini-9-ultra", "gemini-9-flash-pro",
-                                   "brand-new-model", ["pro"]])
+                                   "brand-new-model", ["pro"], "Gemini Neon (Low)", "Orchestrator (Neon)",
+                                   # light, but no names invoke_subagent takes: the catalogue's are for `agy --model`
+                                   "gemini-4-hydrogen-high", "gemini-helium-low", "gemini-3.8-flash-medium", "flash-lite"])
 def test_a_main_chat_model_never_reaches_a_subagent(model):
     assert _model_after(model) == "flash_lite"  # a look-up takes the light model
 
 
-@pytest.mark.parametrize("model", ["flash", "Flash", "flash_lite", "flash-lite", "gemini-3.8-flash-medium",
-                                   "gemini-4-hydrogen-high", "gemini-9-flash"])
+@pytest.mark.parametrize("model", ["flash", "flash_lite"])
 def test_a_lighter_model_is_kept(model):
     assert _model_after(model) == model
+
+
+def test_every_agent_of_the_project_names_a_light_model_itself():
+    """Where no hook sees a start, in a workflow say, the definition decides, and its default is the main chat model."""
+    files = sorted((REPO / ".agents" / "agents").glob("*/agent.md"))
+    assert files
+    for path in files:
+        assert re.findall(r"(?m)^model: *(\S+)", path.read_text(encoding="utf-8").split("---")[1]) == ["flash"], path
+
+
+def test_every_rule_file_says_when_it_is_loaded():
+    """Antigravity drops a rule without a trigger, and does not say so."""
+    files = sorted((REPO / ".agents" / "rules").glob("*.md"))
+    assert files
+    for path in files:
+        head = path.read_text(encoding="utf-8").split("---")[1]
+        assert re.search(r"(?m)^trigger: (always_on|model_decision|glob|manual)$", head), path
+        assert re.search(r"(?m)^description: \S", head), path
 
 
 def test_the_recorded_rule_holds_for_a_critical_review_and_the_skill_text_agrees():
@@ -900,15 +919,11 @@ def test_the_recorded_rule_holds_for_a_critical_review_and_the_skill_text_agrees
     assert "--task" not in skill and "--capabilities" not in skill
 
 
-def test_an_installed_copy_reads_the_catalogue_beside_it(tmp_path):
+def test_an_installed_copy_keeps_the_same_rule(tmp_path):
     installed = tmp_path / "skills" / "cost-router"
     shutil.copytree(CR_DIR, installed, ignore=shutil.ignore_patterns("__pycache__"))
-    hook = installed / "hook_antigravity.py"
-    assert _model_after("gemini-4-neon-high", hook=hook) == "flash_lite"
-    assert _model_after("gemini-4-hydrogen-high", hook=hook) == "flash_lite", "unknown without a catalogue: treated as heavy"
-    (installed / "native_catalogue.json").write_text(json.dumps(
-        {"tier_map": {"sonnet": "gemini-4-hydrogen-high", "opus": "gemini-4-neon-high"}}), encoding="utf-8")
-    assert _model_after("gemini-4-hydrogen-high", hook=hook) == "gemini-4-hydrogen-high"
+    for model, want in (("gemini-4-neon-high", "flash_lite"), ("gemini-4-hydrogen-high", "flash_lite"), ("flash", "flash")):
+        assert _model_after(model, hook=installed / "hook_antigravity.py") == want
 
 
 # -- turns nobody typed, kill switch, parallel hooks --------------------------
@@ -1169,6 +1184,17 @@ def test_a_private_brief_starts_no_subagent():
     entry = batch["toolCall"]["args"]
     batch["toolCall"]["args"] = {"Subagents": [entry, {**entry, "Prompt": PRIVATE}]}
     assert _run_hook("PreToolUse", batch)["decision"] == "deny"
+
+
+@pytest.mark.parametrize("tool, args", [("run_workflow", {"script": "agent('read the parser')"}),
+                                        ("swarm", {"action": "add", "prompt": "read the parser"}), ("swarm", {})])
+def test_private_work_starts_no_team_of_agents(tool, args):
+    said = _said(_invoke(lastUserInput="List the functions of the parser module"))
+    assert "/run-workflow" in said and "/swarm" in said, "their agents take the main chat model unless told"
+    assert _run_hook("PreToolUse", _tool(tool, args)) == {"decision": "allow"}
+    assert _run_hook("PreToolUse", _tool(tool, {**args, "prompt": PRIVATE}))["decision"] == "deny"
+    _invoke(lastUserInput=f"#local {PROMPT}")
+    assert _run_hook("PreToolUse", _tool(tool, args))["decision"] == "deny"
 
 
 def test_a_private_helper_starts_no_helper_of_its_own():

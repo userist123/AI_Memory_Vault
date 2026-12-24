@@ -1,6 +1,7 @@
 ---
 name: database_and_persistence_engineer
 description: Database and persistence specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Database & Persistence Engineer

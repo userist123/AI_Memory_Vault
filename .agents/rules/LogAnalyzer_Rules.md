@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: Architecture, security and UI constraints of the LogAnalyzer application (02_PRODUCT/projects/workspaces/loganalyzer-dfir).
+---
+
 # Rules: LogAnalyzer Forensic & Threat Intelligence WPF Project Guidelines
 
 These guidelines are automatically applied to the development of the **LogAnalyzer** application suite. All future development, refactoring, and debugging must conform to these constraints.

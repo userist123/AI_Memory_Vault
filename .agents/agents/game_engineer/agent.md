@@ -1,6 +1,7 @@
 ---
 name: game_engineer
 description: Game engineering specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Game Engineer

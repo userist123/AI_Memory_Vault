@@ -32,19 +32,19 @@
       "skill_name": "cost-router-antigravity",
       "display": "Antigravity",
       "native_models": [
-        "gemini-3.8-flash-medium",
+        "gemini-helium-low",
         "gemini-4-hydrogen-high",
-        "gemini-4-neon-high",
-        "gemini-4-argon-high"
+        "gemini-4-neon-high"
       ],
       "tier_map": {
-        "haiku": "gemini-3.8-flash-medium",
+        "haiku": "gemini-helium-low",
         "sonnet": "gemini-4-hydrogen-high",
         "opus": "gemini-4-neon-high",
-        "fable": "gemini-4-argon-high"
+        "fable": "gemini-4-neon-high"
       },
       "sources": [
-        "Antigravity model list: gemini-4-argon-high, gemini-4-hydrogen-high, gemini-4-neon-high, gemini-3.8-flash-medium"
+        "Antigravity CLI 1.6.3, `agy models`, 2026-12-24",
+        "https://antigravity.google/docs/models.md, 2026-12-24: Gemini 3.8 Flash and Argon are for the Enterprise plan only; Helium is the fast model for focused and parallel subagent work"
       ],
       "discovery_dirs": ["~/.gemini/config/skills"]
     }

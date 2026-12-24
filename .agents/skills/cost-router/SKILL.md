@@ -47,7 +47,9 @@ turn after. Keep it small.
 **Hard rule — Subagents never use the main chat model (`Model != "inherit"` and `Model != "pro"`):**
 - Every subagent invoked via `invoke_subagent` MUST run on a different, lighter model (`"flash"` or
   `"flash_lite"`) than the main chat model. `hook_antigravity.py` rewrites every other `Model` on a
-  subagent, in any spelling: `"inherit"`, `"pro"`, a heavy model by its full name, an unknown name.
+  subagent: `"inherit"`, `"pro"`, no name, any full name.
+- `/run-workflow` and `/swarm` start their agents on the main chat model unless told, and the hook does not see which model
+  they get. Name the light one: `agent(prompt, model="flash")` in the script, the model in the request for a swarm.
 - High/critical design, final verification sign-off, and live operations stay in the main session.
   A reviewer subagent on `flash` finds problems; it does not sign off a high or critical change.
 

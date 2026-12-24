@@ -1,6 +1,7 @@
 ---
 name: web_quality_engineer
 description: Web quality and performance specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Web Quality Engineer

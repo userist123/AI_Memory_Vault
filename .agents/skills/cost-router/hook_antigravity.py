@@ -35,8 +35,10 @@ MAIN_CONTEXT_WARN_TOKENS = 250_000
 MAX_RESUMES_PER_AGENT = 1
 MAX_SUBAGENT_CONTEXT_TOKENS = 150_000
 
-# Main chat runs on the primary model (`pro`); subagents MUST use a different model (`flash_lite` / `flash`).
-MAIN_CHAT_MODELS = frozenset({"inherit", "pro"})
+# Main chat runs on the primary model; subagents MUST use a different one. Of the names invoke_subagent takes (agy 1.6.3)
+# these two are always lighter. The full names in its list change with the release and the owner's plan, and it does not know
+# the identifiers of the catalogue ("gemini-4-hydrogen-high") at all.
+LIGHT_MODELS = ("flash", "flash_lite")
 SUBAGENT_MODEL_BY_CLASS = {
     "summarize": "flash_lite",
     "mechanical": "flash_lite",
@@ -53,7 +55,6 @@ READONLY_AGY_AGENTS = frozenset({
     "agentic_workflow_orchestrator",
 })
 
-HEAVY_TIERS = frozenset({"opus", "fable"})  # of the catalogue's tier_map: what the main chat may run on
 ROUTER_COMMAND = 'python -m cognitive_core.route_cli advise --goal "<task>"'
 ROUTER_MODULES = ("cognitive_core.route_cli", "routing.route_cli")
 # The options of `route` and `dispatch`: None takes no value, () any value. With another one the router only complains.
@@ -72,6 +73,8 @@ READ_TOOLS = frozenset({"read_file", "view_file", "list_dir", "grep_search", "fi
 PRIVACY = ("local_only", "cloud_ok", "local_mark")
 USE_LOCAL = "Use a model on this machine (lib/local_llm.py) without opening the private files here, or ask the owner"
 LIFTED = "if that is a misreading, the owner writes #cloud as the first word of a prompt"
+NO_CLOUD_AGENT = {"decision": "deny", "reason": "cost-router: this work must stay on this machine, and every subagent runs on a"
+                                                f" cloud model. {USE_LOCAL}; {LIFTED}."}
 
 
 def _workspace_cwd(payload: dict) -> str:
@@ -250,7 +253,8 @@ def handle_pre_invocation(payload: dict) -> dict | None:
         # work that the shared router gives to a reviewer is no look-up, whatever its words say
         sub_model = SUBAGENT_MODEL_BY_CLASS.get("review" if role == "reviewer" else d.task_class, "flash")
         msg = (f"[cost-router:antigravity] {line} (subagent_model={sub_model}, distinct from main chat). "
-                "Subagents MUST NOT use Model='inherit' or the main chat model; use 'flash' or 'flash_lite'. ")
+                "Subagents MUST NOT use Model='inherit' or the main chat model; use 'flash' or 'flash_lite', also for the "
+                "agents of /run-workflow and /swarm, which take the main chat model unless told. ")
     msg += (
         "Write to the owner in Romanian: replies, commit messages, PR titles, descriptions and comments. "
         "Keep file contents and internal text in English: code, skills, prompts, .md files, subagent briefs. "
@@ -337,35 +341,6 @@ def _classify_subagent_entry(entry: dict, parent_state: dict | None) -> tuple[st
     return "explore", SUBAGENT_MODEL_BY_CLASS["explore"]
 
 
-def _heavy_models() -> dict:
-    """{model name: is it a main chat model} from the runtime's catalogue: beside an installed package or in the
-    vault. Empty when neither is there."""
-    out: dict = {}
-    for path in (HERE / "native_catalogue.json", REPO / "04_CONFIG" / "provider_native_catalogues.json"):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            entries = [data["runtimes"][r] for r in ("antigravity", "gemini_cli")] if "runtimes" in data else [data]
-            for entry in entries:
-                for tier, name in entry["tier_map"].items():
-                    out[name.casefold()] = out.get(name.casefold(), False) or tier in HEAVY_TIERS
-        except Exception:
-            continue
-    return out
-
-
-def _is_main_chat_model(value) -> bool:
-    """True for `inherit`, `pro`, a heavy model of the catalogue in any case, and for a name nothing shows to be
-    light: a model that is new to this file must not become the way around the rule."""
-    name = str(value or "").strip().casefold()
-    if not name or name in MAIN_CHAT_MODELS:
-        return True
-    known = _heavy_models().get(name)
-    if known is not None:
-        return known
-    words = set(re.split(r"[^a-z0-9]+", name))
-    return not words & {"flash", "lite"} or bool(words & {"pro", "ultra", "inherit"})
-
-
 def _gate_state(payload: dict) -> dict | None:
     """The state a tool call is judged by. A helper's conversation has none on disk, so it is made from the
     helper's own prompt, for this call only."""
@@ -385,6 +360,11 @@ def _gate_state(payload: dict) -> dict | None:
         return None
 
 
+# What starts several agents at once, as agy 1.6.3 names the tools. The form of their input is not documented, so no model is
+# rewritten in it: the text that each prompt gets asks for the light one, and only private work stops them.
+GROUP_TOOLS = ("run_workflow", "swarm")
+
+
 def _stays_here(state: dict | None, args: dict) -> bool:
     """The owner's prompt or a text of the call keeps the work on this machine. After #cloud only the mark #local in a
     brief counts: the words are the ones the owner has already judged."""
@@ -393,14 +373,19 @@ def _stays_here(state: dict | None, args: dict) -> bool:
                 or not state.get("cloud_ok") and any(map(privacy_signals.asks_for_local_only, briefs)))
 
 
+def _handle_group(payload: dict, tool_args: dict) -> dict:
+    if not route_state.enforcement_disabled() and _stays_here(_gate_state(payload), tool_args):
+        return dict(NO_CLOUD_AGENT)
+    return {"decision": "allow"}
+
+
 def _handle_invoke_subagent(payload: dict, tool_args: dict) -> dict | None:
     if route_state.enforcement_disabled():
         return {"decision": "allow"}
     session_id = _session_id(payload)
     state = _gate_state(payload)
     if _stays_here(state, tool_args):  # before the shape of the arguments is looked at
-        return {"decision": "deny", "reason": ("cost-router: this work must stay on this machine, and every subagent runs on a"
-                                               f" cloud model. {USE_LOCAL}; {LIFTED}.")}
+        return dict(NO_CLOUD_AGENT)
 
     # Support both native Antigravity single-subagent args and batch subagent lists
     subagents = tool_args.get("Subagents")
@@ -446,11 +431,8 @@ def _handle_invoke_subagent(payload: dict, tool_args: dict) -> dict | None:
             continue
         updated = dict(item)
         _, rec_model = _classify_subagent_entry(updated, state)
-        # Enforce non-main model: never allow 'inherit' or 'pro' (main chat model) on subagents
-        if _is_main_chat_model(updated.get("Model")):
-            updated["Model"] = rec_model
-            if updated.get("Model") != item.get("Model"):
-                changed = True
+        if updated.get("Model") not in LIGHT_MODELS:
+            updated["Model"], changed = rec_model, True
         new_subagents.append(updated)
 
     if changed:
@@ -648,8 +630,9 @@ def handle_pre_tool_use(payload: dict) -> dict | None:
         given = payload.get("tool_input")
     tool_args = given if isinstance(given, dict) else {}
 
-    if tool_name in ("invoke_subagent", "send_message"):
-        handle = _handle_invoke_subagent if tool_name == "invoke_subagent" else _handle_send_message
+    handle = {"invoke_subagent": _handle_invoke_subagent, "send_message": _handle_send_message,
+              **dict.fromkeys(GROUP_TOOLS, _handle_group)}.get(tool_name)
+    if handle:
         return handle(payload, tool_args or {"input": given})  # a text or a list may carry a brief too
     if tool_name == "run_command":
         return _handle_run_command(payload, tool_args)

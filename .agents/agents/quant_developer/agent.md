@@ -1,6 +1,7 @@
 ---
 name: quant_developer
 description: Quantitative development specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: Quant Developer

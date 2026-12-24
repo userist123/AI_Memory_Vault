@@ -1,6 +1,7 @@
 ---
 name: ui_sensei_architect
 description: UI design specialist. Capabilities are resolved on demand by the Council router.
+model: flash
 ---
 
 # Agent Profile: UI Sensei Architect

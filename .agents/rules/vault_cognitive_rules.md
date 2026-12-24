@@ -20,7 +20,7 @@ description: Cognitive Core and Memory Controller operating rules and trust boun
 - **I-002 (Privileged Provenance Gated)**: `Principal.AI_AGENT` cannot claim `source_type` of `user`, `official`, `experience`, or `import`. Permitted: `execution`, `ai`, `inference`, `unknown`.
 - **I-003 (Creation Lifecycle Restricted)**: `Principal.AI_AGENT` can only propose into `{RAW, CLASSIFIED, NORMALIZED, REVIEW}`. Direct promotion to `ACTIVE` requires human review/attestation.
 - **I-005 (Provenance Immutability)**: `provenance.source_type` cannot be modified after initial creation.
-- **I-RETRIEVAL (Unified Secure Retrieval Invariant)**: Toate interogările de memorie (API REST sau CLI fallback) sunt supuse autorizării `MemoryController.search()`. Dacă serverul local e offline, se folosește exclusiv `python -m cognitive_core.recall_cli --query ...` (versiune securizată, trece prin aceleași verificări I-001..I-012). Orice ocolire prin scanare directă nesecurizată de fișiere este strict interzisă.
+- **I-RETRIEVAL (Unified Secure Retrieval Invariant)**: Toate interogările de memorie (serverul MCP `vault-memory` sau CLI fallback) sunt supuse autorizării `MemoryController.search()`. Dacă serverul local e offline, se folosește exclusiv `python -m cognitive_core.recall_cli --query ...` (versiune securizată, trece prin aceleași verificări I-001..I-012). Orice ocolire prin scanare directă nesecurizată de fișiere este strict interzisă.
 
 ## 2. Multi-Agent Least Privilege Scoping
 - **Router Agent**: Analyzes queries and decomposes goals (Read/Search only).
