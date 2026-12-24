@@ -600,6 +600,28 @@ function Read-Page([string] $Name, $Main) {
     return $texts
 }
 
+# How many findings a machine nobody attacked may show. Twelve measurements on 2026-12-24 (three runs): critical always 0; high 12-13 on Windows Server and
+# 7 on Windows 11; medium 25-52; 87-114 in all (247 on 2026-12-22, before one fact was told once). The high ones are true facts of the GitHub image (whole
+# disks excluded from the antivirus, logs cleared when it was made, automatic logon with the password in clear), so the limits do not say "all the rest is
+# false": they stop the noise from growing unnoticed. Raise one only after reading the findings that are new.
+function Get-FindingLimits([bool] $Desktop) {
+    return [ordered]@{ 'critice' = 0; 'ridicate' = $(if ($Desktop) { 9 } else { 15 }); 'medii' = 60; 'în total' = 130 }
+}
+
+function Assert-FindingCount([string[]] $Texts, [bool] $Desktop) {
+    $n = '(\d[\d.]*) (?:de )?'
+    $line = $Texts | Where-Object { $_ -match "^${n}constat(?:are|ări): ${n}critic[ăe], ${n}ridicat[ăe], ${n}medi[ei]" } | Select-Object -First 1
+    if (-not $line) { Add-Problem 'investigația nu spune câte constatări are, pe gravități'; return }
+    [void]($line -match "^${n}constat(?:are|ări): ${n}critic[ăe], ${n}ridicat[ăe], ${n}medi[ei]")
+    $found = @{ 'în total' = $Matches[1]; 'critice' = $Matches[2]; 'ridicate' = $Matches[3]; 'medii' = $Matches[4] }
+    $limits = Get-FindingLimits $Desktop
+    foreach ($kind in $limits.Keys) {
+        $count = [int]($found[$kind] -replace '\.')
+        Write-Host "  constatări $kind`: $count (limita $($limits[$kind]))"
+        if ($count -gt $limits[$kind]) { Add-Problem "prea multe constatări pe o stație pe care nu a atacat-o nimeni: $count $kind, limita este $($limits[$kind])" }
+    }
+}
+
 function Start-App {
     $script:App = Start-Process -FilePath $Exe -PassThru
     $null = $script:App.Handle      # keeps the handle, so the exit code can be read later
@@ -994,7 +1016,9 @@ if ($ready) {
         Write-Host '  jurnalul investigației:'
         (Get-Value $log) -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 60 | ForEach-Object { Write-Host "    | $_" }
         Save-Picture $main 'investigatie-gata'
-        Read-Page 'Investigație, după analiză' $main | Select-Object -First 200 | ForEach-Object { Write-Host "    | $_" }
+        $said = @(Read-Page 'Investigație, după analiză' $main)
+        $said | Select-Object -First 200 | ForEach-Object { Write-Host "    | $_" }
+        Assert-FindingCount $said ((Get-CimInstance Win32_OperatingSystem).ProductType -eq 1)
         Invoke-Click (Find-Element $main 'Vezi constatările' $Type::Button); Start-Sleep -Seconds 1
         foreach ($section in 'Constatări', 'Reguli potrivite', 'Cine ce a făcut: constatările pe persoane, în ordinea timpului') {
             Invoke-Click (Find-Element $main $section $Type::TabItem); Start-Sleep -Seconds 1
