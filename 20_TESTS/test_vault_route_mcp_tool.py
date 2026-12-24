@@ -232,6 +232,13 @@ def test_the_line_says_when_the_agent_belongs_to_another_runtime():
     assert f"vault={agent['status']}:{agent['primary']}@claude_code" in render_line({**answer, "vault_agent": other}).split()
 
 
+@pytest.mark.parametrize("runtime", ["claude_code", "codex", "antigravity"])
+def test_the_line_names_no_specialist_when_nothing_in_the_goal_was_recognised(runtime):
+    line = render_line(unified_route("What is the capital of France?", runtime=runtime))
+    assert "class=unclassified" in line and "vault=" not in line, line
+    assert "vault=" in render_line(unified_route(GOAL, runtime=runtime))
+
+
 def test_wording_about_a_local_thing_is_not_a_privacy_request(server):
     goals = ("fix the local variable bug", "add offline mode to the app", "ține cont de testele pe laptop")
     _, results = server("cloud_cli.codex", *({"goal": g} for g in goals))

@@ -384,9 +384,11 @@ def render_line(d: Any) -> str:
         parts.append(f"model={_token(model)}{level}")
         optional.insert(0, parts[-1])
     parts.append(f"verify={'yes' if verify.get('required') else 'no'}")
+    # Nothing in the goal spoke for a specialist: the router then takes the first one of the runtime, which is no advice.
+    recognised = not any(str(w).startswith("unclassified_goal") for w in agent.get("warnings") or ())
     if d["status"] == "blocked":
         parts.append(f"BLOCKED({_token(d.get('reason'), 40)})")
-    elif agent:
+    elif agent and recognised:
         # "@runtime": the work belongs to that other runtime, not to the caller whose model stands on the same line
         where = agent.get("runtime")
         where = f"@{_token(where)}" if where and where != d.get("runtime") else ""
