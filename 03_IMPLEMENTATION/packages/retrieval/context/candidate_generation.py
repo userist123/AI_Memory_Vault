@@ -209,7 +209,7 @@ def generate_candidates(
             if scores[idx] != previous:
                 shared, previous = rank, scores[idx]
             fused_scores[idx] += weight / (RRF_K + shared)
-            signals[idx][name] = rank
+            signals[idx][name] = shared
 
     order = _rank_all(fused_scores, ids)
     limit = max(0, int(candidate_limit))

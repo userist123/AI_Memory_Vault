@@ -95,3 +95,25 @@ def test_the_softer_type_filter_does_not_open_the_archive_to_an_agent():
 def test_an_explicit_type_stays_a_hard_filter_for_an_agent():
     ctl = _controller([_note("n1", "pump errors come from a dry inlet")])
     assert ctl.search(Principal.AI_AGENT, "pump errors", page_size=5, types=["error"])["results"] == []
+
+
+def test_a_repeated_agent_question_gets_the_same_page():
+    """The cache kept the head of the list after the inferred type was moved first; the page is sorted by score."""
+    from memory_controller.controller import load_agent_budget
+    extra = load_agent_budget("ai_agent").max_notes + 5
+    notes = [_note(f"k{i:02d}", f"pump inlet dry copper valve text {i}") for i in range(6)]
+    notes += [_note(f"e{i:02d}", f"unrelated words about gardens {i}", note_type="error") for i in range(extra)]
+    ctl = _controller(notes)
+    first, second = (ctl.search(Principal.AI_AGENT, "errors of the pump inlet dry copper valve", page_size=5)
+                     for _ in range(2))
+    assert second["candidate_trace"]["source"] == "cache"
+    assert [r["id"] for r in second["results"]] == [r["id"] for r in first["results"]]
+
+
+def test_the_trace_records_the_rank_that_made_the_score():
+    from retrieval.context.candidate_generation import BM25_WEIGHT, ENTITY_WEIGHT, RRF_K
+    _, trace = generate_candidates("copper pipe", [_note(i, "gardening tips") for i in ("a", "m", "z")], 3)
+    for entry in trace.fused_ranking:
+        ranks = entry["signals"]
+        expected = BM25_WEIGHT / (RRF_K + ranks["bm25"]) + ENTITY_WEIGHT / (RRF_K + ranks["entity"])
+        assert entry["fused_score"] == pytest.approx(expected, abs=1e-6)

@@ -191,6 +191,7 @@ class RetrievalEngine:
         # test_candidate_generation_call_path.py verifies. `len(results)` is
         # the already-gated (RAW-excluded, explicit-filters-applied) pool
         # size, known for free -- no second storage.query() call.
+        ranked = candidates
         candidates = _apply_classifier_filter_arm(
             arm, candidates, len(results), inferred_lifecycle, inferred_types, candidate_limit,
         )
@@ -198,7 +199,10 @@ class RetrievalEngine:
 
         if self.cache and principal is not None and query_fp is not None and disclosure_level is not None and offset == 0:
             cache_limit = budget.max_notes if budget is not None else 5
-            cached_notes = results[:cache_limit]
+            # The page is sorted by the fused score, so the cached head is taken in that order;
+            # the arm above may have moved an inferred type to the front.
+            kept = {id(n) for n in results}
+            cached_notes = [n for n in ranked if id(n) in kept][:cache_limit]
             cached_ids = {n.get("id") for n in cached_notes if isinstance(n, dict)}
             cached_fused = [dict(e) for e in trace.fused_ranking
                             if isinstance(e, dict) and e.get("id") in cached_ids]
