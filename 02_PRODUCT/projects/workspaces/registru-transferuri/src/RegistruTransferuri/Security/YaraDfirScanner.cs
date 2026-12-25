@@ -104,7 +104,12 @@ public static class YaraDfirScanner
                 }
             }
         }
-        catch { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Un antivirus blocheaza chiar fisierele periculoase: necitit nu inseamna curat.
+            detections.Add($"⚠️ Fișierul nu a putut fi citit, deci NU a fost verificat (posibil blocat de antivirus): {ex.Message}");
+            maxScore = Math.Max(maxScore, 0.5);
+        }
 
         bool isClean = detections.Count == 0;
         string summary = isClean
