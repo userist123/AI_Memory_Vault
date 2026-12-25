@@ -199,9 +199,16 @@ def generate_candidates(
 
     fused_scores = [0.0] * len(notes)
     signals: List[Dict[str, int]] = [dict() for _ in notes]
-    for name, ranking, weight in (("bm25", bm25_rank, BM25_WEIGHT), ("entity", entity_rank, ENTITY_WEIGHT)):
+    for name, scores, ranking, weight in (("bm25", bm25_scores, bm25_rank, BM25_WEIGHT),
+                                          ("entity", entity_scores, entity_rank, ENTITY_WEIGHT)):
+        # Equal scores share the rank of the first of them. Fusing the position instead
+        # ranked them by note id: the entity overlap is 0 for most notes, so an arbitrary
+        # order entered with weight 0.8 and pushed real word matches off the page.
+        shared, previous = 0, None
         for rank, idx in enumerate(ranking, start=1):
-            fused_scores[idx] += weight / (RRF_K + rank)
+            if scores[idx] != previous:
+                shared, previous = rank, scores[idx]
+            fused_scores[idx] += weight / (RRF_K + shared)
             signals[idx][name] = rank
 
     order = _rank_all(fused_scores, ids)
