@@ -160,6 +160,12 @@ RANKING_ARMS = frozenset({
 })
 
 
+def _fused_places(fused_score_map):
+    """{id: -place}. The map is built from ``fused_ranking``, so its order is the fused order; it
+    decides between equal fused scores, which are common since equal signals share a rank."""
+    return {note_id: -place for place, note_id in enumerate(fused_score_map)}
+
+
 def _ranking_key_fn(arm, initial_score_map, fused_score_map, components_map):
     """Returns a sort key function for `sorted(notes, key=..., reverse=True)`.
 
@@ -169,7 +175,12 @@ def _ranking_key_fn(arm, initial_score_map, fused_score_map, components_map):
     requires.
     """
     if arm == RANKING_ARM_FUSED_SCORE:
-        return lambda n: (fused_score_map.get(n.get('id'), 0.0), n.get('id', ''))
+        places = _fused_places(fused_score_map)
+        return lambda n: (
+            fused_score_map.get(n.get('id'), 0.0),
+            places.get(n.get('id'), -len(places)),
+            n.get('id', ''),
+        )
     if arm == RANKING_ARM_NO_CONFIDENCE:
         return lambda n: (
             components_map.get(n.get('id'), {}).get('overlap_ratio', 0.0),
@@ -307,14 +318,16 @@ class MemoryController:
 
         Only ``notes`` (already gated by storage.query and the classifier arm)
         are sent or reordered, so no note can enter that production would not
-        have ranked. The top K by the production key (fused_score, id) get
+        have ranked. The top K by the production key (fused_score, place, id) get
         scores ``RERANK_SCORE_BASE - position``; every other note keeps its
         fused score (< 1), so it stays below and in production order.
         """
         from retrieval.reranker import DEFAULT_RERANK_K, RERANK_SCORE_BASE, rerank_text, validate_scores
         k = int(getattr(self.reranker, 'k', DEFAULT_RERANK_K) or DEFAULT_RERANK_K)
         by_id = {n.get('id'): n for n in notes if n.get('id')}
-        top_ids = sorted(by_id, key=lambda i: (fused_score_map.get(i, 0.0), i), reverse=True)[:k]
+        places = _fused_places(fused_score_map)
+        top_ids = sorted(by_id, key=lambda i: (fused_score_map.get(i, 0.0), places.get(i, -len(places)), i),
+                         reverse=True)[:k]
         info: Dict[str, Any] = {'k': k, 'candidates': len(top_ids)}
         if not top_ids:
             info['status'] = 'no_candidates'
@@ -903,7 +916,9 @@ class MemoryController:
             if (
                 classifier_filter_arm is None
                 and principal == Principal.AI_AGENT
-                and lifecycles is None
+                # The floor above fills `lifecycles` for an agent that asked for none; testing
+                # only `is None` here made this branch unreachable. The floor stays a hard filter.
+                and (lifecycles is None or agent_floor_applied)
                 and types is None
             ):
                 from retrieval.context.retrieval import CLASSIFIER_FILTER_ARM_BOOST
