@@ -172,6 +172,9 @@ public sealed class CoverageMatrix
         var ev = inp.Evidence.Where(e => descriptors.Any(d => d.Accepts(e)) || f.ExtraSourceTypes.Contains(e.SourceType)).ToList();
         var runs = inp.Collection.Where(c => f.Collectors.Contains(c.Collector)).Select(c => For(f, c)).ToList();
         var prs = inp.Parsing.Where(p => registered.Contains(p.Parser) && p.Status != EvidenceStatus.SkippedByDesign).ToList();
+        // evidence that was left unread on purpose (the pipeline or a parser of the family says why): it is not „not parsed”
+        var read = prs.Select(p => p.EvidenceId).ToHashSet(StringComparer.Ordinal);
+        var skipped = inp.Parsing.Where(p => p.Status == EvidenceStatus.SkippedByDesign && (p.Parser == PipelineItself || registered.Contains(p.Parser)) && !read.Contains(p.EvidenceId) && ev.Any(e => e.EvidenceId == p.EvidenceId)).DistinctBy(p => p.EvidenceId).ToList();
         var famGaps = inp.Gaps.Where(g => f.GapPrefixes.Any(p => g.Artifact.StartsWith(p, StringComparison.OrdinalIgnoreCase))
                                          && g.Status is EvidenceStatus.Partial or EvidenceStatus.NotAvailable or EvidenceStatus.Failed).ToList();
 
@@ -180,16 +183,31 @@ public sealed class CoverageMatrix
             var bad = runs.Where(c => c.Status is EvidenceStatus.Failed or EvidenceStatus.NotAvailable).ToList();
             if (bad.Count > 0)
                 return R(CoverageState.Unavailable, "colectarea nu a reușit: " + string.Join("; ", bad.Select(Said)));
-            if (runs.Count > 0)
-                return R(CoverageState.Unavailable, $"colectarea ({LogAnalyzer.Dfir.Language.SourceNames.Of(runs[0].Collector)}) a rulat, dar nu a produs această sursă (lipsa sursei nu înseamnă că activitatea nu a avut loc)");
+            var omitted = runs.Where(c => c.Status == EvidenceStatus.SkippedByDesign).ToList();
+            var ran = runs.FirstOrDefault(c => c.Status != EvidenceStatus.SkippedByDesign);
+            if (ran is not null)
+                return R(CoverageState.Unavailable, $"colectarea ({LogAnalyzer.Dfir.Language.SourceNames.Of(ran.Collector)}) a rulat, dar nu a produs această sursă (lipsa sursei nu înseamnă că activitatea nu a avut loc)"
+                    + (omitted.Count > 0 ? "; omisă intenționat: " + Omitted(omitted) : ""));
+            if (omitted.Count > 0)
+            {
+                bool same = omitted.Select(c => c.Errors.Trim()).Distinct(StringComparer.Ordinal).Count() == 1;
+                string why = same ? Trim(omitted[0].Errors.Trim()) : Omitted(omitted);
+                return R(CoverageState.NotCollected, "colectarea a fost omisă intenționat" + (why.Length > 0 ? ": " + why : ""));
+            }
             return R(CoverageState.NotCollected, f.Id == "evtx" && inp.LogRowsInTimeline
                 ? LogRowsElsewhere
                 : "sursa nu a fost colectată sau importată în acest caz");
         }
 
+        string reasons = Reasons(skipped);
+        string left = $"{skipped.Count} {(skipped.Count == 1 ? "necitită" : "necitite")} intenționat" + (reasons.Length > 0 ? $" ({reasons})" : "");
         CoverageRow Result;
         if (ownAnalyzer && registered.Count == 0)
             Result = R(CoverageState.Collected, $"{LogAnalyzer.Dfir.Language.RoText.Count(ev.Count, "fotografie", "fotografii")} ale stării de acum a stației, {(ev.Count == 1 ? "citită" : "citite")} de analizorul propriu");
+        else if (prs.Count == 0 && skipped.Count == ev.Count)
+            Result = R(CoverageState.Partial, $"{LogAnalyzer.Dfir.Language.RoText.Count(ev.Count, "probă lăsată necitită", "probe lăsate necitite")} intenționat" + (reasons.Length > 0 ? ": " + reasons : ""));
+        else if (prs.Count == 0 && skipped.Count > 0)
+            Result = R(CoverageState.Partial, $"{LogAnalyzer.Dfir.Language.RoText.Count(ev.Count, "probă prezentă", "probe prezente")}: {left}, {ev.Count - skipped.Count} {(ev.Count - skipped.Count == 1 ? "neparsată" : "neparsate")}");
         else if (prs.Count == 0)
             Result = R(CoverageState.Partial, $"{LogAnalyzer.Dfir.Language.RoText.Count(ev.Count, "probă prezentă", "probe prezente")}, dar fără niciun rezultat de parser (neparsate)");
         else
@@ -199,12 +217,14 @@ public sealed class CoverageMatrix
             int empty = prs.Count(p => p.Status == EvidenceStatus.Empty);
             int failed = prs.Count(p => p.Status is EvidenceStatus.Failed or EvidenceStatus.NotAvailable);
             int parsedEvidence = prs.Select(p => p.EvidenceId).Distinct(StringComparer.Ordinal).Count(id => ev.Any(e => e.EvidenceId == id));
-            int unparsed = Math.Max(0, ev.Count - parsedEvidence);
-            if (failed == prs.Count)
-                Result = R(CoverageState.Unavailable, $"toate parsările au eșuat ({failed}): {Trim(prs.Select(p => p.Error).FirstOrDefault(e => e.Length > 0) ?? "fără detaliu")}");
-            else if (empty == prs.Count)
+            int unparsed = Math.Max(0, ev.Count - parsedEvidence - skipped.Count);
+            bool every = unparsed == 0 && skipped.Count == 0;   // every evidence of the family has a result: only then can one sentence speak for all of them
+            string error = Reasons(prs.Where(p => p.Error.Trim().Length > 0).ToList());
+            if (failed == prs.Count && every)
+                Result = R(CoverageState.Unavailable, $"toate parsările au eșuat ({failed}): {(error.Length > 0 ? error : "fără detaliu")}");
+            else if (empty == prs.Count && every)
                 Result = R(CoverageState.Partial, "sursa a fost citită, dar nu conține înregistrări: asta nu dovedește absența activității");
-            else if (part == 0 && empty == 0 && failed == 0 && unparsed == 0)
+            else if (part == 0 && empty == 0 && failed == 0 && every)
                 Result = R(CoverageState.Collected, $"{LogAnalyzer.Dfir.Language.RoText.Count(ok, "probă parsată", "probe parsate")}");
             else
             {
@@ -212,9 +232,10 @@ public sealed class CoverageMatrix
                 if (ok > 0) bits.Add($"{ok} parsate");
                 if (part > 0) bits.Add($"{part} parțiale");
                 if (empty > 0) bits.Add($"{empty} fără înregistrări");
-                if (failed > 0) bits.Add($"{failed} eșuate");
+                if (failed > 0) bits.Add($"{failed} eșuate" + (failed == prs.Count && error.Length > 0 ? $" ({error})" : ""));
                 if (unparsed > 0) bits.Add($"{unparsed} neparsate");
-                Result = R(CoverageState.Partial, string.Join(", ", bits));
+                if (skipped.Count > 0) bits.Add(left);
+                Result = R(failed == prs.Count ? CoverageState.Unavailable : CoverageState.Partial, string.Join(", ", bits));   // nothing read: no better than „all failed”
             }
         }
 
@@ -232,6 +253,20 @@ public sealed class CoverageMatrix
     private static string Said(CollectorRun c) =>
         $"{LogAnalyzer.Dfir.Language.SourceNames.Of(c.Collector)}: {c.Status switch { EvidenceStatus.Failed => "a eșuat", EvidenceStatus.Partial => "doar în parte", _ => "indisponibilă" }}"
         + (c.Errors.Length > 0 ? $" ({Trim(c.Errors)})" : "");
+
+    /// <summary>The Parser that InvestigationPipeline writes for an evidence it left unread itself, before any parser was chosen.</summary>
+    private const string PipelineItself = "-";
+
+    /// <summary>Every distinct reason of the skipped or failed evidence; with more than one, for how many each stands, so that no reason is lent to an evidence that does not have it.</summary>
+    private static string Reasons(List<ParseResult> results)
+    {
+        var by = results.GroupBy(p => Trim(p.Error.Trim()), StringComparer.Ordinal).OrderBy(g => g.Key.Length == 0).ToList();
+        if (by.Count <= 1) return by.Count == 0 ? "" : by[0].Key;
+        return string.Join("; ", by.Select(g => g.Key.Length > 0 ? $"pentru {g.Count()}: {g.Key}" : $"pentru {g.Count()} nu este scris motivul"));
+    }
+
+    private static string Omitted(List<CollectorRun> omitted) =>
+        string.Join("; ", omitted.Select(c => LogAnalyzer.Dfir.Language.SourceNames.Of(c.Collector) + (c.Errors.Trim().Length > 0 ? $" ({Trim(c.Errors.Trim())})" : "")));
 
     private static string Trim(string s) => s.Length <= 140 ? s : s[..140] + "…";
 

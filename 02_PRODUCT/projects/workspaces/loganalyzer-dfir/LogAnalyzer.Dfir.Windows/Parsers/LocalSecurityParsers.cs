@@ -38,6 +38,7 @@ public sealed class AuditPolicyCsvParser : EvidenceParserBase
     protected override void ParseCore(EvidenceItem item, string fullPath, IEventSink sink, ParseResult result, CancellationToken ct)
     {
         var time = Timestamp.FromUtc(item.AcquiredAtUtc.UtcDateTime, item.AcquiredAtUtc.UtcDateTime.ToString("o", CultureInfo.InvariantCulture), "observed now (collection time)");
+        bool header = false;
         foreach (var raw in File.ReadLines(fullPath, new UTF8Encoding(false)))
         {
             ct.ThrowIfCancellationRequested();
@@ -45,7 +46,14 @@ public sealed class AuditPolicyCsvParser : EvidenceParserBase
             if (string.IsNullOrWhiteSpace(line)) continue;
             var f = SplitCsv(line);
             int g = f.FindIndex(x => Guid.IsMatch(x.Trim()));
-            if (g < 1 || g + 1 >= f.Count) continue;   // the header line (localized, no GUID) and anything that is not a subcategory row
+            if (g < 1 || g + 1 >= f.Count)
+            {
+                if (!header && IsKnownHeader(f)) header = true;
+                else result.Aside(!header && result.Records == 0 && MayBeHeader(f)
+                    ? "fără GUID înaintea primei subcategorii (poate fi antetul tabelului în altă limbă sau un rând stricat)"
+                    : "fără GUID de subcategorie sau fără setare");
+                continue;
+            }
             string guid = Guid.Match(f[g].Trim()).Groups[1].Value.ToUpperInvariant(), name = f[g - 1].Trim(), setting = f[g + 1].Trim();
             var (ok, s, fl) = f.Count > g + 3 ? InterpretValue(f[g + 3], setting) : Interpret(setting);   // the numeric "Setting Value" column (when the file has one) is language independent and wins over the text
             sink.Add(new TimelineEvent
@@ -65,6 +73,14 @@ public sealed class AuditPolicyCsvParser : EvidenceParserBase
             result.Gaps.Add(new EvidenceGap("Politica de audit (auditpol)", EvidenceStatus.Failed, "fișierul nu conține nicio linie cu GUID de subcategorie",
                 "CFG-AUDIT-* nu pot fi evaluate", @"auditpol /get /category:*", "Da, pe stație, cu drepturi de administrator"));
     }
+
+    private static readonly string[] HeaderColumns = ["Machine Name", "Policy Target", "Subcategory", "Subcategory GUID", "Inclusion Setting"];
+
+    /// <summary>The header as auditpol writes it in English. In another language the names are not known here, so such a header is counted and said (<see cref="MayBeHeader"/>), never guessed.</summary>
+    private static bool IsKnownHeader(List<string> f) => f.Count >= HeaderColumns.Length && HeaderColumns.Select((c, i) => f[i].Trim().Equals(c, StringComparison.OrdinalIgnoreCase)).All(x => x);
+
+    /// <summary>A header names every column and holds no GUID, whole or cut: a line without that shape is surely not one.</summary>
+    private static bool MayBeHeader(List<string> f) => f.Count >= HeaderColumns.Length && f.Take(HeaderColumns.Length).All(x => !string.IsNullOrWhiteSpace(x) && !x.Contains('{') && !Guid.IsMatch(x.Trim()));
 
     /// <summary>
     /// planner #13 D2: the numeric "Setting Value" column of the audit CSV (0 = no auditing, 1 = Success, 2 = Failure, 3 = both; the same column the audit.csv of <c>auditpol /backup</c> has),

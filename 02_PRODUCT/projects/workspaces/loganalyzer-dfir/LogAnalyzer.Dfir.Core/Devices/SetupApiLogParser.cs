@@ -116,6 +116,7 @@ public sealed class SetupApiLogParser : EvidenceParserBase
             if (device is not null && Exit.Match(l) is { Success: true } x) { Flush(x.Groups["s"].Value.Trim()); continue; }
             // another section starts before this one closed (a truncated or interleaved log): keep what was read
             if (device is not null && l.StartsWith(">>>  [", StringComparison.Ordinal)) Flush("");
+            if (l.StartsWith(">>>  [", StringComparison.Ordinal)) result.Aside("din secțiuni de alt fel decât instalarea pornită de conectare");
         }
         Flush("");
     }

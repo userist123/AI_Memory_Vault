@@ -140,12 +140,13 @@ public sealed class UsnJournalParser(TimeZoneInfo? zone = null) : EvidenceParser
         }
 
         var oldNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // the record with the name before a rename is not a closed operation
+        const string NoClose = "fără marcajul de închidere (Close)", RenamedFrom = "cu numele vechi al unei redenumiri (scris în rândul cu numele nou)";
         foreach (var r in rows.Skip(1))
         {
             ct.ThrowIfCancellationRequested();
             if (r.Length <= iParent) { result.MalformedRecords++; continue; }
-            if (r[iReason].Contains("Rename: old name", StringComparison.Ordinal)) oldNames.TryAdd(r[iId], r[iName]);
-            if (!r[iReason].Contains("Close", StringComparison.Ordinal)) continue;
+            bool waits = r[iReason].Contains("Rename: old name", StringComparison.Ordinal) && oldNames.TryAdd(r[iId], r[iName]);
+            if (!r[iReason].Contains("Close", StringComparison.Ordinal)) { if (!waits) result.Aside(NoClose); continue; }   // an old name that waits is counted when its rename is closed, or at the end
             Timestamp time;
             string timeSource;
             if (iUtc >= 0 && r.Length > iUtc && DateTimeOffset.TryParseExact(r[iUtc], "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var exact))
@@ -158,7 +159,9 @@ public sealed class UsnJournalParser(TimeZoneInfo? zone = null) : EvidenceParser
             }
             else { time = Timestamp.Unknown(r[iTime]); timeSource = "necunoscută"; }
             var path = PathOf(r[iId]);
-            var old = oldNames.Remove(r[iId], out var before) && before != r[iName] ? before : "";
+            bool waited = oldNames.Remove(r[iId], out var before);
+            var old = waited && before != r[iName] ? before! : "";
+            if (waited && !waits) result.Aside(old.Length > 0 ? RenamedFrom : NoClose);
             var e = new TimelineEvent
             {
                 Time = time, Source = "USN", EvidenceId = item.EvidenceId, Path = path, Process = "",
@@ -176,5 +179,6 @@ public sealed class UsnJournalParser(TimeZoneInfo? zone = null) : EvidenceParser
             sink.Add(e);
             result.Records++;
         }
+        for (int i = 0; i < oldNames.Count; i++) result.Aside(NoClose);   // the journal ends before these renames are closed
     }
 }
