@@ -21,7 +21,7 @@
                     <TextBlock Text="{Binding Kind}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}"/>
                 </Border>
                 <StackPanel>
-                    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Title, Converter={x:Static views:VisibleTextConverter.Instance}}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding TimeText}" FontSize="12" FontFamily="{StaticResource CodeFontFamily}" Foreground="{StaticResource CyanAccentBrush}" Margin="0,4,0,0"/>
                 </StackPanel>
             </DockPanel>
@@ -39,7 +39,7 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Secțiune" Binding="{Binding Group}" Width="150" MinWidth="130"/>
                         <DataGridTextColumn Header="Câmp" Binding="{Binding Label}" Width="220" MinWidth="220"/>
-                        <DataGridTextColumn Header="Valoare" Binding="{Binding Value}" Width="*" MinWidth="80">
+                        <DataGridTextColumn Header="Valoare" Binding="{Binding Value, Converter={x:Static views:VisibleTextConverter.Instance}}" Width="*" MinWidth="80">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="TextWrapping" Value="Wrap"/>
@@ -60,7 +60,7 @@
                             <DataGridTextColumn Header="{views:ClockHeader Ora}" Binding="{views:TableTime TimeUtc, Format='yyyy-MM-dd HH:mm:ss'}" SortMemberPath="TimeUtc" Width="150" MinWidth="150"/>
                             <DataGridTextColumn Header="Tip" Binding="{Binding Kind}" Width="90" MinWidth="90"/>
                             <DataGridTextColumn Header="Legătură" Binding="{Binding Link}" Width="200" MinWidth="200"/>
-                            <DataGridTextColumn Header="Rezumat" Binding="{Binding Summary}" Width="*" MinWidth="80"/>
+                            <DataGridTextColumn Header="Rezumat" Binding="{Binding Summary, Converter={x:Static views:VisibleTextConverter.Instance}}" Width="*" MinWidth="80"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

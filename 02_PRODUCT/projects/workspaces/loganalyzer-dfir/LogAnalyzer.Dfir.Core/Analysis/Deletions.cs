@@ -39,7 +39,13 @@ public sealed record DeletionCommand(CopyCommand Command, bool Sure, string Acco
 /// <param name="Lost">Records whose file, account or command the case did not keep: timeline.csv holds no fields.</param>
 /// <param name="Read">The sources that have records in the case, in words.</param>
 /// <param name="Missing">The sources without any record in the case, with what each would have shown.</param>
-public sealed record DeletionReport(IReadOnlyList<DeletedFile> Files, IReadOnlyList<DeletionCommand> Commands, int Other, int Unplaced, IReadOnlyList<DeletedFile> FromBin, int Restored, int Lost, IReadOnlyList<string> Read, IReadOnlyList<(string Source, string Shows, bool Account)> Missing);
+public sealed record DeletionReport(IReadOnlyList<DeletedFile> Files, IReadOnlyList<DeletionCommand> Commands, int Other, int Unplaced, IReadOnlyList<DeletedFile> FromBin, int Restored, int Lost, IReadOnlyList<string> Read, IReadOnlyList<(string Source, string Shows, bool Account)> Missing)
+{
+    /// <summary>What Windows counted by itself (Ntfs 151): it names no file, so it is in no other number here.</summary>
+    public WindowsCounts Counted { get; init; } = WindowsCounts.None;
+    /// <summary>The accounts that met a tool which deletes beyond recovery; it does not say that a file was deleted.</summary>
+    public IReadOnlyList<EraserTrace> Erasers { get; init; } = [];
+}
 
 /// <summary>
 /// What the evidence of a case says about deleted files („cine mi-a șters fișierele?”): the Recycle Bin, the audit of files (Security 4663 and 4660), Sysmon 23 and 26, the change journal of the
@@ -174,10 +180,10 @@ public static class Deletions
     // ---- the records ----
 
     /// <summary>The reason as the journal wrote it. A reopened case has it only at the end of the summary, in the words of this version or of the ones before it.</summary>
-    private static string Reason(TimelineEvent e) =>
+    internal static string Reason(TimelineEvent e) =>
         F(e, "Reason") is { Length: > 0 } r ? r : e.Summary.LastIndexOf(" — ", StringComparison.Ordinal) is >= 0 and var at ? e.Summary[at..] : "";
 
-    private static bool Says(string reason, string words, string code) => reason.Contains(words, StringComparison.OrdinalIgnoreCase) || reason.Contains(code, StringComparison.OrdinalIgnoreCase);
+    internal static bool Says(string reason, string words, string code) => reason.Contains(words, StringComparison.OrdinalIgnoreCase) || reason.Contains(code, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The name of the file in a record of the change journal and, for a rename, the name before it; on a reopened case from the summary, „USN: old → new — …”.</summary>
     private static (string Name, string Old) Names(TimelineEvent e)
@@ -203,7 +209,7 @@ public static class Deletions
         F(e, "SubjectUserName") is not { Length: > 0 } name ? e.User : F(e, "SubjectDomainName") is { Length: > 1 } domain ? $@"{domain}\{name}" : name;
 
     /// <summary>Records that said more on the day of the analysis than timeline.csv keeps of them.</summary>
-    private static bool LostItsFields(TimelineEvent e) => e.Fields.Count == 0 || e.Fields.ContainsKey("_xml");
+    internal static bool LostItsFields(TimelineEvent e) => e.Fields.Count == 0 || e.Fields.ContainsKey("_xml");
 
     public static DeletionReport Of(IReadOnlyList<TimelineEvent> timeline)
     {
@@ -280,6 +286,7 @@ public static class Deletions
             else if (e.Source == "PowerShellTranscript") { transcripts = true; if (e.EventId == "Command" && LostItsFields(e)) lost++; }
             else if (Ev(e, "Microsoft-Windows-PowerShell/Operational", 4104)) { if (LostItsFields(e)) lost++; else scripts = true; }
             else if (Ev(e, "Security", 4688) || Ev(e, Sysmon, 1)) { if (LostItsFields(e)) lost++; else if (F(e, "CommandLine").Length > 0) lines = true; }
+            else if (WindowsDeletionCounts.Is(e) && LostItsFields(e)) lost++;
         }
 
         // a record of the bin read before the one that sent the file there
@@ -305,6 +312,6 @@ public static class Deletions
         Say(usn, "jurnalul de modificări al discului", "ce s-a șters și când, fără cont", false);
         if (typed || transcripts || scripts || lines) { read.Add("comenzile date" + (typed ? " (istoricul PowerShell)" : "")); }
         else missing.Add(("istoricul comenzilor PowerShell", "comenzile de ștergere scrise de om", false));
-        return new([.. files, .. journal], Commands(timeline), other, unplaced, fromBin, restored, lost, read, missing);
+        return new([.. files, .. journal], Commands(timeline), other, unplaced, fromBin, restored, lost, read, missing) { Counted = WindowsDeletionCounts.Of(timeline), Erasers = SysinternalsTools.Erasers(timeline) };
     }
 }

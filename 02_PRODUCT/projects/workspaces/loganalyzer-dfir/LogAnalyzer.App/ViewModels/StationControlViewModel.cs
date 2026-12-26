@@ -67,16 +67,18 @@ namespace LogAnalyzer.UI.ViewModels
         // Checks only the controller can do (docs/dfir/RESEARCH_2026-10-11_CONTROL_STATII_CLASIFICATE.md §3), answered here and printed in the report.
         public ObservableCollection<ManualCheckItem> ManualItems { get; } = new(LogAnalyzer.Dfir.Flow.ManualChecks.All.Select(c => new ManualCheckItem(c)));
         [ObservableProperty] private string _manualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary([]);
+        /// <summary>The day the date of the accreditation is judged on: of the control on the page, or today before it.</summary>
+        private DateOnly ControlDay => LogAnalyzer.Dfir.Flow.AccreditationDate.DayOf(_report?.Facts.CollectedUtc ?? DateTimeOffset.UtcNow);
         private void HookManual()
         {
             foreach (var m in ManualItems)
                 m.PropertyChanged += (_, e) =>
                 {
-                    if (e.PropertyName is nameof(ManualCheckItem.Answer) or nameof(ManualCheckItem.Note)) TypedChanged();   // both are printed
+                    if (e.PropertyName is nameof(ManualCheckItem.Answer) or nameof(ManualCheckItem.Note) or nameof(ManualCheckItem.ValidUntil)) TypedChanged();   // all are printed
                     if (e.PropertyName == nameof(ManualCheckItem.Answer)) {
-                        ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList());
-                        // an answer that has become „NU” also undoes the officer's closing kept for the control that is repeated (R19C-1)
-                        var nowNo = m.Answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No ? m.Check.Id : null;
+                        ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList(), ControlDay);
+                        // an answer that has become „NU” (or an accreditation that had expired) also undoes the officer's closing kept for the control that is repeated (R19C-1)
+                        var nowNo = LogAnalyzer.Dfir.Flow.ManualChecks.Counted(m.ToResult(), ControlDay) == LogAnalyzer.Dfir.Flow.ManualAnswer.No ? m.Check.Id : null;
                         if (nowNo is not null && _unsavedMeasures.TryGetValue(nowNo, out var kept)) ReopenForNewNo(kept);
                         // a „NU” of the controller asks for its measure like a NECONFORM check (T7-2, T7-3)
                         if (_report is not null) { SyncManualMeasures(_report.Facts.CollectedUtc, nowNo); RefreshCorrectiveActionsMissing(); BuildResult(); Summary = SummaryText(); }
@@ -237,6 +239,8 @@ namespace LogAnalyzer.UI.ViewModels
             if (_report is not null) CorrectiveActions.SyncManual(CorrectiveActionItems, ManualItems.Select(x => x.ToResult()).ToList(), _report.Facts.CollectedUtc);
             RestoreUnsavedMeasures();
             RefreshCorrectiveActionsMissing();
+            foreach (var m in ManualItems) m.ControlDay = _report is null ? null : ControlDay;
+            ManualSummary = LogAnalyzer.Dfir.Flow.ManualChecks.Summary(ManualItems.Select(x => x.ToResult()).ToList(), ControlDay);
             foreach (var m in ManualItems)
                 m.Previous = _previousAtRun is { } p ? LogAnalyzer.Dfir.Flow.ManualChecks.Recall(ReportClock.Day(p.CollectedUtc), p.Manual?.FirstOrDefault(x => x.Id == m.Check.Id)) : "";
         }

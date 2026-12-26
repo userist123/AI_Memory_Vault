@@ -24,7 +24,7 @@ public static class DataPack
 {
     /// <summary>Data files a pack may replace (the shipped embedded resources). Anything else in a pack is refused.</summary>
     public static readonly string[] AllowedFiles =
-        ["security_agents.json", "remote_access_tools.json", "rule_lists.json", "airgap_lists.json", "sequence_rules.json"];
+        ["security_agents.json", "remote_access_tools.json", "remote_access_names.json", "known_drivers.json", "rule_lists.json", "airgap_lists.json", "sequence_rules.json"];
 
     /// <summary>
     /// Public keys (base64 SubjectPublicKeyInfo) that may sign packs. Empty until the owner generates the offline signing key; with no key, import says so.

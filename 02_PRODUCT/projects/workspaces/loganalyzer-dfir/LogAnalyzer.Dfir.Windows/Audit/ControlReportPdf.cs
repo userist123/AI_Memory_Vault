@@ -102,7 +102,7 @@ public static class ControlReportPdf
                         P(sc, "• " + W(box.NextSteps[i]) + (box.StepCodes.ElementAtOrDefault(i) is { Length: > 0 } code ? $" ({code})" : "")).FontSize(8);
                     if (box.MoreSteps.Length > 0) P(sc, box.MoreSteps).FontSize(8);
                     P(sc, "Măsuri, responsabili și termene").Bold().FontSize(8.5f);
-                    foreach (var s in MeasuresSummary(actions, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime), r.Checks, manual)) P(sc, "• " + W(s)).FontSize(8);
+                    foreach (var s in MeasuresSummary(actions, LogAnalyzer.Dfir.Flow.AccreditationDate.DayOf(f.CollectedUtc), r.Checks, manual)) P(sc, "• " + W(s)).FontSize(8);
                     P(sc, "Ce nu s-a putut verifica").Bold().FontSize(8.5f);
                     foreach (var s in box.NotChecked) P(sc, "• " + W(s)).FontSize(8);
                 });
@@ -115,8 +115,10 @@ public static class ControlReportPdf
                     if (r.Count(ControlStatus.NuSeAplica) > 0) Badge(row, "NU SE APLICĂ", r.Count(ControlStatus.NuSeAplica), "#94a3b8");
                 });
                 // the badges are the application's own checks: what the inspector answered is counted apart
-                int said = LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual ?? []).Count;
-                P(col, $"{RoText.CountFem(r.Checks.Count, "verificare automată", "verificări automate")}{(said == 0 ? "" : $"; {RoText.Count(said, "răspuns „NU” al controlorului", "răspunsuri „NU” ale controlorului")}")}.").FontSize(8).FontColor(Muted);
+                var controlDay = LogAnalyzer.Dfir.Flow.AccreditationDate.DayOf(f.CollectedUtc);
+                bool expired = LogAnalyzer.Dfir.Flow.AccreditationDate.ExpiredIn(manual, controlDay) is not null;
+                int said = LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual ?? [], controlDay).Count - (expired ? 1 : 0);
+                P(col, $"{RoText.CountFem(r.Checks.Count, "verificare automată", "verificări automate")}{(said == 0 ? "" : $"; {RoText.Count(said, "răspuns „NU” al controlorului", "răspunsuri „NU” ale controlorului")}")}{(expired ? "; acreditarea declarată de controlor a expirat" : "")}.").FontSize(8).FontColor(Muted);
                 if (header is not null)
                     col.Item().EnsureSpace(140).Border(0.8f).BorderColor(Ink).Padding(6).Table(t =>
                     {
@@ -193,13 +195,13 @@ public static class ControlReportPdf
                 {
                     mc.Spacing(8);
                     mc.Item().Text("1b. Verificări făcute de controlor (fizic și pe documente)").Bold().FontSize(11).FontColor(Ink);
-                    mc.Item().Text(LogAnalyzer.Dfir.Flow.ManualChecks.Summary(answers.Values)).FontSize(8.5f);
+                    mc.Item().Text(LogAnalyzer.Dfir.Flow.ManualChecks.Summary(answers.Values, controlDay)).FontSize(8.5f);
                     if (LogAnalyzer.Dfir.Flow.ManualChecks.NotApplicable(answers.Values).Count > 0) P(mc, NotApplicableNote).FontSize(7.5f).FontColor(Muted);
                 });
                 foreach (var q in LogAnalyzer.Dfir.Flow.ManualChecks.All)
                 {
                     var a = answers.GetValueOrDefault(q.Id);
-                    P(col, AnswerLine(q, a)).FontSize(8).FontColor(a?.Answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No ? "#b91c1c" : Ink);
+                    P(col, AnswerLine(q, a, controlDay)).FontSize(8).FontColor(LogAnalyzer.Dfir.Flow.ManualChecks.Counted(a, controlDay) == LogAnalyzer.Dfir.Flow.ManualAnswer.No ? "#b91c1c" : Ink);
                     var before = comparison is null ? "" : LogAnalyzer.Dfir.Flow.ManualChecks.Recall(ReportClock.Day(comparison.PreviousUtc), comparison.PreviousManual.FirstOrDefault(m => m.Id == q.Id));
                     if (before.Length > 0) P(col, before).FontSize(7.5f).FontColor("#b45309");
                 }
@@ -253,7 +255,7 @@ public static class ControlReportPdf
                 Section(col, DeviceSectionTitle, DeviceSectionLines(r));
 
                 // matrix HG 585 rows 38 and 39: the measures with their deadlines and the difference from the previous control belong to the "document de constatare"
-                var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime);
+                var today = LogAnalyzer.Dfir.Flow.AccreditationDate.DayOf(f.CollectedUtc);
                 TextObserver.Value?.Invoke(CorrectiveActions.SectionTitle);
                 var firstBlock = true;
                 foreach (var block in Blocks(CorrectiveActions.SectionLines(actions, today)))   // a non-conformity is not parted from its measure at a page end
@@ -358,7 +360,7 @@ public static class ControlReportPdf
         foreach (var a in r.Actions.Take(1500)) { A(a.Action); A(a.Detail); A(a.Source); }
         foreach (var (text, _, _) in ClassifiedSectionLines(r)) A(text);
         foreach (var (text, _, _) in DeviceSectionLines(r)) A(text);
-        foreach (var (text, _, _) in CorrectiveActions.SectionLines(actions, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(f.CollectedUtc, TimeZoneInfo.Local).DateTime))) A(text);
+        foreach (var (text, _, _) in CorrectiveActions.SectionLines(actions, LogAnalyzer.Dfir.Flow.AccreditationDate.DayOf(f.CollectedUtc))) A(text);
         foreach (var (text, _, _) in ControlComparison.SectionLines(comparison)) A(text);
         foreach (var lim in Limitations(f)) A(lim);
         foreach (var line in OfficerSectionLines(r)) A(line);
@@ -369,13 +371,16 @@ public static class ControlReportPdf
     public const string NotApplicableNote = "„NU SE APLICĂ”, la aceste întrebări, este răspunsul controlorului: întrebarea nu are obiect în această unitate, din motivul scris în dreptul ei. " +
         "Nu este o neconformitate și nu cere măsură, dar nici nu se numără la „în regulă”.";
 
-    /// <summary>One question of section 1b with its answer and what the controller wrote; „Nu se aplică” with its reason and the person who said it.</summary>
-    public static string AnswerLine(LogAnalyzer.Dfir.Flow.ManualCheck q, LogAnalyzer.Dfir.Flow.ManualCheckResult? a)
+    /// <summary>One question of section 1b with its answer and what the controller wrote; „Nu se aplică” with its reason and the person who said it; the accreditation with
+    /// its date, judged on the day of the control.</summary>
+    public static string AnswerLine(LogAnalyzer.Dfir.Flow.ManualCheck q, LogAnalyzer.Dfir.Flow.ManualCheckResult? a, DateOnly? controlDay = null)
     {
         var answer = LogAnalyzer.Dfir.Flow.ManualChecks.Counted(a);
-        var line = $"{q.Id} · {q.Question} — {LogAnalyzer.Dfir.Flow.ManualChecks.AnswerText(answer)}";
+        var line = $"{q.Id} · {q.Question} — {LogAnalyzer.Dfir.Flow.ManualChecks.AnswerText(answer)}";   // the answer he gave: an expired accreditation is said after his „Da”
         if (answer == LogAnalyzer.Dfir.Flow.ManualAnswer.NotApplicable)
             return line + $". Motivul: {a!.Note.Trim().TrimEnd('.')}. " + (string.IsNullOrWhiteSpace(a.By) ? "Nu este notat cine a răspuns." : $"A răspuns: {a.By.Trim()}.");
+        if (LogAnalyzer.Dfir.Flow.AccreditationDate.Declared(a) is { } until)
+            line += ". " + (controlDay is { } day ? LogAnalyzer.Dfir.Flow.AccreditationDate.Sentence(until, day) : $"Acreditarea a fost declarată valabilă până la {LogAnalyzer.Dfir.Flow.AccreditationDate.Text(until)}");
         return line + (a?.Note is { Length: > 0 } n ? $". Observație: {n}" : "");
     }
 
@@ -387,7 +392,7 @@ public static class ControlReportPdf
         if (actions is null) return ["Măsurile, responsabilii și termenele nu sunt stabilite în acest raport."];
         var open = actions.Where(a => a.State == CorrectiveState.Deschisa).ToList();
         // a „NU” of the controller without a measure is said, never covered by „toate cu măsură”
-        var unmeasured = LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual ?? []).Select(d => d.Check.Id).Where(id => !actions.Any(a => a.CheckId == id)).ToList();
+        var unmeasured = LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual ?? [], today).Select(d => d.Check.Id).Where(id => !actions.Any(a => a.CheckId == id)).ToList();
         var missing = unmeasured.Count == 0 ? null : $"Pentru {(unmeasured.Count == 1 ? "abaterea constatată" : "abaterile constatate")} de controlor ({string.Join(", ", unmeasured)}) nu este stabilită nicio măsură în acest raport.";
         // closed by a person, not found remedied by the program: said on page 1, not only in section 3d
         var byOfficer = actions.Where(a => a.State == CorrectiveState.Inchisa && a.ClosedBy.Length > 0).ToList();

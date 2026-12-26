@@ -2,7 +2,7 @@
   "schema": "loganalyzer-findings-register/1",
   "prepared_by": "Claude, delegat de proprietar (2026-10-22)",
   "prepared_utc": "2026-10-22T07:24:46Z",
-  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10-T19 și P3, din recenziile R19-R26 și din prima probă pe Windows 11 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30 și T17-1, care sunt aceleași cu T10-20 și T16-1, de R21C și D31, care privesc numai documentele și sunt corectate în ele, de R26-6, pe care testul nu a confirmat-o, de R26-2 și R26-7, acceptate, și de R20A-3, R21A-2, R21B-5, R22A-3, R22B-2, R22B-3, R23-4, R23-5, R24-2 și R24-3, lăsate pentru 1.1; R18B-9 a fost numai o schimbare de nume în ghid.",
+  "note": "Finalizat de Claude cu delegarea proprietarului din 2026-10-22, pentru versiunea de demonstrație. Rămân opt puncte deschise. SA-10, SA-21, OWN-QUESTPDF-LICENCE, R18C-9 și R18C-11 sunt decizii ale proprietarului; R16A-M2-R, R17A-6 și T11-27 sunt limite cunoscute, nereparate, care așteaptă acceptarea lui. Înainte de folosirea într-o instituție publică registrul se revede de proprietar. La 2026-12-23 au fost închise, cu commit și test, R13C-L1 și constatările din R14A, R14B și R14C, și au fost adăugate cele din R15A-R18C, împreună cu cele ale testerilor T6-T9 care erau o afirmație falsă, o protecție pierdută, date pierdute sau o cădere a programului; cele de aspect și de formulare ale acestor testeri nu sunt aici. De la testerii T10-T19 și P3, din recenziile R19-R26 și din prima probă pe Windows 11 sunt aici toate constatările numerotate, și cele mici, în afară de T11-30 și T17-1, care sunt aceleași cu T10-20 și T16-1, de R21C și D31, care privesc numai documentele și sunt corectate în ele, de R26-6, pe care testul nu a confirmat-o, de R26-2 și R26-7, acceptate, și de R20A-3, R21A-2, R21B-5, R22A-3, R22B-2, R22B-3, R23-4, R23-5, R24-2 și R24-3, lăsate pentru 1.1; R18B-9 a fost numai o schimbare de nume în ghid. La 2026-12-24 au fost adăugate toate constatările numerotate din recenziile versiunii 1.1 (R27-R37), în afară de R32-2, care este aceeași cu R27-7, și de R33-4, R33-5, R34-3, R35-4, R35-5 și R36-4, lăsate pentru 1.2.",
   "findings": [
     {
       "id": "SA-1",
@@ -6483,6 +6483,1015 @@
         ],
         "note": "Reparată și unită; verificată în devpkey.h și în documentația Microsoft. Testele numite au trecut pe Linux.",
         "tests": "UsbDevicesParserTests, MediaAttributionTests, TimeSourcesTests, DemoTests"
+      }
+    },
+    {
+      "id": "R27-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An exit of a classified document (a write on a letter, a copy command) named the last stick of the registry although the NTFS volume log showed the letter on another volume or the stick released.",
+      "source": "review R27 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "d2dcd0e0e",
+          "d7c7c0f66"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WhichStickTests, NtfsVolumeRulesTests"
+      }
+    },
+    {
+      "id": "R27-2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The missing key of a USB device used after a big Windows update was put down to the update: mounts, dismounts, driver records and files opened after it were not looked at.",
+      "source": "review R27 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "d2dcd0e0e",
+          "06fcfd8f5"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsRebuiltTracesTests, WhichStickTests"
+      }
+    },
+    {
+      "id": "R27-3",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A forged date of a Windows update was confirmed by the deletion of Windows.old or by files with such a folder name on any drive.",
+      "source": "review R27 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "06fcfd8f5",
+          "4e8d3dc90"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsHistoryTests"
+      }
+    },
+    {
+      "id": "R27-4",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A medium still present after the end of its validity was told as authorised, because only counted connections were compared with the register.",
+      "source": "review R27 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "d2dcd0e0e"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WhichStickTests"
+      }
+    },
+    {
+      "id": "R27-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A file on a letter was given to one stick while another stick held the letter.",
+      "source": "review R27 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "d2dcd0e0e",
+          "d7c7c0f66"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WhichStickTests, VolumeLabelsTests"
+      }
+    },
+    {
+      "id": "R27-6",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An update explained also logs that begin up to two days after it, so a log emptied the next day was told as no cleaning.",
+      "source": "review R27 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "6fe24a4df"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsHistoryTests"
+      }
+    },
+    {
+      "id": "R27-7",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A medium known only from the NTFS volume log was cited as coming from Partition/Diagnostic 1006 (also R32-2).",
+      "source": "review R27 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "06fcfd8f5"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsRebuiltTracesTests"
+      }
+    },
+    {
+      "id": "R27-8",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The list of devices that Windows Setup kept at the update was not asked: a stick that is not in it may have had no key before the update either.",
+      "source": "review R27 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "6fe24a4df"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsRebuiltTracesTests"
+      }
+    },
+    {
+      "id": "R27-9",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Deletions of Prefetch files months after an update were still told as possibly made by Windows with Windows.old.",
+      "source": "review R27 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "6fe24a4df"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsHistoryTests"
+      }
+    },
+    {
+      "id": "R27-10",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Two sticks with the same volume serial: the label of one was given to the other, although the row names the USB serial.",
+      "source": "review R27 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "90567671a"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "VolumeLabelsTests"
+      }
+    },
+    {
+      "id": "R28-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Two honest products (WinDivert, GMER) were told as malicious drivers, as the public list files them; Teramind and the driver of a game likewise.",
+      "source": "review R28 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8c61a447b"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "KnownDriversTests, test_loganalyzer_public_lists.py"
+      }
+    },
+    {
+      "id": "R28-2",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Fourteen drivers that the public list itself describes as malware or as tools of attackers were told as only vulnerable.",
+      "source": "review R28 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8c61a447b"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "KnownDriversTests, test_loganalyzer_public_lists.py"
+      }
+    },
+    {
+      "id": "R28-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "SRUM rows with an impossible date (years 100 to 9999) went into the network totals and into the dates of a finding of high severity.",
+      "source": "review R28 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "f52918689"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "SrumRecoveryTests, SrumResourceUseTests, AirGapChannelTests"
+      }
+    },
+    {
+      "id": "R28-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "For a vulnerable driver that is a part of Windows the advice was to uninstall the program that brought it.",
+      "source": "review R28 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8c61a447b"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "KnownDriversTests, OwnerActionsTests"
+      }
+    },
+    {
+      "id": "R28-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The text said that only somebody with administrator rights can use a vulnerable driver; for some an ordinary account can.",
+      "source": "review R28 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8c61a447b"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "KnownDriversTests"
+      }
+    },
+    {
+      "id": "R28-6",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The guide promised the whole list LOLRMM; only a part was compared. Radmin Server, DameWare, AweSun, NoMachine and others were added (112 tools, 212 names).",
+      "source": "review R28 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "3aef8e203",
+          "fedb1c486"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "RemoteAccessNamesTests, test_loganalyzer_public_lists.py"
+      }
+    },
+    {
+      "id": "R28-7",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The network and disk use of the last hour of a day (UTC) was counted on the next day.",
+      "source": "review R28 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "f52918689"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "SrumResourceUseTests"
+      }
+    },
+    {
+      "id": "R29-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The table of the kinds of events said of every NTFS volume event that the volume had no letter and no label.",
+      "source": "review R29 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "5b85bff06"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "NtfsVolumeLogTests, EventCountsTests"
+      }
+    },
+    {
+      "id": "R29-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The two tables of counts added several stations of a case together without saying so.",
+      "source": "review R29 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "d951cad8c",
+          "2e86a4aa0",
+          "0ddb1f9f8"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "LogonSummaryTests, EventCountsTests"
+      }
+    },
+    {
+      "id": "R29-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A password typed in the box of the name was printed as an account in the report and in the CSV of the logons.",
+      "source": "review R29 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "d951cad8c"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "LogonSummaryTests, CaseSummariesTests"
+      }
+    },
+    {
+      "id": "R29-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Check P20 (Windows Recall) stayed „Conform” when the profiles could not be looked at.",
+      "source": "review R29 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "0c480fb73"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "RecallSnapshotsTests, StationChecksWave2Tests"
+      }
+    },
+    {
+      "id": "R29-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Hidden and bidirectional characters were not written out in 24 columns of the investigation page.",
+      "source": "review R29 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "f382a51f7"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "VisibleTextOnScreensTests"
+      }
+    },
+    {
+      "id": "R29-6",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The legend of the logons did not say that one wrong password of a local account can leave two records on the same station.",
+      "source": "review R29 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "d951cad8c",
+          "0ddb1f9f8"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "LogonSummaryTests"
+      }
+    },
+    {
+      "id": "R30-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A count of deletions made by Windows was told as missing from „every other source” although no source was known to cover the interval.",
+      "source": "review R30 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "20bd8fc89",
+          "c4d8c4243"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsDeletionCountsTests"
+      }
+    },
+    {
+      "id": "R30-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The finding of a service of PsExec named profiles that had accepted the licence of the tool on any other day.",
+      "source": "review R30 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "d930a73e2"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "SysinternalsToolsTests"
+      }
+    },
+    {
+      "id": "R30-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The count of deletions of drive C: was set beside a command that deletes from another drive.",
+      "source": "review R30 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "20bd8fc89"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsDeletionCountsTests"
+      }
+    },
+    {
+      "id": "R30-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "All the counted files were given to a program although the record says for how many of them the program is known.",
+      "source": "review R30 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "20bd8fc89",
+          "6fe23b591"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsDeletionCountsTests"
+      }
+    },
+    {
+      "id": "R30-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A damaged -wal beside a database (camera, browsers, Windows Search) was left out by SQLite and nobody was told.",
+      "source": "review R30 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "e180a52dc"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "EvidenceSqliteTests, CapabilityHistoryTests"
+      }
+    },
+    {
+      "id": "R30-6",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An unreadable AccessBlocked value was told as a request refused by Windows and left the camera rule.",
+      "source": "review R30 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "e180a52dc"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "CapabilityHistoryTests"
+      }
+    },
+    {
+      "id": "R30-7",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A count of deletions with other field names was told as if the case had no source that shows deletions.",
+      "source": "review R30 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "20bd8fc89"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsDeletionCountsTests"
+      }
+    },
+    {
+      "id": "R30-8",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The control said „telefon legat” where the trace proves only „este sau a fost legat”.",
+      "source": "review R30 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8624e0677"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "PhoneLinkTests"
+      }
+    },
+    {
+      "id": "R30-9",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Texts that a maker writes in the place of a serial („N/A”, „Serial”) were shown as the serial of a screen.",
+      "source": "review R30 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "8624e0677"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "ScreensParserTests"
+      }
+    },
+    {
+      "id": "R31-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The name of a person in a volume label, a share name or a saved session stayed readable in the masked report and in the masked CSV.",
+      "source": "review R31 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "9d536465a",
+          "a3961e3ce"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "MaskedAdditionsTests"
+      }
+    },
+    {
+      "id": "R31-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A case of 1.0.0 analysed again showed findings as gone and new that rest only on other records of the same fact.",
+      "source": "review R31 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "12e947255"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "AnalysisRunsTests, RunsViewModelTests"
+      }
+    },
+    {
+      "id": "R31-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The report of a case analysed by 1.0.0 named only the version that prints it.",
+      "source": "review R31 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "bde35fd83"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "AnalysisVersionLineTests"
+      }
+    },
+    {
+      "id": "R31-4",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Serials without digits or under four characters stayed readable in the masked report.",
+      "source": "review R31 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "9d536465a"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "MaskedAdditionsTests"
+      }
+    },
+    {
+      "id": "R32-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The free space of a volume was told as fallen by gigabytes when the summaries of Windows prove no change.",
+      "source": "review R32 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "d2dcd0e0e"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "NtfsVolumeRulesTests"
+      }
+    },
+    {
+      "id": "R32-3",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The documents promised that the messages of Office appear after the re-analysis of a case of 1.0.0, which never collected them.",
+      "source": "review R32 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "a24430567"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "ProductGuideTests"
+      }
+    },
+    {
+      "id": "R32-4",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The table of the guide about what the program reads of people did not name the new sources.",
+      "source": "review R32 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "fedb1c486",
+          "93403e4d7"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "ProductGuideTests"
+      }
+    },
+    {
+      "id": "R32-5",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The guide said that sources are always collected that the collection from another station does not take.",
+      "source": "review R32 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "fedb1c486",
+          "a24430567"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "ProductGuideTests"
+      }
+    },
+    {
+      "id": "R32-8",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "After a reinstallation of Windows the report said that the missing traces show no cleaning; the reinstallation can be the cleaning.",
+      "source": "review R32 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "6fe24a4df"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsHistoryTests, WindowsRebuiltTracesTests"
+      }
+    },
+    {
+      "id": "R32-9",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The word „faptă” told an offence where only an act on the station was meant.",
+      "source": "review R32 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "6fe24a4df"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "WindowsHistoryTests"
+      }
+    },
+    {
+      "id": "R32-10",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A program with a file name of the list LOLRMM was told as the tool itself.",
+      "source": "review R32 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "6a9eff1b2"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "RemoteAccessNamesTests"
+      }
+    },
+    {
+      "id": "R32-11",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Connections were told as started from this station; the profile of an account can come from another one.",
+      "source": "review R32 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "b8b45b9f8"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "ConnectionsFromHereTests, ReportDoesNotDenyTests"
+      }
+    },
+    {
+      "id": "R32-12",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "„De câte ori a intrat” for records of which one sign-in can leave two (guide, notes, report).",
+      "source": "review R32 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "0ddb1f9f8",
+          "fedb1c486"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "LogonSummaryTests"
+      }
+    },
+    {
+      "id": "R32-13",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "„Există poze ale ecranului” where only a folder that is not empty was seen.",
+      "source": "review R32 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "0c480fb73"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "RecallSnapshotsTests"
+      }
+    },
+    {
+      "id": "R32-T",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Eight small sentences of the documents and of the page that were imprecise or in poor Romanian (R32-6, -7, -14 to -20).",
+      "source": "review R32 (2026-12-23)",
+      "evidence": {
+        "commits": [
+          "fedb1c486",
+          "a24430567",
+          "a2aa76a6e",
+          "f382a51f7",
+          "fc0eb7047",
+          "b8b45b9f8"
+        ],
+        "note": "Reparată și unită; citită în cod și verificată de a doua recenzie. Testele numite au trecut pe Linux.",
+        "tests": "ProductGuideTests"
+      }
+    },
+    {
+      "id": "R33-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Of two sticks that take turns, the one that the NTFS volume log shows with the letter was told as unknown because the registry gives the letter to the other: an exit of a classified document lost its destination.",
+      "source": "review R33 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testul numit a picat pe codul dinainte și trece pe Linux după reparație.",
+        "tests": "WhichStickTests"
+      }
+    },
+    {
+      "id": "R33-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A mount written with a clock set back joined two stays of a volume, which then kept its letter for weeks.",
+      "source": "review R33 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testul numit a picat pe codul dinainte și trece pe Linux după reparație.",
+        "tests": "WhichStickTests, NtfsVolumeRulesTests"
+      }
+    },
+    {
+      "id": "R33-3",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A dismount only begun was told as finished.",
+      "source": "review R33 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testele numite trec pe Linux după reparație.",
+        "tests": "WhichStickTests"
+      }
+    },
+    {
+      "id": "R34-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Rows of SRUM newer than the clock of the collection were left out: on a station whose clock was behind, the newest traffic was lost and the finding said that there was none.",
+      "source": "review R34 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testul numit a picat pe codul dinainte și trece pe Linux după reparație.",
+        "tests": "SrumRecoveryTests, SrumResourceUseTests, StandaloneNetworkEvidenceTests"
+      }
+    },
+    {
+      "id": "R34-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Two trojans of the list LOLRMM (Remcos, Sorillus) were told as usually legitimate, because their entries in the list say nothing of attacks.",
+      "source": "review R34 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testul numit a picat pe codul dinainte și trece pe Linux după reparație.",
+        "tests": "RemoteAccessNamesTests, test_loganalyzer_public_lists.py"
+      }
+    },
+    {
+      "id": "R35-1",
+      "severity": "high",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "In the masked report a serial at the end of a quoted text got another pseudonym than the same serial elsewhere, as if it were another stick.",
+      "source": "review R35 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testul numit a picat pe codul dinainte și trece pe Linux după reparație.",
+        "tests": "MaskedAdditionsTests"
+      }
+    },
+    {
+      "id": "R35-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The notice of the masked report promised that names of shares are hidden, but those in paths and in the events of access stay readable.",
+      "source": "review R35 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testul numit a picat pe codul dinainte și trece pe Linux după reparație.",
+        "tests": "MaskedAdditionsTests"
+      }
+    },
+    {
+      "id": "R35-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "An account that Windows itself confirms in the reason of a refused logon (wrong password, locked, disabled) was told as an unknown name, perhaps a password.",
+      "source": "review R35 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testul numit a picat pe codul dinainte și trece pe Linux după reparație.",
+        "tests": "LogonSummaryTests"
+      }
+    },
+    {
+      "id": "R36-1",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A sound -wal that keeps frames of a write given up was told as damaged; one whose last whole frames are zeros was told as complete.",
+      "source": "review R36 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testele numite trec pe Linux după reparație.",
+        "tests": "CapabilityHistoryTests, EvidenceSqliteTests"
+      }
+    },
+    {
+      "id": "R36-2",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A command that deletes a file of D: with a comma in its name still received the count of deletions of C:.",
+      "source": "review R36 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testele numite trec pe Linux după reparație.",
+        "tests": "WindowsDeletionCountsTests"
+      }
+    },
+    {
+      "id": "R36-3",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "When the numbers of two programs were over the files whose program is recorded, the program that surely deleted most of them was no longer asked to be checked.",
+      "source": "review R36 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testele numite trec pe Linux după reparație.",
+        "tests": "WindowsDeletionCountsTests"
+      }
+    },
+    {
+      "id": "R37-1",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The report of a case analysed by 1.0.0 said that the new sources appear after a re-analysis; some need a new collection.",
+      "source": "review R37 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testul numit a picat pe codul dinainte și trece pe Linux după reparație.",
+        "tests": "AnalysisVersionLineTests"
+      }
+    },
+    {
+      "id": "R37-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The driver of a program that records keys and the screen was told as something that shows nothing bad by itself.",
+      "source": "review R37 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testele numite trec pe Linux după reparație.",
+        "tests": "KnownDriversTests"
+      }
+    },
+    {
+      "id": "R37-3",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The guide said that a collected package never holds saved passwords; the whole registry of the station can hold one.",
+      "source": "review R37 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Text corectat de sesiunea principală după a doua recenzie; citit.",
+        "tests": "ProductGuideTests"
+      }
+    },
+    {
+      "id": "R37-4",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The documents promised that serials are hidden however they are written; a very short one, or one written otherwise than in the evidence, can stay readable.",
+      "source": "review R37 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Text corectat de sesiunea principală după a doua recenzie; citit.",
+        "tests": "ProductGuideTests"
+      }
+    },
+    {
+      "id": "R37-5",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "A sentence about the installation of Windows was not Romanian.",
+      "source": "review R37 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testele numite trec pe Linux după reparație.",
+        "tests": "WindowsHistoryTests, WindowsRebuiltTracesTests"
+      }
+    },
+    {
+      "id": "R37-6",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "Three small mistakes of language in two rules and in an explanation of a check.",
+      "source": "review R37 (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "d9c3787c6"
+        ],
+        "note": "Reparată de sesiunea principală după a doua recenzie (nu a mai fost o a treia); testele numite trec pe Linux după reparație.",
+        "tests": "KnownDriversTests, OwnerActionsTests, UserGuideAppendixTests"
+      }
+    },
+    {
+      "id": "V11-2",
+      "severity": "medium",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The camera and microphone history could never be read on a running station: Windows refuses the file to the administrators too, so the source that the guide promises gave only a gap in the report.",
+      "source": "first customer run of version 1.1 on Windows (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "7992d9ea4"
+        ],
+        "note": "Văzută în rapoartele PDF de pe Windows Server 2025 și Windows 11. Fișierul se citește acum cu dreptul administratorului de a face copii de rezervă (SeBackupPrivilege), fără schimbarea permisiunilor; fișierele unei persoane nu se citesc niciodată peste un refuz. Proba pe un Windows adevărat: testul numit, în CI, și rularea de client.",
+        "tests": "CapabilityHistoryTests"
+      }
+    },
+    {
+      "id": "V11-3",
+      "severity": "low",
+      "status": "resolved",
+      "disposition": "fixed",
+      "title": "The report printed an impossible record number (-4837990748651454193) for two records left over in the Security log of a real server.",
+      "source": "first customer run of version 1.1 on Windows (2026-12-24)",
+      "evidence": {
+        "commits": [
+          "7992d9ea4"
+        ],
+        "note": "Înregistrările rămase se numără, dar un număr pe care Windows nu îl dă niciodată nu se mai scrie.",
+        "tests": "EvtxHiddenRecordsTests"
       }
     }
   ]

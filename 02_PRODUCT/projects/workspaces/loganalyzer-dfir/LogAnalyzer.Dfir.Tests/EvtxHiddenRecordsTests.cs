@@ -199,6 +199,29 @@ public sealed class EvtxHiddenRecordsTests : IDisposable
         Assert.Contains("nu au fost citite: 10 (RecordID între 31 și 40)", EvtxRepair.Older(chunks));
     }
 
+    /// <summary>Windows counts its records from 1. The Security log of a Windows Server 2025 had two leftovers numbered -4837990748651454193, and the report printed that number.</summary>
+    [Fact]
+    public void What_is_left_without_a_possible_number_is_counted_and_no_number_is_given()
+    {
+        var c = Cut(EvtxTestLog.Records(10), 8);
+        foreach (int record in new[] { 8, 9 }) Set(c, 512 + record * EvtxTestLog.RecordBytes + 8, -4837990748651454193);
+        var chunks = EvtxRepair.Inspect(Log(c));
+        Assert.Null(EvtxRepair.Hidden(chunks));
+        Assert.Contains("nu au fost citite: 2 (fără un RecordID posibil); când un jurnal este plin", EvtxRepair.Older(chunks));
+
+        // beside records that have one, the numbers are those of the others
+        Set(c, 512 + 9 * EvtxTestLog.RecordBytes + 8, 3);
+        Assert.Contains("nu au fost citite: 2 (RecordID între 3 și 3)", EvtxRepair.Older(EvtxRepair.Inspect(Log(c))));
+
+        // under a header that counts nothing they are hidden ones, and still without a number
+        Set(c, 512 + 9 * EvtxTestLog.RecordBytes + 8, 0);
+        c.AsSpan(512, 8 * EvtxTestLog.RecordBytes).Clear();
+        Set(c, 8, 1); Set(c, 24, 1); Set(c, 16, 0); Set(c, 32, 0);
+        Free(c, 0);
+        EvtxTestLog.Seal(c);
+        Assert.StartsWith(Text + "2 (#0: 2, fără un RecordID posibil)", EvtxRepair.Hidden(EvtxRepair.Inspect(Log(c))));
+    }
+
     /// <summary>Six chunks of ten records; the log wrote 61–94 over the first four, so the chunk after the last one is prepared and has the old records behind it.</summary>
     private static byte[][] Round(uint checksum) =>
     [

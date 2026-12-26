@@ -5,7 +5,7 @@ using LogAnalyzer.Dfir.RemoteTools;
 namespace LogAnalyzer.Dfir.Analysis;
 
 /// <summary>
-/// A station that its scope declares isolated, while the evidence shows a download from outside, an accepted remote session or an allowed connection to the outside. The sentence sets the
+/// A station that its scope declares isolated, while the evidence shows a download from outside, an accepted remote session, an allowed connection to the outside or the address of a computer that a connection was started to. The sentence sets the
 /// evidence beside the declaration; which of the two is wrong is for the person to find out.
 /// </summary>
 public static class DeclaredIsolation
@@ -42,6 +42,16 @@ public static class DeclaredIsolation
         var outside = OutsideConnections.Of(timeline);
         if (outside.Count > 0)
             parts.Add($"{RoText.CountFem(outside.Sum(a => a.Count), "conexiune permisă", "conexiuni permise")} către {(outside.Count == 1 ? $"adresa {outside[0].Ip}, din afara rețelei" : RoText.Count(outside.Count, "adresă din afara rețelei", "adrese din afara rețelei"))} ({Evidence(outside.SelectMany(a => a.Evidence))})");
+
+        // a computer without a network has no other computer to reach; in an isolated network only one from outside contradicts the declaration
+        var reached = ConnectionsFromHere.StartedTo(timeline)
+            .Where(x => info.Scope.Network == NetworkCategory.StandalonePc ? !IsItself(x.Computer, info.Host) : FromOutside(x.Computer, info.Host)).ToList();
+        if (reached.Select(x => x.Computer).Distinct(StringComparer.OrdinalIgnoreCase).Count() is > 0 and var computers)
+        {
+            var accounts = reached.Select(x => x.Row.User).Where(u => u.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            parts.Add($"{(computers == 1 ? "adresa unui calculator" : $"adresele a {RoText.Count(computers, "calculator", "calculatoare")}")} la care s-a pornit o conexiune (nu se știe dacă a reușit): {Names(reached.Select(x => x.Computer))}, " +
+                $"{(computers == 1 ? "păstrată" : "păstrate")} în {(accounts.Count == 0 ? "registrul unui cont" : (accounts.Count == 1 ? "profilul " : "profilurile ") + Names(accounts.Select(a => $"„{a}”")))} ({Evidence(reached.Select(x => x.Row.EvidenceId))})");
+        }
 
         if (parts.Count == 0) return "";
         var said = parts.Count == 1 ? parts[0] : string.Join("; ", parts.Take(parts.Count - 1)) + " și " + parts[^1];
@@ -84,6 +94,10 @@ public static class DeclaredIsolation
         var domain = station.IndexOf('.') is var at and > 0 ? station[at..] : "";
         return domain.Length < 3 || !h.EndsWith(domain, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool IsItself(string computer, string station) =>
+        computer.Equals("localhost", StringComparison.OrdinalIgnoreCase) || System.Net.IPAddress.TryParse(computer, out var ip) && System.Net.IPAddress.IsLoopback(ip)
+        || station.Length > 0 && computer.Split('.')[0].Equals(station.Split('.')[0], StringComparison.OrdinalIgnoreCase) && !System.Net.IPAddress.TryParse(computer, out _);
 
     private static string Names(IEnumerable<string> names)
     {

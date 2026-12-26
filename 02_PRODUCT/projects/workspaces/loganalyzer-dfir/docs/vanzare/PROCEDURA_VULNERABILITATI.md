@@ -48,7 +48,7 @@ Platforma are formularul ei; textele sunt făcute ca să fie copiate în câmpur
 ### Textul A — avertizarea timpurie (24 de ore)
 
 > **Producător:** [denumire, stat]. **Contact:** [persoana, telefon, e-mail].
-> **Produs:** LogAnalyzer DFIR, modulul [Insula / Arhipelag / Continent], versiunea [1.0.0], aplicație Windows.
+> **Produs:** LogAnalyzer DFIR, modulul [Insula / Arhipelag / Continent], versiunea [1.1.0], aplicație Windows.
 > **Raportăm:** [o vulnerabilitate exploatată activ / un incident grav].
 > **Am aflat la:** [data, ora, fusul orar], din [sursa: client, cercetător, verificare proprie].
 > **Pe scurt:** [o frază: ce poate face atacatorul].

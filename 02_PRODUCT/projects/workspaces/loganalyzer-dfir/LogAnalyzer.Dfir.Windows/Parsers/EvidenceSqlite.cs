@@ -29,7 +29,8 @@ internal static class EvidenceSqlite
 
     /// <summary>
     /// The working copy of a database together with the -journal and the -wal beside it, which SQLite applies when it opens the copy. A side file that cannot be read,
-    /// or that would do more than give the database its own pages back, is left out: it stays in the case as evidence, and a gap says so.
+    /// or that would do more than give the database its own pages back, is left out: it stays in the case as evidence, and a gap says so. So does a damaged -wal, which SQLite itself leaves out
+    /// without a word (<see cref="WalDamage"/>).
     /// </summary>
     public static string WorkingCopy(string fullPath, string work, string name, ParseResult result)
     {
@@ -40,20 +41,93 @@ internal static class EvidenceSqlite
         {
             if (!File.Exists(fullPath + side)) continue;
             string? why;
+            bool partly = false;
             try
             {
                 File.Copy(fullPath + side, copy + side);
                 File.SetAttributes(copy + side, FileAttributes.Normal);
-                why = side == "-journal" ? JournalRefusal(copy) : null;
+                (string Why, bool Partly)? damage = side == "-wal" ? WalDamage(copy) : null;
+                (why, partly) = (side == "-journal" ? JournalRefusal(copy) : damage?.Why, damage?.Partly ?? false);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { why = "nu a putut fi citit: " + ErrorText.Of(ex).TrimEnd('.'); }
             if (why is null) continue;
-            File.Delete(copy + side);
+            if (!partly) File.Delete(copy + side);
             result.MalformedRecords++;   // what is only in that file was not read: the history is read in part, never „complet”
-            result.Gaps.Add(new EvidenceGap(name + side, EvidenceStatus.Partial, $"fișierul {name}{side} a rămas numai ca probă în caz și nu a fost aplicat bazei: {why}",
-                "Rândurile unei scrieri neterminate pot lipsi sau pot apărea pe jumătate", $"{name} și {name}{side}, cercetate cu o unealtă dedicată pe un calculator izolat", "Posibil"));
+            result.Gaps.Add(new EvidenceGap(name + side, EvidenceStatus.Partial, partly ? $"fișierul {name}{side} {why}; bazei i s-a aplicat numai partea dinainte" : $"fișierul {name}{side} a rămas numai ca probă în caz și nu a fost aplicat bazei: {why}",
+                side == "-wal" ? LastRecords : "Rândurile unei scrieri neterminate pot lipsi sau pot apărea pe jumătate", $"{name} și {name}{side}, cercetate cu o unealtă dedicată pe un calculator izolat", "Posibil"));
         }
         return copy;
+    }
+
+    internal const string LastRecords = "Ultimele înregistrări, aflate numai în acest fișier, pot lipsi";
+
+    /// <summary>A program stopped in the middle of a write, or one that gave a write up, leaves such frames in a sound file too (review R36-1): the sentence does not choose between the causes.</summary>
+    private const string NotLinked = "conține, de la un punct încolo, date care nu se leagă de cele dinainte: resturile unei scrieri abandonate, o copie făcută în timpul scrierii sau o deteriorare";
+
+    /// <summary>
+    /// What SQLite would leave out of the -wal beside this copy without saying it: the database then opens as if nothing had been written after it. Null when all of it is applied, when there is no
+    /// -wal, and for an empty one, which is ordinary. <c>Partly</c>: the writes before the damage are applied. The frames of an earlier round that stay at the end of the file, with other salts than the header, are
+    /// ordinary too. Layout: „Database File Format”, chapter 4 „The Write-Ahead Log”.
+    /// </summary>
+    internal static (string Why, bool Partly)? WalDamage(string copy)
+    {
+        if (!File.Exists(copy + "-wal")) return null;
+        using var f = new FileStream(copy + "-wal", FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
+        if (f.Length == 0) return null;
+        static (string, bool) Damaged(string how) => ($"este deteriorat ({how})", false);
+        var head = new byte[32];
+        if (f.Length < head.Length) return Damaged("este mai scurt decât antetul lui");
+        f.ReadExactly(head);
+        static uint At(byte[] b, int at) => BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan(at));
+        uint magic = At(head, 0), page = At(head, 8);
+        if ((magic & ~1u) != 0x377F0682 || page is < 512 or > 65_536 || !System.Numerics.BitOperations.IsPow2(page)) return Damaged("nu începe ca un fișier -wal");
+        bool big = (magic & 1) != 0;
+        var sum = Checksum(head.AsSpan(0, 24), (0, 0), big);
+        if (sum != (At(head, 24), At(head, 28))) return Damaged("suma de control a antetului nu se potrivește");
+        if (PageSizeOf(copy) is { } own && own != page) return ("nu este al acestei baze (are altă mărime a paginii)", false);
+
+        var frame = new byte[24 + page];
+        bool first = true, ended = false, written = false;
+        while (f.ReadAtLeast(frame, frame.Length, throwOnEndOfStream: false) is var n && n > 0)
+        {
+            // a frame of zeros was never written, as after a power cut: no earlier round leaves one
+            bool ofThisRound = n < 16 ? !ended : frame.AsSpan(8, 8).SequenceEqual(head.AsSpan(16, 8)) || !ended && !frame.AsSpan(8, 8).ContainsAnyExcept((byte)0);
+            if (!ended && ofThisRound && n == frame.Length && At(frame, 0) != 0)
+            {
+                sum = Checksum(frame.AsSpan(24), Checksum(frame.AsSpan(0, 8), sum, big), big);
+                if (sum == (At(frame, 16), At(frame, 20)))
+                {
+                    first = false;
+                    written |= At(frame, 4) != 0;   // the last frame of a finished write; SQLite applies nothing without one
+                    continue;
+                }
+            }
+            if (ofThisRound || first) return written ? (NotLinked, true) : Damaged("datele de după antet nu se potrivesc cu suma lor de control");
+            ended = true;
+        }
+        return null;
+    }
+
+    private static (uint, uint) Checksum(ReadOnlySpan<byte> data, (uint A, uint B) s, bool big)
+    {
+        unchecked
+        {
+            for (int i = 0; i + 8 <= data.Length; i += 8)
+            {
+                s.A += (big ? BinaryPrimitives.ReadUInt32BigEndian(data[i..]) : BinaryPrimitives.ReadUInt32LittleEndian(data[i..])) + s.B;
+                s.B += (big ? BinaryPrimitives.ReadUInt32BigEndian(data[(i + 4)..]) : BinaryPrimitives.ReadUInt32LittleEndian(data[(i + 4)..])) + s.A;
+            }
+        }
+        return s;
+    }
+
+    /// <summary>The page size in the header of the database; null when the file is shorter than its header.</summary>
+    private static uint? PageSizeOf(string copy)
+    {
+        using var f = new FileStream(copy, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var head = new byte[100];
+        if (f.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length) return null;
+        return BinaryPrimitives.ReadUInt16BigEndian(head.AsSpan(16)) is var size && size == 1 ? 65_536u : size;
     }
 
     /// <summary>The mark at the start of a rollback journal and at the end of one that names a super-journal.</summary>

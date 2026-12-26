@@ -23,7 +23,7 @@ public sealed class CorrelationCitesItsOwnRecordsTests(DemoFixture demo) : IClas
         ["CRED-BRUTEFORCE"] = "aceeași adresă încearcă parole pe mai multe calculatoare", ["CRED-SPRAY"] = "la fel, cu mai multe conturi",
         ["EXEC-USERPATH"] = "rezumatul programelor pentru care nu există altă constatare", ["INCIDENT-CHAIN"] = "pașii sunt spuși cu numele calculatorului fiecăruia",
         ["RDP-SESSIONS"] = "spune stația fiecărei sesiuni", ["LOG-TAMPER"] = "o constatare pentru caz; propoziția despre nume spune sub ce nume s-a șters",
-        ["REMOTE-TOOL-EXECUTED"] = "o constatare pentru fiecare unealtă din caz; regula leagă între ele numai înregistrările unei stații", ["REMOTE-TOOL-PRESENT"] = "la fel",
+        ["REMOTE-TOOL-EXECUTED"] = "o constatare pentru fiecare unealtă din caz; regula leagă între ele numai înregistrările unei stații", ["REMOTE-TOOL-PRESENT"] = "la fel", ["REMOTE-TOOL-LISTED"] = "la fel",
         ["ACCOUNT-CREATED"] = "un cont de domeniu se creează pe controler", ["ACCOUNT-CREATED-THEN-USED"] = "un cont de domeniu se creează pe controler și se folosește pe stații",
         ["ACCOUNT-ADDED-PRIVILEGED-GROUP"] = "la fel", ["KERBEROAST-RC4"] = "biletele unui cont pot fi scrise de două controlere", ["ASREP-ROAST"] = "la fel",
     };

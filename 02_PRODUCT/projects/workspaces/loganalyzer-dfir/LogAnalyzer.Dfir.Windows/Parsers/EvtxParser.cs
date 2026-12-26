@@ -48,7 +48,7 @@ public sealed class EvtxParser : EvidenceParserBase
 
     private static ParserDescriptor Describe(bool withMotor) => new()
     {
-        ParserId = "EvtxParser", Version = "1.1", Artifact = "Jurnal de evenimente Windows (EVTX)",
+        ParserId = "EvtxParser", Version = "1.2", Artifact = "Jurnal de evenimente Windows (EVTX)",
         SourceTypes = ["evtx", "EventLog:*"], FileNames = [".evtx"], Fingerprints = ["evtx"],
         SupportedOs = withMotor
             ? "Windows (citește cu motorul rapid LogAnalyzer.Motor, într-un proces separat cu drepturi reduse; unde acesta nu poate citi, prin API-ul EventLog al Windows, PathType.FilePath)"
@@ -552,8 +552,13 @@ public sealed class EvtxParser : EvidenceParserBase
             : Timestamp.Unknown();
 
         string firstLine = message.Split('\n', 2)[0].Trim();
-        string summary = firstLine.Length > 0
+        var alert = LogAnalyzer.Dfir.Analysis.OfficeAlerts.Read(provider, rec.Id, fields);
+        string summary = alert is not null ? $"{provider} {rec.Id}: {LogAnalyzer.Dfir.Analysis.OfficeAlerts.Sentence(alert)}"
+            : LogAnalyzer.Dfir.Analysis.WindowsDeletionCounts.Row(provider, rec.Id, k => fields.GetValueOrDefault(k)) is { } counted ? $"{provider} {rec.Id}: {counted}"
+            : firstLine.Length > 0
             ? $"{provider} {rec.Id}: {Truncate(firstLine, 300)}"
+            : LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Channel.Equals(rec.LogName, StringComparison.OrdinalIgnoreCase) && LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Summary(rec.Id, n => fields.GetValueOrDefault(n)) is { } volume
+            ? $"{provider} {rec.Id}: {volume}"
             : $"{provider} {rec.Id}: {Truncate(string.Join("; ", fields.Where(kv => !kv.Key.StartsWith('_')).Take(6).Select(kv => $"{kv.Key}={kv.Value}")), 300)}";
         if (message.Length > 0) fields["_message"] = Truncate(message, 4000);
 
@@ -568,7 +573,7 @@ public sealed class EvtxParser : EvidenceParserBase
             User = user,
             Process = path.Length > 0 ? WinPath.GetFileName(path.TrimEnd('\\')) : "",
             Pid = rec.ProcessId is int p ? p : null,
-            Path = path,
+            Path = alert?.Document ?? path,
             Summary = summary,
             TimeSemantics = "event recorded",
             TemporalType = TemporalType.Historical,

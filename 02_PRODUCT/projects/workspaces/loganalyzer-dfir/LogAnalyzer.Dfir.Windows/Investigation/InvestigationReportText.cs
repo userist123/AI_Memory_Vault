@@ -63,6 +63,26 @@ public static class InvestigationReportText
         return RoText.StripVolumes(SecretMask.Apply(retell ? LogAnalyzer.Dfir.Language.PlainStory.Tell(f, personOf, zone, accountOfSid) : f.Plain));
     }
 
+    // ---- The version that made the analysis ----
+
+    /// <summary>
+    /// Said when the analysis kept in the case was made by another version than the one that writes the report: the footer names only the second, and what it looks for in addition would seem looked for already
+    /// (review R31-3). Empty when they are the same, or when the case does not say.
+    /// </summary>
+    public static string AnalysisVersionLine(InvestigationResult r)
+    {
+        const string Now = DfirInfo.ApplicationVersion;
+        // the last run is the one whose results the case holds
+        var made = r.Run?.ApplicationVersion ?? LogAnalyzer.Dfir.Case.AnalysisRuns.List(r.Case).LastOrDefault()?.ApplicationVersion ?? "";
+        if (made.Length == 0 || made == Now) return "";
+        // a text from the folder of the case: short, on one line, and nothing is concluded from one that is no version
+        made = LogAnalyzer.Dfir.FileSystem.MftParser.SafeText(made.Length > 40 ? made[..40] + "…" : made);
+        var by = $"Analiza a fost făcută cu LogAnalyzer {made}, iar raportul este scris cu ";
+        return !Version.TryParse(made.Split('-', '+')[0], out var version) ? by + $"LogAnalyzer {Now}."
+            : version > Version.Parse(Now) ? by + $"o versiune mai veche, LogAnalyzer {Now}."
+            : by + $"LogAnalyzer {Now}. Ce caută în plus versiunea {Now} nu a fost încă căutat în probele acestui caz. Este nevoie de „Reanalizează cazul deschis”, iar pentru unele urme și de o colectare nouă.";
+    }
+
     // ---- Repeated collector errors ----
 
     private static readonly Regex ChannelError = new(@"^(?<ch>[^:]{1,80}): (?<rest>.+)$", RegexOptions.Singleline | RegexOptions.Compiled);
@@ -1025,18 +1045,34 @@ public static class InvestigationReportText
         foreach (var i in privileged.Take(MaxIdentityRows))
         {
             var path = graph?.Paths.GetValueOrDefault(i.Key) ?? [];
-            l.Add(new($"{i.DisplayName}{(i.KnownByNameOnly ? " (doar după nume)" : $" · SID {i.Sid}")} · {i.PrivilegedReason} · {Some(i.Logons, "nicio autentificare reușită", "autentificare reușită", "autentificări reușite")}, {Some(i.FailedLogons, "nicio autentificare eșuată", "autentificare eșuată", "autentificări eșuate")}"
+            l.Add(new($"{i.DisplayName}{(i.KnownByNameOnly ? " (doar după nume)" : $" · SID {i.Sid}")} · {i.PrivilegedReason} · {LogAnalyzer.Dfir.Identity.LogonSummary.Records(i.Logons, "reușită")}, {LogAnalyzer.Dfir.Identity.LogonSummary.Records(i.FailedLogons, "eșuată")}"
                 + (i.Hosts.Count > 0 ? $" · stații: {string.Join(", ", i.Hosts.Take(8))}{(i.Hosts.Count > 8 ? $" și încă {i.Hosts.Count - 8}" : "")}" : "")
                 + (graph is null ? "" : $" · cale: {Some(Count(path, "session"), "nicio sesiune", "sesiune", "sesiuni")}, {Some(Count(path, "process"), "niciun proces", "proces", "procese")}, {Some(Count(path, "resource"), "nicio resursă", "resursă", "resurse")}")
                 + (i.Names.Count > 1 ? $" · nume în timp: {i.NameHistory}" : "") + (i.SidHistory.Count > 0 ? $" · istoric SID: {string.Join(", ", i.SidHistory)}" : "")));
         }
         if (privileged.Count > MaxIdentityRows) l.Add(new($"… și încă {privileged.Count - MaxIdentityRows} conturi privilegiate, în Analysis/identity.json."));
+        if (rep.EventsUsed > 0) l.AddRange(LogonLines(rep));
         var gpo = rep.DirectoryChanges.Where(c => c.IsGpo).OrderBy(c => c.Utc, StringComparer.Ordinal).ToList();
         if (gpo.Count > 0) l.Add(new("Modificări ale politicilor de grup", Heading: true));
         foreach (var c in gpo.Take(MaxIdentityRows))
             l.Add(new($"{(DateTimeOffset.TryParse(c.Utc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? CaseClock.At(at) : c.Utc)} · {c.Dc} · {c.Operation} · {(masked ? WithoutDomain(c.ObjectDn) : c.ObjectDn)}{(c.Attribute.Length > 0 ? $" · {c.Attribute}" : "")} · de {(c.ActorName.Length > 0 ? c.ActorName : c.ActorSid)} · {c.EvidenceId} {c.Locator}"));
         if (gpo.Count > MaxIdentityRows) l.Add(new($"… și încă {gpo.Count - MaxIdentityRows} modificări GPO, în Analysis/identity.json."));
         return l;
+    }
+
+    public const int MaxLogonRows = 10;
+
+    /// <summary>Who signed in, from where and how many times: the first rows of the table of the page „Identități”, then the rows that stand for many accounts.</summary>
+    private static IEnumerable<IdentityLine> LogonLines(LogAnalyzer.Dfir.Identity.IdentityReport rep)
+    {
+        var s = LogAnalyzer.Dfir.Identity.LogonSummary.Build(rep, LogAnalyzer.Dfir.Windows.Audit.CodeExplainer.LogonTypeWords, MaxLogonRows);
+        yield return new("Autentificări pe cont și adresă", Heading: true);
+        yield return new(s.Line, Warn: rep.LogonCounts is null);
+        foreach (var r in s.Rows)
+            yield return new(RoText.Capitalize(RoText.CountFem(r.Count, "înregistrare", "înregistrări")) + ": " + string.Join(" · ", new[] { r.Account, r.From, r.Kind, r.Result, CaseClock.Between(r.FirstUtc, r.LastUtc) }.Where(t => t.Length > 0)));
+        if (s.RowsLeft > 0) yield return new($"… și alte {RoText.Count(s.RowsLeft, "rând", "rânduri")}, în pagina Identități.");
+        foreach (var note in s.Notes) yield return new(note);
+        yield return new(LogAnalyzer.Dfir.Identity.LogonSummary.Legend);
     }
 
     /// <summary>A count in a sentence: „nicio sesiune” instead of „0 sesiuni”.</summary>

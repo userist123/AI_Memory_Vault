@@ -39,9 +39,9 @@ public static class InvestigationMasking
         if (r.Identity is { } identity)
         {
             foreach (var host in identity.Identities.SelectMany(i => i.Hosts).Concat(identity.Sessions.SelectMany(s => new[] { s.Host, s.Workstation })).Concat(identity.DirectoryChanges.Select(c => c.Dc))
-                .Concat(identity.DomainControllers).Distinct(StringComparer.OrdinalIgnoreCase)) masker.KnownHost(host);
+                .Concat(identity.DomainControllers).Concat((identity.LogonCounts ?? []).Select(c => c.Workstation)).Distinct(StringComparer.OrdinalIgnoreCase)) masker.KnownHost(host);
             foreach (var account in identity.Identities.SelectMany(i => i.Names).Select(n => n.Domain.Length > 0 ? n.Domain + "\\" + n.Name : n.Name).Concat(identity.DirectoryChanges.Select(c => c.ActorName))
-                .Distinct(StringComparer.OrdinalIgnoreCase)) masker.KnownUser(account);
+                .Concat((identity.LogonCounts ?? []).Select(c => c.Account)).Distinct(StringComparer.OrdinalIgnoreCase)) masker.KnownUser(account);
         }
         if (r.PolicyTimeline is { } policy)
         {

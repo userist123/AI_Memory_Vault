@@ -92,14 +92,14 @@ namespace LogAnalyzer.UI.Views
     /// <summary>Severity as icon + Romanian word („▲ Ridicată”), so it is never only a colour or an English enum name.</summary>
     /// <summary>
     /// The plain sentence of a finding (owner 2026-11-06: who, what, with what, when; no codes). A case saved before the sentence existed gets it told now,
-    /// by account (the users register is applied when the case is analysed).
+    /// by account (the users register is applied when the case is analysed). It holds names of files and accounts of the evidence, so hidden characters are written out (<see cref="VisibleTextConverter"/>).
     /// </summary>
     public sealed class PlainStoryConverter : IValueConverter
     {
         public static readonly PlainStoryConverter Instance = new();
 
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-            value is LogAnalyzer.Dfir.Model.Finding f ? LogAnalyzer.Dfir.Language.PlainStory.Current(f) : "";
+            value is LogAnalyzer.Dfir.Model.Finding f ? LogAnalyzer.Dfir.Language.ReportText.InPlace(LogAnalyzer.Dfir.Language.PlainStory.Current(f)) : "";
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
     }

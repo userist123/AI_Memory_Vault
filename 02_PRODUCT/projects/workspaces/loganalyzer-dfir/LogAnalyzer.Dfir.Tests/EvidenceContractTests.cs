@@ -66,8 +66,7 @@ public sealed class EvidenceContractTests : IDisposable
         Assert.All(r.Timeline, e =>
         {
             Assert.Equal(ev.Sha256, e.SourceSha256);
-            Assert.Equal(e.Source == "Service" ? "ServicesParser" : "SystemHiveExecutionParser", e.ParserId);
-            Assert.Equal("1.0", e.ParserVersion);
+            Assert.Equal(e.Source == "Service" ? ("ServicesParser", "1.0") : ("SystemHiveExecutionParser", "1.1"), (e.ParserId, e.ParserVersion));
         });
         var csv = File.ReadAllLines(r.TimelineCsv);
         Assert.Contains("SourceSha256", csv[0]);

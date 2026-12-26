@@ -138,7 +138,7 @@ namespace LogAnalyzer.UI.Views
         internal static string Of(TimelineEvent e) =>
             FileSources.Contains(e.Source) && !Programs.Any(x => e.Process.EndsWith(x, StringComparison.OrdinalIgnoreCase)) ? "" : e.Process;
 
-        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => value is TimelineEvent e ? Of(e) : "";
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => value is TimelineEvent e ? LogAnalyzer.Dfir.Language.ReportText.InPlace(Of(e)) : "";
         public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
     }
 
@@ -150,7 +150,7 @@ namespace LogAnalyzer.UI.Views
     {
         public static readonly TimelineSourceConverter Instance = new();
 
-        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => LogAnalyzer.Dfir.Language.TimelineSourceNames.Title(value as string);
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => LogAnalyzer.Dfir.Language.ReportText.InPlace(LogAnalyzer.Dfir.Language.TimelineSourceNames.Title(value as string));
         public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
     }
 }

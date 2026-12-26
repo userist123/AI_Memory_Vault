@@ -57,6 +57,11 @@ public sealed class IdentityReport
     public int DuplicatesDropped { get; set; }
     public bool SessionsTruncated { get; set; }
     public int EventsUsed { get; set; }
+    /// <summary>The logons counted by account, place, kind and result (<see cref="LogonSummary"/>); null in a file of an older version, which did not keep where the failed ones came from.</summary>
+    public List<LogonCount>? LogonCounts { get; set; }
+    /// <summary>Logons that are over the cap of <see cref="LogonCounts"/>: counted, without account and place.</summary>
+    public int LogonsOver { get; set; }
+    public int FailedLogonsOver { get; set; }
 
     public static void Write(string path, IdentityReport r) => LogAnalyzer.Dfir.IO.Json.Write(path, r);
     public static IdentityReport? Read(string path) => File.Exists(path) ? LogAnalyzer.Dfir.IO.Json.Read<IdentityReport>(path) : null;
@@ -202,6 +207,7 @@ public static class IdentityReconstruction
         var open = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);   // host|logonId -> index into sessions
         var pendingElevation = new Dictionary<string, DateTimeOffset?>(StringComparer.OrdinalIgnoreCase); // a 4672 written before its 4624 (same second): applied when the logon arrives
         var sessions = new List<HostSession>();
+        var tally = new LogonTally();
 
         foreach (var e in events)
         {
@@ -213,6 +219,7 @@ public static class IdentityReconstruction
                 {
                     var sid = F(e, "TargetUserSid");
                     var r = NotAccounts.Contains(sid) ? ByNameOnly(F(e, "TargetUserName"), F(e, "TargetDomainName")) : Id(sid);
+                    if (e.EventId != "4648") tally.Add(e, r?.Key ?? "");
                     if (r is null) break;
                     if (!r.KnownByNameOnly) AddName(r, F(e, "TargetUserName"), F(e, "TargetDomainName"), e.Time.UtcIso, "observat în autentificare");
                     var ip = F(e, "IpAddress") is var a && a is not ("-" or "::1" or "127.0.0.1") ? a : "";
@@ -299,6 +306,7 @@ public static class IdentityReconstruction
                 {
                     var sid = F(e, "TargetSid");
                     var r = NotAccounts.Contains(sid) ? ByNameOnly(F(e, "TargetUserName"), F(e, "TargetDomainName")) : Id(sid);
+                    if (e.EventId == "4771") tally.Add(e, r?.Key ?? "");
                     if (r is null) break;
                     if (!r.KnownByNameOnly) AddName(r, F(e, "TargetUserName"), F(e, "TargetDomainName"), e.Time.UtcIso, "observat în Kerberos");
                     Touch(r, e, $"{text} pe controlerul {host}" + (F(e, "IpAddress") is { Length: > 0 } ip ? $", client {ip}" : ""));
@@ -308,8 +316,9 @@ public static class IdentityReconstruction
                 case "4769" or "4776":
                 {
                     var r = ByNameOnly(e.EventId == "4769" ? F(e, "TargetUserName") : F(e, "TargetUserName"), F(e, "TargetDomainName"));
-                    if (r is null) break;
                     var status = F(e, e.EventId == "4776" ? "Status" : "Status");
+                    if (e.EventId == "4776" && status is { Length: > 0 } and not "0x0") tally.Add(e, r?.Key ?? "");
+                    if (r is null) break;
                     Touch(r, e, e.EventId == "4769" ? $"{text}: {F(e, "ServiceName")} pe {host}" : $"{text} pe {host}, stația {F(e, "Workstation")}" + (status is { Length: > 0 } and not "0x0" ? $", stare {status}" : ""));
                     if (e.EventId == "4776" && status is { Length: > 0 } and not "0x0") r.FailedLogons++;
                     break;
@@ -339,6 +348,7 @@ public static class IdentityReconstruction
         }
 
         // A name seen without a SID before the same name was seen with one: fold it in now. A name never seen with a SID stays apart.
+        var joined = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var nameOnly in ids.Values.Where(r => r.KnownByNameOnly).ToList())
         {
             if (!nameOnly.Key.Contains('\\')) continue;                                   // no domain: a name alone is never attributed
@@ -347,11 +357,13 @@ public static class IdentityReconstruction
             var target = ids[sidKey];
             target.Activity = target.Activity.Concat(nameOnly.Activity).OrderBy(a => a.Utc, StringComparer.Ordinal).Take(MaxActivityPerIdentity).ToList();
             target.ActivityTruncated |= nameOnly.ActivityTruncated || target.Activity.Count == MaxActivityPerIdentity;
+            target.Logons += nameOnly.Logons;
             target.FailedLogons += nameOnly.FailedLogons;
             foreach (var h in nameOnly.Hosts.Where(h => !target.Hosts.Contains(h, StringComparer.OrdinalIgnoreCase))) target.Hosts.Add(h);
             if (string.CompareOrdinal(nameOnly.FirstSeenUtc, target.FirstSeenUtc) < 0 && nameOnly.FirstSeenUtc.Length > 0) target.FirstSeenUtc = nameOnly.FirstSeenUtc;
             if (string.CompareOrdinal(nameOnly.LastSeenUtc, target.LastSeenUtc) > 0) target.LastSeenUtc = nameOnly.LastSeenUtc;
             ids.Remove(nameOnly.Key);
+            joined[nameOnly.Key] = sidKey;
         }
 
         foreach (var (old, now, e) in history)
@@ -369,10 +381,42 @@ public static class IdentityReconstruction
 
         report.Identities = ids.Values.OrderByDescending(r => r.Privileged).ThenBy(r => r.KnownByNameOnly).ThenBy(r => r.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
         report.Sessions = sessions;
+        tally.Into(report, key => ids.GetValueOrDefault(joined.GetValueOrDefault(key, key)), AccountNames(timeline, ids.Values).Contains);
         report.DomainControllers = events.Where(e => DcSideEvents.Contains(e.EventId)).Select(e => HostKey(e.Host)).Where(h => h.Length > 0).Distinct().Order().ToList();
         report.Gaps = Gaps(events, report);
         return report;
     }
+
+    /// <summary>
+    /// The names, without a domain, that the case shows to be accounts: of an identity with a SID or with a logon that succeeded, beside the SID of an account in any event, in the list of the
+    /// local accounts, refused for a reason that Windows has only for an account that exists, the computers of the case, and the two that every Windows has. A refused name that is none of them can be a
+    /// password typed in the box of the name (R29-3).
+    /// </summary>
+    private static HashSet<string> AccountNames(IReadOnlyList<TimelineEvent> timeline, IEnumerable<IdentityRecord> identities)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Administrator", "Guest" };
+        void Add(string name) { if (SplitName(name, "").Name is { Length: > 0 } n && n != "-") names.Add(n); }
+        static bool OfAccount(string sid) => IsDomainSid(sid) || sid.StartsWith("S-1-12-1-", StringComparison.OrdinalIgnoreCase);
+        foreach (var name in identities.Where(i => i.Sid.Length > 0 || i.Logons > 0).SelectMany(i => i.Names)) Add(name.Name);
+        var host = "";
+        foreach (var e in timeline)
+        {
+            if (e.Locator.StartsWith("LocalAccounts[", StringComparison.Ordinal) || e.Locator.StartsWith("LocalAdministrators[", StringComparison.Ordinal)) Add(F(e, "Name"));
+            if (OfAccount(F(e, "SubjectUserSid"))) Add(F(e, "SubjectUserName"));
+            if (OfAccount(F(e, "TargetUserSid")) || e.EventId is "4625" or "4776" && (OfExistingAccount.Contains(F(e, "SubStatus")) || OfExistingAccount.Contains(F(e, "Status")))) Add(F(e, "TargetUserName"));
+            if (e.Host == host) continue;
+            host = e.Host;
+            if (host.Trim().Split('.')[0] is { Length: > 0 } h) Add((h.Length > 15 ? h[..15] : h) + "$");
+        }
+        return names;
+    }
+
+    /// <summary>
+    /// The reasons of a refused logon (4625, 4776) that say the account exists (review R35-3): wrong password; a restriction of the account, of the hours or of the station; expired password; disabled; this
+    /// kind of logon not granted; account expired; password to be changed; locked; refused by the authentication firewall. For a name that no account has, Windows writes 0xC0000064.
+    /// </summary>
+    private static readonly HashSet<string> OfExistingAccount = new(StringComparer.OrdinalIgnoreCase)
+        { "0xC000006A", "0xC000006E", "0xC000006F", "0xC0000070", "0xC0000071", "0xC0000072", "0xC000015B", "0xC0000193", "0xC0000224", "0xC0000234", "0xC0000413" };
 
     private static readonly HashSet<string> LocalDomains = new(StringComparer.OrdinalIgnoreCase) { "", "-", "NT AUTHORITY", "Window Manager", "Font Driver Host", "NT SERVICE", "BUILTIN" };
 

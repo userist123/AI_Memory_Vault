@@ -25,6 +25,8 @@ public sealed class Wp14Input
     public AirGapFacts? Facts { get; init; }
     /// <summary>E1: evidence id → origin label for sources that are not the current system (archived log, Windows.old, shadow copy); see <see cref="EvidenceOrigin"/>.</summary>
     public IReadOnlyDictionary<string, string>? EvidenceOrigins { get; init; }
+    /// <summary>The last installation or big update of Windows, which rebuilds the keys of the devices and the logs; null = not known.</summary>
+    public WindowsRefresh? Windows { get; init; }
     /// <summary>Installation date of the application on the analysed station (first chained record of its audit chain); null = take it from <see cref="Facts"/>, else unknown.</summary>
     public DateTimeOffset? AppInstalledUtc { get; init; }
     public string AppInstallBasis { get; init; } = "";
@@ -34,6 +36,11 @@ public sealed class Wp14Input
     public IReadOnlyList<string>? AppInstallToVerify { get; init; }
     /// <summary>The sources present in the case ("EventLog:&lt;channel&gt;", "SRUM", "Firewall:pfirewall.log", "AirGapFacts"); null = not known, then a source counts as present when the timeline has a row from it.</summary>
     public IReadOnlyCollection<string>? CollectedSources { get; init; }
+    /// <summary>
+    /// What was said about the rows of the network tables of SRUM that were left out for their date („700 de rânduri din tabelele de rețea au o dată imposibilă …”); "" = none. Without it, the absence of
+    /// traffic in the other rows would be told as the absence of traffic.
+    /// </summary>
+    public string SrumLeftOut { get; init; } = "";
 }
 
 /// <summary>

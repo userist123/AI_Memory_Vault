@@ -36,12 +36,12 @@ public sealed class StandaloneNetworkEvidenceTests : IDisposable
     };
 
     private static List<Finding> Run(IEnumerable<TimelineEvent> events, NetworkCategory n = NetworkCategory.StandalonePc, DateTimeOffset? install = null, string basis = "",
-        AirGapFacts? facts = null, IReadOnlyCollection<string>? sources = null)
+        AirGapFacts? facts = null, IReadOnlyCollection<string>? sources = null, string srumLeftOut = "")
     {
         int k = 0;
         return Wp14Rules.Run(events.ToList(), () => $"F-{++k:D4}", new Wp14Input
         {
-            Scope = Classified(n), AppInstalledUtc = install, AppInstallBasis = basis, Facts = facts, CollectedSources = sources,
+            Scope = Classified(n), AppInstalledUtc = install, AppInstallBasis = basis, Facts = facts, CollectedSources = sources, SrumLeftOut = srumLeftOut,
         });
     }
 
@@ -154,6 +154,18 @@ public sealed class StandaloneNetworkEvidenceTests : IDisposable
         Assert.Contains(x.MissingEvidence, m => m.Contains("pfirewall.log") && m.Contains("cum se pornește"));
         Assert.Contains(x.MissingEvidence, m => m.Contains("PCAP"));
         Assert.DoesNotContain(x.MissingEvidence, m => m.Contains("SRUM") || m.Contains("NCSI") || m.Contains("WLAN") || m.Contains("Dhcp") || m.Contains("5156"));
+    }
+
+    /// <summary>„SRUM nu are trafic” is false when rows of the database were left out for their date: the traffic can be among them (review R34-1).</summary>
+    [Fact]
+    public void Rows_of_SRUM_left_out_for_their_date_are_never_told_as_no_traffic()
+    {
+        string Said(string leftOut) => Assert.Single(Run([NetUp(40)], install: Install, sources: ["EventLog:" + NetCh, "SRUM"], srumLeftOut: leftOut), f => f.RuleId == "AIRGAP-NETWORK-CONNECTED").Description;
+        Assert.Contains("SRUM nu are trafic înregistrat în intervalele orare ale conectării", Said(""));
+        var said = Said("700 de rânduri din tabelele de rețea au o dată imposibilă și nu au fost folosite: 700 de după colectare (2026-11-01 – 2026-12-20, UTC)");
+        Assert.DoesNotContain("SRUM nu are trafic", said);
+        Assert.Contains("În rândurile SRUM folosite nu apare trafic în intervalele orare ale conectării, dar 700 de rânduri din tabelele de rețea au o dată imposibilă și nu au fost folosite: " +
+                        "700 de după colectare (2026-11-01 – 2026-12-20, UTC). Traficul poate fi printre ele.", said);
     }
 
     [Fact]

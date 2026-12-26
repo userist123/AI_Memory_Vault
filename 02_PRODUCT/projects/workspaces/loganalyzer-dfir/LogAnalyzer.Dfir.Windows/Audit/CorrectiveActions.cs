@@ -125,17 +125,21 @@ public static class CorrectiveActions
     /// <summary>
     /// The controller's answers in the register: a „NU” is a non-conformity that asks for a measure like a NECONFORM check. „Da” closes one carried from an
     /// earlier control; any other answer leaves a carried one open. A row added at this control goes away when its answer is no longer „NU”; one in which somebody
-    /// wrote stays, closed, and opens again with the next „NU”.
+    /// wrote stays, closed, and opens again with the next „NU”. An accreditation that had expired on the day of the control counts like a „NU”.
     /// </summary>
     public static void SyncManual(IList<CorrectiveAction> items, IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult> manual, DateTimeOffset collectedUtc)
     {
+        var day = LogAnalyzer.Dfir.Flow.AccreditationDate.DayOf(collectedUtc);
         foreach (var q in LogAnalyzer.Dfir.Flow.ManualChecks.All)
         {
-            var answer = LogAnalyzer.Dfir.Flow.ManualChecks.Counted(manual.FirstOrDefault(m => m.Id == q.Id));
+            var given = manual.FirstOrDefault(m => m.Id == q.Id);
+            var answer = LogAnalyzer.Dfir.Flow.ManualChecks.Counted(given, day);
+            var until = LogAnalyzer.Dfir.Flow.AccreditationDate.Declared(given);
+            var expired = LogAnalyzer.Dfir.Flow.AccreditationDate.Expired(given, day) ? $"creditarea declarată la întrebarea {q.Id} a expirat la {LogAnalyzer.Dfir.Flow.AccreditationDate.Text(until!.Value)}." : "";
             var a = items.FirstOrDefault(x => x.CheckId == q.Id);
             if (a is null)
             {
-                if (answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No) items.Add(new CorrectiveAction { CheckId = q.Id, Title = q.Question, OpenedUtc = collectedUtc });
+                if (answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No) items.Add(new CorrectiveAction { CheckId = q.Id, Title = q.Question, OpenedUtc = collectedUtc, Note = expired.Length > 0 ? "A" + expired : "" });
                 continue;
             }
             if (a.ClosedBy.Length > 0) continue;   // closed by the officer: his own act
@@ -145,13 +149,16 @@ public static class CorrectiveActions
                 if (!no && !written) { items.Remove(a); continue; }
                 a.State = no ? CorrectiveState.Deschisa : CorrectiveState.Inchisa;
                 a.ClosedUtc = no ? null : collectedUtc;
-                a.Note = no ? (a.Note.StartsWith(ReopenedNote, StringComparison.Ordinal) ? a.Note : "") : $"Închisă: controlorul a schimbat răspunsul la întrebarea {q.Id}, care nu mai este NU.";
+                a.Note = no ? (a.Note.StartsWith(ReopenedNote, StringComparison.Ordinal) ? a.Note : expired.Length > 0 ? "A" + expired : "")
+                    : until is { } valid ? $"Închisă: controlorul a răspuns „Da” la întrebarea {q.Id}, cu acreditarea valabilă până la {LogAnalyzer.Dfir.Flow.AccreditationDate.Text(valid)}."
+                    : $"Închisă: controlorul a schimbat răspunsul la întrebarea {q.Id}, care nu mai este NU.";
                 continue;
             }
             bool yes = answer == LogAnalyzer.Dfir.Flow.ManualAnswer.Yes;
             a.State = yes ? CorrectiveState.Inchisa : CorrectiveState.Deschisa;
             a.ClosedUtc = yes ? collectedUtc : null;
             a.Note = yes ? $"Închisă: controlorul a răspuns „Da” la întrebarea {q.Id} la acest control." : answer == LogAnalyzer.Dfir.Flow.ManualAnswer.No && a.Note.StartsWith(ReopenedNote, StringComparison.Ordinal) ? a.Note
+                : expired.Length > 0 ? "Rămâne deschisă: a" + expired
                 : StillOpen(q.Id, answer);
         }
     }
@@ -162,10 +169,11 @@ public static class CorrectiveActions
     /// The answer of a question has just BECOME „NU”: the measure the officer closed for it is due again (review R19C-1). Without a change of the answer his
     /// closing stands. False = he had not closed it, nothing changes.
     /// </summary>
-    public static bool ReopenForNewNo(CorrectiveAction a)
+    /// <param name="expired">The answer is „Da”, and the accreditation declared beside it had expired: it counts like a „NU”, and is told as what it is.</param>
+    public static bool ReopenForNewNo(CorrectiveAction a, bool expired = false)
     {
         if (a.ClosedBy.Length == 0) return false;
-        a.Note = $"{ReopenedNote}răspunsul la întrebarea {a.CheckId} a devenit NU după ce ofițerul ({a.ClosedBy}) închisese măsura.";
+        a.Note = $"{ReopenedNote}{(expired ? $"la întrebarea {a.CheckId} s-a scris o acreditare expirată" : $"răspunsul la întrebarea {a.CheckId} a devenit NU")} după ce ofițerul ({a.ClosedBy}) închisese măsura.";
         a.ClosedBy = ""; a.ClosedUtc = null; a.State = CorrectiveState.Deschisa;
         return true;
     }

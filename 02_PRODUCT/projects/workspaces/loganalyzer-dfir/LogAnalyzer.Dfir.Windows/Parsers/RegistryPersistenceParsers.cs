@@ -68,7 +68,7 @@ public sealed class UserHiveParser : EvidenceParserBase
 
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "UserHiveParser", Version = "1.2", Artifact = "Hive utilizator (NTUSER.DAT) — UserAssist, Run/RunOnce, RecentDocs, Office MRU, ShellBags (BagMRU), liste Deschide/Salvează (ComDlg32), ultima folosire a camerei și a microfonului (ConsentStore)",
+        ParserId = "UserHiveParser", Version = "1.3", Artifact = "Hive utilizator (NTUSER.DAT) — UserAssist, Run/RunOnce, RecentDocs, Office MRU, ShellBags (BagMRU), liste Deschide/Salvează (ComDlg32), ultima folosire a camerei și a microfonului (ConsentStore), conexiunile spre alte calculatoare (Remote Desktop, unități de rețea, PuTTY, WinSCP), căutările din File Explorer (WordWheelQuery)",
         SourceTypes = ["ntuser_hive"], FileNames = ["NTUSER.DAT", "NTUSER*.hiv", "HKCU.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["UserAssist versiunea 5 (Windows 7 – 11, 72 de octeți) și versiunea 3 (XP, 16 octeți)", "Run / RunOnce (REG_SZ, REG_EXPAND_SZ neexpandat)", "RunMRU (ordinea din MRUList) și TypedPaths (url1 = cea mai nouă); doar intrarea cea mai nouă are ora cheii",
@@ -83,6 +83,10 @@ public sealed class UserHiveParser : EvidenceParserBase
             "RecentDocs nu păstrează calea completă (doar numele); doar cea mai nouă intrare dintr-o cheie are o oră. Ora [T] din Office MRU este ultima deschidere de către aplicația Office respectivă.",
             "Listele ComDlg32 (OpenSavePidlMRU, LastVisitedPidlMRU, CIDSizeMRU) arată că un fișier sau folder a fost ales într-o fereastră comună Deschide/Salvează sub acest cont, la un moment nedatat; nu dovedesc că fișierul a fost citit sau scris și nu arată cine era la tastatură. Doar intrarea cea mai nouă a unei chei primește ora cheii; datele de după nume din CIDSizeMRU nu sunt interpretate. O subcheie ComDlg32 deteriorată poate face ilizibile subcheile care urmează după ea în ordinea din registru (limitare a cititorului de registru); fiecare listă ilizibilă apare ca lipsă separată. Validate pe un hive real de laborator (comparat cu SHGetPathFromIDListW) și pe hive-uri sintetice.",
             CapabilityUseLimit,
+            "FeatureUsage (programele folosite de pe bara de activități, de la Windows 10 1903): numai numărul de folosiri, fără ore; ferestrele fără numele programului lor nu sunt trecute.",
+            "Uneltele Sysinternals (EulaAccepted): cheia arată că licența uneltei a fost acceptată sub acest cont, nu fiecare rulare și nici ce a făcut unealta; ora este ultima scriere a cheii. Verificat doar pe registre sintetice.",
+            "Conexiunile spre alte calculatoare (Remote Desktop, unități de rețea, PuTTY, WinSCP): registrul păstrează adresa, nu dacă s-a reușit și nici ce s-a făcut acolo; ora este a ultimei scrieri a cheii, nu a unei conexiuni; o sesiune doar salvată în PuTTY sau WinSCP nu arată o conexiune; la un profil mobil (roaming) urma poate veni de pe altă stație; parolele salvate nu sunt citite; verificat doar pe registre sintetice.",
+            "Căutările din File Explorer (WordWheelQuery): textul scris în caseta de căutare, în ordinea din MRUListEx; numai cea mai nouă are ora cheii; nu arată ce s-a găsit sau s-a deschis; verificat doar pe registre sintetice.",
             "ShellBags din NTUSER.DAT (BagMRU) acoperă în principal Windows XP și locuri speciale; pe Windows 7+ folderele locale sunt în UsrClass.dat. Ora cheii BagMRU este ultima actualizare a intrării de către Explorer, nu prima deschidere, iar orele din elementul shell sunt DOS (oră locală fără fus orar, 2 s).",
         ],
         Status = ParserMaturity.Validated,
@@ -141,8 +145,12 @@ public sealed class UserHiveParser : EvidenceParserBase
 
         // a hive with UserAssist belongs to a person who worked on the station: there a missing evidence of the camera is said, for service profiles it is not
         UserActivity.Guarded(CapabilityUse.EventSource, result, () => CapabilityUse.Read(reg, "NTUSER", CapabilityUse.UserKey, ProfileName(item.OriginalPath), ua is not null, item, sink, result, ct));
+        UserActivity.Guarded(TaskbarUsage.EventSource, result, () => TaskbarUsage.Read(reg, Resolve, ProfileName(item.OriginalPath), owner, item, sink, result, ct));
+        UserActivity.Guarded(RemoteTools.ConnectionsFromHere.EventSource, result, () => RemoteTools.ConnectionsFromHere.Read(reg, owner, item, sink, result, ct));
         EmitMountPoints2(reg, item, sink, result, ct);
         EmitTypedCommands(reg, item, sink, result);
+        UserActivity.Guarded(LogAnalyzer.Dfir.Analysis.SysinternalsTools.EventSource, result, () => LogAnalyzer.Dfir.Analysis.SysinternalsTools.Read(reg, "NTUSER", ProfileName(item.OriginalPath), item, sink, result, ct));
+        UserActivity.Guarded(UserActivityAnalysis.Searches, result, () => UserActivity.Searches(reg, item, sink, result, ct));
         // E7: what the user opened or browsed. A damaged structure is a reported gap; the rest of the hive is still read.
         UserActivity.Guarded("RecentDocs", result, () => UserActivity.RecentDocs(reg, item, sink, result, ct));
         UserActivity.Guarded("Office MRU", result, () => UserActivity.OfficeMru(reg, item, sink, result, ct));
@@ -284,7 +292,7 @@ public sealed class SoftwareHiveParser : EvidenceParserBase
 
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "SoftwareHiveParser", Version = "1.1", Artifact = "Hive SOFTWARE — Run/RunOnce, Winlogon, IFEO Debugger, TaskCache (activități planificate), ultima folosire a camerei și a microfonului (ConsentStore)",
+        ParserId = "SoftwareHiveParser", Version = "1.2", Artifact = "Hive SOFTWARE — Run/RunOnce, Winlogon, IFEO Debugger, TaskCache (activități planificate), ultima folosire a camerei și a microfonului (ConsentStore), etichetele volumelor văzute de Windows (EMDMgmt, VolumeInfoCache)",
         SourceTypes = ["software_hive"], FileNames = ["SOFTWARE", "SOFTWARE.hiv", "*_SOFTWARE.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["Run / RunOnce (inclusiv WOW6432Node și Policies\\Explorer\\Run)", "Winlogon Shell / Userinit", "Image File Execution Options\\*\\Debugger", "Schedule\\TaskCache (Tree, Tasks, Plain, Logon, Boot, Maintenance; Actions și DynamicInfo versiunea 3)"],
@@ -297,6 +305,7 @@ public sealed class SoftwareHiveParser : EvidenceParserBase
             "TaskCache: câmpul DynamicInfo de la octetul 28 are sens nedovedit și este emis sub nume neutru; rezultatul ultimei rulări este cel din cache (nu cel calculat de serviciu pentru activități în curs de rulare sau niciodată rulate).",
             "TaskCache: ora evenimentului este momentul înregistrării în cache din DynamicInfo (octetul 4; poate fi o reînregistrare la actualizare, nu crearea activității: pe stația de referință 194 din 226 de valori cad în același minut, deși activitățile au fost înregistrate între 2006 și 2021), altfel LastWriteTime al cheii; lipsa SD din Tree și același Id în mai multe căi din Tree sunt semnalate ca anomalii, fără atribuire.",
             "TaskCache: cel mult 50 000 de evenimente pe hive (și 200 000 de chei); peste limită citirea se oprește cu o lacună.",
+            "Etichetele de volum: EMDMgmt lipsește pe multe stații cu SSD, iar ora este a ultimei scrieri a cheii, nu a conectării; VolumeInfoCache nu păstrează seria volumului, deci nu spune ce suport a avut litera; verificat doar pe registre sintetice.",
             UserHiveParser.CapabilityUseLimit,
         ],
         Status = ParserMaturity.Validated,
@@ -313,6 +322,8 @@ public sealed class SoftwareHiveParser : EvidenceParserBase
             Hive.RunKey(reg, "SOFTWARE", key, item, sink, result);
 
         UserActivity.Guarded(CapabilityUse.EventSource, result, () => CapabilityUse.Read(reg, "SOFTWARE", CapabilityUse.MachineKey, null, false, item, sink, result, ct));
+        UserActivity.Guarded(VolumeLabels.EventSource, result, () => VolumeLabels.Read(reg, item, sink, result, ct));
+        UserActivity.Guarded(WindowsHistoryReader.EventSource, result, () => WindowsHistoryReader.ReadCurrent(reg, item, sink, result));
 
         var wl = reg.OpenKey(Winlogon);
         if (wl is null)

@@ -183,7 +183,9 @@ public static partial class Wp14Rules
                          $"interfețe (LUID): {Top(srum.Select(e => F(e, "InterfaceLuid")), 3)}.");
             ev.Refs.AddRange(srum.OrderByDescending(e => (long.TryParse(F(e, "BytesSent"), out var a) ? a : 0) + (long.TryParse(F(e, "BytesRecvd"), out var b) ? b : 0)).Take(5));
         }
-        else if (c.Has("SRUM")) ev.Known.Add("SRUM nu are trafic înregistrat în intervalele orare ale conectării (SRUM scrie pe disc o dată pe oră; ultima oră dinaintea unei opriri bruște poate lipsi).");
+        else if (c.Has("SRUM")) ev.Known.Add(c.Input.SrumLeftOut.Length > 0
+            ? $"În rândurile SRUM folosite nu apare trafic în intervalele orare ale conectării, dar {c.Input.SrumLeftOut}. Traficul poate fi printre ele."
+            : "SRUM nu are trafic înregistrat în intervalele orare ale conectării (SRUM scrie pe disc o dată pe oră; ultima oră dinaintea unei opriri bruște poate lipsi).");
         else ev.Missing.Add("sursă lipsă: SRUM (C:\\Windows\\System32\\sru\\SRUDB.dat: octeții trimiși și primiți per program, per oră, per interfață, și durata conectării), de ce lipsește: baza nu este în caz (se copiază doar cu drepturi de administrator, în colectarea Standard sau Completă), cum se pornește: colectarea Standard ca administrator (copie prin VSS cu esentutl).");
 
         // ---- internet egress ----

@@ -162,7 +162,9 @@ public static partial class Wp14Rules
                   "indiciile după litera de unitate nu dovedesc singure că fișierele sunt de pe acest suport.";
             var serialLine = m.VolumeSerials.Count == 0 ? "" : $" Seria volumului (din sectorul de boot logat în 1006): {serialText}.";
 
-            var desc = $"Suportul {(m.Serial)} ({(m.Letter.Length > 0 ? "litera " + m.Letter + ":" : "fără literă cunoscută")}): {(noArrival ? "nicio conectare cu oră dovedită" : LogAnalyzer.Dfir.Language.RoText.Count(provenCount, "conectare", "conectări") + (apart.Count > 0 ? " și instalarea driverului, spusă separat" : ""))}.{serialLine} " +
+            var labelLine = VolumeLabels.Of(c.Events, m.VolumeSerials, usb => MediaRegister.NormalizeSerial(usb).Equals(m.Serial, StringComparison.OrdinalIgnoreCase));
+
+            var desc = $"Suportul {(m.Serial)} ({(m.Letter.Length > 0 ? "litera " + m.Letter + ":" : "fără literă cunoscută")}): {(noArrival ? "nicio conectare cu oră dovedită" : LogAnalyzer.Dfir.Language.RoText.Count(provenCount, "conectare", "conectări") + (apart.Count > 0 ? " și instalarea driverului, spusă separat" : ""))}.{serialLine}{labelLine} " +
                        $"Cine a folosit: {summary}" + (accounts.Count > 0 ? $" ({string.Join(", ", accounts)})" : "") + ". " +
                        string.Join(" ", lines) + (verdicts.Count > 6 ? $" (și încă {LogAnalyzer.Dfir.Language.RoText.Count(verdicts.Count - 6, "conectare", "conectări")}, vezi evidența)." : "") + " " +
                        (links.Count == 0 ? "Fișiere legate de acest suport: niciunul găsit în scurtăturile LNK sau în Jump Lists."
@@ -199,8 +201,8 @@ public static partial class Wp14Rules
                 Severity = verdicts.Any(v => v.Status == UsageStatus.Ambiguous) ? Sev(c, Severity.Medium) : Severity.Low,
                 Category = c.FindingCategory, Classification = Classification.Correlated, Confidence = Confidence.Medium,
                 FirstSeenUtc = seen[0], LastSeenUtc = seen[^1], Host = host, User = string.Join(", ", accounts),
-                PlainWhat = UsageStory(PlainName(Kind(m)), accounts, verdicts.Any(v => v.Status == UsageStatus.Ambiguous), verdicts.Any(v => v.Status == UsageStatus.Direct), strong, PlainPhrases.HostOf(c.Events),
-                    noArrival ? [] : verdicts.Select(v => (v.Connection.ConnectUtc, (IReadOnlyList<string>)v.Accounts.ToList(), apart.Contains(v.Connection.ConnectUtc))).ToList()) + (noArrival ? "; ora conectării nu este cunoscută" : ""),
+                PlainWhat = AsDevice(m, UsageStory(PlainName(Kind(m)), accounts, verdicts.Any(v => v.Status == UsageStatus.Ambiguous), verdicts.Any(v => v.Status == UsageStatus.Direct), strong, PlainPhrases.HostOf(c.Events),
+                    noArrival ? [] : verdicts.Select(v => (v.Connection.ConnectUtc, (IReadOnlyList<string>)v.Accounts.ToList(), apart.Contains(v.Connection.ConnectUtc))).ToList()) + (noArrival ? "; ora conectării nu este cunoscută" : "")),
                 Description = desc,
                 ClassificationReason = "Corelație între registrul fiecărui profil (MountPoints2), MountedDevices, sesiunile de logon și scurtăturile LNK. " +
                                        "Nicio sursă nu spune singură cine a conectat stick-ul; regula arată ce se poate afirma și ce nu.",

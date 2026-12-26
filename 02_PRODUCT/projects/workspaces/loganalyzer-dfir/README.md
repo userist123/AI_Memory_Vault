@@ -1,4 +1,4 @@
-# LogAnalyzer DFIR 1.0.0
+# LogAnalyzer DFIR 1.1.0
 
 Aplicație desktop WPF (.NET 10) pentru Windows: control de conformitate al stațiilor și analiză locală de probe digitale. Lucrează fără internet, calculează SHA-256, ține lanțul de custodie și declară explicit golurile de probă. Nu este certificată și nu este acreditată.
 
@@ -188,7 +188,7 @@ Un pachet publicat fără cheia publică de licență nu acceptă nicio licenț�
 | `LogAnalyzer.LicenseManager/`, `LogAnalyzer.KeyGen/` | emiterea licențelor (nu se livrează clienților) |
 | `docs/`, `Documentation/`, `release-gate/`, `eng/` | documente, liste de lansare, poarta de lansare, SBOM |
 
-## Ce nu face 1.0
+## Ce nu face 1.1
 
 - Nu trimite nimic către un SIEM și nu primește jurnale prin syslog.
 - Nu are funcții de cloud, nu se actualizează singură și nu are retragere de la distanță a licenței.
@@ -198,7 +198,7 @@ Un pachet publicat fără cheia publică de licență nu acceptă nicio licenț�
 
 ## Stare
 
-- Versiunea 1.0.0.
+- Versiunea 1.1.0.
 - Defectele cunoscute și încă deschise: `SECURITY_AUDIT.md` și `release-gate/findings-register.json`.
 - Validarea pe corpus real și comparația de laborator nu rulează în CI (cer rulare sau derogare semnată de proprietar).
 - Semnarea Authenticode și licența QuestPDF sunt decizii ale proprietarului. Tot el păstrează cheia privată a licențelor; cea publică este în cod.

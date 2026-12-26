@@ -13,7 +13,7 @@ One codebase builds three executables. The posture of the station each one is ma
 - **Standalone** references only Core, Infrastructure and Dfir.Windows. It contains no network code: no sockets, HTTP, directory (LDAP) access, syslog, live event watchers, response actions or AI. `LogAnalyzer.Edition.Tests` scans the build output to keep it that way.
 - **Network** adds `LogAnalyzer.Connectors` (read-only domain collection, a syslog receiver, live event watchers) and `LogAnalyzer.Response` (CSIRT actions). It does not contain `LogAnalyzer.Ai` (the AI layer, which uses an HTTP client) unless the build option `-p:NetworkIncludeLocalAi=true` is used (owner approval required; loopback only). It contains no cloud client and no online downloader or updater; the edition test bans HTTP/web clients outside `LogAnalyzer.Connectors`.
 - **Internet** is the complete application (`LogAnalyzer.App`).
-- **Not available in 1.0:** forwarding to a SIEM (there is no code for it) and syslog reception (no screen starts the receiver).
+- **Not available in 1.1:** forwarding to a SIEM (there is no code for it) and syslog reception (no screen starts the receiver).
 
 ## Posture and the signed edition policy
 

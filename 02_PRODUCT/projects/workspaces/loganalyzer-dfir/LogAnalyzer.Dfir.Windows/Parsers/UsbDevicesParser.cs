@@ -22,7 +22,7 @@ public sealed class UsbDevicesParser : EvidenceParserBase
 
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "UsbDevicesParser", Version = "1.1", Artifact = "Hive SYSTEM — dispozitive de stocare USB (USBSTOR, USB, MountedDevices)",
+        ParserId = "UsbDevicesParser", Version = "1.2", Artifact = "Hive SYSTEM — dispozitive de stocare USB (USBSTOR, USB, MountedDevices)",
         SourceTypes = ["system_hive"], FileNames = ["SYSTEM", "SYSTEM.hiv", "HKLM_SYSTEM.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["Enum\\USBSTOR + Properties\\{83da6326-…}\\0064 – 0067 (Windows 8 – 11)", "Enum\\USB cu UASPStor (UAS) + Enum\\SCSI prin ContainerID", "MountedDevices (Unicode)"],
@@ -33,6 +33,7 @@ public sealed class UsbDevicesParser : EvidenceParserBase
             "Litera de unitate din MountedDevices este ultima asociere, nu neapărat cea de la momentul de interes.",
             "Utilizatorul care a folosit dispozitivul nu este în SYSTEM (vezi MountPoints2 din NTUSER).",
             "Dispozitivele MTP (telefoane) nu apar în USBSTOR.",
+            "Dispozitivele copiate de Windows la o actualizare mare (DeviceMigration) au doar data ultimei prezențe, care poate fi cea a scoaterii, nu a unei conectări.",
             "Un dispozitiv șters din Enum (de ex. de curățarea Plug and Play) rămâne doar ca identitate din MountedDevices, fără ore.",
             "Cheile și valorile șterse (Enum\\USBSTOR, Enum\\USB, MountedDevices) sunt recuperate din spațiul liber al hive-ului cu biblioteca Registry; ce a fost suprascris nu mai poate fi recuperat, iar hive-ul nu păstrează ora ștergerii.",
         ],
@@ -49,9 +50,14 @@ public sealed class UsbDevicesParser : EvidenceParserBase
         var usbstor = $@"{cs}\Enum\USBSTOR";
         // Deleted device keys live in free cells that RawRegistry does not read; recovered first because a wiped USBSTOR returns below.
         DeletedRegistryTraces.Emit(fullPath, "SYSTEM", item, sink, result, ct);
+        // The devices that Windows Setup copied at an update: read before the return below, because the update makes USBSTOR anew.
+        int copied = 0;
+        var copiedWithKey = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        UserActivity.Guarded("DeviceMigration", result, () => copied = LogAnalyzer.Dfir.Devices.DeviceMigration.Read(reg, cs, item, sink, result, ct, copiedWithKey));
         if (reg.OpenKey(usbstor) is null)
         {
-            result.Gaps.Add(new EvidenceGap("USBSTOR", EvidenceStatus.Empty, $"cheia {usbstor} lipsește: niciun dispozitiv de stocare USB înregistrat sau cheia a fost ștearsă",
+            result.Gaps.Add(new EvidenceGap("USBSTOR", EvidenceStatus.Empty, $"cheia {usbstor} lipsește: niciun dispozitiv de stocare USB înregistrat sau cheia a fost ștearsă" +
+                (copied == 0 ? "" : $"; o actualizare Windows reface această cheie, iar registrul păstrează {LogAnalyzer.Dfir.Language.RoText.CountMasc(copied, "dispozitiv", "dispozitive")} de dinaintea ei"),
                 "Nu se pot enumera stick-urile USB din registru", "Partition/Diagnostic 1006, Kernel-PnP 400/410, setupapi.dev.log", "Parțial"));
             return;
         }
@@ -113,6 +119,7 @@ public sealed class UsbDevicesParser : EvidenceParserBase
                     ["ContainerId"] = inst.Value("ContainerID")?.AsText ?? "",
                 };
                 fields["Interface"] = "USBSTOR";
+                LogAnalyzer.Dfir.Devices.DeviceMigration.Mark(fields, instance, copiedWithKey);
                 EmitTimes(reg, inst, $"{friendly} ({serial})", fields, item, sink, result);
             }
         }
@@ -136,6 +143,7 @@ public sealed class UsbDevicesParser : EvidenceParserBase
                     ["InstanceId"] = $@"USB\{Leaf(dev.Path)}\{serial}", ["FriendlyName"] = $"{vendor} {product}".Trim(), ["VidPid"] = Leaf(dev.Path),
                     ["DriveLetter"] = "", ["ContainerId"] = cid, ["Interface"] = "UAS",
                 };
+                LogAnalyzer.Dfir.Devices.DeviceMigration.Mark(fields, serial, copiedWithKey);
                 EmitTimes(reg, inst, $"{fields["FriendlyName"]} UAS ({serial})", fields, item, sink, result);
             }
 

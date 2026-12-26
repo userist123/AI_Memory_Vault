@@ -57,16 +57,20 @@ public sealed record ControlConclusion(string Verdict, IReadOnlyList<string> Ser
             : nd == r.Applicable ? $"{Ro.Capitalize(Ro.CountFem(nd, "verificare aplicabilă nu a putut fi făcută", "verificări aplicabile nu au putut fi făcute"))} (NEDETERMINAT): nu se poate spune nici că stația respectă regulile, nici că nu le respectă."
             : "Nicio verificare neconformă în sursele citite." + others;
 
-        var said = manual is null ? [] : LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual);
-        var controller = said.Select(d => $"{d.Check.Id} · {d.Check.Question} — răspuns NU." + (d.Note.Length > 0 ? $" Observație: {d.Note}" : "")).ToList();
+        var day = LogAnalyzer.Dfir.Flow.AccreditationDate.DayOf(f.CollectedUtc);
+        var said = manual is null ? [] : LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual, day);
+        var expired = LogAnalyzer.Dfir.Flow.AccreditationDate.ExpiredIn(manual, day);
+        var controller = said.Select(d => $"{d.Check.Id} · {d.Check.Question} — {LogAnalyzer.Dfir.Flow.AccreditationDate.DeviationWords(d.Check.Id, expired)}." + (d.Note.Length > 0 ? $" Observație: {d.Note}" : "")).ToList();
         if (said.Count > 0)
             verdict += $" {Ro.Capitalize(Ro.CountFem(said.Count, "abatere constatată", "abateri constatate"))} de controlor: {string.Join(", ", said.Select(d => d.Check.Id))}.";
         if (manual is not null)
         {
-            int answered(LogAnalyzer.Dfir.Flow.ManualAnswer a) => LogAnalyzer.Dfir.Flow.ManualChecks.All.Count(q => manual.Any(m => m.Id == q.Id && m.Answer == a));
+            int answered(LogAnalyzer.Dfir.Flow.ManualAnswer a) => LogAnalyzer.Dfir.Flow.ManualChecks.All.Count(q => manual.Any(m => m.Id == q.Id && m.Answer == a && LogAnalyzer.Dfir.Flow.ManualChecks.Counted(m, day) == a));
             int cannot = answered(LogAnalyzer.Dfir.Flow.ManualAnswer.CannotCheck);
             var apart = LogAnalyzer.Dfir.Flow.ManualChecks.NotApplicable(manual);
             int open = LogAnalyzer.Dfir.Flow.ManualChecks.All.Count - answered(LogAnalyzer.Dfir.Flow.ManualAnswer.Yes) - said.Count - cannot - apart.Count;
+            if (manual.FirstOrDefault(m => LogAnalyzer.Dfir.Flow.AccreditationDate.RenewalDue(m, day)) is { } due)
+                controller.Add($"{due.Id} · {LogAnalyzer.Dfir.Flow.AccreditationDate.Sentence(due.ValidUntil!.Value, day)}.");
             if (open > 0) controller.Add($"Întrebări pentru controlor fără răspuns: {open} din {LogAnalyzer.Dfir.Flow.ManualChecks.All.Count} (secțiunea 1b).");
             if (cannot > 0) controller.Add($"Întrebări pe care controlorul nu le-a putut verifica: {cannot} (secțiunea 1b).");
             if (apart.Count > 0) controller.Add($"Întrebări care nu se aplică în această unitate, după răspunsul controlorului: {apart.Count} din {LogAnalyzer.Dfir.Flow.ManualChecks.All.Count} ({string.Join(", ", apart.Select(q => q.Id))}). Motivele sunt în secțiunea 1b.");

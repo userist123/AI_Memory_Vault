@@ -284,6 +284,36 @@ public sealed class WindowsSearchGatherPairTests : IDisposable
         Assert.All(plain.Events, e => Assert.False(e.Fields.ContainsKey(Wp11Rules.SearchMomentField)));
     }
 
+    /// <summary>A damaged journal of Windows.db leaves its last files out: nothing said, they would be told as known to the indexer and gone, so possibly deleted (R30-5).</summary>
+    [Fact]
+    public void A_damaged_journal_of_the_store_is_said_and_no_file_is_told_as_missing_from_it()
+    {
+        var live = StoreDb("st-viu", 5);
+        using var c = new SqliteConnection($"Data Source={live};Pooling=False");
+        c.Open();
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; INSERT INTO SystemIndex_1_PropertyStore VALUES(99, 7, 'C:\\a\\f99.txt')";
+            cmd.ExecuteNonQuery();
+        }
+        foreach (var damaged in new[] { false, true })
+        {
+            var copy = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, "st-" + damaged)).FullName, "Windows.db");
+            foreach (var side in new[] { "", "-wal" })
+            {
+                using var from = new FileStream(live + side, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var to = File.Create(copy + side);
+                from.CopyTo(to);
+            }
+            if (damaged) { var wal = File.ReadAllBytes(copy + "-wal"); wal[40] ^= 1; File.WriteAllBytes(copy + "-wal", wal); }
+            var sink = new ListSink();
+            var r = new WindowsSearchIndexParser().Parse(StoreItem(copy, $"Copiat din copia de umbră {{SNAP-7}}, {WindowsSearchIndexParser.SameSnapshotNote}. {Key}.", WindowsSearchIndexParser.CollectedBy, "acquired"), copy, sink, default);
+            Assert.Equal(damaged ? 5 : 6, r.Records);
+            Assert.Equal(damaged, r.Gaps.Exists(g => g.Artifact == "Windows.db-wal" && g.Reason.Contains("deteriorat")));
+            Assert.Empty(W11.Run(sink.Events.Concat([Gather("99", "{SNAP-7}")])).Where(f => f.RuleId == "WSEARCH-GATHER-ONLY"));
+        }
+    }
+
     [Theory]
     [InlineData("Windows.db-wal", "Windows.db")]
     [InlineData("Windows-gather.db-wal", "Windows-gather.db")]

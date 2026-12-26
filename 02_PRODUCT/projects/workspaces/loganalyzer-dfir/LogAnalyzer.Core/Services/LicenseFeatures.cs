@@ -58,10 +58,10 @@ namespace LogAnalyzer.Core.Services
 
         public static IReadOnlyList<string> DefaultFor(StationPosture posture) => DefaultFor(ModuleId(posture));
 
-        /// <summary>Capabilities the licence format accepts (compatibility) but no function of version 1.0 uses; no tool issues them by default.</summary>
+        /// <summary>Capabilities the licence format accepts (compatibility) but no function of this version uses; no tool issues them by default.</summary>
         public static IReadOnlyList<string> Reserved { get; } = [IntelOnline, UpdateOnline];
 
-        public const string ReservedNote = "rezervat, fără funcție în versiunea 1.0";
+        public const string ReservedNote = "rezervat, fără funcție în această versiune";
 
         public static bool IsReserved(string feature) => Reserved.Contains(feature, StringComparer.Ordinal);
 

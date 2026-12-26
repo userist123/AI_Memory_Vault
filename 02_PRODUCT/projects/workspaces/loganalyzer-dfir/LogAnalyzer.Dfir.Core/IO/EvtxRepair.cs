@@ -40,10 +40,11 @@ public sealed record EvtxChunkInfo(int Index, bool Valid, string Problem, long F
     public bool Damaged => !Valid && !Problem.StartsWith(EvtxRepair.EmptyChunk, StringComparison.Ordinal);
 }
 
-/// <summary>Records that no header counts: how many, their lowest and their highest number.</summary>
+/// <summary>Records that no header counts: how many, their lowest and their highest number. Windows counts from 1: what is there with a number below that is counted, but gives no number (0 = none of them has one).</summary>
 internal readonly record struct EvtxLeft(int Count, long From, long To)
 {
-    public EvtxLeft With(long number) => Count == 0 ? new(1, number, number) : new(Count + 1, Math.Min(From, number), Math.Max(To, number));
+    public EvtxLeft With(long number) => number <= 0 ? this with { Count = Count + 1 }
+        : From == 0 ? new(Count + 1, number, number) : new(Count + 1, Math.Min(From, number), Math.Max(To, number));
 }
 
 public sealed record EvtxRepairResult(string OutputPath, int TotalChunks, int KeptChunks, IReadOnlyList<EvtxChunkInfo> Chunks)
@@ -67,6 +68,7 @@ public static class EvtxRepair
     private const int FileHeaderSize = 4096, ChunkSize = 65536, ChunkHeaderSize = 512, RecordMinSize = 28;
     private const uint RecordMagic = 0x2A2A, NoChecksumsFlag = 4;
     private const string UncountedRecords = "înregistrări care se află în fișier, dar antetul nu le mai numără";
+    private const string WithoutNumber = "fără un RecordID posibil";
     private static readonly byte[] FileMagic = "ElfFile\0"u8.ToArray();
     private static readonly byte[] ChunkMagic = "ElfChnk\0"u8.ToArray();
     private static readonly byte[] RecordStart = [0x2A, 0x2A, 0, 0];
@@ -154,7 +156,8 @@ public static class EvtxRepair
     {
         var hidden = chunks.Where(c => c.Hidden).ToList();
         return hidden.Count == 0 ? null : $"{UncountedRecords}: {hidden.Sum(c => (long)c.Uncounted)} (" + Named(hidden, c =>
-            $"#{c.Index}: " + (c.UncountedTo - c.UncountedFrom + 1 != c.Uncounted ? $"{c.Uncounted} cu RecordID între {c.UncountedFrom} și {c.UncountedTo}"
+            $"#{c.Index}: " + (c.UncountedFrom == 0 ? $"{c.Uncounted}, {WithoutNumber}"
+                : c.UncountedTo - c.UncountedFrom + 1 != c.Uncounted ? $"{c.Uncounted} cu RecordID între {c.UncountedFrom} și {c.UncountedTo}"
                 : $"RecordID {c.UncountedFrom}" + (c.Uncounted > 1 ? $"–{c.UncountedTo}" : "")))
             + $"); înregistrările acelea nu au fost citite (antet care se oprește prea devreme sau {Analysis.AntiForensics.HiddenRecordsMarker})";
     }
@@ -166,8 +169,11 @@ public static class EvtxRepair
     public static string? Older(IReadOnlyList<EvtxChunkInfo> chunks)
     {
         var old = chunks.Where(c => c.Old.Count > 0).Select(c => c.Old).ToList();
-        return old.Count == 0 ? null : $"înregistrări vechi, rămase în fișier, pe care jurnalul nu le mai numără și care nu au fost citite: {Language.RoText.Number(old.Sum(o => (long)o.Count))} (RecordID între "
-            + $"{old.Min(o => o.From)} și {old.Max(o => o.To)}); când un jurnal este plin, Windows scrie din nou de la începutul lui, peste cele mai vechi înregistrări";
+        if (old.Count == 0) return null;
+        var numbered = old.Where(o => o.From > 0).ToList();
+        return $"înregistrări vechi, rămase în fișier, pe care jurnalul nu le mai numără și care nu au fost citite: {Language.RoText.Number(old.Sum(o => (long)o.Count))} ("
+            + (numbered.Count == 0 ? WithoutNumber : $"RecordID între {numbered.Min(o => o.From)} și {numbered.Max(o => o.To)}")
+            + "); când un jurnal este plin, Windows scrie din nou de la începutul lui, peste cele mai vechi înregistrări";
     }
 
     private static string Named(List<EvtxChunkInfo> chunks, Func<EvtxChunkInfo, string> name) =>

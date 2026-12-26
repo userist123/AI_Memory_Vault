@@ -28,7 +28,7 @@ Aveți nevoie de:
 
 - arhiva produsului, verificată cu suma SHA-256 primită de la furnizor;
 - o licență pentru calculatorul de demonstrație (este legată de calculator și are dată de expirare);
-- demonstrația, primită **separat** de la furnizor (nu face parte din arhiva produsului): arhiva `LogAnalyzer-demonstratie-date-sintetice-1.0.0.zip` și amprenta ei SHA-256. În ea sunt `CITITI-MA.txt`, `probe`, `caz` și `raport-demonstratie-date-sintetice.pdf`;
+- demonstrația, primită **separat** de la furnizor (nu face parte din arhiva produsului): arhiva `LogAnalyzer-demonstratie-date-sintetice-1.1.0.zip` și amprenta ei SHA-256. În ea sunt `CITITI-MA.txt`, `probe`, `caz` și `raport-demonstratie-date-sintetice.pdf`;
 - un stick USB gol, numai pentru demonstrație.
 
 Pași:

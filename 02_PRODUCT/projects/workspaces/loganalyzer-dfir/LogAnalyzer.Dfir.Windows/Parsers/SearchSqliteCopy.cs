@@ -52,11 +52,21 @@ internal static class SearchSqliteCopy
         if (tryWal)
         {
             string? misfit;
-            try { File.Copy(walPath, copy + "-wal"); File.SetAttributes(copy + "-wal", FileAttributes.Normal); misfit = QuickCheck(spec, copy, ct); }
+            (string Why, bool Partly)? damage = null;
+            try
+            {
+                File.Copy(walPath, copy + "-wal");
+                File.SetAttributes(copy + "-wal", FileAttributes.Normal);
+                damage = EvidenceSqlite.WalDamage(copy);   // SQLite leaves a damaged one out without a word, and the check then passes
+                misfit = damage is { Partly: false } d ? d.Why : QuickCheck(spec, copy, ct);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { misfit = "nu a putut fi citit: " + ErrorText.Of(ex).TrimEnd('.'); }
             if (misfit is null)
             {
                 applied = true;
+                if (damage is { } part)
+                    result.Gaps.Add(new EvidenceGap(name + "-wal", EvidenceStatus.Partial, $"jurnalul WAL al indexului {part.Why}; bazei i s-a aplicat numai partea dinainte",
+                        "Ultimele modificări ale indexului, aflate doar în jurnal, pot lipsi", $"{name} și {name}-wal copiate din același instantaneu", "Posibil"));
                 if (!samePair)
                     result.Gaps.Add(new EvidenceGap(name + "-wal", EvidenceStatus.Partial, "jurnalul WAL a fost aplicat, dar nu se știe dacă provine din același instantaneu cu baza: starea citită poate fi amestecată",
                         "Valorile modificate între cele două copii pot apărea într-o combinație care nu a existat", $"{name} și {name}-wal copiate din aceeași copie de umbră (colectorul aplicației face așa)", "Posibil"));
@@ -153,7 +163,7 @@ internal static class SearchSqliteCopy
     /// The check calculates nothing the file wrote: its CHECK constraints are ignored (<see cref="EvidenceSqlite.Open"/>), and with calculated columns there is no check at all,
     /// because quick_check would calculate them for every row and the time limit cannot interrupt one SQL function over long values.
     /// </summary>
-    private static string? QuickCheck(SearchSqliteSpec spec, string copy, CancellationToken ct, bool requireTables = true)
+    internal static string? QuickCheck(SearchSqliteSpec spec, string copy, CancellationToken ct, bool requireTables = true)
     {
         try
         {

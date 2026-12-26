@@ -63,9 +63,9 @@ Ce vede clientul în varianta B: Windows poate afișa „Editor necunoscut” la
 
 ## 4. Eticheta de versiune și poarta de lansare
 
-Eticheta `loganalyzer-v1.0.0` rulează poarta în mod **enforce**: fiecare punct trebuie să fie `PASS` sau `WAIVED`. Dacă poarta eșuează, pachetele nu se mai construiesc. Numărul din etichetă trebuie să fie versiunea scrisă în program (`ApplicationVersion` din `LogAnalyzer.Dfir.Core/Model/CaseInfo.cs`, aceeași cu `<Version>` din `Directory.Build.props`); altfel poarta eșuează.
+Eticheta `loganalyzer-v1.1.0` rulează poarta în mod **enforce**: fiecare punct trebuie să fie `PASS` sau `WAIVED`. Dacă poarta eșuează, pachetele nu se mai construiesc. Numărul din etichetă trebuie să fie versiunea scrisă în program (`ApplicationVersion` din `LogAnalyzer.Dfir.Core/Model/CaseInfo.cs`, aceeași cu `<Version>` din `Directory.Build.props`); altfel poarta eșuează.
 
-Punctele `real_corpus` și `differential` nu rulează în CI. Pentru ca eticheta să treacă, aveți nevoie de o derogare semnată pentru versiunea 1.0.0. Numai aceste două puncte pot fi derogate. Depozitul conține o cheie publică de derogare (`release-gate/waiver-signer-public-key.b64`), dar nicio derogare pentru 1.0.0.
+Punctele `real_corpus` și `differential` nu rulează în CI. Pentru ca eticheta să treacă, aveți nevoie de o derogare semnată pentru versiunea 1.1.0. Numai aceste două puncte pot fi derogate. Depozitul conține o cheie publică de derogare (`release-gate/waiver-signer-public-key.b64`), dar nicio derogare pentru 1.1.0.
 
 ```powershell
 cd 02_PRODUCT/projects/workspaces/loganalyzer-dfir
@@ -73,7 +73,7 @@ cd 02_PRODUCT/projects/workspaces/loganalyzer-dfir
 pwsh release-gate/Sign-ReleaseWaiver.ps1 -NewKeyPair -KeyDir $HOME\.loganalyzer-waiver
 copy $HOME\.loganalyzer-waiver\waiver-signer-public-key.b64 release-gate\
 # pentru versiune
-pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 1.0.0 -Waives real_corpus,differential -Signer owner `
+pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 1.1.0 -Waives real_corpus,differential -Signer owner `
      -Reason "<motivul real, cel puțin 20 de caractere>" `
      -PrivateKeyPath $HOME\.loganalyzer-waiver\waiver-signer-private-key.pkcs8.b64
 ```
@@ -81,14 +81,14 @@ pwsh release-gate/Sign-ReleaseWaiver.ps1 -Version 1.0.0 -Waives real_corpus,diff
 Derogarea (și cheia publică, dacă s-a schimbat) se comit înainte de etichetă. Cheia privată nu se pune în depozit. Apoi:
 
 ```powershell
-git tag loganalyzer-v1.0.0
-git push origin loganalyzer-v1.0.0
+git tag loganalyzer-v1.1.0
+git push origin loganalyzer-v1.1.0
 ```
 
 Separat, puteți verifica pe corpusul real, local, pe Windows. Această rulare nu schimbă rezultatul din CI:
 
 ```powershell
-pwsh release-gate/Invoke-ReleaseGate.ps1 -Mode Enforce -Version 1.0.0 -RunTests -CorpusRoot D:\corpus\caz -RunDifferential
+pwsh release-gate/Invoke-ReleaseGate.ps1 -Mode Enforce -Version 1.1.0 -RunTests -CorpusRoot D:\corpus\caz -RunDifferential
 ```
 
 ## 5. Pachetele
@@ -97,11 +97,11 @@ CI (`.github/workflows/loganalyzer-dfir-build.yml`) produce pentru fiecare modul
 
 | Modul | Arhivă |
 |---|---|
-| Insula | `LogAnalyzer-Standalone-1.0.0-win-x64.zip` + `.sha256` |
-| Arhipelag | `LogAnalyzer-Retea-1.0.0-win-x64.zip` + `.sha256` |
-| Continent | `LogAnalyzer-Internet-1.0.0-win-x64.zip` + `.sha256` |
+| Insula | `LogAnalyzer-Standalone-1.1.0-win-x64.zip` + `.sha256` |
+| Arhipelag | `LogAnalyzer-Retea-1.1.0-win-x64.zip` + `.sha256` |
+| Continent | `LogAnalyzer-Internet-1.1.0-win-x64.zip` + `.sha256` |
 
-Tot CI face arhiva demonstrației, `LogAnalyzer-demonstratie-date-sintetice-1.0.0.zip` + `.sha256`, **numai pentru vânzător** ([ghidul de demonstrație](GHID_DEMONSTRATIE.md)). Nu se dă clientului.
+Tot CI face arhiva demonstrației, `LogAnalyzer-demonstratie-date-sintetice-1.1.0.zip` + `.sha256`, **numai pentru vânzător** ([ghidul de demonstrație](GHID_DEMONSTRATIE.md)). Nu se dă clientului.
 
 Listă de verificare înainte de trimitere:
 - [ ] CI verde pentru etichetă; raportul porții arată `RELEASE READY`, nu `NOT READY`.
@@ -161,7 +161,7 @@ Consola nu scrie în registrul de licențe emise: notați singur.
 
 ## 7. Reînnoire și reemitere
 
-**Suportul.** Corecțiile pentru 1.0.0 se dau până la data din Anexa de comandă, dar nu mai puțin decât ține licența (contract, clauza 11). Înainte de o reînnoire comparați noua dată de expirare cu data de sfârșit a suportului: dacă o depășește, prelungiți întâi suportul, printr-o anexă nouă.
+**Suportul.** Corecțiile pentru 1.1.0 se dau până la data din Anexa de comandă, dar nu mai puțin decât ține licența (contract, clauza 11). Înainte de o reînnoire comparați noua dată de expirare cu data de sfârșit a suportului: dacă o depășește, prelungiți întâi suportul, printr-o anexă nouă.
 
 - **Reînnoire:** emiteți o licență nouă, cu aceeași cerere (același Hardware ID). Clientul o importă din „Despre și licență” → „Licență nouă / reînnoire”.
 - **Client al cărui ceas a fost cândva dat înainte:** licența folosită deja pe stație rămâne refuzată ca expirată (altfel ar putea fi redeschisă oricând prin mutarea ceasului). Clientul corectează ceasul, apoi îi emiteți o licență **nouă**, obișnuită: aplicația o măsoară de la data emiterii ei. Același fișier trimis din nou nu ajută, iar data de pe calculatorul dumneavoastră trebuie să fie corectă, fiindcă se scrie în licență.
@@ -190,7 +190,7 @@ Cheia publică (`edition-policy-public-key.b64`) se pune în variabila `LOGANALY
 | Certificat de semnare a codului (autoritate publică sau proprie; secțiunea 3) | Fără semnătură, clientul verifică numai integritatea. Cu autoritate proprie, Windows nu recunoaște editorul. Un certificat public cere o modificare a construirii. |
 | Licența QuestPDF (verificare sau cumpărare) | Licența „Community” nu este permisă entităților publice, societăților listate și organizațiilor cu venit anual de cel puțin 1.000.000 USD. Altfel: licență plătită, înainte de folosire în producție. Vedeți `THIRD_PARTY_NOTICES.md`. |
 | Revizuirea de către jurist a `LICENTA_UTILIZATOR_FINAL.md` și a Anexei de comandă | Nu au fost văzute de un jurist. Punctele de confirmat: [aici](DE_COMPLETAT_DE_FURNIZOR.md). |
-| Data de sfârșit a suportului pentru 1.0.0 | Vă obligă la corecții până atunci; se scrie în fiecare Anexă de comandă. |
+| Data de sfârșit a suportului pentru 1.1.0 | Vă obligă la corecții până atunci; se scrie în fiecare Anexă de comandă. |
 | Cheia de licență de producție | Fără ea pachetele nu acceptă nicio licență. |
 | Cheia politicii de stație | Fără ea Continent nu are funcții de rețea. |
 | Rularea pe corpusul real | Validarea criminalistică nu este făcută de CI. |

@@ -35,6 +35,7 @@ public static class TimeFacts
     {
         if (timeSemantics.Contains("not execution", StringComparison.OrdinalIgnoreCase)) return SemanticType.Presence;
         if (source == "PCA" && timeSemantics.StartsWith("ora notei", StringComparison.Ordinal)) return SemanticType.Observation;   // the time of a note about the program, not of a run
+        if (source == FileSystem.SrumResourceUse.EventSource && timeSemantics != FileSystem.SrumResourceUse.WorkedTime) return SemanticType.Observation;   // in the counters, without processor time
         return AntiOverclaim.SemanticForArtifact(source);
     }
 

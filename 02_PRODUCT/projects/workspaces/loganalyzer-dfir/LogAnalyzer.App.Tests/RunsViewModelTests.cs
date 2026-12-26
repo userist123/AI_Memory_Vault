@@ -32,6 +32,26 @@ public sealed class RunsViewModelTests : IDisposable
         Assert.Contains(vm.RunDiffLines, l => l.StartsWith("~ modificată: F-0001→F-0007", StringComparison.Ordinal) && l.Contains("severitate High → Critical"));
     }
 
+    /// <summary>R31-2: the same finding resting on other records is one changed line on the screen, never one gone and one new; the numbers are those of the sentence and of the file kept with the case.</summary>
+    [Fact]
+    public void A_finding_that_cites_other_records_is_one_changed_line()
+    {
+        static Finding Stick(string id, params string[] at) => new()
+        {
+            FindingId = id, RuleId = "MEDIA-UNKNOWN", Title = "Suport de stocare amovibil DEMO0001: nu se poate compara cu registrul", Severity = Severity.Info, Description = "d", Host = "LAB-WS02",
+            FirstSeenUtc = DateTimeOffset.UnixEpoch, LastSeenUtc = DateTimeOffset.UnixEpoch.AddHours(1), SupportingEvidence = [.. at.Select(l => new EvidenceRef("EV-000001", l, "x"))],
+        };
+        var ws = _k.Case(_k.File("a.bin", "alpha"));
+        AnalysisRuns.Record(ws, AnalysisRuns.Build(ws, DateTimeOffset.UtcNow, [Stick("F-0001", "rec 1")], [], [], 1, "COMPLETE", "1.0"));
+        AnalysisRuns.Record(ws, AnalysisRuns.Build(ws, DateTimeOffset.UtcNow, [Stick("F-0002", "rec 1", "rec 2"), F("F-0003", Severity.High)], [], [], 1, "COMPLETE", "1.0"));
+
+        var vm = new LogAnalyzer.UI.ViewModels.InvestigationViewModel();
+        vm.ShowLoaded(CaseLoader.OpenAsync(ws.Root).GetAwaiter().GetResult().Case!);
+        Assert.Contains("1 noi, 0 dispărute, 1 modificate, 0 neschimbate", vm.RunDiffSummary);
+        Assert.Equal(["+ nouă: F-0003 t [High]",
+            "~ modificată: F-0001→F-0002 Suport de stocare amovibil DEMO0001: nu se poate compara cu registrul: probele citate 1 înregistrare → 2 înregistrări, nu toate aceleași"], vm.RunDiffLines);
+    }
+
     [Fact]
     public void A_case_without_runs_says_so()
     {

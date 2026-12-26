@@ -137,7 +137,10 @@ namespace LogAnalyzer.Core.Services.Details
         private static void ExplainTimeline(LogAnalyzer.Dfir.Model.TimelineEvent row, List<string> into)
         {
             if (IsUsnDeletion(row)) into.Add("Fișierul a fost șters: jurnalul de modificări al discului (USN) a înregistrat ștergerea lui.");
+            if (row is { Source: "EventLog:" + LogAnalyzer.Dfir.Analysis.WindowsDeletionCounts.Channel, EventId: "151" }) into.Add("Windows a numărat singur fișierele șterse într-un interval, pe programe. Rândul nu spune ce fișiere și nici ce cont.");
+            if (row is { Source: LogAnalyzer.Dfir.Analysis.OfficeAlerts.EventSource, EventId: "300" }) into.Add("Un mesaj scris de Office în jurnalul lui. Documentul numit în mesaj poate să nu mai existe; mesajul nu arată ce s-a răspuns și nici sub ce cont.");
             into.Add($"Ce este: un rând din cronologia cazului: {TimelineSource(row.Source)}.");
+            if (LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Meaning(row) is { } volume) into.Add(volume);
             if (row.TimeSemantics is { Length: > 0 } time && time != "recorded") into.Add($"Ce înseamnă ora: {LogAnalyzer.Dfir.Language.TimeSources.Ro(time)}.");
         }
 
@@ -147,15 +150,22 @@ namespace LogAnalyzer.Core.Services.Details
             ("EventLog", "un eveniment scris de Windows într-un jurnal"), ("USN", "o modificare de fișier sau de folder din jurnalul de modificări al discului (USN)"),
             ("MFT", "o intrare din evidența fișierelor discului ($MFT)"), ("I30", "o urmă din indexul unui folder ($I30)"), ("LNK", "o scurtătură: arată că un fișier a fost deschis"),
             ("JumpList", "o listă de fișiere folosite recent cu un program (Jump List)"), ("RecentDocs", "lista documentelor deschise recent"), ("OfficeMRU", "lista fișierelor recente din Office"),
+            (LogAnalyzer.Dfir.Analysis.UserActivityAnalysis.Searches, "un text scris în caseta de căutare din File Explorer"),
             ("OpenSaveMRU", "un fișier ales într-o fereastră de deschidere sau de salvare"), ("LastVisitedMRU", "un folder ales într-o fereastră de deschidere sau de salvare"),
             ("CIDSizeMRU", "un program care a deschis o fereastră de alegere a fișierelor"), ("ShellBags", "un folder deschis în Explorer"), ("RecycleBin", "un element din Coșul de reciclare"),
             ("Prefetch", "o urmă de pornire a unui program (Prefetch)"), ("BAM", "o urmă de rulare a unui program (BAM)"), ("ShimCache", "o intrare ShimCache: fișierul a fost văzut de Windows, nu neapărat rulat"),
-            ("Amcache", "o intrare Amcache despre un program văzut de Windows"), ("PCA", "un program pornit din interfața Windows"), ("UserAssist", "un program pornit de utilizator din interfață"),
+            ("Amcache", "o intrare Amcache despre un program văzut de Windows"), ("PCA", "un program pornit din interfața Windows"), ("UserAssist", "un program pornit de utilizator din interfață"), ("FeatureUsage", "un program folosit de pe bara de activități"),
+            ("Sysinternals", "licența unei unelte Sysinternals, așa cum o păstrează registrul unui cont"),
             ("MUICache", "un program care a fost afișat de Windows cu numele lui"), ("PsReadLineHistory", "o comandă din istoricul PowerShell"), ("PowerShellTranscript", "o comandă din transcrierea PowerShell"),
             ("BrowserVisit", "o pagină vizitată în browser"), ("BrowserDownload", "o descărcare din browser"), ("HostsFile", "o intrare din fișierul hosts"),
-            ("USB", "o urmă a unui dispozitiv USB"), ("MountPoints2", "un volum folosit în profilul unui utilizator"), ("MountedVolume", "un volum cunoscut de stație"),
+            ("USB", "o urmă a unui dispozitiv USB"), ("MountPoints2", "un volum folosit în profilul unui utilizator"), ("MountedVolume", "un volum cunoscut de stație"), ("Ecrane", "un ecran legat la stație"),
+            ("Cameră și microfon", "o folosire a camerei sau a microfonului"), ("Locație și captură de ecran", "o folosire a locației sau a capturii de ecran"), ("Legătura cu telefonul", "un telefon care este sau a fost legat la stație prin Windows"),
+            (LogAnalyzer.Dfir.Devices.VolumeLabels.EventSource, "eticheta unui volum văzut de Windows"),
+            (LogAnalyzer.Dfir.RemoteTools.ConnectionsFromHere.EventSource, "un calculator la care s-a pornit o conexiune din profilul unui cont sau a cărui adresă a fost doar salvată"),
             ("Service", "un serviciu sau un driver instalat"), ("ScheduledTask", "o activitate planificată"), ("TaskCache", "o activitate planificată, așa cum o ține registrul"),
             ("RunKey", "o cheie de pornire automată"), ("Winlogon", "o setare a conectării la Windows"), ("IFEO", "o setare care schimbă felul în care pornește un program"),
+            ("SRUM resurse", "în câte ore ale unei zile a apărut un program și cât a citit și a scris pe disc (SRUM)"),
+            ("Instalare Windows", "o instalare a Windows, așa cum o ține registrul"),
             ("WMI", "o urmă WMI (administrarea Windows)"), ("DeletedRegistryKey", "o cheie de registru ștearsă, recuperată din fișierul registrului"), ("SRUM", "consumul de rețea al unui program (SRUM)"),
             ("WindowsSearch", "o intrare din indexul căutării Windows"), ("Artifact", "o urmă din jurnalul sau fișierul unui program"), ("PCAP", "trafic dintr-o captură de rețea"),
             ("Zeek", "trafic din jurnalele Zeek"), ("Memory", "o urmă din analiza memoriei"), ("BitLocker", "starea criptării unui disc"), ("auditpol", "o setare a politicii de audit"),
@@ -384,6 +394,7 @@ namespace LogAnalyzer.Core.Services.Details
             (new(@"\\Enum\\USB(\\|$)", RegexOptions.IgnoreCase), "Lista tuturor dispozitivelor USB conectate vreodată (nu doar stocare: tastaturi, telefoane, adaptoare)."),
             (new(@"\\Enum\\SWD\\WPDBUSENUM", RegexOptions.IgnoreCase), "Dispozitive portabile (telefoane, camere, playere) conectate prin MTP/PTP și unitățile lor de stocare."),
             (new(@"\\MountedDevices", RegexOptions.IgnoreCase), "Ce litere de unitate (D:, E:…) au primit discurile și stick-urile conectate."),
+            (new(@"\\EMDMgmt|\\VolumeInfoCache", RegexOptions.IgnoreCase), "Etichetele volumelor văzute de Windows. În EMDMgmt numele cheii se termină cu eticheta și cu seria volumului, scrisă ca număr zecimal."),
             (new(@"Windows Portable Devices", RegexOptions.IgnoreCase), "Dispozitivele portabile (telefoane, stick-uri) cunoscute de Windows, cu numele afișat."),
             (new(@"\\BTHPORT\\Parameters\\Devices", RegexOptions.IgnoreCase), "Dispozitivele Bluetooth asociate cu stația (telefoane, căști, tastaturi)."),
             (new(@"NetworkList\\Profiles", RegexOptions.IgnoreCase), "Rețelele la care s-a conectat stația, cu data primei și ultimei conectări."),
@@ -391,12 +402,16 @@ namespace LogAnalyzer.Core.Services.Details
             (new(@"AppCompatCache|ShimCache", RegexOptions.IgnoreCase), "Lista programelor văzute de sistemul de compatibilitate (ShimCache): arată că un program a existat pe stație."),
             (new(@"\\bam\\State\\UserSettings|\\bam\\UserSettings", RegexOptions.IgnoreCase), "Ultima rulare a fiecărui program, pe utilizator (BAM)."),
             (new(@"RecentDocs", RegexOptions.IgnoreCase), "Documentele deschise recent de utilizator."),
+            (new(@"WordWheelQuery", RegexOptions.IgnoreCase), "Ce a fost scris în caseta de căutare din File Explorer, în ordinea ținută de MRUListEx."),
             (new(@"TypedPaths|RunMRU|TypedURLs", RegexOptions.IgnoreCase), "Ce a tastat utilizatorul în bara de adrese, în „Run” sau în browser."),
             (new(@"\\Winlogon", RegexOptions.IgnoreCase), "Setările de autentificare ale Windows: shell, programul de după autentificare, pornirea automată în cont."),
             (new(@"\\Control\\Lsa", RegexOptions.IgnoreCase), "Setările componentei care verifică parolele (LSA): protecții împotriva furtului de parole."),
             (new(@"\\Policies\\", RegexOptions.IgnoreCase), "Setare impusă prin politica de grup (GPO) sau de administrator."),
             (new(@"Windows Defender|Microsoft\\Windows Defender", RegexOptions.IgnoreCase), "Setări ale antivirusului Microsoft Defender (inclusiv excluderi)."),
             (new(@"FirewallPolicy|SharedAccess", RegexOptions.IgnoreCase), "Setările și regulile firewall-ului Windows."),
+            (new(@"Terminal Server Client", RegexOptions.IgnoreCase), "Calculatoarele la care s-a pornit o conexiune Remote Desktop din acest profil, cu numele de utilizator folosit. Ora cheii nu este ora unei conexiuni."),
+            (new(@"^NTUSER\\Network\\|Map Network Drive MRU", RegexOptions.IgnoreCase), "Unitățile de rețea ale contului: litera, calculatorul și partajarea."),
+            (new(@"SimonTatham\\PuTTY|Martin Prikryl\\WinSCP", RegexOptions.IgnoreCase), "Adresele salvate în PuTTY sau WinSCP și serverele a căror cheie a fost acceptată (SshHostKeys). O sesiune salvată nu arată o conexiune."),
             (new(@"Terminal Server", RegexOptions.IgnoreCase), "Setările de acces de la distanță (Remote Desktop)."),
             (new(@"\\Uninstall\\", RegexOptions.IgnoreCase), "Programele instalate, așa cum apar în „Aplicații instalate”."),
             (new(@"Image File Execution Options", RegexOptions.IgnoreCase), "Opțiunile de depanare ale programelor: un „Debugger” aici poate înlocui pornirea unui program cu altul (tehnică de persistență)."),

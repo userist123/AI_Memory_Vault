@@ -1,4 +1,4 @@
-# LogAnalyzer 1.0.0 — declarație de accesibilitate
+# LogAnalyzer 1.1.0 — declarație de accesibilitate
 
 Pagina este pentru cei care lucrează cu tastatura, cu un cititor de ecran sau cu text mărit. Spune ce s-a verificat, ce nu s-a verificat și ce nu merge.
 

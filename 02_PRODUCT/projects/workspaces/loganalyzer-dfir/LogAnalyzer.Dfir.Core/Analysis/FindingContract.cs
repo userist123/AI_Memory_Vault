@@ -52,6 +52,9 @@ public static class FindingContract
         "BitLockerVolumesParser" => "Starea criptării discului (BitLocker)",
         "ScheduledTaskParser" => "Definițiile activităților planificate",
         "UsbDevicesParser" => "Dispozitivele USB din Registrul Windows",
+        "ScreensParser" => "Ecranele din Registrul Windows",
+        "CapabilityHistoryParser" => "Istoricul camerei, al microfonului și al locației (Windows 11)",
+        "PhoneLinkParser" => "Telefoanele legate prin „Legătura cu telefonul”",
         "SystemHiveExecutionParser" => "Registrul Windows al sistemului (SYSTEM)",
         "UserHiveParser" => "Registrul Windows al utilizatorului",
         "ShellBagsParser" => "ShellBags (foldere răsfoite în Explorer)",
@@ -62,7 +65,7 @@ public static class FindingContract
         "FirefoxHistoryParser" => "Istoricul Firefox",
         "JumpListParser" => "Lista de acces rapid (Jump List)",
         "LnkParser" => "Scurtătura LNK",
-        "SrumNetworkParser" => "SRUM (rețea)",
+        "SrumNetworkParser" => "SRUM (rețea, procesor și disc)",
         "DefenderDetectionHistoryParser" => "Istoricul detecțiilor Defender (DetectionHistory)",
         "AnyDeskConnectionTraceParser" => "Jurnalul de sesiuni AnyDesk (connection_trace.txt)",
         "AnyDeskTraceParser" => "Jurnalul AnyDesk (ad.trace / ad_svc.trace)",
@@ -80,7 +83,7 @@ public static class FindingContract
 
     /// <summary>"nu poate" for a singular label, "nu pot" for the plural ones ("Jurnalele …", "Transcrierile …").</summary>
     public static string CannotProveVerb(string label) => PluralLabels.Any(p => label.StartsWith(p, StringComparison.Ordinal)) ? "nu pot" : "nu poate";
-    private static readonly string[] PluralLabels = ["Jurnalele ", "Definițiile ", "Dispozitivele ", "Transcrierile ", "Conturile ", "Metadatele ", "Filele "];
+    private static readonly string[] PluralLabels = ["Jurnalele ", "Definițiile ", "Dispozitivele ", "Transcrierile ", "Conturile ", "Metadatele ", "Filele ", "Telefoanele ", "Ecranele "];
 
     public static string KeyBase(string ruleId) => "finding." + ruleId.ToLowerInvariant().Replace('-', '_');
 
@@ -171,6 +174,8 @@ public static class FindingContract
         var one = channel switch
         {
             "USB" or "MountedVolume" => "UsbDevicesParser",
+            "Ecrane" => "ScreensParser",
+            "Locație și captură de ecran" => "CapabilityHistoryParser",
             "Service" or "SystemConfig" => "ServicesParser",
             "BAM" or "ShimCache" => "SystemHiveExecutionParser",
             _ => null,

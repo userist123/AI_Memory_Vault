@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Language;
@@ -79,12 +80,13 @@ public static partial class Wp14Rules
         var hits = new List<(TimelineEvent Event, string Path, bool Ran, (string Name, string Doc, string Run, bool Mark) What)>();
         foreach (var e in c.Events)
         {
-            bool ran = e.Source is "Prefetch" or "BAM" or "UserAssist" || PcaLaunchParser.IsStart(e)
+            bool ran = e.Source is "Prefetch" or "BAM" or "UserAssist" || PcaLaunchParser.IsStart(e) || SrumResourceUse.Ran(e)
                        || InChannel(e, "Security", 4688) || InChannel(e, "Sysmon", 1);
             if (!ran && e.Source is not ("Amcache" or "ShimCache" or "BrowserDownload")) continue;
             // Prefetch names the program; its full path is among the files it loaded
             var path = e.Source == "Prefetch" ? PrefetchProgram(e) ?? e.Process : e.Path.Length > 0 ? e.Path : e.Process;
             if (Disguise(path) is not { } what) continue;
+            if (what.Run == "lnk" && SrumResourceUse.Ran(e)) continue;   // the counters are of programs; a shortcut has none
             // the shortcut of a document is named like this by Windows and by any installer: it hides nothing (the hidden mark in a name is never of a document)
             if (what.Run == "lnk" && !what.Mark && TargetOf(path, shortcuts) is { Length: > 0 } opens && !RunEndingRx.IsMatch(opens)) continue;
             hits.Add((e, path, ran, what));
@@ -112,7 +114,19 @@ public static partial class Wp14Rules
                      .SelectMany(n => n.Select(h => stations.Key(h.Event)).Where(s => s.Length > 0).Distinct().Count() > 1 ? n.GroupBy(h => stations.Key(h.Event)).Select(s => s.ToList()) : [n.ToList()]))
         {
             var all = g.OrderBy(h => h.Event.Time.Utc ?? DateTimeOffset.MaxValue).ToList();
+            // SRUM has a row for every day a program worked and never the hour it was started: it speaks only where no other source shows the run
+            if (all.Exists(h => h.Ran && !SrumResourceUse.Ran(h.Event))) all.RemoveAll(h => SrumResourceUse.Ran(h.Event));
             var runs = all.Where(h => h.Ran).ToList();
+            var hours = runs.Where(h => SrumResourceUse.Ran(h.Event)).Select(h => h.Event.Time.Utc!.Value.UtcDateTime).ToList();
+            var days = hours.Select(SrumDates.DayOf).Distinct().ToList();
+            // the time of such a row is the end of an hour: the program worked between the start of the first and the end of the last, which may be after midnight
+            string Written(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            string firstDay = days.Count > 0 ? Written(days[0]) : "", lastDay = days.Count > 0 ? Written(DateOnly.FromDateTime(hours[^1].AddTicks(-1))) : "";
+            if (days.Count > 2)
+            {
+                runs = [runs[0], runs[^1]];   // the first and the last day are enough as evidence
+                all.RemoveAll(h => h.Ran && !runs.Contains(h));
+            }
             var shown = runs.Count > 0 ? runs : all;
             var first = shown[0];
             var w = first.What;
@@ -122,7 +136,8 @@ public static partial class Wp14Rules
             bool opened = w.Run == "lnk" && target.Length == 0 && runs.Count > 0, executed = runs.Count > 0 && !opened;
             bool downloaded = all.Any(h => h.Event.Source == "BrowserDownload" && Unfinished(h.Event).Length == 0);
             var begun = all.All(h => Unfinished(h.Event).Length > 0) ? Unfinished(first.Event) : "";
-            var state = executed ? "a rulat" + RanFrom(runs.Select(h => (h.Event, h.Path)))
+            var state = days.Count > 0 ? $"a rulat în {(days.Count > 1 ? $"{RoText.Count(days.Count, "zi", "zile")}, între {firstDay} și {lastDay}" : firstDay == lastDay ? $"ziua de {firstDay}" : $"noaptea dintre {firstDay} și {lastDay}")} (UTC), conform contoarelor SRUM ale Windows, care nu spun ora pornirii"
+                : executed ? "a rulat" + RanFrom(runs.Select(h => (h.Event, h.Path)))
                 : downloaded ? "a fost descărcat din browser; în sursele analizate nu apare că a rulat"
                 : begun.Length > 0 ? $"are în istoricul browserului o {begun}; în sursele analizate nu apare că a rulat"
                 : "există pe stație; în sursele analizate nu apare că a rulat";
@@ -131,7 +146,7 @@ public static partial class Wp14Rules
             var trick = w.Mark
                 ? $"Numele conține un semn ascuns (U+202E) care inversează ordinea literelor pe ecran, deci terminația reală, „.{w.Run}”, poate să nu se vadă: {kind}."
                 : $"Numele se termină în „.{w.Doc}.{w.Run}”: {kind}, {not}. Windows ascunde de obicei ultima parte a numelui.";
-            var times = shown.Where(h => h.Event.Time.Utc is not null).Select(h => h.Event.Time.Utc!.Value).ToList();
+            var times = shown.Where(h => days.Count == 0 && h.Event.Time.Utc is not null).Select(h => h.Event.Time.Utc!.Value).ToList();
             var paths = all.Select(h => MftParser.SafeText(h.Path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             o.Add(new Finding
             {
@@ -140,13 +155,13 @@ public static partial class Wp14Rules
                     ? $"A fost deschisă o scurtătură numită ca {(ImageNameRx.IsMatch(w.Doc) ? "o imagine" : "un document")}: {PlainPhrases.Q(name)}. Probele nu arată ce deschide ea: chiar {(ImageNameRx.IsMatch(w.Doc) ? "imaginea" : "documentul")} sau un program." + (w.Mark ? " " + trick : "")
                     : $"Fișierul {PlainPhrases.Q(name)} {state}. {trick}",
                 Severity = executed ? Severity.High : begun.Length > 0 ? Severity.Low : Severity.Medium, Category = "Defense Evasion",
-                Classification = Classification.Direct, Confidence = executed ? Confidence.High : Confidence.Medium, MitreTechniqueId = "T1036.007",
+                Classification = Classification.Direct, Confidence = executed && days.Count == 0 ? Confidence.High : Confidence.Medium, MitreTechniqueId = "T1036.007",
                 SemanticType = executed ? SemanticType.Execution : opened || downloaded || begun.Length > 0 ? SemanticType.Observation : SemanticType.Presence,
                 FirstSeenUtc = times.Count > 0 ? times.Min() : null, LastSeenUtc = times.Count > 0 ? times.Max() : null,
                 File = MftParser.SafeText(first.Path), Process = name, User = shown.Select(h => h.Event.User).FirstOrDefault(u => u.Length > 0) ?? "",
                 Description = $"{string.Join("; ", paths.Take(5))}{(paths.Count > 5 ? $" și încă {RoText.Count(paths.Count - 5, "cale", "căi")}" : "")}. Surse: {string.Join(", ", all.Select(h => h.Event.Source).Distinct())}." +
                               (target.Length > 0 ? $" Scurtătura pornește {MftParser.SafeText(target)}." : opened ? " Ce verificați: pe stație, în proprietățile scurtăturii, ce deschide (câmpul „Țintă”)." : ""),
-                ClassificationReason = executed ? "Numele este citit dintr-o sursă de execuție." : opened ? "UserAssist arată că scurtătura a fost deschisă din interfață; fișierul ei nu este printre probe sau nu spune ce deschide."
+                ClassificationReason = days.Count > 0 ? "Contoarele SRUM arată că programul a folosit procesorul în acele zile; nicio altă sursă de execuție citită nu are acest nume." : executed ? "Numele este citit dintr-o sursă de execuție." : opened ? "UserAssist arată că scurtătura a fost deschisă din interfață; fișierul ei nu este printre probe sau nu spune ce deschide."
                     : begun.Length > 0 ? "Istoricul browserului arată o descărcare care nu s-a terminat, deci fișierul nu a ajuns întreg pe stație." : "Numele arată doar că fișierul a fost descărcat sau este prezent, nu că a rulat.",
                 SupportingEvidence = shown.Concat(all.Except(shown)).Take(10).Select(h => Ref(h.Event, h.Event.Source)).ToList(),
                 AlternativeExplanations = opened && !w.Mark

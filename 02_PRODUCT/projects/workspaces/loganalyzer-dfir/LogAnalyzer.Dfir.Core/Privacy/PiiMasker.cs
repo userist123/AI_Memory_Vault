@@ -205,6 +205,7 @@ public sealed partial class PiiMasker
     public PiiMasker KnownSerial(string serial)
     {
         ReserveName((serial ?? "").Trim());
+        KnownByPlace(PortSuffix.Replace((serial ?? "").Trim(), ""));
         return LearnSerial(serial ?? "");
     }
 
@@ -554,6 +555,7 @@ public sealed partial class PiiMasker
             if (e.Host.Length > 0) m.KnownHost(e.Host);
             m.LearnFields(FieldsOf(e));
             if (e.Fields.Count == 0) m.LearnNamesIn(e.Summary);
+            m.LearnReached(e);
             m.LearnSerialsIn(e.Summary);
             m.LearnSerialsIn(e.Locator);
         }
@@ -624,6 +626,7 @@ public sealed partial class PiiMasker
     /// </summary>
     private void LearnNamesIn(string text)
     {
+        foreach (var m in SerialPlacesIn(text)) KnownSerial(m.Groups["s"].Value);
         if (!SpokenSigns.Any(sign => text.Contains(sign, StringComparison.Ordinal))) return;
         foreach (Match m in SpokenName.Matches(text))
             if (m.Groups["host"].Success) KnownHost(m.Groups["host"].Value);
@@ -631,8 +634,8 @@ public sealed partial class PiiMasker
             else KnownUser(m.Groups["account"].Value);
     }
 
-    private static readonly string[] SpokenSigns = ["; creat pe ", "rofilul", " pe disc ", "USB ", ", cont local "];
-    private static readonly Regex SpokenName = Make(@"; creat pe (?<host>[^\s;,]{1,64})|[Pp]rofilul(?:ui)? „(?<account>[^”]{1,128})”|Volumul \S{1,80} pe disc (?<serial>[^()]{4,200}?) \(MountedDevices\)|^USB [^()]{0,200}\((?<serial>[^()]{4,200})\): "
+    private static readonly string[] SpokenSigns = ["; creat pe ", "rofilul", " pe disc ", "USB ", "cod de produs ", ", cont local "];
+    private static readonly Regex SpokenName = Make(@"; creat pe (?<host>[^\s;,]{1,64})|[Pp]rofilul(?:ui)? „(?<account>[^”]{1,128})”|Volumul \S{1,80} pe disc (?<serial>[^()]{4,200}?) \(MountedDevices\)|^USB [^()]{0,200}\((?<serial>[^()]{4,200})\): |cod de produs [0-9A-F]{4}, seria „(?<serial>[^”]{4,64})”"
         + @"|(?:intrare|ieșire) \(.{1,200}?\)(?:, la distanță [^,;]{1,160})?, cont local (?<account>[^,;]{1,128}?)(?=, |; |\. |[.;]?$)");
     public static readonly string[] UserFields = ["TargetUserName", "SubjectUserName", "User", "UserName", "Account", "AccountName", "SamAccountName", "MemberName"];
     public static readonly string[] HostFields = ["Computer", "WorkstationName", "Workstation", "Hostname", "HostName", "ComputerName", "TargetServerName", "ClientName", "MachineId"];
@@ -653,6 +656,7 @@ public sealed partial class PiiMasker
         if (string.IsNullOrWhiteSpace(text)) return text;
         if (WholeNames(text) is { } names) return names;
         var s = NameSpelling.Composed(SecretMask.Apply(text));   // the password in a command leaves in no output, masked or not
+        s = HideTyped(s);
         Reserve(s, takeBack: false);
         // letters written by their number: read first, and printed so only when somebody is named there
         if (depth < DeepestCode && NameSpelling.Composed(WithLetters(s)) is var read && read != s && MaskAll(read, depth + 1) is var named && named != read) return named;
@@ -671,7 +675,7 @@ public sealed partial class PiiMasker
             if (s.Contains('{')) s = PrefetchVolume.Replace(s, m => _serials.TryGetValue(m.Groups["s"].Value, out var v) ? m.Groups["pre"].Value + v : m.Value);
             if (s.Contains("volum", StringComparison.OrdinalIgnoreCase)) s = VolumeIdentity.Replace(s, m => _serials.TryGetValue(m.Groups["s"].Value, out var v) ? v : m.Value);
         }
-        s = MaskKnownSerials(s);
+        s = MaskKnownSerials(MaskSerialPlaces(s));
         if (s.Contains(':') || s.Contains('-')) s = Mac.Replace(s, m => Pseudo(_macs, MacKey(m.Value), "MAC"));
         if (s.Contains('.')) s = MacDotted.Replace(s, m => Pseudo(_macs, MacKey(m.Value), "MAC"));
         if (s.Contains(':'))
@@ -974,6 +978,7 @@ public sealed partial class PiiMasker
                       : HostFields.Contains(k, StringComparer.OrdinalIgnoreCase) ? MaskStation(v)
                       : IsSerialField(k) && v.Trim().Length > 0 && !IsIssued(v.Trim()) ? MaskSerial(v)
                       : IsProgramId(k, v) ? v
+                      : TypedFields.Contains(k) && v.Length > 0 ? TypedHidden
                       : MaskField(v);
         return new TimelineEvent
         {

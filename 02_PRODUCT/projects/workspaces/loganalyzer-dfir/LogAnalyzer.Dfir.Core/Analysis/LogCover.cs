@@ -52,7 +52,7 @@ internal sealed record LogCover(string Name, int Records, DateTimeOffset? From, 
     /// <param name="files">All event log files of the case (<see cref="Files"/>).</param>
     /// <param name="journal">The first and the last time of the disk's journal, when it was read.</param>
     /// <param name="serious">Times of the serious findings; one older than every journal of the case is left out, because none could reach it.</param>
-    public static LogCover Of(string source, IReadOnlyList<LogFile> files, IReadOnlyList<EvidenceGap> gaps, (DateTimeOffset? From, DateTimeOffset? To) journal, IReadOnlyList<DateTimeOffset> serious)
+    public static LogCover Of(string source, IReadOnlyList<LogFile> files, IReadOnlyList<EvidenceGap> gaps, (DateTimeOffset? From, DateTimeOffset? To) journal, IReadOnlyList<DateTimeOffset> serious, WindowsRefresh? windows = null)
     {
         var name = source["EventLog:".Length..];
         var mine = files.Where(f => f.Source.Equals(source, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -62,7 +62,7 @@ internal sealed record LogCover(string Name, int Records, DateTimeOffset? From, 
         if (mine.Count > 0 && mine.All(f => f.FirstId == 0)) limits.Add("numerele înregistrărilor nu sunt în probe, deci nu se știe dacă lipsesc unele");
         if (missing > 0) limits.Add($"{RoText.CountFem(missing, "înregistrare lipsește", "înregistrări lipsesc")} între prima și ultima");
         limits.AddRange(NotReadWhole(gaps).Where(file => IsAbout(file, name)).Select(file => $"fișierul „{file}” nu a fost citit întreg"));
-        if (Older(serious, files, journal, from) is { } old) limits.Add($"începe după o constatare gravă, din {CaseClock.At(old)}");
+        if (Older(serious, files, journal, from) is { } old) limits.Add($"începe după o constatare gravă, din {CaseClock.At(old)}{(windows is not null && windows.Explains(old) && windows.Begins(from) && mine.Min(f => f.FirstId) == 1 ? $" ({windows.LogsAnew})" : "")}");
         DateTimeOffset? lastFinding = serious.Count > 0 ? serious.Max() : null, others = Later(files.Max(f => f.To), journal.To);
         if (to is { } end)
         {

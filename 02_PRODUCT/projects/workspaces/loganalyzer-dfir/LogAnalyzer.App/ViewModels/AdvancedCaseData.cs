@@ -123,16 +123,25 @@ namespace LogAnalyzer.UI.ViewModels
             "Winlogon" => "Persistență · valoare Winlogon",
             "IFEO" => "Persistență · depanator atașat unui program (IFEO)",
             "SystemConfig" => "Configurație · setare de sistem",
+            "Instalare Windows" => "Configurație · instalarea Windows",
             "USB" => "Dispozitiv USB",
             "MountedVolume" => "Volum montat",
+            "Ecrane" => "Ecran legat la stație",
+            "Locație și captură de ecran" => "Locație sau captură de ecran folosită de un program",
+            "Legătura cu telefonul" => "Telefon legat la stație",
+            LogAnalyzer.Dfir.Devices.VolumeLabels.EventSource => "Eticheta unui volum",
             "MountPoints2" => "Volum folosit de un cont",
+            LogAnalyzer.Dfir.RemoteTools.ConnectionsFromHere.EventSource => "Calculator la care s-a pornit o conexiune sau adresă salvată",
             "BAM" => "Program rulat (BAM)",
             "ShimCache" => "Program văzut de sistem (ShimCache: nu dovedește rularea)",
             "Amcache" => "Program inventariat (Amcache: nu dovedește rularea)",
             "UserAssist" => "Program pornit de utilizator",
+            "FeatureUsage" => "Program folosit de pe bara de activități (numai numărul, fără oră)",
             "MUICache" => "Program folosit de utilizator (MUICache)",
+            "Sysinternals" => "Unealtă Sysinternals a unui cont",
             "ShellBags" => "Folder deschis în Explorer",
             "RecentDocs" => "Document folosit recent",
+            LogAnalyzer.Dfir.Analysis.UserActivityAnalysis.Searches => "Text căutat în File Explorer",
             "OfficeMRU" => "Document deschis în Office",
             "OpenSaveMRU" or "LastVisitedMRU" or "CIDSizeMRU" => "Fereastra Deschide/Salvează",
             "DeletedRegistryKey" => "Urmă de cheie ștearsă",
@@ -143,6 +152,7 @@ namespace LogAnalyzer.UI.ViewModels
             semantics.Contains("last written", StringComparison.OrdinalIgnoreCase) ? "ultima scriere a cheii"
             : semantics.Contains("snapshot", StringComparison.OrdinalIgnoreCase) || semantics.Contains("collection", StringComparison.OrdinalIgnoreCase) ? "momentul colectării"
             : semantics.Contains("first", StringComparison.OrdinalIgnoreCase) ? "prima apariție"
+            : semantics.Contains("last present", StringComparison.OrdinalIgnoreCase) ? "ultima prezență dinaintea actualizării Windows"
             : semantics.Contains("removal", StringComparison.OrdinalIgnoreCase) ? "ultima deconectare"
             : semantics.Contains("arrival", StringComparison.OrdinalIgnoreCase) ? "ultima conectare"
             : semantics.Contains("run", StringComparison.OrdinalIgnoreCase) ? "ultima rulare" : "";

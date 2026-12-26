@@ -297,6 +297,16 @@
                                                     <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Width="360" AutomationProperties.Name="{Binding NoteName}"/>
                                                 </StackPanel>
                                             </WrapPanel>
+                                            <WrapPanel Margin="0,6,0,0" Visibility="{Binding AsksDate, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="Acreditarea este valabilă până la (zz.ll.aaaa; puteți lăsa gol):" TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                <TextBox Text="{Binding ValidUntil, UpdateSourceTrigger=PropertyChanged}" Width="120" AutomationProperties.Name="Data până la care este valabilă acreditarea, în forma zz.ll.aaaa"/>
+                                            </WrapPanel>
+                                            <TextBlock Text="{Binding ValidUntilNote}" TextWrapping="Wrap" Margin="0,4,0,0">
+                                                <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/><Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ValidUntilNote}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding ValidUntilNeedsCare}" Value="True"><Setter Property="Foreground" Value="{StaticResource WarningBrush}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger>
+                                                </Style.Triggers></Style></TextBlock.Style>
+                                            </TextBlock>
                                             <TextBlock Text="{Binding ReasonMissing}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" Margin="0,4,0,0">
                                                 <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding ReasonMissing}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                                             </TextBlock>

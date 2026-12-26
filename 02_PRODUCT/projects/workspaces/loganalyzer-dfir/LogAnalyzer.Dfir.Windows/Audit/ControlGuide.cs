@@ -353,7 +353,17 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
     internal IReadOnlyList<string> AskedMeasures { get; init; } = [];
 
     private const string MeasureStepStart = "Scrieți măsura, responsabilul și termenul pentru ";
-    private static string MeasureStep(IEnumerable<string> ids) => MeasureStepStart + $"fiecare răspuns NU al controlorului ({string.Join(", ", ids)}).";
+    /// <summary>The accreditation the controller declared had expired on the day of the control: one of <see cref="AskedMeasures"/> is not a „NU”.</summary>
+    internal bool AccreditationExpired { get; init; }
+
+    private static string MeasureStep(IReadOnlyList<string> ids, bool expired)
+    {
+        var no = expired ? ids.Where(id => id != LogAnalyzer.Dfir.Flow.AccreditationDate.CheckId).ToList() : ids;
+        var parts = new List<string>();
+        if (no.Count > 0) parts.Add($"fiecare răspuns NU al controlorului ({string.Join(", ", no)})");
+        if (no.Count < ids.Count) parts.Add($"acreditarea expirată ({LogAnalyzer.Dfir.Flow.AccreditationDate.CheckId})");
+        return MeasureStepStart + string.Join(" și pentru ", parts) + ".";
+    }
 
     /// <summary>
     /// The steps as they stand now: a measure that has everything, or was closed, is not asked for again; one emptied later is. Counted at every change on the
@@ -364,7 +374,7 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
         if (actions is null || AskedMeasures.Count == 0) return this;
         var due = AskedMeasures.Where(id => actions.FirstOrDefault(a => a.CheckId == id) is not { IsIncomplete: false }).ToList();
         var steps = AllSteps.Where(s => due.Count > 0 || !s.StartsWith(MeasureStepStart, StringComparison.Ordinal))
-            .Select(s => s.StartsWith(MeasureStepStart, StringComparison.Ordinal) ? MeasureStep(due) : s).Take(MaxNextSteps);
+            .Select(s => s.StartsWith(MeasureStepStart, StringComparison.Ordinal) ? MeasureStep(due, AccreditationExpired) : s).Take(MaxNextSteps);
         // what the page put before the steps (a register that could not be read) stays before them
         var now = NextSteps.Where(s => !AllSteps.Contains(s) && !s.StartsWith(MeasureStepStart, StringComparison.Ordinal)).Concat(steps).ToList();
         return now.SequenceEqual(NextSteps) ? this : this with { NextSteps = now };
@@ -375,7 +385,9 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
         IReadOnlyList<LogAnalyzer.Dfir.Flow.ManualCheckResult>? manual = null)
     {
         var f = r.Facts;
-        var said = LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual ?? []);
+        var day = LogAnalyzer.Dfir.Flow.AccreditationDate.DayOf(f.CollectedUtc);
+        var said = LogAnalyzer.Dfir.Flow.ManualChecks.Deviations(manual ?? [], day);
+        bool expired = LogAnalyzer.Dfir.Flow.AccreditationDate.ExpiredIn(manual, day) is not null;
         int no = said.Count;
         string deviations = LogAnalyzer.Dfir.Language.RoText.CountFem(no, "abatere constatată", "abateri constatate") + " de controlor", which = string.Join(", ", said.Select(d => d.Check.Id));
         int nc = r.Count(ControlStatus.Neconform), dv = r.Count(ControlStatus.DeVerificat), nd = r.Count(ControlStatus.Nedeterminat), ok = r.Count(ControlStatus.Conform);
@@ -405,7 +417,8 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
             : $"Nimic neconform găsit în sursele citite. {coverage}";
         var areas = r.Checks.Where(c => c.Status == ControlStatus.Neconform).Select(c => c.Area).Distinct().ToList();
         string causes = UndeterminedCauses.Describe(r.Checks);
-        string seriousness = nc == 0 && no > 0 ? "Un răspuns NU al controlorului este o regulă nerespectată, de remediat sau de justificat în scris. Aplicația nu îi dă o notă de gravitate."
+        string seriousness = nc == 0 && no > 0 ? (!expired ? "Un răspuns NU al controlorului este" : no == 1 ? "O acreditare expirată este" : "O acreditare expirată, ca și un răspuns NU al controlorului, este")
+                + " o regulă nerespectată, de remediat sau de justificat în scris. Aplicația nu îi dă o notă de gravitate."
                 + (nd > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare este NEDETERMINATĂ", "verificări sunt NEDETERMINATE"))}: {causes}." : "")
             : nc > 0 ? $"Neconformitățile privesc: {string.Join(", ", areas)}. Aplicația nu le dă o notă de gravitate: fiecare este o regulă nerespectată, de remediat sau de justificat în scris." + (nd > 0 ? $" {LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare este NEDETERMINATĂ", "verificări sunt NEDETERMINATE"))}: {causes}." : "")
             : nd > 0 ? $"{LogAnalyzer.Dfir.Language.RoText.Capitalize(LogAnalyzer.Dfir.Language.RoText.CountFem(nd, "verificare NEDETERMINATĂ", "verificări NEDETERMINATE"))}: {causes}, deci nu se poate spune nici că totul este în ordine."
@@ -419,7 +432,7 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
         var steps = new List<string>();
         if (!f.IsAdministrator) steps.Add("Reporniți aplicația ca administrator și rulați controlul din nou, ca jurnalul de securitate să poată fi citit.");
         if (nc > 0) steps.Add("Deschideți fiecare verificare NECONFORMĂ și citiți dovezile ei înainte de a o trece în procesul-verbal.");
-        if (no > 0) steps.Add(MeasureStep(said.Select(d => d.Check.Id)));
+        if (no > 0) steps.Add(MeasureStep(said.Select(d => d.Check.Id).ToList(), expired));
         if (dv > 0) steps.Add("Confirmați cu organizația faptele DE VERIFICAT (cine a autorizat, pe ce bază).");
         var undefined = profile.Where(s => !s.Defined).Select(s => s.Section).ToList();
         if (undefined.Count > 0) steps.Add($"Completați profilul de proceduri ({string.Join(", ", undefined.Take(3))}{(undefined.Count > 3 ? "…" : "")}): fără el, verificările respective nu pot da CONFORM.");
@@ -427,6 +440,6 @@ public sealed record ControlResultScreen(string Headline, string Problem, string
             + string.Join("; ", comparison.Worse.Select(x => $"{x.Id} {x.Title}")) + ".");
         steps.Add(SaveStep);
         return new ControlResultScreen(headline, problem, seriousness, trust, found, steps.Take(MaxNextSteps).ToList(), coverage, nothing)
-            { Level = nc + no > 0 ? "Critical" : dv + nd > 0 ? "High" : "", AllSteps = steps, AskedMeasures = said.Select(d => d.Check.Id).ToList() };
+            { Level = nc + no > 0 ? "Critical" : dv + nd > 0 ? "High" : "", AllSteps = steps, AskedMeasures = said.Select(d => d.Check.Id).ToList(), AccreditationExpired = expired };
     }
 }

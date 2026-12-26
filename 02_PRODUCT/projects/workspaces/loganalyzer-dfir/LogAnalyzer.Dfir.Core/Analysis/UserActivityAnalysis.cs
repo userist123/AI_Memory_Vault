@@ -59,13 +59,16 @@ public sealed class UserActivityReport
     /// <summary>Set when the case was reopened without the saved profile and device letters: the rows are listed, but not read against the classified folders or removable volumes.</summary>
     public string Unevaluable { get; init; } = "";
 
+    /// <summary>A source that only some cases have is counted only there.</summary>
+    private string Also(string source, string label) => Count(source) is > 0 and var n ? $", {label} {RoText.Number(n)}" : "";
+
     /// <summary>One line for the page header and the reports.</summary>
     public string Summary =>
         Unevaluable.Length > 0 ? $"Activitatea utilizatorului: {RoText.Count(Total, "urmă", "urme")} în cronologie; {Unevaluable}" :
         Total == 0
             ? "Activitatea utilizatorului: nicio urmă ShellBags, RecentDocs, Office MRU, Deschide/Salvează sau Coș de reciclare ($I) în sursele citite; asta nu dovedește că nu s-a întâmplat nimic (hive-urile utilizatorilor sau Coșul pot să nu fi fost colectate: profilul „Complet”)."
             : $"Activitatea utilizatorului: {RoText.Count(Total, "urmă", "urme")} (ShellBags {RoText.Number(Count(UserActivityAnalysis.ShellBags))}, RecentDocs {RoText.Number(Count(UserActivityAnalysis.RecentDocs))}, Office MRU {RoText.Number(Count(UserActivityAnalysis.OfficeMru))}, " +
-              $"fișiere alese în Deschide/Salvează {RoText.Number(Count(UserActivityAnalysis.OpenSaveMru))}, foldere de program din Deschide/Salvează {RoText.Number(Count(UserActivityAnalysis.LastVisitedMru))}, Coș de reciclare {RoText.Number(Count(UserActivityAnalysis.RecycleBin))}) · " +
+              $"fișiere alese în Deschide/Salvează {RoText.Number(Count(UserActivityAnalysis.OpenSaveMru))}, foldere de program din Deschide/Salvează {RoText.Number(Count(UserActivityAnalysis.LastVisitedMru))}, Coș de reciclare {RoText.Number(Count(UserActivityAnalysis.RecycleBin))}{Also(UserActivityAnalysis.OfficeMessages, "documente numite într-o întrebare a lui Office")}{Also(UserActivityAnalysis.Connections, "conexiuni spre alte calculatoare")}{Also(UserActivityAnalysis.Searches, "căutări în Explorer")}) · " +
               (HasFolders ? $"în foldere clasificate: {RoText.Number(Classified.Count)} · " : "foldere clasificate: nedefinite în profil · ") +
               $"pe volume amovibile (confirmate de istoricul dispozitivelor): {RoText.Number(Removable.Count)} · posibil amovibile: {RoText.Number(PossibleRemovable.Count)} · șterse din foldere clasificate sau de pe volume amovibile: {RoText.Number(Deleted.Count)}.";
 }
@@ -86,7 +89,17 @@ public static class UserActivityAnalysis
     /// <summary>The common Open/Save dialog lists of NTUSER (ComDlg32). CIDSizeMRU is not one of them: it names a program, not a path.</summary>
     public const string OpenSaveMru = "OpenSaveMRU", LastVisitedMru = "LastVisitedMRU";
 
-    private static readonly HashSet<string> Sources = new(StringComparer.Ordinal) { ShellBags, RecentDocs, OfficeMru, OpenSaveMru, LastVisitedMru, RecycleBin };
+    /// <summary>The log of the Office messages: only a message that names a document is a row here, and it is never read against the classified folders or the removable volumes.</summary>
+    public const string OfficeMessages = OfficeAlerts.EventSource;
+
+    /// <summary>What an account reached from this station: a row is about a computer, not about a path, so it is never read against folders or letters.</summary>
+    public const string Connections = RemoteTools.ConnectionsFromHere.EventSource;
+    /// <summary>What was typed in the search box of File Explorer: a text, not a path, whatever it looks like.</summary>
+    public const string Searches = "Căutări în Explorer";
+
+    private static readonly HashSet<string> Sources = new(StringComparer.Ordinal) { ShellBags, RecentDocs, OfficeMru, OpenSaveMru, LastVisitedMru, RecycleBin, OfficeMessages, Connections, Searches };
+
+    private static bool HasNoPath(string source) => source is Connections or Searches;
 
     /// <summary>Whether a timeline source is one of the user-activity sources (the view, the rules and the saved context use the same list).</summary>
     public static bool IsSource(string source) => Sources.Contains(source);
@@ -104,8 +117,13 @@ public static class UserActivityAnalysis
         OpenSaveMru => "fără oră proprie: doar cea mai recentă intrare a listei Deschide/Salvează primește ora cheii",
         LastVisitedMru when timeKnown => "ora ultimei scrieri a cheii LastVisitedMRU: se aplică doar programului folosit cel mai recent; nu este ora la care folderul a fost deschis",
         LastVisitedMru => "fără oră proprie: doar cea mai recentă intrare a listei LastVisitedMRU primește ora cheii",
+        OfficeMessages => "ora la care Office a scris mesajul în jurnal; nu este ora deschiderii, a salvării sau a ștergerii documentului",
         RecycleBin when timeKnown => "ora ștergerii, scrisă când elementul a fost mutat în Coșul de reciclare ($I)",
         RecycleBin => "ora ștergerii este necunoscută în metadate",
+        Searches when timeKnown => "ora ultimei scrieri a cheii WordWheelQuery: se aplică doar celei mai noi căutări",
+        Searches => "fără oră proprie: doar cea mai nouă căutare primește ora cheii",
+        Connections when timeKnown => "ultima scriere a cheii din registru; nu este neapărat ora unei conexiuni",
+        Connections => "fără oră proprie: registrul nu spune când a fost",
         _ => "",
     };
 
@@ -116,14 +134,17 @@ public static class UserActivityAnalysis
         OfficeMru => "Office MRU (fișier deschis în Office)",
         OpenSaveMru => "OpenSaveMRU (fișier ales în fereastra Deschide/Salvează)",
         LastVisitedMru => "LastVisitedMRU (ultimul folder al unui program în Deschide/Salvează)",
+        OfficeMessages => "Mesaje Office (numit într-o întrebare a lui Office)",
         RecycleBin => "Coș de reciclare ($I)",
+        Connections => "Conexiuni spre alte calculatoare (registrul contului)",
+        Searches => "Căutări în Explorer (WordWheelQuery)",
         _ => source,
     };
 
     /// <summary>The source's short name, for counts.</summary>
     public static string ShortLabel(string source) => source switch
     {
-        OfficeMru => "Office MRU", OpenSaveMru => "Deschide/Salvează", LastVisitedMru => "Ultimul folder Deschide/Salvează", RecycleBin => "Coș de reciclare", _ => source,
+        OfficeMru => "Office MRU", OpenSaveMru => "Deschide/Salvează", LastVisitedMru => "Ultimul folder Deschide/Salvează", OfficeMessages => "Mesaje Office", RecycleBin => "Coș de reciclare", _ => source,
     };
 
     /// <summary>OpenSaveMRU or LastVisitedMRU: a choice in a common Open/Save dialog, not a folder shown by Explorer or a document opened.</summary>
@@ -170,7 +191,7 @@ public static class UserActivityAnalysis
         var openSave = new Dictionary<string, List<TimelineEvent>>(StringComparer.OrdinalIgnoreCase);
         foreach (var e in events)
         {
-            if (!IsSource(e.Source)) continue;
+            if (!IsSource(e.Source) || e.Source == OfficeMessages && e.Path.Length == 0) continue;
             if (e.Source == OpenSaveMru && e.Path.Length > 0)
             {
                 var key = $"{e.EvidenceId}|{F(e, "Account")}|{e.Path}";
@@ -201,15 +222,17 @@ public static class UserActivityAnalysis
     private static UserActivityItem Build(TimelineEvent e, List<(string Root, string Canonical)> roots, HashSet<string> removable, IReadOnlyDictionary<string, string>? volumeMap, bool evaluate,
         IReadOnlyList<string>? sameChoiceLists = null)
     {
-        var path = e.Source == RecycleBin && F(e, "OriginalPath").Length > 0 ? F(e, "OriginalPath") : e.Path;
+        if (HasNoPath(e.Source)) evaluate = false;
+        var path = e.Source == RecycleBin && F(e, "OriginalPath").Length > 0 ? F(e, "OriginalPath") : e.Source == Connections ? F(e, "RemoteAddress") is { Length: > 0 } address ? address : e.Dns + e.RemoteIp : e.Source == Searches ? F(e, "SearchedText") : e.Path;
         var resolvedPath = e.Source == ShellBags || IsDialogList(e.Source) ? F(e, "ResolvedPath") : "";
         var normalized = ClassifiedAccess.Normalize(resolvedPath.Length > 0 ? resolvedPath : path, volumeMap);
         var root = "";
+        evaluate &= e.Source != OfficeMessages;   // named in a text: not opened, not on a volume
         if (evaluate)
             foreach (var (r, canonical) in roots)
                 if (ClassifiedAccess.IsUnder(normalized, r)) { root = canonical; break; }
         // the drive letter comes only from the path as Explorer showed it: a resolved known-folder path is the profile's own default location, never a statement about the drive
-        var letter = DriveOf(ClassifiedAccess.Normalize(path, volumeMap));
+        var letter = HasNoPath(e.Source) ? "" : DriveOf(ClassifiedAccess.Normalize(path, volumeMap));
         // a path in a classified folder of the profile is on the volume the profile declares for it: its letter is "possible" only if nothing says so, so it is not guessed
         var drive = !evaluate || letter.Length == 0 || letter == "C:" ? DriveMatch.None : removable.Contains(letter) ? DriveMatch.Removable : root.Length > 0 ? DriveMatch.None : DriveMatch.Possible;
         var known = e.Time.Utc is not null;
@@ -240,6 +263,9 @@ public static class UserActivityAnalysis
         var parts = new List<string>();
         switch (e.Source)
         {
+            case Connections or Searches:
+                parts.Add(e.Summary);
+                break;
             case ShellBags:
                 parts.Add($"tip element {F(e, "ShellItemType")} ({F(e, "ShellItemKind")})");
                 if (F(e, "MruPosition") is { Length: > 0 } p && int.TryParse(p, out var pos)) parts.Add($"poziția {pos + 1} în lista cheii");
@@ -248,6 +274,10 @@ public static class UserActivityAnalysis
                 break;
             case RecentDocs:
                 parts.Add("RecentDocs păstrează numele, nu calea întreagă a fișierului");
+                break;
+            case OfficeMessages:
+                if (e.Path.StartsWith('…')) parts.Add("în text numele nu este între ghilimele: începutul lui poate lipsi");
+                parts.Add(e.Summary);
                 break;
             case OfficeMru:
                 parts.Add($"{F(e, "App")} {F(e, "OfficeVersion")}, {F(e, "MruKind")}");

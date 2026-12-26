@@ -114,6 +114,7 @@ namespace LogAnalyzer.UI.ViewModels
             {
                 if (_report is null) return [];
                 var counts = AutomaticCounts(_report);
+                if (SaidExpired) counts.Insert(1, new StatusCount("Acreditare expirată, după declarația dumneavoastră", 1, "Critical"));
                 if (SaidNo > 0) counts.Insert(1, new StatusCount("Răspunsuri „NU” ale dumneavoastră", SaidNo, "Critical"));
                 return counts;
             }
@@ -121,11 +122,14 @@ namespace LogAnalyzer.UI.ViewModels
 
         /// <summary>The questions the person who controls answered „NU”.</summary>
         private int SaidNo => ManualItems.Count(m => m.Answer == ManualAnswer.No);
+        /// <summary>The accreditation answered „Da” had expired on the day of the control: a problem like a „NU”, told as what it is.</summary>
+        private bool SaidExpired => AccreditationDate.ExpiredIn(ManualItems.Select(m => m.ToResult()), ControlDay) is not null;
         private static string AutomaticChecks(ControlReport report) => RoText.CountFem(report.Checks.Count, "verificare automată", "verificări automate");
 
         /// <summary>The same numbers in one line, above the list of checks: „95 de verificări automate: NECONFORM 2 · …; 1 răspuns „NU” al dumneavoastră”.</summary>
         private string SummaryText() => _report is null ? ""
-            : $"{AutomaticChecks(_report)}: " + string.Join(" · ", AutomaticCounts(_report).Select(c => $"{c.Label} {c.Count}")) + (SaidNo > 0 ? "; " + RoText.Count(SaidNo, "răspuns „NU” al dumneavoastră", "răspunsuri „NU” ale dumneavoastră") : "");
+            : $"{AutomaticChecks(_report)}: " + string.Join(" · ", AutomaticCounts(_report).Select(c => $"{c.Label} {c.Count}")) + (SaidNo > 0 ? "; " + RoText.Count(SaidNo, "răspuns „NU” al dumneavoastră", "răspunsuri „NU” ale dumneavoastră") : "")
+              + (SaidExpired ? "; acreditarea declarată de dumneavoastră a expirat" : "");
 
         partial void OnSummaryChanged(string value) => OnPropertyChanged(nameof(ResultCounts));
 

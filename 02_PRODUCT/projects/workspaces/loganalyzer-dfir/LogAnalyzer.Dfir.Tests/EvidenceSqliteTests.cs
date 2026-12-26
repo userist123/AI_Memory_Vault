@@ -61,6 +61,41 @@ public sealed class EvidenceSqliteTests : IDisposable
         Assert.Contains("vedere", Assert.Single(r.Gaps).Reason);
     }
 
+    /// <summary>Every database read together with its -wal: SQLite leaves a damaged one out without a word, so the program says it (R30-5).</summary>
+    [Fact]
+    public void A_damaged_wal_is_said_for_every_database_of_a_station()
+    {
+        const string gather = "CREATE TABLE SystemIndex_GthrPth(Scope INTEGER, Parent INTEGER, Name TEXT); CREATE TABLE SystemIndex_Gthr(ScopeID INTEGER, DocumentID INTEGER, FileName TEXT, LastModified BLOB, SDID INTEGER);";
+        foreach (var (parser, name, schema, last) in new (IEvidenceParser, string, string, string)[]
+        {
+            (new BrowserHistoryParser(), "History", Urls + Visits, "INSERT INTO urls VALUES(1,'https://example.org/','x');" + Rows),
+            (new FirefoxHistoryParser(), "places.sqlite", "CREATE TABLE moz_places(id INTEGER PRIMARY KEY, url TEXT, title TEXT); CREATE TABLE moz_historyvisits(id INTEGER PRIMARY KEY, from_visit INTEGER, place_id INTEGER, visit_date INTEGER, visit_type INTEGER);",
+                "INSERT INTO moz_places VALUES(1,'https://example.org/','x'); INSERT INTO moz_historyvisits VALUES(1,0,1,1700000000 * 1000000,1);"),
+            (new WindowsSearchGatherParser(), "Windows-gather.db", gather, "INSERT INTO SystemIndex_GthrPth VALUES(1,0,'x');"),
+        })
+        {
+            var live = Db(schema);
+            using var c = new SqliteConnection($"Data Source={live};Pooling=False");
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; " + last;
+            cmd.ExecuteNonQuery();
+            foreach (var damaged in new[] { false, true })
+            {
+                var copy = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, Guid.NewGuid().ToString("N"))).FullName, name);
+                foreach (var side in new[] { "", "-wal" })
+                {
+                    using var from = new FileStream(live + side, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var to = File.Create(copy + side);
+                    from.CopyTo(to);
+                }
+                if (damaged) { var wal = File.ReadAllBytes(copy + "-wal"); wal[40] ^= 1; File.WriteAllBytes(copy + "-wal", wal); }
+                var (r, _) = Parse(parser, copy);
+                Assert.True(damaged == r.Gaps.Exists(g => g.Artifact == name + "-wal" && g.Reason.Contains("deteriorat")), $"{name}, deteriorat: {damaged}: {string.Join(" | ", r.Gaps.Select(g => g.Reason))}");
+            }
+        }
+    }
+
     [Fact]
     public void Firefox_and_the_search_gather_database_refuse_a_view_too()
     {

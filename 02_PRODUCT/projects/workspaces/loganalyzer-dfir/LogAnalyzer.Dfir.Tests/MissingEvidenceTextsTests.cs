@@ -152,6 +152,7 @@ public sealed class MissingEvidenceTextsTests
         Procesul și sesiunea care au făcut schimbarea, motivul operațional.
         Procesul-verbal de distrugere, conținutul Coșului de reciclare, copiile de umbră.
         Procesul-verbal de distrugere, conținutul din copii de umbră, auditul ștergerii (4660).
+        Registrul de dinainte (Windows.old, copii de umbră sau de siguranță), dacă nu a fost adus: acolo se vede dacă dispozitivele aveau cheie.
         Registrul de medii definit, în care să căutați seria {m.Serial}.
         Registrul foilor tipărite, contorul imprimantei, jurnalul serverului de tipărire.
         Registrul transferurilor completat pentru această ieșire
@@ -182,6 +183,7 @@ public sealed class MissingEvidenceTextsTests
         Ce s-a șters cu adevărat și dacă există o copie (Coșul de reciclare, copii de siguranță, copii umbră).
         Tipul dispozitivului (tastatură, telefon), transferurile Bluetooth.
         Tipăririle făcute (PrintService 307), segmentul de rețea al imprimantei.
+        Programul care a pus driverul pe stație, contul și data.
         Trafic efectiv al programului (firewall 5156, SRUM).
         Traficul în fereastră, BSSID-ul, adaptorul și cine l-a activat.
         Un EDR sau Sysmon care înregistrează procesele în alt jurnal.

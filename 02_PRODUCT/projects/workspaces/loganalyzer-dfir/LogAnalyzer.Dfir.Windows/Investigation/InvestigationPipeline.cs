@@ -166,7 +166,7 @@ public sealed class InvestigationPipeline
          // NtfsMetadata is second on purpose: the case folder usually sits on the system volume, so what the other collectors write rotates $LogFile
          // (measured window ~4.8 h / 64 MiB) before the shadow copy freezes it; live state stays first because it is the most volatile.
          new NtfsMetadataCollector(),
-         new EventLogCollector(), new ArchivedLogsCollector(), new PrefetchCollector(), new ExecutionArtifactsCollector(), new SoftwareHiveCollector(), new SoftwareSubkeyHivesCollector(), new LocalSecurityStateCollector(), new BitLockerCollector(), new SrumCollector(), new AirGapFactsCollector(), new FirewallLogCollector(), new UserArtifactsCollector(), new RemoteToolLogsCollector(), new UserHistoryCollector(), new UsnJournalCollector(), new SetupApiLogCollector(), new RecentItemsCollector(), new DefenderDetectionHistoryCollector(), new WindowsSearchIndexCollector()];
+         new EventLogCollector(), new ArchivedLogsCollector(), new PrefetchCollector(), new ExecutionArtifactsCollector(), new SoftwareHiveCollector(), new SoftwareSubkeyHivesCollector(), new LocalSecurityStateCollector(), new BitLockerCollector(), new SrumCollector(), new AirGapFactsCollector(), new FirewallLogCollector(), new UserArtifactsCollector(), new PhoneLinkCollector(), new RemoteToolLogsCollector(), new UserHistoryCollector(), new CapabilityHistoryCollector(), new UsnJournalCollector(), new SetupApiLogCollector(), new RecentItemsCollector(), new DefenderDetectionHistoryCollector(), new WindowsSearchIndexCollector()];
 
     /// <summary>Creates a case. <paramref name="scope"/> is mandatory (owner decision 23): an incomplete scope is refused with <see cref="CaseScopeIncompleteException"/>.</summary>
     public static CaseWorkspace NewCase(string casesRoot, string name, CaseScope scope)
@@ -212,6 +212,9 @@ public sealed class InvestigationPipeline
             // the Windows Search index: Windows.db and the -wal beside it go together into one folder, so the parser finds the journal next to the database;
             // a -wal selected on its own beside a selected Windows.db is taken with it, not imported twice
             if (IsSearchDatabaseType(type)) { list.AddRange(ImportSearchIndex(ws, f, type)); continue; }
+            // the history of the camera and of the microphone: the same, with its own -wal
+            if (type == LogAnalyzer.Dfir.Windows.Parsers.CapabilityHistoryParser.SourceTypeName) { list.AddRange(LogAnalyzer.Dfir.Windows.Acquisition.CapabilityHistoryCollector.Import(ws, f)); continue; }
+            if (LogAnalyzer.Dfir.Windows.Acquisition.CapabilityHistoryCollector.TakenWithDatabase(f, all)) continue;
             // a SRUM set that came from a remote package (its notes carry the set key) stays together, with the original names, in one folder per key:
             // SrumNetworkParser looks for the ESE logs beside the database and checks them against the case index
             if (type is "srum" or LogAnalyzer.Dfir.Windows.Acquisition.SrumCollector.SrumLogSourceType && SrumSetKey(carriedNote) is { } srumKey)
@@ -332,12 +335,15 @@ public sealed class InvestigationPipeline
                 // the gatherer database beside it: the name Windows-gather.db and an SQLite header (the parser checks the tables)
                 _ when Path.GetFileName(f).Equals(LogAnalyzer.Dfir.Windows.Parsers.WindowsSearchGatherParser.DatabaseFileName, StringComparison.OrdinalIgnoreCase) && EvidenceFingerprint.Detect(f) == "sqlite" => LogAnalyzer.Dfir.Windows.Parsers.WindowsSearchGatherParser.SourceTypeName,
                 _ when Path.GetFileName(f).Equals("History", StringComparison.OrdinalIgnoreCase) && EvidenceFingerprint.Detect(f) == "sqlite" => "chromium_history",
+                _ when Path.GetFileName(f).Equals(LogAnalyzer.Dfir.Windows.Parsers.CapabilityHistoryParser.DatabaseFileName, StringComparison.OrdinalIgnoreCase) && EvidenceFingerprint.Detect(f) == "sqlite" => LogAnalyzer.Dfir.Windows.Parsers.CapabilityHistoryParser.SourceTypeName,
                 // planner #13 D2: the files LocalSecurityStateCollector writes, recognised by content on import (B3 residual): the auditpol CSV by its GUID columns (the header is localized),
                 // the local accounts snapshot by the keys of its first JSON object
                 _ when EvidenceFingerprint.Detect(f) == "auditpol_csv" => LogAnalyzer.Dfir.Windows.Acquisition.LocalSecurityStateCollector.AuditSourceType,
                 _ when LogAnalyzer.Dfir.Windows.Parsers.LocalAccountsParser.LooksLikeAccountsJson(f) => LogAnalyzer.Dfir.Windows.Acquisition.LocalSecurityStateCollector.AccountsSourceType,
                 // planner #14 E8: the BitLocker snapshot, recognised by the "schema" key of its JSON
                 _ when LogAnalyzer.Dfir.Windows.Parsers.BitLockerVolumesParser.LooksLikeBitLockerJson(f) => LogAnalyzer.Dfir.Windows.Parsers.BitLockerVolumesParser.SourceTypeName,
+                // the snapshot of the linked phones, by the same key of its JSON
+                _ when LogAnalyzer.Dfir.Windows.Parsers.PhoneLinkParser.LooksLikePhoneLinkJson(f) => LogAnalyzer.Dfir.Windows.Acquisition.PhoneLinkCollector.SourceType,
                 // planner #11 A6: the PSReadLine history and the hosts file are plain text without a signature: the exact file name only (the parser reads any text)
                 _ when LogAnalyzer.Dfir.Scripting.PsReadLineHistoryParser.IsHistoryFileName(Path.GetFileName(f)) && EvidenceFingerprint.Detect(f) is "unknown" or "json" => LogAnalyzer.Dfir.Scripting.PsReadLineHistoryParser.SourceTypeName,
                 _ when Path.GetFileName(f).Equals("hosts", StringComparison.OrdinalIgnoreCase) && EvidenceFingerprint.Detect(f) is "unknown" or "json" => LogAnalyzer.Dfir.Network.HostsFileParser.SourceTypeName,
@@ -529,6 +535,8 @@ public sealed class InvestigationPipeline
         LogAnalyzer.Dfir.Windows.Acquisition.UserHistoryCollector.ChromiumWalSourceType or LogAnalyzer.Dfir.Windows.Acquisition.UserHistoryCollector.ChromiumJournalSourceType
             or LogAnalyzer.Dfir.Windows.Acquisition.UserHistoryCollector.FirefoxWalSourceType =>
             "însoțitor (-wal / -journal) al istoricului unui browser: nu se citește separat; parserul îl pune lângă copia de lucru a bazei sau, dacă nu îl poate folosi, o spune ca gol",
+        LogAnalyzer.Dfir.Windows.Parsers.CapabilityHistoryParser.WalSourceType =>
+            "însoțitor (-wal) al istoricului camerei și al microfonului: nu se citește separat; parserul îl pune lângă copia de lucru a bazei sau, dacă nu îl poate folosi, o spune ca gol",
         LogAnalyzer.Dfir.Windows.Acquisition.WindowsSearchIndexCollector.EdbSourceType =>
             "Windows.edb (ESE): păstrat doar ca probă; nu există parser pentru el",
         LogAnalyzer.Dfir.Windows.Acquisition.NtfsMetadataCollector.BootSourceType =>
@@ -841,7 +849,8 @@ public sealed class InvestigationPipeline
         r.FactsRemovableLetters.AddRange(airGapFacts?.RemovableLetters ?? []);
         Optional(r, ws, "Suporturi de stocare amovibile", "Constatările despre suporturile amovibile și izolarea stației lipsesc", () =>
         {
-            var wp14 = Wp14Analysis.Run(ws, r.Timeline, () => $"F-{++wp14No:D4}", mediaRegister, usersRegister, procedureProfile, systemZone, facts: airGapFacts);
+            var wp14 = Wp14Analysis.Run(ws, r.Timeline, () => $"F-{++wp14No:D4}", mediaRegister, usersRegister, procedureProfile, systemZone, facts: airGapFacts,
+                srumLeftOut: string.Join("; ", r.Gaps.Where(g => g.Artifact == SrumNetworkParser.UndatedArtifact).Select(g => g.Reason).Distinct()));
             found.AddRange(wp14.Findings);
             r.MediaRegisterSha256 = wp14.MediaSha256; r.UsersRegisterSha256 = wp14.UsersSha256; r.RegisterLine = wp14.Line;
         });
@@ -883,6 +892,14 @@ public sealed class InvestigationPipeline
             var updates = WindowsUpdateAudit.Evaluate(r.Timeline, collectedAt, ws.Info.Host, () => $"F-{++updNo:D4}");
             found.AddRange(updates.Findings); r.Gaps.AddRange(updates.Gaps);
         });
+        // the drivers whose fingerprint is in the public list LOLDrivers (Amcache, Sysmon 6, the files of the case)
+        Optional(r, ws, "Driverele cunoscute ca periculoase", KnownDriverFindings.Lost, () =>
+        {
+            int drvNo = LiveStateAnalyzer.MaxFindingNo(found);
+            var drivers = KnownDriverFindings.Evaluate(ws.LoadEvidence(), r.Timeline, ws.Info.Host, () => $"F-{++drvNo:D4}");
+            found.AddRange(drivers.Findings); r.Gaps.AddRange(drivers.Gaps);
+        });
+        if (RemoteAccessNames.Gap() is { } unreadList) r.Gaps.Add(unreadList);   // the list behind REMOTE-TOOL-LISTED
         foreach (var live in ws.LoadEvidence().Where(e => e.SourceType == "live_snapshot"))
         {
             if (!ws.TryFullPath(live.StoredPath, out var liveFull)) { r.Gaps.Add(OutsideCaseGap(ws, live)); continue; }
@@ -1024,6 +1041,7 @@ public sealed class InvestigationPipeline
             AccountOfSid = LogAnalyzer.Dfir.Language.AccountResolver.FromEvents(r.Timeline) }).ToList());
         // the catalogue says what is usually missing; what this case has (parent process, command line, account, runs) is not said to be missing
         Optional(r, ws, "Probele care lipsesc", "Lista probelor lipsă de la constatări poate numi și probe care există în caz", () => MissingEvidenceCheck.Correct(kept, r.Timeline));
+        Optional(r, ws, "Actualizarea Windows", "Constatările de dinaintea ultimei actualizări Windows nu spun că ea reface jurnalele și alte urme", () => WindowsHistory.From(r.Timeline, ws.LoadEvidence()).Say(kept));
         Optional(r, ws, "Cine mai putea face faptele", "Constatările nu spun când o faptă putea fi și a celui conectat de la distanță sau a unui program", () => OtherHands.Say(kept, r.Timeline));
         r.Findings.AddRange(kept);
         foreach (var dup in kept.GroupBy(x => x.FindingId, StringComparer.Ordinal).Where(x => x.Count() > 1))
@@ -1179,7 +1197,7 @@ public sealed class InvestigationPipeline
         {
             var checks = LogAnalyzer.Dfir.Analysis.AntiForensics.Evaluate(r.Timeline, r.Gaps, maintenance,
                 found.Where(x => x.Severity >= Severity.High && x.RuleId != "LOG-TAMPER" && (x.FirstSeenUtc ?? x.LastSeenUtc) is not null).Select(x => (x.FirstSeenUtc ?? x.LastSeenUtc)!.Value).ToList(),
-                r.Parsing.Count(p => p.Parser == "EvtxParser" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty)).ToList();
+                r.Parsing.Count(p => p.Parser == "EvtxParser" && p.Status is EvidenceStatus.Success or EvidenceStatus.Partial or EvidenceStatus.Empty), LogAnalyzer.Dfir.Analysis.WindowsHistory.From(r.Timeline, ws.LoadEvidence()).Last).ToList();
             File.WriteAllText(Path.Combine(analysisDir, "anti_forensics.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
             ws.RecordOutput("Analysis/anti_forensics.json", "AntiForensics", "1.0", evidenceIds);
             ws.RecordTransformation("CASE", "AntiForensics", "1.0", "Analysis/anti_forensics.json",

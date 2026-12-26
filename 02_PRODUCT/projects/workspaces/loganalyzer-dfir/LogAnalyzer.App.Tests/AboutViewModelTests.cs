@@ -47,7 +47,7 @@ public sealed class AboutViewModelTests : IDisposable
         Assert.False(vm.CanCopyHardwareId);
         Assert.Equal("WMI indisponibil", vm.HardwareIdNotice);
         Assert.False(vm.HasNotices);
-        Assert.Equal("1.0.0", vm.Version);
+        Assert.Equal(LogAnalyzer.Dfir.Model.DfirInfo.ApplicationVersion, vm.Version);
     }
 
     [Fact]

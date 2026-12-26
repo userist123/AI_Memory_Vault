@@ -156,8 +156,8 @@ public sealed class MotorWindowsTests : IDisposable
 
     private static readonly string Curl = Path.Combine(Environment.SystemDirectory, "curl.exe");
 
-    private static (uint Exit, string Output) AskCurl(string url, bool isolated) =>
-        MotorProcess.Ask(Curl, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Curl))), $"-q -s --max-time 5 \"{url}\"", isolated);
+    private static (uint Exit, string Output) AskCurl(string url, bool isolated, int seconds = 5) =>
+        MotorProcess.Ask(Curl, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Curl))), $"-q -s --max-time {seconds} \"{url}\"", isolated);
 
     [MotorFact]
     public void An_isolated_program_cannot_open_a_file_of_the_user()
@@ -175,14 +175,15 @@ public sealed class MotorWindowsTests : IDisposable
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
-        var answer = Task.Run(() =>
+        // a thread of its own: on 24 December the busy pool of a build machine did not start the answer within the five seconds of curl
+        var answer = Task.Factory.StartNew(() =>
         {
             using var client = listener.AcceptTcpClient();
             using var stream = client.GetStream();
             _ = stream.Read(new byte[4096]);
             stream.Write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"u8);
-        });
-        Assert.Equal((0u, "ok"), AskCurl(url, isolated: false));
+        }, TaskCreationOptions.LongRunning);
+        Assert.Equal((0u, "ok"), AskCurl(url, isolated: false, seconds: 9));
         Assert.True(answer.Wait(10_000));
 
         var (exit, output) = AskCurl(url, isolated: true);

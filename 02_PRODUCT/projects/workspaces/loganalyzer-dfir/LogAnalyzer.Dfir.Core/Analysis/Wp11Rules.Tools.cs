@@ -593,8 +593,8 @@ public static partial class Wp11Rules
                 User = string.Join(", ", names),
                 // several accounts: each is named; „una dintre persoanele” would say only one of them ran it
                 PlainWhat = names.Count > 1 && !names.Any(LogAnalyzer.Dfir.Language.AccountResolver.IsSid)
-                    ? $"Unealta de acces la distanță {PlainPhrases.Q(tool.Name)} a fost folosită din conturile {PlainPhrases.List(names.Select(n => PlainPhrases.Q(Shown(n))).ToList(), 5, ("cont", "conturi"))}" : "",
-                Title = $"Unealtă de acces la distanță {(executed ? "rulată" : "prezentă")}: {tool.Name}" + (approvedInfo ? " (aprobat în profil)" : ""),
+                    ? $"Unealta de acces de la distanță {PlainPhrases.Q(tool.Name)} a fost folosită din conturile {PlainPhrases.List(names.Select(n => PlainPhrases.Q(Shown(n))).ToList(), 5, ("cont", "conturi"))}" : "",
+                Title = $"Unealtă de acces de la distanță {(executed ? "rulată" : "prezentă")}: {tool.Name}" + (approvedInfo ? " (aprobat în profil)" : ""),
                 Severity = severity,
                 Category = "Command and Control", Classification = Classification.Direct, Confidence = realExec ? Confidence.High : Confidence.Medium, MitreTechniqueId = "T1219",
                 FirstSeenUtc = times.FirstOrDefault(), LastSeenUtc = times.LastOrDefault(), Process = tool.Executables.FirstOrDefault() ?? "", File = ToolSafe(paths.FirstOrDefault() ?? ""),

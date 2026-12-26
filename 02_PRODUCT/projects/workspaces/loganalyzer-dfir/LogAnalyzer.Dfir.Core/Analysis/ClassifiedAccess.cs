@@ -81,6 +81,16 @@ public sealed class ClassifiedInput
     public IReadOnlySet<string>? RemovableDrives { get; init; }
     public IReadOnlyList<MediumSeen> Media { get; init; } = [];
     /// <summary>
+    /// Why a letter cannot be said to have been of a medium at an hour, in words that follow a colon ("" = nothing speaks against it). The letter of <see cref="Media"/> is only the last one in the
+    /// registry; the case analysis asks the volume log. Null = not supplied (the control of the station knows no letters).
+    /// </summary>
+    public Func<MediumSeen, string, DateTimeOffset, string>? NotItsLetter { get; init; }
+    /// <summary>
+    /// The other way round: true when a record shows the letter on a medium at an hour. A medium whose letter the registry does not keep is then named although the registry gives the letter to another
+    /// one, which may have got it days later. Null = not supplied.
+    /// </summary>
+    public Func<MediumSeen, string, DateTimeOffset, bool>? ShowsLetter { get; init; }
+    /// <summary>
     /// The computer of a record, by its origin, in a case with the records of several ("" = the record does not say it): a medium is named only for what was done on its own computer
     /// (review R19B, 1). Null = everything is of one computer, as on the control of the station.
     /// </summary>
@@ -446,7 +456,7 @@ public static class ClassifiedAccess
             if (ByName(name) is not { } fr) continue;
             var drive = Drive(path);
             bool rem = Removable(r, drive) || r.V("_Task") == "12802" || (drive.Length == 0 && path.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase));
-            var medium = MediumAt(input, r, drive);
+            var (medium, why) = MediumAt(input, r, drive);
             var chain = new List<string>(fr.Accesses.Where(a => !a.Weak && a.TimeUtc <= r.TimeUtc).TakeLast(3).Select(a => $"{T(a.TimeUtc)} {a.Who} {a.Access} ({a.Evidence})"))
             {
                 $"{T(r.TimeUtc)} {Who(r)} scrie {path} cu {Proc(r)} ({r.Evidence})",
@@ -455,7 +465,7 @@ public static class ClassifiedAccess
             var channel = rem ? ExitChannel.RemovableMedia : ExitChannel.MoveOrRename;
             var target = rem ? $"{path}" + (medium is null ? "" : $" (SN {medium.Serial})") : path;
             var detail = rem
-                ? $"Fișierul „{name}” a fost scris pe un suport amovibil ({path})." + (medium is null ? " Din probe nu se știe pe care suport." : "")
+                ? $"Fișierul „{name}” a fost scris pe un suport amovibil ({path})." + (medium is null ? WhichUnknown(why) : "")
                 : $"Un fișier cu numele „{name}” a fost scris în afara folderelor clasificate ({path}).";
             AddExit(input, pending, fr, channel, r.TimeUtc, Who(r), target, detail, chain, [r.Origin], medium?.Serial ?? "", forceVerify: !rem && !Moved(r));
             bool Moved(AccessRecord w) => deletes.Any(d => FileName(d.Path).Equals(name, StringComparison.OrdinalIgnoreCase) && d.Rec.TimeUtc is { } td && w.TimeUtc is { } tw && Math.Abs((tw - td).TotalMinutes) <= 2);
@@ -525,11 +535,11 @@ public static class ClassifiedAccess
             var remDrive = drives.FirstOrDefault(d => Removable(r, d));
             var unc = cmd.Contains(@"\\", StringComparison.Ordinal) && !cmd.Contains(@"\\?\", StringComparison.Ordinal);
             var who = Who(r);
-            var medium = remDrive is null ? null : MediumAt(input, r, remDrive);
+            var (medium, why) = remDrive is null ? (null, "") : MediumAt(input, r, remDrive);
             var target = remDrive is not null ? remDrive + (medium is null ? "" : $" (SN {medium.Serial})") : unc ? "cale de rețea din comandă" : "destinație de verificat în comandă";
             AddExit(input, pending, File(hit), archive ? ExitChannel.Archive : ExitChannel.CopyCommand, r.TimeUtc, who, target,
                 (archive ? "Un program de arhivare a primit în comandă " : "O comandă de copiere a primit ") + $"fișiere clasificate ({hit})" +
-                (remDrive is not null ? $" și un suport amovibil ({remDrive}) ca destinație." : unc ? " și o cale de rețea." : "; destinația nu este pe un suport amovibil cunoscut."),
+                (remDrive is not null ? $" și un suport amovibil ({remDrive}) ca destinație." + (medium is null ? WhichUnknown(why) : "") : unc ? " și o cale de rețea." : "; destinația nu este pe un suport amovibil cunoscut."),
                 [$"{T(r.TimeUtc)} {who} pornește {image}: {cmd} ({r.Evidence})"], [r.Origin], medium?.Serial ?? "", forceVerify: remDrive is null && !unc);
         }
 
@@ -622,18 +632,25 @@ public static class ClassifiedAccess
 
     /// <summary>The stick a write on <paramref name="drive"/> can be said to have gone to: the last one that connected with that letter in the day before.
     /// When no medium's letter is known, only a single medium in that day is named; two are never chosen between. Nothing is named when the medium was removed
-    /// before the write, or when a medium of unknown letter arrived after it.</summary>
-    private static MediumSeen? MediumAt(ClassifiedInput input, AccessRecord record, string drive)
+    /// before the write, when a medium of unknown letter arrived after it, or when the volume log shows the letter elsewhere; Why then says it, when it is known.</summary>
+    private static (MediumSeen? Medium, string Why) MediumAt(ClassifiedInput input, AccessRecord record, string drive)
     {
-        if (record.TimeUtc is not { } at) return null;
+        if (record.TimeUtc is not { } at) return (null, "");
         var letter = drive.TrimEnd(':', '\\');
-        var near = input.Media.Where(m => m.TimeUtc <= at && at - m.TimeUtc <= TimeSpan.FromDays(1) && OnStationOf(input, record.Origin, m)).OrderByDescending(m => m.TimeUtc).ToList();
+        bool WithLetter(MediumSeen m) => letter.Length > 0 && m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase);
+        var there = input.Media.Where(m => m.TimeUtc <= at && OnStationOf(input, record.Origin, m)).OrderByDescending(m => m.TimeUtc).ToList();
+        var near = there.Where(m => at - m.TimeUtc <= TimeSpan.FromDays(1)).ToList();
         bool Removed(MediumSeen m) => m.RemovedUtc is { } r && r > m.TimeUtc && r.ToUnixTimeSeconds() <= at.ToUnixTimeSeconds();
-        if (letter.Length > 0 && near.FirstOrDefault(m => m.Letter.Equals(letter, StringComparison.OrdinalIgnoreCase)) is { } same)
-            return Removed(same) || near.Any(m => m.Letter.Length == 0 && m.TimeUtc > same.TimeUtc && !m.Serial.Equals(same.Serial, StringComparison.OrdinalIgnoreCase)) ? null : same;
+        (MediumSeen?, string) Unless(MediumSeen m) => input.NotItsLetter?.Invoke(m, letter, at) is { Length: > 0 } why ? (null, why) : (m, "");
+        if (near.FirstOrDefault(WithLetter) is { } same)
+            return Removed(same) || near.Any(m => m.Letter.Length == 0 && m.TimeUtc > same.TimeUtc && !m.Serial.Equals(same.Serial, StringComparison.OrdinalIgnoreCase)) ? (null, "") : Unless(same);
         var other = near.Where(m => letter.Length == 0 || m.Letter.Length == 0).ToList();
-        return other.Select(m => m.Serial).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 && !Removed(other[0]) ? other[0] : null;
+        if (other.Select(m => m.Serial).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 1 || Removed(other[0])) return (null, "");
+        // the registry gives the letter to a medium that had come before that day, so this one did not take it; unless a record shows it here: the other one can have come back with it later
+        return there.Any(WithLetter) && input.ShowsLetter?.Invoke(other[0], letter, at) != true ? (null, $"în registru, litera {letter}: este a altui suport") : Unless(other[0]);
     }
+
+    private static string WhichUnknown(string why) => " Din probe nu se știe pe care suport" + (why.Length > 0 ? ": " + why : "") + ".";
 
     /// <summary>What a record tells was done on the computer where the medium was connected; with several computers in the case, both must be named.</summary>
     private static bool OnStationOf(ClassifiedInput input, object? origin, MediumSeen m) => input.StationOf is not { } of || m.Station.Length > 0 && input.SameStation(of(origin), m.Station);

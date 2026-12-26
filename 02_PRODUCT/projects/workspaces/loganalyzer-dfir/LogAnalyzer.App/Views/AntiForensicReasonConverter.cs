@@ -11,7 +11,7 @@ namespace LogAnalyzer.UI.Views
         public static AntiForensicReasonConverter Instance { get; } = new();
 
         public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-            value is AntiForensicCheck c ? (c.Plain.Length == 0 ? c.Reason : $"{c.Plain} {c.Reason}") : "";
+            value is AntiForensicCheck c ? LogAnalyzer.Dfir.Language.ReportText.InPlace(c.Plain.Length == 0 ? c.Reason : $"{c.Plain} {c.Reason}") : "";
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
     }

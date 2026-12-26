@@ -5,7 +5,7 @@
 .PARAMETER Documents
   Source path (relative to -SourceRoot) -> page path (relative to -PackageDirectory). The default is the list of the product: add a document here.
 .EXAMPLE
-  ./eng/Convert-PackageDocuments.ps1 -PackageDirectory publish/LogAnalyzer.Retea/win-x64 -Version 1.0.0
+  ./eng/Convert-PackageDocuments.ps1 -PackageDirectory publish/LogAnalyzer.Retea/win-x64 -Version 1.1.0
 #>
 [CmdletBinding()]
 param(

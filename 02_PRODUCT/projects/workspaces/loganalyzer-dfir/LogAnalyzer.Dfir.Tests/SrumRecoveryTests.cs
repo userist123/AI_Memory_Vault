@@ -1,3 +1,4 @@
+using LogAnalyzer.Dfir.FileSystem;
 using LogAnalyzer.Dfir.Windows.Acquisition;
 using LogAnalyzer.Dfir.Windows.Investigation;
 using LogAnalyzer.Dfir.Windows.Parsers;
@@ -102,6 +103,96 @@ public sealed class SrumRecoveryTests : IDisposable
         Assert.Null(InvestigationPipeline.SrumSetKey(""));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(1e300)]
+    [InlineData(-657435.0)]
+    [InlineData(2958466.0)]
+    [InlineData(2958465.9999999995)]   // inside the range, but its last fraction of a millisecond rounds to the year 10000
+    [InlineData(0.0)]        // an empty field: 1899-12-30, told by a finding as the first hour of a transfer (review R28-3)
+    [InlineData(-1.5)]
+    [InlineData(40908.9)]    // 2011-12-31, before SRUM existed
+    [InlineData(60000.0)]    // 2064-04-08
+    public void A_row_whose_date_is_no_date_is_left_out_instead_of_losing_the_table(double? written)
+    {
+        var dates = new SrumDates(Collected);
+        Assert.Null(dates.Of(written));
+        Assert.Equal(1, dates.Refused);
+    }
+
+    private static readonly DateTimeOffset Collected = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void A_date_of_the_calendar_is_read_as_utc()
+    {
+        var dates = new SrumDates(Collected);
+        Assert.Equal(new DateTime(2026, 12, 23, 6, 0, 0, DateTimeKind.Utc), dates.Of(46379.25));
+        Assert.Equal(DateTimeKind.Utc, dates.Of(46379.25)!.Value.Kind);
+        Assert.Equal((0L, ""), (dates.Refused, dates.Kinds));
+        Assert.Null(SrumNetworkParser.UndatedGap(dates));
+    }
+
+    /// <summary>Review R28-3: the rows are never dropped in silence, not even those of a station whose clock was years ahead: how many, and with what kind of date.</summary>
+    [Fact]
+    public void The_rows_left_out_for_their_date_are_said_in_a_gap_with_the_kind_of_their_date()
+    {
+        var dates = new SrumDates(Collected);
+        dates.Of(0);
+        var gap = SrumNetworkParser.UndatedGap(dates)!;
+        Assert.Equal((LogAnalyzer.Dfir.Model.EvidenceStatus.Partial, "1 rând din tabelele de rețea are o dată imposibilă și nu a fost folosit: 1 dinaintea anului 2012, când SRUM nu exista"), (gap.Status, gap.Reason));
+        Assert.Contains("dacă ceasul stației a fost greșit, rândurile pot arăta trafic real", gap.Impact);
+
+        dates.Of(null);
+        dates.Of(double.NaN);
+        for (int day = 0; day < 17; day++) dates.Of(new DateTime(2064, 1, 3).AddDays(day).ToOADate());
+        Assert.Equal("20 de rânduri din tabelele de rețea au o dată imposibilă și nu au fost folosite: 2 fără o dată din calendar; 1 dinaintea anului 2012, când SRUM nu exista; " +
+                     "17 de după colectare (2064-01-03 – 2064-01-19, UTC)", SrumNetworkParser.UndatedGap(dates)!.Reason);
+    }
+
+    /// <summary>
+    /// The clock that dates the collection is that of the station, and it can be wrong. Set back (a dead battery, or on purpose before the control), it would refuse the newest rows of the database, the ones
+    /// that tell what happened last (review R34-1): so the limit is the later of the collection and the analysis.
+    /// </summary>
+    [Fact]
+    public void The_limit_is_the_later_of_the_collection_and_the_analysis()
+    {
+        static double Ole(int year, int month, int day) => new DateTime(year, month, day).ToOADate();
+        static DateTimeOffset Day(int year, int month, int day) => new(year, month, day, 0, 0, 0, TimeSpan.Zero);
+        // a station whose clock was years ahead when it was collected: its rows have the time of that clock, whatever the clock of the computer that reads the case says
+        Assert.NotNull(new SrumDates(Day(2064, 3, 1), Day(2026, 12, 24)).Of(Ole(2064, 2, 1)));
+        // a station whose clock was years behind, read on another computer
+        var behind = new SrumDates(Day(2019, 1, 1), Day(2026, 12, 24));
+        Assert.NotNull(behind.Of(Ole(2026, 12, 1)));
+        Assert.True(behind.CanBe(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(0, behind.Refused);
+        Assert.Null(behind.Of(Ole(2064, 2, 1)));
+        // read on that station, with that clock: nothing says which of the two is right, and the gap says it
+        var there = new SrumDates(Day(2019, 1, 1), Day(2019, 1, 2));
+        Assert.Null(there.Of(Ole(2026, 12, 1)));
+        Assert.Equal("1 de după colectare (2026-12-01, UTC)", there.Kinds);
+        Assert.Contains("dacă era dat înapoi la colectare, datele lor pot fi cele bune", SrumNetworkParser.UndatedGap(there)!.Impact);
+        Assert.Null(new SrumDates().Of(DateTime.UtcNow.AddDays(3).ToOADate()));
+        // a time of collection that is missing or cannot be true is no limit: the clock of this computer is
+        foreach (var unknown in new[] { default, new DateTimeOffset(2009, 1, 1, 0, 0, 0, TimeSpan.Zero), DateTimeOffset.MaxValue })
+        {
+            Assert.NotNull(new SrumDates(unknown).Of(DateTime.UtcNow.AddHours(-1).ToOADate()));
+            Assert.Null(new SrumDates(unknown).Of(DateTime.UtcNow.AddDays(3).ToOADate()));
+        }
+    }
+
+    [Fact]
+    public void The_start_of_a_connection_has_the_same_limits()
+    {
+        var dates = new SrumDates(Collected);
+        var real = new DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(real, SrumNetworkParser.StartOf(real.ToFileTimeUtc(), dates));
+        foreach (var written in new[] { 0, -1, 1, long.MaxValue, new DateTime(2064, 1, 1, 0, 0, 0, DateTimeKind.Utc).ToFileTimeUtc() }) Assert.Null(SrumNetworkParser.StartOf(written, dates));
+        Assert.Equal(0, dates.Refused);   // the row has its own time
+    }
+
     /// <summary>Owner machine only: LADFIR_SRUM_NO_NETWORK = a SRUDB.dat without the Network Data Usage table (Windows Server 2025 lab copy).</summary>
     [SrumNoNetworkFact]
     public void A_database_without_the_network_table_parses_with_an_explained_gap()
@@ -109,7 +200,7 @@ public sealed class SrumRecoveryTests : IDisposable
         var src = Environment.GetEnvironmentVariable("LADFIR_SRUM_NO_NETWORK")!;
         var copy = Path.Combine(_dir, "SRUDB.dat");
         File.Copy(src, copy);
-        var (net, _, _, netError) = SrumNetworkParser.ReadAllWithTables(copy);
+        var (net, _, _, netError, _) = SrumNetworkParser.ReadAllWithTables(copy);
         Assert.Empty(net);
         Assert.Contains("-1305", netError);
         var item = new LogAnalyzer.Dfir.Model.EvidenceItem { EvidenceId = "E-1", CaseId = "C-1", Source = copy, SourceType = "srum" };

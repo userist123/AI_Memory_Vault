@@ -22,7 +22,7 @@ Both editions require sign-in (card + PIN; the primary administrator may also us
 administrator/operator model; the only difference is the default of the missing-CRL policy (classified: refuse, unclassified: warn).
 See `AUTHENTICATION.md`.
 
-**Not available in 1.0:** there is no SIEM forwarding. Syslog reception is present as code in `LogAnalyzer.Connectors`, but no screen of the product uses it. There is no self-update.
+**Not available in 1.1:** there is no SIEM forwarding. Syslog reception is present as code in `LogAnalyzer.Connectors`, but no screen of the product uses it. There is no self-update.
 
 ## How the code is organised
 - Shared: `LogAnalyzer.Core`, `.Infrastructure`, `.Dfir.Core`, `.Dfir.Windows` (parsers, analysis, evidence, timeline, case, read-only

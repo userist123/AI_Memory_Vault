@@ -17,7 +17,7 @@ namespace LogAnalyzer.Dfir.IO;
 public sealed class WindowsDataRootSystem : IDataRootSystem
 {
     private const uint ReadControl = 0x20000, WriteDac = 0x40000, WriteOwner = 0x80000, ReadData = 0x1, ReadAttributes = 0x80;
-    private const uint WriteAttributes = 0x100, DeleteItem = 0x10000, GenericWrite = 0x40000000;
+    private const uint WriteAttributes = 0x100, DeleteItem = 0x10000, GenericWrite = 0x40000000, GenericRead = 0x80000000;
     private const uint ShareRead = 1, ShareWrite = 2, ShareDelete = 4, ShareAll = ShareRead | ShareWrite | ShareDelete, CreateNew = 1, OpenExisting = 3;
     private const uint BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000;
     private const uint OwnerInfo = 1, DaclInfo = 4, ProtectedDacl = 0x80000000, UnprotectedDacl = 0x20000000;
@@ -33,8 +33,20 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
     /// </summary>
     public void Privileged(Action work)
     {
-        using var token = PrivilegedToken();
+        using var token = PrivilegedToken("SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege");
         WindowsIdentity.RunImpersonated(token, work);
+    }
+
+    /// <summary>
+    /// Opens for reading, as a backup program does, a file that Windows keeps for one of its services: its permissions name SYSTEM and the service, so an administrator is refused too.
+    /// The right to make backup copies (SeBackupPrivilege) is one that Windows gives an elevated administrator; this thread uses it for this one opening. Nothing changes on the station:
+    /// not the permissions, not the owner. A link is opened as itself, never followed.
+    /// </summary>
+    /// <exception cref="UnauthorizedAccessException">The process does not have the right (it was not started as an administrator).</exception>
+    public static FileStream OpenForBackup(string fullPath)
+    {
+        using var token = PrivilegedToken("SeBackupPrivilege");
+        return new FileStream(WindowsIdentity.RunImpersonated(token, () => Open(fullPath, GenericRead, ShareAll)), FileAccess.Read);
     }
 
     /// <summary>What is above the data folder may be reached through a junction or a short name; the data folder itself may not, so only the folder above it is followed.</summary>
@@ -287,14 +299,14 @@ public sealed class WindowsDataRootSystem : IDataRootSystem
         if (error != 0) throw new IOException("drepturile nu au putut fi schimbate: " + Words((int)error));
     }
 
-    /// <summary>A copy of the process token with the three privileges on, for one thread.</summary>
-    private static SafeAccessTokenHandle PrivilegedToken()
+    /// <summary>A copy of the process token with these privileges on, for one thread.</summary>
+    private static SafeAccessTokenHandle PrivilegedToken(params string[] privileges)
     {
         using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Duplicate | TokenAccessLevels.Query);
         const TokenAccessLevels access = TokenAccessLevels.Query | TokenAccessLevels.Duplicate | TokenAccessLevels.Impersonate | TokenAccessLevels.AdjustPrivileges;
         if (!DuplicateTokenEx(identity.AccessToken, (uint)access, IntPtr.Zero, 2 /* SecurityImpersonation */, 2 /* TokenImpersonation */, out var token))
             throw new IOException(Words(Marshal.GetLastWin32Error()));
-        foreach (var name in new[] { "SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege" })
+        foreach (var name in privileges)
         {
             if (!LookupPrivilegeValueW(null, name, out var luid)) continue;
             var state = new TokenPrivileges { Count = 1, Luid = luid, Attributes = 2 /* SE_PRIVILEGE_ENABLED */ };

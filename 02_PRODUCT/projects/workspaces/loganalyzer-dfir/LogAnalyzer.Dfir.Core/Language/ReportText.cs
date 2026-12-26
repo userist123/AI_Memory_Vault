@@ -47,4 +47,23 @@ public static class ReportText
         sb.Append(' ').Append(MarkerPrefix).Append(string.Join(", ", found.Select(c => $"U+{c:X4}"))).Append(']');
         return sb.ToString();
     }
+
+    /// <summary>
+    /// The text for a table or a sheet on the screen: each character that is not seen, or that turns the rest of the line around, is written out where it stands, as ⟨U+202E⟩, so that a file
+    /// named to look like a document is not shown as one. Line breaks and tabs stay. The same instance when there is nothing to write out.
+    /// </summary>
+    public static string InPlace(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return text ?? "";
+        StringBuilder? sb = null;
+        for (int i = 0; i < text.Length;)
+        {
+            int n = Rune.DecodeFromUtf16(text.AsSpan(i), out var r, out int used) == System.Buffers.OperationStatus.Done ? r.Value : text[i];
+            bool hidden = n <= char.MaxValue && IsHidden((char)n) || n is >= 0xE0000 and <= 0xE007F;   // the block Tag: whole sentences nobody sees
+            if (hidden && sb is null) sb = new StringBuilder(text, 0, i, text.Length + 24);
+            if (hidden) sb!.Append($"⟨U+{n:X4}⟩"); else sb?.Append(text, i, used);
+            i += used;
+        }
+        return sb?.ToString() ?? text;
+    }
 }

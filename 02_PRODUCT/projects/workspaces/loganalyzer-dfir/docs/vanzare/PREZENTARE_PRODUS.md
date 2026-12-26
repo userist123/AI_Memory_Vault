@@ -1,10 +1,10 @@
-# LogAnalyzer 1.0.0 — fișă de produs
+# LogAnalyzer 1.1.0 — fișă de produs
 
 Aplicație Windows pentru controlul stațiilor și analiza locală a probelor digitale, fără internet. Este pentru cei care fac controale pe stații, inclusiv izolate, cu informații clasificate, și pentru echipele de răspuns la incidente. Nivelul „Simplu” nu cere pregătire IT; „Expert” arată aceleași date, cu detalii. Aplicația arată fapte și posibilități; concluzia o trage un om.
 
 ## Ce probleme rezolvă
 - **„Este stația în regulă?”** Verifică setări, conturi, jurnale și suporturi conectate. Fiecare verificare are un rezultat, cu motivul lui: CONFORM, NECONFORM, DE VERIFICAT, NEDETERMINAT sau NU SE APLICĂ.
-- **„Cine a lucrat, când și cu ce suport?”** Autentificări, sesiuni cu drepturi de administrator, dispozitive conectate.
+- **„Cine a lucrat, când și cu ce suport?”** Autentificări, sesiuni cu drepturi de administrator, dispozitive conectate, conexiuni pornite din conturile stației spre alte calculatoare.
 - **„Ce s-a întâmplat?”** Adună probele într-un caz, le analizează și le leagă într-o cronologie. Rezumatul cazului răspunde și la „Au plecat date?” și „Ce s-a șters și de cine?”, atât cât arată urmele. Raportul se scrie pentru cititorul lui: scurt pentru conducere, cu detalii pentru specialiști.
 - **„Ce punem în procesul-verbal?”** Raport PDF, cu amprentă SHA-256 și, opțional, semnătură cu cardul ofițerului de securitate.
 
@@ -28,7 +28,7 @@ Programele se numesc `LogAnalyzer.Standalone.exe` (Insula), `LogAnalyzer.Retea.e
 - **Lanț de custodie și jurnal sigilat.** Fiecare înregistrare este legată de precedenta: o rescriere se poate detecta.
 - **Lacune declarate.** O sursă care nu s-a putut citi apare ca lipsă, nu ca „nimic găsit”.
 - **„Cum se verifică”:** pași cu unelte Windows obișnuite pentru a verifica din nou o dovadă.
-- **Măsurat de noi**, furnizorul, nu de cineva independent (mașină virtuală Windows Server 2025, 4 procesoare): 150.000 de evenimente (64 MB) importate în 7,1 până la 10,1 secunde, în șase măsurători; pe 128 de jurnale, aceleași 74.250 de înregistrări ca Windows, comparate caracter cu caracter. Pe alt calculator timpii pot fi alții: cereți o măsurătoare pe stația dumneavoastră.
+- **Măsurat de noi**, furnizorul, nu de cineva independent (mașină virtuală Windows Server 2025, 4 procesoare): 150.000 de evenimente (64 MB) importate în 5,5 până la 10,1 secunde, în opt măsurători ale versiunii 1.0; pe 128 de jurnale, aceleași 74.250 de înregistrări ca Windows, comparate caracter cu caracter. Pe alt calculator timpii pot fi alții: cereți o măsurătoare pe stația dumneavoastră.
 
 ## Date personale
 - Programul nu trimite nimic furnizorului; pachetul pentru asistență îl citiți pe ecran și îl predați dumneavoastră.

@@ -37,7 +37,7 @@ public static partial class Wp14Rules
 
         private List<Observed> On(string key)
         {
-            if (!_of.TryGetValue(key, out var media)) _of[key] = media = ObservedUsb([.. All.SelectMany(m => m.Events.Concat(m.Reinstalls)).Where(e => Station(e) == key)]);
+            if (!_of.TryGetValue(key, out var media)) _of[key] = media = ObservedUsb([.. All.SelectMany(m => m.Events.Where(e => !Devices.NtfsVolumeLog.Is(e)).Concat(m.Reinstalls)).Concat(All.Take(1).SelectMany(m => m.Letters.Rows).Select(r => r.Event)).Distinct().Where(e => Station(e) == key)]);
             return media;
         }
 
@@ -46,7 +46,7 @@ public static partial class Wp14Rules
         /// <summary>The computer of each evidence file that does not name it, by the arrivals that the file and the events of one computer both have; a file tied to two computers is of none.</summary>
         private Dictionary<string, string> Files()
         {
-            static bool Arrives(TimelineEvent e) => T(e) is not null && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
+            static bool Arrives(TimelineEvent e) => T(e) is not null && !LogAnalyzer.Dfir.Devices.DeviceMigration.IsLastPresent(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
                 && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase) && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102);
             var tied = new Dictionary<string, HashSet<string>>();
             foreach (var m in All.Where(m => m.Serial.Length > 0))

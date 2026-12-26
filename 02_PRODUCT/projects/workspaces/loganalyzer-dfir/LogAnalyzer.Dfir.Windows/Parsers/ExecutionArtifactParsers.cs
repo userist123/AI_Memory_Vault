@@ -17,7 +17,7 @@ public sealed class SystemHiveExecutionParser : EvidenceParserBase
 {
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "SystemHiveExecutionParser", Version = "1.0", Artifact = "Hive SYSTEM — BAM și ShimCache (AppCompatCache)",
+        ParserId = "SystemHiveExecutionParser", Version = "1.1", Artifact = "Hive SYSTEM — BAM, ShimCache (AppCompatCache) și instalările mai vechi de Windows",
         SourceTypes = ["system_hive"], FileNames = ["SYSTEM", "SYSTEM.hiv", "HKLM_SYSTEM.hiv"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
         FormatVersions = ["BAM: Windows 10 1709+ (bam\\State\\UserSettings) și bam\\UserSettings", "ShimCache: intrări 10ts (Windows 8.1 / 10 / 11), inclusiv valori big-data peste 16 KB", "BAM: căi de executabile și aplicații împachetate (UWP)"],
@@ -37,6 +37,7 @@ public sealed class SystemHiveExecutionParser : EvidenceParserBase
         var reg = new RawRegistry(fs);
         int current = reg.ReadValue("Select", "Current") is { Length: >= 4 } c ? BinaryPrimitives.ReadInt32LittleEndian(c) : 1;
         var cs = $"ControlSet{current:D3}";
+        UserActivity.Guarded(LogAnalyzer.Dfir.Analysis.WindowsHistoryReader.EventSource, result, () => LogAnalyzer.Dfir.Analysis.WindowsHistoryReader.ReadEarlier(reg, item, sink, result, ct));
 
         // BAM: ControlSet\Services\bam\State\UserSettings\<SID> (older builds: bam\UserSettings).
         var bamPath = reg.OpenKey($@"{cs}\Services\bam\State\UserSettings") is not null ? $@"{cs}\Services\bam\State\UserSettings" : $@"{cs}\Services\bam\UserSettings";
@@ -136,30 +137,32 @@ public static class ShimCache
 
 /// <summary>
 /// Amcache.hve: Root\InventoryApplicationFile — programs present on the station with SHA-1, publisher, version and
-/// PE link date. Presence (and usually installation/first run), not proof of each execution.
+/// PE link date. Presence (and usually installation/first run), not proof of each execution. The drivers of the same hive: <see cref="AmcacheDrivers"/>.
 /// </summary>
 public sealed class AmcacheParser : EvidenceParserBase
 {
     public override ParserDescriptor Descriptor { get; } = new()
     {
-        ParserId = "AmcacheParser", Version = "1.0", Artifact = "Amcache.hve — inventarul fișierelor de aplicații",
+        ParserId = "AmcacheParser", Version = "1.1", Artifact = "Amcache.hve — inventarul fișierelor de aplicații și de drivere",
         SourceTypes = ["amcache"], FileNames = ["Amcache.hve"], Fingerprints = ["regf"],
         SupportedOs = "Oricare (citire offline cu RawRegistry)",
-        FormatVersions = ["Root\\InventoryApplicationFile (Windows 10 / 11)"],
+        FormatVersions = ["Root\\InventoryApplicationFile (Windows 10 / 11)", "Root\\InventoryDriverBinary (Windows 10 / 11)"],
         Limitations =
         [
             "Formatul vechi Root\\File (Windows 8) nu este citit.",
             "Jurnalele de tranzacții .LOG1/.LOG2 sunt aplicate de pipeline pe o copie derivată (RegfLogReplay) când hive-ul e murdar; dacă nu se pot aplica sau lipsesc, golul e raportat.",
             "Amcache arată prezența unui fișier (și de obicei instalarea), nu fiecare rulare.",
+            "Un driver din inventarul de drivere (InventoryDriverBinary) a fost pe stație; inventarul nu arată că a fost și încărcat. Amprenta SHA-1 acoperă numai primii 31 MB ai fișierului.",
         ],
         Status = ParserMaturity.Validated,
-        Validation = "ExecutionArtifactParserTests: Amcache.hve real din corpus (peste 6000 de intrări) și hive sintetic",
+        Validation = "ExecutionArtifactParserTests: Amcache.hve real din corpus (peste 6000 de intrări) și hive sintetic; inventarul de drivere numai pe un hive sintetic (KnownDriversTests)",
     };
 
     protected override void ParseCore(EvidenceItem item, string fullPath, IEventSink sink, ParseResult result, CancellationToken ct)
     {
         using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         var reg = new RawRegistry(fs);
+        AmcacheDrivers.Read(reg, item, sink, result, ct);
         if (reg.OpenKey(@"Root\InventoryApplicationFile") is null)
         {
             result.Gaps.Add(new EvidenceGap("Amcache InventoryApplicationFile", EvidenceStatus.NotAvailable, "cheia lipsește (format Amcache vechi)",

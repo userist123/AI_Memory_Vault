@@ -166,15 +166,17 @@ public static partial class Wp14Rules
                    "O cameră poate fotografia ecranul, un microfon poate înregistra conversații din încăpere, iar difuzoarele pot transmite sunete în afara stației (canal acoustic). Lista arată ce echipament există, nu că a fost folosit; acoperirea fizică a camerei se verifică la control (verificarea manuală M09).";
         // one informational sentence, no weight: what Windows noted about the last use. Without such a row nothing is said, because the registry of an account may not be in the case.
         var usedRows = new List<TimelineEvent>();
+        static bool FromHistory(TimelineEvent u) => u.Fields.ContainsKey(CapabilityUse.HistoryField);   // the database of Windows 11, not the registry
         string LastUse(string device, string said)
         {
             if (c.Events.Where(e => e.Source == CapabilityUse.EventSource && e.Time.IsKnown && e.Fields.TryGetValue(CapabilityUse.DeviceField, out var d) && d == device).MaxBy(e => e.Time.Utc) is not { } u) return "";
             usedRows.Add(u);
             // a case can hold the registry of several stations: whose row this is, and which evidence
-            return $"{said} de {u.Process} ({LogAnalyzer.Dfir.Language.CaseClock.At(u.Time.Utc)}; {(u.Host.Length > 0 ? $"registrul stației {u.Host}, " : "")}proba {u.EvidenceId})";
+            var unsure = u.Fields.GetValueOrDefault("AccessBlocked") != "?" ? "" : said.EndsWith('ă') ? " sau numai cerută" : " sau numai cerut";   // the row does not say whether Windows refused it
+            return $"{said}{unsure} de {(u.Process.Length > 0 ? u.Process : "un program al cărui nume nu este în evidență")} ({LogAnalyzer.Dfir.Language.CaseClock.At(u.Time.Utc)}; {(u.Host.Length > 0 ? $"{(FromHistory(u) ? "istoricul" : "registrul")} stației {u.Host}, " : "")}proba {u.EvidenceId})";
         }
         var used = new[] { LastUse(CapabilityUse.Camera, "camera a fost folosită"), LastUse(CapabilityUse.Microphone, "microfonul a fost folosit") }.Where(x => x.Length > 0).ToList();
-        if (used.Count > 0) desc += $" Separat, registrul copiat în caz arată ultima folosire notată de Windows: {string.Join("; ", used)}. Aceasta arată programul, nu ce s-a filmat sau s-a înregistrat.";
+        if (used.Count > 0) desc += $" Separat, {(usedRows.Exists(FromHistory) ? "urmele copiate" : "registrul copiat")} în caz arată ultima folosire notată de Windows: {string.Join("; ", used)}. Aceasta arată programul, nu ce s-a filmat sau s-a înregistrat.";
         var evidence = enabled.Where(x => x.K != HardwareKind.Sound).Take(10).Select(x => FactRef(c, $"hardware/{x.H.InstanceId}", $"{x.H.Name} ({x.H.PnpClass}), {(x.H.Enabled ? "activat" : "dezactivat")}")).ToList();
         var usedRefs = usedRows.Select(u => Ref(u, $"Ultima folosire notată de Windows: {u.Process}")).ToList();
         o.Add(Chan(c, "AIRGAP-COVERT-HARDWARE", $"Cameră, microfon sau difuzoare active pe un sistem izolat: {cams.Count + mics.Count + spk.Count}", exposed ? Sev(c, Severity.Medium) : Sev(c, Severity.Low), "USB", "Inventar dispozitive (clase Camera, Image, MEDIA, AudioEndpoint)",

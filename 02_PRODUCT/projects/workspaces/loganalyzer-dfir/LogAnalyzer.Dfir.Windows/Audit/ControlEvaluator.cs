@@ -295,7 +295,7 @@ public static partial class ControlEvaluator
         if (f.PasswordPolicy is { } p)
         {
             Add(r, "P01", "Politici", "Lungimea minimă a parolei", p.MinLength >= 12 ? ControlStatus.Conform : p.MinLength >= 8 ? ControlStatus.DeVerificat : ControlStatus.Neconform,
-                p.MinLength >= 12 ? $"Parola trebuie să aibă cel puțin {Ro.Count(p.MinLength, "caracter", "caractere")}." : $"Parola poate avea {Ro.Count(p.MinLength, "caracter", "caractere")}; cerut: cel puțin 12.", rec: "Cereți cel puțin 12 caractere (minimum absolut 8): într-o fereastră de comandă pornită ca administrator, „net accounts /minpwlen:12”.");
+                (p.MinLength >= 12 ? $"Parola trebuie să aibă cel puțin {Ro.Count(p.MinLength, "caracter", "caractere")}." : $"Parola poate avea {Ro.Count(p.MinLength, "caracter", "caractere")}; cerut: cel puțin 12.") + PasswordLengthAdvice(p.MinLength), rec: "Cereți cel puțin 12 caractere (minimum absolut 8): într-o fereastră de comandă pornită ca administrator, „net accounts /minpwlen:12”.");
             Add(r, "P02", "Politici", "Blocarea contului după încercări eșuate",
                 p.LockoutThreshold is > 0 and <= 10 ? ControlStatus.Conform : ControlStatus.Neconform,
                 p.LockoutThreshold == 0 ? "Conturile NU se blochează niciodată (parolele pot fi ghicite la nesfârșit)." : $"Blocare după {Ro.CountFem(p.LockoutThreshold, "încercare", "încercări")}, pentru {(p.LockoutDuration == TimeSpan.MaxValue ? "până la deblocarea de către administrator" : Ro.Minutes(p.LockoutDuration.TotalMinutes))}.",
@@ -1211,7 +1211,7 @@ public static partial class ControlEvaluator
                 parts.Count == 0 && N("Net.AdapterCount") == 0 ? "Nu a fost găsit niciun adaptor de rețea activ, deci niciun telefon folosit ca modem, modem celular sau placă Ethernet pe USB."
                     : parts.Count == 0 ? (N("Net.AdapterCount") == 1 ? "Singurul adaptor de rețea activ nu este" : $"Dintre cele {Ro.Count(N("Net.AdapterCount"), "adaptor", "adaptoare")} de rețea active, niciunul nu este") + " telefon folosit ca modem, modem celular sau placă Ethernet pe USB (adaptoarele virtuale nu se numără)."
                     : "Au fost găsite: " + string.Join("; ", parts) + "." + (noInternet ? " Un astfel de adaptor dă stației izolate o cale de internet sau către altă rețea, ocolind rețeaua stației." : " Verificați că adaptorul este cel aprobat."),
-                [$"SetupAPI (dispozitivele prezente din clasa Net): {Ro.CountMasc(N("Net.AdapterCount"), "adaptor activ", "adaptoare active")}", "tip stabilit din identificatori compatibili, serviciu și descriere"],
+                [$"SetupAPI (dispozitivele prezente din clasa Net): {Ro.CountMasc(N("Net.AdapterCount"), "adaptor activ", "adaptoare active")}", "tip stabilit din identificatori compatibili, serviciu și descriere", .. S("Phone.Linked") is { Length: > 0 } linked ? new[] { "separat, nu este un adaptor și nu schimbă rezultatul: " + linked } : []],
                 "Scoateți telefonul / modemul / placa USB; dacă sunt aprobate, notați documentul de aprobare.");
         }
 
@@ -1451,6 +1451,7 @@ public static partial class ControlEvaluator
              @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot → TurnOffWindowsCopilot = " + Shown(cH),
              @"HKCU\Software\Policies\Microsoft\Windows\WindowsCopilot → TurnOffWindowsCopilot = " + Shown(cU) + " (doar utilizatorul care a pornit aplicația)"],
             "Opriți prin politică (gpedit.msc): Computer Configuration → Administrative Templates → Windows Components → Windows AI → „Turn off saving snapshots for Windows” = Enabled; pentru Copilot, User Configuration → Administrative Templates → Windows Components → Windows Copilot → „Turn off Windows Copilot” = Enabled. Dacă opțiunile lipsesc, funcțiile nu există pe această versiune.");
+        RecallSnapshots.Apply(r);   // besides the policies, whether snapshots are there
 
         // P21 LSA protection
         var ppl = S("LSA.RunAsPPL");

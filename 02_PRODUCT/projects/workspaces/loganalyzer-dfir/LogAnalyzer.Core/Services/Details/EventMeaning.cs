@@ -208,6 +208,10 @@ namespace LogAnalyzer.Core.Services.Details
             ("GroupPolicy", 7320, "Politica de grup: eroare la aplicare. Codul de eroare din eveniment arată cauza (de exemplu controlerul de domeniu nu a putut fi contactat)."),
             ("UserPnp", 20001, "Windows a instalat driverul unui dispozitiv nou conectat (de exemplu un stick USB). Numele și seria dispozitivului sunt în eveniment."),
             ("UserPnp", 20003, "Windows a adăugat serviciul (driverul) pentru un dispozitiv nou conectat (de exemplu un stick USB)."),
+            ("Microsoft Office", 300, "Un mesaj al programelor Office (de exemplu întrebarea dacă se salvează modificările), cu numele documentului când mesajul îl spune. Documentul poate să nu mai existe; nu se vede ce s-a răspuns."),
+            ("Ntfs", 151, "Windows a numărat singur câte fișiere au fost șterse într-un interval, pe programe. Înregistrarea nu spune ce fișiere și nici ce cont; numele programelor sunt scurtate la 14 litere."),
+            ("StorDiag", 507, "O cerere a Windows către un disc (alta decât o citire sau o scriere) nu a reușit. Producătorul, modelul și seria discului sunt în eveniment. Nu arată cine l-a conectat și nici ce s-a făcut cu el."),
+            ("StorageSpaces-Driver", 207, "Windows a notat un disc al stației. Producătorul, modelul și seria lui sunt în eveniment. Nu arată cine l-a conectat și nici ce s-a făcut cu el."),
             ("volsnap", 25, "Copiile de umbră (punctele de restaurare) ale unui disc au fost abandonate, de obicei din lipsă de spațiu. Fișierele vechi nu mai pot fi recuperate din ele."),
             ("volsnap", 33, "Cea mai veche copie de umbră a unui disc a fost ștearsă ca să se facă loc pentru una nouă."),
         ];
@@ -224,7 +228,7 @@ namespace LogAnalyzer.Core.Services.Details
         /// <summary>True when any of the tables above has a plain-language meaning for this event ID (for whatever provider).</summary>
         public static bool HasMeaning(int eventId) =>
             Security.ContainsKey(eventId) || SecurityOnly.ContainsKey(eventId) || System_.ContainsKey(eventId) || Other.ContainsKey(eventId) ||
-            ByProvider.Any(p => p.Id == eventId) || EntraSignInCodes.ContainsKey(eventId);
+            ByProvider.Any(p => p.Id == eventId) || EntraSignInCodes.ContainsKey(eventId) || LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Meaning(eventId, _ => null) is not null;
 
         private static readonly Dictionary<int, string> Other = new()
         {
@@ -262,6 +266,7 @@ namespace LogAnalyzer.Core.Services.Details
                      provider.Contains("Kernel-General", StringComparison.OrdinalIgnoreCase) || provider.Equals("User32", StringComparison.OrdinalIgnoreCase))
                 System_.TryGetValue(eventId, out text);
             text ??= ByProvider.FirstOrDefault(p => p.Id == eventId && provider.Contains(p.Provider, StringComparison.OrdinalIgnoreCase)).Text;
+            if (provider.Contains(LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Provider, StringComparison.OrdinalIgnoreCase)) text ??= LogAnalyzer.Dfir.Devices.NtfsVolumeLog.Meaning(eventId, k => data.GetValueOrDefault(k));
             text ??= Other.TryGetValue(eventId, out var o) &&
                      (provider.Contains("PowerShell", StringComparison.OrdinalIgnoreCase) || provider.Contains("Defender", StringComparison.OrdinalIgnoreCase) ||
                       provider.Contains("Sysmon", StringComparison.OrdinalIgnoreCase) || provider.Contains("MsiInstaller", StringComparison.OrdinalIgnoreCase))

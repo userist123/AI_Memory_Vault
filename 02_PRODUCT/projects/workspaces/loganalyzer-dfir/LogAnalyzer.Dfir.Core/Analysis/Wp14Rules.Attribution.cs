@@ -40,7 +40,7 @@ public static partial class Wp14Rules
     /// <summary>The times this medium arrived. A removal is not a connection; the registry key's own write time and the last installation of the driver count only when nothing better exists.</summary>
     internal static List<DateTimeOffset> ConnectionTimes(Observed m)
     {
-        var arrivals = m.Events.Where(e => T(e) is not null && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
+        var arrivals = m.Events.Where(e => T(e) is not null && !DeviceMigration.IsLastPresent(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
             && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102)).ToList();
         var exact = arrivals.Where(e => !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase) && !IsLastInstall(e)).ToList();
         return (exact.Count > 0 ? exact : arrivals).Select(e => T(e)!.Value).OrderBy(t => t).ToList();
@@ -67,16 +67,16 @@ public static partial class Wp14Rules
     /// </summary>
     internal static List<DateTimeOffset> InstallsApart(Observed m)
     {
-        var timed = m.Events.Where(e => T(e) is not null && !IsInstall(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
+        var timed = m.Events.Where(e => T(e) is not null && !DeviceMigration.IsLastPresent(e) && !IsInstall(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
             && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase) && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102)).ToList();
-        if (!timed.Any(e => e.TimeSemantics.Contains("last arrival", StringComparison.OrdinalIgnoreCase) || Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006))) return [];
+        if (!timed.Any(e => e.TimeSemantics.Contains("last arrival", StringComparison.OrdinalIgnoreCase) || Ev(e, "Microsoft-Windows-Partition/Diagnostic", 1006) || NtfsVolumeLog.Is(e))) return [];
         return m.Events.Where(e => T(e) is not null && IsInstall(e)).Select(e => T(e)!.Value)
             .Where(t => timed.All(o => (T(o)!.Value - t).Duration() > OneArrival)).Distinct().OrderBy(t => t).ToList();
     }
 
-    /// <summary>The removals Windows dated (DEVPKEY 0067). Driver framework operations are not taken: they are also written at an arrival.</summary>
+    /// <summary>The removals Windows dated (DEVPKEY 0067, and a volume dismounted by surprise). Driver framework operations are not taken: they are also written at an arrival.</summary>
     internal static List<DateTimeOffset> RemovalTimes(Observed m) =>
-        m.Events.Where(e => T(e) is not null && e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)).Select(e => T(e)!.Value).Distinct().OrderBy(t => t).ToList();
+        m.Events.Where(e => T(e) is not null && e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)).Select(e => T(e)!.Value).Concat(PulledOutTimes(m)).Distinct().OrderBy(t => t).ToList();
 
     /// <summary>The connections of a medium: one per arrival, closed by the removal recorded between it and the next arrival, when there is one.</summary>
     internal static List<MediumConnection> Connections(Observed m)
@@ -102,7 +102,7 @@ public static partial class Wp14Rules
     /// </summary>
     internal static (string Count, string Detail) Moments(Observed m)
     {
-        bool Proves(TimelineEvent e) => T(e) is not null && !IsLastInstall(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
+        bool Proves(TimelineEvent e) => T(e) is not null && !DeviceMigration.IsLastPresent(e) && !IsLastInstall(e) && !e.TimeSemantics.Contains("removal", StringComparison.OrdinalIgnoreCase)
             && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase) && !InChannel(e, "DriverFrameworks-UserMode", 2100, 2102);
         var apartAll = InstallsApart(m);
         var starts = m.Events.Any(Proves) ? Connections(m).Select(c => c.ConnectUtc).Where(t => !apartAll.Contains(t)).ToList() : [];
@@ -115,13 +115,15 @@ public static partial class Wp14Rules
             var apart = apartAll.Select(t => (DateTimeOffset?)t).FirstOrDefault();
             if (apart is { } a) parts.Add($"instalarea driverului, {PlainMoment(a)}");
             var install = installs.Any(t => (t - starts[0]).Duration() <= OneArrival);
-            parts.Add($"{(apart < starts[0] ? "" : "prima urmă, ")}{(install ? "instalarea driverului" : "o conectare consemnată")}, {PlainMoment(starts[0])}");
+            bool older = m.Present.Any(e => T(e) < starts[0] - OneArrival);   // a mount, a dismount or a record of the drivers that is no connection
+            parts.Add($"{(apart < starts[0] || older ? "" : "prima urmă, ")}{(install ? "instalarea driverului" : "o conectare consemnată")}, {PlainMoment(starts[0])}");
             parts.AddRange(starts.Skip(1).SkipLast(1).Take(4).Select(t => $"conectare {PlainMoment(t)}"));
             if (starts.Count > 6) parts.Add($"și încă {LogAnalyzer.Dfir.Language.RoText.Count(starts.Count - 6, "conectare", "conectări")}");
             if (starts.Count > 1) parts.Add($"ultima conectare {PlainMoment(starts[^1])}");
         }
         else if (m.Events.Where(IsLastInstall).Max(T) is { } again) parts.Add($"ultima instalare a driverului, {PlainMoment(again)}");
         if (removals.Count > 0) parts.Add($"ultima scoatere {PlainMoment(removals[^1])}");
+        if (DeviceMigration.LastPresent(m.Events) is { } present) parts.Add($"cunoscut dinainte de actualizarea Windows, prezent ultima dată {PlainMoment(present)}");
         var count = starts.Count switch
         {
             0 => "urme fără o oră de conectare dovedită",
@@ -136,11 +138,6 @@ public static partial class Wp14Rules
     {
         private readonly List<(Observed Medium, List<DateTimeOffset> Connections)> _media;
         private readonly string _letter;
-        /// <summary>
-        /// When another medium may have taken the letter: the proved arrivals of media whose letter is not known (a registry key's write time proves none), and the moments when the driver of
-        /// a medium with this letter, or with none known, was installed again.
-        /// </summary>
-        private readonly List<(Observed Medium, DateTimeOffset At)> _mayHaveTaken;
         private readonly Dictionary<string, DateTimeOffset> _serialFirstSeen = new(StringComparer.OrdinalIgnoreCase);
         private readonly RecordStations _stations;
         private readonly Dictionary<string, LetterTraces> _ofStation = [];
@@ -153,9 +150,6 @@ public static partial class Wp14Rules
             _onStation = key => new LetterTraces(new StationMedia(events, _stations).Of(key), [.. events.Where(e => _stations.Key(e) == key)], letter);
             _media = media.Select(m => (m, ConnectionTimes(m))).ToList();
             All = ActivityOn(events, letter);
-            _mayHaveTaken = media.Where(m => m.Letter.Length == 0)
-                .SelectMany(m => ConnectionTimes(m).Where(t => m.Events.Any(e => T(e) == t && !e.TimeSemantics.Contains("key last written", StringComparison.OrdinalIgnoreCase))).Select(t => (m, t)))
-                .Concat(media.Where(m => m.Letter.Length == 0 || m.Letter == letter).SelectMany(m => m.Reinstalls.Select(e => (m, T(e)!.Value)))).ToList();
             foreach (var e in events.Where(e => e.Source is "LNK" or "JumpList"))
                 if (F(e, "VolumeSerial").Trim() is { Length: > 0 } s && UsedAt(e) is { } t && (!_serialFirstSeen.TryGetValue(s, out var first) || t < first))
                     _serialFirstSeen[s] = t;
@@ -195,9 +189,9 @@ public static partial class Wp14Rules
                 .Where(x => x.At is not null).OrderByDescending(x => x.At).ToList();
             if (last.Count == 0 || (last.Count > 1 && last[0].At == last[1].At)) return null;
             var (medium, connections, since) = last[0];
-            // removed before the use (the same second included), or another medium may have taken the letter meanwhile
+            // removed before the use (the same second included), or the letter was or may have been of another one meanwhile
             if (RemovalTimes(medium).Any(r => r > since && r.ToUnixTimeSeconds() <= at.ToUnixTimeSeconds())) return null;
-            if (_mayHaveTaken.Any(x => !ReferenceEquals(x.Medium, medium) && x.At > since && x.At <= at)) return null;
+            if (LetterDenied(medium, _letter, at)) return null;
             if (serial.Length == 0) return medium;
             // the trace names a volume: not a medium with other known volumes, nor one that first connected after that volume was already in use
             if (medium.VolumeSerials.Count > 0) return null;

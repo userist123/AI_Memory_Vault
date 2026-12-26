@@ -40,6 +40,10 @@ public static class RuleContracts
     private static RuleContract L(string id, string meaning, string[] limits, string[] missing, string[] steps) =>
         R(id, "LogAnalyzer.Dfir.Analysis.LocalSecurityAudit", SemanticType.Configuration, meaning, limits, missing, steps);
 
+    private const string DriverListLimit = "Se compară numai driverele care au o amprentă în caz (inventarul Amcache, Sysmon 6, fișierele cazului); despre un driver fără amprentă nu se spune nimic. Lista este cea din data scrisă în constatare: un driver adăugat mai târziu nu este recunoscut.",
+        DriverPrintLimit = "Amprenta din Amcache acoperă numai primii 31 MB (31.457.280 de octeți) ai fișierului: un driver mai mare nu este recunoscut după ea.",
+        DriverMissing = "Programul care a pus driverul pe stație, contul și data.";
+
     private static readonly string[] SnapshotLimit = ["Arată starea la colectare (instantaneu), nu de când este așa și nici cine a setat-o."];
 
     public static IReadOnlyList<RuleContract> All => LogAnalyzer.Dfir.Registers.MediaRegisterFeature.Enabled ? Signed : UnitRecord.Value;
@@ -68,6 +72,19 @@ public static class RuleContracts
             ["Instalarea nu înseamnă că serviciul a pornit sau a făcut ceva.", "Locațiile în care utilizatorii pot scrie sunt folosite și de software legitim."],
             ["Pornirile serviciului (System 7036), Prefetch pentru binar, semnătura binarului."],
             ["Verificați semnătura și hash-ul binarului.", "Verificați cine a instalat serviciul (cont din eveniment)."]),
+        R("DRIVER-KNOWN-VULNERABLE", "LogAnalyzer.Dfir.Analysis.KnownDriverFindings", SemanticType.Presence, "Amprenta unui driver din caz este în lista publică LOLDrivers, care îl trece sau îl descrie ca vulnerabil: un produs de obicei legitim, cu o greșeală de care se poate folosi cine are deja drepturi de administrator, iar la unele drivere și un cont obișnuit.",
+            [DriverListLimit, DriverPrintLimit, "Prezența sau încărcarea driverului nu arată că greșeala lui a fost folosită și nici cine l-a pus pe stație; multe programe ale producătorilor de calculatoare lasă astfel de drivere."],
+            [DriverMissing],
+            ["Aflați ce program a pus driverul (folderul, semnătura, evenimentul System 7045) și dacă mai este folosit; dacă fișierul este o componentă Windows, repararea vine cu actualizările Windows (pe o stație izolată, instalate de administrator de pe un suport aprobat).",
+             "Verificați ce s-a oprit pe stație după încărcarea driverului, mai ales antivirusul.", "După ce probele sunt salvate, cereți producătorului versiunea corectată a programului sau dezinstalați-l dacă nu mai este necesar."]),
+        R("DRIVER-KNOWN-MALICIOUS", "LogAnalyzer.Dfir.Analysis.KnownDriverFindings", SemanticType.Presence, "Amprenta unui driver din caz este în lista publică LOLDrivers, care îl trece sau îl descrie ca rău intenționat: de regulă un fișier folosit la atacuri sau făcut ca să ascundă programe ori să oprească antivirusul, nu un produs cu o greșeală.",
+            [DriverListLimit, DriverPrintLimit, "Prezența fișierului nu arată că a fost încărcat, iar încărcarea nu arată ce a făcut driverul și nici cine l-a pus pe stație."],
+            [DriverMissing],
+            ["Nu ștergeți și nu dezinstalați nimic până când un specialist nu a păstrat o copie a fișierului și a cazului.", "Aflați cine a instalat driverul (System 7045, Security 4697) și ce programe au mai pornit atunci.", "Căutați aceeași amprentă pe alte stații."]),
+        R("DRIVER-KNOWN-DUAL-USE", "LogAnalyzer.Dfir.Analysis.KnownDriverFindings", SemanticType.Presence, "Amprenta unui driver din caz este în lista publică LOLDrivers, dar descrierea din listă arată un driver legitim (de exemplu pentru captarea traficului de rețea sau pentru căutarea programelor ascunse), pe care îl folosesc și atacatorii. Gravitate medie: fișierul este cunoscut sigur, iar atacatorii îl folosesc ca să oprească antivirusul, să îi taie legătura cu rețeaua sau să supravegheze pe ascuns. Singur, nu arată un atac.",
+            [DriverListLimit, DriverPrintLimit, "Prezența sau încărcarea driverului nu arată un atac și nici cine l-a pus pe stație; același driver este livrat cu mai multe programe legitime."],
+            [DriverMissing],
+            ["Aflați cine a pus driverul pe stație, cu ce program (folderul, semnătura, evenimentul System 7045) și dacă avea aprobare.", "Dacă nu îl recunoaște nimeni, nu ștergeți nimic și anunțați un specialist.", "Verificați dacă antivirusul a lucrat și după încărcarea driverului."]),
         R("PERSIST-TASK", Corr, SemanticType.Configuration, "A fost creată o activitate planificată care indică un script sau o locație în care utilizatorii pot scrie.",
             ["Crearea nu înseamnă că activitatea planificată a rulat."],
             ["Rulările activității planificate (TaskScheduler 200/201) și Prefetch pentru executabil."],
@@ -331,8 +348,8 @@ public static class RuleContracts
              "Canalul WinRM/Operational poate lipsi (indisponibil) pe unele versiuni sau configurații."],
             ["Scripturile și comenzile din sesiune (PowerShell 4104, 4688), stația sursă."],
             ["Identificați sursa sesiunii din autentificarea de tip 3.", "Citiți blocurile PowerShell din aceeași fereastră."]),
-        R("REMOTE-PSEXEC", W11, SemanticType.Configuration, "Un serviciu tipic execuției la distanță (PSEXESVC sau cu binarul în folderul Windows / pe ADMIN$) a fost instalat, eventual după copierea executabilului pe ADMIN$.",
-            ["Instalarea serviciului nu dovedește ce a rulat prin el; indică, nu dovedește, execuție la distanță.", "Numele aleatoriu este o euristică de formă (binar direct în folderul Windows); instrumente legitime de gestiune pot instala astfel.",
+        R("REMOTE-PSEXEC", W11, SemanticType.Configuration, "Un serviciu tipic execuției de la distanță (PSEXESVC sau cu binarul în folderul Windows / pe ADMIN$) a fost instalat, eventual după copierea executabilului pe ADMIN$.",
+            ["Instalarea serviciului nu dovedește ce a rulat prin el; indică, nu dovedește, execuție de la distanță.", "Numele aleatoriu este o euristică de formă (binar direct în folderul Windows); instrumente legitime de gestiune pot instala astfel.",
              "Fără 5145 (audit de partajări detaliat) nu se poate lega serviciul de copierea fișierului."],
             ["Procesul pornit de serviciu (4688 / Sysmon 1), hash-ul binarului, stația sursă a conexiunii SMB."],
             ["Identificați stația sursă din 5145/4624.", "Căutați procesele copil ale serviciului."]),
@@ -370,6 +387,11 @@ public static class RuleContracts
             ["Prezența unui artefact nu dovedește execuția sau o sesiune.", "Lista aplicațiilor este o listă de date; o aplicație necunoscută ei nu este semnalată.", "Programele aprobate în profil apar doar informativ; o aprobare doar pe nume acoperă numai rulările și serviciile din Program Files și Windows de pe discul de sistem, în afara subfolderelor în care poate scrie utilizatorul; orice altă rulare sau serviciu are gravitate medie (un artefact doar de prezență, de exemplu Amcache, rămâne informativ).", "Identificarea este după nume (fișier, serviciu, domeniu DNS), nu după semnătură; o interogare DNS arată că stația a căutat domeniul, nu că unealta este instalată."],
             ["Artefacte de execuție (Prefetch, BAM, 4688, Sysmon 1), jurnalele propriei unelte, conexiunile de rețea."],
             ["Verificați dacă unealta este aprobată și instalată de organizație.", "Căutați artefacte de execuție și sesiuni în jurnalele uneltei."]),
+        R("REMOTE-TOOL-LISTED", W11, SemanticType.Presence, "Numele de fișier al unui program din caz este în lista publică LOLRMM a uneltelor de acces și administrare de la distanță, iar unealta nu este în catalogul propriu al aplicației. Se cunoaște numai numele fișierului, nu și care program este. Gravitate scăzută, și când programul a fost pornit; medie pentru cele câteva unelte pe care lista însăși nu le descrie ca produse legitime, ci cunoscute din atacuri.",
+            ["Programul este recunoscut numai după numele fișierului: alt program poate avea același nume, iar unul redenumit nu este recunoscut.", "Au fost păstrate din listă numai numele care spun unealta sau pe care nu le știm la alt program; numele obișnuite (agent.exe, client.exe) și programele cu alt rost au fost lăsate afară, deci lipsa constatării nu arată că nu există o astfel de unealtă.",
+             "Prezența sau pornirea programului nu arată o sesiune și nici cine s-a conectat; unealta nu se numără la regula despre două unelte pe aceeași stație."],
+            ["Jurnalele propriei unelte (sesiuni, parteneri), conexiunile de rețea, contul care a pornit-o."],
+            ["Aflați ce program este: verificați semnătura digitală și producătorul fișierului.", "Aflați cine l-a instalat și dacă este aprobat de organizație."]),
         R("REMOTE-TOOL-EXECUTED", W11, SemanticType.Execution, "Un artefact de execuție sau o sesiune din jurnalul propriu al uneltei (AnyDesk, TeamViewer, ScreenConnect) arată că o aplicație de acces de la distanță a rulat. Gravitate ridicată; o unealtă aprobată în profil care are o sesiune de intrare acceptată de la un ID/IP din afara profilului are gravitate medie („de verificat”), la fel RustDesk aprobat cu o conexiune de intrare de la o adresă din afara profilului (acceptarea nu reiese din jurnalul lui) și o unealtă aprobată doar într-o cale când cazul are numai jurnalul ei de sesiune, fără calea programului; Quick Assist rulat din locul lui normal (System32, WindowsApps) are gravitate medie, iar o unealtă aprobată doar pe nume care rulează din afara Program Files / Windows are gravitate medie.",
             ["Jurnalele de sesiune pot fi falsificate sau șterse de cine are acces la stația analizată: o sesiune din ele este dovadă de folosire cu încredere Medie, iar absența lor nu dovedește absența sesiunilor; AnyDesk și TeamViewer scriu ora locală a stației, RustDesk scrie decalajul față de UTC pe fiecare rând.", "Lista uneltelor este o listă de date; software aprobat în profil este doar informativ (aprobat în profil).",
              "O copie portabilă într-o altă cale decât cea aprobată în profil nu este considerată aprobată."],
@@ -406,8 +428,8 @@ public static class RuleContracts
              "Nu arată conținutul, hash-ul sau ținta copierii."],
             ["Hash-urile fișierelor, jurnalul USN al volumului amovibil, 4663 cu SACL pe fișierele sensibile."],
             ["Examinați volumul suportului dacă este disponibil.", "Corelați cu clasificarea fișierelor atinse."]),
-        R("MEDIA-TRACES-DELETED", W14, SemanticType.Observation, "Din registru au fost recuperate chei sau valori șterse ale dispozitivelor amovibile, sau un dispozitiv din jurnalul 1006 nu mai are nicio cheie în registru; urmele pot fi curățate sau dezinstalate normal.",
-            ["Recuperarea merge doar cât timp celulele șterse nu au fost suprascrise; lipsa unei înregistrări șterse nu arată că nu s-a șters nimic.", "Registrul nu păstrează ora ștergerii: ora afișată este ultima scriere a cheii dinainte de ștergere.", "Nu arată cine a șters și de ce; dezinstalarea obișnuită a unui dispozitiv șterge aceleași chei.", "Un dispozitiv din 1006 fără cheie se judecă doar dacă un hive SYSTEM a fost citit."],
+        R("MEDIA-TRACES-DELETED", W14, SemanticType.Observation, "Din registru au fost recuperate chei sau valori șterse ale dispozitivelor amovibile, sau un dispozitiv din jurnalele de conectare (Partition/Diagnostic 1006, Ntfs/Operational 4) nu mai are nicio cheie în registru; urmele pot fi curățate, dezinstalate normal sau refăcute de o actualizare Windows.",
+            ["Recuperarea merge doar cât timp celulele șterse nu au fost suprascrise; lipsa unei înregistrări șterse nu arată că nu s-a șters nimic.", "Registrul nu păstrează ora ștergerii: ora afișată este ultima scriere a cheii dinainte de ștergere.", "Nu arată cine a șters și de ce; dezinstalarea obișnuită a unui dispozitiv șterge aceleași chei.", "Un dispozitiv din aceste jurnale fără cheie se judecă doar dacă un hive SYSTEM a fost citit.", "Ntfs/Operational cunoaște numai volumele NTFS și se folosește aici doar când cazul are o singură stație."],
             ["Ora ștergerii și contul (Security 4657, Sysmon 12/13), jurnalele de tranzacții ale hive-ului, copii mai vechi ale hive-ului."],
             ["Comparați cu jurnalele de întreținere și cu dezinstalările cunoscute.", "Căutați jurnalele de tranzacții (.LOG1/.LOG2) și copii ale hive-ului pentru versiuni mai vechi.", "Verificați dacă dispozitivul apare în registrul de medii."]),
         RF("USN-JOURNAL-DELETED", W14, f => f.SemanticType, "Un jurnal de procese arată comanda fsutil usn deletejournal (ștergerea jurnalului USN, o tehnică de ștergere a urmelor) sau createjournal; înregistrarea arată că comanda a fost lansată, nu că a reușit.",
@@ -550,7 +572,7 @@ public static class RuleContracts
             ["Prima apariție este prima din artefactele colectate, nu dovada că programul nu exista înainte; Amcache arată prezență, nu execuție.", "Dimensiunea arhivei se știe doar când o sursă o conține; fără ea arhiva se raportează cu dimensiune necunoscută.",
              "Legătura program → arhivă → mediu este temporală; numele de fișier egale nu dovedesc același conținut."],
             ["Hash-urile arhivei și ale fișierelor de pe suport, jurnalele programului, contul care a pornit programul (Prefetch nu îl conține)."],
-            ["Examinați constatările componente: cele despre suport și despre programele de acces la distanță.", "Verificați arhiva și conținutul ei dacă mai există."]),
+            ["Examinați constatările componente: cele despre suport și despre programele de acces de la distanță.", "Verificați arhiva și conținutul ei dacă mai există."]),
         // ---- P1 payload rules (research 2026-10-11 §4) ----
         R("MEDIA-LNK-PAYLOAD", W14, SemanticType.Presence, "Pe un suport amovibil se află o scurtătură care, în loc să deschidă un document, pornește un program de sistem (interpretor sau program care rulează cod din alt fișier) ori un program dintr-un folder ascuns al suportului.",
             ["Scurtătura arată ce ar porni, nu că a fost deschisă pe această stație.", "Ținta este decodată din fișierul .lnk fără a-l deschide; o scurtătură deteriorată nu poate fi decodată și nu apare.", "Un suport infectat pe altă stație arată la fel."],
